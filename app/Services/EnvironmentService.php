@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Services;
+
+use App\Jobs\CreateEnvironmentJob;
+use App\Models\Environment;
+use App\Models\Site;
+
+class EnvironmentService
+{
+    public function __construct(
+        private readonly SiteProvisioningService $provisioner,
+        private readonly ActionRecorder $recorder,
+    ) {}
+
+    public function createProductionEnvironment(Site $site): Environment
+    {
+        $env = $site->environments()->create([
+            'name' => 'main',
+            'slug' => 'main',
+            'type' => 'production',
+            'branch' => $site->git_default_branch,
+            'url' => $site->main_url,
+            'status' => 'provisioning',
+            'is_primary' => true,
+        ]);
+
+        $this->provisioner->createEnvironment($site, $env);
+        $env->update(['status' => 'active']);
+
+        return $env;
+    }
+
+    public function createDevelopEnvironment(Site $site): Environment
+    {
+        $env = $site->environments()->create([
+            'name' => 'develop',
+            'slug' => 'develop',
+            'type' => 'development',
+            'branch' => $site->git_develop_branch,
+            'url' => $site->develop_url,
+            'status' => 'provisioning',
+            'source_environment_id' => $site->productionEnvironment?->id,
+        ]);
+
+        $this->dispatchProvisionJob($site, $env);
+
+        return $env;
+    }
+
+    public function createPreviewEnvironment(Site $site, string $branch, string $sourceEnvSlug = 'main'): Environment
+    {
+        if (! $site->canAddPreviewEnvironment()) {
+            throw new \RuntimeException('Maximum preview environments reached (' . config('lifna.max_preview_environments') . ').');
+        }
+
+        $slug = $this->sanitiseBranchSlug($branch);
+        $url = $site->getPreviewUrl($branch);
+
+        $sourceEnv = $site->environments()->where('slug', $sourceEnvSlug)->first()
+            ?? $site->productionEnvironment;
+
+        $env = $site->environments()->create([
+            'name' => $branch,
+            'slug' => $slug,
+            'type' => 'preview',
+            'branch' => $branch,
+            'url' => $url,
+            'status' => 'provisioning',
+            'source_environment_id' => $sourceEnv?->id,
+        ]);
+
+        $this->dispatchProvisionJob($site, $env);
+        $site->increment('preview_env_count');
+
+        return $env;
+    }
+
+    /**
+     * Hand the slow container build + auto-sync off to a queue worker, recording an
+     * Action so the env page shows it in Recent actions immediately with progress.
+     */
+    private function dispatchProvisionJob(Site $site, Environment $env): void
+    {
+        $action = $this->recorder->start('provision', $site, $env, null, "Provisioning {$env->name} environment");
+        $action->update(['status' => 'pending', 'message' => 'Provisioning queued...']);
+
+        CreateEnvironmentJob::dispatch($env, $action->id, autoSyncFromProduction: true)
+            ->onQueue('provisioning');
+    }
+
+    public function deleteEnvironment(Environment $env): void
+    {
+        $site = $env->site;
+
+        $env->update(['status' => 'deleting']);
+        $this->provisioner->deleteEnvironment($env);
+
+        if ($env->isPreview()) {
+            $site->decrement('preview_env_count');
+        }
+
+        $env->delete(); // soft delete record
+    }
+
+    public function performHealthCheck(Environment $env): array
+    {
+        $result = $this->provisioner->runHealthCheck($env);
+
+        $env->update([
+            'health_ok' => $result['success'],
+            'health_message' => $result['message'],
+            'last_health_check_at' => now(),
+        ]);
+
+        return $result;
+    }
+
+    private function sanitiseBranchSlug(string $branch): string
+    {
+        return substr(preg_replace('/[^a-z0-9\-]/', '-', strtolower($branch)), 0, 63);
+    }
+}

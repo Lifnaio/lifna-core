@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Laravel\Cashier\Billable;
+use Spatie\Permission\Traits\HasRoles;
+
+class User extends Authenticatable
+{
+    use Billable, HasFactory, HasRoles, Notifiable, SoftDeletes;
+
+    protected $fillable = [
+        'name', 'email', 'password', 'account_type', 'company_name', 'phone', 'country',
+        'terms_accepted_at', 'privacy_accepted_at', 'dpa_accepted_at',
+        'marketing_consent', 'marketing_consent_at',
+    ];
+
+    protected $hidden = [
+        'password', 'remember_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
+            'privacy_accepted_at' => 'datetime',
+            'dpa_accepted_at' => 'datetime',
+            'marketing_consent_at' => 'datetime',
+            'marketing_consent' => 'boolean',
+            'password' => 'hashed',
+        ];
+    }
+
+    public function sites()
+    {
+        return $this->hasMany(Site::class);
+    }
+
+    public function ownedAgency()
+    {
+        return $this->hasOne(Agency::class, 'owner_id');
+    }
+
+    public function agencyMemberships()
+    {
+        return $this->hasMany(AgencyMembership::class);
+    }
+
+    public function agencies()
+    {
+        return $this->belongsToMany(Agency::class, 'agency_memberships')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    public function supportTickets()
+    {
+        return $this->hasMany(SupportTicket::class);
+    }
+
+    public function deletionRequests()
+    {
+        return $this->hasMany(DeletionRequest::class);
+    }
+
+    public function consentRecords()
+    {
+        return $this->hasMany(ConsentRecord::class);
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->hasRole('admin');
+    }
+
+    public function isAgency(): bool
+    {
+        return $this->account_type === 'agency';
+    }
+
+    public function hasAcceptedTerms(): bool
+    {
+        return $this->terms_accepted_at !== null;
+    }
+
+    // Record consent without storing unnecessary personal data in logs
+    public function recordConsent(string $type, string $version = '1.0'): ConsentRecord
+    {
+        return $this->consentRecords()->create([
+            'type' => $type,
+            'version' => $version,
+            'accepted' => true,
+            'ip_address' => request()->ip(),
+            'user_agent' => substr(request()->userAgent() ?? '', 0, 255),
+        ]);
+    }
+}

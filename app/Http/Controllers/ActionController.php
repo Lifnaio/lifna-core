@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Action;
+use App\Models\Site;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\Process\Process;
+
+class ActionController extends Controller
+{
+    public function show(string $slug, Action $action)
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+        abort_unless($action->site_id === $site->id, 404);
+
+        return view('actions.show', [
+            'site' => $site,
+            'action' => $action->load('environment', 'user'),
+        ]);
+    }
+
+    public function showJson(string $slug, Action $action)
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+        abort_unless($action->site_id === $site->id, 404);
+
+        $action->load('environment', 'user');
+
+        return response()->json([
+            'id' => $action->id,
+            'type' => $action->type,
+            'type_label' => $action->type_label,
+            'status' => $action->status,
+            'progress' => $action->progress,
+            'message' => $action->message,
+            'log' => $action->log,
+            'environment_name' => $action->environment?->name,
+            'user_name' => $action->user?->name,
+            'started_at_human' => $action->started_at?->diffForHumans(),
+            'duration_seconds' => $action->duration_seconds,
+            'is_running' => $action->isRunning(),
+            'can_retry' => $action->status === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron']),
+            'can_cancel' => $action->isRunning(),
+            'cancel_url' => route('actions.cancel', [$site->slug, $action->id]),
+            'retry_url' => route('actions.retry', [$site->slug, $action->id]),
+            'csrf' => csrf_token(),
+        ]);
+    }
+
+    public function retry(\Illuminate\Http\Request $request, string $slug, Action $action)
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+        abort_unless($action->site_id === $site->id, 404);
+
+        if ($action->status !== 'failed') {
+            return back()->with('error', 'Only failed actions can be retried.');
+        }
+
+        $env = $action->environment;
+        $meta = $action->metadata ?? [];
+        $user = $request->user();
+
+        return match ($action->type) {
+            'deploy' => $this->retryDeploy($site, $env, $user, $meta['branch'] ?? $env?->branch),
+            'sync' => $this->retrySync($site, $env, $user, $meta['source_id'] ?? null, $meta['mode'] ?? 'full'),
+            'cache_clear' => $this->retryDrushCommand($site, $env, $user, 'cache_clear', 'cache:rebuild', "Clear Drupal cache on {$env->name}"),
+            'cron' => $this->retryDrushCommand($site, $env, $user, 'cron', 'cron', "Run Drupal cron on {$env->name}"),
+            default => back()->with('error', "Retry not supported for action type '{$action->type}'."),
+        };
+    }
+
+    private function retryDeploy(Site $site, ?\App\Models\Environment $env, $user, ?string $branch)
+    {
+        if (! $env || ! $branch) {
+            return back()->with('error', 'Cannot retry deploy: missing environment or branch.');
+        }
+        if ($env->status === 'deploying') {
+            return back()->with('error', 'A deployment is already in progress.');
+        }
+
+        $recorder = app(\App\Services\ActionRecorder::class);
+        $action = $recorder->start('deploy', $site, $env, $user, "Retry: Deploy {$branch} to {$env->name}");
+        $action->update(['status' => 'pending', 'message' => 'Deployment queued (retry).', 'metadata' => ['branch' => $branch]]);
+
+        \App\Jobs\DeployEnvironmentJob::dispatch($site, $env, $branch, $user, 'manual', $action->id)
+            ->onQueue('deployments');
+
+        return back()->with('success', 'Deploy re-queued.');
+    }
+
+    private function retrySync(Site $site, ?\App\Models\Environment $env, $user, ?int $sourceId, string $mode)
+    {
+        if (! $env || ! $sourceId) {
+            return back()->with('error', 'Cannot retry sync: missing environment or source.');
+        }
+        $source = \App\Models\Environment::find($sourceId);
+        if (! $source) {
+            return back()->with('error', 'Original sync source no longer exists.');
+        }
+
+        $env->update(['status' => 'syncing', 'health_message' => "Sync re-queued ({$mode}: {$source->name} → {$env->name})"]);
+        \App\Jobs\SyncEnvironmentJob::dispatch($source, $env, $user->id, $mode)->onQueue('default');
+
+        return back()->with('success', 'Sync re-queued.');
+    }
+
+    private function retryDrushCommand(Site $site, ?\App\Models\Environment $env, $user, string $type, string $drush, string $message)
+    {
+        if (! $env) {
+            return back()->with('error', 'Cannot retry: missing environment.');
+        }
+        $recorder = app(\App\Services\ActionRecorder::class);
+        $provisioner = app(\App\Services\SiteProvisioningService::class);
+
+        $action = $recorder->start($type, $site, $env, $user, "Retry: {$message}");
+        $result = $provisioner->runDrushCommand($env, $drush);
+        $action->update(['log' => ($action->log ?? '') . trim($result['output']) . "\n"]);
+
+        if ($result['success']) {
+            $action->succeed('Done.');
+        } else {
+            $action->fail("drush {$drush} failed: " . trim($result['output']));
+        }
+
+        return back();
+    }
+
+    public function cancel(string $slug, Action $action)
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+        abort_unless($action->site_id === $site->id, 404);
+
+        if (! $action->isRunning()) {
+            return back()->with('error', 'This action is no longer running.');
+        }
+
+        $wasPending = $action->status === 'pending';
+
+        $action->update([
+            'status' => 'cancelled',
+            'message' => 'Cancelled by user.',
+            'finished_at' => now(),
+        ]);
+        $action->appendLog('Cancelled by user.');
+
+        // If the env got stuck in a working state, restore it
+        if ($action->environment && in_array($action->environment->status, ['syncing', 'deploying', 'provisioning'], true)) {
+            $action->environment->update(['status' => 'active', 'health_message' => 'Action cancelled.']);
+        }
+
+        if ($wasPending) {
+            // Pending = job is queued but worker hasn't picked it up. Wipe it from the jobs table.
+            DB::table('jobs')->where('payload', 'like', '%"actionId";i:' . $action->id . '%')->delete();
+
+            return back()->with('success', "Cancelled queued action #{$action->id}.");
+        }
+
+        // Running = worker is mid-job. Restart the worker to kill it.
+        // (queue:listen reboots the framework per job, so a graceful kill works.)
+        $process = new Process(['supervisorctl', 'restart', 'webextradaemons:queue']);
+        $process->setTimeout(15);
+        $process->run();
+
+        return back()->with('success', "Cancelled running action #{$action->id} (queue worker restarted).");
+    }
+}

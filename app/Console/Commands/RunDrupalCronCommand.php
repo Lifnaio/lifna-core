@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Site;
+use App\Services\ActionRecorder;
+use App\Services\SiteProvisioningService;
+use Illuminate\Console\Command;
+
+/**
+ * Run `drush cron` on every active site's production environment.
+ * Records an Action per site so the activity log captures system-triggered cron runs too.
+ */
+class RunDrupalCronCommand extends Command
+{
+    protected $signature = 'lifna:run-drupal-cron {--site= : Run only for this site slug}';
+
+    protected $description = 'Run Drupal cron on production environments of active sites';
+
+    public function handle(SiteProvisioningService $provisioner, ActionRecorder $recorder): int
+    {
+        $query = Site::where('status', 'active');
+        if ($slug = $this->option('site')) {
+            $query->where('slug', $slug);
+        }
+
+        $sites = $query->with('productionEnvironment')->get();
+        $ran = 0;
+
+        foreach ($sites as $site) {
+            $env = $site->productionEnvironment;
+            if (! $env || $env->status !== 'active') {
+                continue;
+            }
+
+            $action = $recorder->start('cron', $site, $env, null, "Scheduled Drupal cron on {$env->name}");
+            $result = $provisioner->runDrushCommand($env, 'cron');
+            $action->update(['log' => ($action->log ?? '') . trim($result['output']) . "\n"]);
+
+            if ($result['success']) {
+                $action->succeed("Cron ran for {$site->slug}/{$env->slug}.");
+                $ran++;
+            } else {
+                $action->fail('drush cron failed: ' . trim($result['output']));
+            }
+        }
+
+        $this->info("Drupal cron ran on {$ran} site(s).");
+
+        return self::SUCCESS;
+    }
+}

@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Jobs\DeployEnvironmentJob;
+use App\Models\Deployment;
+use App\Models\Site;
+use App\Services\ActionRecorder;
+use Illuminate\Http\Request;
+
+class DeploymentController extends Controller
+{
+    public function index(string $slug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $deployments = $site->deployments()->with(['environment', 'triggeredBy'])->paginate(20);
+
+        return view('deployments.index', compact('site', 'deployments'));
+    }
+
+    public function show(string $slug, Deployment $deployment)
+    {
+        $site = $this->getSiteForUser($slug);
+        $deployment->load(['environment', 'triggeredBy']);
+
+        return view('deployments.show', compact('site', 'deployment'));
+    }
+
+    public function deploy(Request $request, string $slug, string $envSlug, ActionRecorder $recorder)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('deploy', $site);
+
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        if ($env->status === 'deploying') {
+            return back()->withErrors(['error' => 'A deployment is already in progress.']);
+        }
+
+        // Create the Action up-front so it shows in Recent actions immediately as "queued".
+        $action = $recorder->start('deploy', $site, $env, $request->user(), "Deploy {$env->branch} to {$env->name} (queued)");
+        $action->update([
+            'status' => 'pending',
+            'message' => 'Deployment queued.',
+            'metadata' => ['branch' => $env->branch],
+        ]);
+
+        DeployEnvironmentJob::dispatch($site, $env, $env->branch, $request->user(), 'manual', $action->id)
+            ->onQueue('deployments');
+
+        return back()->with('success', 'Deployment queued.');
+    }
+
+    private function getSiteForUser(string $slug): Site
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+
+        return $site;
+    }
+}

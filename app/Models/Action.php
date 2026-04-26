@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Action extends Model
+{
+    protected $fillable = [
+        'site_id', 'environment_id', 'user_id',
+        'type', 'status', 'progress', 'message', 'log', 'metadata',
+        'started_at', 'finished_at', 'duration_seconds',
+    ];
+
+    protected $casts = [
+        'metadata' => 'array',
+        'started_at' => 'datetime',
+        'finished_at' => 'datetime',
+        'duration_seconds' => 'integer',
+        'progress' => 'integer',
+    ];
+
+    public function site()
+    {
+        return $this->belongsTo(Site::class);
+    }
+
+    public function environment()
+    {
+        return $this->belongsTo(Environment::class);
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function isRunning(): bool
+    {
+        return in_array($this->status, ['pending', 'running'], true);
+    }
+
+    public function appendLog(string $line): void
+    {
+        $this->log = ($this->log ?? '') . '[' . now()->toTimeString() . '] ' . $line . "\n";
+        $this->save();
+    }
+
+    public function progress(int $pct, ?string $message = null): void
+    {
+        $update = ['status' => 'running', 'progress' => max(0, min(100, $pct))];
+        if ($message !== null) {
+            $update['message'] = $message;
+        }
+        $this->update($update);
+        if ($message !== null) {
+            $this->appendLog($message);
+        }
+    }
+
+    public function succeed(string $message = 'Done.'): void
+    {
+        $finished = now();
+        $this->update([
+            'status' => 'success',
+            'progress' => 100,
+            'message' => $message,
+            'finished_at' => $finished,
+            'duration_seconds' => $this->started_at ? (int) abs($this->started_at->diffInSeconds($finished)) : null,
+        ]);
+        $this->appendLog($message);
+    }
+
+    public function fail(string $message): void
+    {
+        $finished = now();
+        $this->update([
+            'status' => 'failed',
+            'message' => substr($message, 0, 480),
+            'finished_at' => $finished,
+            'duration_seconds' => $this->started_at ? (int) abs($this->started_at->diffInSeconds($finished)) : null,
+        ]);
+        $this->appendLog('FAILED: ' . $message);
+    }
+
+    public function getTypeLabelAttribute(): string
+    {
+        return match ($this->type) {
+            'deploy' => 'Deploy',
+            'sync' => 'Sync',
+            'cache_clear' => 'Clear cache',
+            'backup' => 'Backup',
+            'restore' => 'Restore',
+            'env_var_change' => 'Env var change',
+            'provision' => 'Provision',
+            default => ucfirst(str_replace('_', ' ', $this->type)),
+        };
+    }
+}

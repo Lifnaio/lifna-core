@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class DeletionRequest extends Model
+{
+    protected $fillable = [
+        'user_id', 'deletable_type', 'deletable_id', 'type',
+        'status', 'reason', 'scheduled_for', 'processed_at', 'processing_log',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'scheduled_for' => 'datetime',
+            'processed_at' => 'datetime',
+        ];
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function deletable()
+    {
+        return $this->morphTo();
+    }
+}

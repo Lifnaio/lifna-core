@@ -1,0 +1,169 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Environment;
+use App\Models\Site;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Mock provisioning service for local development.
+ * All operations simulate success with realistic delays.
+ * Replace with RealSiteProvisioningService for Hetzner deployment.
+ */
+class MockSiteProvisioningService extends SiteProvisioningService
+{
+    public function provisionSite(Site $site): bool
+    {
+        Log::info("[MOCK] Provisioning site: {$site->slug}");
+
+        // Simulate directory creation
+        $repoPath = config('lifna.git_repo_path') . '/' . $site->slug;
+        if (! is_dir($repoPath)) {
+            @mkdir($repoPath, 0755, true);
+        }
+
+        return true;
+    }
+
+    public function createEnvironment(Site $site, Environment $env): bool
+    {
+        Log::info("[MOCK] Creating environment: {$env->name} for {$site->slug}");
+
+        $path = config('lifna.sites_path') . '/' . $site->slug . '/' . $env->slug;
+        @mkdir($path, 0755, true);
+
+        return true;
+    }
+
+    public function deleteEnvironment(Environment $env): bool
+    {
+        Log::info("[MOCK] Deleting environment: {$env->name}");
+
+        return true;
+    }
+
+    public function deleteSite(Site $site): bool
+    {
+        Log::info("[MOCK] Deleting site: {$site->slug}");
+
+        return true;
+    }
+
+    public function runDrushCommand(Environment $env, string $command): array
+    {
+        Log::info("[MOCK] drush {$command} on {$env->name}");
+
+        return [
+            'success' => true,
+            'output' => "[MOCK] drush {$command} completed successfully.\n",
+            'exit_code' => 0,
+        ];
+    }
+
+    public function runComposerInstall(Environment $env): array
+    {
+        Log::info("[MOCK] composer install on {$env->name}");
+
+        return [
+            'success' => true,
+            'output' => "[MOCK] composer install completed.\nGenerated optimized autoload files.\n",
+            'exit_code' => 0,
+        ];
+    }
+
+    public function runHealthCheck(Environment $env): array
+    {
+        Log::info("[MOCK] Health check on {$env->name}");
+
+        return [
+            'success' => true,
+            'http_status' => 200,
+            'drush_status' => true,
+            'message' => 'Health checks passed (mock).',
+        ];
+    }
+
+    public function fetchGitLog(Site $site, string $branch): array
+    {
+        return [
+            [
+                'hash' => substr(md5($site->slug . $branch), 0, 8),
+                'message' => 'Initial commit',
+                'author' => 'Lifna System',
+                'date' => now()->toDateTimeString(),
+            ],
+        ];
+    }
+
+    public function createBranch(Site $site, string $branch, string $from = 'main'): bool
+    {
+        Log::info("[MOCK] Creating branch {$branch} from {$from} on {$site->slug}");
+
+        return true;
+    }
+
+    public function mergeBranch(Site $site, string $from, string $into): bool
+    {
+        Log::info("[MOCK] Merging {$from} into {$into} on {$site->slug}");
+
+        return true;
+    }
+
+    public function runGitCommand(Environment $env, array $args): array
+    {
+        Log::info('[MOCK] git ' . implode(' ', $args));
+
+        return ['success' => true, 'output' => '[MOCK] git ' . implode(' ', $args), 'exit_code' => 0];
+    }
+
+    public function dumpDatabase(Environment $env, string $outputPath): array
+    {
+        @mkdir(dirname($outputPath), 0755, true);
+        file_put_contents($outputPath, "[MOCK BACKUP] DB dump for {$env->site->slug}/{$env->slug}");
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
+    public function dumpFiles(Environment $env, string $outputPath): array
+    {
+        @mkdir(dirname($outputPath), 0755, true);
+        file_put_contents($outputPath, "[MOCK BACKUP] Files for {$env->site->slug}/{$env->slug}");
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
+    public function restoreDatabase(Environment $env, string $inputPath): array
+    {
+        Log::info("[MOCK] Restoring DB to {$env->slug} from {$inputPath}");
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
+    public function restoreFiles(Environment $env, string $inputPath): array
+    {
+        Log::info("[MOCK] Restoring files to {$env->slug} from {$inputPath}");
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
+    public function syncCodebase(Environment $source, Environment $target): array
+    {
+        Log::info("[MOCK] Syncing codebase {$source->slug} → {$target->slug}");
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
+    public function listBranches(Environment $env): array
+    {
+        return ['main', 'develop'];
+    }
+
+    public function dumpCodebase(Environment $env, string $outputPath): array
+    {
+        @mkdir(dirname($outputPath), 0755, true);
+        file_put_contents($outputPath, "[MOCK CODE EXPORT] {$env->site->slug}/{$env->slug}");
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+}

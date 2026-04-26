@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Site;
+use App\Services\SiteProvisioningService;
+use Illuminate\Console\Command;
+
+/**
+ * Hard-deletes a site, all its environments, backups, deployments, and supporting
+ * records — bypasses the GDPR retention scheduling. For local development only.
+ */
+class WipeSiteCommand extends Command
+{
+    protected $signature = 'lifna:wipe-site {slug : The slug of the site to wipe}';
+
+    protected $description = 'Force-delete a site and all related records (dev/testing only)';
+
+    public function handle(SiteProvisioningService $provisioner): int
+    {
+        $slug = $this->argument('slug');
+
+        $site = Site::withTrashed()->where('slug', $slug)->first();
+        if (! $site) {
+            $this->error("No site with slug \"{$slug}\".");
+
+            return self::FAILURE;
+        }
+
+        $this->warn("Wiping site \"{$site->name}\" ({$slug})...");
+
+        // Tear down real provisioned containers first
+        try {
+            $provisioner->deleteSite($site);
+        } catch (\Throwable $e) {
+            $this->warn("  Provisioner cleanup failed: {$e->getMessage()} (continuing)");
+        }
+
+        $site->environments()->withTrashed()->forceDelete();
+        $site->deployments()->forceDelete();
+        $site->backups()->forceDelete();
+        $site->securityUpdateRuns()->forceDelete();
+        $site->usageRecords()->forceDelete();
+        $site->deletionRequests()->forceDelete();
+        $site->buildCommands()->forceDelete();
+        $site->forceDelete();
+
+        $this->info("Done. Site \"{$slug}\" fully removed.");
+
+        return self::SUCCESS;
+    }
+}

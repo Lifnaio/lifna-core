@@ -1,0 +1,8 @@
+# Mount the host's Docker socket into the web container so Lifna can manage sibling
+# containers (real provisioning). Set LIFNA_DOCKER_SOCK to override the host path —
+# defaults work for OrbStack on macOS. Docker Desktop users can set it to
+# /var/run/docker.sock (which is a symlink Docker Desktop manages).
+services:
+  web:
+    volumes:
+      - "${LIFNA_DOCKER_SOCK:-$HOME/.orbstack/run/docker.sock}:/var/run/docker.sock"

@@ -1,0 +1,35 @@
+#!/bin/bash
+## Description: Run Lifna first-time setup (migrate, seed, npm install)
+## Usage: lifna-setup
+## Example: ddev lifna-setup
+
+set -e
+
+echo "🚀 Running Lifna setup..."
+
+echo "→ Installing PHP dependencies..."
+composer install --no-interaction
+
+echo "→ Generating app key..."
+php artisan key:generate --ansi --no-interaction
+
+echo "→ Running migrations..."
+php artisan migrate --no-interaction
+
+echo "→ Seeding database..."
+php artisan db:seed --no-interaction
+
+echo "→ Installing Node dependencies..."
+npm install
+
+echo "→ Building assets..."
+npm run build
+
+echo ""
+echo "✅ Lifna is ready!"
+echo ""
+echo "  App URL:   $(ddev describe -j 2>/dev/null | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d[\"raw\"][\"primary_url\"])' 2>/dev/null || echo 'https://lifna.ddev.site')"
+echo ""
+echo "  Admin login:    admin@lifna.io / password"
+echo "  Demo customer:  demo@example.com / password"
+echo "  Demo agency:    agency@example.com / password"

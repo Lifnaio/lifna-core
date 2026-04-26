@@ -1,0 +1,71 @@
+<?php
+
+use App\Models\Environment;
+use App\Models\Site;
+use App\Models\User;
+use App\Services\ActionRecorder;
+
+test('start records a running action with started_at and message', function () {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $action = app(ActionRecorder::class)->start('deploy', $site, $env, $user, 'Deploy main');
+
+    expect($action->status)->toBe('running')
+        ->and($action->message)->toBe('Deploy main')
+        ->and($action->started_at)->not->toBeNull()
+        ->and($action->site_id)->toBe($site->id)
+        ->and($action->environment_id)->toBe($env->id)
+        ->and($action->user_id)->toBe($user->id)
+        ->and($action->log)->toContain('Deploy main');
+});
+
+test('progress updates pct + message and appends to log', function () {
+    $action = app(ActionRecorder::class)->start('sync', null, null, null, 'Starting');
+    $action->progress(45, 'Restoring DB');
+
+    $action->refresh();
+    expect($action->progress)->toBe(45)
+        ->and($action->message)->toBe('Restoring DB')
+        ->and($action->log)->toContain('Restoring DB');
+});
+
+test('succeed sets success status, 100%, finished_at, duration', function () {
+    $action = app(ActionRecorder::class)->start('deploy', null, null, null, 'Deploying');
+    sleep(1);
+    $action->succeed('Done.');
+
+    $action->refresh();
+    expect($action->status)->toBe('success')
+        ->and($action->progress)->toBe(100)
+        ->and($action->finished_at)->not->toBeNull()
+        ->and($action->duration_seconds)->toBeGreaterThanOrEqual(1)
+        ->and($action->log)->toContain('Done.');
+});
+
+test('fail sets failed status and truncates very long messages', function () {
+    $action = app(ActionRecorder::class)->start('sync', null, null, null, 'Starting');
+    $action->fail(str_repeat('x', 10000));
+
+    $action->refresh();
+    expect($action->status)->toBe('failed')
+        ->and(strlen($action->message))->toBeLessThanOrEqual(500)
+        ->and($action->finished_at)->not->toBeNull();
+});
+
+test('isRunning returns true while pending or running', function () {
+    $action = app(ActionRecorder::class)->start('deploy', null, null, null, 'Working');
+    expect($action->isRunning())->toBeTrue();
+
+    $action->update(['status' => 'pending']);
+    expect($action->fresh()->isRunning())->toBeTrue();
+
+    $action->succeed();
+    expect($action->fresh()->isRunning())->toBeFalse();
+});
+
+test('typeLabel humanises the type slug', function () {
+    $action = app(ActionRecorder::class)->start('env_var_change', null, null, null, '');
+    expect($action->type_label)->toBe('Env var change');
+});

@@ -1,0 +1,234 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Deployment;
+use App\Models\Environment;
+use App\Models\Site;
+use App\Models\User;
+use Illuminate\Support\Facades\Log;
+
+class DeploymentService
+{
+    public function __construct(
+        private readonly SiteProvisioningService $provisioner,
+        private readonly BackupService $backupService,
+        private readonly ActionRecorder $recorder,
+    ) {}
+
+    public function deploy(
+        Site $site,
+        Environment $env,
+        string $branch,
+        ?User $triggeredBy = null,
+        string $trigger = 'manual',
+        ?int $actionId = null,
+    ): Deployment {
+        $deployment = $site->deployments()->create([
+            'environment_id' => $env->id,
+            'triggered_by' => $triggeredBy?->id,
+            'branch' => $branch,
+            'status' => 'pending',
+            'trigger' => $trigger,
+            'started_at' => now(),
+            'steps' => [],
+        ]);
+
+        $env->update(['status' => 'deploying']);
+
+        // Re-use the Action created at dispatch (so the queue → run transition is visible),
+        // otherwise start a fresh one for direct/synchronous calls.
+        $action = $actionId ? \App\Models\Action::find($actionId) : null;
+        if ($action) {
+            $action->update(['status' => 'running', 'started_at' => $action->started_at ?? now(), 'message' => "Deploy {$branch} to {$env->name}"]);
+            $action->appendLog('Picked up by worker.');
+        } else {
+            $action = $this->recorder->start('deploy', $site, $env, $triggeredBy, "Deploy {$branch} to {$env->name}");
+        }
+
+        try {
+            $this->runDeployment($deployment, $env, $site, $action);
+        } catch (\Throwable $e) {
+            $this->failDeployment($deployment, $env, 'Unexpected error: ' . $e->getMessage());
+            $action->fail('Unexpected error: ' . $e->getMessage());
+            Log::error('Deployment failed', ['deployment_id' => $deployment->id, 'error' => $e->getMessage()]);
+        }
+
+        return $deployment->fresh();
+    }
+
+    private function runDeployment(Deployment $deployment, Environment $env, Site $site, \App\Models\Action $action): void
+    {
+        $steps = [];
+
+        $action->progress(5, 'Starting deploy...');
+
+        // Pre-deploy backup for paid/production environments
+        if ($env->isProduction() && $site->billing_status === 'active') {
+            $action->progress(10, 'Creating pre-deploy backup...');
+            $deployment->appendLog('Creating pre-deploy backup...');
+            $backup = $this->backupService->createPreDeployBackup($site, $env);
+            $deployment->update(['pre_deploy_backup_id' => $backup->id]);
+            $steps[] = ['step' => 'pre_deploy_backup', 'status' => 'ok', 'backup_id' => $backup->id];
+        }
+
+        // Step 0: git fetch + reset for git-sourced sites
+        if (in_array($site->type, ['github', 'gitlab'], true) && $site->git_remote_url) {
+            $branch = $deployment->branch ?: $env->branch;
+            $action->progress(20, "Fetching git origin and resetting to {$branch}");
+            $deployment->appendLog("Fetching git origin and resetting to {$branch}...");
+
+            $fetchResult = $this->provisioner->runGitCommand($env, ['fetch', 'origin']);
+            if (! $fetchResult['success']) {
+                $steps[] = ['step' => 'git_fetch', 'status' => 'failed', 'output' => $fetchResult['output']];
+                $this->failDeployment($deployment, $env, 'git fetch failed: ' . $fetchResult['output']);
+                $action->fail('git fetch failed');
+
+                return;
+            }
+            $resetResult = $this->provisioner->runGitCommand($env, ['reset', '--hard', "origin/{$branch}"]);
+            $steps[] = ['step' => 'git_reset', 'status' => $resetResult['success'] ? 'ok' : 'failed', 'output' => $resetResult['output']];
+            $deployment->appendLog($resetResult['output']);
+            if (! $resetResult['success']) {
+                $this->failDeployment($deployment, $env, 'git reset failed');
+                $action->fail('git reset failed');
+
+                return;
+            }
+        }
+
+        // Step 1: composer install
+        $action->progress(35, 'composer install');
+        $deployment->appendLog('Running composer install...');
+        $result = $this->provisioner->runComposerInstall($env);
+        $steps[] = ['step' => 'composer_install', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
+        if (! $result['success']) {
+            $deployment->appendLog('composer install FAILED: ' . $result['output']);
+            $this->failDeployment($deployment, $env, 'composer install failed');
+            $action->fail('composer install failed');
+
+            return;
+        }
+        $deployment->appendLog($result['output']);
+
+        // Step 2: custom build commands
+        $buildCommands = $site->buildCommands()->where('enabled', true)->get();
+        foreach ($buildCommands as $cmd) {
+            if (! $cmd->appliesToEnvironment($env->type)) {
+                continue;
+            }
+            $deployment->appendLog("Running build command: {$cmd->name}");
+            // In mock mode this is simulated; real implementation runs shell
+            $steps[] = ['step' => "build:{$cmd->name}", 'status' => 'ok'];
+        }
+
+        // Drupal bootstrap check — drush updb/cim/cr all need a working DB connection.
+        // Skip them gracefully on freshly-scaffolded sites that haven't completed the
+        // browser installer yet (the user can complete install at the site URL).
+        $bootstrap = $this->provisioner->runDrushCommand($env, 'status --field=bootstrap');
+        $drupalReady = $bootstrap['success'] && stripos($bootstrap['output'], 'Successful') !== false;
+
+        if (! $drupalReady) {
+            $deployment->appendLog('Drupal not yet installed — skipping drush updb / cim / cr. Complete the browser installer at ' . $env->url);
+            $steps[] = ['step' => 'drupal_post_install', 'status' => 'skipped', 'reason' => 'Drupal not installed'];
+
+            $finished = now();
+            $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
+            $deployment->update([
+                'status' => 'success',
+                'finished_at' => $finished,
+                'duration_seconds' => $duration,
+                'steps' => $steps,
+            ]);
+            $deployment->appendLog('Deployment completed (Drupal install still pending).');
+            $action->succeed("Code deployed to {$env->name}. Complete the Drupal installer at {$env->url}.");
+
+            $env->update(['status' => 'active', 'last_deploy_at' => $finished]);
+            $site->update(['last_deploy_at' => $finished]);
+
+            return;
+        }
+
+        // Step 3: drush updb
+        $action->progress(60, 'drush updb');
+        $deployment->appendLog('Running drush updb...');
+        $result = $this->provisioner->runDrushCommand($env, 'updb -y');
+        $steps[] = ['step' => 'drush_updb', 'status' => $result['success'] ? 'ok' : 'failed'];
+        if (! $result['success']) {
+            $this->failDeployment($deployment, $env, 'drush updb failed');
+            $action->fail('drush updb failed');
+
+            return;
+        }
+        $deployment->appendLog($result['output']);
+
+        // Step 4: drush cim (config import) — only if config/sync has anything to import.
+        // Drupal CMS sites without an exported config workflow have an empty sync dir,
+        // and drush cim refuses to run on empty (it would delete everything).
+        $action->progress(75, 'drush cim');
+        $deployment->appendLog('Running drush cim...');
+        $hasConfig = $this->provisioner->runDrushCommand($env, 'php:eval "echo (count(glob(DRUPAL_ROOT.\"/../config/sync/*.yml\")) > 0) ? 1 : 0;"');
+        if (trim($hasConfig['output']) === '1') {
+            $result = $this->provisioner->runDrushCommand($env, 'cim -y');
+            $steps[] = ['step' => 'drush_cim', 'status' => $result['success'] ? 'ok' : 'failed'];
+            if (! $result['success']) {
+                $this->failDeployment($deployment, $env, 'drush cim failed');
+                $action->fail('drush cim failed');
+
+                return;
+            }
+            $deployment->appendLog($result['output']);
+        } else {
+            $steps[] = ['step' => 'drush_cim', 'status' => 'skipped', 'reason' => 'config/sync is empty'];
+            $deployment->appendLog('Skipping drush cim (no exported config to import).');
+        }
+
+        // Step 5: drush cr (cache rebuild)
+        $action->progress(85, 'drush cr');
+        $deployment->appendLog('Running drush cr...');
+        $result = $this->provisioner->runDrushCommand($env, 'cr');
+        $steps[] = ['step' => 'drush_cr', 'status' => $result['success'] ? 'ok' : 'failed'];
+        $deployment->appendLog($result['output']);
+
+        // Step 6: Health check
+        $action->progress(95, 'Health checks');
+        $deployment->appendLog('Running health checks...');
+        $health = $this->provisioner->runHealthCheck($env);
+        $steps[] = ['step' => 'health_check', 'status' => $health['success'] ? 'ok' : 'warning', 'message' => $health['message']];
+        $deployment->appendLog($health['message']);
+
+        $finished = now();
+        $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
+
+        $deployment->update([
+            'status' => 'success',
+            'finished_at' => $finished,
+            'duration_seconds' => $duration,
+            'steps' => $steps,
+        ]);
+        $deployment->appendLog('Deployment completed successfully.');
+        $action->update(['log' => $deployment->log]);
+        $action->succeed("Deploy {$deployment->branch} to {$env->name} completed in {$duration}s.");
+
+        $env->update([
+            'status' => 'active',
+            'last_deploy_at' => $finished,
+            'health_ok' => $health['success'],
+            'health_message' => $health['message'],
+        ]);
+
+        $site->update(['last_deploy_at' => $finished]);
+    }
+
+    private function failDeployment(Deployment $deployment, Environment $env, string $reason): void
+    {
+        $finished = now();
+        $deployment->update([
+            'status' => 'failed',
+            'finished_at' => $finished,
+            'duration_seconds' => (int) abs($deployment->started_at->diffInSeconds($finished)),
+        ]);
+        $deployment->appendLog("DEPLOYMENT FAILED: {$reason}");
+        $env->update(['status' => 'failed']);
+    }
+}

@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\DataExportRequest;
+use App\Models\Site;
+use App\Services\DataExportService;
+use Illuminate\Http\Request;
+
+class DataExportController extends Controller
+{
+    public function __construct(private readonly DataExportService $exportService) {}
+
+    public function create(Request $request, string $slug)
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+
+        return view('sites.export', compact('site'));
+    }
+
+    public function store(Request $request, string $slug)
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+
+        $validated = $request->validate([
+            'environment_id' => ['required', 'exists:environments,id'],
+            'type' => ['required', 'in:site_db,site_files,site_code,full_site'],
+            'gdpr_acknowledged' => ['accepted'],
+        ]);
+
+        $env = $site->environments()->findOrFail($validated['environment_id']);
+        $export = $this->exportService->createExport($request->user(), $site, $env, $validated['type']);
+
+        return redirect()->route('exports.show', $export->id)
+            ->with('success', 'Export is being prepared.');
+    }
+
+    public function show(DataExportRequest $export)
+    {
+        if ($export->user_id !== auth()->id() && ! auth()->user()->isAdmin()) {
+            abort(403);
+        }
+
+        return view('sites.export-show', compact('export'));
+    }
+
+    public function download(string $token)
+    {
+        $export = DataExportRequest::where('download_token', $token)->firstOrFail();
+
+        if ($export->user_id !== auth()->id() && ! auth()->user()->isAdmin()) {
+            abort(403);
+        }
+
+        if (! $export->isReady()) {
+            return back()->withErrors(['error' => 'Export not available or has expired.']);
+        }
+
+        return $this->exportService->getDownloadResponse($export);
+    }
+}

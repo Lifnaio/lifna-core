@@ -1,0 +1,6 @@
+#!/bin/bash
+## Description: Run a Laravel artisan command
+## Usage: artisan [command]
+## Example: ddev artisan migrate
+
+php /var/www/html/artisan "$@"

@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Environment;
+use App\Models\Site;
+
+/**
+ * Interface for site provisioning — real vs mock implementations.
+ * Replace MockSiteProvisioningService with RealSiteProvisioningService on Hetzner.
+ */
+abstract class SiteProvisioningService
+{
+    abstract public function provisionSite(Site $site): bool;
+
+    abstract public function createEnvironment(Site $site, Environment $env): bool;
+
+    abstract public function deleteEnvironment(Environment $env): bool;
+
+    abstract public function deleteSite(Site $site): bool;
+
+    abstract public function runDrushCommand(Environment $env, string $command): array;
+
+    abstract public function runComposerInstall(Environment $env): array;
+
+    abstract public function runHealthCheck(Environment $env): array;
+
+    abstract public function fetchGitLog(Site $site, string $branch): array;
+
+    abstract public function createBranch(Site $site, string $branch, string $from = 'main'): bool;
+
+    abstract public function mergeBranch(Site $site, string $from, string $into): bool;
+
+    abstract public function runGitCommand(Environment $env, array $args): array;
+
+    /** Stream a gzipped SQL dump to $outputPath. Returns success/failure. */
+    abstract public function dumpDatabase(Environment $env, string $outputPath): array;
+
+    /** Stream a tar.gz of the public files directory to $outputPath. */
+    abstract public function dumpFiles(Environment $env, string $outputPath): array;
+
+    /** Restore a gzipped SQL dump into the env's database. */
+    abstract public function restoreDatabase(Environment $env, string $inputPath): array;
+
+    /** Restore a tar.gz of the public files directory into the env's volume. */
+    abstract public function restoreFiles(Environment $env, string $inputPath): array;
+
+    /** Stream a tar.gz of the codebase (excluding the SQLite DB + uploaded files) to $outputPath. */
+    abstract public function dumpCodebase(Environment $env, string $outputPath): array;
+
+    /** List remote git branches available in the env's repo. Returns array of branch names. */
+    abstract public function listBranches(Environment $env): array;
+
+    /** Copy composer.json/composer.lock from source to target, then composer install. */
+    abstract public function syncCodebase(Environment $source, Environment $target): array;
+
+    protected function sanitiseLogOutput(string $output): string
+    {
+        // Redact common secret patterns to ensure no credentials in logs
+        $patterns = [
+            '/DB_PASSWORD=\S+/' => 'DB_PASSWORD=[REDACTED]',
+            '/STRIPE_SECRET=\S+/' => 'STRIPE_SECRET=[REDACTED]',
+            '/password["\s:=]+\S+/i' => 'password=[REDACTED]',
+            '/token["\s:=]+\S+/i' => 'token=[REDACTED]',
+            '/secret["\s:=]+\S+/i' => 'secret=[REDACTED]',
+            '/-----BEGIN[^-]+-----.*?-----END[^-]+-----/s' => '[CERTIFICATE REDACTED]',
+        ];
+        foreach ($patterns as $pattern => $replacement) {
+            $output = preg_replace($pattern, $replacement, $output);
+        }
+
+        return $output;
+    }
+}

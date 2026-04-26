@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\Environment;
+use App\Models\Site;
+use App\Models\User;
+use App\Services\DeploymentService;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+
+class DeployEnvironmentJob implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 2;
+
+    public int $timeout = 600;
+
+    public function __construct(
+        private readonly Site $site,
+        private readonly Environment $environment,
+        private readonly string $branch,
+        private readonly ?User $triggeredBy = null,
+        private readonly string $trigger = 'manual',
+        private readonly ?int $actionId = null,
+    ) {}
+
+    public function handle(DeploymentService $deploymentService): void
+    {
+        $deploymentService->deploy(
+            $this->site,
+            $this->environment,
+            $this->branch,
+            $this->triggeredBy,
+            $this->trigger,
+            $this->actionId,
+        );
+    }
+}
