@@ -1,43 +1,44 @@
 <x-app-layout title="Agency Discount Applications">
-    <div class="max-w-4xl mx-auto space-y-6">
-        <h1 class="text-2xl font-bold text-gray-900">Agency Discount Applications</h1>
+    <x-page-header title="Agency discount applications" subtitle="Review and approve volume discount requests." icon="lucide:percent" />
 
-        @foreach($applications as $app)
-        <div class="bg-white rounded-xl border border-gray-200 p-6">
+    <div class="max-w-4xl space-y-4">
+        @forelse($applications as $app)
+        <x-card>
             <div class="flex items-start justify-between mb-4">
                 <div>
-                    <h2 class="text-base font-semibold text-gray-900">{{ $app->agency->name }}</h2>
-                    <p class="text-sm text-gray-500">{{ $app->submittedBy->email ?? '—' }} · Applied {{ $app->created_at->format('d M Y') }}</p>
-                    <p class="text-sm text-gray-700 mt-1">Active sites: <strong>{{ $app->active_site_count }}</strong></p>
+                    <h3 class="text-base font-semibold text-slate-900">{{ $app->agency->name }}</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">{{ $app->submittedBy->email ?? '—' }} · Applied {{ $app->created_at->format('d M Y') }}</p>
+                    <p class="text-sm text-slate-700 mt-2">Active sites: <strong>{{ $app->active_site_count }}</strong></p>
                 </div>
-                <span class="text-xs bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded-full font-semibold">Pending</span>
+                <x-badge tone="warning">Pending</x-badge>
             </div>
 
             @if($app->notes)
-            <div class="bg-gray-50 rounded-lg p-3 mb-4">
-                <p class="text-sm text-gray-700">{{ $app->notes }}</p>
+            <div class="bg-slate-50 rounded-xl p-3 mb-4">
+                <p class="text-sm text-slate-700">{{ $app->notes }}</p>
             </div>
             @endif
 
-            <form method="POST" action="{{ route('admin.discount-applications.review', $app->id) }}" class="flex gap-3">
+            <form method="POST" action="{{ route('admin.discount-applications.review', $app->id) }}" class="flex flex-wrap items-center gap-2">
                 @csrf
-                <input type="text" name="admin_notes" placeholder="Admin notes (optional)" class="flex-1 rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm">
-                <button type="submit" name="decision" value="approved" class="px-4 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 font-medium">
+                <input type="text" name="admin_notes" placeholder="Admin notes (optional)"
+                       class="flex-1 min-w-[200px] rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                <button type="submit" name="decision" value="approved"
+                        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg shadow-sm">
                     Approve (10% discount)
                 </button>
-                <button type="submit" name="decision" value="rejected" class="px-4 py-2 border border-red-300 text-red-600 text-sm rounded-lg hover:bg-red-50 font-medium">
+                <button type="submit" name="decision" value="rejected"
+                        class="px-4 py-2 bg-white border border-red-300 text-red-700 hover:bg-red-50 text-sm font-semibold rounded-lg">
                     Reject
                 </button>
             </form>
-        </div>
-        @endforeach
-
-        @if($applications->isEmpty())
-        <div class="text-center py-12 bg-white rounded-xl border border-gray-200">
-            <p class="text-gray-500 text-sm">No pending discount applications.</p>
-        </div>
-        @endif
-
-        {{ $applications->links() }}
+        </x-card>
+        @empty
+        <x-card>
+            <x-empty-state icon="lucide:percent" title="No pending applications"
+                           description="Volume discount requests will show up here when an eligible agency applies." />
+        </x-card>
+        @endforelse
+        <div>{{ $applications->links() }}</div>
     </div>
 </x-app-layout>

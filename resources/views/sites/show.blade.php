@@ -1,317 +1,351 @@
-<x-app-layout :title="$site->name">
-    @php
-        $hasActiveAction = $site->actions()->whereIn('status', ['pending', 'running'])->exists();
-    @endphp
+@php
+    $hasActiveAction = $site->actions()->whereIn('status', ['pending', 'running'])->exists();
+    $deployCount = $site->deployments()->count();
+    $envs = $site->environments;
+    $childrenBySource = $envs->groupBy('source_environment_id');
+    $recentActions = $site->actions()->with('environment', 'user')->take(15)->get();
+    $storage = app(\App\Services\UsageService::class)->storageStatus($site);
+    $blockMb = (int) config('lifna.storage.block_mb');
+    $statusTone = match ($site->status) {
+        'active' => 'success',
+        'provisioning' => 'info',
+        'failed' => 'danger',
+        'billing_required' => 'warning',
+        default => 'neutral',
+    };
 
-    @if($hasActiveAction)
-        <script>window.lifnaAutoRefreshSeconds = 2;</script>
+    $renderTree = function ($parentId, $depth) use (&$renderTree, $childrenBySource, $site) {
+        $kids = $childrenBySource->get($parentId, collect())->sortBy(fn ($e) => [
+            ['production' => 0, 'development' => 1, 'preview' => 2][$e->type] ?? 9,
+            $e->name,
+        ]);
+        $out = '';
+        foreach ($kids as $env) {
+            $badge = match ($env->type) {
+                'production'  => 'PROD',
+                'development' => 'DEV',
+                'preview'     => 'PREVIEW',
+                default       => strtoupper($env->type),
+            };
+            $out .= view('sites._env_row', compact('env', 'site', 'depth', 'badge'))->render();
+            $out .= $renderTree($env->id, $depth + 1);
+        }
+        return $out;
+    };
+@endphp
+<x-app-layout :title="$site->name" :currentSite="$site">
+    @if($hasActiveAction)<script>window.lifnaAutoRefreshSeconds = 2;</script>@endif
+
+    <x-page-header :title="$site->name" icon="lucide:globe"
+                   :breadcrumbs="[
+                        ['label' => 'Sites', 'url' => route('sites.index')],
+                        ['label' => $site->name],
+                   ]">
+        <x-slot:meta>
+            <x-badge :tone="$statusTone" :pulse="$site->status === 'provisioning'">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
+            <a href="{{ $site->main_url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                {{ $site->main_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+            </a>
+        </x-slot:meta>
+        <x-slot:actions>
+            @if($site->status === 'active' && $site->productionEnvironment)
+            <x-button variant="primary" icon="lucide:external-link" :href="$site->productionEnvironment->url" target="_blank" rel="noopener">Open site</x-button>
+            @endif
+        </x-slot:actions>
+    </x-page-header>
+
+    {{-- "What's next?" panel for first-time / unconfigured sites --}}
+    @if($deployCount === 0 && $site->status === 'active')
+    <x-card padding="px-6 pb-5" class="mb-5 bg-purple-50 border-purple-200">
+        <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-full bg-purple-700 flex items-center justify-center flex-shrink-0">
+                <iconify-icon icon="lucide:sparkles" class="text-white text-xl"></iconify-icon>
+            </div>
+            <div class="flex-1">
+                <p class="font-semibold text-slate-900">Your site is live — what's next?</p>
+                <ol class="mt-3 space-y-1.5 text-sm text-slate-700 list-decimal list-inside">
+                    <li><a href="{{ $site->main_url }}" target="_blank" class="font-medium text-purple-800 hover:underline">Open the installer</a> and finish the Drupal setup wizard</li>
+                    <li>Add a custom domain when you're ready (free with the £25/mo tier)</li>
+                    <li>Spin up a <code class="bg-white px-1 rounded">develop</code> environment so you can preview changes safely</li>
+                    <li>Enable Redis cache (free) for faster page loads</li>
+                </ol>
+            </div>
+        </div>
+    </x-card>
     @endif
 
-    <div class="space-y-6">
-
-        {{-- Header --}}
-        <div class="flex items-start justify-between">
-            <div>
-                <div class="flex items-center gap-3 mb-1">
-                    <a href="{{ route('sites.index') }}" class="text-gray-400 hover:text-gray-600 text-sm">← Sites</a>
-                </div>
-                <h1 class="text-2xl font-bold text-gray-900">{{ $site->name }}</h1>
-                <p class="text-sm text-gray-500 mt-0.5">
-                    <a href="{{ $site->main_url }}" target="_blank" class="text-purple-600 hover:underline">{{ $site->main_url }}</a>
-                </p>
+    {{-- Billing banners --}}
+    @if(in_array($site->billing_status, ['past_due','restricted','suspended','cancelled']))
+        @php
+            $bannerCopy = match($site->billing_status) {
+                'past_due'   => ['Payment failed. Please update your card — deploys will be blocked in 7 days.', 'warning'],
+                'restricted' => ['Deploys and domain changes are blocked due to unpaid invoices. Update your card to restore access.', 'warning'],
+                'suspended'  => ['This site is suspended for non-payment. Update your card to bring it back online.', 'danger'],
+                'cancelled'  => ['This site has been cancelled.', 'neutral'],
+            };
+        @endphp
+        <x-card :tone="$bannerCopy[1]" padding="px-5 py-4" class="mb-5">
+            <div class="flex items-center gap-3">
+                <iconify-icon icon="lucide:credit-card" class="text-xl text-amber-700 flex-shrink-0"></iconify-icon>
+                <span class="flex-1 text-sm text-slate-900">{{ $bannerCopy[0] }}</span>
+                <a href="{{ route('account.show') }}" class="text-sm font-medium underline whitespace-nowrap">Update billing</a>
             </div>
-            <div class="flex items-center gap-2">
-                @if($site->status === 'active' && $site->productionEnvironment)
-                <a href="{{ $site->productionEnvironment->url }}" target="_blank" rel="noopener"
-                   class="inline-flex items-center gap-1.5 px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700 transition-colors">
-                    <iconify-icon icon="lucide:external-link" class="text-base"></iconify-icon>
-                    Open site
-                </a>
-                @endif
-                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold
-                    {{ $site->status === 'active' ? 'bg-green-100 text-green-800' : '' }}
-                    {{ $site->status === 'provisioning' ? 'bg-blue-100 text-blue-800' : '' }}
-                    {{ $site->status === 'failed' ? 'bg-red-100 text-red-800' : '' }}
-                    {{ $site->status === 'billing_required' ? 'bg-yellow-100 text-yellow-800' : '' }}
-                    {{ !in_array($site->status, ['active','provisioning','failed','billing_required']) ? 'bg-gray-100 text-gray-800' : '' }}
-                ">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</span>
+        </x-card>
+    @elseif($site->billing_status === 'billing_required')
+        <x-card tone="warning" padding="px-5 py-4" class="mb-5">
+            <div class="flex items-center gap-3">
+                <iconify-icon icon="lucide:alert-triangle" class="text-xl text-amber-700 flex-shrink-0"></iconify-icon>
+                <span class="text-sm">Payment method required to activate your custom domain. <a href="{{ route('support.create', ['type' => 'billing_issue']) }}" class="underline font-medium">Contact support</a> or add a payment method.</span>
             </div>
-        </div>
+        </x-card>
+    @endif
 
-        {{-- Billing required warning --}}
-        @if($site->billing_status !== 'active' && $site->custom_domain)
-        <div class="flex items-center gap-3 p-4 bg-yellow-50 border border-yellow-200 rounded-xl text-sm text-yellow-800">
-            <svg class="w-5 h-5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
-            <span>Payment method required to activate your custom domain. <a href="{{ route('support.create', ['type' => 'billing_issue']) }}" class="underline">Contact support</a> or add a payment method.</span>
-        </div>
-        @endif
+    {{-- Usage warnings --}}
+    @if($site->currentUsage?->over_limit)
+        <x-card tone="danger" padding="px-5 py-4" class="mb-5">
+            <p class="text-sm text-red-900 flex items-center gap-2">
+                <iconify-icon icon="lucide:alert-triangle"></iconify-icon>
+                This site has exceeded its usage limits.
+                <a href="{{ route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id]) }}" class="underline font-medium ml-1">Contact support</a>
+            </p>
+        </x-card>
+    @elseif($site->currentUsage?->hasAnyWarning())
+        <x-card tone="warning" padding="px-5 py-4" class="mb-5">
+            <p class="text-sm text-amber-900 flex items-center gap-2">
+                <iconify-icon icon="lucide:alert-circle"></iconify-icon>
+                This site is approaching its usage limits.
+            </p>
+        </x-card>
+    @endif
 
-        {{-- Usage warning --}}
-        @if($site->currentUsage?->over_limit)
-        <div class="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800">
-            <span>⚠ This site has exceeded its usage limits. Please <a href="{{ route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id]) }}" class="underline">contact support</a> to discuss an upgrade.</span>
-        </div>
-        @elseif($site->currentUsage?->hasAnyWarning())
-        <div class="flex items-center gap-3 p-4 bg-yellow-50 border border-yellow-200 rounded-xl text-sm text-yellow-800">
-            <span>⚠ This site is approaching its usage limits.</span>
-        </div>
-        @endif
-
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {{-- Left: environments + actions --}}
-            <div class="lg:col-span-2 space-y-6 min-w-0">
-                {{-- Environments --}}
-                <div class="bg-white rounded-xl border border-gray-200 p-6 min-w-0">
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-base font-semibold text-gray-900">Environments</h2>
-                    </div>
-
-                    @php
-                        $envs = $site->environments;
-
-                        // Group children by source_environment_id; null = root (production)
-                        $childrenBySource = $envs->groupBy('source_environment_id');
-
-                        $badgeFor = fn ($e) => match ($e->type) {
-                            'production'  => 'PROD',
-                            'development' => 'DEV',
-                            'preview'     => 'PREVIEW',
-                            default       => strtoupper($e->type),
-                        };
-
-                        // Walk the tree starting from envs that have no source (typically production)
-                        $renderTree = function ($parentId, $depth) use (&$renderTree, $childrenBySource, $site, $badgeFor) {
-                            $kids = $childrenBySource->get($parentId, collect())->sortBy(fn ($e) => [
-                                ['production' => 0, 'development' => 1, 'preview' => 2][$e->type] ?? 9,
-                                $e->name,
-                            ]);
-                            $out = '';
-                            foreach ($kids as $env) {
-                                $out .= view('sites._env_row', [
-                                    'env'   => $env,
-                                    'site'  => $site,
-                                    'depth' => $depth,
-                                    'badge' => $badgeFor($env),
-                                ])->render();
-                                $out .= $renderTree($env->id, $depth + 1);
-                            }
-                            return $out;
-                        };
-                    @endphp
-
-                    @if($envs->isEmpty())
-                    <p class="text-sm text-gray-500">No environments yet.</p>
-                    @else
-                    <div class="space-y-2">
-                        {!! $renderTree(null, 0) !!}
-                    </div>
-                    @endif
-
-                    {{-- Create develop environment --}}
-                    @if(!$site->environments->where('type', 'development')->first())
-                    <div class="mt-4 pt-4 border-t border-gray-100">
-                        <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}">
-                            @csrf
-                            <button type="submit" class="w-full flex items-center justify-center gap-2 py-2.5 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-600 hover:border-purple-400 hover:text-purple-600 transition-colors">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                                Create develop/test environment
-                            </button>
-                        </form>
-                    </div>
-                    @endif
-
-                    {{-- Create preview environment --}}
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
+        <div class="space-y-5 min-w-0">
+            {{-- Environments --}}
+            <x-card title="Environments" subtitle="Production, develop, and preview branches.">
+                <x-slot:actions>
                     @if($site->canAddPreviewEnvironment())
-                    <div class="mt-3">
-                        <details class="group">
-                            <summary class="cursor-pointer text-sm text-purple-600 hover:text-purple-800 font-medium flex items-center gap-1">
-                                <svg class="w-4 h-4 group-open:rotate-90 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                                Create preview environment ({{ $site->preview_env_count }}/{{ config('lifna.max_preview_environments') }})
-                            </summary>
-                            <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="mt-3 flex gap-3">
-                                @csrf
-                                <input type="text" name="branch" placeholder="feature/my-branch" required
-                                       list="lifna-branches-{{ $site->slug }}"
-                                       class="flex-1 rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm">
-                                @if(!empty($branches))
-                                <datalist id="lifna-branches-{{ $site->slug }}">
-                                    @foreach($branches as $branch)
-                                    <option value="{{ $branch }}"></option>
-                                    @endforeach
-                                </datalist>
-                                @endif
-                                <select name="source" class="rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm">
-                                    @foreach($site->environments as $sourceEnv)
-                                    <option value="{{ $sourceEnv->slug }}">from {{ $sourceEnv->name }}</option>
-                                    @endforeach
-                                </select>
-                                <button type="submit" class="px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 font-medium">
-                                    Create
-                                </button>
-                            </form>
-                        </details>
-                    </div>
+                    <span class="text-xs text-slate-500">{{ $site->preview_env_count }}/{{ config('lifna.max_preview_environments') }} previews</span>
                     @endif
+                </x-slot:actions>
+
+                @if($envs->isEmpty())
+                <x-empty-state icon="lucide:git-branch" title="No environments yet"
+                               description="Provisioning will create your production environment automatically." />
+                @else
+                <div class="space-y-2">
+                    {!! $renderTree(null, 0) !!}
                 </div>
+                @endif
 
-                {{-- Activity (all action types across all environments) --}}
-                <div class="bg-white rounded-xl border border-gray-200 p-6 min-w-0">
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-base font-semibold text-gray-900">Activity</h2>
-                    </div>
-                    @php
-                        $recentActions = $site->actions()->with('environment', 'user')->take(15)->get();
-                        $typeColors = [
-                            'deploy'         => 'bg-purple-100 text-purple-800',
-                            'sync'           => 'bg-blue-100 text-blue-800',
-                            'cache_clear'    => 'bg-cyan-100 text-cyan-800',
-                            'cron'           => 'bg-emerald-100 text-emerald-800',
-                            'backup'         => 'bg-amber-100 text-amber-800',
-                            'restore'        => 'bg-orange-100 text-orange-800',
-                            'env_var_change' => 'bg-rose-100 text-rose-800',
-                            'provision'      => 'bg-indigo-100 text-indigo-800',
-                        ];
-                    @endphp
-                    @forelse($recentActions as $a)
-                    <div class="flex items-center gap-3 py-2 border-b border-gray-50 last:border-0">
-                        <div class="w-2 h-2 rounded-full flex-shrink-0
-                            {{ $a->status === 'success' ? 'bg-green-500' : '' }}
-                            {{ $a->status === 'failed' ? 'bg-red-500' : '' }}
-                            {{ in_array($a->status, ['pending','running']) ? 'bg-blue-500 animate-pulse' : '' }}
-                            {{ $a->status === 'cancelled' ? 'bg-gray-400' : '' }}
-                        "></div>
+                @if(!$site->environments->where('type', 'development')->first())
+                <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}" class="mt-4 pt-4 border-t border-slate-100">
+                    @csrf
+                    <button type="submit" class="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-slate-300 rounded-xl text-sm text-slate-600 hover:border-purple-400 hover:text-purple-700 hover:bg-purple-50 transition-colors">
+                        <iconify-icon icon="lucide:plus"></iconify-icon>
+                        Create develop / test environment
+                    </button>
+                </form>
+                @endif
 
-                        <span class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded uppercase tracking-wide flex-shrink-0 {{ $typeColors[$a->type] ?? 'bg-gray-100 text-gray-700' }}">
-                            {{ $a->type_label }}
-                        </span>
-
-                        @if($a->environment)
-                        <span class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono rounded flex-shrink-0 bg-gray-100 text-gray-700">
-                            {{ $a->environment->name }}
-                        </span>
-                        @endif
-
-                        <div class="flex-1 min-w-0">
-                            <p class="text-sm text-gray-900 truncate">{{ $a->message }}</p>
-                            @if(in_array($a->status, ['pending','running']) && $a->progress > 0)
-                            <div class="mt-1.5 flex items-center gap-2">
-                                <div class="h-1.5 flex-1 bg-blue-100 rounded-full overflow-hidden">
-                                    <div class="h-1.5 bg-blue-600 rounded-full transition-all duration-500 ease-out" style="width: {{ $a->progress }}%"></div>
-                                </div>
-                                <span class="text-[10px] font-semibold text-blue-700 tabular-nums w-8 text-right">{{ $a->progress }}%</span>
-                            </div>
-                            @else
-                            <p class="text-xs text-gray-400">
-                                {{ $a->created_at->diffForHumans() }}
-                                @if($a->duration_seconds) · {{ $a->duration_seconds }}s @endif
-                                @if($a->user) · {{ $a->user->name }} @endif
-                            </p>
-                            @endif
-                        </div>
-
-                        <a href="{{ route('actions.show', [$site->slug, $a->id]) }}"
-                           data-action-log-url="{{ route('actions.json', [$site->slug, $a->id]) }}"
-                           class="text-xs text-purple-600 hover:underline whitespace-nowrap flex-shrink-0">View log</a>
-                    </div>
-                    @empty
-                    <p class="text-sm text-gray-500">No activity yet.</p>
-                    @endforelse
-                </div>
-            </div>
-
-            {{-- Right: info + quick actions --}}
-            <div class="space-y-4">
-                {{-- Site info --}}
-                <div class="bg-white rounded-xl border border-gray-200 p-5">
-                    <h3 class="text-sm font-semibold text-gray-900 mb-3">Site info</h3>
-                    <dl class="space-y-2 text-sm">
-                        <div class="flex justify-between">
-                            <dt class="text-gray-500">Type</dt>
-                            <dd class="font-medium text-gray-900">{{ ucfirst($site->type) }}</dd>
-                        </div>
-                        <div class="flex justify-between">
-                            <dt class="text-gray-500">PHP</dt>
-                            <dd class="font-medium text-gray-900">{{ $site->php_version }}</dd>
-                        </div>
-                        <div class="flex justify-between">
-                            <dt class="text-gray-500">Billing</dt>
-                            <dd class="font-medium text-gray-900">{{ ucfirst($site->billing_status) }}</dd>
-                        </div>
-                        @if($site->isInTrialPeriod() && $site->billing_status === 'free')
-                        <div class="flex justify-between">
-                            <dt class="text-gray-500">Trial ends</dt>
-                            <dd class="font-medium text-gray-900">{{ $site->trial_ends_at?->format('d M Y') }}</dd>
-                        </div>
-                        @endif
-                        <div class="flex justify-between">
-                            <dt class="text-gray-500">Auto updates</dt>
-                            <dd class="font-medium text-gray-900">{{ $site->auto_security_updates ? 'Enabled' : 'Disabled' }}</dd>
-                        </div>
-                    </dl>
-                </div>
-
-                {{-- Custom domain --}}
-                <div class="bg-white rounded-xl border border-gray-200 p-5">
-                    <h3 class="text-sm font-semibold text-gray-900 mb-3">Custom domain</h3>
-                    @if($site->custom_domain)
-                    <div class="flex items-center gap-2 mb-3">
-                        <code class="text-sm bg-gray-100 px-2 py-1 rounded">{{ $site->custom_domain }}</code>
-                        @if(!$site->custom_domain_verified)
-                        <span class="text-xs bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded-full">Unverified</span>
-                        @endif
-                    </div>
-                    @if(!$site->custom_domain_verified)
-                    <div class="text-xs text-gray-500 space-y-1">
-                        <p>Add this DNS record to your domain:</p>
-                        <code class="block bg-gray-50 border border-gray-200 p-2 rounded text-xs">
-                            CNAME {{ $site->custom_domain }} → {{ $site->slug }}.lifna.io
-                        </code>
-                    </div>
-                    @endif
-                    @else
-                    <p class="text-sm text-gray-500 mb-3">No custom domain yet. Add one when ready to go live.</p>
-                    <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="flex gap-2">
+                @if($site->canAddPreviewEnvironment())
+                <details class="mt-3 group">
+                    <summary class="cursor-pointer text-sm text-purple-700 hover:text-purple-900 font-medium flex items-center gap-1">
+                        <iconify-icon icon="lucide:plus-circle"></iconify-icon>
+                        Create preview environment
+                    </summary>
+                    <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="mt-3 grid sm:grid-cols-[1fr,1fr,auto] gap-2">
                         @csrf
-                        <input type="text" name="custom_domain" placeholder="www.example.com" required
-                               class="flex-1 rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-xs">
-                        <button type="submit" class="px-3 py-1.5 bg-purple-600 text-white text-xs rounded-lg hover:bg-purple-700 font-medium whitespace-nowrap">
-                            Add domain
-                        </button>
+                        <input type="text" name="branch" placeholder="feature/my-branch" required
+                               list="lifna-branches-{{ $site->slug }}"
+                               class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        @if(!empty($branches))
+                        <datalist id="lifna-branches-{{ $site->slug }}">@foreach($branches as $branch)<option value="{{ $branch }}"></option>@endforeach</datalist>
+                        @endif
+                        <select name="source" class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            @foreach($site->environments as $sourceEnv)
+                            <option value="{{ $sourceEnv->slug }}">from {{ $sourceEnv->name }}</option>
+                            @endforeach
+                        </select>
+                        <x-button variant="primary" size="sm">Create</x-button>
                     </form>
-                    <p class="text-xs text-gray-400 mt-2">Adding a domain activates billing at £25/month.</p>
-                    @endif
-                </div>
+                </details>
+                @endif
+            </x-card>
 
-                {{-- Quick links --}}
-                <div class="bg-white rounded-xl border border-gray-200 p-5">
-                    <h3 class="text-sm font-semibold text-gray-900 mb-3">Quick links</h3>
-                    <nav class="space-y-1">
-<a href="{{ route('security-updates.index', $site->slug) }}" class="flex items-center gap-2 text-sm text-gray-600 hover:text-purple-700 py-1">
-                            <iconify-icon icon="lucide:shield-check" class="text-base"></iconify-icon> Security updates
-                        </a>
-                        <a href="{{ route('exports.create', $site->slug) }}" class="flex items-center gap-2 text-sm text-gray-600 hover:text-purple-700 py-1">
-                            <iconify-icon icon="lucide:download" class="text-base"></iconify-icon> Download for DDEV
-                        </a>
-                        <a href="{{ route('support.create', ['type' => 'general', 'site_id' => $site->id]) }}" class="flex items-center gap-2 text-sm text-gray-600 hover:text-purple-700 py-1">
-                            <iconify-icon icon="lucide:message-circle" class="text-base"></iconify-icon> Get support
-                        </a>
-                    </nav>
-                </div>
-
-                {{-- Danger zone --}}
-                <div class="bg-white rounded-xl border border-red-200 p-5">
-                    <h3 class="text-sm font-semibold text-red-900 mb-3">Danger zone</h3>
-                    <form method="POST" action="{{ route('sites.destroy', $site->slug) }}"
-                          onsubmit="return confirm('Delete this site? This immediately removes the container, volume, and database record. This cannot be undone.')">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="w-full text-sm text-red-600 border border-red-300 rounded-lg py-2 hover:bg-red-50 transition-colors font-medium">
-                            Delete this site
-                        </button>
-                    </form>
-                </div>
-            </div>
+            {{-- Activity --}}
+            <x-activity-feed :actions="$recentActions" />
         </div>
+
+        {{-- Right: info + quick actions --}}
+        <aside class="space-y-5">
+            <x-card title="Site info">
+                <dl class="space-y-2 text-sm">
+                    <div class="flex justify-between"><dt class="text-slate-500">Type</dt><dd class="font-medium text-slate-900">{{ ucfirst($site->type) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">PHP</dt><dd class="font-medium text-slate-900">{{ $site->php_version }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Billing</dt><dd class="font-medium text-slate-900">{{ ucfirst($site->billing_status) }}</dd></div>
+                    @if($site->isInTrialPeriod() && $site->billing_status === 'free')
+                    <div class="flex justify-between"><dt class="text-slate-500">Trial ends</dt><dd class="font-medium text-slate-900">{{ $site->trial_ends_at?->format('d M Y') }}</dd></div>
+                    @endif
+                    <div class="flex justify-between"><dt class="text-slate-500">Auto updates</dt><dd class="font-medium text-slate-900">{{ $site->auto_security_updates ? 'Enabled' : 'Disabled' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Database</dt><dd class="font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd></div>
+                </dl>
+            </x-card>
+
+            {{-- Custom domain --}}
+            <x-card title="Custom domain">
+                @if($site->custom_domain)
+                @php
+                    $dnsTone = ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$site->domain_status] ?? 'neutral';
+                    $sslTone = ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$site->ssl_status] ?? 'neutral';
+                @endphp
+                <code class="text-sm bg-slate-100 px-2 py-1 rounded block mb-3 truncate">{{ $site->custom_domain }}</code>
+                <div class="flex gap-1.5 mb-3 flex-wrap">
+                    <x-badge :tone="$dnsTone">DNS: {{ ucfirst($site->domain_status) }}</x-badge>
+                    <x-badge :tone="$sslTone">SSL: {{ ucfirst($site->ssl_status) }}</x-badge>
+                </div>
+                @if($site->domain_status !== 'verified')
+                <p class="text-xs text-slate-600 mb-1">Add at your registrar:</p>
+                <code class="block bg-slate-50 border border-slate-200 p-2 rounded text-[11px] font-mono break-all">CNAME {{ $site->custom_domain }} → {{ $site->slug }}.{{ config('lifna.domain') }}</code>
+                @if($site->domain_check_error)<p class="text-xs text-red-600 mt-1">{{ $site->domain_check_error }}</p>@endif
+                @if($site->domain_last_checked_at)<p class="text-xs text-slate-400 mt-1">Last checked {{ $site->domain_last_checked_at->diffForHumans() }}</p>@endif
+                <form method="POST" action="{{ route('sites.domain.verify', $site->slug) }}" class="mt-2">
+                    @csrf
+                    <x-button variant="ghost" size="sm">Verify now</x-button>
+                </form>
+                @endif
+                @else
+                <p class="text-sm text-slate-500 mb-3">No custom domain yet. Add one when ready to go live.</p>
+                <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="space-y-2">
+                    @csrf
+                    <input type="text" name="custom_domain" placeholder="www.example.com" required
+                           class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                    <x-button variant="primary" size="sm" class="w-full">Add domain</x-button>
+                </form>
+                <p class="text-xs text-slate-400 mt-2">Adding a domain activates billing at £25/month.</p>
+                @endif
+            </x-card>
+
+            {{-- Storage --}}
+            <x-card>
+                <x-slot:title>Storage</x-slot:title>
+                <x-slot:actions>
+                    <form method="POST" action="{{ route('sites.storage.refresh', $site->slug) }}">
+                        @csrf
+                        <button type="submit" title="Re-measure disk usage" class="text-xs text-purple-700 hover:text-purple-900 font-medium">Refresh</button>
+                    </form>
+                </x-slot:actions>
+                <x-usage-meter label="Used" unit="MB"
+                               :used="$storage['used_mb']" :quota="$storage['quota_mb']"
+                               :segments="[
+                                    ['label' => 'Database', 'value' => $storage['db_mb'], 'tone' => 'primary'],
+                                    ['label' => 'Files', 'value' => $storage['files_mb'], 'tone' => 'secondary'],
+                               ]" />
+                @if($storage['hard_block'])
+                <p class="text-xs text-red-600 mt-2">Over quota — deploys are blocked. Buy more storage to continue.</p>
+                @elseif($storage['soft_warn'])
+                <p class="text-xs text-amber-700 mt-2">Approaching the storage limit.</p>
+                @endif
+                @if($site->storage_addon_blocks > 0)
+                <p class="text-xs text-slate-500 mt-2">+{{ $site->storage_addon_blocks }} × 10 GB addon ({{ '£' . number_format($site->storage_addon_blocks * config('lifna.storage.block_price_pence') / 100, 2) }}/mo)</p>
+                @endif
+                @if($storage['recorded_at'])
+                <p class="text-xs text-slate-400 mt-1">Measured {{ $storage['recorded_at']->diffForHumans() }}.</p>
+                @endif
+                <form method="POST" action="{{ route('sites.storage.buy', $site->slug) }}" class="mt-3">
+                    @csrf
+                    <input type="hidden" name="blocks" value="1">
+                    <x-button variant="primary" size="sm" class="w-full">+ 10 GB (£{{ number_format(config('lifna.storage.block_price_pence') / 100, 2) }}/mo)</x-button>
+                </form>
+                @if($site->storage_addon_blocks > 0)
+                <form method="POST" action="{{ route('sites.storage.remove', $site->slug) }}" class="mt-2"
+                      onsubmit="return confirm('Remove a 10 GB storage addon block?')">
+                    @csrf
+                    <input type="hidden" name="blocks" value="1">
+                    <button type="submit" class="text-xs text-slate-500 hover:text-slate-900 w-full text-center">Remove a block</button>
+                </form>
+                @endif
+            </x-card>
+
+            {{-- Database tier (only when SQLite) --}}
+            @unless($site->usesMariadb())
+            <x-card title="Database">
+                <x-badge tone="neutral">SQLite</x-badge>
+                <p class="text-xs text-slate-500 mt-2">Default. Free, fast, single-writer. Best for previews + low-traffic sites.</p>
+                <form method="POST" action="{{ route('sites.database.promote', $site->slug) }}" class="mt-3"
+                      onsubmit="return confirm('Promote this site to MariaDB? Each env is backed up first; data is migrated and the runner restarts. If anything fails the site auto-reverts to SQLite.')">
+                    @csrf
+                    <x-button variant="primary" size="sm" icon="lucide:arrow-up-circle" class="w-full">Upgrade to MariaDB</x-button>
+                </form>
+            </x-card>
+            @endunless
+
+            {{-- Add-ons --}}
+            <x-card title="Add-ons">
+                <form method="POST" action="{{ route('sites.addons', $site->slug) }}" class="space-y-3">
+                    @csrf
+                    <label class="flex items-start gap-3 text-sm cursor-pointer">
+                        <input type="checkbox" name="redis_enabled" value="1" {{ $site->redis_enabled ? 'checked' : '' }}
+                               class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <div class="min-w-0">
+                            <div class="font-medium text-slate-900">Redis cache <span class="text-xs text-emerald-700 ml-1">free</span></div>
+                            <div class="text-xs text-slate-500">Page + entity cache. Faster page loads.</div>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-3 text-sm cursor-pointer">
+                        <input type="checkbox" name="solr_enabled" value="1" {{ $site->solr_enabled ? 'checked' : '' }}
+                               class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <div class="min-w-0">
+                            <div class="font-medium text-slate-900">Apache Solr <span class="text-xs text-purple-700 ml-1">+£{{ number_format(config('lifna.solr.price_pence') / 100, 2) }}/mo</span></div>
+                            <div class="text-xs text-slate-500">Search API backend.</div>
+                        </div>
+                    </label>
+                    <x-button variant="primary" size="sm" class="w-full">Save add-ons</x-button>
+                    <p class="text-xs text-slate-400">Envs auto-restart to apply.</p>
+                </form>
+            </x-card>
+
+            {{-- Email --}}
+            <x-card>
+                <x-slot:title>Email</x-slot:title>
+                <x-slot:actions><a href="{{ route('sites.email', $site->slug) }}" class="text-xs text-purple-700 hover:text-purple-900 font-medium">Configure →</a></x-slot:actions>
+                @if($site->email_use_platform_relay)
+                <x-badge tone="success">Platform relay</x-badge>
+                <p class="text-xs text-slate-500 mt-2">Up to {{ number_format(config('lifna.platform_smtp.monthly_quota')) }} emails/month included.</p>
+                @else
+                <x-badge tone="neutral">Custom SMTP</x-badge>
+                <p class="text-xs text-slate-500 mt-2 truncate">{{ $site->smtp_host }}:{{ $site->smtp_port }}</p>
+                @endif
+            </x-card>
+
+            {{-- Quick links --}}
+            <x-card title="Quick links">
+                <nav class="space-y-1 -mx-2">
+                    <a href="{{ route('sites.env-vars', $site->slug) }}" class="flex items-center gap-2 px-2 py-1.5 text-sm text-slate-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg">
+                        <iconify-icon icon="lucide:key-round"></iconify-icon> Project variables
+                        @php $projectVarCount = count($site->getEnvVarsDecrypted()); @endphp
+                        @if($projectVarCount > 0)<span class="ml-auto inline-flex items-center justify-center px-1.5 py-0.5 text-xs bg-purple-100 text-purple-800 rounded-full">{{ $projectVarCount }}</span>@endif
+                    </a>
+                    <a href="{{ route('security-updates.index', $site->slug) }}" class="flex items-center gap-2 px-2 py-1.5 text-sm text-slate-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg">
+                        <iconify-icon icon="lucide:shield-check"></iconify-icon> Security updates
+                    </a>
+                    <a href="{{ route('exports.create', $site->slug) }}" class="flex items-center gap-2 px-2 py-1.5 text-sm text-slate-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg">
+                        <iconify-icon icon="lucide:download"></iconify-icon> Download for DDEV
+                    </a>
+                    <a href="{{ route('support.create', ['type' => 'general', 'site_id' => $site->id]) }}" class="flex items-center gap-2 px-2 py-1.5 text-sm text-slate-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg">
+                        <iconify-icon icon="lucide:message-circle"></iconify-icon> Get support
+                    </a>
+                </nav>
+            </x-card>
+
+            {{-- Danger zone --}}
+            <x-card title="Danger zone" tone="danger">
+                <form method="POST" action="{{ route('sites.destroy', $site->slug) }}"
+                      onsubmit="return confirm('Delete this site? This immediately removes the container, volume, and database record. This cannot be undone.')">
+                    @csrf @method('DELETE')
+                    <x-button variant="danger" size="sm" icon="lucide:trash-2" class="w-full">Delete this site</x-button>
+                </form>
+            </x-card>
+        </aside>
     </div>
 
     @include('components.action-log-modal')

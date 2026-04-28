@@ -1,50 +1,60 @@
+@php
+    $statusTone = match ($ticket->status) {
+        'open' => 'info', 'resolved' => 'success', 'in_progress' => 'warning',
+        'waiting_user' => 'purple', default => 'neutral',
+    };
+@endphp
 <x-app-layout :title="'Ticket: ' . $ticket->reference">
-    <div class="max-w-3xl mx-auto space-y-6">
-        <div class="flex items-center gap-3 text-sm text-gray-500">
-            <a href="{{ route('admin.support.index') }}" class="hover:text-gray-900">Support</a>
-            <span>›</span>
-            <span>{{ $ticket->reference }}</span>
-        </div>
+    <x-page-header :title="$ticket->subject" icon="lucide:life-buoy"
+                   :breadcrumbs="[
+                        ['label' => 'Admin support', 'url' => route('admin.support.index')],
+                        ['label' => $ticket->reference],
+                   ]">
+        <x-slot:meta>
+            <code class="font-mono text-slate-500 text-xs">{{ $ticket->reference }}</code>
+            <span>· {{ $ticket->user->email ?? '—' }}</span>
+            <span>· {{ $ticket->created_at->format('d M Y') }}</span>
+            <x-badge :tone="$statusTone">{{ ucfirst(str_replace('_', ' ', $ticket->status)) }}</x-badge>
+        </x-slot:meta>
+    </x-page-header>
 
-        <div class="bg-white rounded-xl border border-gray-200 p-6">
-            <h1 class="text-xl font-bold text-gray-900 mb-1">{{ $ticket->subject }}</h1>
-            <p class="text-sm text-gray-500">{{ $ticket->reference }} · {{ $ticket->user->email ?? '—' }} · {{ $ticket->created_at->format('d M Y') }}</p>
-
-            <div class="bg-gray-50 rounded-lg p-4 my-6">
-                <p class="text-sm text-gray-700 whitespace-pre-line">{{ $ticket->message }}</p>
+    <div class="max-w-3xl">
+        <x-card>
+            <div class="bg-slate-50 rounded-xl p-4 mb-5">
+                <p class="text-xs font-medium text-slate-500 mb-1">{{ $ticket->user->name }} · {{ $ticket->created_at->diffForHumans() }}</p>
+                <p class="text-sm text-slate-800 whitespace-pre-line">{{ $ticket->message }}</p>
             </div>
 
             @foreach($ticket->replies as $reply)
             <div class="flex gap-3 mb-4 {{ $reply->is_staff ? 'flex-row-reverse' : '' }}">
-                <div class="w-8 h-8 rounded-full {{ $reply->is_staff ? 'bg-purple-100' : 'bg-gray-100' }} flex items-center justify-center flex-shrink-0">
-                    <span class="text-xs font-semibold {{ $reply->is_staff ? 'text-purple-700' : 'text-gray-700' }}">{{ substr($reply->user->name, 0, 1) }}</span>
+                <div class="w-8 h-8 rounded-full {{ $reply->is_staff ? 'bg-purple-100' : 'bg-slate-100' }} flex items-center justify-center flex-shrink-0">
+                    <span class="text-xs font-semibold {{ $reply->is_staff ? 'text-purple-800' : 'text-slate-700' }}">{{ substr($reply->user->name, 0, 1) }}</span>
                 </div>
-                <div class="flex-1">
-                    <p class="text-xs text-gray-500 mb-1"><strong>{{ $reply->is_staff ? 'Support (Staff)' : $reply->user->name }}</strong> · {{ $reply->created_at->diffForHumans() }}</p>
-                    <div class="rounded-lg px-4 py-3 {{ $reply->is_staff ? 'bg-purple-50 text-purple-900' : 'bg-gray-50 text-gray-800' }}">
+                <div class="flex-1 max-w-[80%] {{ $reply->is_staff ? 'text-right' : '' }}">
+                    <p class="text-xs text-slate-500 mb-1">
+                        <strong class="text-slate-700">{{ $reply->is_staff ? 'Support (Staff)' : $reply->user->name }}</strong>
+                        · {{ $reply->created_at->diffForHumans() }}
+                    </p>
+                    <div class="inline-block rounded-2xl px-4 py-3 {{ $reply->is_staff ? 'bg-purple-50 text-slate-900' : 'bg-slate-100 text-slate-800' }}">
                         <p class="text-sm whitespace-pre-line">{{ $reply->message }}</p>
                     </div>
                 </div>
             </div>
             @endforeach
 
-            <form method="POST" action="{{ route('admin.support.reply', $ticket->id) }}" class="mt-6 pt-6 border-t border-gray-100 space-y-4">
+            <form method="POST" action="{{ route('admin.support.reply', $ticket->id) }}" class="mt-5 pt-5 border-t border-slate-100 space-y-3">
                 @csrf
                 <textarea name="message" rows="4" required placeholder="Admin reply..."
-                          class="block w-full rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm"></textarea>
-                <div class="flex items-center gap-4">
-                    <select name="status" class="rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm">
-                        <option value="open" {{ $ticket->status === 'open' ? 'selected' : '' }}>Open</option>
-                        <option value="in_progress" {{ $ticket->status === 'in_progress' ? 'selected' : '' }}>In Progress</option>
-                        <option value="waiting_user" {{ $ticket->status === 'waiting_user' ? 'selected' : '' }}>Waiting User</option>
-                        <option value="resolved" {{ $ticket->status === 'resolved' ? 'selected' : '' }}>Resolved</option>
-                        <option value="closed" {{ $ticket->status === 'closed' ? 'selected' : '' }}>Closed</option>
+                          class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm"></textarea>
+                <div class="flex items-center justify-between gap-3">
+                    <select name="status" class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        @foreach(['open' => 'Open', 'in_progress' => 'In progress', 'waiting_user' => 'Waiting user', 'resolved' => 'Resolved', 'closed' => 'Closed'] as $val => $label)
+                        <option value="{{ $val }}" {{ $ticket->status === $val ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
                     </select>
-                    <button type="submit" class="px-6 py-2.5 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">
-                        Send reply
-                    </button>
+                    <x-button variant="primary" iconRight="lucide:send">Send reply</x-button>
                 </div>
             </form>
-        </div>
+        </x-card>
     </div>
 </x-app-layout>

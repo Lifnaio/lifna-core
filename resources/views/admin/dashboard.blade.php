@@ -1,73 +1,75 @@
 <x-app-layout title="Admin Dashboard">
-    <div class="space-y-6">
-        <h1 class="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
+    <x-page-header title="Admin dashboard" subtitle="Platform-wide stats and operational shortcuts." icon="lucide:shield" />
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-            @php $cards = [
-                ['label'=>'Total users','value'=>$stats['total_users'],'color'=>'bg-blue-50 text-blue-800'],
-                ['label'=>'Total sites','value'=>$stats['total_sites'],'color'=>'bg-purple-50 text-purple-800'],
-                ['label'=>'Active sites','value'=>$stats['active_sites'],'color'=>'bg-green-50 text-green-800'],
-                ['label'=>'Agencies','value'=>$stats['total_agencies'],'color'=>'bg-yellow-50 text-yellow-800'],
-                ['label'=>'Open tickets','value'=>$stats['open_tickets'],'color'=>'bg-red-50 text-red-800'],
-                ['label'=>'Deploys (24h)','value'=>$stats['recent_deploys'],'color'=>'bg-gray-50 text-gray-800'],
-            ]; @endphp
-            @foreach($cards as $card)
-            <div class="bg-white rounded-xl border border-gray-200 p-4 text-center">
-                <p class="text-2xl font-bold text-gray-900">{{ $card['value'] }}</p>
-                <p class="text-xs text-gray-500 mt-1">{{ $card['label'] }}</p>
-            </div>
-            @endforeach
+    @php $cards = [
+        ['Total users',  $stats['total_users'],     'lucide:users'],
+        ['Total sites',  $stats['total_sites'],     'lucide:globe'],
+        ['Active sites', $stats['active_sites'],    'lucide:badge-check'],
+        ['Agencies',     $stats['total_agencies'],  'lucide:building-2'],
+        ['Open tickets', $stats['open_tickets'],    'lucide:life-buoy'],
+        ['Deploys (24h)',$stats['recent_deploys'],  'lucide:rocket'],
+    ]; @endphp
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+        @foreach($cards as [$label, $value, $icon])
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+            <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-lg"></iconify-icon>
+            <p class="text-2xl font-bold text-slate-900 mt-2">{{ $value }}</p>
+            <p class="text-xs text-slate-500 mt-0.5">{{ $label }}</p>
         </div>
+        @endforeach
+    </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="bg-white rounded-xl border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-4">
-                    <h2 class="text-base font-semibold text-gray-900">Recent sites</h2>
-                    <a href="{{ route('admin.sites') }}" class="text-sm text-purple-600 hover:underline">View all</a>
-                </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+        <x-card title="Recent sites" padding="p-0">
+            <x-slot:actions><a href="{{ route('admin.sites') }}" class="text-xs text-purple-700 hover:text-purple-900 font-medium">View all →</a></x-slot:actions>
+            @if($recentSites->isEmpty())
+            <x-empty-state icon="lucide:globe" title="No sites yet" />
+            @else
+            <ul class="divide-y divide-slate-100">
                 @foreach($recentSites as $site)
-                <div class="flex items-center justify-between py-2 border-b border-gray-50 last:border-0 text-sm">
-                    <div>
-                        <p class="font-medium text-gray-900">{{ $site->name }}</p>
-                        <p class="text-xs text-gray-500">{{ $site->user->email ?? '—' }}</p>
+                <li class="flex items-center justify-between px-5 py-2.5 text-sm">
+                    <div class="min-w-0">
+                        <p class="font-medium text-slate-900 truncate">{{ $site->name }}</p>
+                        <p class="text-xs text-slate-500 truncate">{{ $site->user->email ?? '—' }}</p>
                     </div>
-                    <span class="text-xs {{ $site->billing_status === 'active' ? 'text-green-600' : 'text-gray-400' }}">
-                        {{ $site->billing_status }}
-                    </span>
-                </div>
+                    <x-badge :tone="$site->billing_status === 'active' ? 'success' : 'neutral'">{{ $site->billing_status }}</x-badge>
+                </li>
                 @endforeach
-            </div>
+            </ul>
+            @endif
+        </x-card>
 
-            <div class="bg-white rounded-xl border border-gray-200 p-6">
-                <div class="flex items-center justify-between mb-4">
-                    <h2 class="text-base font-semibold text-gray-900">Open tickets</h2>
-                    <a href="{{ route('admin.support.index') }}" class="text-sm text-purple-600 hover:underline">View all</a>
-                </div>
+        <x-card title="Open tickets" padding="p-0">
+            <x-slot:actions><a href="{{ route('admin.support.index') }}" class="text-xs text-purple-700 hover:text-purple-900 font-medium">View all →</a></x-slot:actions>
+            @if($openTickets->isEmpty())
+            <x-empty-state icon="lucide:life-buoy" title="No open tickets" />
+            @else
+            <ul class="divide-y divide-slate-100">
                 @foreach($openTickets as $ticket)
-                <a href="{{ route('admin.support.show', $ticket->id) }}" class="flex items-center justify-between py-2 border-b border-gray-50 last:border-0 text-sm hover:bg-gray-50 rounded -mx-2 px-2">
-                    <div>
-                        <p class="font-medium text-gray-900">{{ $ticket->subject }}</p>
-                        <p class="text-xs text-gray-500">{{ $ticket->user->email ?? '—' }} · {{ $ticket->reference }}</p>
+                <a href="{{ route('admin.support.show', $ticket->id) }}" class="flex items-center justify-between px-5 py-2.5 text-sm hover:bg-slate-50">
+                    <div class="min-w-0 flex-1">
+                        <p class="font-medium text-slate-900 truncate">{{ $ticket->subject }}</p>
+                        <p class="text-xs text-slate-500 truncate">{{ $ticket->user->email ?? '—' }} · {{ $ticket->reference }}</p>
                     </div>
-                    <span class="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">{{ $ticket->status }}</span>
+                    <x-badge tone="info">{{ $ticket->status }}</x-badge>
                 </a>
                 @endforeach
-            </div>
-        </div>
+            </ul>
+            @endif
+        </x-card>
+    </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <a href="{{ route('admin.sites') }}" class="block p-5 bg-white rounded-xl border border-gray-200 hover:border-purple-300 transition-colors">
-                <h3 class="font-semibold text-gray-900 text-sm mb-1">All sites</h3>
-                <p class="text-xs text-gray-500">Manage all hosted sites</p>
-            </a>
-            <a href="{{ route('admin.users') }}" class="block p-5 bg-white rounded-xl border border-gray-200 hover:border-purple-300 transition-colors">
-                <h3 class="font-semibold text-gray-900 text-sm mb-1">Users</h3>
-                <p class="text-xs text-gray-500">View and manage users</p>
-            </a>
-            <a href="{{ route('admin.discount-applications') }}" class="block p-5 bg-white rounded-xl border border-gray-200 hover:border-purple-300 transition-colors">
-                <h3 class="font-semibold text-gray-900 text-sm mb-1">Discount applications</h3>
-                <p class="text-xs text-gray-500">Review agency discount requests</p>
-            </a>
-        </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        @foreach([
+            [route('admin.sites'),                  'lucide:globe',          'All sites',           'Manage all hosted sites'],
+            [route('admin.users'),                  'lucide:users',          'Users',               'View and manage users'],
+            [route('admin.discount-applications'),  'lucide:percent',        'Discount applications', 'Review agency discount requests'],
+        ] as [$href, $icon, $title, $desc])
+        <a href="{{ $href }}" class="group bg-white rounded-2xl border border-slate-200 hover:border-purple-300 hover:shadow-md shadow-sm transition-all p-5">
+            <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon>
+            <h3 class="font-semibold text-slate-900 text-sm mt-3 group-hover:text-purple-800">{{ $title }}</h3>
+            <p class="text-xs text-slate-500 mt-1">{{ $desc }}</p>
+        </a>
+        @endforeach
     </div>
 </x-app-layout>

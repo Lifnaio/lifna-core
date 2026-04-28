@@ -93,7 +93,71 @@ class Action extends Model
             'restore' => 'Restore',
             'env_var_change' => 'Env var change',
             'provision' => 'Provision',
+            'sanitize' => 'Sanitize DB',
+            'shell' => 'Shell session',
+            'db_query' => 'DB query',
+            'restart' => 'Restart container',
+            'promote_db' => 'Promote DB to MariaDB',
+            'cron' => 'Cron',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
+    }
+
+    /** Tone token used by x-activity-item to pick colours/icons. */
+    public function getToneAttribute(): string
+    {
+        return match ($this->status) {
+            'success' => 'success',
+            'failed' => 'failed',
+            'cancelled' => 'warning',
+            'pending', 'running' => 'running',
+            default => 'neutral',
+        };
+    }
+
+    public function getStatusIconAttribute(): string
+    {
+        return match ($this->status) {
+            'success' => 'lucide:check-circle-2',
+            'failed' => 'lucide:x-circle',
+            'cancelled' => 'lucide:circle-slash',
+            'pending', 'running' => 'lucide:loader-2',
+            default => 'lucide:circle',
+        };
+    }
+
+    /**
+     * Human-friendly title — stronger than the raw `message`. We try to make a
+     * verb phrase out of the type ("Cache rebuild", "Deploy") and append the
+     * outcome ("failed", "completed"). Falls back to message if nothing better.
+     */
+    public function getActivityTitleAttribute(): string
+    {
+        $verbs = [
+            'deploy' => 'Deploy',
+            'sync' => 'Sync',
+            'cache_clear' => 'Cache rebuild',
+            'backup' => 'Backup',
+            'restore' => 'Restore',
+            'env_var_change' => 'Env var change',
+            'provision' => 'Provision',
+            'sanitize' => 'Sanitize',
+            'shell' => 'Shell session',
+            'db_query' => 'DB query',
+            'restart' => 'Container restart',
+            'promote_db' => 'DB promotion',
+            'cron' => 'Cron run',
+        ];
+        $verb = $verbs[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type));
+        $outcome = match ($this->status) {
+            'success' => 'completed',
+            'failed' => 'failed',
+            'cancelled' => 'cancelled',
+            'running' => 'running',
+            'pending' => 'queued',
+            default => $this->status,
+        };
+
+        return $verb . ' ' . $outcome;
     }
 }

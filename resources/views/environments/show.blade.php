@@ -1,203 +1,304 @@
-<x-app-layout :title="$env->name . ' environment'">
-    @php
-        $hasActiveAction = $env->actions()->whereIn('status', ['pending', 'running'])->exists();
-        $isWorking = in_array($env->status, ['syncing', 'deploying', 'provisioning'], true) || $hasActiveAction;
-    @endphp
+@php
+    $hasActiveAction = $env->actions()->whereIn('status', ['pending', 'running'])->exists();
+    $isWorking = in_array($env->status, ['syncing', 'deploying', 'provisioning'], true) || $hasActiveAction;
+
+    $envDiff = $env->envVarPendingDiff();
+    $hasPendingEnv = $env->getPendingEnvVarsDecrypted() !== null;
+    $queued = $env->queuedDeployments()->with('triggeredBy')->get();
+    $actions = $env->actions()->with(['user', 'environment'])->take(10)->get();
+
+    $statusTone = match (true) {
+        $env->status === 'active'                                          => 'success',
+        in_array($env->status, ['deploying','syncing','provisioning'])     => 'info',
+        $env->status === 'failed'                                          => 'danger',
+        default                                                            => 'neutral',
+    };
+@endphp
+<x-app-layout :title="$env->name . ' environment'" :currentSite="$site">
     @if($isWorking)
         <script>window.lifnaAutoRefreshSeconds = 2;</script>
     @endif
 
-    <div class="max-w-4xl mx-auto space-y-6">
-        <div class="flex items-center gap-3 text-sm text-gray-500">
-            <a href="{{ route('sites.show', $site->slug) }}" class="hover:text-gray-900">{{ $site->name }}</a>
-            <span>›</span>
-            <span>{{ $env->name }}</span>
-        </div>
-
-
-        <div class="flex items-start justify-between">
-            <div>
-                <h1 class="text-2xl font-bold text-gray-900">{{ $env->name }}</h1>
-                <p class="text-sm text-gray-500 mt-0.5">
-                    <a href="{{ $env->url }}" target="_blank" class="text-purple-600 hover:underline">{{ $env->url }}</a>
-                    · branch: <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">{{ $env->branch }}</code>
-                    @if($env->source)
-                    · parent:
-                    <a href="{{ route('environments.show', [$site->slug, $env->source->slug]) }}" class="text-purple-600 hover:underline">{{ $env->source->name }}</a>
-                    @endif
-                </p>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold
-                    {{ $env->status === 'active' ? 'bg-green-100 text-green-800' : '' }}
-                    {{ in_array($env->status, ['deploying','syncing','provisioning']) ? 'bg-blue-100 text-blue-800' : '' }}
-                    {{ $env->status === 'failed' ? 'bg-red-100 text-red-800' : '' }}
-                    {{ !in_array($env->status, ['active','deploying','syncing','provisioning','failed']) ? 'bg-gray-100 text-gray-800' : '' }}
-                ">{{ ucfirst($env->status) }}</span>
-            </div>
-        </div>
-
-        {{-- Quick actions --}}
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ $env->url }}" target="_blank" rel="noopener"
-               class="inline-flex items-center gap-1.5 px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700 transition-colors">
-                <iconify-icon icon="lucide:external-link" class="text-base"></iconify-icon>
-                Open site
-            </a>
-
+    <x-page-header :title="$env->name" icon="lucide:git-branch"
+                   :breadcrumbs="[
+                        ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+                        ['label' => $env->name],
+                   ]">
+        <x-slot:meta>
+            <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
+            @if($env->server_path)
+                <a href="{{ $env->url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                    {{ $env->url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                </a>
+            @else
+                <span class="text-slate-500">{{ $env->url }} (not provisioned)</span>
+            @endif
+            <span>· branch <code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs font-mono">{{ $env->branch }}</code></span>
+            @if($env->source)
+            <span>· parent
+                <a href="{{ route('environments.show', [$site->slug, $env->source->slug]) }}" class="text-purple-700 hover:underline">{{ $env->source->name }}</a>
+            </span>
+            @endif
+        </x-slot:meta>
+        <x-slot:actions>
             <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}">
                 @csrf
-                <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 border border-purple-300 text-purple-700 bg-white text-sm font-semibold rounded-lg hover:bg-purple-50 transition-colors">
-                    <iconify-icon icon="lucide:rocket" class="text-base"></iconify-icon>
-                    Deploy now
-                </button>
+                <x-button variant="primary" icon="lucide:rocket">Deploy now</x-button>
             </form>
+        </x-slot:actions>
+    </x-page-header>
 
-            <form method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}">
-                @csrf
-                <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 border border-gray-300 text-gray-700 bg-white text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors">
-                    <iconify-icon icon="lucide:eraser" class="text-base"></iconify-icon>
-                    Clear Drupal cache
-                </button>
-            </form>
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
+        <div class="space-y-5 min-w-0">
 
-            <form method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}">
-                @csrf
-                <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 border border-gray-300 text-gray-700 bg-white text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors">
-                    <iconify-icon icon="lucide:clock" class="text-base"></iconify-icon>
-                    Run Drupal cron
-                </button>
-            </form>
-
-            <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-               class="inline-flex items-center gap-1.5 px-4 py-2 border border-gray-300 text-gray-700 bg-white text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors">
-                <iconify-icon icon="lucide:file-text" class="text-base"></iconify-icon>
-                View Drupal logs
-            </a>
-
-            <a href="{{ route('backups.index', [$site->slug, $env->slug]) }}"
-               class="inline-flex items-center gap-1.5 px-4 py-2 border border-gray-300 text-gray-700 bg-white text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors">
-                <iconify-icon icon="lucide:archive" class="text-base"></iconify-icon>
-                Backups
-            </a>
-
-            <a href="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
-               class="inline-flex items-center gap-1.5 px-4 py-2 border border-gray-300 text-gray-700 bg-white text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors">
-                <iconify-icon icon="lucide:key-round" class="text-base"></iconify-icon>
-                Environment variables
-                @php $envCount = count($env->getEnvVarsDecrypted()); @endphp
-                @if($envCount > 0)
-                <span class="ml-1 inline-flex items-center justify-center px-1.5 py-0.5 text-xs bg-purple-100 text-purple-700 rounded-full">{{ $envCount }}</span>
-                @endif
-            </a>
-        </div>
-
-        {{-- Sync --}}
-        @if(!$env->isProduction())
-        <div class="bg-white rounded-xl border border-gray-200 p-6">
-            <h2 class="text-base font-semibold text-gray-900 mb-3">Sync from another environment</h2>
-            @if(session('sync_warning'))
-            <div class="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
-                {{ session('sync_warning') }}
-                <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" class="mt-3 flex gap-2">
-                    @csrf
-                    <input type="hidden" name="source" value="{{ session('sync_source') }}">
-                    <input type="hidden" name="mode" value="{{ session('sync_mode', 'full') }}">
-                    <input type="hidden" name="confirmed" value="1">
-                    <button type="submit" class="px-4 py-2 bg-yellow-600 text-white text-sm rounded-lg hover:bg-yellow-700 font-medium">
-                        I understand — proceed with sync
-                    </button>
-                </form>
-            </div>
-            @else
-            <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" class="flex flex-wrap gap-3 items-center">
-                @csrf
-                <select name="source" class="rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm">
-                    @foreach($site->environments->where('slug', '!=', $env->slug) as $otherEnv)
-                    <option value="{{ $otherEnv->slug }}">from {{ $otherEnv->name }}</option>
-                    @endforeach
-                </select>
-                <select name="mode" class="rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm">
-                    <option value="full">code + database + files</option>
-                    <option value="data">database + files only</option>
-                    <option value="code">code (composer) only</option>
-                </select>
-                <button type="submit" class="px-4 py-2 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50 font-medium">
-                    Sync
-                </button>
-            </form>
-            <p class="text-xs text-gray-500 mt-2">⚠ Syncing data from production may copy personal data to this environment.</p>
-            @endif
-        </div>
-        @endif
-
-        {{-- Recent actions --}}
-        <div class="bg-white rounded-xl border border-gray-200 p-6">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-base font-semibold text-gray-900">Recent actions</h2>
-            </div>
-            @php $actions = $env->actions()->take(10)->get(); @endphp
-            @forelse($actions as $a)
-            <div class="py-3 border-b border-gray-50 last:border-0">
-                <div class="flex items-center gap-3">
-                    <div class="w-2 h-2 rounded-full flex-shrink-0
-                        {{ $a->status === 'success' ? 'bg-green-500' : '' }}
-                        {{ $a->status === 'failed' ? 'bg-red-500' : '' }}
-                        {{ in_array($a->status, ['pending','running']) ? 'bg-blue-500 animate-pulse' : '' }}
-                        {{ $a->status === 'cancelled' ? 'bg-gray-400' : '' }}
-                    "></div>
-                    <div class="flex-1 min-w-0">
-                        <p class="text-sm text-gray-900 truncate">
-                            <span class="inline-block px-1.5 py-0.5 mr-1 text-xs rounded bg-gray-100 text-gray-700 font-mono">{{ $a->type_label }}</span>
-                            {{ $a->message }}
-                        </p>
-                        <p class="text-xs text-gray-400">
-                            {{ $a->created_at->diffForHumans() }}
-                            @if($a->duration_seconds) · {{ $a->duration_seconds }}s @endif
-                            @if($a->user) · {{ $a->user->name }} @endif
-                        </p>
+            {{-- Pending env vars banner --}}
+            @if($hasPendingEnv)
+            <x-card tone="warning" padding="px-6 pb-5">
+                <div class="flex items-start gap-4">
+                    <div class="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
+                        <iconify-icon icon="lucide:settings-2" class="text-amber-700 text-xl"></iconify-icon>
                     </div>
-                    <a href="{{ route('actions.show', [$site->slug, $a->id]) }}"
-                       data-action-log-url="{{ route('actions.json', [$site->slug, $a->id]) }}"
-                       class="text-xs text-purple-600 hover:underline whitespace-nowrap">View log</a>
-                    @if(in_array($a->status, ['pending','running']))
-                    <form method="POST" action="{{ route('actions.cancel', [$site->slug, $a->id]) }}"
-                          onsubmit="return confirm('Cancel this action? Running operations will be stopped.')">
-                        @csrf
-                        <button type="submit" class="text-xs text-red-600 hover:text-red-800 font-medium whitespace-nowrap">Cancel</button>
-                    </form>
-                    @elseif($a->status === 'failed' && in_array($a->type, ['deploy','sync','cache_clear','cron']))
-                    <form method="POST" action="{{ route('actions.retry', [$site->slug, $a->id]) }}">
-                        @csrf
-                        <button type="submit" class="text-xs text-purple-600 hover:text-purple-800 font-medium whitespace-nowrap">Retry</button>
-                    </form>
-                    @endif
+                    <div class="flex-1">
+                        <p class="font-semibold text-slate-900">Pending environment variable changes</p>
+                        <p class="text-xs text-slate-600 mt-0.5">{{ count($envDiff['added']) }} added · {{ count($envDiff['changed']) }} changed · {{ count($envDiff['removed']) }} removed. Container restarts on apply.</p>
+                        @if($envDiff['added'] || $envDiff['changed'] || $envDiff['removed'])
+                        <div class="mt-2 flex flex-wrap gap-1">
+                            @foreach($envDiff['added'] as $k)<x-badge tone="success">+ {{ $k }}</x-badge>@endforeach
+                            @foreach($envDiff['changed'] as $k)<x-badge tone="warning">~ {{ $k }}</x-badge>@endforeach
+                            @foreach($envDiff['removed'] as $k)<x-badge tone="danger">- {{ $k }}</x-badge>@endforeach
+                        </div>
+                        @endif
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <form method="POST" action="{{ route('environments.apply-pending-env-vars', [$site->slug, $env->slug]) }}">
+                            @csrf
+                            <x-button variant="warning" size="sm">Apply &amp; restart</x-button>
+                        </form>
+                        <form method="POST" action="{{ route('environments.discard-pending-env-vars', [$site->slug, $env->slug]) }}"
+                              onsubmit="return confirm('Discard staged env var changes?')">
+                            @csrf
+                            <x-button variant="ghost" size="sm">Discard</x-button>
+                        </form>
+                    </div>
                 </div>
-                @if(in_array($a->status, ['pending','running']) && $a->progress > 0)
-                <div class="mt-2 ml-5 h-1.5 w-full bg-blue-100 rounded-full overflow-hidden">
-                    <div class="h-1.5 bg-blue-600 rounded-full transition-all duration-500 ease-out" style="width: {{ $a->progress }}%"></div>
+            </x-card>
+            @endif
+
+            {{-- Queued deploys banner --}}
+            @if($queued->isNotEmpty())
+            <x-card tone="warning" padding="px-6 pb-5">
+                <div class="flex items-start gap-4">
+                    <div class="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
+                        <iconify-icon icon="lucide:hourglass" class="text-amber-700 text-xl"></iconify-icon>
+                    </div>
+                    <div class="flex-1">
+                        <p class="font-semibold text-slate-900">{{ $queued->count() }} change{{ $queued->count() === 1 ? '' : 's' }} ready to deploy</p>
+                        <ul class="mt-2 space-y-0.5 text-slate-600 text-xs">
+                            @foreach($queued->take(5) as $d)
+                            <li>
+                                <code class="font-mono text-slate-500">{{ substr($d->commit_hash ?? '', 0, 7) ?: 'no hash' }}</code>
+                                {{ \Illuminate\Support\Str::limit($d->commit_message ?? $d->branch, 80) }}
+                                <span class="text-slate-400">· {{ $d->created_at->diffForHumans() }}</span>
+                            </li>
+                            @endforeach
+                            @if($queued->count() > 5)<li class="text-slate-400">…and {{ $queued->count() - 5 }} more.</li>@endif
+                        </ul>
+                    </div>
+                    <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $env->slug]) }}">
+                        @csrf
+                        <x-button variant="warning">Deploy {{ $queued->count() === 1 ? 'now' : $queued->count() . ' changes' }}</x-button>
+                    </form>
                 </div>
-                @endif
+            </x-card>
+            @endif
+
+            {{-- Secondary action row --}}
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}">@csrf<x-button variant="secondary" size="sm" icon="lucide:eraser">Clear cache</x-button></form>
+                <form method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}">@csrf<x-button variant="secondary" size="sm" icon="lucide:clock">Run cron</x-button></form>
+                <button type="button"
+                        data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
+                        data-feature-modal-title="Drupal logs — {{ $env->name }}"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
+                    <iconify-icon icon="lucide:file-text" class="text-base"></iconify-icon> View logs
+                </button>
+                <button type="button"
+                        data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
+                        data-feature-modal-title="Database console — {{ $env->name }}"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
+                    <iconify-icon icon="lucide:database" class="text-base"></iconify-icon> Database console
+                    @if($env->isProduction())<span class="ml-0.5 text-[10px] text-red-600 font-bold">PROD</span>@endif
+                </button>
+                <button type="button"
+                        data-shell-open
+                        data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
+                        data-env-name="{{ $env->name }}"
+                        data-is-prod="{{ $env->isProduction() ? '1' : '0' }}"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
+                    <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon> Open shell
+                </button>
+                <button type="button"
+                        data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
+                        data-feature-modal-title="Backups — {{ $env->name }}"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
+                    <iconify-icon icon="lucide:archive" class="text-base"></iconify-icon> Backups
+                </button>
+                <button type="button"
+                        data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
+                        data-feature-modal-title="Environment variables — {{ $env->name }}"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
+                    <iconify-icon icon="lucide:key-round" class="text-base"></iconify-icon>
+                    Env vars
+                    @php $envCount = count($env->getEnvVarsDecrypted()); @endphp
+                    @if($envCount > 0)<span class="ml-0.5 inline-flex items-center justify-center px-1.5 text-[10px] bg-purple-100 text-purple-800 rounded-full font-semibold">{{ $envCount }}</span>@endif
+                </button>
             </div>
-            @empty
-            <p class="text-sm text-gray-500">No actions yet.</p>
-            @endforelse
+
+            @include('environments.partials.shell-modal')
+            @include('environments.partials.feature-modal')
+
+            {{-- Sync card --}}
+            @if(!$env->isProduction())
+            <x-card title="Sync data from another environment"
+                    subtitle="Pull code, database or files from another env into this one.">
+                @if(session('sync_warning'))
+                <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900 mb-3">
+                    <div class="flex items-start gap-2">
+                        <iconify-icon icon="lucide:alert-triangle" class="text-amber-700 text-lg flex-shrink-0 mt-0.5"></iconify-icon>
+                        <div class="flex-1">{{ session('sync_warning') }}</div>
+                    </div>
+                    <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" class="mt-3">
+                        @csrf
+                        <input type="hidden" name="source" value="{{ session('sync_source') }}">
+                        <input type="hidden" name="mode" value="{{ session('sync_mode', 'full') }}">
+                        <input type="hidden" name="confirmed" value="1">
+                        <x-button variant="warning" size="sm">I understand — proceed with sync</x-button>
+                    </form>
+                </div>
+                @else
+                <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" class="space-y-3">
+                    @csrf
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center flex-shrink-0">
+                            <iconify-icon icon="lucide:arrow-down-up" class="text-purple-700 text-xl"></iconify-icon>
+                        </div>
+                        <div class="flex-1 grid sm:grid-cols-2 gap-3">
+                            <label class="block">
+                                <span class="text-xs font-medium text-slate-600">Source environment</span>
+                                <select name="source" class="mt-1 w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                    @foreach($site->environments->where('slug', '!=', $env->slug) as $otherEnv)
+                                    <option value="{{ $otherEnv->slug }}">{{ $otherEnv->name }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="block">
+                                <span class="text-xs font-medium text-slate-600">Sync type</span>
+                                <select name="mode" class="mt-1 w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                    <option value="full">Code, database &amp; files</option>
+                                    <option value="data">Database &amp; files only</option>
+                                    <option value="code">Code (composer) only</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
+                        <iconify-icon icon="lucide:alert-triangle" class="text-amber-700 flex-shrink-0 mt-0.5"></iconify-icon>
+                        <span>Syncing data from production may copy personal data to this environment.</span>
+                    </div>
+                    <div class="flex justify-end">
+                        <x-button variant="primary" icon="lucide:arrow-down-up">Sync environment</x-button>
+                    </div>
+                </form>
+                @endif
+            </x-card>
+            @endif
+
+            <x-activity-feed :actions="$actions"
+                             :viewAllUrl="route('deployments.index', $site->slug)" />
         </div>
 
-        {{-- Delete environment (non-production) --}}
-        @if(!$env->isProduction())
-        <div class="bg-white rounded-xl border border-red-200 p-5">
-            <h3 class="text-sm font-semibold text-red-900 mb-2">Delete environment</h3>
-            <form method="POST" action="{{ route('environments.destroy', [$site->slug, $env->slug]) }}"
-                  onsubmit="return confirm('Delete this environment? This cannot be undone.')">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="text-sm text-red-600 border border-red-300 rounded-lg px-4 py-2 hover:bg-red-50 font-medium transition-colors">
-                    Delete {{ $env->name }} environment
-                </button>
-            </form>
-        </div>
-        @endif
+        {{-- Right context sidebar --}}
+        <aside class="space-y-5">
+            <x-card title="Status">
+                <dl class="space-y-2 text-sm">
+                    <div class="flex justify-between"><dt class="text-slate-500">State</dt><dd><x-badge :tone="$statusTone">{{ ucfirst($env->status) }}</x-badge></dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Branch</dt><dd class="font-mono text-xs text-slate-700">{{ $env->branch }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Type</dt><dd class="text-slate-700">{{ ucfirst($env->type) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Last deploy</dt><dd class="text-slate-700">{{ $env->last_deploy_at ? $env->last_deploy_at->diffForHumans() : '—' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Database</dt><dd class="text-slate-700">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd></div>
+                </dl>
+            </x-card>
+
+            <x-card title="Deploy mode">
+                <p class="text-sm text-slate-600">
+                    @if($env->isManualDeploy())
+                        <span class="font-semibold text-slate-900">Manual.</span> Pushes to <code class="bg-slate-100 px-1 rounded">{{ $env->branch }}</code> queue here.
+                    @else
+                        <span class="font-semibold text-slate-900">Automatic.</span> Every push to <code class="bg-slate-100 px-1 rounded">{{ $env->branch }}</code> deploys.
+                    @endif
+                </p>
+                <form method="POST" action="{{ route('deployments.deploy-mode', [$site->slug, $env->slug]) }}" class="mt-3">
+                    @csrf
+                    <input type="hidden" name="deploy_mode" value="{{ $env->isManualDeploy() ? 'auto' : 'manual' }}">
+                    <x-button variant="ghost" size="sm">Switch to {{ $env->isManualDeploy() ? 'automatic' : 'manual' }}</x-button>
+                </form>
+            </x-card>
+
+            @if(!$env->isProduction())
+            <x-card title="Custom domain">
+                @if($env->custom_domain)
+                <div class="flex items-center gap-2 mb-3 flex-wrap">
+                    <code class="text-sm bg-slate-100 px-2 py-1 rounded">{{ $env->custom_domain }}</code>
+                </div>
+                @php
+                    $dnsTone = ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$env->domain_status] ?? 'neutral';
+                    $sslTone = ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$env->ssl_status] ?? 'neutral';
+                @endphp
+                <div class="flex gap-1.5 flex-wrap mb-3">
+                    <x-badge :tone="$dnsTone">DNS: {{ ucfirst($env->domain_status) }}</x-badge>
+                    <x-badge :tone="$sslTone">SSL: {{ ucfirst($env->ssl_status) }}</x-badge>
+                </div>
+                @if($env->domain_status !== 'verified')
+                <p class="text-xs text-slate-600 mb-1">Add at your registrar:</p>
+                <code class="block bg-slate-50 border border-slate-200 p-2 rounded text-[11px] font-mono break-all">CNAME {{ $env->custom_domain }} → {{ parse_url($env->url, PHP_URL_HOST) }}</code>
+                @if($env->domain_check_error)<p class="text-xs text-red-600 mt-1">{{ $env->domain_check_error }}</p>@endif
+                <form method="POST" action="{{ route('environments.domain.verify', [$site->slug, $env->slug]) }}" class="mt-2">
+                    @csrf
+                    <x-button variant="ghost" size="sm">Verify now</x-button>
+                </form>
+                @endif
+                <form method="POST" action="{{ route('environments.domain.remove', [$site->slug, $env->slug]) }}" class="mt-3 pt-3 border-t border-slate-100"
+                      onsubmit="return confirm('Remove custom domain from this branch?')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="text-xs text-red-700 hover:text-red-900 font-medium">Remove domain</button>
+                </form>
+                @else
+                <p class="text-xs text-slate-500 mb-2">Add a per-branch URL like <code class="bg-slate-100 px-1 rounded">staging.example.com</code>.</p>
+                <form method="POST" action="{{ route('environments.domain', [$site->slug, $env->slug]) }}" class="space-y-2">
+                    @csrf
+                    <input type="text" name="custom_domain" placeholder="staging.example.com" required
+                           class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                    <x-button variant="primary" size="sm" class="w-full">Add domain</x-button>
+                </form>
+                @endif
+            </x-card>
+            @endif
+
+            @if(!$env->isProduction())
+            <x-card title="Danger zone" tone="danger">
+                <form method="POST" action="{{ route('environments.sanitize', [$site->slug, $env->slug]) }}"
+                      onsubmit="return confirm('Sanitize {{ $env->name }}? This scrubs PII from the database. Cannot be undone.')">
+                    @csrf
+                    <x-button variant="secondary" size="sm" icon="lucide:shield-check" class="w-full">Sanitize database</x-button>
+                </form>
+                <form method="POST" action="{{ route('environments.destroy', [$site->slug, $env->slug]) }}" class="mt-2"
+                      onsubmit="return confirm('Delete this environment? This cannot be undone.')">
+                    @csrf @method('DELETE')
+                    <x-button variant="danger" size="sm" icon="lucide:trash-2" class="w-full">Delete environment</x-button>
+                </form>
+            </x-card>
+            @endif
+        </aside>
     </div>
 
     @include('components.action-log-modal')
