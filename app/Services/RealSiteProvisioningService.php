@@ -54,6 +54,11 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '--label', "lifna.environment={$env->slug}",
             '-v', "{$volume}:/var/www/html",
             '-e', 'LIFNA_SITE_NAME=' . $site->name,
+            '-e', 'LIFNA_SITE_URL=' . $this->urlFor($host),
+            // Drush respects DRUSH_OPTIONS_URI as a global --uri flag, so
+            // `drush uli` (and any other URL-emitting command) renders the
+            // real env URL instead of "default".
+            '-e', 'DRUSH_OPTIONS_URI=' . $this->urlFor($host),
             '-e', 'LIFNA_DRUPAL_PACKAGE=' . ($site->drupal_package ?: 'drupal/cms'),
             '-e', 'LIFNA_ADMIN_USER=admin',
             '-e', 'LIFNA_ADMIN_PASS=' . $this->generateAdminPassword($env),
@@ -67,7 +72,8 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ];
 
         // User-defined env vars (Stripe keys, third-party API tokens, etc.) — encrypted at rest.
-        foreach ($env->getEnvVarsDecrypted() as $key => $value) {
+        // Resolved across site (project) → parent envs → self, with later layers overriding.
+        foreach ($env->resolvedEnvVars() as $key => $value) {
             $args[] = '-e';
             $args[] = $key . '=' . $value;
         }
@@ -100,8 +106,176 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'url' => $this->urlFor($host),
         ]);
 
+        // Sidecars + lifna.settings.php for optional services (Redis, Solr, email).
+        // Done after the main container is up so we can `docker exec` the file in.
+        $this->ensureSidecars($site);
+        $this->ensureMariadbDatabaseAndUser($site, $env);
+        $this->writeLifnaSettings($env);
+
+        // Regenerate Traefik routes (file provider) so this env is reachable.
+        app(TraefikRouter::class)->regenerate();
+
         // Wait for first-boot bootstrap (composer create-project + drush si)
         return $this->waitForHealthy($container, attempts: 60, sleepSeconds: 5);
+    }
+
+    /**
+     * Start Redis / Solr / MariaDB sidecars on the site's docker network if enabled.
+     * Idempotent — `docker run` after a check, so re-runs are no-ops.
+     */
+    private function ensureSidecars(Site $site): void
+    {
+        $network = config('lifna.docker.network');
+
+        if ($site->redis_enabled) {
+            $name = 'lifna-' . $site->slug . '-redis';
+            $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $name], timeout: 5);
+            if (! $check['success']) {
+                $this->runProcess([
+                    config('lifna.docker.binary'), 'run', '-d',
+                    '--name', $name, '--restart', 'unless-stopped', '--network', $network,
+                    '--label', "lifna.site={$site->slug}", '--label', 'lifna.role=redis',
+                    config('lifna.redis.image', 'redis:7-alpine'),
+                ], timeout: 30);
+            }
+        }
+
+        if ($site->solr_enabled && $site->solr_addon_active) {
+            $name = 'lifna-' . $site->slug . '-solr';
+            $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $name], timeout: 5);
+            if (! $check['success']) {
+                $this->runProcess([
+                    config('lifna.docker.binary'), 'run', '-d',
+                    '--name', $name, '--restart', 'unless-stopped', '--network', $network,
+                    '--label', "lifna.site={$site->slug}", '--label', 'lifna.role=solr',
+                    config('lifna.solr.image', 'solr:9'),
+                    'solr-precreate', "lifna_{$site->slug}",
+                ], timeout: 60);
+            }
+        }
+
+        if ($site->usesMariadb()) {
+            $this->ensureMariadbSidecar($site);
+            // After the sidecar is up, ensure the env's DB + user exist.
+            // (Environment passed to createEnvironment isn't available here;
+            // this method runs first, then writeMariadbDatabaseAndUser is called
+            // from createEnvironment with $env in scope.)
+        }
+    }
+
+    /**
+     * Bring up the per-site MariaDB sidecar (lifna-{slug}-db). Persistent volume
+     * lifna-{slug}-db-data so the data survives container recreates. Root pwd
+     * is generated lazily and stored encrypted on the Site.
+     */
+    private function ensureMariadbSidecar(Site $site): void
+    {
+        $name = 'lifna-' . $site->slug . '-db';
+        $volume = $name . '-data';
+        $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $name], timeout: 5);
+        if ($check['success']) {
+            return;
+        }
+        if (! $site->getDbRootPasswordDecrypted()) {
+            $site->db_root_password = bin2hex(random_bytes(24));
+            $site->save();
+        }
+        $this->ensureVolume($volume);
+        $this->runProcess([
+            config('lifna.docker.binary'), 'run', '-d',
+            '--name', $name, '--restart', 'unless-stopped', '--network', $network = config('lifna.docker.network'),
+            '--label', "lifna.site={$site->slug}", '--label', 'lifna.role=mariadb',
+            '-v', "{$volume}:/var/lib/mysql",
+            '-e', 'MARIADB_ROOT_PASSWORD=' . $site->getDbRootPasswordDecrypted(),
+            '-e', 'MARIADB_AUTO_UPGRADE=1',
+            config('lifna.mariadb.image', 'mariadb:11'),
+        ], timeout: 60);
+        // Wait for mysql to accept connections (mariadb takes ~5-15s on first run).
+        for ($i = 0; $i < 30; $i++) {
+            sleep(2);
+            $ping = $this->runProcess([
+                config('lifna.docker.binary'), 'exec', $name,
+                'mariadb-admin', 'ping', '-h', '127.0.0.1', '-uroot', "-p" . $site->getDbRootPasswordDecrypted(),
+            ], timeout: 5);
+            if ($ping['success']) {
+                return;
+            }
+        }
+        Log::warning("MariaDB sidecar {$name} did not become ready within 60s");
+    }
+
+    /**
+     * Create (idempotently) the per-env database + user on the site's MariaDB sidecar.
+     * Generates a random per-env password the first time and stores it encrypted on
+     * the Environment so subsequent restarts use the same credential.
+     */
+    private function ensureMariadbDatabaseAndUser(Site $site, Environment $env): void
+    {
+        if (! $site->usesMariadb()) {
+            return;
+        }
+        if (! $env->db_name) {
+            $env->db_name = 'drupal_' . preg_replace('/[^a-z0-9_]/', '_', $env->slug);
+        }
+        if (! $env->db_user) {
+            $env->db_user = 'drupal_' . substr(preg_replace('/[^a-z0-9_]/', '_', $env->slug), 0, 14);
+        }
+        if (! $env->getDbPasswordDecrypted()) {
+            $env->db_password = bin2hex(random_bytes(20));
+        }
+        $env->save();
+
+        $sidecar = 'lifna-' . $site->slug . '-db';
+        $rootPwd = $site->getDbRootPasswordDecrypted();
+        $envPwd = $env->getDbPasswordDecrypted();
+        $sql = sprintf(
+            "CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; "
+            . "CREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s'; "
+            . "ALTER USER '%s'@'%%' IDENTIFIED BY '%s'; "
+            . "GRANT ALL ON `%s`.* TO '%s'@'%%'; "
+            . "FLUSH PRIVILEGES;",
+            $env->db_name,
+            $env->db_user, $envPwd,
+            $env->db_user, $envPwd,
+            $env->db_name, $env->db_user,
+        );
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec', '-i', $sidecar,
+            'mariadb', '-uroot', "-p{$rootPwd}",
+        ]);
+        $process->setTimeout(30);
+        $process->setInput($sql);
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            Log::warning('MariaDB DB+user creation failed', ['env' => $env->slug, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Write the generated `lifna.settings.php` into the env's container, then bounce
+     * the OPcache so Drupal sees the new config. The runner image's settings.php
+     * is expected to `include __DIR__ . '/lifna.settings.php';` at the very end.
+     */
+    private function writeLifnaSettings(Environment $env): void
+    {
+        $contents = app(SiteSettingsGenerator::class)->generate($env);
+        if (trim($contents) === '<?php') {
+            return;
+        }
+        $container = $this->containerName($env->site, $env);
+
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', $container,
+            'tee', '/var/www/html/web/sites/default/lifna.settings.php',
+        ]);
+        $process->setTimeout(15);
+        $process->setInput($contents);
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            Log::warning('Failed to write lifna.settings.php', ['env' => $env->slug, 'error' => $e->getMessage()]);
+        }
     }
 
     public function deleteEnvironment(Environment $env): bool
@@ -114,6 +288,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $this->dockerRm($container);
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
+
+        // Drop the route from the Traefik file provider.
+        app(TraefikRouter::class)->regenerate();
 
         return true;
     }
@@ -459,6 +636,29 @@ class RealSiteProvisioningService extends SiteProvisioningService
             config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', $container,
             'tar', '-xzf', '-', '-C', '/var/www/html/web/sites/default',
         ], timeout: 1800);
+    }
+
+    public function runSqlOnDrupalDb(Environment $env, string $sql): array
+    {
+        $container = $this->containerName($env->site, $env);
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', '-w', '/var/www/html', $container,
+            'vendor/bin/drush', 'sql:cli',
+        ]);
+        $process->setTimeout(300);
+        $process->setInput($sql);
+
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'output' => $this->sanitiseLogOutput($e->getMessage()), 'exit_code' => 1];
+        }
+
+        return [
+            'success' => $process->isSuccessful(),
+            'output' => $this->sanitiseLogOutput($process->getOutput() . $process->getErrorOutput()),
+            'exit_code' => $process->getExitCode() ?? 1,
+        ];
     }
 
     /** Pipe a host file to a process's stdin and capture stdout/stderr to log. */

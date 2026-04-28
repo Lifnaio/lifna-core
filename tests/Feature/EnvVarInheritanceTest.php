@@ -1,0 +1,114 @@
+<?php
+
+use App\Models\Environment;
+use App\Models\Site;
+
+test('site env_vars are encrypted at rest', function () {
+    $site = Site::factory()->create();
+    $site->env_vars = ['PROJECT_KEY' => 'proj-secret'];
+    $site->save();
+
+    $raw = DB::table('sites')->where('id', $site->id)->value('env_vars');
+    expect($raw)->not->toContain('proj-secret');
+    expect($site->fresh()->getEnvVarsDecrypted())->toBe(['PROJECT_KEY' => 'proj-secret']);
+});
+
+test('resolvedEnvVars merges site → ancestors → self with later layers winning', function () {
+    $site = Site::factory()->create();
+    $site->env_vars = ['SHARED' => 'site-value', 'SITE_ONLY' => 'from-site'];
+    $site->save();
+
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
+    $main->env_vars = ['SHARED' => 'main-overrides-site', 'MAIN_ONLY' => 'from-main'];
+    $main->save();
+
+    $preview = Environment::factory()->create([
+        'site_id' => $site->id,
+        'type' => 'preview',
+        'slug' => 'feature',
+        'source_environment_id' => $main->id,
+    ]);
+    $preview->env_vars = ['SHARED' => 'preview-wins'];
+    $preview->save();
+
+    $resolved = $preview->fresh()->load('site', 'source')->resolvedEnvVars();
+
+    expect($resolved)->toMatchArray([
+        'SHARED' => 'preview-wins',           // self overrides parent
+        'MAIN_ONLY' => 'from-main',           // inherited from parent env
+        'SITE_ONLY' => 'from-site',           // inherited from site
+    ]);
+});
+
+test('resolvedEnvVarsWithSource tags each key with its origin layer', function () {
+    $site = Site::factory()->create();
+    $site->env_vars = ['SITE_KEY' => 'a'];
+    $site->save();
+
+    $main = Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main']);
+    $main->env_vars = ['SITE_KEY' => 'b', 'MAIN_KEY' => 'c'];
+    $main->save();
+
+    $preview = Environment::factory()->create([
+        'site_id' => $site->id,
+        'slug' => 'preview',
+        'source_environment_id' => $main->id,
+    ]);
+    $preview->env_vars = ['MAIN_KEY' => 'd'];
+    $preview->save();
+
+    $sourced = $preview->fresh()->load('site', 'source')->resolvedEnvVarsWithSource();
+
+    expect($sourced['SITE_KEY']['source'])->toBe('parent:main');
+    expect($sourced['SITE_KEY']['value'])->toBe('b');
+    expect($sourced['MAIN_KEY']['source'])->toBe('self');
+    expect($sourced['MAIN_KEY']['value'])->toBe('d');
+});
+
+test('ancestor chain is cycle-safe', function () {
+    // Manually construct a cycle: a → b → a (shouldn't ever happen, but the
+    // walker must not infinite-loop).
+    $site = Site::factory()->create();
+    $a = Environment::factory()->create(['site_id' => $site->id, 'slug' => 'a']);
+    $b = Environment::factory()->create(['site_id' => $site->id, 'slug' => 'b', 'source_environment_id' => $a->id]);
+    DB::table('environments')->where('id', $a->id)->update(['source_environment_id' => $b->id]);
+
+    $resolved = $b->fresh()->load('site', 'source')->resolvedEnvVars();
+    expect($resolved)->toBeArray(); // Just must not hang.
+});
+
+test('manual deploy mode triggers env var staging on prod', function () {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'type' => 'production',
+        'deploy_mode' => 'manual',
+    ]);
+
+    expect($env->envVarsAreStaged())->toBeTrue();
+
+    $env->update(['deploy_mode' => 'auto']);
+    expect($env->fresh()->envVarsAreStaged())->toBeFalse();
+});
+
+test('envVarPendingDiff reports added/changed/removed correctly', function () {
+    $env = Environment::factory()->create();
+    $env->env_vars = ['KEEP' => '1', 'CHANGE' => 'old', 'REMOVE' => 'gone'];
+    $env->pending_env_vars = ['KEEP' => '1', 'CHANGE' => 'new', 'ADD' => 'fresh'];
+    $env->save();
+
+    $diff = $env->fresh()->envVarPendingDiff();
+    expect($diff['added'])->toBe(['ADD']);
+    expect($diff['changed'])->toBe(['CHANGE']);
+    expect($diff['removed'])->toBe(['REMOVE']);
+});
+
+test('clearing pending_env_vars to null reports an empty diff', function () {
+    $env = Environment::factory()->create();
+    $env->env_vars = ['FOO' => '1'];
+    $env->pending_env_vars = null;
+    $env->save();
+
+    $diff = $env->fresh()->envVarPendingDiff();
+    expect($diff)->toBe(['added' => [], 'changed' => [], 'removed' => []]);
+});

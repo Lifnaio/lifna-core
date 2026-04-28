@@ -16,8 +16,10 @@ return new class extends Migration
             $table->string('branch');
             $table->string('commit_hash')->nullable();
             $table->string('commit_message')->nullable();
-            $table->enum('status', ['pending', 'running', 'success', 'failed', 'cancelled'])->default('pending');
-            $table->enum('trigger', ['manual', 'auto', 'security_update', 'sync'])->default('manual');
+            // Plain string + app-level validation — enum() emits a CHECK on SQLite that
+            // can't be widened by later "extend" migrations (e.g. adding 'queued').
+            $table->string('status', 30)->default('pending');
+            $table->string('trigger', 30)->default('manual');
             $table->text('log')->nullable(); // deployment output (no secrets)
             $table->timestamp('started_at')->nullable();
             $table->timestamp('finished_at')->nullable();

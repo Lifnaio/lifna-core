@@ -50,6 +50,10 @@ class BackupService
         } catch (\Throwable $e) {
             $backup->update(['status' => 'failed']);
             Log::error('Backup failed', ['backup_id' => $backup->id, 'error' => $e->getMessage()]);
+
+            if ($owner = $site->user) {
+                $owner->notify(new \App\Notifications\BackupFailedNotification($backup));
+            }
         }
 
         return $backup->fresh();
@@ -90,12 +94,20 @@ class BackupService
         $site->update(['last_backup_at' => now()]);
     }
 
-    public function restoreBackup(Backup $backup, Environment $targetEnv): bool
+    public function restoreBackup(Backup $backup, Environment $targetEnv, ?User $user = null): \App\Models\Action
     {
         Log::info("Restoring backup {$backup->id} to environment {$targetEnv->name}");
 
-        // MVP: mock restore
-        return true;
+        $action = app(ActionRecorder::class)
+            ->start('restore', $targetEnv->site, $targetEnv, $user, "Restore backup #{$backup->id} → {$targetEnv->name}");
+        $action->update(['status' => 'pending', 'message' => 'Restore queued.']);
+
+        $targetEnv->update(['status' => 'syncing', 'health_message' => 'Restore queued...']);
+
+        \App\Jobs\RestoreBackupJob::dispatch($backup, $targetEnv, $user?->id ?? $backup->site->user_id, $action->id)
+            ->onQueue('default');
+
+        return $action;
     }
 
     public function deleteExpiredBackups(): int

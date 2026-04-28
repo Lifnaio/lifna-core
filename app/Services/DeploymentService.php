@@ -16,6 +16,41 @@ class DeploymentService
         private readonly ActionRecorder $recorder,
     ) {}
 
+    /**
+     * Promote all queued deployments on this env to a single run.
+     * The newest queued deployment (highest id) becomes the "live" one; older queued
+     * rows are marked superseded so the audit trail still shows what was waiting.
+     */
+    public function flushQueue(Environment $env, ?User $user = null): ?Deployment
+    {
+        $queued = $env->queuedDeployments()->get();
+        if ($queued->isEmpty()) {
+            return null;
+        }
+
+        $latest = $queued->last(); // oldest() ordering → last is newest
+        foreach ($queued as $d) {
+            if ($d->id === $latest->id) {
+                continue;
+            }
+            $d->update(['status' => 'cancelled', 'finished_at' => now()]);
+            $d->appendLog('Superseded by deployment #' . $latest->id);
+        }
+
+        // Convert the newest queued row into a normal pending deploy and run it.
+        $latest->update([
+            'status' => 'pending',
+            'started_at' => now(),
+            'triggered_by' => $user?->id ?? $latest->triggered_by,
+            'trigger' => 'manual',
+        ]);
+
+        $action = $this->recorder->start('deploy', $env->site, $env, $user, "Deploy {$latest->branch} to {$env->name} (queue release)");
+        $this->runDeployment($latest, $env, $env->site, $action);
+
+        return $latest->fresh();
+    }
+
     public function deploy(
         Site $site,
         Environment $env,
@@ -23,11 +58,32 @@ class DeploymentService
         ?User $triggeredBy = null,
         string $trigger = 'manual',
         ?int $actionId = null,
+        ?string $commitHash = null,
+        ?string $commitMessage = null,
     ): Deployment {
+        // Manual-deploy envs (production by default) don't run auto-triggered deploys.
+        // We record a 'queued' Deployment so the env page surfaces "N changes ready"
+        // and the user clicks Deploy to actually run it. User-initiated deploys
+        // (trigger='manual') always run regardless of mode.
+        if ($trigger === 'auto' && $env->isManualDeploy()) {
+            return $site->deployments()->create([
+                'environment_id' => $env->id,
+                'triggered_by' => $triggeredBy?->id,
+                'branch' => $branch,
+                'commit_hash' => $commitHash,
+                'commit_message' => $commitMessage,
+                'status' => 'queued',
+                'trigger' => $trigger,
+                'steps' => [],
+            ]);
+        }
+
         $deployment = $site->deployments()->create([
             'environment_id' => $env->id,
             'triggered_by' => $triggeredBy?->id,
             'branch' => $branch,
+            'commit_hash' => $commitHash,
+            'commit_message' => $commitMessage,
             'status' => 'pending',
             'trigger' => $trigger,
             'started_at' => now(),
@@ -230,5 +286,10 @@ class DeploymentService
         ]);
         $deployment->appendLog("DEPLOYMENT FAILED: {$reason}");
         $env->update(['status' => 'failed']);
+
+        // Notify the site owner so they can investigate
+        if ($owner = $env->site->user) {
+            $owner->notify(new \App\Notifications\DeployFailedNotification($deployment));
+        }
     }
 }

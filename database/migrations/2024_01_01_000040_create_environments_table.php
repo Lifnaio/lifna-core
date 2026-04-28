@@ -16,10 +16,8 @@ return new class extends Migration
             $table->enum('type', ['production', 'development', 'preview', 'update'])->default('development');
             $table->string('branch')->default('main');
             $table->string('url')->nullable(); // full URL
-            $table->enum('status', [
-                'pending', 'provisioning', 'active', 'deploying', 'syncing',
-                'failed', 'suspended', 'deleting', 'deleted',
-            ])->default('pending');
+            // String, not enum — SQLite CHECK constraints from enum() can't be widened later.
+            $table->string('status', 30)->default('pending');
             $table->boolean('is_primary')->default(false);
             $table->string('php_version')->default('8.3');
             $table->string('server_path')->nullable();

@@ -26,7 +26,8 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('site_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('environment_id')->nullable()->constrained()->nullOnDelete();
-            $table->enum('type', ['account_data', 'site_db', 'site_files', 'full_site'])->default('site_db');
+            // String — type extended by a later migration ('site_code'). Status enum is fine.
+            $table->string('type', 30)->default('site_db');
             $table->enum('status', ['pending', 'processing', 'ready', 'expired', 'failed'])->default('pending');
             $table->string('download_token')->unique()->nullable();
             $table->string('file_path')->nullable();

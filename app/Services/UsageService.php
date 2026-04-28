@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\Process\Process;
 
 class UsageService
 {
@@ -24,8 +27,11 @@ class UsageService
     {
         $period = now()->format('Y-m');
 
-        // MVP: simulate usage data; replace with real collection from nginx logs / DB queries
-        $usage = $this->getMockUsage($site);
+        // Real provisioning → measure actual disk via docker exec.
+        // Mock provisioning (tests) → fall back to deterministic mock numbers.
+        $usage = config('lifna.provisioning_driver') === 'real'
+            ? $this->measureRealUsage($site)
+            : $this->getMockUsage($site);
 
         $visitsPct = $this->percent($usage['visits'], $this->limits['visits']);
         $dbPct = $this->percent($usage['db_mb'] * 1024 * 1024, $this->limits['db_mb'] * 1024 * 1024);
@@ -57,6 +63,14 @@ class UsageService
             $site->update(['status' => 'billing_required']);
         }
 
+        // Email the owner once on entering warning OR over-limit (idempotent: track on the record)
+        if ($site->user && ($record->wasChanged('over_limit') || $record->wasRecentlyCreated)) {
+            $anyWarning = $record->visits_warning || $record->db_warning || $record->files_warning || $record->bandwidth_warning;
+            if ($overLimit || $anyWarning) {
+                $site->user->notify(new \App\Notifications\UsageOverLimitNotification($record, isWarning: ! $overLimit));
+            }
+        }
+
         return $record;
     }
 
@@ -79,6 +93,147 @@ class UsageService
             'db_mb' => rand(50, 1100) / 10,
             'files_mb' => rand(100, 11000) / 10,
             'bandwidth_mb' => rand(1000, 110000) / 10,
+        ];
+    }
+
+    /**
+     * Measure real disk usage by `docker exec`-ing into each env's runner container
+     * and summing `du -sb` on the DB file (or MariaDB DB) + the public files dir.
+     *
+     * Returns the same shape as getMockUsage so collectUsage doesn't have to branch.
+     * Bandwidth + visits aren't measured here yet (need nginx access logs); they
+     * default to 0 and remain a follow-up.
+     */
+    private function measureRealUsage(Site $site): array
+    {
+        $dbBytes = 0;
+        $filesBytes = 0;
+
+        foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
+            $filesBytes += $this->dockerDuBytes($env, '/var/www/html/web/sites/default/files');
+
+            if ($site->usesMariadb() && $env->db_name) {
+                $dbBytes += $this->mariadbSizeBytes($site, $env);
+            } else {
+                // SQLite — single file at /var/www/html/db/drupal.sqlite.
+                $dbBytes += $this->dockerDuBytes($env, '/var/www/html/db');
+            }
+        }
+
+        return [
+            'visits' => 0,                                         // TODO: parse nginx access logs
+            'db_mb' => $dbBytes / 1024 / 1024,
+            'files_mb' => $filesBytes / 1024 / 1024,
+            'bandwidth_mb' => 0,                                   // TODO: parse nginx access logs
+        ];
+    }
+
+    private function dockerDuBytes(Environment $env, string $path): int
+    {
+        $container = 'lifna-' . $env->site->slug . '-' . $env->slug;
+        $proc = new Process([
+            config('lifna.docker.binary'), 'exec', $container,
+            'sh', '-c', "du -sb {$path} 2>/dev/null | awk '{print \$1}'",
+        ]);
+        $proc->setTimeout(15);
+        try {
+            $proc->run();
+        } catch (\Throwable $e) {
+            Log::info('du failed', ['env' => $env->slug, 'path' => $path, 'error' => $e->getMessage()]);
+
+            return 0;
+        }
+
+        return (int) trim($proc->getOutput());
+    }
+
+    private function mariadbSizeBytes(Site $site, Environment $env): int
+    {
+        $sidecar = 'lifna-' . $site->slug . '-db';
+        $rootPwd = $site->getDbRootPasswordDecrypted();
+        $sql = sprintf(
+            'SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema = %s;',
+            "'" . str_replace("'", "''", $env->db_name) . "'",
+        );
+        $proc = new Process([
+            config('lifna.docker.binary'), 'exec', $sidecar,
+            'mariadb', '-uroot', "-p{$rootPwd}", '-N', '-B', '-e', $sql,
+        ]);
+        $proc->setTimeout(10);
+        try {
+            $proc->run();
+        } catch (\Throwable $e) {
+            return 0;
+        }
+
+        return (int) trim($proc->getOutput());
+    }
+
+    /**
+     * Total storage allowance for $site in MB: base + purchased addon blocks.
+     */
+    public function storageQuotaMb(Site $site): int
+    {
+        return (int) config('lifna.storage.included_mb')
+            + ($site->storage_addon_blocks * (int) config('lifna.storage.block_mb'));
+    }
+
+    /**
+     * Current storage usage in MB (db + files), from the latest UsageRecord.
+     */
+    public function storageUsedMb(Site $site): float
+    {
+        $record = $site->currentUsage;
+        if (! $record) {
+            return 0.0;
+        }
+
+        return ($record->db_size_bytes + $record->files_size_bytes) / 1024 / 1024;
+    }
+
+    /**
+     * @return array{used_mb: float, db_mb: float, files_mb: float, quota_mb: int, percent: float, db_percent: float, files_percent: float, soft_warn: bool, hard_block: bool, recorded_at: ?\Carbon\Carbon}
+     */
+    public function storageStatus(Site $site): array
+    {
+        // Lazy-collect strategy:
+        //   - No record yet  → measure synchronously so the user sees real numbers
+        //                       on first view (otherwise the panel would show 0 MB
+        //                       until the hourly schedule fires).
+        //   - Record > 1 hr  → queue an async refresh so this page render isn't
+        //                       blocked. Next view (or the hourly cron, whichever
+        //                       fires first) picks up the fresher number.
+        if (config('lifna.provisioning_driver') === 'real') {
+            $record = $site->currentUsage;
+            if (! $record) {
+                try {
+                    $this->collectUsage($site);
+                    $site->load('currentUsage');
+                } catch (\Throwable $e) {
+                    Log::info('Lazy collectUsage failed', ['site' => $site->slug, 'error' => $e->getMessage()]);
+                }
+            } elseif ($record->recorded_at && $record->recorded_at->lt(now()->subHour())) {
+                \App\Jobs\CollectUsageJob::dispatch($site)->onQueue('usage');
+            }
+        }
+        $record = $site->currentUsage;
+        $dbMb    = $record ? $record->db_size_bytes    / 1024 / 1024 : 0.0;
+        $filesMb = $record ? $record->files_size_bytes / 1024 / 1024 : 0.0;
+        $used = $dbMb + $filesMb;
+        $quota = $this->storageQuotaMb($site);
+        $pct = $quota > 0 ? $used / $quota : 0;
+
+        return [
+            'used_mb' => round($used, 1),
+            'db_mb' => round($dbMb, 1),
+            'files_mb' => round($filesMb, 1),
+            'quota_mb' => $quota,
+            'percent' => $pct,
+            'db_percent' => $quota > 0 ? $dbMb / $quota : 0,
+            'files_percent' => $quota > 0 ? $filesMb / $quota : 0,
+            'soft_warn' => $pct >= (float) config('lifna.storage.soft_warn_at', 0.8),
+            'hard_block' => $pct >= (float) config('lifna.storage.hard_block_at', 1.1),
+            'recorded_at' => $record?->recorded_at,
         ];
     }
 }

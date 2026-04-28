@@ -14,8 +14,12 @@ class Environment extends Model
     protected $fillable = [
         'site_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
         'is_primary', 'php_version', 'server_path', 'database_name', 'port',
-        'env_vars', 'auto_deploy', 'last_deploy_at', 'last_health_check_at',
+        'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode',
+        'last_deploy_at', 'last_health_check_at',
         'health_ok', 'health_message',
+        'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
+        'domain_last_checked_at', 'domain_check_error',
+        'db_name', 'db_user', 'db_password',
     ];
 
     protected function casts(): array
@@ -23,10 +27,21 @@ class Environment extends Model
         return [
             'is_primary' => 'boolean',
             'auto_deploy' => 'boolean',
-            'health_ok' => 'boolean',
+            'custom_domain_verified' => 'boolean',
             'last_deploy_at' => 'datetime',
             'last_health_check_at' => 'datetime',
+            'domain_last_checked_at' => 'datetime',
         ];
+    }
+
+    public function isManualDeploy(): bool
+    {
+        return $this->deploy_mode === 'manual';
+    }
+
+    public function queuedDeployments()
+    {
+        return $this->hasMany(Deployment::class)->where('status', 'queued')->oldest();
     }
 
     public function site()
@@ -107,5 +122,129 @@ class Environment extends Model
             return;
         }
         $this->attributes['env_vars'] = Crypt::encryptString(json_encode($value));
+    }
+
+    public function getPendingEnvVarsDecrypted(): ?array
+    {
+        if (! isset($this->attributes['pending_env_vars']) || ! $this->attributes['pending_env_vars']) {
+            return null;
+        }
+        try {
+            return json_decode(Crypt::decryptString($this->attributes['pending_env_vars']), true);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    public function setPendingEnvVarsAttribute(?array $value): void
+    {
+        if ($value === null) {
+            $this->attributes['pending_env_vars'] = null;
+
+            return;
+        }
+        $this->attributes['pending_env_vars'] = Crypt::encryptString(json_encode($value));
+    }
+
+    /** True if a write should stage to pending_env_vars rather than applying immediately. */
+    public function envVarsAreStaged(): bool
+    {
+        return $this->isManualDeploy();
+    }
+
+    /**
+     * Diff between active and pending env vars, for the UI.
+     * Returns ['added' => [...], 'changed' => [...], 'removed' => [...]] of key names.
+     */
+    public function envVarPendingDiff(): array
+    {
+        $pending = $this->getPendingEnvVarsDecrypted();
+        if ($pending === null) {
+            return ['added' => [], 'changed' => [], 'removed' => []];
+        }
+        $active = $this->getEnvVarsDecrypted();
+
+        return [
+            'added' => array_values(array_diff(array_keys($pending), array_keys($active))),
+            'changed' => array_values(array_filter(
+                array_intersect(array_keys($pending), array_keys($active)),
+                fn (string $k) => $active[$k] !== $pending[$k],
+            )),
+            'removed' => array_values(array_diff(array_keys($active), array_keys($pending))),
+        ];
+    }
+
+    /**
+     * Resolved env vars for this environment, merged in inheritance order:
+     * site (project) → source chain (root → leaf) → self.
+     * Later layers override keys from earlier layers.
+     */
+    public function resolvedEnvVars(): array
+    {
+        $layers = [$this->site?->getEnvVarsDecrypted() ?? []];
+        foreach ($this->ancestorChain() as $ancestor) {
+            $layers[] = $ancestor->getEnvVarsDecrypted();
+        }
+        $layers[] = $this->getEnvVarsDecrypted();
+
+        return array_merge(...$layers);
+    }
+
+    /**
+     * Resolved env vars annotated with their source layer, for UI display.
+     * Returns ['KEY' => ['value' => string, 'source' => 'site'|'parent:slug'|'self']].
+     */
+    public function resolvedEnvVarsWithSource(): array
+    {
+        $merged = [];
+        foreach ($this->site?->getEnvVarsDecrypted() ?? [] as $k => $v) {
+            $merged[$k] = ['value' => $v, 'source' => 'site'];
+        }
+        foreach ($this->ancestorChain() as $ancestor) {
+            foreach ($ancestor->getEnvVarsDecrypted() as $k => $v) {
+                $merged[$k] = ['value' => $v, 'source' => 'parent:' . $ancestor->slug];
+            }
+        }
+        foreach ($this->getEnvVarsDecrypted() as $k => $v) {
+            $merged[$k] = ['value' => $v, 'source' => 'self'];
+        }
+
+        return $merged;
+    }
+
+    public function setDbPasswordAttribute(?string $value): void
+    {
+        $this->attributes['db_password'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getDbPasswordDecrypted(): ?string
+    {
+        if (! ($this->attributes['db_password'] ?? null)) {
+            return null;
+        }
+        try {
+            return Crypt::decryptString($this->attributes['db_password']);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    /**
+     * Source environments from root to immediate parent (excluding self).
+     * Cycle-safe via visited-id guard.
+     */
+    private function ancestorChain(): array
+    {
+        $chain = [];
+        $visited = [$this->id => true];
+        $current = $this->source;
+
+        while ($current && ! isset($visited[$current->id])) {
+            array_unshift($chain, $current);
+            $visited[$current->id] = true;
+            $current = $current->source;
+        }
+
+        return $chain;
     }
 }

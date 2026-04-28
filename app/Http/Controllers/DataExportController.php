@@ -58,6 +58,12 @@ class DataExportController extends Controller
             return back()->withErrors(['error' => 'Export not available or has expired.']);
         }
 
+        if ($export->site && $export->user) {
+            app(\App\Services\ActionRecorder::class)
+                ->start('audit', $export->site, $export->environment, $export->user, "Downloaded data export ({$export->type})")
+                ->succeed('Done.');
+        }
+
         return $this->exportService->getDownloadResponse($export);
     }
 }

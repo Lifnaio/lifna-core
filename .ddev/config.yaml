@@ -8,9 +8,18 @@ database:
   version: "8.0"
 nodejs_version: "20"
 
+# node-pty (used by services/shell-broker) needs a C++ toolchain at install time
+# to build the native PTY binding. Without these, npm install fails and supervisor
+# puts the shell-broker daemon into BACKOFF.
+webimage_extra_packages:
+  - build-essential
+  - python3
+
 # Docker socket is mounted via .ddev/docker-compose.docker-sock.yaml (DDEV merges *.yaml overrides)
 
-# Queue worker runs as a background service
+# Queue worker + shell broker run as background services in the web container.
+# The broker reuses the web container because it already has Node 20 and the
+# host docker socket mounted (which it needs to `docker exec` into tenant containers).
 web_extra_daemons:
   - name: queue
     # `queue:listen` reboots the framework per job so code/config changes are picked up
@@ -18,6 +27,19 @@ web_extra_daemons:
     # Switch to `queue:work` in production (with a deploy hook that runs `queue:restart`).
     command: "php /var/www/html/artisan queue:listen --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3"
     directory: /var/www/html
+  - name: shell-broker
+    # Runs in-place from services/shell-broker. install-shell-broker.sh runs `npm install`
+    # idempotently on container start so node-pty's native build only happens once.
+    command: "bash /var/www/html/.ddev/scripts/install-shell-broker.sh && node /var/www/html/services/shell-broker/server.js"
+    directory: /var/www/html/services/shell-broker
+
+# Expose the shell-broker's WS port to the host so the browser can reach it directly.
+# Browser → wss://lifna.ddev.site:9223 → broker (which then exec's into tenant containers).
+web_extra_exposed_ports:
+  - name: shell-broker
+    container_port: 9223
+    http_port: 9222
+    https_port: 9223
 
 # Bootstrap the app on first start
 hooks:
@@ -29,6 +51,10 @@ hooks:
     # Install the Docker CLI so Lifna can manage sibling containers via the mounted socket
     - exec: "bash /var/www/html/.ddev/scripts/install-docker-cli.sh"
     - exec: "sudo chmod 666 /var/run/docker.sock 2>/dev/null || true"
+    # Self-heal demo accounts if the users table is empty. Re-running a stray
+    # `migrate:fresh` or letting tests cross-contaminate would otherwise lock you
+    # out — this turns it into "restart DDEV, log in again".
+    - exec: "bash /var/www/html/.ddev/scripts/seed-if-empty.sh"
 
 # Expose the app on a predictable local URL
 additional_hostnames: []
@@ -59,3 +85,17 @@ web_environment:
   - LIFNA_LOCAL_PORT=8080
   - LIFNA_DOCKER_NETWORK=lifna-net
   - LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
+  # Shell broker — DDEV exposes container 9223 → host https port 9223 (see web_extra_exposed_ports).
+  # The browser connects directly to the broker on the host; Laravel and the broker
+  # share these secrets via the same env. Both safe to commit (dev-only values).
+  - LIFNA_SHELL_WS_URL=wss://lifna.ddev.site:9223
+  - LIFNA_SHELL_TOKEN_SECRET=ddev-shell-token-secret-change-in-prod
+  - LIFNA_SHELL_WEBHOOK_SECRET=ddev-shell-webhook-secret-change-in-prod
+  - LIFNA_SHELL_WEBHOOK_URL=https://lifna.ddev.site/webhooks/shell/event
+  # Tenant Drupal containers need to reach Mailpit on the DDEV host. From a sibling
+  # container that's host.docker.internal (DDEV adds the host-gateway route).
+  - LIFNA_SMTP_HOST=host.docker.internal
+  - LIFNA_SMTP_PORT=1025
+  - LIFNA_SMTP_ENCRYPTION=
+  - LIFNA_SMTP_FROM=noreply@lifna.test
+  - LIFNA_SMTP_FROM_NAME=Lifna (local)

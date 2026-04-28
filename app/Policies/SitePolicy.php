@@ -44,8 +44,13 @@ class SitePolicy
 
     public function deploy(User $user, Site $site): bool
     {
+        // Admins can always deploy (e.g. emergency rollback)
         if ($user->isAdmin()) {
             return true;
+        }
+        // Past-due → restricted/suspended/cancelled blocks deploys for everyone else
+        if ($site->deploysBlocked()) {
+            return false;
         }
         if ($site->user_id === $user->id) {
             return true;

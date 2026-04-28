@@ -17,6 +17,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
             'admin' => App\Http\Middleware\AdminMiddleware::class,
             'agency' => App\Http\Middleware\AgencyMiddleware::class,
+            'shell.webhook' => App\Http\Middleware\VerifyShellWebhookSignature::class,
+        ]);
+        // The shell-broker webhook posts JSON from outside the browser session, so
+        // CSRF is wrong for it — HMAC takes its place.
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/shell/event',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -43,6 +43,11 @@ class BackupController extends Controller
         $extension = $kind === 'db' ? 'sql.gz' : 'tar.gz';
         $filename = "{$site->slug}-{$backup->environment->slug}-{$backup->id}-{$kind}.{$extension}";
 
+        // Audit — every backup download is recorded for the user's GDPR trail
+        app(\App\Services\ActionRecorder::class)
+            ->start('audit', $site, $backup->environment, request()->user(), "Downloaded {$kind} from backup #{$backup->id}")
+            ->succeed('Done.');
+
         return response()->download($path, $filename);
     }
 
@@ -57,9 +62,9 @@ class BackupController extends Controller
         ]);
 
         $targetEnv = $site->environments()->findOrFail($validated['target_environment_id']);
-        $this->backupService->restoreBackup($backup, $targetEnv);
+        $this->backupService->restoreBackup($backup, $targetEnv, $request->user());
 
-        return back()->with('success', "Backup restore initiated to '{$targetEnv->name}'.");
+        return back()->with('success', "Backup restore queued for '{$targetEnv->name}'. See Activity for progress.");
     }
 
     private function getSiteForUser(string $slug): Site

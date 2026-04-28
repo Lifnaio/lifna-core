@@ -16,6 +16,24 @@ class EnvironmentController extends Controller
         private readonly SiteProvisioningService $provisioner,
     ) {}
 
+    public function sanitize(Request $request, string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        if ($env->isProduction()) {
+            return back()->withErrors(['error' => 'Cannot sanitize production. Sanitize only runs on non-prod environments.']);
+        }
+
+        $action = app(\App\Services\ActionRecorder::class)
+            ->start('sanitize', $site, $env, $request->user(), "Sanitize database on {$env->name}");
+
+        \App\Jobs\SanitizeDatabaseJob::dispatch($env, $action->id)->onQueue('default');
+
+        return back()->with('success', "Sanitize queued for {$env->name}.");
+    }
+
     public function clearCache(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
@@ -89,12 +107,14 @@ class EnvironmentController extends Controller
             'site' => $site,
             'env' => $env,
             'envVars' => $env->getEnvVarsDecrypted(),
+            'resolvedVars' => $env->resolvedEnvVarsWithSource(),
         ]);
     }
 
     public function setEnvVar(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $validated = $request->validate([
@@ -106,6 +126,17 @@ class EnvironmentController extends Controller
 
         $existing = array_key_exists($validated['key'], $env->getEnvVarsDecrypted());
         $verb = $existing ? 'Updated' : 'Added';
+
+        // Manual-deploy envs (production by default) stage env var changes for review
+        // before they touch the container. Auto envs apply immediately as before.
+        if ($env->envVarsAreStaged()) {
+            $pending = $env->getPendingEnvVarsDecrypted() ?? $env->getEnvVarsDecrypted();
+            $pending[$validated['key']] = $validated['value'];
+            $env->pending_env_vars = $pending;
+            $env->save();
+
+            return back()->with('success', "{$verb} {$validated['key']} (staged — click Apply on the env page to restart and activate).");
+        }
 
         $action = app(\App\Services\ActionRecorder::class)
             ->start('env_var_change', $site, $env, $request->user(), "{$verb} env variable {$validated['key']} on {$env->name}");
@@ -132,7 +163,17 @@ class EnvironmentController extends Controller
     public function deleteEnvVar(Request $request, string $slug, string $envSlug, string $key)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        if ($env->envVarsAreStaged()) {
+            $pending = $env->getPendingEnvVarsDecrypted() ?? $env->getEnvVarsDecrypted();
+            unset($pending[$key]);
+            $env->pending_env_vars = $pending ?: [];   // empty marker so diff shows "removed"
+            $env->save();
+
+            return back()->with('success', "Staged removal of {$key} (click Apply on the env page to restart and activate).");
+        }
 
         $action = app(\App\Services\ActionRecorder::class)
             ->start('env_var_change', $site, $env, $request->user(), "Removed env variable {$key} on {$env->name}");
@@ -154,6 +195,62 @@ class EnvironmentController extends Controller
         $action->fail('Container restart failed.');
 
         return back()->with('error', "Removed {$key} but container restart failed.");
+    }
+
+    /**
+     * Promote pending_env_vars → env_vars and restart the container.
+     * Only meaningful for manual-deploy envs that have staged changes.
+     */
+    public function applyPendingEnvVars(Request $request, string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        $pending = $env->getPendingEnvVarsDecrypted();
+        if ($pending === null) {
+            return back()->withErrors(['error' => 'No pending env var changes to apply.']);
+        }
+
+        $diff = $env->envVarPendingDiff();
+        $action = app(\App\Services\ActionRecorder::class)->start(
+            'env_var_change',
+            $site,
+            $env,
+            $request->user(),
+            sprintf(
+                'Applied %d added, %d changed, %d removed env vars on %s',
+                count($diff['added']), count($diff['changed']), count($diff['removed']), $env->name,
+            ),
+        );
+
+        $env->env_vars = $pending ?: null;
+        $env->pending_env_vars = null;
+        $env->save();
+
+        $action->progress(50, 'Recreating container with applied variables...');
+        $ok = $this->provisioner->createEnvironment($site, $env);
+        if ($ok) {
+            $action->succeed("Applied env var changes and restarted {$env->name}.");
+
+            return back()->with('success', "Applied env var changes and restarted {$env->name}.");
+        }
+
+        $action->fail('Container restart failed after apply.');
+
+        return back()->with('error', "Applied {$env->name} but container restart failed.");
+    }
+
+    public function discardPendingEnvVars(Request $request, string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        $env->pending_env_vars = null;
+        $env->save();
+
+        return back()->with('success', 'Discarded pending env var changes.');
     }
 
     public function show(string $slug, string $envSlug)
@@ -231,6 +328,61 @@ class EnvironmentController extends Controller
         }
 
         return back()->with('success', $result['message']);
+    }
+
+    public function addDomain(Request $request, string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        if ($env->isProduction()) {
+            return back()->withErrors(['error' => 'Production domain is managed at the site level, not the env level.']);
+        }
+
+        $validated = $request->validate([
+            'custom_domain' => ['required', 'string', 'max:253', 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i'],
+        ]);
+
+        $env->update([
+            'custom_domain' => strtolower($validated['custom_domain']),
+            'custom_domain_verified' => false,
+            'domain_status' => 'pending',
+            'ssl_status' => 'none',
+            'domain_last_checked_at' => null,
+            'domain_check_error' => null,
+        ]);
+
+        return back()->with('success', "Domain queued for {$env->name}. Add the CNAME at your registrar, then click Verify.");
+    }
+
+    public function verifyDomain(string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        $result = app(\App\Services\DomainVerifier::class)->verifyEnvironment($env);
+
+        return back()->with('success', "Domain check: {$result['message']}");
+    }
+
+    public function removeDomain(string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        $env->update([
+            'custom_domain' => null,
+            'custom_domain_verified' => false,
+            'domain_status' => 'none',
+            'ssl_status' => 'none',
+            'domain_last_checked_at' => null,
+            'domain_check_error' => null,
+        ]);
+
+        return back()->with('success', "Removed custom domain from {$env->name}.");
     }
 
     public function destroy(string $slug, string $envSlug)

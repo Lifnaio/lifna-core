@@ -45,6 +45,19 @@ abstract class SiteProvisioningService
     /** Restore a tar.gz of the public files directory into the env's volume. */
     abstract public function restoreFiles(Environment $env, string $inputPath): array;
 
+    /** Pipe SQL into the env's Drupal database via `drush sql:cli`. */
+    abstract public function runSqlOnDrupalDb(Environment $env, string $sql): array;
+
+    /**
+     * Identifier the broker uses to address this env's runtime (Docker container name
+     * in production, an opaque label in mock). Exposed publicly because the shell broker
+     * must address the same target Laravel addresses.
+     */
+    public function containerNameFor(Environment $env): string
+    {
+        return 'lifna-' . $env->site->slug . '-' . $env->slug;
+    }
+
     /** Stream a tar.gz of the codebase (excluding the SQLite DB + uploaded files) to $outputPath. */
     abstract public function dumpCodebase(Environment $env, string $outputPath): array;
 

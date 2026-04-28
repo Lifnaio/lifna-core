@@ -19,6 +19,7 @@ return [
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],
     'local_port' => (int) env('LIFNA_LOCAL_PORT', 8080),
+    'platform_ip' => env('LIFNA_PLATFORM_IP'),
 
     'usage_limits' => [
         'visits' => 20000,
@@ -28,10 +29,100 @@ return [
         'preview_envs' => 5,
     ],
 
+    // Storage upsell. Each block = 10 GB extra disk (db + files combined).
+    // The Stripe price ID below is a metered/recurring item Cashier swaps quantities on.
+    'storage' => [
+        'included_mb' => (int) env('LIFNA_STORAGE_INCLUDED_MB', 1024 + 10240),  // base db + files allowance
+        'block_mb' => (int) env('LIFNA_STORAGE_BLOCK_MB', 10240),               // 10 GB per addon block
+        'block_price_pence' => (int) env('LIFNA_STORAGE_BLOCK_PRICE', 500),     // £5 per block
+        'stripe_price_id' => env('LIFNA_STORAGE_STRIPE_PRICE_ID'),              // TODO: create in Stripe dashboard
+        'soft_warn_at' => 0.80,
+        'hard_block_at' => 1.10,
+    ],
+
+    // Solr addon: Solr is heavier than Redis (own JVM container per site), so we charge.
+    'solr' => [
+        'price_pence' => (int) env('LIFNA_SOLR_PRICE', 800),                    // £8/mo
+        'stripe_price_id' => env('LIFNA_SOLR_STRIPE_PRICE_ID'),                 // TODO: create in Stripe
+        'image' => env('LIFNA_SOLR_IMAGE', 'solr:9'),
+    ],
+    'redis' => [
+        'image' => env('LIFNA_REDIS_IMAGE', 'redis:7-alpine'),
+    ],
+    'mariadb' => [
+        'image' => env('LIFNA_MARIADB_IMAGE', 'mariadb:11'),
+    ],
+
+    // Platform email relay — built-in SMTP so Drupal sites can send email out of the box.
+    // Customers can override per-site with their own SMTP if they prefer.
+    'platform_smtp' => [
+        'host' => env('LIFNA_SMTP_HOST', 'smtp.postmarkapp.com'),
+        'port' => (int) env('LIFNA_SMTP_PORT', 587),
+        'username' => env('LIFNA_SMTP_USERNAME'),
+        'password' => env('LIFNA_SMTP_PASSWORD'),
+        'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'tls'),
+        'from_address' => env('LIFNA_SMTP_FROM', 'noreply@lifna.io'),
+        'from_name' => env('LIFNA_SMTP_FROM_NAME', 'Lifna'),
+        'monthly_quota' => (int) env('LIFNA_SMTP_QUOTA', 5000),                 // emails/month included
+    ],
+
     'warning_threshold' => 0.80,
     'overlimit_threshold' => 1.00,
 
     'backup_retention_days' => 30,
     'export_expiry_hours' => 24,
     'deletion_retention_days' => 30,
+
+    // Default Drupal DB sanitize ruleset, applied when copying prod → non-prod.
+    // Each rule is a single SQL statement, run via `drush sql:cli` inside the container.
+    // Tables that may not exist (modules off / older Drupal) are wrapped — the runner
+    // tolerates "no such table" errors per-statement so a missing module doesn't abort the run.
+    // Per-site overrides live in sites.sanitize_overrides JSON:
+    //   { "disable": ["sanitize_user_emails"], "extra": [{"name": "scrub_x", "sql": "..."}] }
+    'sanitize' => [
+        'rules' => [
+            [
+                'name' => 'sanitize_user_emails',
+                'sql' => "UPDATE users_field_data SET mail = CONCAT('user', uid, '@example.invalid'), init = CONCAT('user', uid, '@example.invalid') WHERE uid > 0",
+            ],
+            [
+                'name' => 'reset_user_passwords',
+                'sql' => "UPDATE users_field_data SET pass = '' WHERE uid > 0",
+            ],
+            [
+                'name' => 'truncate_sessions',
+                'sql' => 'DELETE FROM sessions',
+            ],
+            [
+                'name' => 'truncate_watchdog',
+                'sql' => 'DELETE FROM watchdog',
+            ],
+            [
+                'name' => 'truncate_webform_submissions',
+                'sql' => 'DELETE FROM webform_submission_data',
+            ],
+            [
+                'name' => 'truncate_webform_submission_index',
+                'sql' => 'DELETE FROM webform_submission',
+            ],
+            [
+                'name' => 'truncate_contact_messages',
+                'sql' => 'DELETE FROM contact_message',
+            ],
+        ],
+        // drush cache:rebuild runs after the SQL rules to clear cache_* tables the
+        // Drupal-native way, avoiding fragile per-table SQL across DB backends.
+        'rebuild_caches' => true,
+    ],
+
+    // Browser-based shell into a tenant container, brokered by a small Node service.
+    // Auth: short-lived HMAC token (5 min) issued by Laravel, validated by broker.
+    // Webhook: broker POSTs session events back to Laravel, HMAC-signed.
+    'shell' => [
+        'broker_ws_url' => env('LIFNA_SHELL_WS_URL', 'ws://localhost:9223'),
+        'token_secret' => env('LIFNA_SHELL_TOKEN_SECRET'),
+        'webhook_secret' => env('LIFNA_SHELL_WEBHOOK_SECRET'),
+        'session_ttl_seconds' => (int) env('LIFNA_SHELL_SESSION_TTL', 300),
+        'idle_timeout_seconds' => (int) env('LIFNA_SHELL_IDLE_TIMEOUT', 900),
+    ],
 ];

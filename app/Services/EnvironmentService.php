@@ -15,15 +15,21 @@ class EnvironmentService
 
     public function createProductionEnvironment(Site $site): Environment
     {
-        $env = $site->environments()->create([
-            'name' => 'main',
-            'slug' => 'main',
-            'type' => 'production',
-            'branch' => $site->git_default_branch,
-            'url' => $site->main_url,
-            'status' => 'provisioning',
-            'is_primary' => true,
-        ]);
+        // firstOrCreate, not create — provisioning jobs can be retried by the queue
+        // worker (long composer create-project + drush si runs can outlast the queue's
+        // retry_after window). A retry must pick up the existing env row, not crash on
+        // the (site_id, slug) unique constraint.
+        $env = $site->environments()->firstOrCreate(
+            ['slug' => 'main'],
+            [
+                'name' => 'main',
+                'type' => 'production',
+                'branch' => $site->git_default_branch,
+                'url' => $site->main_url,
+                'status' => 'provisioning',
+                'is_primary' => true,
+            ],
+        );
 
         $this->provisioner->createEnvironment($site, $env);
         $env->update(['status' => 'active']);
@@ -33,15 +39,17 @@ class EnvironmentService
 
     public function createDevelopEnvironment(Site $site): Environment
     {
-        $env = $site->environments()->create([
-            'name' => 'develop',
-            'slug' => 'develop',
-            'type' => 'development',
-            'branch' => $site->git_develop_branch,
-            'url' => $site->develop_url,
-            'status' => 'provisioning',
-            'source_environment_id' => $site->productionEnvironment?->id,
-        ]);
+        $env = $site->environments()->firstOrCreate(
+            ['slug' => 'develop'],
+            [
+                'name' => 'develop',
+                'type' => 'development',
+                'branch' => $site->git_develop_branch,
+                'url' => $site->develop_url,
+                'status' => 'provisioning',
+                'source_environment_id' => $site->productionEnvironment?->id,
+            ],
+        );
 
         $this->dispatchProvisionJob($site, $env);
 

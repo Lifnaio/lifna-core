@@ -1,0 +1,21 @@
+http:
+  routers:
+    lifna-jane-main:
+      rule: Host(`jane.lifna.test`)
+      service: lifna-jane-main
+      entryPoints:
+        - web
+    lifna-jane-develop:
+      rule: Host(`develop.jane.lifna.test`)
+      service: lifna-jane-develop
+      entryPoints:
+        - web
+  services:
+    lifna-jane-main:
+      loadBalancer:
+        servers:
+          - { url: 'http://lifna-jane-main:80' }
+    lifna-jane-develop:
+      loadBalancer:
+        servers:
+          - { url: 'http://lifna-jane-develop:80' }

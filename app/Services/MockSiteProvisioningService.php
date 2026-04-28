@@ -33,6 +33,22 @@ class MockSiteProvisioningService extends SiteProvisioningService
         $path = config('lifna.sites_path') . '/' . $site->slug . '/' . $env->slug;
         @mkdir($path, 0755, true);
 
+        // Mirror real provisioner: write a fake lifna.settings.php so devs can
+        // verify the addon/email config changes are wired without running docker.
+        $settingsDir = $path . '/web/sites/default';
+        @mkdir($settingsDir, 0755, true);
+        @file_put_contents(
+            $settingsDir . '/lifna.settings.php',
+            app(SiteSettingsGenerator::class)->generate($env),
+        );
+
+        if ($site->redis_enabled) {
+            Log::info("[MOCK] Would start Redis sidecar lifna-{$site->slug}-redis");
+        }
+        if ($site->solr_enabled && $site->solr_addon_active) {
+            Log::info("[MOCK] Would start Solr sidecar lifna-{$site->slug}-solr");
+        }
+
         return true;
     }
 
@@ -145,6 +161,14 @@ class MockSiteProvisioningService extends SiteProvisioningService
         Log::info("[MOCK] Restoring files to {$env->slug} from {$inputPath}");
 
         return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
+    public function runSqlOnDrupalDb(Environment $env, string $sql): array
+    {
+        $preview = strlen($sql) > 80 ? substr($sql, 0, 80) . '...' : $sql;
+        Log::info("[MOCK] SQL on {$env->slug}: {$preview}");
+
+        return ['success' => true, 'output' => "[MOCK] executed " . substr_count($sql, ';') . " statement(s).\n", 'exit_code' => 0];
     }
 
     public function syncCodebase(Environment $source, Environment $target): array

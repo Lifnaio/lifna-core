@@ -27,7 +27,8 @@ return new class extends Migration
             ])->default('provisioning');
             $table->string('custom_domain')->nullable()->unique();
             $table->boolean('custom_domain_verified')->default(false);
-            $table->enum('billing_status', ['free', 'trial', 'active', 'past_due', 'cancelled'])->default('free');
+            // String, not enum — extended by a later migration with grace states.
+            $table->string('billing_status', 30)->default('free');
             $table->string('stripe_subscription_id')->nullable();
             $table->timestamp('billing_started_at')->nullable();
             $table->timestamp('trial_ends_at')->nullable();

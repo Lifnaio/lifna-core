@@ -19,8 +19,14 @@ use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SupportTicketController;
 use Illuminate\Support\Facades\Route;
 
-// Marketing site
-Route::get('/', fn () => view('marketing.welcome'))->name('welcome');
+// Marketing site — logged-in users go straight to their dashboard
+Route::get('/', function () {
+    if (auth()->check()) {
+        return redirect()->route('dashboard');
+    }
+
+    return view('marketing.welcome');
+})->name('welcome');
 Route::get('/pricing', fn () => view('marketing.pricing'))->name('pricing');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
@@ -37,6 +43,11 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
 
+// Webhooks (no auth, but HMAC-verified by middleware)
+Route::post('/webhooks/shell/event', [\App\Http\Controllers\Webhooks\ShellEventController::class, 'handle'])
+    ->middleware('shell.webhook')
+    ->name('webhooks.shell.event');
+
 // Authenticated user routes
 Route::middleware('auth')->group(function () {
     // Dashboard
@@ -52,6 +63,18 @@ Route::middleware('auth')->group(function () {
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
+    Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
+    Route::post('/sites/{slug}/storage/buy', [\App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');
+    Route::post('/sites/{slug}/storage/remove', [\App\Http\Controllers\StorageController::class, 'remove'])->name('sites.storage.remove');
+    Route::post('/sites/{slug}/storage/refresh', [\App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');
+    Route::post('/sites/{slug}/addons', [SiteController::class, 'setAddons'])->name('sites.addons');
+    Route::post('/sites/{slug}/database/promote', [SiteController::class, 'promoteDatabase'])->name('sites.database.promote');
+    Route::get('/sites/{slug}/email', [SiteController::class, 'emailSettings'])->name('sites.email');
+    Route::post('/sites/{slug}/email', [SiteController::class, 'setEmailSettings'])->name('sites.email.save');
+    Route::get('/sites/{slug}/env-vars', [SiteController::class, 'envVars'])->name('sites.env-vars');
+    Route::post('/sites/{slug}/env-vars', [SiteController::class, 'setEnvVar'])->name('sites.set-env-var');
+    Route::get('/sites/{slug}/env-vars/{key}/reveal', [SiteController::class, 'revealEnvVar'])->name('sites.reveal-env-var');
+    Route::delete('/sites/{slug}/env-vars/{key}', [SiteController::class, 'deleteEnvVar'])->name('sites.delete-env-var');
     Route::delete('/sites/{slug}', [SiteController::class, 'destroy'])->name('sites.destroy');
 
     // Environments
@@ -60,12 +83,21 @@ Route::middleware('auth')->group(function () {
     Route::get('/sites/{slug}/environments/{envSlug}', [EnvironmentController::class, 'show'])->name('environments.show');
     Route::post('/sites/{slug}/environments/{envSlug}/sync', [EnvironmentController::class, 'sync'])->name('environments.sync');
     Route::post('/sites/{slug}/environments/{envSlug}/clear-cache', [EnvironmentController::class, 'clearCache'])->name('environments.clear-cache');
+    Route::post('/sites/{slug}/environments/{envSlug}/sanitize', [EnvironmentController::class, 'sanitize'])->name('environments.sanitize');
+    Route::post('/sites/{slug}/environments/{envSlug}/shell', [\App\Http\Controllers\ShellController::class, 'start'])->name('environments.shell-start');
+    Route::get('/sites/{slug}/environments/{envSlug}/db-console', [\App\Http\Controllers\DatabaseConsoleController::class, 'show'])->name('environments.db-console');
+    Route::post('/sites/{slug}/environments/{envSlug}/db-console/run', [\App\Http\Controllers\DatabaseConsoleController::class, 'run'])->name('environments.db-console.run');
     Route::post('/sites/{slug}/environments/{envSlug}/run-cron', [EnvironmentController::class, 'runCron'])->name('environments.run-cron');
     Route::get('/sites/{slug}/environments/{envSlug}/drupal-logs', [EnvironmentController::class, 'drupalLogs'])->name('environments.drupal-logs');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'setEnvVar'])->name('environments.set-env-var');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars/{key}/reveal', [EnvironmentController::class, 'revealEnvVar'])->name('environments.reveal-env-var');
     Route::delete('/sites/{slug}/environments/{envSlug}/env-vars/{key}', [EnvironmentController::class, 'deleteEnvVar'])->name('environments.delete-env-var');
+    Route::post('/sites/{slug}/environments/{envSlug}/env-vars/apply-pending', [EnvironmentController::class, 'applyPendingEnvVars'])->name('environments.apply-pending-env-vars');
+    Route::post('/sites/{slug}/environments/{envSlug}/env-vars/discard-pending', [EnvironmentController::class, 'discardPendingEnvVars'])->name('environments.discard-pending-env-vars');
+    Route::post('/sites/{slug}/environments/{envSlug}/domain', [EnvironmentController::class, 'addDomain'])->name('environments.domain');
+    Route::post('/sites/{slug}/environments/{envSlug}/domain/verify', [EnvironmentController::class, 'verifyDomain'])->name('environments.domain.verify');
+    Route::delete('/sites/{slug}/environments/{envSlug}/domain', [EnvironmentController::class, 'removeDomain'])->name('environments.domain.remove');
     Route::delete('/sites/{slug}/environments/{envSlug}', [EnvironmentController::class, 'destroy'])->name('environments.destroy');
 
     // Deployments
@@ -76,6 +108,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/sites/{slug}/actions/{action}/cancel', [ActionController::class, 'cancel'])->name('actions.cancel');
     Route::post('/sites/{slug}/actions/{action}/retry', [ActionController::class, 'retry'])->name('actions.retry');
     Route::post('/sites/{slug}/environments/{envSlug}/deploy', [DeploymentController::class, 'deploy'])->name('deployments.deploy');
+    Route::post('/sites/{slug}/environments/{envSlug}/deploy/release-queue', [DeploymentController::class, 'releaseQueue'])->name('deployments.release-queue');
+    Route::post('/sites/{slug}/environments/{envSlug}/deploy-mode', [DeploymentController::class, 'setDeployMode'])->name('deployments.deploy-mode');
 
     // Backups
     Route::get('/sites/{slug}/environments/{envSlug}/backups', [BackupController::class, 'index'])->name('backups.index');

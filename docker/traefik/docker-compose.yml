@@ -1,21 +1,25 @@
 services:
+  # File provider instead of docker provider:
+  # Lifna writes per-tenant routing into ./dynamic/lifna-routes.yml when an env is
+  # provisioned and removes it on teardown. Traefik watches the file and reloads.
+  # This sidesteps the docker SDK / API-version-negotiation incompatibility between
+  # bundled Traefik and recent Docker engines (29+, OrbStack on macOS).
   traefik:
-    image: traefik:v3.1
+    image: traefik:v3.5
     container_name: lifna-traefik
     restart: unless-stopped
     command:
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
-      - --providers.docker.network=lifna-net
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
       - --entrypoints.web.address=:80
       - --api.dashboard=true
       - --api.insecure=true
-      - --log.level=DEBUG
+      - --log.level=INFO
     ports:
       - "8080:80"   # Lifna sites available at http://*.lifna.test:8080
       - "8081:8080" # Traefik dashboard at http://localhost:8081
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./dynamic:/etc/traefik/dynamic
     networks:
       - lifna-net
 

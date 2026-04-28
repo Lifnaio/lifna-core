@@ -34,12 +34,34 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 
+# sqlite3-to-mysql — proper SQLite → MySQL/MariaDB converter used by the
+# Lifna SQLite→MariaDB promotion flow. Handles type mapping, AUTO_INCREMENT,
+# collation, oversized indexes, BLOB encoding etc. that a sed/perl pipeline
+# can't do reliably. mysql-client gives us mariadb-admin/mariadb for healthchecks.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3-pip \
+        default-mysql-client \
+    && pip3 install --break-system-packages sqlite3-to-mysql \
+    && rm -rf /var/lib/apt/lists/*
+
+# Drupal registers NOCASE_UTF8 as a custom SQLite collation at runtime; tools
+# reading the .sqlite file directly don't know about it. lifna-sqlite3mysql is
+# a thin Python wrapper that pre-registers the collation before delegating to
+# the sqlite3mysql CLI.
+COPY lifna-sqlite3mysql /usr/local/bin/lifna-sqlite3mysql
+RUN chmod +x /usr/local/bin/lifna-sqlite3mysql
+
 # Composer
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
-# Drush launcher (the per-site drush is installed by composer at site provision time)
-RUN curl -sSL https://github.com/drush-ops/drush-launcher/releases/latest/download/drush.phar -o /usr/local/bin/drush \
-    && chmod +x /usr/local/bin/drush
+# Per-site drush is installed by composer at site provision time at
+# /var/www/html/vendor/bin/drush. Prepend that to PATH for every interactive
+# shell (login + non-login) so users can just type `drush` from the web shell.
+# We deliberately do NOT install the drush-launcher binary — it gets confused
+# in some Drupal CMS layouts and prints "could not find a local Drush" even
+# when vendor/bin/drush exists, which is misleading for users.
+RUN echo 'export PATH="/var/www/html/vendor/bin:$PATH"' > /etc/profile.d/lifna-path.sh \
+    && printf '\n# lifna: per-site drush on PATH\nexport PATH="/var/www/html/vendor/bin:$PATH"\n' >> /etc/bash.bashrc
 
 # Apache vhost — Drupal lives at /var/www/html/web (drupal/recommended-project layout).
 # AllowOverride All is required so Drupal's .htaccess (clean URLs, security headers) takes effect.
@@ -58,7 +80,9 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=10 \
 
 # Bootstrap: install Drupal on first run if /var/www/html is empty, then start Apache
 COPY entrypoint.sh /usr/local/bin/lifna-entrypoint
-RUN chmod +x /usr/local/bin/lifna-entrypoint
+COPY lifna-heal.sh /usr/local/bin/lifna-heal
+RUN chmod +x /usr/local/bin/lifna-entrypoint /usr/local/bin/lifna-heal \
+ && touch /var/log/lifna-heal.log && chown www-data:www-data /var/log/lifna-heal.log
 
 WORKDIR /var/www/html
 EXPOSE 80

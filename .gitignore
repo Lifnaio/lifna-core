@@ -8,7 +8,8 @@ auth.json
 composer.phar
 
 # Frontend
-/node_modules
+/node_modules/
+/services/*/node_modules/
 /public/build
 /public/hot
 /public/storage
@@ -51,3 +52,6 @@ Homestead.yaml
 # OS
 .DS_Store
 Thumbs.db
+
+# Local agent settings (per-developer)
+.claude/settings.local.json

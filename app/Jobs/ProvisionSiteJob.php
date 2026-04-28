@@ -18,11 +18,16 @@ class ProvisionSiteJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
+    // Provisioning is a long-running, partially side-effecting job (creates Docker
+    // volume, container, runs composer + drush si). We don't auto-retry — a failure
+    // is shown to the user with the error and they can re-run from the UI. This
+    // also avoids the queue worker re-dispatching mid-run if the job outlasts the
+    // queue's retry_after window.
+    public int $tries = 1;
 
-    public int $timeout = 300;
+    public int $timeout = 1800;
 
-    public function __construct(private readonly Site $site) {}
+    public function __construct(private readonly Site $site, private readonly ?int $actionId = null) {}
 
     public function handle(
         SiteProvisioningService $provisioner,
@@ -33,7 +38,15 @@ class ProvisionSiteJob implements ShouldQueue
         Log::info("Provisioning site: {$this->site->slug}");
 
         $site = $this->site;
-        $action = $recorder->start('provision', $site, null, $site->user, "Provisioning site {$site->name}");
+        // Re-use the Action created at dispatch (so the site page sees pending → running),
+        // otherwise start a fresh one for direct calls (tests etc).
+        $action = $this->actionId ? \App\Models\Action::find($this->actionId) : null;
+        if ($action) {
+            $action->update(['status' => 'running', 'started_at' => $action->started_at ?? now(), 'message' => "Provisioning site {$site->name}"]);
+            $action->appendLog('Picked up by worker.');
+        } else {
+            $action = $recorder->start('provision', $site, null, $site->user, "Provisioning site {$site->name}");
+        }
 
         $site->update(['status' => 'provisioning']);
         $action->progress(5, 'Starting provisioning…');

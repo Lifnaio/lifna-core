@@ -8,8 +8,11 @@ Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping();
 // Weekly security update checks (Tuesday 3 AM — avoid Monday morning congestion)
 Schedule::command('lifna:security-updates')->weeklyOn(2, '03:00')->withoutOverlapping();
 
-// Daily usage collection at midnight
-Schedule::command('lifna:collect-usage')->dailyAt('00:30')->withoutOverlapping();
+// Hourly usage collection — keeps the storage panel fresh enough that the
+// "Measured X ago" label is at most ~1 hour stale on its own.
+// withoutOverlapping prevents pile-up if a previous run is still measuring
+// (real-driver mode shells out to docker per env, so a slow host could spill).
+Schedule::command('lifna:collect-usage')->hourly()->withoutOverlapping();
 
 // Monthly payout calculation — 1st of each month at 6 AM
 Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverlapping();
@@ -22,3 +25,12 @@ Schedule::command('lifna:sweep-stale-actions --minutes=15')->everyFiveMinutes()-
 
 // Run Drupal cron on every production environment every 15 minutes
 Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping();
+
+// Email site owners whose trial ends in 7 days, then again 1 day before
+Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlapping();
+
+// Re-check DNS on sites with pending custom domains every 30 minutes
+Schedule::command('lifna:verify-domains')->everyThirtyMinutes()->withoutOverlapping();
+
+// Advance failed-payment grace ladder daily at 1 AM
+Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOverlapping();

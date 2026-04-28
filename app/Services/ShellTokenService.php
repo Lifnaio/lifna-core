@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Environment;
+use App\Models\User;
+use Illuminate\Support\Str;
+
+/**
+ * Mints + verifies short-lived signed tokens that authorise a single browser shell
+ * session against the Node broker. Format is JWT-ish without the JWT lib dep:
+ *
+ *   <base64url(payload_json)>.<base64url(hmac_sha256(payload, secret))>
+ *
+ * Payload is single-env, single-user, single-jti, ~5 min TTL. The broker enforces
+ * one-time use by tracking jtis until they expire — replays from a captured token
+ * fail closed.
+ */
+class ShellTokenService
+{
+    public function mint(User $user, Environment $env, string $container, ?int $ttl = null): array
+    {
+        $jti = (string) Str::uuid();
+        $exp = now()->addSeconds($ttl ?? config('lifna.shell.session_ttl_seconds', 300))->timestamp;
+
+        $payload = [
+            'iss' => 'lifna',
+            'sub' => $user->id,
+            'env' => $env->id,
+            'container' => $container,
+            'jti' => $jti,
+            'iat' => now()->timestamp,
+            'exp' => $exp,
+        ];
+
+        $body = self::base64UrlEncode(json_encode($payload, JSON_UNESCAPED_SLASHES));
+        $sig = self::base64UrlEncode(hash_hmac('sha256', $body, $this->secret(), true));
+
+        return [
+            'token' => $body . '.' . $sig,
+            'jti' => $jti,
+            'expires_at' => now()->setTimestamp($exp),
+        ];
+    }
+
+    /**
+     * Constant-time verification. Returns the payload array on success, null on
+     * any signature/format/expiry failure (do not leak which check failed).
+     */
+    public function verify(string $token): ?array
+    {
+        if (substr_count($token, '.') !== 1) {
+            return null;
+        }
+        [$body, $sig] = explode('.', $token, 2);
+
+        $expected = self::base64UrlEncode(hash_hmac('sha256', $body, $this->secret(), true));
+        if (! hash_equals($expected, $sig)) {
+            return null;
+        }
+
+        $payload = json_decode(self::base64UrlDecode($body), true);
+        if (! is_array($payload) || ! isset($payload['exp'], $payload['jti'])) {
+            return null;
+        }
+        if ($payload['exp'] < now()->timestamp) {
+            return null;
+        }
+
+        return $payload;
+    }
+
+    private function secret(): string
+    {
+        $secret = config('lifna.shell.token_secret');
+        if (! $secret) {
+            throw new \RuntimeException('LIFNA_SHELL_TOKEN_SECRET is not configured.');
+        }
+
+        return $secret;
+    }
+
+    private static function base64UrlEncode(string $bytes): string
+    {
+        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    }
+
+    private static function base64UrlDecode(string $token): string
+    {
+        return base64_decode(strtr($token, '-_', '+/'));
+    }
+}

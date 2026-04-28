@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\Action;
+use App\Models\Backup;
+use App\Models\Environment;
+use App\Services\ActionRecorder;
+use App\Services\SiteProvisioningService;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
+
+class RestoreBackupJob implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 1;
+
+    public int $timeout = 1800;
+
+    public function __construct(
+        private readonly Backup $backup,
+        private readonly Environment $target,
+        private readonly int $userId,
+        private readonly ?int $actionId = null,
+    ) {}
+
+    public function handle(SiteProvisioningService $provisioner, ActionRecorder $recorder): void
+    {
+        $action = $this->actionId ? Action::find($this->actionId) : null;
+        $action?->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
+
+        try {
+            $action?->progress(10, 'Backing up target before overwrite (rollback safety)...');
+            // Take a fresh pre-restore backup of the target so the user can roll back
+            app(\App\Services\BackupService::class)
+                ->createPreSyncBackup($this->target->site, $this->target);
+
+            $action?->progress(40, 'Restoring database into ' . $this->target->name . '...');
+            $db = $provisioner->restoreDatabase($this->target, $this->backup->db_path);
+            if (! $db['success']) {
+                $action?->fail('Database restore failed: ' . substr(trim($db['output']), -2000));
+
+                return;
+            }
+
+            $action?->progress(75, 'Restoring files into ' . $this->target->name . '...');
+            $files = $provisioner->restoreFiles($this->target, $this->backup->files_path);
+            if (! $files['success']) {
+                $action?->fail('Files restore failed: ' . substr(trim($files['output']), -2000));
+
+                return;
+            }
+
+            $action?->progress(90, 'Rebuilding caches...');
+            $provisioner->runDrushCommand($this->target, 'cache:rebuild');
+
+            // Auto-sanitize when restoring INTO a non-prod env. The backup may originate
+            // from production, and sanitizer refuses prod targets anyway as a safety belt.
+            if (! $this->target->isProduction()) {
+                $action?->progress(95, 'Sanitizing restored data (PII scrub)...');
+                $sanitize = app(\App\Services\DatabaseSanitizerService::class)->sanitize($this->target);
+                $action?->update(['log' => ($action->log ?? '') . "\n--- Sanitize ---\n" . $sanitize['output']]);
+            }
+
+            $this->target->update([
+                'status' => 'active',
+                'health_message' => 'Restored from backup #' . $this->backup->id,
+            ]);
+            $action?->succeed('Restore complete from backup #' . $this->backup->id . '.');
+        } catch (\Throwable $e) {
+            Log::error('Restore failed', ['backup_id' => $this->backup->id, 'error' => $e->getMessage()]);
+            $action?->fail('Restore error: ' . $e->getMessage());
+        }
+    }
+}

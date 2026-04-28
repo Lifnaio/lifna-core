@@ -86,6 +86,16 @@ fi
 # Re-assert ownership on every boot in case files were touched as root
 chown -R www-data:www-data /var/www/html 2>/dev/null || true
 
+# Configure drush with the env's real URL so `drush uli` and friends print
+# the live URL instead of "default". Idempotent — refresh on every boot.
+if [ -n "${LIFNA_SITE_URL:-}" ] && [ -d /var/www/html ]; then
+    sudo -u www-data mkdir -p /var/www/html/drush
+    sudo -u www-data tee /var/www/html/drush/drush.yml >/dev/null <<EOF
+options:
+  uri: '${LIFNA_SITE_URL}'
+EOF
+fi
+
 # Ensure settings.php exists with a SQLite config so drush can bootstrap
 # even before the user has completed the web installer (needed for sync-into-empty-env).
 if [ -f /var/www/html/web/sites/default/default.settings.php ]; then
@@ -112,39 +122,43 @@ if [ -f /var/www/html/web/sites/default/default.settings.php ]; then
 EOF
             echo "[lifna] SQLite settings appended to settings.php."
         fi
+        # Append the lifna.settings.php loader so platform-managed config (Redis,
+        # Solr, SMTP) takes effect on every request. The file itself is written
+        # by Lifna on container create/restart via SiteSettingsGenerator. The
+        # include is guarded so a fresh container without addons just no-ops.
+        if ! grep -q "LIFNA_SETTINGS_INCLUDE" web/sites/default/settings.php; then
+            cat >> web/sites/default/settings.php <<'EOF'
+
+// LIFNA_SETTINGS_INCLUDE
+if (file_exists(__DIR__ . "/lifna.settings.php")) {
+    include __DIR__ . "/lifna.settings.php";
+}
+EOF
+            echo "[lifna] lifna.settings.php loader appended."
+        fi
     '
 fi
 
-# Workaround: Drupal CMS Canvas 1.3.x ships an image style effect (`image_convert_avif`)
-# whose plugin class is not present in this canvas release, so derivatives 404.
-# If we detect the broken plugin id in the canvas_parametrized_width image style,
-# revert it to the standard `image_convert` effect. Idempotent.
-# https://www.drupal.org/project/canvas/
+# Self-heal known Drupal CMS install bugs: missing-theme install, missing
+# welcome Dashboard config, broken Canvas `image_convert_avif` effect.
+#
+# Two-phase strategy because drupal/cms uses the BROWSER installer:
+#   1. Run once now — handles container restarts on already-installed sites.
+#   2. Background a watcher that polls every 15s for up to 30 min. The first
+#      time `drush status` reports Drupal bootstrapped (browser installer
+#      finished), the heal runs and writes a sentinel so it doesn't re-fire.
 if [ -f /var/www/html/vendor/bin/drush ] && [ -f /var/www/html/web/sites/default/settings.php ]; then
-    sudo -u www-data bash -c '
-cd /var/www/html
-if vendor/bin/drush status --field=bootstrap 2>/dev/null | grep -q Successful; then
-    vendor/bin/drush php:eval "
-\$style = \Drupal\image\Entity\ImageStyle::load(\"canvas_parametrized_width\");
-if (\$style) {
-    \$effects = \$style->get(\"effects\");
-    \$changed = false;
-    foreach (\$effects as &\$e) {
-        if ((\$e[\"id\"] ?? \"\") === \"image_convert_avif\") {
-            \$e[\"id\"] = \"image_convert\";
-            \$changed = true;
-        }
-    }
-    if (\$changed) {
-        \$style->set(\"effects\", \$effects);
-        \$style->save();
-        \$style->flush();
-        echo \"[lifna] Patched canvas_parametrized_width image style.\n\";
-    }
-}
-" 2>/dev/null || true
-fi
-' || true
+    /usr/local/bin/lifna-heal || true
+
+    (
+        for _ in $(seq 1 120); do            # 120 × 15s = 30 min, plenty for the install wizard
+            if [ -f /var/www/html/.lifna-healed ]; then
+                exit 0
+            fi
+            /usr/local/bin/lifna-heal >> /var/log/lifna-heal.log 2>&1 || true
+            sleep 15
+        done
+    ) &
 fi
 
 exec "$@"

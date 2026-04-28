@@ -21,6 +21,12 @@ class AppServiceProvider extends ServiceProvider
                 return new \App\Services\MockSiteProvisioningService;
             },
         );
+
+        // Override Cashier's webhook controller so we can react to invoice events.
+        $this->app->bind(
+            \Laravel\Cashier\Http\Controllers\WebhookController::class,
+            \App\Http\Controllers\Webhooks\StripeWebhookController::class,
+        );
     }
 
     public function boot(): void

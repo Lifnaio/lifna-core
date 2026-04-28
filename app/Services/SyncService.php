@@ -138,6 +138,14 @@ class SyncService
         $this->provisioner->runDrushCommand($target, 'updb -y');
         $this->provisioner->runDrushCommand($target, 'cache:rebuild');
 
+        // Auto-sanitize PII when copying data INTO a non-prod env from prod.
+        // Skipped for code-only syncs and for prod targets (sanitizer refuses prod anyway).
+        if ($doData && $source->isProduction() && ! $target->isProduction()) {
+            $progress(98, 'Sanitizing copied data (PII scrub)...');
+            $sanitize = app(DatabaseSanitizerService::class)->sanitize($target);
+            $action->update(['log' => ($action->log ?? '') . "\n--- Sanitize ---\n" . $sanitize['output']]);
+        }
+
         $target->update([
             'status' => 'active',
             'health_ok' => true,

@@ -62,13 +62,15 @@ class DatabaseSeeder extends Seeder
                 'php_version' => '8.3',
             ]);
 
+            // URL via Site accessors so they adapt to the configured LIFNA_DOMAIN
+            // (lifna.test:8080 locally, lifna.io in production) — no hardcoded host.
             $site->environments()->createMany([
                 [
                     'name' => 'main',
                     'slug' => 'main',
                     'type' => 'production',
                     'branch' => 'main',
-                    'url' => 'https://demo-site.lifna.io',
+                    'url' => $site->main_url,
                     'status' => 'active',
                     'is_primary' => true,
                     'health_ok' => true,
@@ -78,7 +80,7 @@ class DatabaseSeeder extends Seeder
                     'slug' => 'develop',
                     'type' => 'development',
                     'branch' => 'develop',
-                    'url' => 'https://develop.demo-site.lifna.io',
+                    'url' => $site->develop_url,
                     'status' => 'active',
                 ],
             ]);

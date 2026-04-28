@@ -6,6 +6,31 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * Runs before the app is booted (by parent::setUp). Forces the env var that
+     * decides which connection RefreshDatabase will migrate:fresh — protecting
+     * the dev MySQL DB from being wiped if phpunit.xml's <env> ever fails to
+     * override DDEV's web_environment.
+     */
+    protected function refreshApplication(): void
+    {
+        putenv('DB_CONNECTION=testing');
+        $_ENV['DB_CONNECTION'] = 'testing';
+        $_SERVER['DB_CONNECTION'] = 'testing';
+
+        parent::refreshApplication();
+
+        $defaultConnection = config('database.default');
+        $defaultDb = config("database.connections.{$defaultConnection}.database");
+        if ($defaultConnection !== 'testing' || $defaultDb !== ':memory:') {
+            throw new \RuntimeException(
+                "Refusing to run tests against connection '{$defaultConnection}' (db={$defaultDb}). "
+                . 'Tests must use the in-memory `testing` SQLite connection. '
+                . 'Check .env / DDEV web_environment / phpunit.xml do not override DB_CONNECTION.',
+            );
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

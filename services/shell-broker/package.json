@@ -1,0 +1,17 @@
+{
+  "name": "lifna-shell-broker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WebSocket → Docker exec PTY broker for the Lifna in-browser shell.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "node-pty": "^1.0.0",
+    "ws": "^8.18.0"
+  }
+}

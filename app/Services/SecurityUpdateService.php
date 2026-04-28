@@ -100,6 +100,10 @@ class SecurityUpdateService
         $run->approval()->create(['decision' => 'pending']);
         $run->update(['status' => 'awaiting_approval', 'finished_at' => now()]);
         $run->appendLog('Awaiting manual approval before merge to main.');
+
+        if ($owner = $run->site->user) {
+            $owner->notify(new \App\Notifications\SecurityUpdateReadyNotification($run));
+        }
     }
 
     public function approve(SecurityUpdateRun $run, User $user, ?string $notes = null): void
