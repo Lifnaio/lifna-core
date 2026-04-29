@@ -435,14 +435,40 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
     public function dumpDatabase(Environment $env, string $outputPath): array
     {
-        $container = $this->containerName($env->site, $env);
+        $site = $env->site;
+
+        // MariaDB tier — mysqldump from inside the per-site sidecar, piped
+        // through gzip in the same shell so we don't carry an uncompressed
+        // dump in memory or over a docker exec stream. Password set via
+        // MYSQL_PWD env (not -p flag) so it doesn't show up in `ps aux`.
+        if ($site->usesMariadb() && $env->db_name && $env->db_user) {
+            $envPwd = $env->getDbPasswordDecrypted();
+            if (! $envPwd) {
+                return ['success' => false, 'output' => "No DB password on {$env->slug}", 'exit_code' => 1];
+            }
+            $sidecar = 'lifna-' . $site->slug . '-db';
+            $shellCmd = sprintf(
+                'export MYSQL_PWD=%s; mysqldump --single-transaction --quick --no-tablespaces --routines --triggers -u%s %s | gzip -c',
+                escapeshellarg($envPwd),
+                escapeshellarg($env->db_user),
+                escapeshellarg($env->db_name),
+            );
+
+            return $this->streamToFile([
+                config('lifna.docker.binary'), 'exec', $sidecar,
+                'sh', '-c', $shellCmd,
+            ], $outputPath, timeout: 1200);
+        }
+
+        // SQLite tier — copy the .sqlite file directly. Drush's SQL dump
+        // references Drupal's NOCASE_UTF8 collation which sqlite3 can't
+        // load on import, so a logical dump round-trips poorly.
+        $container = $this->containerName($site, $env);
         $dbPath = $this->resolveDatabasePath($env);
         if (! $dbPath) {
             return ['success' => false, 'output' => 'Could not resolve SQLite path for ' . $env->slug, 'exit_code' => 1];
         }
 
-        // For SQLite we copy the .sqlite file directly. Drush's SQL dump references
-        // Drupal's NOCASE_UTF8 collation which sqlite3 can't load on import.
         return $this->streamToFile([
             config('lifna.docker.binary'), 'exec', $container,
             'sh', '-c', 'gzip -c ' . escapeshellarg($dbPath),
@@ -500,10 +526,36 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
     public function restoreDatabase(Environment $env, string $inputPath): array
     {
-        $container = $this->containerName($env->site, $env);
+        $site = $env->site;
         if (! is_file($inputPath)) {
             return ['success' => false, 'output' => "Backup file missing: {$inputPath}", 'exit_code' => 1];
         }
+
+        // MariaDB tier — gunzip the dump and pipe into the mariadb client
+        // inside the sidecar. mysqldump's default output includes
+        // `DROP TABLE IF EXISTS` for each table, so this is safe to re-run
+        // over a populated target DB without manual cleanup.
+        if ($site->usesMariadb() && $env->db_name && $env->db_user) {
+            $envPwd = $env->getDbPasswordDecrypted();
+            if (! $envPwd) {
+                return ['success' => false, 'output' => "No DB password on {$env->slug}", 'exit_code' => 1];
+            }
+            $sidecar = 'lifna-' . $site->slug . '-db';
+            $shellCmd = sprintf(
+                'export MYSQL_PWD=%s; gunzip -c | mariadb -u%s %s',
+                escapeshellarg($envPwd),
+                escapeshellarg($env->db_user),
+                escapeshellarg($env->db_name),
+            );
+
+            return $this->streamFromFile($inputPath, [
+                config('lifna.docker.binary'), 'exec', '-i', $sidecar,
+                'sh', '-c', $shellCmd,
+            ], timeout: 1200);
+        }
+
+        // SQLite tier — overwrite the .sqlite file with the gunzipped backup.
+        $container = $this->containerName($site, $env);
         $dbPath = $this->resolveDatabasePath($env);
         if (! $dbPath) {
             return ['success' => false, 'output' => 'Could not resolve SQLite path for ' . $env->slug, 'exit_code' => 1];
