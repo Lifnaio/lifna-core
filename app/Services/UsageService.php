@@ -49,6 +49,7 @@ class UsageService
                 'visits' => $usage['visits'],
                 'db_size_bytes' => (int) ($usage['db_mb'] * 1024 * 1024),
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
+                'solr_size_bytes' => (int) (($usage['solr_mb'] ?? 0) * 1024 * 1024),
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
                 'visits_warning' => $visitsPct >= $this->warnThreshold,
                 'db_warning' => $dbPct >= $this->warnThreshold,
@@ -92,6 +93,7 @@ class UsageService
             'visits' => rand(1000, 22000),
             'db_mb' => rand(50, 1100) / 10,
             'files_mb' => rand(100, 11000) / 10,
+            'solr_mb' => $site->solr_enabled && $site->solr_addon_active ? rand(50, 800) / 10 : 0,
             'bandwidth_mb' => rand(1000, 110000) / 10,
         ];
     }
@@ -120,12 +122,51 @@ class UsageService
             }
         }
 
+        // Solr addon — index lives in the per-site sidecar's filesystem.
+        // Measured separately so the storage card can show it for visibility
+        // without folding it into the included quota (the £8/mo addon fee
+        // covers the index disk; we don't want the quota meter to surprise
+        // users by ticking up faster when they enable Solr).
+        $solrBytes = $this->solrIndexBytes($site);
+
         return [
             'visits' => 0,                                         // TODO: parse nginx access logs
             'db_mb' => $dbBytes / 1024 / 1024,
             'files_mb' => $filesBytes / 1024 / 1024,
+            'solr_mb' => $solrBytes / 1024 / 1024,
             'bandwidth_mb' => 0,                                   // TODO: parse nginx access logs
         ];
+    }
+
+    /**
+     * du -sb the Solr container's data dir. Returns 0 when Solr isn't
+     * enabled, the addon isn't active, or the container isn't running yet.
+     */
+    private function solrIndexBytes(Site $site): int
+    {
+        if (! $site->solr_enabled || ! $site->solr_addon_active) {
+            return 0;
+        }
+
+        $container = 'lifna-' . $site->slug . '-solr';
+        $proc = new Process([
+            config('lifna.docker.binary'), 'exec', $container,
+            'du', '-sb', '/var/solr/data',
+        ]);
+        $proc->setTimeout(15);
+        try {
+            $proc->run();
+        } catch (\Throwable $e) {
+            return 0;
+        }
+        if (! $proc->isSuccessful()) {
+            return 0;
+        }
+
+        $output = trim($proc->getOutput());
+        $first = strtok($output, "\t ");
+
+        return is_numeric($first) ? (int) $first : 0;
     }
 
     private function dockerDuBytes(Environment $env, string $path): int
@@ -219,6 +260,10 @@ class UsageService
         $record = $site->currentUsage;
         $dbMb    = $record ? $record->db_size_bytes    / 1024 / 1024 : 0.0;
         $filesMb = $record ? $record->files_size_bytes / 1024 / 1024 : 0.0;
+        $solrMb  = $record ? ($record->solr_size_bytes ?? 0) / 1024 / 1024 : 0.0;
+        // Solr is intentionally excluded from $used — it's an addon, billed
+        // separately, and the quota meter shouldn't tick up when a customer
+        // enables Solr. Surfaced informationally below the meter.
         $used = $dbMb + $filesMb;
         $quota = $this->storageQuotaMb($site);
         $pct = $quota > 0 ? $used / $quota : 0;
@@ -227,6 +272,7 @@ class UsageService
             'used_mb' => round($used, 1),
             'db_mb' => round($dbMb, 1),
             'files_mb' => round($filesMb, 1),
+            'solr_mb' => round($solrMb, 1),
             'quota_mb' => $quota,
             'percent' => $pct,
             'db_percent' => $quota > 0 ? $dbMb / $quota : 0,

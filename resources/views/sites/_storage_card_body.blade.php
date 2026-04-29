@@ -18,6 +18,20 @@
 @if($site->storage_addon_blocks > 0)
 <p class="text-xs text-slate-500 mt-2">+{{ $site->storage_addon_blocks }} × 10 GB addon ({{ '£' . number_format($site->storage_addon_blocks * config('lifna.storage.block_price_pence') / 100, 2) }}/mo)</p>
 @endif
+
+{{-- Solr index — shown for visibility but NOT counted toward quota; the
+     £8/mo Solr addon fee covers the index disk separately. --}}
+@if($site->solr_enabled && $site->solr_addon_active)
+<div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+    <span class="inline-flex items-center gap-1.5 text-slate-600">
+        <iconify-icon icon="lucide:search" class="text-sm text-slate-400"></iconify-icon>
+        Solr index
+        <span class="text-slate-400 font-normal">(addon, not in quota)</span>
+    </span>
+    <span class="font-medium text-slate-700 tabular-nums">{{ number_format($storage['solr_mb'] ?? 0, 1) }} MB</span>
+</div>
+@endif
+
 @if($storage['recorded_at'])
-<p class="text-xs text-slate-400 mt-1">Measured {{ $storage['recorded_at']->diffForHumans() }}.</p>
+<p class="text-xs text-slate-400 mt-2">Measured {{ $storage['recorded_at']->diffForHumans() }}.</p>
 @endif

@@ -8,7 +8,7 @@ class UsageRecord extends Model
 {
     protected $fillable = [
         'site_id', 'environment_id', 'period',
-        'visits', 'db_size_bytes', 'files_size_bytes', 'bandwidth_bytes',
+        'visits', 'db_size_bytes', 'files_size_bytes', 'solr_size_bytes', 'bandwidth_bytes',
         'visits_warning', 'db_warning', 'files_warning', 'bandwidth_warning',
         'over_limit', 'recorded_at',
     ];
