@@ -6,6 +6,12 @@ set -e
 #   drupal/recommended-project  — bare Drupal core only
 PACKAGE="${LIFNA_DRUPAL_PACKAGE:-drupal/cms}"
 
+# Optional version constraint for the package above. Empty = composer picks
+# the latest matching stable from packagist. Set e.g. '^2.1' or '2.1.1' to
+# pin to a specific known-good Drupal CMS version after debugging.
+PACKAGE_VERSION="${LIFNA_DRUPAL_VERSION:-}"
+PACKAGE_SPEC="${PACKAGE}${PACKAGE_VERSION:+:${PACKAGE_VERSION}}"
+
 # AUTO_INSTALL=1 → run drush site:install with a default profile (skips interactive wizard).
 # AUTO_INSTALL=0 → leave the codebase ready and let the user complete the install in the browser.
 AUTO_INSTALL="${LIFNA_AUTO_INSTALL:-0}"
@@ -53,8 +59,13 @@ if [ ! -f composer.json ]; then
         echo "[lifna] Git import complete. Complete Drupal install or import a database in the browser."
     else
         # ----- New Drupal CMS scaffold flow -----
-        echo "[lifna] First boot — scaffolding ${PACKAGE}..."
-        sudo -u www-data -E composer create-project --no-interaction "${PACKAGE}" /tmp/drupal
+        echo "[lifna] First boot — scaffolding ${PACKAGE_SPEC}..."
+        # --no-cache: bypass any stale packagist metadata so we always resolve
+        #             against current packagist when no version is pinned.
+        # --prefer-dist: skip git history when downloading.
+        # No global stability flag set, so without a pinned version composer
+        # picks the highest *stable* match.
+        sudo -u www-data -E composer create-project --no-interaction --no-cache --prefer-dist "${PACKAGE_SPEC}" /tmp/drupal
         shopt -s dotglob
         mv /tmp/drupal/* /var/www/html/
         rmdir /tmp/drupal
