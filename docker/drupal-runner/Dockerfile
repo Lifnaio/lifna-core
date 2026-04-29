@@ -65,12 +65,21 @@ RUN echo 'export PATH="/var/www/html/vendor/bin:$PATH"' > /etc/profile.d/lifna-p
 
 # Apache vhost — Drupal lives at /var/www/html/web (drupal/recommended-project layout).
 # AllowOverride All is required so Drupal's .htaccess (clean URLs, security headers) takes effect.
+# Timeout 600 matches the PHP max_execution_time so Apache doesn't kill long Drupal
+# CMS install batch steps before PHP finishes.
 RUN sed -ri -e 's!/var/www/html!/var/www/html/web!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf \
-    && sed -ri -e 's!AllowOverride None!AllowOverride All!g' /etc/apache2/apache2.conf
+    && sed -ri -e 's!AllowOverride None!AllowOverride All!g' /etc/apache2/apache2.conf \
+    && echo "Timeout 600" > /etc/apache2/conf-available/lifna-timeout.conf \
+    && a2enconf lifna-timeout
 
-# Drupal CMS recommends 512M minimum (128M default is not enough for the install/admin pages)
+# Drupal CMS recommends 512M minimum (128M default is not enough for the install/admin pages).
+# max_execution_time=600 (10 min): Drupal CMS 2.x recipe-driven installer applies
+# 15+ recipes sequentially and can take 3-5 minutes on slower hosts. The default
+# 120s used to kill the installer mid-recipe, leaving sites with a tiny set of
+# enabled modules and broken config — see Lifna heal docs for the wreckage.
 RUN echo "memory_limit = 512M" > /usr/local/etc/php/conf.d/lifna-memory.ini \
-    && echo "max_execution_time = 120" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
+    && echo "max_execution_time = 600" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
+    && echo "max_input_time = 600" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "upload_max_filesize = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "post_max_size = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini
 

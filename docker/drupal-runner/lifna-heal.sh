@@ -1,23 +1,32 @@
 #!/usr/bin/env bash
-# Self-heal known Drupal CMS install bugs after Drupal is bootstrapped.
-# Idempotent — runs once and writes a sentinel so a restart after install
-# doesn't redo the work.
+# Self-heal known Drupal CMS install pathologies. Runs on every poll cycle
+# (every 15s for the first 30 minutes after container start) — every step
+# is idempotent and no-ops once the install is healthy.
 #
-# Heals:
+# Heals (in order):
+#   - Orphaned `drupal_cms_installer` reference in core.extension.module:
+#     the install profile self-removes after applying recipes but the
+#     enabled-modules array sometimes keeps a dangling entry, breaking
+#     ANY subsequent module_installer call with "The module
+#     drupal_cms_installer does not exist."
 #   - system.theme.default / .admin references a contrib theme that the
 #     install profile never theme:installed (caresphere, haven, byte, …).
+#   - Modules referenced by installed config dependencies but not actually
+#     enabled. Surfaces as a series of "The 'X' entity type does not exist."
+#     errors in EntityTypeManager (workflow, field_config, …) on whichever
+#     admin page first loads that config.
 #   - dashboard module enabled but the `welcome` Dashboard config entity
 #     (Layout-Builder-based) is missing, breaking /admin/dashboard/welcome.
 #   - Canvas 1.3.x image_convert_avif effect points at a non-existent plugin.
-#   - Any module referenced by installed config dependencies but not
-#     actually enabled (Drupal CMS recipes leave the install in this
-#     half-applied state). Surfaces as a series of "The 'X' entity type
-#     does not exist." errors in EntityTypeManager — workflow,
-#     field_config, and so on — on whichever admin page first loads
-#     that config.
+#
+# Designed to be safe to re-run: the polling loop in entrypoint.sh fires
+# this every 15s for 30 minutes. Earlier versions used a sentinel file to
+# prevent re-runs, but that strategy assumed install state was stable on
+# the first successful pass — Drupal CMS recipes are applied incrementally
+# so the config landscape shifts. Without the sentinel, heal catches each
+# stage as it lands.
 set -e
 
-SENTINEL=/var/www/html/.lifna-healed
 cd /var/www/html
 
 # Bail if Drupal isn't bootstrapped yet (browser installer not finished).
@@ -25,14 +34,24 @@ if ! sudo -u www-data vendor/bin/drush status --field=bootstrap 2>/dev/null | gr
     exit 0
 fi
 
-# Bail if we've already healed this install.
-if [ -f "$SENTINEL" ]; then
-    exit 0
-fi
-
 run_drush() {
     sudo -u www-data vendor/bin/drush "$@"
 }
+
+# --- Orphaned drupal_cms_installer reference ---
+# Drupal CMS's install profile registers itself as a module during install
+# and is supposed to be removed at the end. On crash mid-install it stays
+# referenced in core.extension.module, and any later module_installer call
+# blows up trying to resolve its missing files. Strip it defensively.
+run_drush php:eval "
+\$config = \Drupal::configFactory()->getEditable('core.extension');
+\$modules = \$config->get('module') ?: [];
+if (array_key_exists('drupal_cms_installer', \$modules)) {
+    unset(\$modules['drupal_cms_installer']);
+    \$config->set('module', \$modules)->save();
+    echo '[lifna] Removed orphaned drupal_cms_installer from core.extension.';
+}
+" 2>/dev/null || true
 
 # --- Themes referenced by config but not installed ---
 for theme_key in default admin; do
@@ -49,20 +68,14 @@ for theme_key in default admin; do
 done
 
 # --- Modules referenced by installed config but not enabled ---
-# Drupal CMS recipes commonly leave the install in a half-applied state
-# where config entities reference modules that never got enabled. Each
-# missing module surfaces as a fresh "The 'X' entity type does not exist."
-# in EntityTypeManager (workflow, field_config, …) on whichever admin
-# page first loads that config.
-#
-# Rather than chase each one individually, scan ALL installed config for
-# dependencies.module entries that aren't currently enabled, then enable
-# the lot via the module_installer service in a single transaction. The
-# service runs each module's hook_install / config import, so dependent
-# config becomes valid at once. Use module_installer (not `drush en`)
-# because Drupal 10.3+ promotes hook_config_schema_info_alter additions
-# from deprecation to exception inside drush's TypedConfigManager — Drupal
-# CMS recipes trip that, and module_installer takes a different path.
+# Scan ALL installed config for dependencies.module entries that aren't
+# currently enabled, then enable the lot via the module_installer service
+# in a single transaction. The service runs each module's hook_install /
+# config import, so dependent config becomes valid at once. Use
+# module_installer (not `drush en`) because Drupal 10.3+ promotes
+# hook_config_schema_info_alter additions from deprecation to exception
+# inside drush's TypedConfigManager — Drupal CMS recipes trip that, and
+# module_installer takes a different path.
 MISSING_MODULES=$(run_drush php:eval "
 \$enabled = array_keys(\Drupal::moduleHandler()->getModuleList());
 \$missing = [];
@@ -113,9 +126,6 @@ if run_drush pm:list --status=enabled --field=name 2>/dev/null | grep -qx dashbo
 fi
 
 # --- Canvas image style with broken image_convert_avif plugin ---
-# Only runs when the image module is actually enabled — otherwise the
-# ImageStyle class isn't autoloadable and php:eval throws "Class not
-# found" into the log even though the heal continues.
 if run_drush pm:list --status=enabled --field=name 2>/dev/null | grep -qx image; then
     run_drush php:eval "
     \$style = \Drupal\image\Entity\ImageStyle::load('canvas_parametrized_width');
@@ -138,14 +148,20 @@ if run_drush pm:list --status=enabled --field=name 2>/dev/null | grep -qx image;
     " 2>/dev/null || true
 fi
 
-# Final cache rebuild + sentinel. If `drush cr` itself trips the
-# TypedConfigManager hook_config_schema_info_alter exception (Drupal 10.3+
-# strictness, common right after enabling modules whose schema alter adds
-# entries), fall back to truncating the cache_* tables directly so the
-# next request rebuilds them via the normal request path.
+# Final cache rebuild. Falls back to truncating cache_* tables via SQL when
+# `drush cr` trips the TypedConfigManager hook_config_schema_info_alter
+# exception (Drupal 10.3+), so the next request rebuilds caches naturally.
+# Only deletes from cache tables that actually exist (cache schema differs
+# between Drupal versions and install profiles).
 if ! run_drush cr >/dev/null 2>&1; then
-    run_drush sql:query "DELETE FROM cachetags; DELETE FROM cache_bootstrap; DELETE FROM cache_config; DELETE FROM cache_container; DELETE FROM cache_data; DELETE FROM cache_default; DELETE FROM cache_discovery; DELETE FROM cache_dynamic_page_cache; DELETE FROM cache_entity; DELETE FROM cache_menu; DELETE FROM cache_render;" >/dev/null 2>&1 || true
-    echo "[lifna] drush cr failed (schema-alter strict check); cleared cache tables via SQL fallback."
+    run_drush php:eval "
+    \$db = \Drupal::database();
+    \$schema = \$db->schema();
+    \$prefixes = ['cache_', 'cachetags'];
+    \$cleared = [];
+    foreach (\$schema->findTables('cache%') as \$table) {
+        try { \$db->truncate(\$table)->execute(); \$cleared[] = \$table; } catch (\Throwable \$e) {}
+    }
+    if (\$cleared) echo '[lifna] Cleared cache tables via SQL fallback: ' . implode(', ', \$cleared);
+    " 2>&1 | tee -a /var/log/lifna-heal.log >/dev/null || true
 fi
-sudo -u www-data touch "$SENTINEL"
-echo "[lifna] Drupal CMS heal complete."

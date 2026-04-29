@@ -6,10 +6,13 @@ set -e
 #   drupal/recommended-project  — bare Drupal core only
 PACKAGE="${LIFNA_DRUPAL_PACKAGE:-drupal/cms}"
 
-# Optional version constraint for the package above. Empty = composer picks
-# the latest matching stable from packagist. Set e.g. '^2.1' or '2.1.1' to
-# pin to a specific known-good Drupal CMS version after debugging.
-PACKAGE_VERSION="${LIFNA_DRUPAL_VERSION:-}"
+# Optional version constraint for the package above. Defaults to a known-good
+# pin so installs are reproducible — override with LIFNA_DRUPAL_VERSION='' or
+# a different constraint when you want to track a newer release. We pin
+# Drupal CMS to 2.1.x because earlier untracked-version installs left half-
+# applied recipe wreckage on tenant sites; a fixed target lets the heal
+# script's recovery logic make assumptions about what should be present.
+PACKAGE_VERSION="${LIFNA_DRUPAL_VERSION-^2.1.0}"
 PACKAGE_SPEC="${PACKAGE}${PACKAGE_VERSION:+:${PACKAGE_VERSION}}"
 
 # AUTO_INSTALL=1 → run drush site:install with a default profile (skips interactive wizard).
@@ -150,22 +153,18 @@ EOF
     '
 fi
 
-# Self-heal known Drupal CMS install bugs: missing-theme install, missing
-# welcome Dashboard config, broken Canvas `image_convert_avif` effect.
-#
-# Two-phase strategy because drupal/cms uses the BROWSER installer:
-#   1. Run once now — handles container restarts on already-installed sites.
-#   2. Background a watcher that polls every 15s for up to 30 min. The first
-#      time `drush status` reports Drupal bootstrapped (browser installer
-#      finished), the heal runs and writes a sentinel so it doesn't re-fire.
+# Self-heal known Drupal CMS install bugs. The heal script is idempotent
+# at every step, so the polling loop just runs it every 15s for the first
+# 30 minutes after container start. drupal/cms applies recipes
+# incrementally during the browser installer, so the config landscape
+# shifts between heal passes — re-running catches each new wave of half-
+# applied state. (Earlier versions used a sentinel file but that froze
+# heal at the first pass, missing later recipe failures.)
 if [ -f /var/www/html/vendor/bin/drush ] && [ -f /var/www/html/web/sites/default/settings.php ]; then
     /usr/local/bin/lifna-heal || true
 
     (
         for _ in $(seq 1 120); do            # 120 × 15s = 30 min, plenty for the install wizard
-            if [ -f /var/www/html/.lifna-healed ]; then
-                exit 0
-            fi
             /usr/local/bin/lifna-heal >> /var/log/lifna-heal.log 2>&1 || true
             sleep 15
         done
