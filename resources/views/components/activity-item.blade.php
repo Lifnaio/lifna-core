@@ -41,11 +41,10 @@
         @elseif($bodyText)
         <p class="text-xs text-slate-600 mt-0.5 line-clamp-2">{{ $bodyText }}</p>
         @endif
-        @if($tone === 'running')
-        <div class="mt-2 h-1 bg-purple-100 rounded-full overflow-hidden" role="progressbar" aria-valuenow="{{ $action->progress ?? 5 }}" aria-valuemin="0" aria-valuemax="100">
-            <div class="h-full bg-purple-600 transition-all duration-500" style="width: {{ max(5, $action->progress ?? 5) }}%"></div>
-        </div>
-        @endif
+        {{-- Progress bar deliberately omitted: live progress is shown in the
+             prominent live-action-strip at the top of the page. Re-rendering
+             a per-row bar here would either duplicate or, without per-row
+             AJAX polling, drift out of sync. --}}
         <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
             @if($action->environment)
                 <span class="inline-flex items-center gap-1"><iconify-icon icon="lucide:git-branch" class="text-xs"></iconify-icon>{{ $action->environment->name }}</span>

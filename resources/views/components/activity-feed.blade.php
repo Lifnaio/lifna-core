@@ -4,6 +4,7 @@
     'viewAllUrl' => null,
     'showFilters' => true,
     'group' => true,              // group by Just now / Today / Earlier
+    'excludeActionId' => null,    // hide a specific action (e.g., the one in the live strip)
 ])
 @php
     $filter = request('activity_filter', 'all');
@@ -19,6 +20,9 @@
         'deploy', 'sync', 'cron' => $actions->where('type', $filter),
         default  => $actions,
     };
+    if ($excludeActionId) {
+        $filtered = $filtered->reject(fn ($a) => $a->id === $excludeActionId);
+    }
 
     $groups = ['Just now' => [], 'Today' => [], 'Earlier' => []];
     if ($group) {

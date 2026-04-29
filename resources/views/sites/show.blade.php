@@ -223,7 +223,7 @@
             @endif
 
             {{-- Activity --}}
-            <x-activity-feed :actions="$recentActions" />
+            <x-activity-feed :actions="$recentActions" :excludeActionId="$activeAction?->id" />
         </div>
 
         {{-- Right: info + quick actions --}}

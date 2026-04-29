@@ -280,7 +280,8 @@
             @endif
 
             <x-activity-feed :actions="$actions"
-                             :viewAllUrl="route('deployments.index', $site->slug)" />
+                             :viewAllUrl="route('deployments.index', $site->slug)"
+                             :excludeActionId="$activeAction?->id" />
         </div>
 
         {{-- Right context sidebar --}}
