@@ -113,25 +113,30 @@ if run_drush pm:list --status=enabled --field=name 2>/dev/null | grep -qx dashbo
 fi
 
 # --- Canvas image style with broken image_convert_avif plugin ---
-run_drush php:eval "
-\$style = \Drupal\image\Entity\ImageStyle::load('canvas_parametrized_width');
-if (\$style) {
-    \$effects = \$style->get('effects');
-    \$changed = false;
-    foreach (\$effects as &\$e) {
-        if ((\$e['id'] ?? '') === 'image_convert_avif') {
-            \$e['id'] = 'image_convert';
-            \$changed = true;
+# Only runs when the image module is actually enabled — otherwise the
+# ImageStyle class isn't autoloadable and php:eval throws "Class not
+# found" into the log even though the heal continues.
+if run_drush pm:list --status=enabled --field=name 2>/dev/null | grep -qx image; then
+    run_drush php:eval "
+    \$style = \Drupal\image\Entity\ImageStyle::load('canvas_parametrized_width');
+    if (\$style) {
+        \$effects = \$style->get('effects');
+        \$changed = false;
+        foreach (\$effects as &\$e) {
+            if ((\$e['id'] ?? '') === 'image_convert_avif') {
+                \$e['id'] = 'image_convert';
+                \$changed = true;
+            }
+        }
+        if (\$changed) {
+            \$style->set('effects', \$effects);
+            \$style->save();
+            \$style->flush();
+            echo '[lifna] Patched canvas_parametrized_width image style.' . PHP_EOL;
         }
     }
-    if (\$changed) {
-        \$style->set('effects', \$effects);
-        \$style->save();
-        \$style->flush();
-        echo '[lifna] Patched canvas_parametrized_width image style.' . PHP_EOL;
-    }
-}
-" 2>/dev/null || true
+    " 2>/dev/null || true
+fi
 
 # Final cache rebuild + sentinel. If `drush cr` itself trips the
 # TypedConfigManager hook_config_schema_info_alter exception (Drupal 10.3+
