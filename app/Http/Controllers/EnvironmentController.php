@@ -299,11 +299,13 @@ class EnvironmentController extends Controller
 
         if (! $merged) {
             $action->fail(
-                "Git merge of {$env->branch} into {$prod->branch} failed. "
-                . 'Resolve the conflict on your repository, push the merge, then click Deploy on the production environment.'
+                "Could not promote {$env->branch} → {$prod->branch}. "
+                . 'Either the branches conflict (resolve and push manually, then click Deploy on production), '
+                . 'or Lifna does not have write access to your repository (check the Git token has push permission '
+                . 'and that no branch protection rule blocks direct pushes to ' . $prod->branch . ').'
             );
 
-            return back()->withErrors(['error' => 'Merge conflict — see the activity log for details.']);
+            return back()->withErrors(['error' => 'Promote failed — see the activity log for details.']);
         }
 
         // Open a separate deploy Action up-front so the activity feed shows

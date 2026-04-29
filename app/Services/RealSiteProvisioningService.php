@@ -418,10 +418,25 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->gitExec($env, ['fetch', 'origin']);
         $this->gitExec($env, ['checkout', $into]);
         $merge = $this->gitExec($env, ['merge', '--no-edit', "origin/{$from}"]);
-        // Push the merge commit back to origin if we have write access.
-        $this->gitExec($env, ['push', 'origin', $into]);
+        if (! $merge['success']) {
+            return false;
+        }
 
-        return $merge['success'];
+        // Push the merge back to origin. If this fails (read-only token,
+        // network blip, branch protection rule blocking direct pushes…) we
+        // MUST NOT report success, because DeploymentService's first step
+        // is `git fetch && git reset --hard origin/{branch}` — which would
+        // silently overwrite our local merge with the unmerged upstream
+        // and ship stale prod code. Reset the local branch back to origin
+        // so the working tree doesn't drift, and surface the failure.
+        $push = $this->gitExec($env, ['push', 'origin', $into]);
+        if (! $push['success']) {
+            $this->gitExec($env, ['reset', '--hard', "origin/{$into}"]);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
