@@ -78,21 +78,27 @@
 
         <main class="flex-1 overflow-y-auto">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                @if(session('success'))
-                <div data-toast role="status" class="mb-4 flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-sm shadow-sm">
-                    <iconify-icon icon="lucide:check-circle-2" class="text-lg flex-shrink-0"></iconify-icon>
-                    <span class="flex-1">{{ session('success') }}</span>
-                    <button onclick="this.parentElement.remove()" class="text-emerald-600 hover:text-emerald-900"><iconify-icon icon="lucide:x"></iconify-icon></button>
+                <div class="space-y-3 mb-4">
+                    @if(session('success'))
+                        <x-toast tone="success">{{ session('success') }}</x-toast>
+                    @endif
+                    @if(session('error'))
+                        <x-toast tone="error">{{ session('error') }}</x-toast>
+                    @endif
+                    @if(session('warning'))
+                        <x-toast tone="warning">{{ session('warning') }}</x-toast>
+                    @endif
+                    @if(session('info'))
+                        <x-toast tone="info">{{ session('info') }}</x-toast>
+                    @endif
+                    @if($errors->any())
+                        <x-toast tone="error" :autoDismissMs="0">
+                            <ul class="list-disc list-inside space-y-1">
+                                @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+                            </ul>
+                        </x-toast>
+                    @endif
                 </div>
-                @endif
-
-                @if($errors->any())
-                <div role="alert" class="mb-4 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm shadow-sm">
-                    <ul class="list-disc list-inside space-y-1">
-                        @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-                    </ul>
-                </div>
-                @endif
 
                 {{ $slot }}
             </div>
@@ -109,8 +115,11 @@
             sidebar.querySelectorAll('[data-sidebar-close]').forEach(el =>
                 el.addEventListener('click', () => sidebar.classList.add('hidden')));
         }
-        // Auto-dismiss success toasts after 5s.
-        document.querySelectorAll('[data-toast]').forEach(t => setTimeout(() => t.remove(), 5000));
+        // Auto-dismiss toasts honouring data-auto-dismiss (ms). 0 disables.
+        document.querySelectorAll('[data-toast]').forEach(t => {
+            const ms = parseInt(t.dataset.autoDismiss ?? '5000', 10);
+            if (ms > 0) setTimeout(() => t.remove(), ms);
+        });
     })();
 </script>
 </body>
