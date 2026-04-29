@@ -275,32 +275,21 @@
                 @endif
             </x-card>
 
-            {{-- Storage --}}
-            <x-card>
+            {{-- Storage — auto-refreshes on page load via AJAX so the user
+                 never sees a stale "Measured 6 minutes ago". Manual Refresh
+                 button stays as a no-reload override. --}}
+            <x-card data-storage-card data-refresh-url="{{ route('sites.storage.refresh', $site->slug) }}">
                 <x-slot:title>Storage</x-slot:title>
                 <x-slot:actions>
-                    <form method="POST" action="{{ route('sites.storage.refresh', $site->slug) }}">
-                        @csrf
-                        <button type="submit" title="Re-measure disk usage" class="text-xs text-purple-700 hover:text-purple-900 font-medium">Refresh</button>
-                    </form>
+                    <button type="button" data-storage-refresh title="Re-measure disk usage"
+                            class="text-xs text-purple-700 hover:text-purple-900 font-medium inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded px-1 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <iconify-icon data-storage-refresh-icon icon="lucide:refresh-cw" class="text-xs"></iconify-icon>
+                        <span data-storage-refresh-label>Refresh</span>
+                    </button>
                 </x-slot:actions>
-                <x-usage-meter label="Used" unit="MB"
-                               :used="$storage['used_mb']" :quota="$storage['quota_mb']"
-                               :segments="[
-                                    ['label' => 'Database', 'value' => $storage['db_mb'], 'tone' => 'primary'],
-                                    ['label' => 'Files', 'value' => $storage['files_mb'], 'tone' => 'secondary'],
-                               ]" />
-                @if($storage['hard_block'])
-                <p class="text-xs text-red-600 mt-2">Over quota — deploys are blocked. Buy more storage to continue.</p>
-                @elseif($storage['soft_warn'])
-                <p class="text-xs text-amber-700 mt-2">Approaching the storage limit.</p>
-                @endif
-                @if($site->storage_addon_blocks > 0)
-                <p class="text-xs text-slate-500 mt-2">+{{ $site->storage_addon_blocks }} × 10 GB addon ({{ '£' . number_format($site->storage_addon_blocks * config('lifna.storage.block_price_pence') / 100, 2) }}/mo)</p>
-                @endif
-                @if($storage['recorded_at'])
-                <p class="text-xs text-slate-400 mt-1">Measured {{ $storage['recorded_at']->diffForHumans() }}.</p>
-                @endif
+                <div data-storage-body>
+                    @include('sites._storage_card_body', ['site' => $site, 'storage' => $storage])
+                </div>
                 <form method="POST" action="{{ route('sites.storage.buy', $site->slug) }}" class="mt-3">
                     @csrf
                     <input type="hidden" name="blocks" value="1">
@@ -315,6 +304,60 @@
                 </form>
                 @endif
             </x-card>
+            @once
+            <script>
+            (function () {
+                // Auto-refresh the storage card on page load + when the Refresh
+                // button is clicked. Server-renders the inner HTML so colour
+                // thresholds, segment widths, and warning blocks stay owned by
+                // Blade — JS just swaps innerHTML.
+                const card = document.querySelector('[data-storage-card]');
+                if (! card) return;
+                const url      = card.dataset.refreshUrl;
+                const body     = card.querySelector('[data-storage-body]');
+                const button   = card.querySelector('[data-storage-refresh]');
+                const icon     = card.querySelector('[data-storage-refresh-icon]');
+                const label    = card.querySelector('[data-storage-refresh-label]');
+                const csrf     = document.querySelector('meta[name="csrf-token"]')?.content;
+
+                async function refresh(silent = false) {
+                    if (! silent && button) {
+                        button.disabled = true;
+                        if (icon) icon.classList.add('animate-spin');
+                        if (label) label.textContent = 'Refreshing…';
+                    }
+                    try {
+                        const r = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': csrf,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                        });
+                        if (! r.ok) return;
+                        const data = await r.json();
+                        if (data.html && body) body.innerHTML = data.html;
+                    } catch (e) {
+                        // Silent failure — the cached value stays visible. The user
+                        // can hit Refresh manually to retry.
+                    } finally {
+                        if (! silent && button) {
+                            button.disabled = false;
+                            if (icon) icon.classList.remove('animate-spin');
+                            if (label) label.textContent = 'Refresh';
+                        }
+                    }
+                }
+
+                // Auto-fire on page load (silent, so the card just updates in
+                // place once the measurement returns — usually under a second).
+                refresh(true);
+
+                if (button) button.addEventListener('click', () => refresh(false));
+            })();
+            </script>
+            @endonce
 
             {{-- Database tier (only when SQLite) --}}
             @unless($site->usesMariadb())

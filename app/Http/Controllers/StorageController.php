@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
  */
 class StorageController extends Controller
 {
-    public function refresh(string $slug)
+    public function refresh(Request $request, string $slug)
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('view', $site);
@@ -23,7 +23,23 @@ class StorageController extends Controller
         // Re-measure NOW (synchronous — fast for most sites: a couple of `du` calls
         // per env). If a future site is large enough that this gets slow we'll
         // queue a CollectUsageJob instead.
-        app(\App\Services\UsageService::class)->collectUsage($site);
+        $service = app(\App\Services\UsageService::class);
+        $service->collectUsage($site);
+
+        // AJAX caller (auto-refresh on site page load) wants the fresh card
+        // back inline so it can swap the whole body without a page reload.
+        // Returning rendered HTML rather than raw values keeps the bar
+        // widths, colour thresholds, and warning blocks owned by Blade.
+        if ($request->expectsJson()) {
+            $site->load('currentUsage');
+            $storage = $service->storageStatus($site);
+            $html = view('sites._storage_card_body', compact('site', 'storage'))->render();
+
+            return response()->json([
+                'html' => $html,
+                'recorded_at_human' => $storage['recorded_at']?->diffForHumans(),
+            ]);
+        }
 
         return back()->with('success', 'Storage usage refreshed.');
     }
