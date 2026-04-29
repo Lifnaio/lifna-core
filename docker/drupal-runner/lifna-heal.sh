@@ -59,15 +59,26 @@ if [ -d /var/www/html/recipes ] && grep -rqs --include='*.yml' --include='*.yaml
 fi
 if [ "$WORKFLOWS_NEEDED" -eq 1 ]; then
     enabled_list=$(run_drush pm:list --type=module --status=enabled --field=name 2>/dev/null || true)
+    available_list=$(run_drush pm:list --type=module --field=name 2>/dev/null || true)
+    to_install=()
     for mod in workflows content_moderation; do
         if ! printf '%s\n' "$enabled_list" | grep -qx "$mod"; then
-            if run_drush pm:list --type=module --field=name 2>/dev/null | grep -qx "$mod"; then
-                run_drush en "$mod" -y >/dev/null 2>&1 \
-                    && echo "[lifna] Enabled missing module '$mod' (workflow entity type was unregistered)." \
-                    || true
+            if printf '%s\n' "$available_list" | grep -qx "$mod"; then
+                to_install+=("'$mod'")
             fi
         fi
     done
+    if [ "${#to_install[@]}" -gt 0 ]; then
+        # Use module_installer service rather than `drush en`. Drupal 10.3+
+        # promotes hook_config_schema_info_alter additions from a deprecation
+        # to an exception inside drush's TypedConfigManager validation, which
+        # Drupal CMS recipes routinely trip. The module_installer service
+        # bypasses that path.
+        joined=$(IFS=, ; echo "${to_install[*]}")
+        if run_drush php:eval "\Drupal::service('module_installer')->install([$joined]);" >/dev/null 2>&1; then
+            echo "[lifna] Installed missing modules: $joined (workflow entity type was unregistered)."
+        fi
+    fi
 fi
 
 # --- Welcome dashboard config when dashboard module is enabled but config missing ---
@@ -103,7 +114,14 @@ if (\$style) {
 }
 " 2>/dev/null || true
 
-# Final cache rebuild + sentinel.
-run_drush cr >/dev/null 2>&1 || true
+# Final cache rebuild + sentinel. If `drush cr` itself trips the
+# TypedConfigManager hook_config_schema_info_alter exception (Drupal 10.3+
+# strictness, common right after enabling modules whose schema alter adds
+# entries), fall back to truncating the cache_* tables directly so the
+# next request rebuilds them via the normal request path.
+if ! run_drush cr >/dev/null 2>&1; then
+    run_drush sql:query "DELETE FROM cachetags; DELETE FROM cache_bootstrap; DELETE FROM cache_config; DELETE FROM cache_container; DELETE FROM cache_data; DELETE FROM cache_default; DELETE FROM cache_discovery; DELETE FROM cache_dynamic_page_cache; DELETE FROM cache_entity; DELETE FROM cache_menu; DELETE FROM cache_render;" >/dev/null 2>&1 || true
+    echo "[lifna] drush cr failed (schema-alter strict check); cleared cache tables via SQL fallback."
+fi
 sudo -u www-data touch "$SENTINEL"
 echo "[lifna] Drupal CMS heal complete."
