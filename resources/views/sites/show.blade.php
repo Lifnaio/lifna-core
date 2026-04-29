@@ -1,5 +1,6 @@
 @php
-    $hasActiveAction = $site->actions()->whereIn('status', ['pending', 'running'])->exists();
+    $activeAction = $site->actions()->whereIn('status', ['pending', 'running'])->latest('id')->first();
+    $hasActiveAction = (bool) $activeAction;
     $deployCount = $site->deployments()->count();
     $envs = $site->environments;
     $prodEnv = $envs->firstWhere('type', 'production');
@@ -18,7 +19,12 @@
     };
 @endphp
 <x-app-layout :title="$site->name" :currentSite="$site">
-    @if($hasActiveAction)<script>window.lifnaAutoRefreshSeconds = 2;</script>@endif
+    {{-- The live-action-strip below polls actions.json directly. Only fall
+         back to a full reload when the site is provisioning but has no
+         active action row to poll. --}}
+    @if($site->status === 'provisioning' && ! $hasActiveAction)
+        <script>window.lifnaAutoRefreshSeconds = 8;</script>
+    @endif
 
     <x-page-header :title="$site->name" icon="lucide:globe"
                    :breadcrumbs="[
@@ -100,6 +106,13 @@
                 This site is approaching its usage limits.
             </p>
         </x-card>
+    @endif
+
+    {{-- Live action strip — visible during provisioning, deploys, syncs, etc. --}}
+    @if($hasActiveAction)
+        <div class="mb-5">
+            <x-live-action-strip :action="$activeAction" :site="$site" />
+        </div>
     @endif
 
     <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">

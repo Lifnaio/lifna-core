@@ -46,8 +46,13 @@
     };
 @endphp
 <x-app-layout :title="$env->name . ' environment'" :currentSite="$site">
-    @if($isWorking)
-        <script>window.lifnaAutoRefreshSeconds = 2;</script>
+    @if($isWorking && ! $hasActiveAction)
+        {{-- Fallback: env is working (deploying/syncing/provisioning) but we
+             couldn't find the active action row to poll — reload at a slow
+             cadence so the page eventually reflects the new state. The
+             live-action-strip handles the typical case via AJAX polling
+             with no flicker. --}}
+        <script>window.lifnaAutoRefreshSeconds = 8;</script>
     @endif
 
     <x-page-header :title="$env->name" icon="lucide:git-branch"
@@ -82,49 +87,10 @@
     <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
         <div class="space-y-5 min-w-0">
 
-            {{-- Live deploy/action status strip --}}
+            {{-- Live deploy/action status strip — AJAX-polls actions.json,
+                 reloads the whole page once when the action completes. --}}
             @if($hasActiveAction)
-            @php
-                $elapsed = $activeAction->started_at ? abs(now()->diffInSeconds($activeAction->started_at)) : 0;
-                $elapsedLabel = $elapsed < 60 ? $elapsed . 's' : intdiv($elapsed, 60) . 'm ' . ($elapsed % 60) . 's';
-                $progressPct = max(5, min(100, $activeAction->progress ?? 5));
-            @endphp
-            <div class="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50 to-white shadow-sm p-5"
-                 role="status" aria-live="polite">
-                <div class="flex items-start justify-between gap-4">
-                    <div class="flex items-start gap-3 min-w-0 flex-1">
-                        <div class="w-10 h-10 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center flex-shrink-0">
-                            <iconify-icon icon="lucide:loader-2" class="text-xl animate-spin"></iconify-icon>
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <p class="text-sm font-semibold text-purple-900 uppercase tracking-wide">{{ $primaryStateLabel }}</p>
-                                <x-status-dot tone="running" size="sm" />
-                                <span class="text-xs text-slate-500 tabular-nums">elapsed {{ $elapsedLabel }}</span>
-                            </div>
-                            @if($activeAction->message)
-                            <p class="text-sm text-slate-700 mt-1 truncate">
-                                <iconify-icon icon="lucide:chevron-right" class="text-slate-400 text-xs"></iconify-icon>
-                                <span class="font-mono text-xs">{{ $activeAction->message }}</span>
-                            </p>
-                            @endif
-                        </div>
-                    </div>
-                    <a href="{{ route('actions.show', [$site->slug, $activeAction->id]) }}"
-                       class="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:text-purple-900 px-2.5 py-1 rounded-md hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-purple-500/30 flex-shrink-0">
-                        <iconify-icon icon="lucide:file-text" class="text-sm"></iconify-icon>
-                        View logs
-                    </a>
-                </div>
-                <div class="mt-3 h-1.5 bg-purple-100 rounded-full overflow-hidden"
-                     role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0" aria-valuemax="100">
-                    <div class="h-full bg-purple-600 transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
-                </div>
-                <div class="mt-1 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-                    <span>{{ $activeAction->type_label }}</span>
-                    <span>{{ $progressPct }}%</span>
-                </div>
-            </div>
+                <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
             @endif
 
             {{-- Pending env vars banner --}}
