@@ -1,5 +1,6 @@
 @php
-    $hasActiveAction = $env->actions()->whereIn('status', ['pending', 'running'])->exists();
+    $activeAction = $env->actions()->whereIn('status', ['pending', 'running'])->latest('id')->first();
+    $hasActiveAction = (bool) $activeAction;
     $isWorking = in_array($env->status, ['syncing', 'deploying', 'provisioning'], true) || $hasActiveAction;
 
     $envDiff = $env->envVarPendingDiff();
@@ -12,6 +13,36 @@
         in_array($env->status, ['deploying','syncing','provisioning'])     => 'info',
         $env->status === 'failed'                                          => 'danger',
         default                                                            => 'neutral',
+    };
+
+    $lastError = $env->actions()->where('status', 'failed')->latest('id')->first();
+    $lastBackup = $env->actions()->where('type', 'backup')->where('status', 'success')->latest('id')->first();
+    $failedDeploysIn24h = $env->actions()->where('type', 'deploy')->where('status', 'failed')
+        ->where('created_at', '>=', now()->subDay())->count();
+
+    $primaryActionLabel = match (true) {
+        $env->status === 'deploying'    => 'Deploying…',
+        $env->status === 'syncing'      => 'Syncing…',
+        $env->status === 'provisioning' => 'Provisioning…',
+        $hasActiveAction && $activeAction->type === 'cron'        => 'Running cron…',
+        $hasActiveAction && $activeAction->type === 'cache_clear' => 'Clearing cache…',
+        $hasActiveAction && $activeAction->type === 'backup'      => 'Backing up…',
+        $hasActiveAction && $activeAction->type === 'restore'     => 'Restoring…',
+        $hasActiveAction                                          => 'Working…',
+        default                                                   => 'Deploy now',
+    };
+
+    $primaryStateLabel = match ($activeAction?->type) {
+        'deploy'      => 'Deploying',
+        'sync'        => 'Syncing',
+        'backup'      => 'Backing up',
+        'restore'     => 'Restoring',
+        'cron'        => 'Running cron',
+        'cache_clear' => 'Clearing cache',
+        'sanitize'    => 'Sanitising database',
+        'provision'   => 'Provisioning',
+        'restart'     => 'Restarting',
+        default       => 'Working',
     };
 @endphp
 <x-app-layout :title="$env->name . ' environment'" :currentSite="$site">
@@ -43,13 +74,58 @@
         <x-slot:actions>
             <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}">
                 @csrf
-                <x-button variant="primary" icon="lucide:rocket">Deploy now</x-button>
+                <x-button variant="primary" icon="lucide:rocket" :loading="$hasActiveAction" :disabled="$hasActiveAction">{{ $primaryActionLabel }}</x-button>
             </form>
         </x-slot:actions>
     </x-page-header>
 
     <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
         <div class="space-y-5 min-w-0">
+
+            {{-- Live deploy/action status strip --}}
+            @if($hasActiveAction)
+            @php
+                $elapsed = $activeAction->started_at ? abs(now()->diffInSeconds($activeAction->started_at)) : 0;
+                $elapsedLabel = $elapsed < 60 ? $elapsed . 's' : intdiv($elapsed, 60) . 'm ' . ($elapsed % 60) . 's';
+                $progressPct = max(5, min(100, $activeAction->progress ?? 5));
+            @endphp
+            <div class="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50 to-white shadow-sm p-5"
+                 role="status" aria-live="polite">
+                <div class="flex items-start justify-between gap-4">
+                    <div class="flex items-start gap-3 min-w-0 flex-1">
+                        <div class="w-10 h-10 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center flex-shrink-0">
+                            <iconify-icon icon="lucide:loader-2" class="text-xl animate-spin"></iconify-icon>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <p class="text-sm font-semibold text-purple-900 uppercase tracking-wide">{{ $primaryStateLabel }}</p>
+                                <x-status-dot tone="running" size="sm" />
+                                <span class="text-xs text-slate-500 tabular-nums">elapsed {{ $elapsedLabel }}</span>
+                            </div>
+                            @if($activeAction->message)
+                            <p class="text-sm text-slate-700 mt-1 truncate">
+                                <iconify-icon icon="lucide:chevron-right" class="text-slate-400 text-xs"></iconify-icon>
+                                <span class="font-mono text-xs">{{ $activeAction->message }}</span>
+                            </p>
+                            @endif
+                        </div>
+                    </div>
+                    <a href="{{ route('actions.show', [$site->slug, $activeAction->id]) }}"
+                       class="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:text-purple-900 px-2.5 py-1 rounded-md hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-purple-500/30 flex-shrink-0">
+                        <iconify-icon icon="lucide:file-text" class="text-sm"></iconify-icon>
+                        View logs
+                    </a>
+                </div>
+                <div class="mt-3 h-1.5 bg-purple-100 rounded-full overflow-hidden"
+                     role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="h-full bg-purple-600 transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
+                </div>
+                <div class="mt-1 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                    <span>{{ $activeAction->type_label }}</span>
+                    <span>{{ $progressPct }}%</span>
+                </div>
+            </div>
+            @endif
 
             {{-- Pending env vars banner --}}
             @if($hasPendingEnv)
@@ -112,47 +188,71 @@
             </x-card>
             @endif
 
-            {{-- Secondary action row --}}
-            <div class="flex flex-wrap items-center gap-2">
-                <form method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}">@csrf<x-button variant="secondary" size="sm" icon="lucide:eraser">Clear cache</x-button></form>
-                <form method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}">@csrf<x-button variant="secondary" size="sm" icon="lucide:clock">Run cron</x-button></form>
-                <button type="button"
-                        data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-                        data-feature-modal-title="Drupal logs — {{ $env->name }}"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
-                    <iconify-icon icon="lucide:file-text" class="text-base"></iconify-icon> View logs
-                </button>
-                <button type="button"
-                        data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
-                        data-feature-modal-title="Database console — {{ $env->name }}"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
-                    <iconify-icon icon="lucide:database" class="text-base"></iconify-icon> Database console
-                    @if($env->isProduction())<span class="ml-0.5 text-[10px] text-red-600 font-bold">PROD</span>@endif
-                </button>
-                <button type="button"
-                        data-shell-open
-                        data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
-                        data-env-name="{{ $env->name }}"
-                        data-is-prod="{{ $env->isProduction() ? '1' : '0' }}"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
-                    <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon> Open shell
-                </button>
-                <button type="button"
-                        data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
-                        data-feature-modal-title="Backups — {{ $env->name }}"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
-                    <iconify-icon icon="lucide:archive" class="text-base"></iconify-icon> Backups
-                </button>
-                <button type="button"
-                        data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
-                        data-feature-modal-title="Environment variables — {{ $env->name }}"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg shadow-sm">
-                    <iconify-icon icon="lucide:key-round" class="text-base"></iconify-icon>
-                    Env vars
-                    @php $envCount = count($env->getEnvVarsDecrypted()); @endphp
-                    @if($envCount > 0)<span class="ml-0.5 inline-flex items-center justify-center px-1.5 text-[10px] bg-purple-100 text-purple-800 rounded-full font-semibold">{{ $envCount }}</span>@endif
-                </button>
-            </div>
+            {{-- Action toolbar: secondary + tertiary --}}
+            @php
+                $envCount = count($env->getEnvVarsDecrypted());
+                $tertiaryBtn = 'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border focus:outline-none focus:ring-2 focus:ring-purple-500/30 transition-colors '
+                    . ($hasActiveAction ? 'text-slate-400 border-slate-200 bg-slate-50 cursor-not-allowed' : 'text-slate-700 border-slate-300 bg-white hover:bg-slate-50 shadow-sm');
+            @endphp
+            <x-action-toolbar>
+                <x-slot:secondary>
+                    @if($env->server_path)
+                    <x-button :href="$env->url" variant="secondary" size="sm" icon="lucide:external-link" target="_blank" rel="noopener">Open site</x-button>
+                    @endif
+                    <x-button :href="route('deployments.index', $site->slug)" variant="secondary" size="sm" icon="lucide:list">Deployments</x-button>
+                </x-slot:secondary>
+
+                <x-slot:tertiary>
+                    <form method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}">
+                        @csrf
+                        <button type="submit" class="{{ $tertiaryBtn }}" @disabled($hasActiveAction)>
+                            <iconify-icon icon="lucide:eraser" class="text-base"></iconify-icon> Clear Drupal cache
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}">
+                        @csrf
+                        <button type="submit" class="{{ $tertiaryBtn }}" @disabled($hasActiveAction)>
+                            <iconify-icon icon="lucide:clock" class="text-base"></iconify-icon> Run Drupal cron
+                        </button>
+                    </form>
+                    <button type="button"
+                            data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
+                            data-feature-modal-title="Drupal logs — {{ $env->name }}"
+                            class="{{ $tertiaryBtn }}">
+                        <iconify-icon icon="lucide:list" class="text-base"></iconify-icon> Drupal logs
+                    </button>
+                    <button type="button"
+                            data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
+                            data-feature-modal-title="Database console — {{ $env->name }}"
+                            class="{{ $tertiaryBtn }}">
+                        <iconify-icon icon="lucide:database" class="text-base"></iconify-icon>
+                        Database console
+                        @if($env->isProduction())<span class="ml-0.5 px-1.5 py-0.5 rounded text-[10px] bg-red-100 text-red-700 font-bold">PROD</span>@endif
+                    </button>
+                    <button type="button"
+                            data-shell-open
+                            data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
+                            data-env-name="{{ $env->name }}"
+                            data-is-prod="{{ $env->isProduction() ? '1' : '0' }}"
+                            class="{{ $tertiaryBtn }}">
+                        <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon> Open shell
+                    </button>
+                    <button type="button"
+                            data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
+                            data-feature-modal-title="Backups — {{ $env->name }}"
+                            class="{{ $tertiaryBtn }}">
+                        <iconify-icon icon="lucide:archive" class="text-base"></iconify-icon> Backups
+                    </button>
+                    <button type="button"
+                            data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
+                            data-feature-modal-title="Environment variables — {{ $env->name }}"
+                            class="{{ $tertiaryBtn }}">
+                        <iconify-icon icon="lucide:key-round" class="text-base"></iconify-icon>
+                        Environment variables
+                        @if($envCount > 0)<span class="ml-0.5 inline-flex items-center justify-center min-w-[18px] px-1 text-[10px] bg-purple-100 text-purple-800 rounded-full font-semibold">{{ $envCount }}</span>@endif
+                    </button>
+                </x-slot:tertiary>
+            </x-action-toolbar>
 
             @include('environments.partials.shell-modal')
             @include('environments.partials.feature-modal')
@@ -206,7 +306,7 @@
                         <span>Syncing data from production may copy personal data to this environment.</span>
                     </div>
                     <div class="flex justify-end">
-                        <x-button variant="primary" icon="lucide:arrow-down-up">Sync environment</x-button>
+                        <x-button variant="primary" icon="lucide:arrow-down-up" :disabled="$hasActiveAction">{{ $hasActiveAction ? 'Working…' : 'Sync environment' }}</x-button>
                     </div>
                 </form>
                 @endif
@@ -221,12 +321,51 @@
         <aside class="space-y-5">
             <x-card title="Status">
                 <dl class="space-y-2 text-sm">
-                    <div class="flex justify-between"><dt class="text-slate-500">State</dt><dd><x-badge :tone="$statusTone">{{ ucfirst($env->status) }}</x-badge></dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">State</dt><dd><x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge></dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">Branch</dt><dd class="font-mono text-xs text-slate-700">{{ $env->branch }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">Type</dt><dd class="text-slate-700">{{ ucfirst($env->type) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">Last deploy</dt><dd class="text-slate-700">{{ $env->last_deploy_at ? $env->last_deploy_at->diffForHumans() : '—' }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">Database</dt><dd class="text-slate-700">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Last backup</dt>
+                        <dd class="text-slate-700">{{ $lastBackup ? $lastBackup->created_at->diffForHumans() : '—' }}</dd>
+                    </div>
+                    @if($lastError)
+                    <div class="pt-2 mt-2 border-t border-slate-100">
+                        <dt class="text-xs text-red-600 font-semibold flex items-center gap-1">
+                            <iconify-icon icon="lucide:alert-triangle" class="text-sm"></iconify-icon> Last error
+                        </dt>
+                        <dd class="text-xs text-slate-600 mt-1 line-clamp-2">{{ $lastError->message ?: $lastError->activity_title }}</dd>
+                        <a href="{{ route('actions.show', [$site->slug, $lastError->id]) }}" class="text-xs text-purple-700 hover:text-purple-900 mt-1 inline-block">View error log →</a>
+                    </div>
+                    @endif
                 </dl>
+            </x-card>
+
+            {{-- Health / confidence signals --}}
+            <x-card title="Health">
+                <ul class="space-y-2 text-sm">
+                    <li class="flex items-start gap-2">
+                        @if($lastBackup && $lastBackup->created_at->gt(now()->subDay()))
+                            <x-status-dot tone="success" /><span class="text-slate-700">Daily backups active</span>
+                        @else
+                            <x-status-dot tone="warning" /><span class="text-slate-700">No recent backup ({{ $lastBackup ? 'last ' . $lastBackup->created_at->diffForHumans() : 'never' }})</span>
+                        @endif
+                    </li>
+                    <li class="flex items-start gap-2">
+                        @if($failedDeploysIn24h === 0)
+                            <x-status-dot tone="success" /><span class="text-slate-700">No failed deploys in 24h</span>
+                        @else
+                            <x-status-dot tone="danger" /><span class="text-slate-700">{{ $failedDeploysIn24h }} failed deploy{{ $failedDeploysIn24h === 1 ? '' : 's' }} in 24h</span>
+                        @endif
+                    </li>
+                    <li class="flex items-start gap-2">
+                        @if($site->auto_security_updates ?? true)
+                            <x-status-dot tone="success" /><span class="text-slate-700">Auto security updates enabled</span>
+                        @else
+                            <x-status-dot tone="warning" /><span class="text-slate-700">Auto security updates disabled</span>
+                        @endif
+                    </li>
+                </ul>
             </x-card>
 
             <x-card title="Deploy mode">
