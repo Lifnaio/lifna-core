@@ -9,10 +9,12 @@
 #   - dashboard module enabled but the `welcome` Dashboard config entity
 #     (Layout-Builder-based) is missing, breaking /admin/dashboard/welcome.
 #   - Canvas 1.3.x image_convert_avif effect points at a non-existent plugin.
-#   - workflows / content_moderation modules referenced by recipe config
-#     but never enabled, surfacing as "The 'workflow' entity type does
-#     not exist." in EntityTypeManager when the welcome dashboard or any
-#     content_moderation-aware view tries to render.
+#   - Any module referenced by installed config dependencies but not
+#     actually enabled (Drupal CMS recipes leave the install in this
+#     half-applied state). Surfaces as a series of "The 'X' entity type
+#     does not exist." errors in EntityTypeManager — workflow,
+#     field_config, and so on — on whichever admin page first loads
+#     that config.
 set -e
 
 SENTINEL=/var/www/html/.lifna-healed
@@ -46,39 +48,55 @@ for theme_key in default admin; do
     fi
 done
 
-# --- Workflows / content_moderation always enabled when available ---
-# Drupal CMS recipes install config that hard-references the `workflow`
-# entity type. If the browser installer (or any recipe step) fails partway
-# through, the modules stay disabled while the config is already on disk,
-# breaking entity loads platform-wide ("The 'workflow' entity type does
-# not exist." in EntityTypeManager) — most visibly /admin/dashboard/welcome.
+# --- Modules referenced by installed config but not enabled ---
+# Drupal CMS recipes commonly leave the install in a half-applied state
+# where config entities reference modules that never got enabled. Each
+# missing module surfaces as a fresh "The 'X' entity type does not exist."
+# in EntityTypeManager (workflow, field_config, …) on whichever admin
+# page first loads that config.
 #
-# Both modules are tiny core modules; enabling them when not needed is
-# idempotent and safe. We always do it when they're available (composer-
-# installed) but not yet enabled. This unconditional approach replaces an
-# earlier recipe-grep that missed Drupal CMS's `- workflows` list-style
-# yaml entries (it only matched key-form `workflows:`).
-enabled_list=$(run_drush pm:list --type=module --status=enabled --field=name 2>/dev/null || true)
-available_list=$(run_drush pm:list --type=module --field=name 2>/dev/null || true)
-to_install=()
-for mod in workflows content_moderation; do
-    if ! printf '%s\n' "$enabled_list" | grep -qx "$mod"; then
+# Rather than chase each one individually, scan ALL installed config for
+# dependencies.module entries that aren't currently enabled, then enable
+# the lot via the module_installer service in a single transaction. The
+# service runs each module's hook_install / config import, so dependent
+# config becomes valid at once. Use module_installer (not `drush en`)
+# because Drupal 10.3+ promotes hook_config_schema_info_alter additions
+# from deprecation to exception inside drush's TypedConfigManager — Drupal
+# CMS recipes trip that, and module_installer takes a different path.
+MISSING_MODULES=$(run_drush php:eval "
+\$enabled = array_keys(\Drupal::moduleHandler()->getModuleList());
+\$missing = [];
+foreach (\Drupal::configFactory()->listAll() as \$name) {
+    \$deps = \Drupal::configFactory()->get(\$name)->get('dependencies.module') ?? [];
+    foreach (\$deps as \$mod) {
+        if (!in_array(\$mod, \$enabled, true) && !in_array(\$mod, \$missing, true)) {
+            \$missing[] = \$mod;
+        }
+    }
+}
+echo implode(',', \$missing);
+" 2>/dev/null | tr -d '\r\n ')
+
+if [ -n "$MISSING_MODULES" ]; then
+    echo "[lifna] Detected modules referenced by config but not enabled: $MISSING_MODULES"
+    available_list=$(run_drush pm:list --type=module --field=name 2>/dev/null || true)
+    to_install=()
+    IFS=',' read -ra mods_arr <<< "$MISSING_MODULES"
+    for mod in "${mods_arr[@]}"; do
+        # Only attempt modules that are actually composer-installed.
         if printf '%s\n' "$available_list" | grep -qx "$mod"; then
             to_install+=("'$mod'")
+        else
+            echo "[lifna]   ↳ skipping '$mod' (not composer-installed)" >&2
         fi
-    fi
-done
-if [ "${#to_install[@]}" -gt 0 ]; then
-    # Use module_installer service rather than `drush en`. Drupal 10.3+
-    # promotes hook_config_schema_info_alter additions from a deprecation
-    # to an exception inside drush's TypedConfigManager validation, which
-    # Drupal CMS recipes routinely trip. The module_installer service
-    # bypasses that path.
-    joined=$(IFS=, ; echo "${to_install[*]}")
-    if run_drush php:eval "\Drupal::service('module_installer')->install([$joined]);" 2>&1 | tee -a /var/log/lifna-heal.log >/dev/null; then
-        echo "[lifna] Installed missing modules: $joined (workflow entity type was unregistered)."
-    else
-        echo "[lifna] Could not install $joined — see /var/log/lifna-heal.log for details." >&2
+    done
+    if [ "${#to_install[@]}" -gt 0 ]; then
+        joined=$(IFS=, ; echo "${to_install[*]}")
+        if run_drush php:eval "\Drupal::service('module_installer')->install([$joined]);" 2>&1 | tee -a /var/log/lifna-heal.log >/dev/null; then
+            echo "[lifna] Enabled missing modules: $joined"
+        else
+            echo "[lifna] Could not enable $joined — see /var/log/lifna-heal.log for details." >&2
+        fi
     fi
 fi
 
