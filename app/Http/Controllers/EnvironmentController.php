@@ -254,9 +254,13 @@ class EnvironmentController extends Controller
     }
 
     /**
-     * Stub: Promote a non-prod environment's branch into production. Records an
-     * Action so the activity feed shows the request, then no-ops. Real Git
-     * merge + deploy wiring is a follow-up.
+     * Promote a non-prod environment's branch into production: merges the
+     * source branch into prod's branch via the provisioner's git path
+     * (which fetches, checks out, merges, and pushes inside the env's
+     * container), then queues a manual-trigger deploy of the new prod
+     * HEAD. Two Actions land in the activity feed — one for the merge
+     * and one for the deploy — so a deploy failure later doesn't visually
+     * undo the merge that already succeeded.
      */
     public function promoteToProduction(Request $request, string $slug, string $envSlug)
     {
@@ -273,7 +277,10 @@ class EnvironmentController extends Controller
             return back()->withErrors(['error' => 'No production environment to promote to.']);
         }
 
-        // TODO: actual Git merge ($env->branch → $prod->branch) + queue a deploy.
+        if ($env->branch === $prod->branch) {
+            return back()->withErrors(['error' => 'Source and target are already on the same branch — nothing to promote.']);
+        }
+
         $action = app(\App\Services\ActionRecorder::class)->start(
             'promote',
             $site,
@@ -286,9 +293,42 @@ class EnvironmentController extends Controller
             'source_branch' => $env->branch,
             'target_branch' => $prod->branch,
         ]]);
-        $action->succeed("Promotion recorded — Git merge and deploy will be wired up in a follow-up.");
 
-        return back()->with('success', "Promotion queued: {$env->name} → {$prod->name}.");
+        $action->progress(20, "Merging {$env->branch} into {$prod->branch}...");
+        $merged = $this->provisioner->mergeBranch($site, $env->branch, $prod->branch);
+
+        if (! $merged) {
+            $action->fail(
+                "Git merge of {$env->branch} into {$prod->branch} failed. "
+                . 'Resolve the conflict on your repository, push the merge, then click Deploy on the production environment.'
+            );
+
+            return back()->withErrors(['error' => 'Merge conflict — see the activity log for details.']);
+        }
+
+        // Open a separate deploy Action up-front so the activity feed shows
+        // 'pending → running' instead of nothing during the queue handoff.
+        $deployAction = app(\App\Services\ActionRecorder::class)->start(
+            'deploy',
+            $site,
+            $prod,
+            $request->user(),
+            "Deploy {$prod->branch} (post-promote)",
+        );
+        $deployAction->update(['status' => 'pending', 'message' => 'Deploy queued (post-promote).']);
+
+        \App\Jobs\DeployEnvironmentJob::dispatch(
+            $site,
+            $prod,
+            $prod->branch,
+            $request->user(),
+            'manual',
+            $deployAction->id,
+        )->onQueue('deploys');
+
+        $action->succeed("Merged {$env->branch} → {$prod->branch}; deploy queued.");
+
+        return back()->with('success', "Promoted {$env->name} → {$prod->name}. Deploy is running now.");
     }
 
     public function show(string $slug, string $envSlug)
