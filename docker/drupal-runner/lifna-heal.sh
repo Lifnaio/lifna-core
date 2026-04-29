@@ -46,38 +46,39 @@ for theme_key in default admin; do
     fi
 done
 
-# --- Workflows / content_moderation referenced by recipes but not enabled ---
-# Drupal CMS recipes (drupal_cms_content_type_*) install content_moderation
-# config that hard-references the `workflow` entity type. If the install
-# wizard fails partway through, the modules stay disabled while the config
-# is already on disk, breaking entity loads platform-wide. Re-enabling is
-# safe because the config schema is already resolved.
-WORKFLOWS_NEEDED=0
-if [ -d /var/www/html/recipes ] && grep -rqs --include='*.yml' --include='*.yaml' \
-      -e 'workflows:' -e 'content_moderation:' /var/www/html/recipes 2>/dev/null; then
-    WORKFLOWS_NEEDED=1
-fi
-if [ "$WORKFLOWS_NEEDED" -eq 1 ]; then
-    enabled_list=$(run_drush pm:list --type=module --status=enabled --field=name 2>/dev/null || true)
-    available_list=$(run_drush pm:list --type=module --field=name 2>/dev/null || true)
-    to_install=()
-    for mod in workflows content_moderation; do
-        if ! printf '%s\n' "$enabled_list" | grep -qx "$mod"; then
-            if printf '%s\n' "$available_list" | grep -qx "$mod"; then
-                to_install+=("'$mod'")
-            fi
+# --- Workflows / content_moderation always enabled when available ---
+# Drupal CMS recipes install config that hard-references the `workflow`
+# entity type. If the browser installer (or any recipe step) fails partway
+# through, the modules stay disabled while the config is already on disk,
+# breaking entity loads platform-wide ("The 'workflow' entity type does
+# not exist." in EntityTypeManager) — most visibly /admin/dashboard/welcome.
+#
+# Both modules are tiny core modules; enabling them when not needed is
+# idempotent and safe. We always do it when they're available (composer-
+# installed) but not yet enabled. This unconditional approach replaces an
+# earlier recipe-grep that missed Drupal CMS's `- workflows` list-style
+# yaml entries (it only matched key-form `workflows:`).
+enabled_list=$(run_drush pm:list --type=module --status=enabled --field=name 2>/dev/null || true)
+available_list=$(run_drush pm:list --type=module --field=name 2>/dev/null || true)
+to_install=()
+for mod in workflows content_moderation; do
+    if ! printf '%s\n' "$enabled_list" | grep -qx "$mod"; then
+        if printf '%s\n' "$available_list" | grep -qx "$mod"; then
+            to_install+=("'$mod'")
         fi
-    done
-    if [ "${#to_install[@]}" -gt 0 ]; then
-        # Use module_installer service rather than `drush en`. Drupal 10.3+
-        # promotes hook_config_schema_info_alter additions from a deprecation
-        # to an exception inside drush's TypedConfigManager validation, which
-        # Drupal CMS recipes routinely trip. The module_installer service
-        # bypasses that path.
-        joined=$(IFS=, ; echo "${to_install[*]}")
-        if run_drush php:eval "\Drupal::service('module_installer')->install([$joined]);" >/dev/null 2>&1; then
-            echo "[lifna] Installed missing modules: $joined (workflow entity type was unregistered)."
-        fi
+    fi
+done
+if [ "${#to_install[@]}" -gt 0 ]; then
+    # Use module_installer service rather than `drush en`. Drupal 10.3+
+    # promotes hook_config_schema_info_alter additions from a deprecation
+    # to an exception inside drush's TypedConfigManager validation, which
+    # Drupal CMS recipes routinely trip. The module_installer service
+    # bypasses that path.
+    joined=$(IFS=, ; echo "${to_install[*]}")
+    if run_drush php:eval "\Drupal::service('module_installer')->install([$joined]);" 2>&1 | tee -a /var/log/lifna-heal.log >/dev/null; then
+        echo "[lifna] Installed missing modules: $joined (workflow entity type was unregistered)."
+    else
+        echo "[lifna] Could not install $joined — see /var/log/lifna-heal.log for details." >&2
     fi
 fi
 
