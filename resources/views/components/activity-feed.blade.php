@@ -1,6 +1,6 @@
 @props([
     'actions',                    // Eloquent collection
-    'title' => 'Recent activity',
+    'title' => 'Activity',
     'viewAllUrl' => null,
     'showFilters' => true,
     'group' => true,              // group by Just now / Today / Earlier
