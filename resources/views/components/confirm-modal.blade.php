@@ -15,7 +15,8 @@
         default   => 'bg-red-600 hover:bg-red-700',
     };
 @endphp
-<div id="{{ $id }}" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+<div id="{{ $id }}" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+     role="dialog" aria-modal="true" aria-labelledby="{{ $id }}-title" data-confirm-backdrop>
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full">
         <div class="p-6">
             <div class="flex items-start gap-3">
@@ -29,7 +30,7 @@
                     </div>
                 @endif
                 <div>
-                    <h3 class="text-base font-semibold text-slate-900">{{ $title }}</h3>
+                    <h3 id="{{ $id }}-title" class="text-base font-semibold text-slate-900">{{ $title }}</h3>
                     <p class="text-sm text-slate-600 mt-1">{{ $message }}</p>
                     @isset($extra)<div class="mt-3">{{ $extra }}</div>@endisset
                 </div>
@@ -53,13 +54,27 @@
 </div>
 @once
 <script>
-window.openConfirmModal = function (id) { document.getElementById(id)?.classList.remove('hidden'); };
+window.openConfirmModal = function (id) {
+    const m = document.getElementById(id);
+    if (!m) return;
+    m.classList.remove('hidden');
+    // Move focus to the cancel button so keyboard users land in the dialog.
+    const cancelBtn = m.querySelector('[data-confirm-cancel]');
+    if (cancelBtn) setTimeout(() => cancelBtn.focus(), 0);
+};
 document.addEventListener('click', function (e) {
-    const id = e.target.closest?.('[data-confirm-cancel]')?.dataset?.confirmCancel;
-    if (id) document.getElementById(id)?.classList.add('hidden');
+    const cancelId = e.target.closest?.('[data-confirm-cancel]')?.dataset?.confirmCancel;
+    if (cancelId) {
+        document.getElementById(cancelId)?.classList.add('hidden');
+        return;
+    }
+    // Click on the backdrop (the data-confirm-backdrop element itself, not its children) closes.
+    if (e.target.matches?.('[data-confirm-backdrop]')) {
+        e.target.classList.add('hidden');
+    }
 });
 document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') document.querySelectorAll('[id^="confirm-"]:not(.hidden)').forEach(m => m.classList.add('hidden'));
+    if (e.key === 'Escape') document.querySelectorAll('[data-confirm-backdrop]:not(.hidden)').forEach(m => m.classList.add('hidden'));
 });
 </script>
 @endonce

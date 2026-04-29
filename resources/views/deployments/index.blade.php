@@ -8,7 +8,13 @@
     <x-card padding="p-0">
         @if($deployments->isEmpty())
         <x-empty-state icon="lucide:rocket" title="No deployments yet"
-                       description="Push to a branch or click Deploy now on an environment to see history here." />
+                       description="Push to a branch or click Deploy now on an environment to see deployment history here.">
+            @if($site->productionEnvironment)
+            <x-slot:action>
+                <x-button :href="route('environments.show', [$site->slug, $site->productionEnvironment->slug])" icon="lucide:rocket">Go to production</x-button>
+            </x-slot:action>
+            @endif
+        </x-empty-state>
         @else
         <div class="divide-y divide-slate-100">
             @foreach($deployments as $d)

@@ -4,18 +4,20 @@
     The fetched view is expected to be the same partial the full page uses, so deep
     links still render the full page when the URL is opened directly.
 --}}
-<div id="feature-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" aria-hidden="true">
-    <div class="absolute inset-4 md:inset-12 flex flex-col bg-white rounded-xl shadow-2xl overflow-hidden">
-        <div class="flex items-center justify-between gap-4 px-5 py-3 border-b border-gray-200 bg-gray-50">
-            <h2 id="feature-modal-title" class="text-base font-semibold text-gray-900">Loading…</h2>
+<div id="feature-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm"
+     role="dialog" aria-modal="true" aria-labelledby="feature-modal-title" aria-hidden="true">
+    <div class="absolute inset-4 md:inset-12 flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between gap-4 px-5 py-3 border-b border-slate-200 bg-slate-50">
+            <h2 id="feature-modal-title" class="text-base font-semibold text-slate-900">Loading…</h2>
             <button type="button" id="feature-modal-close"
-                    class="text-gray-500 hover:text-gray-900 text-sm flex items-center gap-1.5">
+                    class="text-slate-500 hover:text-slate-900 text-sm flex items-center gap-1.5 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+                    aria-label="Close dialog">
                 <iconify-icon icon="lucide:x" class="text-base"></iconify-icon>
                 Close
             </button>
         </div>
         <div id="feature-modal-body" class="flex-1 overflow-y-auto px-6 py-5">
-            <div class="flex items-center justify-center h-32 text-sm text-gray-400">Loading…</div>
+            <div class="flex items-center justify-center h-32 text-sm text-slate-400">Loading…</div>
         </div>
     </div>
 </div>
@@ -29,8 +31,9 @@
 
     async function openFeatureModal(url, title) {
         titleEl.textContent = title || 'Loading…';
-        bodyEl.innerHTML = '<div class="flex items-center justify-center h-32 text-sm text-gray-400">Loading…</div>';
+        bodyEl.innerHTML = '<div class="flex items-center justify-center h-32 text-sm text-slate-400">Loading…</div>';
         modal.classList.remove('hidden');
+        modal.setAttribute('aria-hidden', 'false');
 
         const sep = url.includes('?') ? '&' : '?';
         try {
@@ -60,11 +63,14 @@
         });
     });
 
-    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    function closeModal() {
+        modal.classList.add('hidden');
+        modal.setAttribute('aria-hidden', 'true');
+    }
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
-            modal.classList.add('hidden');
-        }
+        if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
     });
 
     window.openFeatureModal = openFeatureModal;
