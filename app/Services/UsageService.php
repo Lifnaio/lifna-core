@@ -72,6 +72,24 @@ class UsageService
             }
         }
 
+        // Append a time-series snapshot for the usage page charts. One row
+        // per site per day: an existing snapshot for today gets overwritten
+        // (so a manual Refresh click doesn't multiply rows), but past days
+        // remain immutable history.
+        \App\Models\UsageSnapshot::updateOrCreate(
+            [
+                'site_id' => $site->id,
+                'recorded_at' => now()->startOfDay(),
+            ],
+            [
+                'db_size_bytes' => (int) ($usage['db_mb'] * 1024 * 1024),
+                'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
+                'solr_size_bytes' => (int) (($usage['solr_mb'] ?? 0) * 1024 * 1024),
+                'visits' => $usage['visits'],
+                'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
+            ],
+        );
+
         return $record;
     }
 

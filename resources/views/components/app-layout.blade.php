@@ -41,6 +41,7 @@
     $siteNav = $contextSite ? [
         ['label' => 'Environments',      'icon' => 'lucide:git-branch',       'href' => route('sites.show', $contextSite->slug),                          'active' => request()->routeIs('sites.show') || request()->routeIs('environments.show')],
         ['label' => 'Deployments',       'icon' => 'lucide:rocket',           'href' => route('deployments.index', $contextSite->slug),                   'active' => request()->routeIs('deployments.*')],
+        ['label' => 'Usage',             'icon' => 'lucide:bar-chart-3',      'href' => route('sites.usage', $contextSite->slug),                         'active' => request()->routeIs('sites.usage')],
         ['label' => 'Security updates',  'icon' => 'lucide:shield-check',     'href' => route('security-updates.index', $contextSite->slug),              'active' => request()->routeIs('security-updates.*')],
         ['label' => 'Settings',          'icon' => 'lucide:settings',         'href' => route('sites.env-vars', $contextSite->slug),                      'active' => request()->routeIs('sites.env-vars') || request()->routeIs('sites.email')],
     ] : [];

@@ -62,6 +62,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sites/create', [SiteController::class, 'create'])->name('sites.create');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
+    Route::get('/sites/{slug}/usage', [\App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
     Route::post('/sites/{slug}/storage/buy', [\App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');

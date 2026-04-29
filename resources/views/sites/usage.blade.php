@@ -1,0 +1,178 @@
+<x-app-layout :title="$site->name . ' — Usage'" :currentSite="$site">
+    <x-page-header title="Usage" icon="lucide:bar-chart-3"
+                   :subtitle="'Storage growth and deploy activity over the last ' . $days . ' days.'"
+                   :breadcrumbs="[
+                        ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+                        ['label' => 'Usage'],
+                   ]">
+        <x-slot:actions>
+            <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5">
+                @foreach([7, 30, 60, 90] as $opt)
+                @php $active = $days === $opt; @endphp
+                <a href="{{ route('sites.usage', $site->slug) . '?days=' . $opt }}"
+                   class="px-3 py-1 text-xs font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/30 {{ $active ? 'bg-purple-100 text-purple-800' : 'text-slate-600 hover:text-slate-900' }}">
+                    {{ $opt }}d
+                </a>
+                @endforeach
+            </div>
+        </x-slot:actions>
+    </x-page-header>
+
+    @php
+        $avgDur = $stats['avg_deploy_duration_seconds'];
+        $avgDurLabel = $avgDur > 0
+            ? ($avgDur < 60 ? $avgDur . 's' : intdiv($avgDur, 60) . 'm ' . ($avgDur % 60) . 's')
+            : '—';
+        $successTone = $stats['success_rate'] === null
+            ? 'neutral'
+            : ($stats['success_rate'] >= 95 ? 'success' : ($stats['success_rate'] >= 80 ? 'warning' : 'danger'));
+        $toneRing = [
+            'purple'  => 'bg-purple-100 text-purple-700',
+            'success' => 'bg-emerald-100 text-emerald-700',
+            'warning' => 'bg-amber-100 text-amber-700',
+            'danger'  => 'bg-red-100 text-red-700',
+            'info'    => 'bg-blue-100 text-blue-700',
+            'neutral' => 'bg-slate-100 text-slate-700',
+        ];
+        $statCards = [
+            ['label' => 'Successful deploys', 'value' => $stats['deploys_successful'], 'sub' => 'last ' . $days . 'd', 'icon' => 'lucide:rocket', 'tone' => 'success'],
+            ['label' => 'Failed deploys', 'value' => $stats['deploys_failed'], 'sub' => $stats['deploys_failed'] === 0 ? 'all green' : 'needs attention', 'icon' => 'lucide:x-circle', 'tone' => $stats['deploys_failed'] > 0 ? 'danger' : 'success'],
+            ['label' => 'Deploy success rate', 'value' => $stats['success_rate'] === null ? '—' : $stats['success_rate'] . '%', 'sub' => $stats['deploys_successful'] + $stats['deploys_failed'] . ' total', 'icon' => 'lucide:percent', 'tone' => $successTone],
+            ['label' => 'Avg deploy duration', 'value' => $avgDurLabel, 'sub' => 'successful only', 'icon' => 'lucide:timer', 'tone' => 'info'],
+            ['label' => 'Current storage', 'value' => number_format($stats['current_storage_mb'], 1) . ' MB', 'sub' => 'DB + files', 'icon' => 'lucide:hard-drive', 'tone' => 'purple'],
+        ];
+    @endphp
+
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+        @foreach($statCards as $stat)
+            <div class="block bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+                @include('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
+            </div>
+        @endforeach
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <x-card title="Storage growth" subtitle="Database + files in MB, daily snapshots.">
+            @if($storageSeries->isEmpty())
+            <x-empty-state icon="lucide:line-chart" title="No snapshots yet"
+                           description="The first daily snapshot lands within an hour. Storage trend will populate from there." />
+            @else
+            <div class="relative h-72">
+                <canvas id="lifna-storage-chart" data-series='@json($storageSeries)'></canvas>
+            </div>
+            @endif
+        </x-card>
+
+        <x-card title="Deploy frequency" subtitle="Successful and failed deploys per day.">
+            @php $totalDeploys = collect($deploySeries)->sum(fn ($d) => $d['success'] + $d['failed']); @endphp
+            @if($totalDeploys === 0)
+            <x-empty-state icon="lucide:bar-chart-2" title="No deploys yet"
+                           description="Push a commit or click Deploy now on an environment to populate this chart." />
+            @else
+            <div class="relative h-72">
+                <canvas id="lifna-deploys-chart" data-series='@json($deploySeries)'></canvas>
+            </div>
+            @endif
+        </x-card>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+    <script>
+    (function () {
+        // Wait for Chart.js to load (deferred CDN script).
+        function init() {
+            if (typeof Chart === 'undefined') return setTimeout(init, 50);
+
+            const storageCanvas = document.getElementById('lifna-storage-chart');
+            if (storageCanvas) {
+                const series = JSON.parse(storageCanvas.dataset.series);
+                new Chart(storageCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: series.map(s => s.date),
+                        datasets: [
+                            {
+                                label: 'Database',
+                                data: series.map(s => s.db_mb),
+                                borderColor: '#6D28D9',
+                                backgroundColor: 'rgba(109, 40, 217, 0.15)',
+                                fill: true,
+                                tension: 0.25,
+                                stack: 'storage',
+                            },
+                            {
+                                label: 'Files',
+                                data: series.map(s => s.files_mb),
+                                borderColor: '#D8B4FE',
+                                backgroundColor: 'rgba(216, 180, 254, 0.35)',
+                                fill: true,
+                                tension: 0.25,
+                                stack: 'storage',
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, font: { size: 11 } } },
+                            tooltip: { callbacks: { label: (c) => c.dataset.label + ': ' + c.parsed.y.toFixed(1) + ' MB' } },
+                        },
+                        scales: {
+                            y: {
+                                stacked: true,
+                                beginAtZero: true,
+                                ticks: { callback: (v) => v + ' MB', font: { size: 11 } },
+                                grid: { color: 'rgba(148, 163, 184, 0.15)' },
+                            },
+                            x: {
+                                ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 },
+                                grid: { display: false },
+                            },
+                        },
+                    },
+                });
+            }
+
+            const deployCanvas = document.getElementById('lifna-deploys-chart');
+            if (deployCanvas) {
+                const series = JSON.parse(deployCanvas.dataset.series);
+                new Chart(deployCanvas, {
+                    type: 'bar',
+                    data: {
+                        labels: series.map(s => s.date),
+                        datasets: [
+                            {
+                                label: 'Successful',
+                                data: series.map(s => s.success),
+                                backgroundColor: '#10B981',
+                                stack: 'deploys',
+                            },
+                            {
+                                label: 'Failed',
+                                data: series.map(s => s.failed),
+                                backgroundColor: '#EF4444',
+                                stack: 'deploys',
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, font: { size: 11 } } },
+                            tooltip: { callbacks: { label: (c) => c.dataset.label + ': ' + c.parsed.y } },
+                        },
+                        scales: {
+                            y: { stacked: true, beginAtZero: true, ticks: { precision: 0, font: { size: 11 } }, grid: { color: 'rgba(148, 163, 184, 0.15)' } },
+                            x: { stacked: true, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
+                        },
+                    },
+                });
+            }
+        }
+        init();
+    })();
+    </script>
+</x-app-layout>
