@@ -98,6 +98,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/sites/{slug}/environments/{envSlug}/domain', [EnvironmentController::class, 'addDomain'])->name('environments.domain');
     Route::post('/sites/{slug}/environments/{envSlug}/domain/verify', [EnvironmentController::class, 'verifyDomain'])->name('environments.domain.verify');
     Route::delete('/sites/{slug}/environments/{envSlug}/domain', [EnvironmentController::class, 'removeDomain'])->name('environments.domain.remove');
+    Route::post('/sites/{slug}/environments/{envSlug}/promote', [EnvironmentController::class, 'promoteToProduction'])->name('environments.promote');
     Route::delete('/sites/{slug}/environments/{envSlug}', [EnvironmentController::class, 'destroy'])->name('environments.destroy');
 
     // Deployments

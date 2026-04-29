@@ -253,6 +253,44 @@ class EnvironmentController extends Controller
         return back()->with('success', 'Discarded pending env var changes.');
     }
 
+    /**
+     * Stub: Promote a non-prod environment's branch into production. Records an
+     * Action so the activity feed shows the request, then no-ops. Real Git
+     * merge + deploy wiring is a follow-up.
+     */
+    public function promoteToProduction(Request $request, string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        if ($env->isProduction()) {
+            return back()->withErrors(['error' => 'This is already the production environment.']);
+        }
+
+        $prod = $site->productionEnvironment;
+        if (! $prod) {
+            return back()->withErrors(['error' => 'No production environment to promote to.']);
+        }
+
+        // TODO: actual Git merge ($env->branch → $prod->branch) + queue a deploy.
+        $action = app(\App\Services\ActionRecorder::class)->start(
+            'promote',
+            $site,
+            $prod,
+            $request->user(),
+            "Promote {$env->name} ({$env->branch}) → {$prod->name} ({$prod->branch})",
+        );
+        $action->update(['metadata' => [
+            'source_env'    => $env->slug,
+            'source_branch' => $env->branch,
+            'target_branch' => $prod->branch,
+        ]]);
+        $action->succeed("Promotion recorded — Git merge and deploy will be wired up in a follow-up.");
+
+        return back()->with('success', "Promotion queued: {$env->name} → {$prod->name}.");
+    }
+
     public function show(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);

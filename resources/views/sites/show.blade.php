@@ -2,7 +2,10 @@
     $hasActiveAction = $site->actions()->whereIn('status', ['pending', 'running'])->exists();
     $deployCount = $site->deployments()->count();
     $envs = $site->environments;
-    $childrenBySource = $envs->groupBy('source_environment_id');
+    $prodEnv = $envs->firstWhere('type', 'production');
+    $devEnv = $envs->firstWhere('type', 'development');
+    $previews = $envs->where('type', 'preview')->sortBy('name')->values();
+    $previewMax = (int) config('lifna.max_preview_environments');
     $recentActions = $site->actions()->with('environment', 'user')->take(15)->get();
     $storage = app(\App\Services\UsageService::class)->storageStatus($site);
     $blockMb = (int) config('lifna.storage.block_mb');
@@ -12,25 +15,6 @@
         'failed' => 'danger',
         'billing_required' => 'warning',
         default => 'neutral',
-    };
-
-    $renderTree = function ($parentId, $depth) use (&$renderTree, $childrenBySource, $site) {
-        $kids = $childrenBySource->get($parentId, collect())->sortBy(fn ($e) => [
-            ['production' => 0, 'development' => 1, 'preview' => 2][$e->type] ?? 9,
-            $e->name,
-        ]);
-        $out = '';
-        foreach ($kids as $env) {
-            $badge = match ($env->type) {
-                'production'  => 'PROD',
-                'development' => 'DEV',
-                'preview'     => 'PREVIEW',
-                default       => strtoupper($env->type),
-            };
-            $out .= view('sites._env_row', compact('env', 'site', 'depth', 'badge'))->render();
-            $out .= $renderTree($env->id, $depth + 1);
-        }
-        return $out;
     };
 @endphp
 <x-app-layout :title="$site->name" :currentSite="$site">
@@ -120,57 +104,110 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
         <div class="space-y-5 min-w-0">
-            {{-- Environments --}}
-            <x-card title="Environments" subtitle="Production, develop, and preview branches.">
-                <x-slot:actions>
-                    @if($site->canAddPreviewEnvironment())
-                    <span class="text-xs text-slate-500">{{ $site->preview_env_count }}/{{ config('lifna.max_preview_environments') }} previews</span>
-                    @endif
-                </x-slot:actions>
-
-                @if($envs->isEmpty())
+            @if($envs->isEmpty())
+            <x-card>
                 <x-empty-state icon="lucide:git-branch" title="No environments yet"
                                description="Provisioning will create your production environment automatically." />
+            </x-card>
+            @else
+
+            {{-- PRODUCTION (prominent) --}}
+            @if($prodEnv)
+            <x-card>
+                <x-slot:title>
+                    <span class="inline-flex items-center gap-2">
+                        <span class="px-1.5 py-0.5 text-[10px] font-bold rounded uppercase tracking-wide bg-purple-100 text-purple-800">Production</span>
+                        Live environment
+                    </span>
+                </x-slot:title>
+                @include('sites._env_row', ['env' => $prodEnv, 'site' => $site, 'badge' => 'PROD', 'showParent' => false, 'prominent' => true])
+            </x-card>
+            @endif
+
+            {{-- TEST (develop) --}}
+            <x-card>
+                <x-slot:title>
+                    <span class="inline-flex items-center gap-2">
+                        <span class="px-1.5 py-0.5 text-[10px] font-bold rounded uppercase tracking-wide bg-blue-100 text-blue-800">Test</span>
+                        Staging / develop
+                    </span>
+                </x-slot:title>
+                @if($devEnv)
+                    @include('sites._env_row', ['env' => $devEnv, 'site' => $site, 'badge' => 'TEST', 'showParent' => true, 'prominent' => false])
+                @else
+                <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}">
+                    @csrf
+                    <x-empty-state icon="lucide:flask-conical"
+                                   title="No test environment yet"
+                                   description="Spin up a develop branch so you can verify changes before promoting them to production.">
+                        <x-slot:action>
+                            <x-button variant="primary" icon="lucide:plus">Create test environment</x-button>
+                        </x-slot:action>
+                    </x-empty-state>
+                </form>
+                @endif
+            </x-card>
+
+            {{-- PREVIEWS (grouped) --}}
+            <x-card>
+                <x-slot:title>
+                    <span class="inline-flex items-center gap-2">
+                        <span class="px-1.5 py-0.5 text-[10px] font-bold rounded uppercase tracking-wide bg-amber-100 text-amber-800">Preview</span>
+                        Branch previews
+                    </span>
+                </x-slot:title>
+                <x-slot:actions>
+                    <span class="text-xs text-slate-500 tabular-nums">{{ $previews->count() }}/{{ $previewMax }} previews</span>
+                </x-slot:actions>
+
+                @if($previews->isEmpty())
+                <x-empty-state icon="lucide:git-pull-request"
+                               title="No preview environments yet"
+                               description="Create a preview from a branch to test changes safely before promoting to production." />
                 @else
                 <div class="space-y-2">
-                    {!! $renderTree(null, 0) !!}
+                    @foreach($previews as $previewEnv)
+                        @include('sites._env_row', ['env' => $previewEnv, 'site' => $site, 'badge' => 'PREVIEW', 'showParent' => true, 'prominent' => false])
+                    @endforeach
                 </div>
                 @endif
 
-                @if(!$site->environments->where('type', 'development')->first())
-                <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}" class="mt-4 pt-4 border-t border-slate-100">
-                    @csrf
-                    <button type="submit" class="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-slate-300 rounded-xl text-sm text-slate-600 hover:border-purple-400 hover:text-purple-700 hover:bg-purple-50 transition-colors">
-                        <iconify-icon icon="lucide:plus"></iconify-icon>
-                        Create develop / test environment
-                    </button>
-                </form>
-                @endif
-
                 @if($site->canAddPreviewEnvironment())
-                <details class="mt-3 group">
-                    <summary class="cursor-pointer text-sm text-purple-700 hover:text-purple-900 font-medium flex items-center gap-1">
+                <details class="mt-4 pt-4 border-t border-slate-100 group">
+                    <summary class="cursor-pointer inline-flex items-center gap-1 px-3 py-2 text-sm text-purple-700 hover:text-purple-900 font-medium rounded-lg hover:bg-purple-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
                         <iconify-icon icon="lucide:plus-circle"></iconify-icon>
                         Create preview environment
                     </summary>
                     <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="mt-3 grid sm:grid-cols-[1fr,1fr,auto] gap-2">
                         @csrf
-                        <input type="text" name="branch" placeholder="feature/my-branch" required
-                               list="lifna-branches-{{ $site->slug }}"
-                               class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        <label class="block">
+                            <span class="sr-only">Branch</span>
+                            <input type="text" name="branch" placeholder="feature/my-branch" required
+                                   list="lifna-branches-{{ $site->slug }}"
+                                   class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
+                        </label>
                         @if(!empty($branches))
                         <datalist id="lifna-branches-{{ $site->slug }}">@foreach($branches as $branch)<option value="{{ $branch }}"></option>@endforeach</datalist>
                         @endif
-                        <select name="source" class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                            @foreach($site->environments as $sourceEnv)
-                            <option value="{{ $sourceEnv->slug }}">from {{ $sourceEnv->name }}</option>
-                            @endforeach
-                        </select>
-                        <x-button variant="primary" size="sm">Create</x-button>
+                        <label class="block">
+                            <span class="sr-only">Source environment</span>
+                            <select name="source" class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
+                                @foreach($site->environments as $sourceEnv)
+                                <option value="{{ $sourceEnv->slug }}">from {{ $sourceEnv->name }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <x-button variant="primary" size="sm">Create preview</x-button>
                     </form>
                 </details>
+                @elseif($previews->count() >= $previewMax)
+                <p class="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-500">
+                    <iconify-icon icon="lucide:info" class="text-sm align-text-bottom"></iconify-icon>
+                    Preview limit reached. Delete a preview to free a slot.
+                </p>
                 @endif
             </x-card>
+            @endif
 
             {{-- Activity --}}
             <x-activity-feed :actions="$recentActions" />
