@@ -14,7 +14,8 @@ class SiteController extends Controller
     public function index(Request $request)
     {
         $sites = $request->user()->sites()
-            ->with(['currentUsage', 'productionEnvironment'])
+            ->with(['currentUsage', 'environments'])
+            ->withCount('environments')
             ->latest()
             ->paginate(12);
 

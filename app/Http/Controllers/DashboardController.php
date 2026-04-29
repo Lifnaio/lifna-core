@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Action;
+use App\Models\SupportTicket;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -14,6 +17,8 @@ class DashboardController extends Controller
             ->withCount(['environments', 'deployments'])
             ->latest()
             ->get();
+
+        $siteIds = $sites->pluck('id');
 
         $agencyData = null;
         if ($user->isAgency()) {
@@ -31,9 +36,26 @@ class DashboardController extends Controller
         $pendingUpdates = $user->sites()
             ->join('security_update_runs', 'sites.id', '=', 'security_update_runs.site_id')
             ->where('security_update_runs.status', 'awaiting_approval')
-            ->select('sites.id', 'sites.name', 'sites.slug')
             ->count();
 
-        return view('dashboard.index', compact('sites', 'agencyData', 'pendingUpdates'));
+        $stats = [
+            'total_sites'         => $sites->count(),
+            'active_sites'        => $sites->where('status', 'active')->count(),
+            'failed_deploys_24h'  => Action::query()
+                ->whereIn('site_id', $siteIds)
+                ->where('type', 'deploy')
+                ->where('status', 'failed')
+                ->where('created_at', '>=', now()->subDay())
+                ->count(),
+            'pending_updates'     => $pendingUpdates,
+            'open_tickets'        => SupportTicket::query()
+                ->where('user_id', $user->id)
+                ->whereIn('status', ['open', 'in_progress', 'waiting_user'])
+                ->count(),
+            'projected_mrr_pence' => $sites->where('billing_status', 'active')->count()
+                * (int) config('lifna.base_price_pence', 2500),
+        ];
+
+        return view('dashboard.index', compact('sites', 'agencyData', 'pendingUpdates', 'stats'));
     }
 }
