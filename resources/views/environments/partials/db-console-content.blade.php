@@ -1,19 +1,30 @@
 {{-- Inner content shared by /db-console page (full) and the env-show modal. --}}
 <div class="space-y-4">
     @if($env->isProduction())
-    <div class="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">
-        <strong>You are connected to the live production database.</strong>
-        <code class="bg-red-100 px-1 rounded">UPDATE</code> / <code class="bg-red-100 px-1 rounded">DELETE</code> / <code class="bg-red-100 px-1 rounded">DROP</code> here affect real users immediately.
-        Take a backup first if in doubt.
+    <div role="alert" class="rounded-xl border-2 border-red-300 bg-red-50 p-4 shadow-sm">
+        <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-full bg-red-100 text-red-700 flex items-center justify-center flex-shrink-0">
+                <iconify-icon icon="lucide:alert-octagon" class="text-2xl"></iconify-icon>
+            </div>
+            <div class="flex-1">
+                <p class="font-bold text-red-900 uppercase tracking-wide text-sm">You are on the live production database</p>
+                <p class="text-sm text-red-800 mt-1">
+                    <code class="bg-red-100 px-1 rounded font-mono">UPDATE</code> /
+                    <code class="bg-red-100 px-1 rounded font-mono">DELETE</code> /
+                    <code class="bg-red-100 px-1 rounded font-mono">DROP</code> /
+                    <code class="bg-red-100 px-1 rounded font-mono">TRUNCATE</code> here affect real users immediately. Take a backup first if in doubt.
+                </p>
+            </div>
+        </div>
     </div>
     @endif
 
     {{-- Query editor --}}
-    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <div class="flex items-center justify-between gap-2 px-4 py-2 border-b border-gray-200 bg-gray-50">
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+        <div class="flex items-center justify-between gap-2 px-4 py-2 border-b border-slate-200 bg-slate-50">
             <div class="flex items-center gap-2">
-                <label for="sql-template" class="text-xs text-gray-500">Common queries:</label>
-                <select id="sql-template" class="rounded-md border-gray-300 text-xs focus:border-purple-500 focus:ring-purple-500">
+                <label for="sql-template" class="text-xs text-slate-500 font-medium">Common queries:</label>
+                <select id="sql-template" class="rounded-md border-slate-300 text-xs focus:border-purple-700 focus:ring-purple-700">
                     <option value="">— pick a template —</option>
                     <option value="SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;">List tables (SQLite)</option>
                     <option value="SHOW TABLES;">List tables (MySQL)</option>
@@ -24,36 +35,34 @@
                     <option value="SELECT name, status, schema_version FROM key_value WHERE collection='system.schema' ORDER BY name;">Module schema versions</option>
                 </select>
             </div>
-            <div class="text-xs text-gray-400">⌘/Ctrl + Enter to run</div>
+            <kbd class="text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1.5 py-0.5 font-mono shadow-sm">⌘ / Ctrl + ↵ to run</kbd>
         </div>
         <textarea id="sql-input"
+                  aria-label="SQL query"
                   class="w-full h-40 px-4 py-3 text-sm font-mono border-0 focus:ring-0 resize-y"
                   placeholder="SELECT * FROM users_field_data LIMIT 10;"
                   spellcheck="false" autocomplete="off"></textarea>
-        <div class="flex items-center justify-between gap-2 px-4 py-2 border-t border-gray-200 bg-gray-50">
+        <div class="flex items-center justify-between gap-2 px-4 py-2 border-t border-slate-200 bg-slate-50">
             <div id="sql-warning" class="hidden text-xs text-amber-700 flex items-center gap-1.5">
                 <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
                 <span id="sql-warning-text"></span>
             </div>
             <div class="ml-auto flex items-center gap-2">
-                <span id="sql-status" class="text-xs text-gray-500"></span>
-                <button type="button" id="sql-run"
-                        class="inline-flex items-center gap-1.5 px-4 py-1.5 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">
-                    <iconify-icon icon="lucide:play" class="text-base"></iconify-icon>
-                    Run
-                </button>
+                <span id="sql-status" class="text-xs text-slate-500 tabular-nums"></span>
+                <x-button id="sql-run" variant="primary" size="sm" icon="lucide:play" type="button">Run query</x-button>
             </div>
         </div>
     </div>
 
     {{-- Result --}}
-    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <div class="px-4 py-2 border-b border-gray-200 bg-gray-50 text-xs text-gray-500 flex items-center justify-between">
-            <span>Result</span>
-            <span id="sql-result-meta"></span>
+    <div class="bg-slate-950 rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+        <div class="px-4 py-2 border-b border-slate-800 bg-slate-900 text-xs text-slate-400 flex items-center justify-between">
+            <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:table-2" class="text-sm"></iconify-icon>Result</span>
+            <span id="sql-result-meta" class="font-mono tabular-nums"></span>
         </div>
         <pre id="sql-result"
-             class="px-4 py-3 text-xs font-mono text-gray-900 overflow-auto max-h-[50vh] whitespace-pre">No query run yet.</pre>
+             role="status" aria-live="polite"
+             class="px-4 py-3 text-xs font-mono text-slate-100 overflow-auto max-h-[50vh] whitespace-pre">No query run yet.</pre>
     </div>
 
     {{-- Destructive-confirm overlay (z above feature-modal) --}}

@@ -26,6 +26,24 @@
             <strong>Don't paste secrets as commands</strong> — set them as environment variables instead.
         </div>
 
+        {{-- Quick commands --}}
+        <div class="px-3 py-1.5 bg-gray-950 border-b border-gray-800 flex items-center gap-2 flex-wrap">
+            <span class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mr-1">Quick</span>
+            <button type="button" data-shell-cmd="drush cr" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+                <iconify-icon icon="lucide:eraser" class="text-xs"></iconify-icon> drush cr
+            </button>
+            <button type="button" data-shell-cmd="drush status" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+                <iconify-icon icon="lucide:info" class="text-xs"></iconify-icon> drush status
+            </button>
+            <button type="button" data-shell-cmd="drush updb -y" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+                <iconify-icon icon="lucide:database" class="text-xs"></iconify-icon> drush updb
+            </button>
+            <button type="button" data-shell-cmd="composer install" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+                <iconify-icon icon="lucide:package" class="text-xs"></iconify-icon> composer install
+            </button>
+            <span class="ml-auto text-[10px] text-gray-500">click inserts at cursor (no Enter)</span>
+        </div>
+
         {{-- Padding lives on the wrapper, not on the terminal host. xterm's
              .xterm-viewport (the scrollable element with the wheel-capture
              listener) anchors to the host's edges; padding inside the host
@@ -255,6 +273,18 @@
         updateLineBuffer('\r');
         scanLineBuffer();
         term.focus();
+    });
+
+    document.querySelectorAll('[data-shell-cmd]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (ws && ws.readyState === 1) {
+                const cmd = btn.dataset.shellCmd;
+                ws.send(cmd);
+                updateLineBuffer(cmd);
+                scanLineBuffer();
+                term.focus();
+            }
+        });
     });
 
     openButtons.forEach(btn => btn.addEventListener('click', () => openModal(btn)));

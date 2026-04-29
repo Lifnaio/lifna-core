@@ -1,104 +1,112 @@
 {{-- Inner content shared by /env-vars page (full) and the env-show modal. --}}
 <div class="space-y-5">
-    <p class="text-sm text-gray-500">
-        Encrypted at rest. Available to your Drupal site via <code class="bg-gray-100 px-1 rounded">getenv('NAME')</code>.
-        Container restarts automatically on save (data preserved).
-        Resolves: <strong>site</strong> → <strong>parent envs</strong> → <strong>this env</strong>; later layers win.
-        <a href="{{ route('sites.env-vars', $site->slug) }}" class="text-purple-600 hover:text-purple-800">Edit project-level variables</a>.
+    <p class="text-sm text-slate-600">
+        Encrypted at rest. Available to your Drupal site via <code class="bg-slate-100 px-1 rounded font-mono">getenv('NAME')</code>.
+        Container restarts automatically on save.
     </p>
 
-    {{-- Effective (resolved) variables, including inherited --}}
-    <div class="bg-white rounded-xl border border-gray-200">
-        <div class="px-5 py-2 border-b border-gray-100 text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Effective variables ({{ count($resolvedVars) }})
-        </div>
-        @if(empty($resolvedVars))
-        <div class="px-6 py-8 text-center text-sm text-gray-500">
-            No environment variables set at any level yet.
-        </div>
-        @else
-        <ul class="divide-y divide-gray-100">
-            @foreach($resolvedVars as $key => $info)
-            <li class="flex items-center gap-4 px-5 py-2.5">
-                <code class="text-sm font-mono text-gray-900 flex-1 truncate">{{ $key }}</code>
-                <span class="text-xs text-gray-400 font-mono whitespace-nowrap">****{{ substr($info['value'], -4) }}</span>
+    <div class="rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-600">
+        <p class="font-medium text-slate-900 mb-1">Inheritance order</p>
+        <p>project (site-level) → parent environment chain → this environment. Later layers win.</p>
+        <a href="{{ route('sites.env-vars', $site->slug) }}" class="text-purple-700 hover:text-purple-900 mt-1 inline-block focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded">Edit project-level variables →</a>
+    </div>
 
-                @if($info['source'] === 'self')
-                    <span class="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-medium">this env</span>
-                @elseif($info['source'] === 'site')
-                    <span class="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">project</span>
-                @else
-                    <span class="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">{{ str_replace('parent:', '↑ ', $info['source']) }}</span>
-                @endif
+    {{-- Effective (resolved) variables, including inherited --}}
+    <x-card>
+        <x-slot:title>Effective variables ({{ count($resolvedVars) }})</x-slot:title>
+        @if(empty($resolvedVars))
+        <x-empty-state icon="lucide:key-round" title="No environment variables set"
+                       description="Add a variable below to make it available to Drupal at runtime." />
+        @else
+        <ul class="-mx-6 divide-y divide-slate-100">
+            @foreach($resolvedVars as $key => $info)
+            @php
+                [$scopeTone, $scopeLabel] = match (true) {
+                    $info['source'] === 'self'  => ['purple', 'this env'],
+                    $info['source'] === 'site'  => ['info',   'project'],
+                    default                     => ['neutral', 'inherited ' . str_replace('parent:', '↑ ', $info['source'])],
+                };
+            @endphp
+            <li class="flex items-center gap-3 px-6 py-2.5">
+                <code class="text-sm font-mono text-slate-900 flex-shrink-0 max-w-[200px] truncate">{{ $key }}</code>
+                <span data-envvar-value="{{ $key }}" class="flex-1 text-xs text-slate-500 font-mono truncate">****{{ substr($info['value'], -4) }}</span>
+                <x-badge :tone="$scopeTone">{{ $scopeLabel }}</x-badge>
 
                 @if(array_key_exists($key, $envVars))
-                <button type="button"
-                        data-envvar-action="copy"
+                <button type="button" data-envvar-action="reveal"
                         data-url="{{ route('environments.reveal-env-var', [$site->slug, $env->slug, $key]) }}"
-                        data-key="{{ $key }}"
-                        class="text-xs text-purple-600 hover:text-purple-800 font-medium">Copy</button>
-                <button type="button"
-                        data-envvar-action="edit"
-                        data-key="{{ $key }}"
-                        class="text-xs text-gray-600 hover:text-gray-900 font-medium">Edit</button>
+                        data-key="{{ $key }}" title="Show / hide value"
+                        class="text-slate-500 hover:text-slate-900 px-1.5 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                    <iconify-icon icon="lucide:eye" class="text-sm"></iconify-icon><span class="sr-only">Reveal</span>
+                </button>
+                <button type="button" data-envvar-action="copy"
+                        data-url="{{ route('environments.reveal-env-var', [$site->slug, $env->slug, $key]) }}"
+                        data-key="{{ $key }}" title="Copy to clipboard"
+                        class="text-slate-500 hover:text-slate-900 px-1.5 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                    <iconify-icon icon="lucide:copy" class="text-sm"></iconify-icon><span class="sr-only">Copy</span>
+                </button>
+                <button type="button" data-envvar-action="edit" data-key="{{ $key }}"
+                        class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">Edit</button>
                 <form method="POST" action="{{ route('environments.delete-env-var', [$site->slug, $env->slug, $key]) }}"
                       onsubmit="return confirm('Remove {{ $key }} override? The inherited value (if any) will take effect after container restart.')">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="text-xs text-red-600 hover:text-red-800 font-medium">Remove</button>
+                    @csrf @method('DELETE')
+                    <button type="submit" class="text-xs text-red-700 hover:text-red-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-red-500/30">Remove</button>
                 </form>
                 @else
-                <button type="button"
-                        data-envvar-action="edit"
-                        data-key="{{ $key }}"
-                        class="text-xs text-gray-600 hover:text-gray-900 font-medium">Override</button>
+                <button type="button" data-envvar-action="edit" data-key="{{ $key }}"
+                        class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">Override</button>
                 @endif
             </li>
             @endforeach
         </ul>
         @endif
-    </div>
+    </x-card>
 
     {{-- Add or edit --}}
-    <div class="bg-white rounded-xl border border-gray-200 p-5" id="env-var-form-card">
-        <h3 class="text-base font-semibold text-gray-900 mb-3" id="env-var-form-heading">Add a variable</h3>
+    <x-card id="env-var-form-card">
+        <x-slot:title id="env-var-form-heading">Add a variable</x-slot:title>
         <form id="env-var-form" method="POST" action="{{ route('environments.set-env-var', [$site->slug, $env->slug]) }}" class="space-y-3">
             @csrf
             <div>
-                <label class="block text-xs font-medium text-gray-700 mb-1">Name</label>
+                <label for="env-var-key" class="block text-xs font-medium text-slate-700 mb-1">Name</label>
                 <input type="text" name="key" id="env-var-key" placeholder="STRIPE_SECRET_KEY" required pattern="[A-Z][A-Z0-9_]*"
-                       class="w-full rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm font-mono">
-                <p class="text-xs text-gray-500 mt-1">UPPER_SNAKE_CASE only. Re-using an existing name overwrites it.</p>
+                       aria-describedby="env-var-key-hint"
+                       class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
+                <p id="env-var-key-hint" class="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                    <iconify-icon icon="lucide:info" class="text-xs"></iconify-icon>
+                    UPPER_SNAKE_CASE only. Re-using an existing name overwrites it.
+                </p>
             </div>
             <div>
-                <label class="block text-xs font-medium text-gray-700 mb-1">Value</label>
+                <label for="env-var-value" class="block text-xs font-medium text-slate-700 mb-1">Value</label>
                 <input type="password" name="value" id="env-var-value" placeholder="sk_test_..." required autocomplete="new-password"
-                       class="w-full rounded-lg border-gray-300 shadow-sm focus:border-purple-500 focus:ring-purple-500 text-sm font-mono">
-                <p class="text-xs text-gray-500 mt-1">Stored encrypted. Use Copy on existing rows to retrieve a value.</p>
+                       aria-describedby="env-var-value-hint"
+                       class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
+                <p id="env-var-value-hint" class="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                    <iconify-icon icon="lucide:lock" class="text-xs"></iconify-icon>
+                    Stored encrypted at rest.
+                </p>
             </div>
             <div class="flex justify-end gap-2">
-                <button type="button" id="env-var-cancel" class="px-4 py-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 hidden">Cancel</button>
-                <button type="submit" class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">
-                    Save &amp; restart container
-                </button>
+                <button type="button" id="env-var-cancel" class="px-4 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 hidden focus:outline-none focus:ring-2 focus:ring-purple-500/30">Cancel</button>
+                <x-button variant="primary">Save &amp; restart container</x-button>
             </div>
         </form>
-    </div>
+    </x-card>
 
-    <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-900">
-        <p class="font-medium mb-1">Using these in Drupal</p>
-        <p class="text-blue-800 mb-2">In <code class="bg-blue-100 px-1 rounded">web/sites/default/settings.php</code>:</p>
-        <pre class="bg-blue-950 text-blue-100 text-xs p-3 rounded-lg overflow-x-auto">$config['stripe.settings']['secret_key'] = getenv('STRIPE_SECRET_KEY');</pre>
-    </div>
+    <x-card title="Using these in Drupal" subtitle="Read variables in web/sites/default/settings.php">
+        <x-code-log-viewer
+            log="$config['stripe.settings']['secret_key'] = getenv('STRIPE_SECRET_KEY');
+$databases['default']['default']['password'] = getenv('DB_PASSWORD');"
+            filename="settings.php" :show-download="false" :max-height="''" />
+    </x-card>
 
-    <div id="env-var-toast" class="hidden fixed bottom-6 right-6 bg-gray-900 text-white text-sm px-4 py-2 rounded-lg shadow-lg z-50"></div>
+    <div id="env-var-toast" class="hidden fixed bottom-6 right-6 bg-slate-900 text-white text-sm px-4 py-2 rounded-lg shadow-lg z-50" role="status" aria-live="polite"></div>
 </div>
 
 <script>
 (function () {
-    // Scoped to the modal/page container above so re-running on dynamic insert is safe.
-    const root     = document.currentScript.previousElementSibling || document;
-    const form     = root.querySelector ? root.querySelector('#env-var-form') : document.getElementById('env-var-form');
+    const form     = document.getElementById('env-var-form');
     if (!form) return;
     const heading  = document.getElementById('env-var-form-heading');
     const keyInput = document.getElementById('env-var-key');
@@ -120,6 +128,7 @@
         valInput.placeholder = 'New value (current is encrypted)';
         cancel.classList.remove('hidden');
         valInput.focus();
+        document.getElementById('env-var-form-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     function exitEditMode() {
         heading.textContent = 'Add a variable';
@@ -144,6 +153,31 @@
                 flash(btn.dataset.key + ' copied to clipboard');
             } catch (e) {
                 flash('Copy failed: ' + e.message);
+            }
+        });
+    });
+    document.querySelectorAll('[data-envvar-action="reveal"]').forEach(btn => {
+        const key = btn.dataset.key;
+        const valEl = document.querySelector('[data-envvar-value="' + CSS.escape(key) + '"]');
+        let revealed = false;
+        let masked = valEl ? valEl.textContent : '';
+        btn.addEventListener('click', async () => {
+            if (! valEl) return;
+            if (revealed) {
+                valEl.textContent = masked;
+                btn.querySelector('iconify-icon').setAttribute('icon', 'lucide:eye');
+                revealed = false;
+                return;
+            }
+            try {
+                const resp = await fetch(btn.dataset.url, { headers: { 'Accept': 'application/json' } });
+                if (!resp.ok) throw new Error('reveal failed');
+                const data = await resp.json();
+                valEl.textContent = data.value;
+                btn.querySelector('iconify-icon').setAttribute('icon', 'lucide:eye-off');
+                revealed = true;
+            } catch (e) {
+                flash('Reveal failed: ' + e.message);
             }
         });
     });

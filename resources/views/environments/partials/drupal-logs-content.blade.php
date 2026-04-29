@@ -1,17 +1,31 @@
 {{-- Inner content shared by /drupal-logs page (full) and the env-show modal. --}}
 <div class="space-y-4">
-    <p class="text-xs text-gray-500">Most recent 50 entries from <code>drush watchdog:show</code> on {{ $env->name }}.</p>
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+        <p class="text-xs text-slate-500">Most recent 50 entries from <code class="bg-slate-100 px-1 rounded font-mono">drush watchdog:show</code> on <strong class="text-slate-700">{{ $env->name }}</strong>.</p>
+        <x-badge :tone="$result['success'] ? 'success' : 'danger'">
+            {{ $result['success'] ? 'OK' : ('exit ' . ($result['exit_code'] ?? '?')) }}
+        </x-badge>
+    </div>
 
     @if($result['success'])
         @if(trim($result['output']) === '')
-        <p class="text-sm text-gray-500 italic">No log entries.</p>
+        <x-empty-state icon="lucide:file-text" title="No log entries"
+                       description="Drupal hasn't recorded any events on this environment recently." />
         @else
-        <pre class="bg-gray-950 text-gray-100 text-xs p-4 rounded-lg overflow-x-auto whitespace-pre-wrap max-h-[60vh]">{{ $result['output'] }}</pre>
+        <x-code-log-viewer :log="$result['output']"
+                           filename="drupal-logs-{{ $env->slug }}.txt"
+                           maxHeight="max-h-[60vh]"
+                           :highlightFirstError="true" />
         @endif
     @else
-    <div class="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-800">
-        <p class="font-medium mb-1">Could not read logs (exit code {{ $result['exit_code'] ?? '?' }}).</p>
-        <pre class="text-xs whitespace-pre-wrap">{{ $result['output'] }}</pre>
+    <div class="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-900">
+        <p class="font-medium mb-2 flex items-center gap-1.5">
+            <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
+            Could not read logs (exit code {{ $result['exit_code'] ?? '?' }})
+        </p>
+        <x-code-log-viewer :log="$result['output'] ?: 'No output.'"
+                           filename="drupal-logs-error.txt"
+                           maxHeight="max-h-64" :highlightFirstError="true" />
     </div>
     @endif
 </div>

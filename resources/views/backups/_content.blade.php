@@ -1,68 +1,107 @@
 {{-- Inner content shared by /backups page (full) and the env-show modal. --}}
 <div class="space-y-4">
-    <div class="flex items-start justify-between gap-4">
-        <p class="text-sm text-gray-500">
+    <div class="flex items-start justify-between gap-4 flex-wrap">
+        <div class="text-sm text-slate-600">
             @if($env->isProduction())
-            Automatically backed up daily at 02:00 UTC, plus manual on demand.
+                <p class="font-medium text-slate-900 inline-flex items-center gap-1.5">
+                    <iconify-icon icon="lucide:shield-check" class="text-emerald-600"></iconify-icon>
+                    Daily auto-backups active
+                </p>
+                <p class="text-xs text-slate-500 mt-0.5">02:00 UTC daily plus manual on demand. Retained per the platform policy.</p>
             @else
-            Manual only. Production gets daily auto-backups.
+                <p class="font-medium text-slate-900">Manual backups only</p>
+                <p class="text-xs text-slate-500 mt-0.5">Production gets daily auto-backups. Lower environments back up on demand.</p>
             @endif
-        </p>
+        </div>
         <form method="POST" action="{{ route('backups.store', [$site->slug, $env->slug]) }}">
             @csrf
-            <button type="submit" class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700 whitespace-nowrap">
-                Back up now
-            </button>
+            <x-button variant="primary" icon="lucide:plus">Back up now</x-button>
         </form>
     </div>
 
-    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <table class="min-w-full divide-y divide-gray-200">
-            <thead class="bg-gray-50">
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+        <table class="min-w-full divide-y divide-slate-200">
+            <thead class="bg-slate-50">
                 <tr>
-                    <th class="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">ID</th>
-                    <th class="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Type</th>
-                    <th class="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Status</th>
-                    <th class="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Size</th>
-                    <th class="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Expires</th>
-                    <th class="px-4 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Created</th>
-                    <th></th>
+                    <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Type</th>
+                    <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                    <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Size</th>
+                    <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Created</th>
+                    <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Expires</th>
+                    <th scope="col" class="px-4 py-2.5 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-100">
+            <tbody class="divide-y divide-slate-100">
                 @forelse($backups as $backup)
-                <tr class="hover:bg-gray-50">
-                    <td class="px-4 py-2 text-sm text-gray-500">#{{ $backup->id }}</td>
-                    <td class="px-4 py-2 text-sm text-gray-600">{{ ucfirst(str_replace('_', ' ', $backup->type)) }}</td>
-                    <td class="px-4 py-2">
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium
-                            {{ $backup->status === 'complete' ? 'bg-green-100 text-green-800' : '' }}
-                            {{ $backup->status === 'failed' ? 'bg-red-100 text-red-800' : '' }}
-                            {{ $backup->status === 'running' ? 'bg-blue-100 text-blue-800' : '' }}
-                            {{ !in_array($backup->status, ['complete','failed','running']) ? 'bg-gray-100 text-gray-800' : '' }}
-                        ">{{ ucfirst($backup->status) }}</span>
+                @php
+                    $statusTone = match ($backup->status) {
+                        'complete' => 'success',
+                        'failed'   => 'danger',
+                        'running'  => 'info',
+                        default    => 'neutral',
+                    };
+                    $isAuto = str_contains((string) $backup->type, 'auto');
+                @endphp
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3">
+                        <div class="flex items-center gap-2">
+                            <iconify-icon icon="{{ $isAuto ? 'lucide:clock' : 'lucide:user' }}" class="text-slate-400 text-base"></iconify-icon>
+                            <span class="text-sm text-slate-700">{{ ucfirst(str_replace('_', ' ', $backup->type)) }}</span>
+                        </div>
                     </td>
-                    <td class="px-4 py-2 text-sm text-gray-500">{{ $backup->size_formatted }}</td>
-                    <td class="px-4 py-2 text-sm text-gray-500">{{ $backup->expires_at?->format('d M Y') ?? '—' }}</td>
-                    <td class="px-4 py-2 text-sm text-gray-500">{{ $backup->created_at->diffForHumans() }}</td>
-                    <td class="px-4 py-2">
+                    <td class="px-4 py-3">
+                        <x-badge :tone="$statusTone" :pulse="$backup->status === 'running'">{{ ucfirst($backup->status) }}</x-badge>
+                    </td>
+                    <td class="px-4 py-3 text-sm text-slate-600 tabular-nums">{{ $backup->size_formatted }}</td>
+                    <td class="px-4 py-3 text-sm text-slate-600" title="{{ $backup->created_at->toDayDateTimeString() }}">{{ $backup->created_at->diffForHumans() }}</td>
+                    <td class="px-4 py-3 text-sm text-slate-500">{{ $backup->expires_at?->format('d M Y') ?? '—' }}</td>
+                    <td class="px-4 py-3">
                         @if($backup->status === 'complete')
-                        <div class="flex items-center gap-3">
-                            <a href="{{ route('backups.download', [$site->slug, $backup->id, 'db']) }}" class="text-xs text-purple-600 hover:text-purple-800 font-medium">DB</a>
-                            <a href="{{ route('backups.download', [$site->slug, $backup->id, 'files']) }}" class="text-xs text-purple-600 hover:text-purple-800 font-medium">Files</a>
-                            <form method="POST" action="{{ route('backups.restore', [$site->slug, $backup->id]) }}"
-                                  onsubmit="return confirm('Restore this backup? This will overwrite the target environment.')">
-                                @csrf
+                        <div class="flex items-center justify-end gap-2 flex-wrap">
+                            <a href="{{ route('backups.download', [$site->slug, $backup->id, 'db']) }}"
+                               class="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:text-purple-900 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                                <iconify-icon icon="lucide:database" class="text-xs"></iconify-icon> DB
+                            </a>
+                            <a href="{{ route('backups.download', [$site->slug, $backup->id, 'files']) }}"
+                               class="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:text-purple-900 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                                <iconify-icon icon="lucide:files" class="text-xs"></iconify-icon> Files
+                            </a>
+                            <button type="button" onclick="openConfirmModal('confirm-restore-{{ $backup->id }}')"
+                                    class="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:text-amber-900 border border-amber-200 hover:border-amber-300 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-amber-500/30">
+                                <iconify-icon icon="lucide:rotate-ccw" class="text-xs"></iconify-icon> Restore
+                            </button>
+                        </div>
+                        <x-confirm-modal id="confirm-restore-{{ $backup->id }}"
+                                         title="Restore this backup?"
+                                         message="The target environment will be overwritten."
+                                         confirmLabel="Yes, restore"
+                                         confirmTone="warning"
+                                         :action="route('backups.restore', [$site->slug, $backup->id])">
+                            <x-slot:form>
                                 <input type="hidden" name="target_environment_id" value="{{ $backup->environment_id }}">
                                 <input type="hidden" name="confirmed" value="1">
-                                <button type="submit" class="text-xs text-purple-600 hover:text-purple-800 font-medium">Restore</button>
-                            </form>
-                        </div>
+                            </x-slot:form>
+                            <x-slot:extra>
+                                <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+                                    <p class="flex items-start gap-1.5">
+                                        <iconify-icon icon="lucide:info" class="text-amber-700 mt-0.5"></iconify-icon>
+                                        <span>Recommended: restore to a test environment first to verify the snapshot before touching production.</span>
+                                    </p>
+                                </div>
+                                <dl class="text-xs text-slate-600 mt-3 space-y-1">
+                                    <div class="flex justify-between"><dt>Backup</dt><dd class="font-mono text-slate-900">#{{ $backup->id }} ({{ $backup->size_formatted }})</dd></div>
+                                    <div class="flex justify-between"><dt>Created</dt><dd>{{ $backup->created_at->diffForHumans() }}</dd></div>
+                                </dl>
+                            </x-slot:extra>
+                        </x-confirm-modal>
                         @endif
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="7" class="px-6 py-8 text-center text-sm text-gray-500">No backups yet.</td></tr>
+                <tr><td colspan="6" class="px-6 py-8">
+                    <x-empty-state icon="lucide:archive" title="No backups yet"
+                                   description="Create a manual backup before risky operations." />
+                </td></tr>
                 @endforelse
             </tbody>
         </table>
