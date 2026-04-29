@@ -9,6 +9,10 @@
 #   - dashboard module enabled but the `welcome` Dashboard config entity
 #     (Layout-Builder-based) is missing, breaking /admin/dashboard/welcome.
 #   - Canvas 1.3.x image_convert_avif effect points at a non-existent plugin.
+#   - workflows / content_moderation modules referenced by recipe config
+#     but never enabled, surfacing as "The 'workflow' entity type does
+#     not exist." in EntityTypeManager when the welcome dashboard or any
+#     content_moderation-aware view tries to render.
 set -e
 
 SENTINEL=/var/www/html/.lifna-healed
@@ -41,6 +45,30 @@ for theme_key in default admin; do
         fi
     fi
 done
+
+# --- Workflows / content_moderation referenced by recipes but not enabled ---
+# Drupal CMS recipes (drupal_cms_content_type_*) install content_moderation
+# config that hard-references the `workflow` entity type. If the install
+# wizard fails partway through, the modules stay disabled while the config
+# is already on disk, breaking entity loads platform-wide. Re-enabling is
+# safe because the config schema is already resolved.
+WORKFLOWS_NEEDED=0
+if [ -d /var/www/html/recipes ] && grep -rqs --include='*.yml' --include='*.yaml' \
+      -e 'workflows:' -e 'content_moderation:' /var/www/html/recipes 2>/dev/null; then
+    WORKFLOWS_NEEDED=1
+fi
+if [ "$WORKFLOWS_NEEDED" -eq 1 ]; then
+    enabled_list=$(run_drush pm:list --type=module --status=enabled --field=name 2>/dev/null || true)
+    for mod in workflows content_moderation; do
+        if ! printf '%s\n' "$enabled_list" | grep -qx "$mod"; then
+            if run_drush pm:list --type=module --field=name 2>/dev/null | grep -qx "$mod"; then
+                run_drush en "$mod" -y >/dev/null 2>&1 \
+                    && echo "[lifna] Enabled missing module '$mod' (workflow entity type was unregistered)." \
+                    || true
+            fi
+        fi
+    done
+fi
 
 # --- Welcome dashboard config when dashboard module is enabled but config missing ---
 if run_drush pm:list --status=enabled --field=name 2>/dev/null | grep -qx dashboard; then
