@@ -8,13 +8,17 @@ LIFNA_DIR="/home/${LIFNA_USER}/app"
 DOMAIN="${DOMAIN:-app.lifna.io}"
 ACME_EMAIL="${ACME_EMAIL:-ops@lifna.io}"
 
+# Set LIFNA_REPO_URL before running:
+#   export LIFNA_REPO_URL=https://github.com/your-org/lifna.git
+LIFNA_REPO_URL="${LIFNA_REPO_URL:?LIFNA_REPO_URL must be set to the Git clone URL of the Lifna repo}"
+
 echo "==> Installing system packages"
 apt-get update
 apt-get install -y \
     nginx \
     php8.3-cli php8.3-fpm php8.3-mysql php8.3-redis php8.3-curl php8.3-gd \
     php8.3-mbstring php8.3-xml php8.3-zip php8.3-intl php8.3-bcmath \
-    mariadb-server redis-server git unzip supervisor certbot
+    mariadb-server redis-server git unzip supervisor
 
 # Composer
 if ! command -v composer >/dev/null; then
@@ -33,7 +37,7 @@ usermod -aG docker ${LIFNA_USER}
 
 echo "==> Cloning / pulling app to ${LIFNA_DIR}"
 if [ ! -d "${LIFNA_DIR}/.git" ]; then
-    sudo -u ${LIFNA_USER} git clone https://github.com/YOUR_GITHUB/lifna.git "${LIFNA_DIR}"
+    sudo -u ${LIFNA_USER} git clone "${LIFNA_REPO_URL}" "${LIFNA_DIR}"
 else
     sudo -u ${LIFNA_USER} git -C "${LIFNA_DIR}" pull
 fi
@@ -42,9 +46,11 @@ echo "==> composer install (no dev)"
 sudo -u ${LIFNA_USER} bash -c "cd ${LIFNA_DIR} && composer install --no-dev --optimize-autoloader"
 
 echo "==> Configuring nginx"
+# nginx listens on loopback:8080 only — Traefik owns :80/:443 and proxies inbound
+# HTTPS traffic to nginx. This avoids both services competing for port 443.
 cat >/etc/nginx/sites-available/lifna <<NGINX
 server {
-    listen 80;
+    listen 127.0.0.1:8080;
     server_name ${DOMAIN};
     root ${LIFNA_DIR}/public;
     index index.php;
@@ -58,9 +64,6 @@ NGINX
 ln -sf /etc/nginx/sites-available/lifna /etc/nginx/sites-enabled/lifna
 rm -f /etc/nginx/sites-enabled/default
 nginx -t && systemctl reload nginx
-
-echo "==> Issuing SSL cert for ${DOMAIN}"
-certbot --nginx -d ${DOMAIN} --non-interactive --agree-tos -m ${ACME_EMAIL} --redirect || true
 
 echo "==> Supervisor: queue worker"
 cat >/etc/supervisor/conf.d/lifna-queue.conf <<SUPER
@@ -93,6 +96,28 @@ sudo -u ${LIFNA_USER} bash -c "cd ${LIFNA_DIR}/docker/drupal-runner && ./build.s
 echo "==> Starting Traefik + shell-broker (HTTPS via Let's Encrypt)"
 sudo -u ${LIFNA_USER} docker network inspect lifna-net >/dev/null 2>&1 || \
     sudo -u ${LIFNA_USER} docker network create lifna-net
+
+# Write static Traefik file-provider entry so Traefik can reach nginx on the
+# host (127.0.0.1:8080). host.docker.internal resolves to the host gateway via
+# the extra_hosts entry in docker-compose.production.yml.
+TRAEFIK_DYNAMIC_DIR="${LIFNA_DIR}/docker/traefik/dynamic"
+mkdir -p "${TRAEFIK_DYNAMIC_DIR}"
+cat >"${TRAEFIK_DYNAMIC_DIR}/nginx.yml" <<NGINX_ROUTE
+http:
+  routers:
+    lifna-app:
+      rule: Host(\`${DOMAIN}\`)
+      service: lifna-app
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+  services:
+    lifna-app:
+      loadBalancer:
+        servers:
+          - url: http://host.docker.internal:8080
+NGINX_ROUTE
 
 # Read shell-broker secrets from app .env (must exist before this step in real deploys).
 # Falls back to empty so first-time bootstrap doesn't fail before .env is populated —

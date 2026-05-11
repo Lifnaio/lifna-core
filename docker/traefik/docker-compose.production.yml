@@ -4,9 +4,15 @@ services:
     container_name: lifna-traefik
     restart: unless-stopped
     command:
+      # Docker provider: discovers tenant Drupal containers via labels.
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=lifna-net
+
+      # File provider: picks up dynamic/nginx.yml (Laravel app → host nginx).
+      # Watch=true reloads routing without a container restart.
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
 
       - --entrypoints.web.address=:80
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
@@ -27,6 +33,13 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./letsencrypt:/letsencrypt
+      # Mount the dynamic/ directory so file-provider entries (nginx.yml, etc.)
+      # are visible inside the container.
+      - ./dynamic:/etc/traefik/dynamic:ro
+    # host.docker.internal isn't automatic on Linux; add-host wires it to the
+    # host gateway so Traefik can reach the nginx upstream on 127.0.0.1:8080.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - lifna-net
 
