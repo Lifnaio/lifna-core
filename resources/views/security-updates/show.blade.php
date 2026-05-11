@@ -7,12 +7,12 @@
         default => 'info',
     };
 @endphp
-<x-app-layout title="Security Update Run" :currentSite="$site">
-    <x-page-header :title="'Security update run #' . $run->id" icon="lucide:shield-check"
+<x-app-layout title="Site Update Run" :currentSite="$site">
+    <x-page-header :title="'Site update run #' . $run->id" icon="lucide:refresh-cw"
                    :subtitle="$run->created_at->format('d M Y H:i')"
                    :breadcrumbs="[
                         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-                        ['label' => 'Security updates', 'url' => route('security-updates.index', $site->slug)],
+                        ['label' => 'Site updates', 'url' => route('security-updates.index', $site->slug)],
                         ['label' => '#' . $run->id],
                    ]">
         <x-slot:meta>

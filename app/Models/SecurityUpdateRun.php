@@ -10,7 +10,7 @@ class SecurityUpdateRun extends Model
     use HasFactory;
 
     protected $fillable = [
-        'site_id', 'branch_name', 'update_environment_id', 'status',
+        'site_id', 'branch_name', 'source_branch', 'update_environment_id', 'status',
         'log', 'started_at', 'finished_at',
     ];
 
@@ -45,6 +45,11 @@ class SecurityUpdateRun extends Model
     public function isPendingApproval(): bool
     {
         return $this->status === 'awaiting_approval';
+    }
+
+    public function isAwaitingSelection(): bool
+    {
+        return $this->status === 'packages_found';
     }
 
     public function appendLog(string $line): void

@@ -137,87 +137,84 @@
             </x-card>
             @endif
 
-            {{-- TEST (develop) --}}
-            <x-card>
-                <x-slot:title>
-                    <span class="inline-flex items-center gap-2">
-                        <span class="px-1.5 py-0.5 text-[10px] font-bold rounded uppercase tracking-wide bg-blue-100 text-blue-800">Test</span>
-                        Staging / develop
-                    </span>
-                </x-slot:title>
-                @if($devEnv)
-                    @include('sites._env_row', ['env' => $devEnv, 'site' => $site, 'badge' => 'TEST', 'showParent' => true, 'prominent' => false])
-                @else
-                <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}">
-                    @csrf
-                    <x-empty-state icon="lucide:flask-conical"
-                                   title="No test environment yet"
-                                   description="Spin up a develop branch so you can verify changes before promoting them to production.">
-                        <x-slot:action>
-                            <x-button variant="primary" icon="lucide:plus">Create test environment</x-button>
-                        </x-slot:action>
-                    </x-empty-state>
-                </form>
-                @endif
-            </x-card>
-
-            {{-- PREVIEWS (grouped) --}}
-            <x-card>
-                <x-slot:title>
-                    <span class="inline-flex items-center gap-2">
-                        <span class="px-1.5 py-0.5 text-[10px] font-bold rounded uppercase tracking-wide bg-amber-100 text-amber-800">Preview</span>
-                        Branch previews
-                    </span>
-                </x-slot:title>
+            {{-- Non-production environments (test + previews merged) --}}
+            @php
+                $allNonProd = collect([$devEnv])->filter()->merge($previews);
+                $nonProdMax = $previewMax;
+                $canAddEnv = $allNonProd->count() < $nonProdMax;
+            @endphp
+            <x-card title="Environments">
                 <x-slot:actions>
-                    <span class="text-xs text-slate-500 tabular-nums">{{ $previews->count() }}/{{ $previewMax }} previews</span>
+                    @if($allNonProd->isNotEmpty())
+                    <span class="text-xs text-slate-500 tabular-nums">{{ $allNonProd->count() }}/{{ $nonProdMax }}</span>
+                    @endif
                 </x-slot:actions>
 
-                @if($previews->isEmpty())
-                <x-empty-state icon="lucide:git-pull-request"
-                               title="No preview environments yet"
-                               description="Create a preview from a branch to test changes safely before promoting to production." />
-                @else
-                <div class="space-y-2">
-                    @foreach($previews as $previewEnv)
-                        @include('sites._env_row', ['env' => $previewEnv, 'site' => $site, 'badge' => 'PREVIEW', 'showParent' => true, 'prominent' => false])
-                    @endforeach
-                </div>
-                @endif
-
-                @if($site->canAddPreviewEnvironment())
-                <details class="mt-4 pt-4 border-t border-slate-100 group">
-                    <summary class="cursor-pointer inline-flex items-center gap-1 px-3 py-2 text-sm text-purple-700 hover:text-purple-900 font-medium rounded-lg hover:bg-purple-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                        <iconify-icon icon="lucide:plus-circle"></iconify-icon>
-                        Create preview environment
-                    </summary>
-                    <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="mt-3 grid sm:grid-cols-[1fr,1fr,auto] gap-2">
+                @if($allNonProd->isEmpty())
+                    {{-- First env: create a staging/develop environment --}}
+                    <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}">
                         @csrf
-                        <label class="block">
-                            <span class="sr-only">Branch</span>
-                            <input type="text" name="branch" placeholder="feature/my-branch" required
-                                   list="lifna-branches-{{ $site->slug }}"
-                                   class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
-                        </label>
-                        @if(!empty($branches))
-                        <datalist id="lifna-branches-{{ $site->slug }}">@foreach($branches as $branch)<option value="{{ $branch }}"></option>@endforeach</datalist>
-                        @endif
-                        <label class="block">
-                            <span class="sr-only">Source environment</span>
-                            <select name="source" class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
-                                @foreach($site->environments as $sourceEnv)
-                                <option value="{{ $sourceEnv->slug }}">from {{ $sourceEnv->name }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <x-button variant="primary" size="sm">Create preview</x-button>
+                        <x-empty-state icon="lucide:flask-conical"
+                                       title="No environments yet"
+                                       description="Create a test or preview environment to verify changes before going live. You can have up to {{ $nonProdMax }}.">
+                            <x-slot:action>
+                                <x-button variant="primary" icon="lucide:plus">Create environment</x-button>
+                            </x-slot:action>
+                        </x-empty-state>
                     </form>
-                </details>
-                @elseif($previews->count() >= $previewMax)
-                <p class="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-500">
-                    <iconify-icon icon="lucide:info" class="text-sm align-text-bottom"></iconify-icon>
-                    Preview limit reached. Delete a preview to free a slot.
-                </p>
+                @else
+                    <div class="space-y-2">
+                        @if($devEnv)
+                            @include('sites._env_row', ['env' => $devEnv, 'site' => $site, 'badge' => 'TEST', 'showParent' => true, 'prominent' => false])
+                        @endif
+                        @foreach($previews as $previewEnv)
+                            @include('sites._env_row', ['env' => $previewEnv, 'site' => $site, 'badge' => 'PREVIEW', 'showParent' => true, 'prominent' => false])
+                        @endforeach
+                    </div>
+
+                    @if($canAddEnv)
+                    <details class="mt-4 pt-4 border-t border-slate-100 group">
+                        <summary class="cursor-pointer inline-flex items-center gap-1 px-3 py-2 text-sm text-purple-700 hover:text-purple-900 font-medium rounded-lg hover:bg-purple-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                            <iconify-icon icon="lucide:plus-circle"></iconify-icon>
+                            Add environment
+                        </summary>
+                        @if(! $devEnv)
+                        {{-- No staging yet — create the develop env --}}
+                        <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}" class="mt-3">
+                            @csrf
+                            <x-button variant="primary" size="sm" icon="lucide:flask-conical">Create staging environment</x-button>
+                        </form>
+                        @else
+                        {{-- Staging exists — create a preview from a branch --}}
+                        <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="mt-3 grid sm:grid-cols-[1fr,1fr,auto] gap-2">
+                            @csrf
+                            <label class="block">
+                                <span class="sr-only">Branch</span>
+                                <input type="text" name="branch" placeholder="feature/my-branch" required
+                                       list="lifna-branches-{{ $site->slug }}"
+                                       class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
+                            </label>
+                            @if(!empty($branches))
+                            <datalist id="lifna-branches-{{ $site->slug }}">@foreach($branches as $branch)<option value="{{ $branch }}"></option>@endforeach</datalist>
+                            @endif
+                            <label class="block">
+                                <span class="sr-only">Source environment</span>
+                                <select name="source" class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
+                                    @foreach($site->environments as $sourceEnv)
+                                    <option value="{{ $sourceEnv->slug }}">from {{ $sourceEnv->name }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <x-button variant="primary" size="sm">Add</x-button>
+                        </form>
+                        @endif
+                    </details>
+                    @else
+                    <p class="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-500">
+                        <iconify-icon icon="lucide:info" class="text-sm align-text-bottom"></iconify-icon>
+                        Limit reached ({{ $nonProdMax }}). Delete an environment to free a slot.
+                    </p>
+                    @endif
                 @endif
             </x-card>
             @endif
@@ -236,7 +233,7 @@
                     @if($site->isInTrialPeriod() && $site->billing_status === 'free')
                     <div class="flex justify-between"><dt class="text-slate-500">Trial ends</dt><dd class="font-medium text-slate-900">{{ $site->trial_ends_at?->format('d M Y') }}</dd></div>
                     @endif
-                    <div class="flex justify-between"><dt class="text-slate-500">Auto updates</dt><dd class="font-medium text-slate-900">{{ $site->auto_security_updates ? 'Enabled' : 'Disabled' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Site updates</dt><dd class="font-medium text-slate-900">{{ $site->auto_security_updates ? ucfirst($site->update_policy ?? 'security') : 'Off' }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">Database</dt><dd class="font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd></div>
                 </dl>
             </x-card>
@@ -265,13 +262,21 @@
                 @endif
                 @else
                 <p class="text-sm text-slate-500 mb-3">No custom domain yet. Add one when ready to go live.</p>
-                <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="space-y-2">
-                    @csrf
-                    <input type="text" name="custom_domain" placeholder="www.example.com" required
-                           class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                    <x-button variant="primary" size="sm" class="w-full">Add domain</x-button>
-                </form>
-                <p class="text-xs text-slate-400 mt-2">Adding a domain activates billing at £25/month.</p>
+                @if($site->isFree())
+                    <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
+                            class="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-500 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100">
+                        <iconify-icon icon="lucide:lock" class="text-slate-400"></iconify-icon>
+                        Requires paid plan — view options
+                    </button>
+                @else
+                    <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="space-y-2">
+                        @csrf
+                        <input type="text" name="custom_domain" placeholder="www.example.com" required
+                               class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        <x-button variant="primary" size="sm" class="w-full">Add domain</x-button>
+                    </form>
+                    <p class="text-xs text-slate-400 mt-2">Adding a domain activates billing at £25/month.</p>
+                @endif
                 @endif
             </x-card>
 
@@ -364,13 +369,43 @@
             <x-card title="Database">
                 <x-badge tone="neutral">SQLite</x-badge>
                 <p class="text-xs text-slate-500 mt-2">Default. Free, fast, single-writer. Best for previews + low-traffic sites.</p>
-                <form method="POST" action="{{ route('sites.database.promote', $site->slug) }}" class="mt-3"
-                      onsubmit="return confirm('Promote this site to MariaDB? Each env is backed up first; data is migrated and the runner restarts. If anything fails the site auto-reverts to SQLite.')">
-                    @csrf
-                    <x-button variant="primary" size="sm" icon="lucide:arrow-up-circle" class="w-full">Upgrade to MariaDB</x-button>
-                </form>
+                @if($site->isFree())
+                    <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
+                            class="mt-3 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-500 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100">
+                        <iconify-icon icon="lucide:lock" class="text-slate-400"></iconify-icon>
+                        Requires paid plan — view options
+                    </button>
+                @else
+                    <form method="POST" action="{{ route('sites.database.promote', $site->slug) }}" class="mt-3"
+                          onsubmit="return confirm('Promote this site to MariaDB? Each env is backed up first; data is migrated and the runner restarts. If anything fails the site auto-reverts to SQLite.')">
+                        @csrf
+                        <x-button variant="primary" size="sm" icon="lucide:arrow-up-circle" class="w-full">Upgrade to MariaDB</x-button>
+                    </form>
+                @endif
             </x-card>
             @endunless
+
+            {{-- Plan activation modal (shared by Database + Custom domain lock buttons) --}}
+            @if($site->isFree())
+            <x-confirm-modal
+                id="plan-modal-{{ $site->slug }}"
+                title="Activate your Live site plan"
+                message="Unlock MariaDB, custom domains, and all production features."
+                confirmLabel="Activate — £25/mo"
+                confirmTone="primary"
+                cancelLabel="Maybe later"
+                :action="route('sites.billing.activate', $site->slug)"
+            >
+                <x-slot:extra>
+                    <ul class="space-y-1.5 text-sm text-slate-700">
+                        <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon> MariaDB database</li>
+                        <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon> Custom domain + SSL</li>
+                        <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon> 20,000 visits/month</li>
+                        <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon> 1 GB database + 10 GB files</li>
+                    </ul>
+                </x-slot:extra>
+            </x-confirm-modal>
+            @endif
 
             {{-- Add-ons --}}
             <x-card title="Add-ons">
@@ -419,7 +454,7 @@
                         @if($projectVarCount > 0)<span class="ml-auto inline-flex items-center justify-center px-1.5 py-0.5 text-xs bg-purple-100 text-purple-800 rounded-full">{{ $projectVarCount }}</span>@endif
                     </a>
                     <a href="{{ route('security-updates.index', $site->slug) }}" class="flex items-center gap-2 px-2 py-1.5 text-sm text-slate-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg">
-                        <iconify-icon icon="lucide:shield-check"></iconify-icon> Security updates
+                        <iconify-icon icon="lucide:refresh-cw"></iconify-icon> Site updates
                     </a>
                     <a href="{{ route('exports.create', $site->slug) }}" class="flex items-center gap-2 px-2 py-1.5 text-sm text-slate-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg">
                         <iconify-icon icon="lucide:download"></iconify-icon> Download for DDEV

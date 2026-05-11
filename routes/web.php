@@ -70,6 +70,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/sites/{slug}/storage/refresh', [\App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');
     Route::post('/sites/{slug}/addons', [SiteController::class, 'setAddons'])->name('sites.addons');
     Route::post('/sites/{slug}/database/promote', [SiteController::class, 'promoteDatabase'])->name('sites.database.promote');
+    Route::post('/sites/{slug}/billing/activate', [SiteController::class, 'activateBilling'])->name('sites.billing.activate');
     Route::get('/sites/{slug}/email', [SiteController::class, 'emailSettings'])->name('sites.email');
     Route::post('/sites/{slug}/email', [SiteController::class, 'setEmailSettings'])->name('sites.email.save');
     Route::get('/sites/{slug}/env-vars', [SiteController::class, 'envVars'])->name('sites.env-vars');
@@ -119,8 +120,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/sites/{slug}/backups/{backup}/restore', [BackupController::class, 'restore'])->name('backups.restore');
     Route::get('/sites/{slug}/backups/{backup}/download/{kind}', [BackupController::class, 'download'])->name('backups.download');
 
-    // Security updates
+    // Site updates (formerly security updates)
     Route::get('/sites/{slug}/security-updates', [SecurityUpdateController::class, 'index'])->name('security-updates.index');
+    Route::post('/sites/{slug}/security-updates/settings', [SecurityUpdateController::class, 'updateSettings'])->name('security-updates.settings');
+    Route::post('/sites/{slug}/security-updates/{run}/apply', [SecurityUpdateController::class, 'applyUpdates'])->name('security-updates.apply');
     Route::get('/sites/{slug}/security-updates/{run}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
     Route::post('/sites/{slug}/security-updates/{run}/approve', [SecurityUpdateController::class, 'approve'])->name('security-updates.approve');
     Route::post('/sites/{slug}/security-updates/{run}/reject', [SecurityUpdateController::class, 'reject'])->name('security-updates.reject');

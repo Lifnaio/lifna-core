@@ -173,6 +173,25 @@ class SiteController extends Controller
         return back()->with('success', 'Database promotion queued — your envs stay on SQLite until the migration completes successfully.');
     }
 
+    public function activateBilling(Request $request, string $slug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        if (! $site->isFree()) {
+            return back()->with('success', 'Your plan is already active.');
+        }
+
+        $user = $request->user();
+        if (! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
+            return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
+        }
+
+        $this->billingService->activateBilling($site, $user);
+
+        return back()->with('success', 'Plan activated — MariaDB and other paid features are now unlocked.');
+    }
+
     public function setAddons(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);

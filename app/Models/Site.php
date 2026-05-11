@@ -17,7 +17,7 @@ class Site extends Model
         'git_default_branch', 'git_develop_branch', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
         'billing_status', 'stripe_subscription_id', 'payment_failed_at',
-        'billing_started_at', 'trial_ends_at', 'auto_security_updates',
+        'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'update_policy',
         'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks',
