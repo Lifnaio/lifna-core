@@ -251,7 +251,7 @@ class UsageService
     }
 
     /**
-     * @return array{used_mb: float, db_mb: float, files_mb: float, quota_mb: int, percent: float, db_percent: float, files_percent: float, soft_warn: bool, hard_block: bool, recorded_at: ?\Carbon\Carbon}
+     * @return array{used_mb: float, db_mb: float, files_mb: float, solr_mb: float, quota_mb: int, included_mb: int, addon_blocks: int, addon_mb: int, percent: float, db_percent: float, files_percent: float, soft_warn: bool, hard_block: bool, recorded_at: ?\Carbon\Carbon}
      */
     public function storageStatus(Site $site): array
     {
@@ -292,6 +292,9 @@ class UsageService
             'files_mb' => round($filesMb, 1),
             'solr_mb' => round($solrMb, 1),
             'quota_mb' => $quota,
+            'included_mb' => (int) config('lifna.storage.included_mb'),
+            'addon_blocks' => (int) $site->storage_addon_blocks,
+            'addon_mb' => (int) $site->storage_addon_blocks * (int) config('lifna.storage.block_mb'),
             'percent' => $pct,
             'db_percent' => $quota > 0 ? $dbMb / $quota : 0,
             'files_percent' => $quota > 0 ? $filesMb / $quota : 0,

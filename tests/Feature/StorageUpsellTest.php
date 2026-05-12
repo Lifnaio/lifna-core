@@ -64,6 +64,26 @@ test('storage controller increments addon_blocks without Stripe price configured
     expect($site->fresh()->storage_addon_blocks)->toBe(2);
 });
 
+test('storage card shows updated addon allowance after purchase', function () {
+    config()->set('lifna.storage.stripe_price_id', null);
+    config()->set('lifna.storage.included_mb', 11264);
+    config()->set('lifna.storage.block_mb', 10240);
+
+    $owner = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $owner->id, 'storage_addon_blocks' => 0]);
+
+    $this->actingAs($owner)
+        ->post(route('sites.storage.buy', $site->slug), ['blocks' => 1])
+        ->assertRedirect();
+
+    $this->actingAs($owner)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Total allowance')
+        ->assertSee('21.0 GB')
+        ->assertSee('1 × 10 GB');
+});
+
 test('non-owner cannot buy storage', function () {
     $site = Site::factory()->create();   // someone else's site
 

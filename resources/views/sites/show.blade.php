@@ -362,7 +362,7 @@
                 <form method="POST" action="{{ route('sites.storage.buy', $site->slug) }}" class="mt-3">
                     @csrf
                     <input type="hidden" name="blocks" value="1">
-                    <x-button variant="primary" size="sm" class="w-full">+ 10 GB
+                    <x-button variant="primary" size="sm" class="w-full">Add 10 GB
                         (£{{ number_format(config('lifna.storage.block_price_pence') / 100, 2) }}/mo)</x-button>
                 </form>
                 @if ($site->storage_addon_blocks > 0)

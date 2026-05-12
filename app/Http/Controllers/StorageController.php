@@ -52,13 +52,14 @@ class StorageController extends Controller
         $request->validate(['blocks' => ['required', 'integer', 'min:1', 'max:50']]);
 
         $newQty = $site->storage_addon_blocks + (int) $request->input('blocks');
-        $this->syncStripeQuantity($site, $newQty);
         $site->update(['storage_addon_blocks' => $newQty]);
+        $stripeSynced = $this->syncStripeQuantity($site->fresh(['user']), $newQty);
 
         $blockMb = (int) config('lifna.storage.block_mb');
         $extra = ($newQty * $blockMb) / 1024;
+        $message = "Storage updated. You now have +{$extra} GB on top of the included allowance.";
 
-        return back()->with('success', "Storage updated. You now have +{$extra} GB on top of the included allowance.");
+        return back()->with($stripeSynced ? 'success' : 'warning', $stripeSynced ? $message : $message . ' Stripe billing sync is pending.');
     }
 
     public function remove(Request $request, string $slug)
@@ -69,33 +70,44 @@ class StorageController extends Controller
         $request->validate(['blocks' => ['required', 'integer', 'min:1', 'max:50']]);
 
         $newQty = max(0, $site->storage_addon_blocks - (int) $request->input('blocks'));
-        $this->syncStripeQuantity($site, $newQty);
         $site->update(['storage_addon_blocks' => $newQty]);
+        $stripeSynced = $this->syncStripeQuantity($site->fresh(['user']), $newQty);
 
-        return back()->with('success', "Storage addon adjusted to {$newQty} block(s).");
+        return back()->with($stripeSynced ? 'success' : 'warning', $stripeSynced
+            ? "Storage addon adjusted to {$newQty} block(s)."
+            : "Storage addon adjusted to {$newQty} block(s). Stripe billing sync is pending.");
     }
 
-    private function syncStripeQuantity(Site $site, int $blocks): void
+    private function syncStripeQuantity(Site $site, int $blocks): bool
     {
         $priceId = config('lifna.storage.stripe_price_id');
         if (! $priceId || ! $site->user?->subscribed('default')) {
             // Either not configured yet, or the site owner doesn't have a base
             // subscription. The local count still updates so UI/admin can see intent.
-            return;
+            return true;
         }
 
-        $subscription = $site->user->subscription('default');
-        if ($blocks === 0) {
-            if ($subscription->hasPrice($priceId)) {
-                $subscription->removePrice($priceId);
+        try {
+            $subscription = $site->user->subscription('default');
+            if ($blocks === 0) {
+                if ($subscription->hasPrice($priceId)) {
+                    $subscription->removePrice($priceId);
+                }
+
+                return true;
             }
 
-            return;
-        }
-        if ($subscription->hasPrice($priceId)) {
-            $subscription->updateQuantity($blocks, $priceId);
-        } else {
-            $subscription->addPrice($priceId, $blocks);
+            if ($subscription->hasPrice($priceId)) {
+                $subscription->updateQuantity($blocks, $priceId);
+            } else {
+                $subscription->addPrice($priceId, $blocks);
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
         }
     }
 }
