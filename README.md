@@ -259,6 +259,21 @@ Production should run Redis queues:
 php artisan queue:work redis --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --max-time=3600
 ```
 
+Tenant certificates are managed by Traefik. Lifna regenerates the dynamic route
+file and warms HTTPS hosts with:
+
+```bash
+php artisan lifna:ensure-certificates
+```
+
+That first HTTPS request asks Traefik to issue the Let’s Encrypt certificate;
+Traefik handles normal renewal from its ACME store afterwards. If a deleted site
+still responds, clean stale Docker containers, volumes, and routes with:
+
+```bash
+php artisan lifna:cleanup-tenants
+```
+
 ### Scheduler
 
 Configured in `routes/console.php`:
@@ -267,6 +282,8 @@ Configured in `routes/console.php`:
 - **Daily 00:30** — usage collection
 - **1st of month 06:00** — agency payout calculation
 - **Daily 04:00** — process scheduled deletions
+- **Every 30 minutes** — verify custom domains and warm tenant certificates
+- **Hourly** — clean stale tenant Docker resources and routes
 
 ---
 

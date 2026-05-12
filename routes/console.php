@@ -32,5 +32,11 @@ Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlap
 // Re-check DNS on sites with pending custom domains every 30 minutes
 Schedule::command('lifna:verify-domains')->everyThirtyMinutes()->withoutOverlapping();
 
+// Regenerate tenant routes and warm HTTPS hosts so Traefik issues/renews certs
+Schedule::command('lifna:ensure-certificates --dispatch')->everyThirtyMinutes()->withoutOverlapping();
+
+// Clean up stale Docker tenants and remove dead routes
+Schedule::command('lifna:cleanup-tenants')->hourly()->withoutOverlapping();
+
 // Advance failed-payment grace ladder daily at 1 AM
 Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOverlapping();

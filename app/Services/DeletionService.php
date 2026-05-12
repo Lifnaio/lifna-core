@@ -61,10 +61,13 @@ class DeletionService
             }
 
             $log = "Processing deletion of site: {$site->slug}\n";
+            $site->update(['status' => 'deleting']);
 
             // Delete all environments
             foreach ($site->environments()->withTrashed()->get() as $env) {
+                $env->update(['status' => 'deleting']);
                 $this->provisioner->deleteEnvironment($env);
+                $env->delete();
                 $log .= "Deleted environment: {$env->name}\n";
             }
 
@@ -78,6 +81,7 @@ class DeletionService
 
             // Force delete site record
             $site->forceDelete();
+            app(TraefikRouter::class)->regenerate();
             $log .= "Site record permanently deleted\n";
 
             $request->update([

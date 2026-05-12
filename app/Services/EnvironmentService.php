@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\CreateEnvironmentJob;
+use App\Jobs\EnsureTenantCertificatesJob;
 use App\Models\Environment;
 use App\Models\Site;
 
@@ -38,6 +39,7 @@ class EnvironmentService
         }
 
         $env->update(['status' => 'active']);
+        EnsureTenantCertificatesJob::dispatch($env->id)->onQueue('default');
 
         return $env;
     }
@@ -114,6 +116,7 @@ class EnvironmentService
         }
 
         $env->delete(); // soft delete record
+        app(TraefikRouter::class)->regenerate();
     }
 
     public function performHealthCheck(Environment $env): array

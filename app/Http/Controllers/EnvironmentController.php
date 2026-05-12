@@ -433,6 +433,8 @@ class EnvironmentController extends Controller
             'domain_check_error' => null,
         ]);
 
+        app(\App\Services\TraefikRouter::class)->regenerate();
+
         return back()->with('success', "Domain queued for {$env->name}. Add the CNAME at your registrar, then click Verify.");
     }
 
@@ -443,6 +445,10 @@ class EnvironmentController extends Controller
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $result = app(\App\Services\DomainVerifier::class)->verifyEnvironment($env);
+        if ($env->fresh()->custom_domain_verified) {
+            app(\App\Services\TraefikRouter::class)->regenerate();
+            \App\Jobs\EnsureTenantCertificatesJob::dispatch($env->id)->onQueue('default');
+        }
 
         return back()->with('success', "Domain check: {$result['message']}");
     }
@@ -461,6 +467,7 @@ class EnvironmentController extends Controller
             'domain_last_checked_at' => null,
             'domain_check_error' => null,
         ]);
+        app(\App\Services\TraefikRouter::class)->regenerate();
 
         return back()->with('success', "Removed custom domain from {$env->name}.");
     }

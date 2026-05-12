@@ -52,6 +52,7 @@ test('traefik tenant routes are generated on secure entrypoint with lets encrypt
     $site = Site::factory()->create([
         'slug' => 'secure-site',
         'custom_domain' => 'www.secure-site.test',
+        'custom_domain_verified' => true,
     ]);
 
     $site->environments()->create([
@@ -79,6 +80,7 @@ test('traefik tenant routes are generated on secure entrypoint with lets encrypt
         'server_path' => 'secure-site-develop-data',
         'health_ok' => true,
         'custom_domain' => 'preview.secure-site.test',
+        'custom_domain_verified' => true,
     ]);
 
     $path = tempnam(sys_get_temp_dir(), 'lifna-traefik-');
@@ -95,6 +97,54 @@ test('traefik tenant routes are generated on secure entrypoint with lets encrypt
         ->toContain('- websecure')
         ->toContain('certResolver: letsencrypt')
         ->not->toContain('- web' . PHP_EOL);
+});
+
+test('traefik skips deleting sites and unverified custom domains', function () {
+    $active = Site::factory()->create([
+        'slug' => 'active-site',
+        'custom_domain' => 'www.active-site.test',
+        'custom_domain_verified' => false,
+    ]);
+
+    $active->environments()->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'url' => 'https://active-site.lifna.io',
+        'status' => 'active',
+        'is_primary' => true,
+        'php_version' => '8.3',
+        'server_path' => 'active-site-main-data',
+        'health_ok' => true,
+    ]);
+
+    $deleting = Site::factory()->create([
+        'slug' => 'deleted-site',
+        'status' => 'deleting',
+    ]);
+
+    $deleting->environments()->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'url' => 'https://deleted-site.lifna.io',
+        'status' => 'active',
+        'is_primary' => true,
+        'php_version' => '8.3',
+        'server_path' => 'deleted-site-main-data',
+        'health_ok' => true,
+    ]);
+
+    $path = tempnam(sys_get_temp_dir(), 'lifna-traefik-');
+
+    (new TraefikRouter($path))->regenerate();
+
+    expect(file_get_contents($path))
+        ->toContain('Host(`active-site.lifna.io`)')
+        ->not->toContain('www.active-site.test')
+        ->not->toContain('deleted-site.lifna.io');
 });
 
 test('traefik local tenant routes stay on plain web entrypoint', function () {

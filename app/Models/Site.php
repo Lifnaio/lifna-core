@@ -4,6 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Crypt;
 
@@ -79,73 +83,73 @@ class Site extends Model
         return $this->billing_status === 'suspended';
     }
 
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    public function agency()
+    public function agency(): BelongsTo
     {
         return $this->belongsTo(Agency::class);
     }
 
-    public function environments()
+    public function environments(): HasMany
     {
         return $this->hasMany(Environment::class);
     }
 
-    public function productionEnvironment()
+    public function productionEnvironment(): HasOne
     {
         return $this->hasOne(Environment::class)->where('type', 'production');
     }
 
-    public function developEnvironment()
+    public function developEnvironment(): HasOne
     {
         return $this->hasOne(Environment::class)->where('type', 'development');
     }
 
-    public function previewEnvironments()
+    public function previewEnvironments(): HasMany
     {
         return $this->hasMany(Environment::class)->where('type', 'preview');
     }
 
-    public function deployments()
+    public function deployments(): HasMany
     {
         return $this->hasMany(Deployment::class)->latest();
     }
 
-    public function actions()
+    public function actions(): HasMany
     {
         return $this->hasMany(Action::class)->latest();
     }
 
-    public function backups()
+    public function backups(): HasMany
     {
         return $this->hasMany(Backup::class)->latest();
     }
 
-    public function buildCommands()
+    public function buildCommands(): HasMany
     {
         return $this->hasMany(BuildCommand::class)->orderBy('order');
     }
 
-    public function securityUpdateRuns()
+    public function securityUpdateRuns(): HasMany
     {
         return $this->hasMany(SecurityUpdateRun::class)->latest();
     }
 
-    public function usageRecords()
+    public function usageRecords(): HasMany
     {
         return $this->hasMany(UsageRecord::class);
     }
 
-    public function currentUsage()
+    public function currentUsage(): HasOne
     {
         return $this->hasOne(UsageRecord::class)
             ->where('period', now()->format('Y-m'));
     }
 
-    public function deletionRequests()
+    public function deletionRequests(): MorphMany
     {
         return $this->morphMany(DeletionRequest::class, 'deletable');
     }

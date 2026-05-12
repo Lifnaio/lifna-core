@@ -4,6 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Crypt;
 
@@ -44,42 +47,42 @@ class Environment extends Model
         return $this->hasMany(Deployment::class)->where('status', 'queued')->oldest();
     }
 
-    public function site()
+    public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
     }
 
-    public function source()
+    public function source(): BelongsTo
     {
         return $this->belongsTo(self::class, 'source_environment_id');
     }
 
-    public function children()
+    public function children(): HasMany
     {
         return $this->hasMany(self::class, 'source_environment_id');
     }
 
-    public function deployments()
+    public function deployments(): HasMany
     {
         return $this->hasMany(Deployment::class)->latest();
     }
 
-    public function actions()
+    public function actions(): HasMany
     {
         return $this->hasMany(Action::class)->latest();
     }
 
-    public function latestDeployment()
+    public function latestDeployment(): HasOne
     {
         return $this->hasOne(Deployment::class)->latestOfMany();
     }
 
-    public function backups()
+    public function backups(): HasMany
     {
         return $this->hasMany(Backup::class)->latest();
     }
 
-    public function usageRecords()
+    public function usageRecords(): HasMany
     {
         return $this->hasMany(UsageRecord::class);
     }

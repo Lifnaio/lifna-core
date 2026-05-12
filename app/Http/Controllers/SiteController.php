@@ -120,6 +120,12 @@ class SiteController extends Controller
         $this->billingService->activateBilling($site, $user);
 
         app(\App\Services\DomainVerifier::class)->verify($site);
+        if ($site->fresh()->custom_domain_verified) {
+            app(\App\Services\TraefikRouter::class)->regenerate();
+            if ($site->productionEnvironment) {
+                \App\Jobs\EnsureTenantCertificatesJob::dispatch($site->productionEnvironment->id)->onQueue('default');
+            }
+        }
 
         // Audit
         app(\App\Services\ActionRecorder::class)
@@ -136,6 +142,12 @@ class SiteController extends Controller
             return back()->with('error', 'No custom domain configured.');
         }
         app(\App\Services\DomainVerifier::class)->verify($site);
+        if ($site->fresh()->custom_domain_verified) {
+            app(\App\Services\TraefikRouter::class)->regenerate();
+            if ($site->productionEnvironment) {
+                \App\Jobs\EnsureTenantCertificatesJob::dispatch($site->productionEnvironment->id)->onQueue('default');
+            }
+        }
 
         return back()->with('success', "DNS check complete: {$site->fresh()->domain_status}.");
     }

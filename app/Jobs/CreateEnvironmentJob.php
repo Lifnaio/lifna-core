@@ -57,6 +57,7 @@ class CreateEnvironmentJob implements ShouldQueue
                 SyncEnvironmentJob::dispatch($site->productionEnvironment, $env, $site->user_id, 'full')->onQueue('default');
             } else {
                 $env->update(['status' => 'active']);
+                EnsureTenantCertificatesJob::dispatch($env->id)->onQueue('default');
                 $action?->succeed("Environment {$env->name} ready.");
             }
         } catch (\Throwable $e) {

@@ -295,6 +295,12 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         Log::info("[REAL] Deleting environment {$container}");
 
+        $env->update([
+            'status' => 'deleting',
+            'server_path' => null,
+            'health_ok' => false,
+        ]);
+
         $this->dockerRm($container);
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
 
@@ -308,9 +314,17 @@ class RealSiteProvisioningService extends SiteProvisioningService
     {
         Log::info("[REAL] Deleting site {$site->slug}");
 
+        $site->update(['status' => 'deleting']);
+
         foreach ($site->environments()->withTrashed()->get() as $env) {
             $this->deleteEnvironment($env);
         }
+
+        foreach (['redis', 'solr', 'db'] as $role) {
+            $this->dockerRm('lifna-' . $site->slug . '-' . $role);
+        }
+        $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', 'lifna-' . $site->slug . '-db-data'], timeout: 30);
+        app(TraefikRouter::class)->regenerate();
 
         return true;
     }

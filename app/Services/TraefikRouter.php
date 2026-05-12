@@ -44,6 +44,7 @@ class TraefikRouter
             ->whereNotIn('status', ['deleted', 'deleting'])
             ->whereNotNull('url')
             ->whereNotNull('server_path')
+            ->whereHas('site', fn ($query) => $query->whereNotIn('status', ['deleted', 'deleting']))
             ->with('site')
             ->get()
             ->each(function (Environment $env) use (&$routers, &$services) {
@@ -62,7 +63,7 @@ class TraefikRouter
                 ];
 
                 // Per-branch custom domain (non-prod envs only — prod domain lives on Site).
-                if (! $env->isProduction() && $env->custom_domain) {
+                if (! $env->isProduction() && $env->custom_domain && $env->custom_domain_verified) {
                     $custom = $service . '-custom';
                     $routers[$custom] = $this->routerDefinition($env->custom_domain, $service, $this->usesHttps($env));
                 }
@@ -71,6 +72,8 @@ class TraefikRouter
         // Production-level custom domains live on the Site model.
         \App\Models\Site::query()
             ->whereNotNull('custom_domain')
+            ->where('custom_domain_verified', true)
+            ->whereNotIn('status', ['deleted', 'deleting'])
             ->with('productionEnvironment')
             ->get()
             ->each(function ($site) use (&$routers) {
