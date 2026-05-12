@@ -101,7 +101,7 @@
                                             @csrf
                                             <x-button size="sm" variant="secondary" icon="lucide:unlock">Unblock</x-button>
                                         </form>
-                                    @elseif (! $user->is(auth()->user()))
+                                    @elseif (!$user->is(auth()->user()))
                                         <form method="POST" action="{{ route('admin.users.block', $user) }}">
                                             @csrf
                                             <x-button size="sm" variant="danger" icon="lucide:ban">Block</x-button>
