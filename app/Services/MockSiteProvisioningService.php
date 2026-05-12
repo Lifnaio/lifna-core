@@ -100,6 +100,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function browserInstallPending(Environment $env): bool
+    {
+        return false;
+    }
+
     public function fetchGitLog(Site $site, string $branch): array
     {
         return [

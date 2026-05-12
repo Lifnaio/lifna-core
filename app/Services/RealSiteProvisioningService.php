@@ -394,6 +394,19 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function browserInstallPending(Environment $env): bool
+    {
+        if (blank($env->server_path)) {
+            return false;
+        }
+
+        $check = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $this->containerNameFor($env), 'test', '-f', '/var/www/html/.lifna-install-pending',
+        ], timeout: 5);
+
+        return $check['success'];
+    }
+
     public function fetchGitLog(Site $site, string $branch): array
     {
         $env = $site->productionEnvironment ?? $site->environments()->first();

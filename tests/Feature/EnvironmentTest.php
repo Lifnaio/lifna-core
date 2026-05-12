@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Environment;
 use App\Models\Site;
+use App\Models\User;
 use App\Services\EnvironmentService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
@@ -46,6 +48,56 @@ test('production environment urls use lifna domain without local port in product
 
     expect($prod->fresh()->url)->toBe('https://project.lifna.io');
     expect($dev->url)->toBe('https://develop.project.lifna.io');
+});
+
+test('open environment redirects first-time Drupal sites to the browser installer', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'slug' => 'installer-site',
+    ]);
+
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'slug' => 'main',
+        'url' => 'https://installer-site.lifna.io',
+        'server_path' => 'installer-site-main-data',
+    ]);
+
+    $this->app->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function browserInstallPending(Environment $env): bool
+        {
+            return true;
+        }
+    });
+
+    $this->actingAs($user)
+        ->get(route('environments.open', [$site->slug, $env->slug]))
+        ->assertRedirect('https://installer-site.lifna.io/core/install.php');
+});
+
+test('open environment redirects installed Drupal sites to the homepage', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'slug' => 'installed-site',
+    ]);
+
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'slug' => 'main',
+        'url' => 'https://installed-site.lifna.io',
+        'server_path' => 'installed-site-main-data',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('environments.open', [$site->slug, $env->slug]))
+        ->assertRedirect('https://installed-site.lifna.io');
 });
 
 test('traefik tenant routes are generated on secure entrypoint with lets encrypt', function () {
@@ -179,7 +231,7 @@ test('production provisioning failure is surfaced instead of marking env active'
 
     $stub = new class extends MockSiteProvisioningService
     {
-        public function createEnvironment(Site $site, App\Models\Environment $env): bool
+        public function createEnvironment(Site $site, Environment $env): bool
         {
             $env->update([
                 'status' => 'failed',

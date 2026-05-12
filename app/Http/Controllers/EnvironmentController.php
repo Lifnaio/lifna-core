@@ -346,6 +346,19 @@ class EnvironmentController extends Controller
         return view('environments.show', compact('site', 'env'));
     }
 
+    public function open(string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        $target = rtrim($env->url, '/');
+        if ($this->provisioner->browserInstallPending($env)) {
+            $target .= '/core/install.php';
+        }
+
+        return redirect()->away($target);
+    }
+
     public function createDevelop(string $slug)
     {
         $site = $this->getSiteForUser($slug);

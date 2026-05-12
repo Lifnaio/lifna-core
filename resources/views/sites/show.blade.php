@@ -35,13 +35,21 @@
     <x-page-header :title="$site->name" icon="lucide:globe" :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name]]">
         <x-slot:meta>
             <x-badge :tone="$statusTone" :pulse="$site->status === 'provisioning'">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
-            <a href="{{ $site->main_url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
-                {{ $site->main_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
-            </a>
+            @if ($prodEnv)
+                <a href="{{ route('environments.open', [$site->slug, $prodEnv->slug]) }}" target="_blank"
+                    class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                    {{ $site->main_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                </a>
+            @else
+                <a href="{{ $site->main_url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                    {{ $site->main_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                </a>
+            @endif
         </x-slot:meta>
         <x-slot:actions>
             @if ($site->status === 'active' && $site->productionEnvironment)
-                <x-button variant="primary" icon="lucide:external-link" :href="$site->productionEnvironment->url" target="_blank" rel="noopener">Open site</x-button>
+                <x-button variant="primary" icon="lucide:external-link" :href="route('environments.open', [$site->slug, $site->productionEnvironment->slug])" target="_blank" rel="noopener">Open
+                    site</x-button>
             @endif
         </x-slot:actions>
     </x-page-header>
@@ -56,8 +64,8 @@
                 <div class="flex-1">
                     <p class="font-semibold text-slate-900">Your site is live — what's next?</p>
                     <ol class="mt-3 space-y-1.5 text-sm text-slate-700 list-decimal list-inside">
-                        <li><a href="{{ $site->main_url }}" target="_blank" class="font-medium text-purple-800 hover:underline">Open the installer</a> and
-                            finish the Drupal setup wizard</li>
+                        <li><a href="{{ $prodEnv ? route('environments.open', [$site->slug, $prodEnv->slug]) : $site->main_url }}" target="_blank"
+                                class="font-medium text-purple-800 hover:underline">Open the installer</a> and finish the Drupal setup wizard</li>
                         <li>Add a custom domain when you're ready (free with the £25/mo tier)</li>
                         <li>Spin up a <code class="bg-white px-1 rounded">develop</code> environment so you can preview changes safely</li>
                         <li>Enable Redis cache (free) for faster page loads</li>

@@ -40,7 +40,7 @@
                 <iconify-icon icon="lucide:chevron-right" class="text-slate-300 group-hover:text-slate-400 text-sm ml-auto transition-colors"></iconify-icon>
             </div>
             @if ($env->server_path)
-                <a href="{{ $env->url }}" target="_blank" rel="noopener"
+                <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener"
                     class="relative z-10 text-xs text-purple-700 hover:underline inline-flex items-center gap-1 mt-1 truncate max-w-full">
                     <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon> {{ $env->url }}
                 </a>

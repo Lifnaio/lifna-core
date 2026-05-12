@@ -73,7 +73,8 @@
         <x-slot:meta>
             <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
             @if ($env->server_path)
-                <a href="{{ $env->url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank"
+                    class="text-purple-700 hover:underline inline-flex items-center gap-1">
                     {{ $env->url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
                 </a>
             @else
@@ -191,7 +192,7 @@
             <x-action-toolbar>
                 <x-slot:secondary>
                     @if ($env->server_path)
-                        <x-button :href="$env->url" variant="secondary" size="sm" icon="lucide:external-link" target="_blank" rel="noopener">Open
+                        <x-button :href="route('environments.open', [$site->slug, $env->slug])" variant="secondary" size="sm" icon="lucide:external-link" target="_blank" rel="noopener">Open
                             site</x-button>
                     @endif
                     <x-button :href="route('deployments.index', $site->slug)" variant="secondary" size="sm" icon="lucide:list">Deployments</x-button>

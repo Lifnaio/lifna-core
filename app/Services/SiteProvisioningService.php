@@ -25,6 +25,8 @@ abstract class SiteProvisioningService
 
     abstract public function runHealthCheck(Environment $env): array;
 
+    abstract public function browserInstallPending(Environment $env): bool;
+
     abstract public function fetchGitLog(Site $site, string $branch): array;
 
     abstract public function createBranch(Site $site, string $branch, string $from = 'main'): bool;
