@@ -52,11 +52,7 @@ class TraefikRouter
                     return;
                 }
                 $service = $this->serviceName($env);
-                $routers[$service] = [
-                    'rule' => "Host(`{$host}`)",
-                    'service' => $service,
-                    'entryPoints' => ['web'],
-                ];
+                $routers[$service] = $this->routerDefinition($host, $service, $this->usesHttps($env));
                 $services[$service] = [
                     'loadBalancer' => [
                         'servers' => [
@@ -68,11 +64,7 @@ class TraefikRouter
                 // Per-branch custom domain (non-prod envs only — prod domain lives on Site).
                 if (! $env->isProduction() && $env->custom_domain) {
                     $custom = $service . '-custom';
-                    $routers[$custom] = [
-                        'rule' => "Host(`{$env->custom_domain}`)",
-                        'service' => $service,
-                        'entryPoints' => ['web'],
-                    ];
+                    $routers[$custom] = $this->routerDefinition($env->custom_domain, $service, $this->usesHttps($env));
                 }
             });
 
@@ -88,11 +80,7 @@ class TraefikRouter
                 }
                 $service = $this->serviceName($env);
                 $custom = $service . '-site-custom';
-                $routers[$custom] = [
-                    'rule' => "Host(`{$site->custom_domain}`)",
-                    'service' => $service,
-                    'entryPoints' => ['web'],
-                ];
+                $routers[$custom] = $this->routerDefinition($site->custom_domain, $service, $this->usesHttps($env));
             });
 
         $config = ['http' => ['routers' => $routers, 'services' => $services]];
@@ -122,5 +110,30 @@ class TraefikRouter
     private function serviceName(Environment $env): string
     {
         return 'lifna-' . $env->site->slug . '-' . $env->slug;
+    }
+
+    private function usesHttps(Environment $env): bool
+    {
+        return parse_url($env->url, PHP_URL_SCHEME) === 'https';
+    }
+
+    /**
+     * Local DDEV routes are plain HTTP on :8080; production routes are HTTPS.
+     */
+    private function routerDefinition(string $host, string $service, bool $secure): array
+    {
+        $router = [
+            'rule' => "Host(`{$host}`)",
+            'service' => $service,
+            'entryPoints' => [$secure ? 'websecure' : 'web'],
+        ];
+
+        if ($secure) {
+            $router['tls'] = [
+                'certResolver' => 'letsencrypt',
+            ];
+        }
+
+        return $router;
     }
 }

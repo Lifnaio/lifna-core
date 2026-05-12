@@ -4,13 +4,9 @@ services:
     container_name: lifna-traefik
     restart: unless-stopped
     command:
-      # Docker provider: discovers tenant Drupal containers via labels.
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
-      - --providers.docker.network=lifna-net
-
-      # File provider: picks up dynamic/nginx.yml (Laravel app → host nginx).
-      # Watch=true reloads routing without a container restart.
+      # File provider: Lifna writes Laravel and tenant Drupal routes into
+      # dynamic/*.yml. The Docker provider is intentionally disabled because
+      # Docker API version negotiation is unreliable on the host.
       - --providers.file.directory=/etc/traefik/dynamic
       - --providers.file.watch=true
 
@@ -31,7 +27,6 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./letsencrypt:/letsencrypt
       # Mount the dynamic/ directory so file-provider entries (nginx.yml, etc.)
       # are visible inside the container.
@@ -62,15 +57,6 @@ services:
       PORT: 9223
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.lifna-shell.rule=Host(`${APP_HOST}`) && PathPrefix(`/shell`)
-      - traefik.http.routers.lifna-shell.entrypoints=websecure
-      - traefik.http.routers.lifna-shell.tls=true
-      - traefik.http.routers.lifna-shell.tls.certresolver=letsencrypt
-      - traefik.http.routers.lifna-shell.middlewares=lifna-shell-strip
-      - traefik.http.middlewares.lifna-shell-strip.stripprefix.prefixes=/shell
-      - traefik.http.services.lifna-shell.loadbalancer.server.port=9223
     networks:
       - lifna-net
 

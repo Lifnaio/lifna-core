@@ -47,11 +47,11 @@ echo "==> composer install (no dev)"
 sudo -u ${LIFNA_USER} bash -c "cd ${LIFNA_DIR} && composer install --no-dev --optimize-autoloader"
 
 echo "==> Configuring nginx"
-# nginx listens on loopback:8080 only — Traefik owns :80/:443 and proxies inbound
-# HTTPS traffic to nginx. This avoids both services competing for port 443.
+# nginx listens on host port 8080 only — Traefik owns :80/:443 and proxies
+# inbound HTTPS traffic to nginx via host.docker.internal:8080.
 cat >/etc/nginx/sites-available/lifna <<NGINX
 server {
-    listen 127.0.0.1:8080;
+    listen 8080;
     server_name ${DOMAIN} ${MARKETING_DOMAIN};
     root ${LIFNA_DIR}/public;
     index index.php;
@@ -64,6 +64,7 @@ server {
 NGINX
 ln -sf /etc/nginx/sites-available/lifna /etc/nginx/sites-enabled/lifna
 rm -f /etc/nginx/sites-enabled/default
+rm -f /etc/nginx/sites-enabled/lifna-root
 nginx -t && systemctl reload nginx
 
 echo "==> Supervisor: queue worker"
@@ -99,8 +100,8 @@ sudo -u ${LIFNA_USER} docker network inspect lifna-net >/dev/null 2>&1 || \
     sudo -u ${LIFNA_USER} docker network create lifna-net
 
 # Write static Traefik file-provider entry so Traefik can reach nginx on the
-# host (127.0.0.1:8080). host.docker.internal resolves to the host gateway via
-# the extra_hosts entry in docker-compose.production.yml.
+# host. host.docker.internal resolves to the host gateway via the extra_hosts
+# entry in docker-compose.production.yml.
 TRAEFIK_DYNAMIC_DIR="${LIFNA_DIR}/docker/traefik/dynamic"
 mkdir -p "${TRAEFIK_DYNAMIC_DIR}"
 cat >"${TRAEFIK_DYNAMIC_DIR}/nginx.yml" <<NGINX_ROUTE
@@ -113,11 +114,29 @@ http:
         - websecure
       tls:
         certResolver: letsencrypt
+    lifna-shell:
+      rule: Host(\`${DOMAIN}\`) && PathPrefix(\`/shell\`)
+      service: lifna-shell
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - lifna-shell-strip
+  middlewares:
+    lifna-shell-strip:
+      stripPrefix:
+        prefixes:
+          - /shell
   services:
     lifna-app:
       loadBalancer:
         servers:
           - url: http://host.docker.internal:8080
+    lifna-shell:
+      loadBalancer:
+        servers:
+          - url: http://lifna-shell-broker:9223
 NGINX_ROUTE
 
 # Read shell-broker secrets from app .env (must exist before this step in real deploys).

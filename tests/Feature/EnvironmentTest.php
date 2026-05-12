@@ -4,6 +4,7 @@ use App\Models\Site;
 use App\Services\EnvironmentService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use App\Services\TraefikRouter;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -45,6 +46,82 @@ test('production environment urls use lifna domain without local port in product
 
     expect($prod->fresh()->url)->toBe('https://project.lifna.io');
     expect($dev->url)->toBe('https://develop.project.lifna.io');
+});
+
+test('traefik tenant routes are generated on secure entrypoint with lets encrypt', function () {
+    $site = Site::factory()->create([
+        'slug' => 'secure-site',
+        'custom_domain' => 'www.secure-site.test',
+    ]);
+
+    $site->environments()->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'url' => 'https://secure-site.lifna.io',
+        'status' => 'active',
+        'is_primary' => true,
+        'php_version' => '8.3',
+        'server_path' => 'secure-site-main-data',
+        'health_ok' => true,
+    ]);
+
+    $site->environments()->create([
+        'name' => 'develop',
+        'slug' => 'develop',
+        'type' => 'development',
+        'branch' => 'develop',
+        'url' => 'https://develop.secure-site.lifna.io',
+        'status' => 'active',
+        'is_primary' => false,
+        'php_version' => '8.3',
+        'server_path' => 'secure-site-develop-data',
+        'health_ok' => true,
+        'custom_domain' => 'preview.secure-site.test',
+    ]);
+
+    $path = tempnam(sys_get_temp_dir(), 'lifna-traefik-');
+
+    (new TraefikRouter($path))->regenerate();
+
+    $yaml = file_get_contents($path);
+
+    expect($yaml)
+        ->toContain('Host(`secure-site.lifna.io`)')
+        ->toContain('Host(`develop.secure-site.lifna.io`)')
+        ->toContain('Host(`preview.secure-site.test`)')
+        ->toContain('Host(`www.secure-site.test`)')
+        ->toContain('- websecure')
+        ->toContain('certResolver: letsencrypt')
+        ->not->toContain('- web' . PHP_EOL);
+});
+
+test('traefik local tenant routes stay on plain web entrypoint', function () {
+    $site = Site::factory()->create(['slug' => 'local-site']);
+
+    $site->environments()->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'url' => 'http://local-site.lifna.test:8080',
+        'status' => 'active',
+        'is_primary' => true,
+        'php_version' => '8.3',
+        'server_path' => 'local-site-main-data',
+        'health_ok' => true,
+    ]);
+
+    $path = tempnam(sys_get_temp_dir(), 'lifna-traefik-');
+
+    (new TraefikRouter($path))->regenerate();
+
+    expect(file_get_contents($path))
+        ->toContain('Host(`local-site.lifna.test`)')
+        ->toContain('- web')
+        ->not->toContain('websecure')
+        ->not->toContain('certResolver: letsencrypt');
 });
 
 test('production provisioning failure is surfaced instead of marking env active', function () {

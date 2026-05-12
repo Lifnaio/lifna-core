@@ -220,6 +220,11 @@ develop.project.lifna.io
 {preview}.project.lifna.io
 ```
 
+In production Traefik owns public `:80` and `:443`, terminates HTTPS with
+Let's Encrypt, and routes tenant domains to Drupal containers on `lifna-net`.
+Nginx serves the Laravel app and marketing site behind Traefik on host port
+`8080`; it should not bind public `:80`/`:443`.
+
 Local DDEV keeps `LIFNA_DOMAIN=lifna.test` and Traefik on port `8080`.
 
 #### Drupal runner image
@@ -374,7 +379,7 @@ tests/
 
 ## Hetzner Deployment Notes
 
-Production is bootstrapped by `scripts/deploy-hetzner.sh` on Ubuntu 24.04. The script installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds `lifna/drupal-runner:1.0`.
+Production is bootstrapped by `scripts/deploy-hetzner.sh` on Ubuntu 24.04. The script installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds `lifna/drupal-runner:1.0`. Traefik serves public HTTPS for `app.lifna.io`, `lifna.io`, and tenant `*.lifna.io` routes; nginx listens privately behind Traefik on port `8080`.
 
 First run on a fresh server:
 
