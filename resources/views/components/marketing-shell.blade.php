@@ -31,7 +31,7 @@
         </a>
         <div class="flex items-center gap-2">
             <a href="{{ route('login') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-2">Sign in</a>
-            <a href="{{ route('register') }}" class="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors">Start free</a>
+            <a href="{{ route('interest.create') }}" class="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-sm font-semibold rounded-2xl shadow-sm transition-colors">Register interest</a>
         </div>
     </div>
 </nav>

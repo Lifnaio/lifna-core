@@ -17,13 +17,19 @@ PACKAGE_SPEC="${PACKAGE}${PACKAGE_VERSION:+:${PACKAGE_VERSION}}"
 
 # AUTO_INSTALL=1 → run drush site:install with a default profile (skips interactive wizard).
 # AUTO_INSTALL=0 → leave the codebase ready and let the user complete the install in the browser.
-AUTO_INSTALL="${LIFNA_AUTO_INSTALL:-0}"
+AUTO_INSTALL="${LIFNA_AUTO_INSTALL:-1}"
 
 SITE_NAME="${LIFNA_SITE_NAME:-Lifna site}"
 ADMIN_USER="${LIFNA_ADMIN_USER:-admin}"
 ADMIN_PASS="${LIFNA_ADMIN_PASS:-admin}"
 ADMIN_EMAIL="${LIFNA_ADMIN_EMAIL:-admin@example.com}"
-INSTALL_PROFILE="${LIFNA_INSTALL_PROFILE:-standard}"
+if [ -n "${LIFNA_INSTALL_PROFILE:-}" ]; then
+    INSTALL_PROFILE="${LIFNA_INSTALL_PROFILE}"
+elif [ "${PACKAGE}" = "drupal/cms" ]; then
+    INSTALL_PROFILE="drupal_cms_installer"
+else
+    INSTALL_PROFILE="standard"
+fi
 
 cd /var/www/html
 
@@ -52,7 +58,7 @@ if [ ! -f composer.json ]; then
 
         if [ -f composer.json ]; then
             echo "[lifna] Running composer install..."
-            sudo -u www-data -E composer install --no-interaction --no-dev --prefer-dist --working-dir=/var/www/html
+            sudo -u www-data -E composer install --no-interaction --prefer-dist --working-dir=/var/www/html
         else
             echo "[lifna] No composer.json in repo — skipping composer install."
         fi
@@ -83,7 +89,7 @@ if [ ! -f composer.json ]; then
 
         if [ "${AUTO_INSTALL}" = "1" ]; then
             echo "[lifna] Auto-installing with profile '${INSTALL_PROFILE}'..."
-            sudo -u www-data -E php vendor/bin/drush site:install "${INSTALL_PROFILE}" \
+            sudo -u www-data -E vendor/bin/drush site:install "${INSTALL_PROFILE}" \
                 --db-url="sqlite://localhost//var/www/html/db/drupal.sqlite" \
                 --site-name="${SITE_NAME}" \
                 --account-name="${ADMIN_USER}" \
@@ -119,9 +125,20 @@ if [ -f /var/www/html/web/sites/default/default.settings.php ]; then
             cp web/sites/default/default.settings.php web/sites/default/settings.php
             chmod 644 web/sites/default/settings.php
         fi
+        chmod u+w web/sites/default/settings.php
         if ! grep -q "LIFNA_SQLITE_BLOCK" web/sites/default/settings.php; then
             mkdir -p /var/www/html/db
             HASH_SALT=$(openssl rand -hex 32)
+            DOMAIN_PATTERN=""
+            if [ -n "${LIFNA_SITE_URL:-}" ]; then
+                DOMAIN_HOST="${LIFNA_SITE_URL#*://}"
+                DOMAIN_HOST="${DOMAIN_HOST%%/*}"
+                DOMAIN_HOST="${DOMAIN_HOST%%:*}"
+                DOMAIN_PATTERN="${DOMAIN_HOST//./\\\\.}"
+            fi
+            if [ -z "$DOMAIN_PATTERN" ]; then
+                DOMAIN_PATTERN=".*\\\\.lifna\\\\.io"
+            fi
             cat >> web/sites/default/settings.php <<EOF
 
 // LIFNA_SQLITE_BLOCK
@@ -132,7 +149,7 @@ if [ -f /var/www/html/web/sites/default/default.settings.php ]; then
   "autoload"  => "core/modules/sqlite/src/Driver/Database/sqlite/",
 ];
 \$settings["hash_salt"] = "$HASH_SALT";
-\$settings["trusted_host_patterns"] = ["^.*\\\\.lifna\\\\.test$", "^lifna\\\\.test$", "^localhost$"];
+\$settings["trusted_host_patterns"] = ["^${DOMAIN_PATTERN}$", "^localhost$"];
 EOF
             echo "[lifna] SQLite settings appended to settings.php."
         fi

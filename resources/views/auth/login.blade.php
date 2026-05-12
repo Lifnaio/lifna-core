@@ -22,7 +22,7 @@
     </form>
 
     <p class="mt-6 text-center text-sm text-slate-600">
-        Don't have an account?
-        <a href="{{ route('register') }}" class="font-semibold text-purple-700 hover:text-purple-900">Create one free</a>
+        Lifna is in early access.
+        <a href="{{ route('interest.create') }}" class="font-semibold text-purple-700 hover:text-purple-900">Register interest</a>
     </p>
 </x-guest-layout>

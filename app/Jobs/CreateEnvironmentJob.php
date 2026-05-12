@@ -38,8 +38,9 @@ class CreateEnvironmentJob implements ShouldQueue
 
             $ok = $provisioner->createEnvironment($site, $env);
             if (! $ok) {
+                $env->refresh();
                 $env->update(['status' => 'failed']);
-                $action?->fail('Container creation failed (see queue worker logs).');
+                $action?->fail($env->health_message ?: 'Container creation failed. Check Docker runner logs for details.');
 
                 return;
             }

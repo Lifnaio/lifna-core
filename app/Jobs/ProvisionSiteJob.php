@@ -60,7 +60,7 @@ class ProvisionSiteJob implements ShouldQueue
             $action->progress(75, "Production environment ready at {$prodEnv->url}.");
 
             $action->progress(85, 'Running initial deploy…');
-            $deploymentService->deploy($site, $prodEnv, $site->git_default_branch, null, 'auto');
+            $deploymentService->deploy($site, $prodEnv, $site->git_default_branch, null, 'manual');
 
             $site->update(['status' => 'active']);
             $action->succeed('Provisioning complete.');

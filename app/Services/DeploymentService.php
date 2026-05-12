@@ -209,8 +209,9 @@ class DeploymentService
         $action->progress(60, 'drush updb');
         $deployment->appendLog('Running drush updb...');
         $result = $this->provisioner->runDrushCommand($env, 'updb -y');
-        $steps[] = ['step' => 'drush_updb', 'status' => $result['success'] ? 'ok' : 'failed'];
+        $steps[] = ['step' => 'drush_updb', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
         if (! $result['success']) {
+            $deployment->appendLog('drush updb FAILED: ' . $result['output']);
             $this->failDeployment($deployment, $env, 'drush updb failed');
             $action->fail('drush updb failed');
 
@@ -226,8 +227,9 @@ class DeploymentService
         $hasConfig = $this->provisioner->runDrushCommand($env, 'php:eval "echo (count(glob(DRUPAL_ROOT.\"/../config/sync/*.yml\")) > 0) ? 1 : 0;"');
         if (trim($hasConfig['output']) === '1') {
             $result = $this->provisioner->runDrushCommand($env, 'cim -y');
-            $steps[] = ['step' => 'drush_cim', 'status' => $result['success'] ? 'ok' : 'failed'];
+            $steps[] = ['step' => 'drush_cim', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
             if (! $result['success']) {
+                $deployment->appendLog('drush cim FAILED: ' . $result['output']);
                 $this->failDeployment($deployment, $env, 'drush cim failed');
                 $action->fail('drush cim failed');
 

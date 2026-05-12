@@ -28,17 +28,14 @@
 <div class="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8">
     <div class="sm:mx-auto sm:w-full sm:max-w-md">
         <a href="{{ route('welcome') }}" class="flex justify-center items-center gap-2 mb-6">
-            <div class="w-10 h-10 bg-purple-700 rounded-xl flex items-center justify-center shadow-sm">
-                <span class="text-white font-bold">L</span>
-            </div>
-            <span class="text-2xl font-bold text-slate-900">Lifna</span>
+            <x-application-logo markClass="w-11 h-11 rounded-lg" textClass="text-2xl font-extrabold text-slate-950" />
         </a>
         <h2 class="text-center text-2xl font-bold tracking-tight text-slate-900">{{ $title }}</h2>
         @if($subtitle)<p class="mt-2 text-center text-sm text-slate-600">{{ $subtitle }}</p>@endif
     </div>
 
     <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div class="bg-white py-8 px-6 shadow-sm rounded-2xl border border-slate-200">
+        <div class="bg-white py-8 px-6 shadow-sm shadow-slate-200/70 rounded-2xl border border-slate-200">
             @if($errors->any())
             <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
                 <ul class="list-disc list-inside space-y-1">

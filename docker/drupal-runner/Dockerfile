@@ -2,6 +2,7 @@ FROM php:8.3-apache
 
 ENV DEBIAN_FRONTEND=noninteractive \
     COMPOSER_ALLOW_SUPERUSER=1 \
+    COMPOSER_MEMORY_LIMIT=-1 \
     COMPOSER_HOME=/var/www/.composer \
     PATH="/var/www/html/vendor/bin:${PATH}"
 
@@ -11,6 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         sudo \
         unzip \
         zip \
+        nodejs \
+        npm \
         sqlite3 \
         libsqlite3-dev \
         libzip-dev \
@@ -25,6 +28,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp --with-avif \
     && docker-php-ext-install \
         pdo_sqlite \
+        pdo_mysql \
+        mysqli \
         zip \
         gd \
         intl \
@@ -72,19 +77,22 @@ RUN sed -ri -e 's!/var/www/html!/var/www/html/web!g' /etc/apache2/sites-availabl
     && echo "Timeout 600" > /etc/apache2/conf-available/lifna-timeout.conf \
     && a2enconf lifna-timeout
 
-# Drupal CMS recommends 512M minimum (128M default is not enough for the install/admin pages).
+# Drupal CMS recommends 512M minimum; first install can exceed that when
+# composer-stager scans the full codebase, so Lifna gives tenant PHP 1G.
 # max_execution_time=600 (10 min): Drupal CMS 2.x recipe-driven installer applies
 # 15+ recipes sequentially and can take 3-5 minutes on slower hosts. The default
 # 120s used to kill the installer mid-recipe, leaving sites with a tiny set of
 # enabled modules and broken config — see Lifna heal docs for the wreckage.
-RUN echo "memory_limit = 512M" > /usr/local/etc/php/conf.d/lifna-memory.ini \
+RUN echo "memory_limit = 1024M" > /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "max_execution_time = 600" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "max_input_time = 600" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "upload_max_filesize = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "post_max_size = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini
 
-# Healthcheck endpoint (cheap: HTTP 200 from Apache)
-HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=10 \
+# Healthcheck endpoint (cheap: HTTP 200 from Apache). First boot blocks in
+# composer create-project + drush site:install before Apache starts, so the
+# start period must cover a slow Drupal CMS install on a small VPS.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15m --retries=10 \
     CMD curl -fsS http://localhost/ > /dev/null || exit 1
 
 # Bootstrap: install Drupal on first run if /var/www/html is empty, then start Apache

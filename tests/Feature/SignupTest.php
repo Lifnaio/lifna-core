@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Agency;
+use App\Models\InterestRegistration;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 
@@ -10,7 +10,26 @@ beforeEach(function () {
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
 });
 
-test('customer can sign up', function () {
+test('login remains accessible', function () {
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('Sign in to Lifna')
+        ->assertSee('Register interest');
+});
+
+test('public register route redirects to interest form', function () {
+    $this->get(route('register'))
+        ->assertRedirect(route('interest.create'));
+});
+
+test('marketing page promotes interest instead of public signup', function () {
+    $this->get(route('welcome'))
+        ->assertOk()
+        ->assertSee('Register interest')
+        ->assertDontSee('Start free');
+});
+
+test('public signup post is disabled and does not create a user', function () {
     $response = $this->post(route('register.post'), [
         'name' => 'Jane Dev',
         'email' => 'jane@example.com',
@@ -21,49 +40,62 @@ test('customer can sign up', function () {
         'privacy_accepted' => '1',
     ]);
 
-    $response->assertRedirect(route('dashboard'));
+    $response->assertRedirect(route('interest.create'));
 
-    $user = User::where('email', 'jane@example.com')->first();
-    expect($user)->not->toBeNull();
-    expect($user->account_type)->toBe('customer');
-    expect($user->terms_accepted_at)->not->toBeNull();
-    expect($user->privacy_accepted_at)->not->toBeNull();
-    expect($user->hasRole('customer'))->toBeTrue();
+    expect(User::where('email', 'jane@example.com')->exists())->toBeFalse();
 });
 
-test('agency can sign up and agency record is created', function () {
-    $response = $this->post(route('register.post'), [
+test('interest form saves a lead', function () {
+    $response = $this->post(route('interest.store'), [
         'name' => 'Agency Owner',
-        'email' => 'owner@agency.com',
-        'password' => 'password123!',
-        'password_confirmation' => 'password123!',
+        'email' => 'owner@example.com',
+        'company' => 'Example Studio',
         'account_type' => 'agency',
-        'company_name' => 'My Agency Ltd',
-        'terms_accepted' => '1',
-        'privacy_accepted' => '1',
+        'message' => 'We host a dozen small Drupal sites.',
     ]);
 
-    $response->assertRedirect(route('dashboard'));
+    $response->assertRedirect(route('interest.thanks'));
 
-    $user = User::where('email', 'owner@agency.com')->first();
-    expect($user->account_type)->toBe('agency');
-    expect($user->hasRole('agency'))->toBeTrue();
-
-    $agency = Agency::where('owner_id', $user->id)->first();
-    expect($agency)->not->toBeNull();
-    expect($agency->name)->toBe('My Agency Ltd');
+    $registration = InterestRegistration::where('email', 'owner@example.com')->first();
+    expect($registration)->not->toBeNull();
+    expect($registration->name)->toBe('Agency Owner');
+    expect($registration->company)->toBe('Example Studio');
+    expect($registration->account_type)->toBe('agency');
 });
 
-test('signup requires terms acceptance', function () {
-    $response = $this->post(route('register.post'), [
-        'name' => 'Jane',
-        'email' => 'jane2@example.com',
-        'password' => 'password123!',
-        'password_confirmation' => 'password123!',
+test('interest form validates required fields', function () {
+    $this->post(route('interest.store'), [
+        'name' => '',
+        'email' => 'not-an-email',
+        'account_type' => 'maybe',
+        'message' => str_repeat('x', 2001),
+    ])->assertSessionHasErrors(['name', 'email', 'account_type', 'message']);
+});
+
+test('admin can view interest registrations', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+
+    InterestRegistration::create([
+        'name' => 'Interested Person',
+        'email' => 'lead@example.com',
+        'company' => 'Lead Co',
         'account_type' => 'customer',
-        'terms_accepted' => '0',
-        'privacy_accepted' => '1',
+        'message' => 'Please invite me.',
     ]);
 
-    $response->assertSessionHasErrors('terms_accepted');
+    $this->actingAs($admin)
+        ->get(route('admin.interest'))
+        ->assertOk()
+        ->assertSee('Interested Person')
+        ->assertSee('lead@example.com')
+        ->assertSee('Lead Co');
+});
+
+test('non-admin cannot view interest registrations', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('admin.interest'))
+        ->assertForbidden();
 });

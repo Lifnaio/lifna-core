@@ -27,7 +27,7 @@
         body { font-family: 'Inter', sans-serif; background: #F8FAFC; }
     </style>
 </head>
-<body class="h-full">
+<body class="h-full text-slate-900 antialiased">
 @php
     /* Sidebar nav groups. Each item: ['label', 'icon', 'route', 'matches' (optional)]. */
     $userSites = auth()->user()->sites()->orderBy('name')->get(['id', 'slug', 'name']);
@@ -51,13 +51,13 @@
     {{-- Mobile sidebar overlay --}}
     <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
         <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-        <aside class="fixed inset-y-0 left-0 w-72 bg-white border-r border-slate-200 shadow-xl flex flex-col">
+        <aside class="fixed inset-y-0 left-0 w-72 bg-[#080F24] shadow-2xl flex flex-col">
             @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
         </aside>
     </div>
 
     {{-- Desktop sidebar --}}
-    <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-white border-r border-slate-200">
+    <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-[#080F24]">
         <div class="flex flex-col w-full">
             @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
         </div>
@@ -67,10 +67,7 @@
     <div class="flex-1 flex flex-col min-w-0">
         <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
             <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
-                <div class="w-7 h-7 bg-purple-700 rounded-lg flex items-center justify-center">
-                    <span class="text-white font-bold text-xs">L</span>
-                </div>
-                <span class="text-lg font-bold text-slate-900">Lifna</span>
+                <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
             </a>
             <button id="mobile-menu-toggle" type="button" class="p-2 text-slate-400 hover:text-slate-600">
                 <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>

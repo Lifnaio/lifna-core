@@ -31,7 +31,12 @@ class EnvironmentService
             ],
         );
 
-        $this->provisioner->createEnvironment($site, $env);
+        if (! $this->provisioner->createEnvironment($site, $env)) {
+            $env->refresh();
+
+            throw new \RuntimeException($env->health_message ?: "Failed to create production environment for {$site->slug}.");
+        }
+
         $env->update(['status' => 'active']);
 
         return $env;

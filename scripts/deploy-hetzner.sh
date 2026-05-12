@@ -69,7 +69,7 @@ echo "==> Supervisor: queue worker"
 cat >/etc/supervisor/conf.d/lifna-queue.conf <<SUPER
 [program:lifna-queue]
 process_name=%(program_name)s_%(process_num)02d
-command=/usr/bin/php ${LIFNA_DIR}/artisan queue:work redis --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --max-time=3600
+command=/usr/bin/php ${LIFNA_DIR}/artisan queue:work redis --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --max-time=3600
 autostart=true
 autorestart=true
 stopasgroup=true

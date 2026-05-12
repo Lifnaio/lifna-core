@@ -4,7 +4,7 @@
     'breadcrumbs' => [],         // [['label' => 'Site', 'url' => '/sites/x'], …]
     'icon' => null,
 ])
-<header class="mb-6">
+<header class="mb-7">
     @if(count($breadcrumbs) > 0)
     <nav class="flex items-center gap-2 text-sm text-slate-500 mb-2" aria-label="Breadcrumb">
         @foreach($breadcrumbs as $i => $crumb)
@@ -17,10 +17,10 @@
         @endforeach
     </nav>
     @endif
-    <div class="flex items-start justify-between gap-6">
+    <div class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-sm shadow-slate-200/70 sm:flex-row sm:items-start sm:justify-between sm:px-6">
         <div class="min-w-0">
             <div class="flex items-center gap-3">
-                @if($icon)<div class="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center flex-shrink-0"><iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon></div>@endif
+                @if($icon)<div class="w-11 h-11 rounded-2xl bg-purple-100 flex items-center justify-center flex-shrink-0"><iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon></div>@endif
                 <div class="min-w-0">
                     <h1 class="text-2xl font-bold text-slate-900 truncate">{{ $title }}</h1>
                     @if($subtitle)<p class="text-sm text-slate-500 mt-0.5">{{ $subtitle }}</p>@endif

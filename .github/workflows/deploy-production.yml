@@ -1,0 +1,152 @@
+name: CI and deploy production
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test application
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_sqlite, redis, simplexml, sqlite3, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Build frontend assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run tests
+        run: php artisan test
+
+  build-runner:
+    name: Build Drupal runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build runner image
+        run: docker/drupal-runner/build.sh
+
+      - name: Verify runner tools
+        run: |
+          docker run --rm --entrypoint sh lifna/drupal-runner:1.0 -lc '
+            php -v
+            php -m | grep -E "^(pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            composer --version
+            git --version
+            node --version
+            npm --version
+            command -v lifna-heal
+            command -v lifna-sqlite3mysql
+          '
+
+  deploy:
+    name: Deploy to Hetzner
+    runs-on: ubuntu-24.04
+    needs:
+      - test
+      - build-runner
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    environment: production
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+          SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/lifna_deploy
+          chmod 600 ~/.ssh/lifna_deploy
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+          SSH_USER: ${{ secrets.PRODUCTION_SSH_USER || 'lifna' }}
+          SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT || '22' }}
+          APP_DIR: ${{ secrets.PRODUCTION_APP_DIR || '/home/lifna/app' }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/lifna_deploy -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' bash -se" <<'REMOTE'
+            set -euo pipefail
+
+            cd "$APP_DIR"
+
+            echo "==> Fetching latest main"
+            git fetch origin main
+            git checkout main
+            git reset --hard origin/main
+
+            echo "==> Installing PHP dependencies"
+            composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+
+            echo "==> Syncing new production env keys"
+            bash scripts/sync-env-defaults.sh .env.production.example .env
+
+            echo "==> Running migrations"
+            php artisan migrate --force
+
+            echo "==> Rebuilding Drupal runner"
+            cd "$APP_DIR/docker/drupal-runner"
+            ./build.sh
+
+            echo "==> Refreshing Laravel caches"
+            cd "$APP_DIR"
+            php artisan optimize:clear
+            php artisan config:cache
+            php artisan route:cache
+            php artisan view:cache
+
+            echo "==> Restarting queues"
+            php artisan queue:restart
+            sudo -n supervisorctl restart lifna-queue:*
+
+            echo "==> Smoke checking application"
+            curl --fail --silent --show-error --location --max-time 30 "${APP_URL:-https://app.lifna.io}" >/dev/null
+
+            echo "==> Production deploy complete"
+          REMOTE

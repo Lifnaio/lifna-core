@@ -45,6 +45,15 @@ For each Drupal site you create through the UI, also add an /etc/hosts entry for
 - Drupal sites: `http://<slug>.lifna.test:8080`
 - Traefik dashboard: `http://localhost:8081`
 
+The runner image can also be rebuilt directly:
+
+```bash
+cd docker/drupal-runner
+./build.sh
+```
+
+If provisioning fails with `pull access denied for lifna/drupal-runner`, the host cannot see the local runner image. Build it on the same Docker host that runs the queue worker, then restart the failed provisioning action from Lifna.
+
 **Demo accounts (created by seeder):**
 
 | Role | Email | Password |
@@ -67,7 +76,11 @@ ddev logs                           # view logs
 ddev ssh                            # shell into web container
 ```
 
-The queue worker runs automatically as a background daemon inside the DDEV web container (configured in `.ddev/config.yaml`).
+The queue worker runs automatically as a background daemon inside the DDEV web container (configured in `.ddev/config.yaml`). It listens to:
+
+```text
+provisioning,deployments,security-updates,backups,usage,deletions,default
+```
 
 To tail its output:
 ```bash
@@ -188,7 +201,42 @@ Business logic lives in `app/Services/`. Controllers are thin.
 
 ### Provisioning
 
-`LIFNA_PROVISIONING_DRIVER=mock` (default) — all provisioning is simulated via `MockSiteProvisioningService`. Replace with `real` and implement `RealSiteProvisioningService` for Hetzner deployment.
+`LIFNA_PROVISIONING_DRIVER=real` runs Docker-backed Drupal environments. Each Lifna environment becomes one container named `lifna-{site_slug}-{env_slug}` on the `lifna-net` Docker network, with code and SQLite DB stored in a named Docker volume.
+
+For a new Drupal CMS site, the production provisioning flow is:
+
+1. `ProvisionSiteJob` starts on the `provisioning` queue and marks the Action running.
+2. `RealSiteProvisioningService` creates the Docker network/volume and starts `lifna/drupal-runner:1.0`.
+3. The runner entrypoint scaffolds `drupal/cms`, installs Composer dependencies, ensures Drush exists, writes SQLite/trusted-host settings, and runs `drush site:install`.
+4. Lifna writes platform-managed `lifna.settings.php` for Redis, Solr, MariaDB, and SMTP settings.
+5. The initial deploy runs `composer install`, `drush updb`, `drush cim` when config exists, `drush cr`, and a health check.
+6. Failure at any step marks the Environment/Site/Action failed and records the useful Docker or Drush output.
+
+Production URLs are based on `LIFNA_DOMAIN=lifna.io`:
+
+```text
+project.lifna.io
+develop.project.lifna.io
+{preview}.project.lifna.io
+```
+
+Local DDEV keeps `LIFNA_DOMAIN=lifna.test` and Traefik on port `8080`.
+
+#### Drupal runner image
+
+Build on the Docker host before creating sites:
+
+```bash
+cd /home/lifna/app/docker/drupal-runner
+./build.sh
+docker image inspect lifna/drupal-runner:1.0
+```
+
+The image contains PHP 8.3, Apache, Composer, Git, Node/npm, SQLite, MariaDB client tooling, PHP `pdo_mysql`/`mysqli`, and the Lifna bootstrap scripts:
+
+- `entrypoint.sh` scaffolds or clones a Drupal codebase and starts Apache.
+- `lifna-heal.sh` repeatedly repairs known partial Drupal CMS install states during first boot.
+- `lifna-sqlite3mysql` wraps SQLite to MariaDB conversion with Drupal's `NOCASE_UTF8` collation registered.
 
 ### Queue Names
 
@@ -199,6 +247,12 @@ Jobs are dispatched to named queues for priority management:
 - `backups` — backup jobs
 - `usage` — usage collection
 - `deletions` — GDPR deletion processing
+
+Production should run Redis queues:
+
+```bash
+php artisan queue:work redis --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --max-time=3600
+```
 
 ### Scheduler
 
@@ -320,14 +374,114 @@ tests/
 
 ## Hetzner Deployment Notes
 
-When deploying to Hetzner EU:
+Production is bootstrapped by `scripts/deploy-hetzner.sh` on Ubuntu 24.04. The script installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds `lifna/drupal-runner:1.0`.
 
-1. Set `LIFNA_PROVISIONING_DRIVER=real` and implement `RealSiteProvisioningService`
-2. Use a Hetzner Object Storage bucket for backups (swap `BackupService` storage disk to `s3`)
-3. Configure proper DNS wildcards for `*.lifna.io` and `*.*.lifna.io`
-4. Use Let's Encrypt / Certbot for SSL
-5. Set up Nginx with `proxy_pass` to Docker containers per environment
-6. Consider Hetzner Volumes for persistent site data
+First run on a fresh server:
+
+```bash
+export LIFNA_REPO_URL=https://github.com/your-org/lifna.git
+export DOMAIN=app.lifna.io
+export ACME_EMAIL=ops@lifna.io
+sudo -E bash scripts/deploy-hetzner.sh
+```
+
+Then configure the app:
+
+```bash
+sudo -u lifna cp /home/lifna/app/.env.production.example /home/lifna/app/.env
+sudo -u lifna nano /home/lifna/app/.env
+sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan key:generate'
+sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan migrate --force'
+sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan db:seed --class=DatabaseSeeder --force'
+sudo -u lifna bash -lc 'cd /home/lifna/app/docker/drupal-runner && ./build.sh'
+supervisorctl reread && supervisorctl update
+supervisorctl restart lifna-queue:*
+```
+
+Required production `.env` values:
+
+```env
+APP_URL=https://app.lifna.io
+QUEUE_CONNECTION=redis
+REDIS_QUEUE_RETRY_AFTER=1800
+LIFNA_DOMAIN=lifna.io
+LIFNA_PROVISIONING_DRIVER=real
+LIFNA_DOCKER_NETWORK=lifna-net
+LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
+LIFNA_DOCKER_BIN=docker
+```
+
+DNS:
+
+```text
+app.lifna.io       A → server IP
+lifna.io           A → marketing host/server IP
+*.lifna.io         A → server IP
+*.*.lifna.io       A → server IP
+```
+
+When updating production code:
+
+```bash
+sudo -u lifna git -C /home/lifna/app pull
+sudo -u lifna bash -lc 'cd /home/lifna/app && composer install --no-dev --optimize-autoloader'
+sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan migrate --force'
+sudo -u lifna bash -lc 'cd /home/lifna/app/docker/drupal-runner && ./build.sh'
+sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan optimize:clear && php artisan config:cache && php artisan route:cache && php artisan view:cache'
+sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan queue:restart'
+supervisorctl restart lifna-queue:*
+```
+
+## GitHub Actions production deploy
+
+Pull requests into `main` run CI through `.github/workflows/deploy-production.yml`.
+The workflow installs PHP dependencies, builds frontend assets, runs the Pest
+suite, and builds the Drupal runner image.
+
+Pushes to `main` run the same checks first, then deploy production. The deploy
+job SSHes into the Hetzner server, resets `/home/lifna/app` to `origin/main`,
+installs Composer dependencies, appends any new keys from `.env.production.example`
+into `.env` without overwriting existing values, runs migrations, rebuilds the
+Drupal runner image, refreshes Laravel caches, restarts the queue workers, and
+smoke-checks `https://app.lifna.io`.
+
+Enable branch protection for `main` in GitHub:
+
+- Require a pull request before merging
+- Require status checks to pass
+- Select `Test application` and `Build Drupal runner`
+- Require branches to be up to date before merging
+
+Required repository or environment secrets:
+
+```text
+PRODUCTION_SSH_HOST            # server hostname or IP
+PRODUCTION_SSH_PRIVATE_KEY     # private key allowed to SSH to the server
+```
+
+Optional secrets:
+
+```text
+PRODUCTION_SSH_USER            # defaults to lifna
+PRODUCTION_SSH_PORT            # defaults to 22
+PRODUCTION_APP_DIR             # defaults to /home/lifna/app
+```
+
+The SSH user needs passwordless sudo for `supervisorctl restart lifna-queue:*`.
+For the default `lifna` user, add a narrow sudoers rule on the server:
+
+```bash
+sudo visudo -f /etc/sudoers.d/lifna-deploy
+```
+
+```text
+lifna ALL=(root) NOPASSWD: /usr/bin/supervisorctl restart lifna-queue:*
+```
+
+Deploy env syncing is additive only. When new production environment variables
+are added to `.env.production.example`, `scripts/sync-env-defaults.sh` appends
+missing keys to the server `.env`; it never changes existing production values
+or secrets.
 
 ---
 

@@ -326,7 +326,7 @@ class EnvironmentController extends Controller
             $request->user(),
             'manual',
             $deployAction->id,
-        )->onQueue('deploys');
+        )->onQueue('deployments');
 
         $action->succeed("Merged {$env->branch} → {$prod->branch}; deploy queued.");
 

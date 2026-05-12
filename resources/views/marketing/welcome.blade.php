@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Lifna — Simple Drupal hosting that keeps itself up to date</title>
-    <meta name="description" content="Lifna is a simple Drupal hosting platform for small sites. EU-hosted, automatic security updates, branch previews, and agency reseller billing.">
+    <meta name="description" content="Lifna is simple Drupal hosting with safe test environments, security updates, backups, and agency-friendly workflows.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
     <script>
         tailwind.config = {
@@ -15,7 +15,7 @@
                 extend: {
                     fontFamily: { sans: ['Inter', 'sans-serif'] },
                     colors: {
-                        purple: { 50:'#faf5ff',100:'#f3e8ff',200:'#e9d5ff',300:'#d8b4fe',400:'#c084fc',500:'#a855f7',600:'#9333ea',700:'#6D28D9',800:'#5b21b6',900:'#4c1d95',950:'#3b0764' }
+                        purple: { 50:'#faf5ff',100:'#f3e8ff',200:'#e9d5ff',300:'#d8b4fe',400:'#c084fc',500:'#a855f7',600:'#9333ea',700:'#6D28D9',800:'#5b21b6',900:'#4c1d95',950:'#2e1065' }
                     }
                 }
             }
@@ -23,269 +23,226 @@
     </script>
     <style>body{font-family:'Inter',sans-serif;background:#F8FAFC;}</style>
 </head>
-<body>
+<body class="text-slate-900 antialiased">
 
-{{-- Nav --}}
-<nav class="fixed top-0 left-0 right-0 z-50 bg-white/85 backdrop-blur-md border-b border-slate-200">
-    <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+<nav class="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#080F24]/80 backdrop-blur-xl">
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-6 lg:px-8">
         <a href="{{ route('welcome') }}" class="flex items-center gap-2">
-            <div class="w-8 h-8 bg-purple-700 rounded-lg flex items-center justify-center">
-                <span class="text-white font-bold text-sm">L</span>
-            </div>
-            <span class="text-xl font-bold text-slate-900">Lifna</span>
+            <x-application-logo markClass="w-9 h-9 rounded-lg" textClass="text-xl font-extrabold text-white" />
         </a>
-        <div class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-            <a href="#features" class="hover:text-slate-900 transition-colors">Features</a>
-            <a href="#how-it-works" class="hover:text-slate-900 transition-colors">How it works</a>
-            <a href="#pricing" class="hover:text-slate-900 transition-colors">Pricing</a>
-            <a href="#comparison" class="hover:text-slate-900 transition-colors">Compare</a>
+        <div class="hidden items-center gap-7 text-sm font-medium text-slate-300 md:flex">
+            <a href="#features" class="hover:text-white">Features</a>
+            <a href="#how" class="hover:text-white">How it works</a>
+            <a href="#pricing" class="hover:text-white">Pricing</a>
+            <a href="#agency" class="hover:text-white">Agencies</a>
         </div>
         <div class="flex items-center gap-2">
-            <a href="{{ route('login') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-2">Sign in</a>
-            <a href="{{ route('register') }}" class="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors">Start free</a>
+            <a href="{{ route('login') }}" class="px-3 py-2 text-sm font-semibold text-slate-300 hover:text-white">Sign in</a>
+            <a href="{{ route('interest.create') }}" class="rounded-2xl bg-white px-4 py-2 text-sm font-semibold text-purple-900 shadow-sm hover:bg-purple-50">Register interest</a>
         </div>
     </div>
 </nav>
 
-{{-- Hero --}}
-<section class="pt-32 pb-24 px-6 bg-gradient-to-br from-purple-950 via-purple-900 to-purple-700 text-white overflow-hidden">
-    <div class="max-w-4xl mx-auto text-center relative">
-        <div class="inline-flex items-center gap-2 px-3 py-1 bg-white/10 rounded-full text-xs font-medium mb-8 backdrop-blur-sm">
-            <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>
-            EU-hosted · GDPR-aware · Drupal-first
+<main>
+    <section class="relative overflow-hidden bg-[#080F24] px-5 pb-20 pt-32 text-white sm:px-6 lg:px-8">
+        <div class="absolute inset-x-0 top-0 h-80 bg-[radial-gradient(circle_at_50%_0%,rgba(109,40,217,0.45),transparent_55%)]"></div>
+        <div class="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.02fr_0.98fr]">
+            <div>
+                <div class="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-purple-100">
+                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                    Early access for Drupal teams and agencies
+                </div>
+                <h1 class="max-w-4xl text-5xl font-black leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
+                    Simple Drupal hosting that keeps itself up to date.
+                </h1>
+                <p class="mt-6 max-w-2xl text-lg leading-8 text-slate-300">
+                    Launch Drupal CMS sites, test changes safely, and keep security updates moving without wrestling with servers.
+                </p>
+                <div class="mt-9 flex flex-col gap-3 sm:flex-row">
+                    <a href="{{ route('interest.create') }}" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-purple-700 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-purple-950/40 hover:bg-purple-600">
+                        Register interest
+                        <iconify-icon icon="lucide:arrow-right"></iconify-icon>
+                    </a>
+                    <a href="#features" class="inline-flex items-center justify-center rounded-2xl border border-white/15 px-6 py-3.5 text-base font-semibold text-white hover:bg-white/10">
+                        View features
+                    </a>
+                </div>
+            </div>
+
+            <div class="rounded-[2rem] border border-white/10 bg-white/[0.04] p-3 shadow-2xl shadow-purple-950/40">
+                <div class="rounded-[1.5rem] bg-slate-50 p-4 text-slate-900">
+                    <div class="mb-4 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <x-logo markClass="w-10 h-10 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
+                        </div>
+                        <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">Healthy</span>
+                    </div>
+                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <div class="mb-4 flex items-start justify-between gap-4">
+                            <div>
+                                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Environment</p>
+                                <h2 class="mt-1 text-2xl font-bold">main</h2>
+                                <p class="mt-1 text-sm text-purple-700">project.lifna.io</p>
+                            </div>
+                            <span class="rounded-full bg-purple-100 px-3 py-1 text-xs font-semibold text-purple-700">Production</span>
+                        </div>
+                        <div class="h-2 overflow-hidden rounded-full bg-slate-100">
+                            <div class="h-full w-4/5 rounded-full bg-purple-700"></div>
+                        </div>
+                        <div class="mt-4 grid grid-cols-4 gap-2 text-center text-xs text-slate-500">
+                            <span class="font-semibold text-purple-700">composer</span>
+                            <span class="font-semibold text-purple-700">updb</span>
+                            <span>cim</span>
+                            <span>cr</span>
+                        </div>
+                    </div>
+                    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                        @foreach([
+                            ['lucide:shield-check', 'Security update ready'],
+                            ['lucide:archive', 'Daily backup complete'],
+                            ['lucide:git-branch', 'Develop env active'],
+                            ['lucide:activity', 'Monitoring calm'],
+                        ] as [$icon, $label])
+                            <div class="rounded-2xl border border-slate-200 bg-white p-3 text-sm font-medium shadow-sm">
+                                <iconify-icon icon="{{ $icon }}" class="mr-1 text-purple-700"></iconify-icon>
+                                {{ $label }}
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
         </div>
-        <h1 class="text-5xl sm:text-6xl font-extrabold tracking-tight mb-6 leading-[1.05]">
-            Simple Drupal hosting<br>
-            <span class="text-purple-300">that keeps itself up to date</span>
-        </h1>
-        <p class="text-lg text-purple-200 max-w-2xl mx-auto mb-10 leading-relaxed">
-            Create Drupal CMS sites in minutes. Safe automatic security updates. Branch preview environments. Agency reseller billing. All on EU infrastructure.
-        </p>
-        <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <a href="{{ route('register') }}"
-               class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 bg-white text-purple-900 text-base font-semibold rounded-xl hover:bg-purple-50 transition-colors shadow-xl">
-                Start free — no card required
+    </section>
+
+    <section id="features" class="bg-slate-50 px-5 py-24 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl">
+            <div class="mb-12 max-w-2xl">
+                <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Features</p>
+                <h2 class="mt-3 text-4xl font-black tracking-tight text-slate-950">Built for Drupal sites that need to stay alive.</h2>
+            </div>
+            <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                @foreach([
+                    ['lucide:rocket', 'Drupal CMS in minutes', 'Spin up a Drupal CMS project with sensible defaults and a clean live URL.'],
+                    ['lucide:git-branch', 'Live and test environments', 'Use production, develop, and preview environments to test changes safely.'],
+                    ['lucide:shield-check', 'Safe security updates', 'Lifna checks Drupal updates, prepares them, and lets you approve before deploy.'],
+                    ['lucide:archive', 'Daily backups', 'Automated daily backups and pre-deploy backups give every change a recovery path.'],
+                    ['lucide:activity', 'Basic monitoring', 'Track health, usage, deploys, and storage without opening a server console.'],
+                    ['lucide:building-2', 'Agency billing support', 'Host client sites, add markup, and let clients pay directly.'],
+                ] as [$icon, $title, $copy])
+                    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70">
+                        <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-100 text-purple-700">
+                            <iconify-icon icon="{{ $icon }}" class="text-xl"></iconify-icon>
+                        </div>
+                        <h3 class="text-lg font-bold text-slate-950">{{ $title }}</h3>
+                        <p class="mt-2 text-sm leading-6 text-slate-600">{{ $copy }}</p>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <section id="how" class="bg-white px-5 py-24 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-6xl">
+            <div class="mb-12 text-center">
+                <p class="text-sm font-bold uppercase tracking-wider text-purple-700">How it works</p>
+                <h2 class="mt-3 text-4xl font-black tracking-tight text-slate-950">From project to production, without drama.</h2>
+            </div>
+            <div class="grid gap-4 md:grid-cols-4">
+                @foreach([
+                    ['Create a project', 'Start from Drupal CMS or connect an existing repository.'],
+                    ['Test safely', 'Use develop and preview environments before touching production.'],
+                    ['Add your domain', 'Point DNS at Lifna and move the site onto its real address.'],
+                    ['Stay updated', 'Security updates, backups, and deploy logs keep the site moving.'],
+                ] as $index => [$title, $copy])
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                        <div class="mb-5 flex h-10 w-10 items-center justify-center rounded-2xl bg-purple-700 text-sm font-bold text-white">{{ $index + 1 }}</div>
+                        <h3 class="font-bold text-slate-950">{{ $title }}</h3>
+                        <p class="mt-2 text-sm leading-6 text-slate-600">{{ $copy }}</p>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <section id="pricing" class="bg-slate-50 px-5 py-24 sm:px-6 lg:px-8">
+        <div class="mx-auto grid max-w-6xl items-center gap-8 lg:grid-cols-[0.85fr_1.15fr]">
+            <div>
+                <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Pricing</p>
+                <h2 class="mt-3 text-4xl font-black tracking-tight text-slate-950">Simple pricing for the MVP.</h2>
+                <p class="mt-4 text-base leading-7 text-slate-600">Start in development, go live when ready, and keep the price predictable.</p>
+            </div>
+            <div class="grid gap-4 md:grid-cols-2">
+                <div class="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+                    <p class="text-sm font-bold text-slate-500">Free dev period</p>
+                    <p class="mt-3 text-4xl font-black text-slate-950">Free</p>
+                    <p class="mt-2 text-sm text-slate-600">Build and test before going live.</p>
+                    <ul class="mt-6 space-y-3 text-sm text-slate-700">
+                        <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Drupal CMS project</li>
+                        <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Lifna preview URL</li>
+                        <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Deploy logs and backups</li>
+                    </ul>
+                </div>
+                <div class="rounded-2xl border-2 border-purple-700 bg-white p-7 shadow-xl shadow-purple-900/10">
+                    <p class="text-sm font-bold text-purple-700">Live site</p>
+                    <p class="mt-3 text-4xl font-black text-slate-950">£25<span class="text-lg font-semibold text-slate-500">/month</span></p>
+                    <p class="mt-2 text-sm text-slate-600">Per live site, with 20k visits/month included.</p>
+                    <ul class="mt-6 space-y-3 text-sm text-slate-700">
+                        <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Custom domain</li>
+                        <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Live and test environments</li>
+                        <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Security updates and daily backups</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="agency" class="bg-white px-5 py-24 sm:px-6 lg:px-8">
+        <div class="mx-auto grid max-w-6xl gap-8 rounded-[2rem] border border-slate-200 bg-slate-950 p-8 text-white shadow-2xl shadow-slate-300/30 lg:grid-cols-[0.9fr_1.1fr] lg:p-12">
+            <div>
+                <p class="text-sm font-bold uppercase tracking-wider text-purple-300">For agencies</p>
+                <h2 class="mt-3 text-4xl font-black tracking-tight">Host client Drupal sites with less busywork.</h2>
+                <p class="mt-4 text-base leading-7 text-slate-300">Lifna keeps the operational pieces calm: environments, updates, backups, billing, and client-ready hosting.</p>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-3">
+                @foreach([
+                    ['Host multiple client sites', 'One dashboard for the Drupal sites you manage.'],
+                    ['Add markup', 'Set client-facing pricing over the base Lifna cost.'],
+                    ['Clients can pay directly', 'Billing can flow through Lifna while your markup accrues.'],
+                ] as [$title, $copy])
+                    <div class="rounded-2xl border border-white/10 bg-white/5 p-5">
+                        <h3 class="font-bold">{{ $title }}</h3>
+                        <p class="mt-2 text-sm leading-6 text-slate-300">{{ $copy }}</p>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <section id="interest" class="bg-slate-50 px-5 py-24 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-3xl rounded-[2rem] border border-slate-200 bg-white p-8 text-center shadow-sm shadow-slate-200/70">
+            <x-logo class="justify-center" markClass="w-12 h-12 rounded-lg" textClass="text-2xl font-black text-slate-950" />
+            <h2 class="mt-6 text-4xl font-black tracking-tight text-slate-950">Register interest in Lifna early access.</h2>
+            <p class="mx-auto mt-4 max-w-xl text-base leading-7 text-slate-600">We’re opening Lifna carefully for Drupal site owners and agencies who want simple hosting, safe deploys, and calmer updates.</p>
+            <a href="{{ route('interest.create') }}" class="mt-8 inline-flex items-center justify-center gap-2 rounded-2xl bg-purple-700 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-purple-900/20 hover:bg-purple-800">
+                Register interest
                 <iconify-icon icon="lucide:arrow-right"></iconify-icon>
             </a>
-            <a href="#pricing" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 border border-white/30 text-white text-base font-semibold rounded-xl hover:bg-white/10 transition-colors">
-                View pricing
-            </a>
         </div>
-        <p class="mt-6 text-sm text-purple-300">Free for 60 days. £25/month when you go live.</p>
-    </div>
-</section>
+    </section>
+</main>
 
-{{-- Features --}}
-<section id="features" class="py-24 px-6 bg-white">
-    <div class="max-w-6xl mx-auto">
-        <div class="text-center mb-14">
-            <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 mb-3">Everything you need for small Drupal sites</h2>
-            <p class="text-lg text-slate-500 max-w-2xl mx-auto">Built specifically for Drupal — no generic hosting, no complicated configuration.</p>
+<footer class="bg-[#080F24] px-5 py-10 text-sm text-slate-400 sm:px-6 lg:px-8">
+    <div class="mx-auto flex max-w-7xl flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-3">
+            <x-logo markClass="w-8 h-8 rounded-lg" textClass="font-bold text-white" />
+            <span>Simple Drupal hosting.</span>
         </div>
-        @php $features = [
-            ['lucide:rocket',        'Drupal CMS in minutes',         'Create a fully-configured Drupal site with best-practice defaults. No server setup, no infrastructure knowledge.'],
-            ['lucide:git-branch',    'Live & test environments',      'Every site gets a main/live environment and a develop/test environment. Deploy safely before going live.'],
-            ['lucide:git-fork',      'Branch preview environments',   'Create preview environments from any Git branch. Up to 5 per site. Perfect for feature reviews.'],
-            ['lucide:shield-check',  'Automatic security updates',    'Lifna checks for Drupal core and module security updates weekly. Review and approve before deploying.'],
-            ['lucide:archive',       'Daily backups',                 'Automated daily backups with 30-day retention. Manual backups before any deploy. Restore with one click.'],
-            ['lucide:line-chart',    'Basic monitoring',              'Track visits, storage, bandwidth, and uptime. Warnings at 80% so you never get caught off guard.'],
-            ['lucide:building-2',    'Agency reseller billing',       'Set client-facing prices. Lifna collects from clients, keeps £25, accrues your markup as monthly payouts.'],
-            ['lucide:earth',         'EU-hosted, GDPR-aware',         'Hosted in the European Union. Account deletion, data export, consent tracking, and retention policies built in.'],
-            ['lucide:laptop',        'DDEV-friendly',                 'Download a DB dump and files archive to spin up a local DDEV environment in minutes.'],
-        ]; @endphp
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            @foreach($features as [$icon, $title, $desc])
-            <div class="bg-slate-50 rounded-2xl p-6 hover:bg-purple-50 hover:shadow-sm transition-all">
-                <div class="w-10 h-10 rounded-xl bg-purple-700 flex items-center justify-center mb-3">
-                    <iconify-icon icon="{{ $icon }}" class="text-white text-lg"></iconify-icon>
-                </div>
-                <h3 class="text-base font-semibold text-slate-900 mb-1">{{ $title }}</h3>
-                <p class="text-sm text-slate-600 leading-relaxed">{{ $desc }}</p>
-            </div>
-            @endforeach
+        <div class="flex flex-wrap gap-5">
+            <a href="{{ route('privacy') }}" class="hover:text-white">Privacy</a>
+            <a href="{{ route('terms') }}" class="hover:text-white">Terms</a>
+            <a href="{{ route('dpa') }}" class="hover:text-white">DPA</a>
+            <a href="{{ route('subprocessors') }}" class="hover:text-white">Subprocessors</a>
         </div>
-    </div>
-</section>
-
-{{-- How it works --}}
-<section id="how-it-works" class="py-24 px-6 bg-slate-50">
-    <div class="max-w-5xl mx-auto">
-        <div class="text-center mb-14">
-            <h2 class="text-3xl font-extrabold text-slate-900">Get your Drupal site live in 4 steps</h2>
-        </div>
-        @php $steps = [
-            ['Create your site',            'Choose a name, pick a slug. We provision Drupal with a live preview URL in under 2 minutes.'],
-            ['Test safely',                 'Push changes to your develop or preview environment. Deploy to test before touching your live site.'],
-            ['Go live with your domain',    'Add your custom domain. Follow our DNS instructions. Billing activates at £25/month.'],
-            ['We handle security',          'Lifna monitors for Drupal security advisories and raises a review. You approve, we deploy.'],
-        ]; @endphp
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            @foreach($steps as $i => [$title, $desc])
-            <div>
-                <div class="w-10 h-10 bg-white border-2 border-purple-700 text-purple-700 rounded-xl flex items-center justify-center text-base font-bold mb-3">{{ $i + 1 }}</div>
-                <h3 class="text-base font-semibold text-slate-900 mb-1">{{ $title }}</h3>
-                <p class="text-sm text-slate-600 leading-relaxed">{{ $desc }}</p>
-            </div>
-            @endforeach
-        </div>
-    </div>
-</section>
-
-{{-- Pricing --}}
-<section id="pricing" class="py-24 px-6 bg-white">
-    <div class="max-w-5xl mx-auto">
-        <div class="text-center mb-14">
-            <h2 class="text-3xl font-extrabold text-slate-900 mb-3">Simple, transparent pricing</h2>
-            <p class="text-slate-500">One plan. One price. No surprises.</p>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-2xl mx-auto">
-            <div class="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
-                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Development</p>
-                <p class="text-4xl font-extrabold text-slate-900 mb-1">Free</p>
-                <p class="text-sm text-slate-500 mb-6">For 60 days · no card needed</p>
-                <ul class="space-y-2 text-sm text-slate-700 mb-8">
-                    @foreach(['Lifna subdomain URL','Full deploy pipeline','Backups','Security update checks'] as $perk)
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check-circle-2" class="text-emerald-600"></iconify-icon> {{ $perk }}</li>
-                    @endforeach
-                    <li class="flex items-center gap-2 text-slate-400"><iconify-icon icon="lucide:x"></iconify-icon> Custom domain</li>
-                </ul>
-                <a href="{{ route('register') }}" class="block text-center py-2.5 border border-purple-700 text-purple-700 hover:bg-purple-50 text-sm font-semibold rounded-lg transition-colors">
-                    Start free
-                </a>
-            </div>
-
-            <div class="bg-purple-50 border-2 border-purple-700 rounded-2xl p-8 relative shadow-md">
-                <span class="absolute -top-3 left-1/2 -translate-x-1/2 bg-purple-700 text-white text-xs font-semibold px-3 py-1 rounded-full">Most popular</span>
-                <p class="text-xs font-semibold text-purple-700 uppercase tracking-wider mb-2">Live site</p>
-                <p class="text-4xl font-extrabold text-slate-900 mb-1">£25 <span class="text-xl font-medium text-slate-500">/mo</span></p>
-                <p class="text-sm text-slate-500 mb-6">Per live site · cancel anytime</p>
-                <ul class="space-y-2 text-sm text-slate-700 mb-8">
-                    @foreach(['Custom domain','20,000 visits/month','1 GB database · 10 GB files','Live + develop + 5 preview envs','Daily backups (30-day retention)','Automatic security updates','Deploy logs & monitoring'] as $perk)
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check-circle-2" class="text-emerald-600"></iconify-icon> {{ $perk }}</li>
-                    @endforeach
-                </ul>
-                <a href="{{ route('register') }}" class="block text-center py-2.5 bg-purple-700 hover:bg-purple-800 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm">
-                    Get started →
-                </a>
-            </div>
-        </div>
-
-        <div class="mt-10 text-center p-6 bg-slate-50 rounded-2xl max-w-2xl mx-auto">
-            <h3 class="text-base font-semibold text-slate-900 mb-2">Agency? Set your own client prices</h3>
-            <p class="text-sm text-slate-600 mb-4">
-                Base cost is always £25/month per live site. You set the client-facing price. Lifna collects from the client, keeps £25, and accrues your markup as a monthly payout.
-                Agencies with 10+ active paying sites can apply for a 10% volume discount.
-            </p>
-            <a href="{{ route('register') }}" class="inline-block px-5 py-2 border border-slate-300 bg-white text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-100 transition-colors">
-                Create agency account
-            </a>
-        </div>
-    </div>
-</section>
-
-{{-- Comparison --}}
-<section id="comparison" class="py-24 px-6 bg-slate-50">
-    <div class="max-w-4xl mx-auto">
-        <div class="text-center mb-12">
-            <h2 class="text-3xl font-extrabold text-slate-900 mb-3">Simpler for small Drupal sites</h2>
-            <p class="text-slate-500 text-sm max-w-2xl mx-auto">
-                Platforms like Upsun, Acquia, and Pantheon are powerful enterprise solutions built for complex workloads. Lifna is designed for the simpler, more common case: small Drupal sites that just need to work, stay secure, and be easy to manage.
-            </p>
-        </div>
-        <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table class="min-w-full text-sm">
-                <thead>
-                    <tr class="border-b border-slate-200">
-                        <th class="px-6 py-4 text-left font-semibold text-slate-900">Feature</th>
-                        <th class="px-6 py-4 text-center font-semibold text-purple-700">Lifna</th>
-                        <th class="px-6 py-4 text-center font-medium text-slate-500">Upsun / Acquia</th>
-                        <th class="px-6 py-4 text-center font-medium text-slate-500">Pantheon</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @php $rows = [
-                        ['Drupal-specific opinionated setup', '✓',         'Manual config',       'Manual config'],
-                        ['Automatic security updates',        '✓',         '✗',                   '✗'],
-                        ['Transparent fixed pricing',         '£25/mo',    'Variable/complex',    'Variable'],
-                        ['Agency markup billing',             '✓',         '✗',                   'Limited'],
-                        ['5-minute site creation',            '✓',         'Complex',             'Moderate'],
-                        ['EU hosting (GDPR)',                 '✓',         'Options',             'US-primary'],
-                        ['Free dev period',                   '60 days',   'Trial',               'Sandbox free'],
-                        ['DDEV local dev download',           '✓',         'Manual',              'Manual'],
-                    ]; @endphp
-                    @foreach($rows as $row)
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-6 py-3 text-slate-700">{{ $row[0] }}</td>
-                        <td class="px-6 py-3 text-center font-semibold text-purple-700">{{ $row[1] }}</td>
-                        <td class="px-6 py-3 text-center text-slate-500">{{ $row[2] }}</td>
-                        <td class="px-6 py-3 text-center text-slate-500">{{ $row[3] }}</td>
-                    </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-        <p class="text-xs text-slate-400 text-center mt-4">Comparison based on publicly available information. For simple small Drupal sites — enterprise needs may be better served by other platforms.</p>
-    </div>
-</section>
-
-{{-- Compliance --}}
-<section class="py-24 px-6 bg-white">
-    <div class="max-w-5xl mx-auto">
-        <div class="text-center mb-12">
-            <h2 class="text-3xl font-extrabold text-slate-900">Built with compliance in mind</h2>
-        </div>
-        @php $compliance = [
-            ['lucide:earth',          'EU infrastructure', 'Hosted in the EU. No US data transfers for hosting.'],
-            ['lucide:trash-2',        'Right to erasure',  'Request account or site deletion. Data removed after retention period.'],
-            ['lucide:file-check-2',   'Consent tracking',  'Terms, privacy policy, and marketing consent recorded with timestamps.'],
-            ['lucide:download',       'Data export',       'Download your site data and database at any time.'],
-        ]; @endphp
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            @foreach($compliance as [$icon, $title, $desc])
-            <div class="text-center p-6 bg-slate-50 rounded-2xl">
-                <div class="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center mx-auto mb-3">
-                    <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-lg"></iconify-icon>
-                </div>
-                <h3 class="text-sm font-semibold text-slate-900 mb-1">{{ $title }}</h3>
-                <p class="text-xs text-slate-600 leading-relaxed">{{ $desc }}</p>
-            </div>
-            @endforeach
-        </div>
-    </div>
-</section>
-
-{{-- CTA --}}
-<section class="py-24 px-6 bg-purple-900 text-white text-center">
-    <div class="max-w-2xl mx-auto">
-        <h2 class="text-3xl font-extrabold mb-3">Ready to host your Drupal site properly?</h2>
-        <p class="text-purple-200 mb-8">Start free, no card needed. £25/month when you go live.</p>
-        <a href="{{ route('register') }}" class="inline-flex items-center gap-2 px-8 py-3.5 bg-white text-purple-900 text-base font-semibold rounded-xl hover:bg-purple-50 transition-colors shadow-xl">
-            Create your free account
-            <iconify-icon icon="lucide:arrow-right"></iconify-icon>
-        </a>
-    </div>
-</section>
-
-{{-- Footer --}}
-<footer class="py-12 px-6 bg-slate-900 text-slate-400 text-sm">
-    <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div class="flex items-center gap-2">
-            <div class="w-6 h-6 bg-purple-700 rounded flex items-center justify-center">
-                <span class="text-white font-bold text-xs">L</span>
-            </div>
-            <span class="font-semibold text-white">Lifna</span>
-            <span>· Simple Drupal hosting</span>
-        </div>
-        <div class="flex gap-6">
-            <a href="{{ route('privacy') }}" class="hover:text-white transition-colors">Privacy</a>
-            <a href="{{ route('terms') }}" class="hover:text-white transition-colors">Terms</a>
-            <a href="{{ route('dpa') }}" class="hover:text-white transition-colors">DPA</a>
-            <a href="{{ route('subprocessors') }}" class="hover:text-white transition-colors">Subprocessors</a>
-        </div>
-    </div>
-    <div class="max-w-6xl mx-auto mt-6 text-xs text-slate-600">
-        Hosted in the European Union. Drupal is a registered trademark of Dries Buytaert. Lifna is not affiliated with the Drupal Association.
     </div>
 </footer>
 

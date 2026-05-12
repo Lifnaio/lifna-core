@@ -63,12 +63,8 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-e', 'LIFNA_ADMIN_USER=admin',
             '-e', 'LIFNA_ADMIN_PASS=' . $this->generateAdminPassword($env),
             '-e', 'LIFNA_ADMIN_EMAIL=admin@lifna.local',
-            // Drupal core (`drupal/recommended-project`) is auto-installed via `drush site:install`
-            // because the browser installer hits batch/session bugs with SQLite in containers.
-            // Drupal CMS (`drupal/cms`) uses its interactive installer (site-type chooser),
-            // so we leave AUTO_INSTALL off for that case.
-            '-e', 'LIFNA_AUTO_INSTALL=' . (($site->drupal_package ?? 'drupal/cms') === 'drupal/recommended-project' ? '1' : '0'),
-            '-e', 'LIFNA_INSTALL_PROFILE=standard',
+            '-e', 'LIFNA_AUTO_INSTALL=1',
+            '-e', 'LIFNA_INSTALL_PROFILE=' . (($site->drupal_package ?? 'drupal/cms') === 'drupal/cms' ? 'drupal_cms_installer' : 'standard'),
         ];
 
         // User-defined env vars (Stripe keys, third-party API tokens, etc.) — encrypted at rest.
@@ -93,10 +89,12 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $args[] = config('lifna.docker.runner_image');
 
-        $result = $this->runProcess($args, timeout: 60);
+        $result = $this->runProcess($args, timeout: 90);
 
         if (! $result['success']) {
-            Log::error("[REAL] Failed to start container {$container}: " . $result['output']);
+            $message = "Failed to start Docker container {$container}: " . trim($result['output']);
+            $env->update(['status' => 'failed', 'health_message' => $message]);
+            Log::error("[REAL] {$message}");
 
             return false;
         }
@@ -110,13 +108,22 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // Done after the main container is up so we can `docker exec` the file in.
         $this->ensureSidecars($site);
         $this->ensureMariadbDatabaseAndUser($site, $env);
+        $this->waitForContainerPath($container, '/var/www/html/web/sites/default', attempts: 120, sleepSeconds: 5);
         $this->writeLifnaSettings($env);
 
         // Regenerate Traefik routes (file provider) so this env is reachable.
         app(TraefikRouter::class)->regenerate();
 
         // Wait for first-boot bootstrap (composer create-project + drush si)
-        return $this->waitForHealthy($container, attempts: 60, sleepSeconds: 5);
+        $healthy = $this->waitForHealthy($container, attempts: 180, sleepSeconds: 5);
+        if (! $healthy) {
+            $logs = $this->containerLogs($container);
+            $message = "Container {$container} did not become healthy. " . $logs;
+            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+            Log::error("[REAL] {$message}");
+        }
+
+        return $healthy;
     }
 
     /**
@@ -310,10 +317,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
     {
         $container = $this->containerName($env->site, $env);
         // vendor/bin/drush is a shell wrapper — call it directly, not through `php`.
-        $args = array_merge(
-            [config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html', $container, 'vendor/bin/drush'],
-            preg_split('/\s+/', trim($command)),
-        );
+        $args = [
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            $container, 'sh', '-lc', 'vendor/bin/drush ' . $command,
+        ];
 
         return $this->runProcess($args, timeout: 300);
     }
@@ -323,6 +330,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $container = $this->containerName($env->site, $env);
         $args = [
             config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
             $container,
@@ -900,6 +908,39 @@ class RealSiteProvisioningService extends SiteProvisioningService
         Log::warning("[REAL] Container {$container} did not become healthy in time.");
 
         return false;
+    }
+
+    private function waitForContainerPath(string $container, string $path, int $attempts, int $sleepSeconds): bool
+    {
+        for ($i = 1; $i <= $attempts; $i++) {
+            $check = $this->runProcess([
+                config('lifna.docker.binary'), 'exec', $container, 'test', '-d', $path,
+            ], timeout: 5);
+
+            if ($check['success']) {
+                return true;
+            }
+
+            sleep($sleepSeconds);
+        }
+
+        Log::warning("[REAL] Container {$container} did not create {$path} in time.");
+
+        return false;
+    }
+
+    private function containerLogs(string $container): string
+    {
+        $logs = $this->runProcess([
+            config('lifna.docker.binary'), 'logs', '--tail', '80', $container,
+        ], timeout: 10);
+
+        $output = trim($logs['output']);
+        if ($output === '') {
+            return 'No container logs were available.';
+        }
+
+        return "Recent container logs:\n" . $output;
     }
 
     private function runProcess(array $args, int $timeout = 60): array

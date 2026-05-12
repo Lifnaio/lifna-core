@@ -3,17 +3,18 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminInterestRegistrationController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
+use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\SecurityUpdateController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SupportTicketController;
@@ -32,13 +33,16 @@ Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
 Route::get('/subprocessors', fn () => view('marketing.subprocessors'))->name('subprocessors');
+Route::get('/interest', [InterestRegistrationController::class, 'create'])->name('interest.create');
+Route::post('/interest', [InterestRegistrationController::class, 'store'])->name('interest.store');
+Route::get('/interest/thanks', [InterestRegistrationController::class, 'thanks'])->name('interest.thanks');
 
 // Auth
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'showForm'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->name('login.post');
-    Route::get('/register', [RegisterController::class, 'showForm'])->name('register');
-    Route::post('/register', [RegisterController::class, 'register'])->name('register.post');
+    Route::redirect('/register', '/interest')->name('register');
+    Route::post('/register', fn () => redirect()->route('interest.create'))->name('register.post');
 });
 
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
@@ -151,6 +155,7 @@ Route::middleware('auth')->group(function () {
     // Admin routes
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
+        Route::get('/interest', [AdminInterestRegistrationController::class, 'index'])->name('interest');
         Route::get('/sites', [AdminSiteController::class, 'index'])->name('sites');
         Route::get('/users', [AdminSiteController::class, 'users'])->name('users');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
