@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
+use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
 use App\Http\Controllers\Auth\LoginController;
@@ -53,7 +54,7 @@ Route::post('/webhooks/shell/event', [App\Http\Controllers\Webhooks\ShellEventCo
     ->name('webhooks.shell.event');
 
 // Authenticated user routes
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'not_blocked'])->group(function () {
     // Dashboard
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
@@ -156,8 +157,13 @@ Route::middleware('auth')->group(function () {
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
         Route::get('/interest', [AdminInterestRegistrationController::class, 'index'])->name('interest');
+        Route::post('/interest/{registration}/create-user', [AdminUserController::class, 'createFromInterest'])->name('interest.create-user');
         Route::get('/sites', [AdminSiteController::class, 'index'])->name('sites');
-        Route::get('/users', [AdminSiteController::class, 'users'])->name('users');
+        Route::get('/users', [AdminUserController::class, 'index'])->name('users');
+        Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
+        Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset-password');
+        Route::post('/users/{user}/block', [AdminUserController::class, 'block'])->name('users.block');
+        Route::post('/users/{user}/unblock', [AdminUserController::class, 'unblock'])->name('users.unblock');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');

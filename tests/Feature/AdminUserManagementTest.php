@@ -1,0 +1,128 @@
+<?php
+
+use App\Models\InterestRegistration;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Models\Role;
+
+beforeEach(function () {
+    Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
+    Role::firstOrCreate(['name' => 'agency', 'guard_name' => 'web']);
+    Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+});
+
+function adminUser(): User
+{
+    $admin = User::factory()->create(['account_type' => 'admin']);
+    $admin->assignRole('admin');
+
+    return $admin;
+}
+
+test('admin can create a user from the users screen', function () {
+    $admin = adminUser();
+
+    $response = $this->actingAs($admin)->post(route('admin.users.store'), [
+        'name' => 'New Customer',
+        'email' => 'new@example.com',
+        'company_name' => 'New Co',
+        'account_type' => 'customer',
+    ]);
+
+    $response
+        ->assertRedirect(route('admin.users'))
+        ->assertSessionHas('temporary_password');
+
+    $user = User::where('email', 'new@example.com')->first();
+
+    expect($user)->not->toBeNull();
+    expect($user->name)->toBe('New Customer');
+    expect($user->company_name)->toBe('New Co');
+    expect($user->hasRole('customer'))->toBeTrue();
+});
+
+test('admin can create an account from an interest registration', function () {
+    $admin = adminUser();
+    $registration = InterestRegistration::create([
+        'name' => 'Agency Lead',
+        'email' => 'agency-lead@example.com',
+        'company' => 'Lead Studio',
+        'account_type' => 'agency',
+        'message' => 'We host Drupal sites.',
+    ]);
+
+    $response = $this->actingAs($admin)
+        ->post(route('admin.interest.create-user', $registration));
+
+    $response
+        ->assertRedirect(route('admin.users'))
+        ->assertSessionHas('temporary_password');
+
+    $user = User::where('email', 'agency-lead@example.com')->first();
+
+    expect($user)->not->toBeNull();
+    expect($user->account_type)->toBe('agency');
+    expect($user->company_name)->toBe('Lead Studio');
+    expect($user->hasRole('agency'))->toBeTrue();
+});
+
+test('admin can reset a user password', function () {
+    $admin = adminUser();
+    $user = User::factory()->create(['password' => Hash::make('old-password')]);
+
+    $response = $this->actingAs($admin)
+        ->post(route('admin.users.reset-password', $user));
+
+    $response
+        ->assertRedirect(route('admin.users'))
+        ->assertSessionHas('temporary_password');
+
+    $temporaryPassword = session('temporary_password');
+    $user->refresh();
+
+    expect(Hash::check($temporaryPassword, $user->password))->toBeTrue();
+});
+
+test('admin can block and unblock a user', function () {
+    $admin = adminUser();
+    $user = User::factory()->create();
+
+    $this->actingAs($admin)
+        ->post(route('admin.users.block', $user))
+        ->assertRedirect(route('admin.users'));
+
+    expect($user->refresh()->isBlocked())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->post(route('admin.users.unblock', $user))
+        ->assertRedirect(route('admin.users'));
+
+    expect($user->refresh()->isBlocked())->toBeFalse();
+});
+
+test('blocked users cannot log in or continue using authenticated pages', function () {
+    $user = User::factory()->create([
+        'email' => 'blocked@example.com',
+        'password' => Hash::make('password'),
+        'blocked_at' => now(),
+    ]);
+
+    $this->post(route('login.post'), [
+        'email' => 'blocked@example.com',
+        'password' => 'password',
+    ])->assertSessionHasErrors('email');
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertRedirect(route('login'));
+});
+
+test('admin cannot block their own account', function () {
+    $admin = adminUser();
+
+    $this->actingAs($admin)
+        ->post(route('admin.users.block', $admin))
+        ->assertSessionHasErrors('user');
+
+    expect($admin->refresh()->isBlocked())->toBeFalse();
+});

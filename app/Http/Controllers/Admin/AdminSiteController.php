@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Agency;
 use App\Models\Site;
-use App\Models\User;
 
 class AdminSiteController extends Controller
 {
@@ -17,16 +16,6 @@ class AdminSiteController extends Controller
             ->paginate(25);
 
         return view('admin.sites.index', compact('sites'));
-    }
-
-    public function users()
-    {
-        $users = User::with(['ownedAgency'])
-            ->withCount('sites')
-            ->latest()
-            ->paginate(25);
-
-        return view('admin.users.index', compact('users'));
     }
 
     public function agencies()

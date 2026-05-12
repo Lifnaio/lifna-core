@@ -16,7 +16,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'password', 'account_type', 'company_name', 'phone', 'country',
         'terms_accepted_at', 'privacy_accepted_at', 'dpa_accepted_at',
-        'marketing_consent', 'marketing_consent_at',
+        'marketing_consent', 'marketing_consent_at', 'blocked_at',
     ];
 
     protected $hidden = [
@@ -32,6 +32,7 @@ class User extends Authenticatable
             'dpa_accepted_at' => 'datetime',
             'marketing_consent_at' => 'datetime',
             'marketing_consent' => 'boolean',
+            'blocked_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -81,6 +82,11 @@ class User extends Authenticatable
     public function isAgency(): bool
     {
         return $this->account_type === 'agency';
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->blocked_at !== null;
     }
 
     public function hasAcceptedTerms(): bool

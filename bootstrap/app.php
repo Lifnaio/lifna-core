@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
             'admin' => App\Http\Middleware\AdminMiddleware::class,
             'agency' => App\Http\Middleware\AgencyMiddleware::class,
+            'not_blocked' => App\Http\Middleware\EnsureUserIsNotBlocked::class,
             'shell.webhook' => App\Http\Middleware\VerifyShellWebhookSignature::class,
         ]);
         // The shell-broker webhook posts JSON from outside the browser session, so

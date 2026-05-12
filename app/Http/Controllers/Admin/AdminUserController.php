@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\InterestRegistration;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Spatie\Permission\Models\Role;
+
+class AdminUserController extends Controller
+{
+    public function index(): View
+    {
+        $users = User::withCount('sites')
+            ->latest()
+            ->paginate(25);
+
+        return view('admin.users.index', compact('users'));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'account_type' => ['required', Rule::in(['customer', 'agency', 'admin'])],
+            'password' => ['nullable', 'string', 'min:10', 'max:255'],
+        ]);
+
+        $temporaryPassword = $validated['password'] ?? $this->temporaryPassword();
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($temporaryPassword),
+            'account_type' => $validated['account_type'],
+            'company_name' => $validated['company_name'] ?? null,
+            'email_verified_at' => now(),
+            'terms_accepted_at' => now(),
+            'privacy_accepted_at' => now(),
+        ]);
+
+        $this->syncPrimaryRole($user, $validated['account_type']);
+
+        return redirect()
+            ->route('admin.users')
+            ->with('success', "Created {$user->email}.")
+            ->with('temporary_password', $temporaryPassword)
+            ->with('temporary_password_email', $user->email);
+    }
+
+    public function createFromInterest(InterestRegistration $registration): RedirectResponse
+    {
+        $existing = User::where('email', $registration->email)->first();
+
+        if ($existing) {
+            return redirect()
+                ->route('admin.users')
+                ->with('info', "{$registration->email} already has a Lifna account.");
+        }
+
+        $accountType = $registration->account_type === 'agency' ? 'agency' : 'customer';
+        $temporaryPassword = $this->temporaryPassword();
+
+        $user = User::create([
+            'name' => $registration->name,
+            'email' => $registration->email,
+            'password' => Hash::make($temporaryPassword),
+            'account_type' => $accountType,
+            'company_name' => $registration->company,
+            'email_verified_at' => now(),
+            'terms_accepted_at' => now(),
+            'privacy_accepted_at' => now(),
+        ]);
+
+        $this->syncPrimaryRole($user, $accountType);
+
+        return redirect()
+            ->route('admin.users')
+            ->with('success', "Created {$user->email} from interest registration.")
+            ->with('temporary_password', $temporaryPassword)
+            ->with('temporary_password_email', $user->email);
+    }
+
+    public function resetPassword(User $user): RedirectResponse
+    {
+        $temporaryPassword = $this->temporaryPassword();
+
+        $user->forceFill([
+            'password' => Hash::make($temporaryPassword),
+            'remember_token' => null,
+        ])->save();
+
+        return redirect()
+            ->route('admin.users')
+            ->with('success', "Reset {$user->email}.")
+            ->with('temporary_password', $temporaryPassword)
+            ->with('temporary_password_email', $user->email);
+    }
+
+    public function block(Request $request, User $user): RedirectResponse
+    {
+        if ($request->user()?->is($user)) {
+            return back()->withErrors(['user' => 'You cannot block your own admin account.']);
+        }
+
+        $user->forceFill(['blocked_at' => now()])->save();
+
+        return redirect()
+            ->route('admin.users')
+            ->with('success', "Blocked {$user->email}.");
+    }
+
+    public function unblock(User $user): RedirectResponse
+    {
+        $user->forceFill(['blocked_at' => null])->save();
+
+        return redirect()
+            ->route('admin.users')
+            ->with('success', "Unblocked {$user->email}.");
+    }
+
+    private function syncPrimaryRole(User $user, string $accountType): void
+    {
+        foreach (['customer', 'agency', 'admin'] as $role) {
+            Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
+        }
+
+        $user->syncRoles([$accountType]);
+    }
+
+    private function temporaryPassword(): string
+    {
+        return 'lifna-' . Str::random(18);
+    }
+}

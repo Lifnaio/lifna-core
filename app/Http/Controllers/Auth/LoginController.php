@@ -21,6 +21,14 @@ class LoginController extends Controller
         ]);
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            if (Auth::user()->isBlocked()) {
+                Auth::logout();
+
+                return back()->withErrors([
+                    'email' => 'This account has been blocked. Please contact Lifna support.',
+                ])->onlyInput('email');
+            }
+
             $request->session()->regenerate();
 
             $user = Auth::user();
