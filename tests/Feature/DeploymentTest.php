@@ -3,6 +3,9 @@
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\DeploymentService;
+use App\Services\MockSiteProvisioningService;
+use App\Services\RealSiteProvisioningService;
+use App\Services\SiteProvisioningService;
 
 test('deployment failure marks environment as failed', function () {
     $site = Site::factory()->create();
@@ -58,4 +61,48 @@ test('deployment records start and finish timestamps', function () {
     expect($deployment->started_at)->not->toBeNull();
     expect($deployment->finished_at)->not->toBeNull();
     expect($deployment->duration_seconds)->toBeGreaterThanOrEqual(0);
+});
+
+test('real deployment fails clearly when environment has no provisioned container', function () {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'status' => 'active',
+        'server_path' => null,
+    ]);
+    app()->instance(SiteProvisioningService::class, new RealSiteProvisioningService);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('failed');
+    expect($deployment->log)->toContain('Retry site provisioning before deploying.');
+    expect($env->fresh()->status)->toBe('failed');
+});
+
+test('composer failure output is copied into the action log', function () {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'status' => 'active',
+        'branch' => 'main',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runComposerInstall(Environment $env): array
+        {
+            return [
+                'success' => false,
+                'output' => 'Error response from daemon: No such container: lifna-missing-main',
+                'exit_code' => 1,
+            ];
+        }
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+    $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
+
+    expect($deployment->status)->toBe('failed');
+    expect($action->log)->toContain('No such container: lifna-missing-main');
+    expect($action->message)->toContain('composer install failed');
 });

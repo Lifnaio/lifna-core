@@ -102,6 +102,9 @@ class ActionController extends Controller
         if (! $env || ! $branch) {
             return back()->with('error', 'Cannot retry deploy: missing environment or branch.');
         }
+        if (blank($env->server_path)) {
+            return $this->retryProvision($site, $user);
+        }
         if ($env->status === 'deploying') {
             return back()->with('error', 'A deployment is already in progress.');
         }

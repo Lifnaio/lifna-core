@@ -119,6 +119,16 @@ class DeploymentService
 
         $action->progress(5, 'Starting deploy...');
 
+        if ($this->provisioner instanceof RealSiteProvisioningService && blank($env->server_path)) {
+            $reason = 'Environment has no provisioned container. Retry site provisioning before deploying.';
+            $deployment->appendLog($reason);
+            $this->failDeployment($deployment, $env, $reason);
+            $action->update(['log' => $deployment->log]);
+            $action->fail($reason);
+
+            return;
+        }
+
         // Pre-deploy backup for paid/production environments
         if ($env->isProduction() && $site->billing_status === 'active') {
             $action->progress(10, 'Creating pre-deploy backup...');
@@ -161,7 +171,8 @@ class DeploymentService
         if (! $result['success']) {
             $deployment->appendLog('composer install FAILED: ' . $result['output']);
             $this->failDeployment($deployment, $env, 'composer install failed');
-            $action->fail('composer install failed');
+            $action->update(['log' => $deployment->log]);
+            $action->fail('composer install failed: ' . trim(substr($result['output'], 0, 350)));
 
             return;
         }

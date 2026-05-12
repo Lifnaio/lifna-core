@@ -137,3 +137,37 @@ test('site provisioning retry is blocked while another action is active', functi
     expect($site->fresh()->status)->toBe('failed');
     Queue::assertNotPushed(ProvisionSiteJob::class);
 });
+
+test('retrying a failed deploy without a provisioned container requeues provisioning', function () {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Missing Container',
+        'slug' => 'missing-container',
+        'status' => 'failed',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'status' => 'failed',
+        'server_path' => null,
+        'branch' => 'main',
+    ]);
+    $failedDeploy = Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'deploy',
+        'status' => 'failed',
+        'message' => 'composer install failed',
+        'metadata' => ['branch' => 'main'],
+    ]);
+
+    $response = $this->actingAs($user)->post(route('actions.retry', [$site->slug, $failedDeploy->id]));
+
+    $response->assertRedirect();
+    expect($site->fresh()->status)->toBe('provisioning');
+    expect($env->fresh()->status)->toBe('provisioning');
+    expect(Action::where('site_id', $site->id)->where('type', 'provision')->where('status', 'pending')->exists())->toBeTrue();
+    Queue::assertPushed(ProvisionSiteJob::class);
+});
