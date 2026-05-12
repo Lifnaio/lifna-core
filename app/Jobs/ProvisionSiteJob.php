@@ -19,7 +19,7 @@ class ProvisionSiteJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     // Provisioning is a long-running, partially side-effecting job (creates Docker
-    // volume, container, runs composer + drush si). We don't auto-retry — a failure
+    // volume, container, scaffolds Drupal CMS). We don't auto-retry — a failure
     // is shown to the user with the error and they can re-run from the UI. This
     // also avoids the queue worker re-dispatching mid-run if the job outlasts the
     // queue's retry_after window.
@@ -55,7 +55,7 @@ class ProvisionSiteJob implements ShouldQueue
             $action->progress(15, 'Preparing site infrastructure…');
             $provisioner->provisionSite($site);
 
-            $action->progress(35, 'Creating production environment (first-time Drupal install — typically 1–3 minutes)…');
+            $action->progress(35, 'Creating production environment (Drupal CMS scaffold — typically 1–3 minutes)…');
             $prodEnv = $environmentService->createProductionEnvironment($site);
             $action->progress(75, "Production environment ready at {$prodEnv->url}.");
 

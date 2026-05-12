@@ -207,9 +207,9 @@ For a new Drupal CMS site, the production provisioning flow is:
 
 1. `ProvisionSiteJob` starts on the `provisioning` queue and marks the Action running.
 2. `RealSiteProvisioningService` creates the Docker network/volume and starts `lifna/drupal-runner:1.0`.
-3. The runner entrypoint scaffolds `drupal/cms`, installs Composer dependencies, ensures Drush exists, writes SQLite/trusted-host settings, and runs `drush site:install`.
+3. The runner entrypoint scaffolds `drupal/cms`, installs Composer dependencies, ensures Drush exists, and writes SQLite/trusted-host settings.
 4. Lifna writes platform-managed `lifna.settings.php` for Redis, Solr, MariaDB, and SMTP settings.
-5. The initial deploy runs `composer install`, `drush updb`, `drush cim` when config exists, `drush cr`, and a health check.
+5. The initial deploy runs `composer install`. If Drupal is already installed it also runs `drush updb`, `drush cim` when config exists, `drush cr`, and a health check; otherwise it leaves the browser installer available at the site URL.
 6. Failure at any step marks the Environment/Site/Action failed and records the useful Docker or Drush output.
 
 Production URLs are based on `LIFNA_DOMAIN=lifna.io`:

@@ -75,6 +75,14 @@ test('free site has no billing at creation', function () {
     expect($site->stripe_subscription_id)->toBeNull();
 });
 
+test('real provisioner leaves new Drupal sites for browser installer', function () {
+    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+
+    expect($source)
+        ->toContain("'LIFNA_AUTO_INSTALL=0'")
+        ->not->toContain("'LIFNA_AUTO_INSTALL=1'");
+});
+
 test('customer can retry failed site provisioning', function () {
     Queue::fake();
 

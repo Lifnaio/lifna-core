@@ -65,7 +65,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-e', 'LIFNA_ADMIN_USER=admin',
             '-e', 'LIFNA_ADMIN_PASS=' . $this->generateAdminPassword($env),
             '-e', 'LIFNA_ADMIN_EMAIL=admin@lifna.local',
-            '-e', 'LIFNA_AUTO_INSTALL=1',
+            '-e', 'LIFNA_AUTO_INSTALL=0',
             '-e', 'LIFNA_INSTALL_PROFILE=' . (($site->drupal_package ?? 'drupal/cms') === 'drupal/cms' ? 'drupal_cms_installer' : 'standard'),
         ];
 
@@ -116,7 +116,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // Regenerate Traefik routes (file provider) so this env is reachable.
         app(TraefikRouter::class)->regenerate();
 
-        // Wait for first-boot bootstrap (composer create-project + drush si)
+        // Wait for first-boot bootstrap (composer create-project + Apache ready).
         $healthy = $this->waitForHealthy($container, attempts: 180, sleepSeconds: 5);
         if (! $healthy) {
             $logs = $this->containerLogs($container);
