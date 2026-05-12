@@ -15,12 +15,26 @@ class SecurityUpdateController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $runs = $site->securityUpdateRuns()
-            ->with(['packages', 'approval.reviewer'])
+            ->with(['packages', 'approval.reviewer', 'updateEnvironment'])
             ->paginate(10);
 
         $environments = $site->environments()->whereIn('type', ['production', 'development'])->get();
 
         return view('security-updates.index', compact('site', 'runs', 'environments'));
+    }
+
+    public function checkNow(string $slug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $run = $this->updateService->checkAndCreateRun($site);
+
+        return redirect()
+            ->route('security-updates.index', $site->slug)
+            ->with($run->status === 'failed' ? 'error' : 'success', $run->status === 'no_updates'
+                ? 'Update check complete. No Drupal package updates were found.'
+                : 'Update check complete. Review the packages and create a test site.');
     }
 
     public function show(string $slug, SecurityUpdateRun $run)
@@ -66,7 +80,7 @@ class SecurityUpdateController extends Controller
             return back()->withErrors(['error' => $e->getMessage()]);
         }
 
-        return back()->with('success', 'Update job queued — a test environment will be built and you\'ll be notified when it\'s ready to review.');
+        return back()->with('success', 'Test site is being prepared. Review it before pushing the update branch to main.');
     }
 
     public function updateSettings(Request $request, string $slug)

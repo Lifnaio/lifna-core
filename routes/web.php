@@ -128,6 +128,7 @@ Route::middleware(['auth', 'not_blocked'])->group(function () {
 
     // Site updates (formerly security updates)
     Route::get('/sites/{slug}/security-updates', [SecurityUpdateController::class, 'index'])->name('security-updates.index');
+    Route::post('/sites/{slug}/security-updates/check', [SecurityUpdateController::class, 'checkNow'])->name('security-updates.check');
     Route::post('/sites/{slug}/security-updates/settings', [SecurityUpdateController::class, 'updateSettings'])->name('security-updates.settings');
     Route::post('/sites/{slug}/security-updates/{run}/apply', [SecurityUpdateController::class, 'applyUpdates'])->name('security-updates.apply');
     Route::get('/sites/{slug}/security-updates/{run}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
