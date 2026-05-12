@@ -2,6 +2,7 @@
 
 return [
     'domain' => env('LIFNA_DOMAIN', 'lifna.io'),
+    'marketing_domain' => env('LIFNA_MARKETING_DOMAIN', 'lifna.io'),
     'base_price_pence' => env('LIFNA_BASE_PRICE_PENCE', 2500),
     'free_trial_days' => (int) env('LIFNA_FREE_TRIAL_DAYS', 60),
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),

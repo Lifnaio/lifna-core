@@ -65,7 +65,7 @@
             class="text-xs font-medium {{ $tone === 'failed' ? 'text-red-700 hover:text-red-800 border border-red-200 hover:border-red-300 px-2.5 py-1 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500/30' : 'text-slate-600 hover:text-slate-900 px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded-md' }}">
             View logs
         </a>
-        @if ($tone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron'], true))
+        @if ($tone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true))
             <form method="POST" action="{{ route('actions.retry', [$action->site->slug, $action->id]) }}">
                 @csrf
                 <button type="submit"

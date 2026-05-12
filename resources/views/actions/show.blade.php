@@ -53,7 +53,7 @@
                             Cancel action
                         </button>
                     </form>
-                @elseif($action->status === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron']))
+                @elseif($action->status === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision']))
                     <form method="POST" action="{{ route('actions.retry', [$site->slug, $action->id]) }}">
                         @csrf
                         <button type="submit" class="px-3 py-1 text-xs text-purple-600 border border-purple-300 rounded-lg hover:bg-purple-50 font-medium">

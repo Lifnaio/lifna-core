@@ -6,6 +6,7 @@ set -euo pipefail
 LIFNA_USER="${LIFNA_USER:-lifna}"
 LIFNA_DIR="/home/${LIFNA_USER}/app"
 DOMAIN="${DOMAIN:-app.lifna.io}"
+MARKETING_DOMAIN="${MARKETING_DOMAIN:-lifna.io}"
 ACME_EMAIL="${ACME_EMAIL:-ops@lifna.io}"
 
 # Set LIFNA_REPO_URL before running:
@@ -51,7 +52,7 @@ echo "==> Configuring nginx"
 cat >/etc/nginx/sites-available/lifna <<NGINX
 server {
     listen 127.0.0.1:8080;
-    server_name ${DOMAIN};
+    server_name ${DOMAIN} ${MARKETING_DOMAIN};
     root ${LIFNA_DIR}/public;
     index index.php;
     location / { try_files \$uri \$uri/ /index.php?\$query_string; }
@@ -106,7 +107,7 @@ cat >"${TRAEFIK_DYNAMIC_DIR}/nginx.yml" <<NGINX_ROUTE
 http:
   routers:
     lifna-app:
-      rule: Host(\`${DOMAIN}\`)
+      rule: Host(\`${DOMAIN}\`) || Host(\`${MARKETING_DOMAIN}\`)
       service: lifna-app
       entryPoints:
         - websecure
@@ -155,6 +156,7 @@ Next steps:
   4. cd ${LIFNA_DIR} && php artisan migrate --force
   5. cd ${LIFNA_DIR} && php artisan db:seed --class=DatabaseSeeder
   6. Point DNS: ${DOMAIN} A → this server's IP
+                ${MARKETING_DOMAIN} A → this server's IP
                 *.lifna.io A → this server's IP (wildcard)
   7. Re-run this script (or just the Traefik step) so shell-broker picks up
      LIFNA_SHELL_* secrets from .env.

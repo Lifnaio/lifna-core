@@ -144,6 +144,35 @@ jobs:
             echo "==> Syncing new production env keys"
             bash scripts/sync-env-defaults.sh .env.production.example .env
 
+            echo "==> Refreshing production edge routing"
+            env_value() {
+              awk -F= -v key="$1" '$1 == key { value = substr($0, index($0, "=") + 1); gsub(/^"|"$/, "", value); print value }' .env | tail -n 1
+            }
+            APP_URL_VALUE="$(env_value APP_URL)"
+            APP_HOST="${APP_URL_VALUE#http://}"
+            APP_HOST="${APP_HOST#https://}"
+            APP_HOST="${APP_HOST%%/*}"
+            APP_HOST="${APP_HOST:-app.lifna.io}"
+            MARKETING_HOST="$(env_value LIFNA_MARKETING_DOMAIN)"
+            MARKETING_HOST="${MARKETING_HOST:-lifna.io}"
+            mkdir -p docker/traefik/dynamic
+            {
+              printf '%s\n' 'http:'
+              printf '%s\n' '  routers:'
+              printf '%s\n' '    lifna-app:'
+              printf '%s\n' "      rule: Host(\`${APP_HOST}\`) || Host(\`${MARKETING_HOST}\`)"
+              printf '%s\n' '      service: lifna-app'
+              printf '%s\n' '      entryPoints:'
+              printf '%s\n' '        - websecure'
+              printf '%s\n' '      tls:'
+              printf '%s\n' '        certResolver: letsencrypt'
+              printf '%s\n' '  services:'
+              printf '%s\n' '    lifna-app:'
+              printf '%s\n' '      loadBalancer:'
+              printf '%s\n' '        servers:'
+              printf '%s\n' '          - url: http://host.docker.internal:8080'
+            } > docker/traefik/dynamic/nginx.yml
+
             echo "==> Running migrations"
             php artisan migrate --force
 

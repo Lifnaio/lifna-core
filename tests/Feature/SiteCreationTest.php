@@ -1,6 +1,8 @@
 <?php
 
 use App\Jobs\ProvisionSiteJob;
+use App\Models\Action;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\Queue;
@@ -71,4 +73,67 @@ test('free site has no billing at creation', function () {
     $site = Site::where('slug', 'free-site')->first();
     expect($site->billing_status)->toBe('free');
     expect($site->stripe_subscription_id)->toBeNull();
+});
+
+test('customer can retry failed site provisioning', function () {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Retry Me',
+        'slug' => 'retry-me',
+        'status' => 'failed',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'status' => 'failed',
+        'server_path' => null,
+        'health_message' => 'Previous provisioning failed.',
+    ]);
+    $failedAction = Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'provision',
+        'status' => 'failed',
+        'message' => 'Provisioning failed.',
+        'started_at' => now()->subMinute(),
+        'finished_at' => now(),
+    ]);
+
+    $response = $this->actingAs($user)->post(route('actions.retry', [$site->slug, $failedAction->id]));
+
+    $response->assertRedirect();
+    expect($site->fresh()->status)->toBe('provisioning');
+    expect($env->fresh()->status)->toBe('provisioning');
+    expect(Action::where('site_id', $site->id)->where('type', 'provision')->where('status', 'pending')->exists())->toBeTrue();
+    Queue::assertPushed(ProvisionSiteJob::class);
+});
+
+test('site provisioning retry is blocked while another action is active', function () {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create(['status' => 'failed']);
+    $failedAction = Action::create([
+        'site_id' => $site->id,
+        'user_id' => $user->id,
+        'type' => 'provision',
+        'status' => 'failed',
+        'message' => 'Provisioning failed.',
+    ]);
+    Action::create([
+        'site_id' => $site->id,
+        'user_id' => $user->id,
+        'type' => 'deploy',
+        'status' => 'running',
+        'message' => 'Deploying.',
+    ]);
+
+    $response = $this->actingAs($user)->post(route('actions.retry', [$site->slug, $failedAction->id]));
+
+    $response->assertSessionHas('error', 'A provisioning or deployment action is already in progress.');
+    expect($site->fresh()->status)->toBe('failed');
+    Queue::assertNotPushed(ProvisionSiteJob::class);
 });

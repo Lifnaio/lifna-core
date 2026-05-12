@@ -42,7 +42,7 @@ class ActionController extends Controller
             'started_at_human' => $action->started_at?->diffForHumans(),
             'duration_seconds' => $action->duration_seconds,
             'is_running' => $action->isRunning(),
-            'can_retry' => $action->status === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron']),
+            'can_retry' => $action->status === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision']),
             'can_cancel' => $action->isRunning(),
             'cancel_url' => route('actions.cancel', [$site->slug, $action->id]),
             'retry_url' => route('actions.retry', [$site->slug, $action->id]),
@@ -69,8 +69,32 @@ class ActionController extends Controller
             'sync' => $this->retrySync($site, $env, $user, $meta['source_id'] ?? null, $meta['mode'] ?? 'full'),
             'cache_clear' => $this->retryDrushCommand($site, $env, $user, 'cache_clear', 'cache:rebuild', "Clear Drupal cache on {$env->name}"),
             'cron' => $this->retryDrushCommand($site, $env, $user, 'cron', 'cron', "Run Drupal cron on {$env->name}"),
+            'provision' => $this->retryProvision($site, $user),
             default => back()->with('error', "Retry not supported for action type '{$action->type}'."),
         };
+    }
+
+    private function retryProvision(Site $site, $user)
+    {
+        $this->authorize('update', $site);
+
+        if ($site->actions()->whereIn('status', ['pending', 'running'])->exists()) {
+            return back()->with('error', 'A provisioning or deployment action is already in progress.');
+        }
+
+        $site->update(['status' => 'provisioning']);
+        $site->environments()
+            ->where('status', 'failed')
+            ->whereNull('server_path')
+            ->update(['status' => 'provisioning', 'health_message' => 'Provisioning re-queued.']);
+
+        $recorder = app(\App\Services\ActionRecorder::class);
+        $action = $recorder->start('provision', $site, null, $user, "Retry: Provisioning site {$site->name}");
+        $action->update(['status' => 'pending', 'message' => 'Provisioning queued (retry).']);
+
+        \App\Jobs\ProvisionSiteJob::dispatch($site, $action->id)->onQueue('provisioning');
+
+        return back()->with('success', 'Provisioning re-queued.');
     }
 
     private function retryDeploy(Site $site, ?\App\Models\Environment $env, $user, ?string $branch)

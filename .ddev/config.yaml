@@ -83,6 +83,7 @@ web_environment:
   - MAIL_FROM_NAME=Lifna
   - LIFNA_PROVISIONING_DRIVER=real
   - LIFNA_DOMAIN=lifna.test
+  - LIFNA_MARKETING_DOMAIN=lifna.ddev.site
   - LIFNA_LOCAL_PORT=8080
   - LIFNA_DOCKER_NETWORK=lifna-net
   - LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
