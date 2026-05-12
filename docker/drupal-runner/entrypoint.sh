@@ -203,9 +203,14 @@ if [ -f /var/www/html/vendor/bin/drush ] && [ -f /var/www/html/web/sites/default
     /usr/local/bin/lifna-heal || true
 
     (
-        for _ in $(seq 1 120); do            # 120 × 15s = 30 min, plenty for the install wizard
+        for _ in $(seq 1 120); do            # 120 x 15s = 30 min for active installer healing
             /usr/local/bin/lifna-heal >> /var/log/lifna-heal.log 2>&1 || true
             sleep 15
+        done
+
+        while true; do                       # keep clearing install marker after slow/manual installs
+            /usr/local/bin/lifna-heal >> /var/log/lifna-heal.log 2>&1 || true
+            sleep 60
         done
     ) &
 fi
