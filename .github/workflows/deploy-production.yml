@@ -59,7 +59,7 @@ jobs:
           XDEBUG_MODE: coverage
         run: |
           mkdir -p coverage
-          vendor/bin/pest --coverage --min=20 --coverage-clover coverage/clover.xml --coverage-text coverage/coverage.txt --only-summary-for-coverage-text
+          vendor/bin/pest --coverage --min=20 --coverage-clover=coverage/clover.xml --coverage-text=coverage/coverage.txt --only-summary-for-coverage-text
           cat coverage/coverage.txt
 
       - name: Upload coverage report
