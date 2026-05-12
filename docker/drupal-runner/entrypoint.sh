@@ -98,6 +98,7 @@ if [ ! -f composer.json ]; then
                 -y
             echo "[lifna] Drupal install complete."
         else
+            touch /var/www/html/.lifna-install-pending
             echo "[lifna] Codebase ready. Complete the install in your browser."
         fi
     fi
@@ -168,6 +169,27 @@ EOF
             echo "[lifna] lifna.settings.php loader appended."
         fi
     '
+fi
+
+# When Drupal CMS is scaffolded but not fully installed, `/` can render a bare
+# login form because the profile has created placeholder user tables. Make the
+# tenant root land on the styled installer until the user completes setup.
+if [ -f /var/www/html/.lifna-install-pending ] && [ -f /var/www/html/web/.htaccess ]; then
+    if ! grep -q "LIFNA_INSTALLER_REDIRECT" /var/www/html/web/.htaccess; then
+        sudo -u www-data bash -c 'python3 - <<'"'"'PY'"'"'
+from pathlib import Path
+
+path = Path("/var/www/html/web/.htaccess")
+text = path.read_text()
+block = """\n# LIFNA_INSTALLER_REDIRECT\nRewriteCond %{DOCUMENT_ROOT}/../.lifna-install-pending -f\nRewriteCond %{REQUEST_URI} ^/$ [OR]\nRewriteCond %{REQUEST_URI} ^/user/login/?$\nRewriteRule ^ https://%{HTTP_HOST}/core/install.php [R=302,L]\n"""
+needle = "RewriteEngine on\n"
+if needle in text:
+    text = text.replace(needle, needle + block, 1)
+else:
+    text = block + "\n" + text
+path.write_text(text)
+PY'
+    fi
 fi
 
 # Self-heal known Drupal CMS install bugs. The heal script is idempotent

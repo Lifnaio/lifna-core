@@ -40,6 +40,20 @@ run_drush() {
     sudo -u www-data vendor/bin/drush "$@"
 }
 
+# Remove the temporary root-to-installer redirect once the admin account has
+# been configured. During the Drupal CMS installer, uid 1 is deliberately a
+# placeholder and root should keep sending users to /core/install.php.
+if [ -f /var/www/html/.lifna-install-pending ]; then
+    ADMIN_READY=$(run_drush php:eval "
+    \$account = \Drupal::entityTypeManager()->getStorage('user')->load(1);
+    echo (\$account && \$account->getAccountName() !== 'placeholder-for-uid-1') ? 1 : 0;
+    " 2>/dev/null | tr -d '\r\n ')
+    if [ "$ADMIN_READY" = "1" ]; then
+        rm -f /var/www/html/.lifna-install-pending
+        echo "[lifna] Drupal installer completed; removed installer redirect marker."
+    fi
+fi
+
 # --- Orphaned drupal_cms_installer reference ---
 # Drupal CMS's install profile registers itself as a module during install
 # and is supposed to be removed at the end. On crash mid-install it stays

@@ -33,10 +33,16 @@ class RealSiteProvisioningService extends SiteProvisioningService
         Log::info("[REAL] Creating environment container {$container} for {$host}");
 
         $this->ensureNetwork();
-        $this->ensureVolume($volume);
-
-        // Tear down any stale container with the same name (idempotent re-runs)
         $this->dockerRm($container);
+
+        if (blank($env->server_path)) {
+            // A newly-created env row can still collide with an old Docker volume
+            // when a user deletes and recreates the same slug. Start clean so the
+            // browser installer is shown instead of an old Drupal database.
+            $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
+        }
+
+        $this->ensureVolume($volume);
 
         $traefikRule = "Host(`{$host}`)";
         $serviceName = $container;

@@ -92,6 +92,29 @@ test('runner heal disables Drupal asset aggregation for predictable CSS serving'
         ->toContain('Disabled CSS/JS aggregation');
 });
 
+test('runner redirects pending installs to Drupal installer', function () {
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+    $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
+
+    expect($entrypoint)
+        ->toContain('.lifna-install-pending')
+        ->toContain('LIFNA_INSTALLER_REDIRECT')
+        ->toContain('/core/install.php');
+
+    expect($heal)
+        ->toContain('placeholder-for-uid-1')
+        ->toContain('removed installer redirect marker');
+});
+
+test('real provisioner removes stale volumes before first scaffold', function () {
+    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+
+    expect($source)
+        ->toContain('blank($env->server_path)')
+        ->toContain("'volume', 'rm', '-f', \$volume")
+        ->toContain('old Docker volume');
+});
+
 test('customer can retry failed site provisioning', function () {
     Queue::fake();
 
