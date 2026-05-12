@@ -4,7 +4,9 @@ use App\Models\Environment;
 use App\Models\SecurityUpdateRun;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\MockSiteProvisioningService;
 use App\Services\SecurityUpdateService;
+use App\Services\SiteProvisioningService;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -146,12 +148,118 @@ test('awaiting approval update page links to test site and push to main', functi
         ->assertSee(route('environments.open', [$site->slug, $updateEnv->slug]), false);
 });
 
+test('applying updates logs composer failure output', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'git_default_branch' => 'main',
+    ]);
+
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'server_path' => 'main-data',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now(),
+    ]);
+
+    $package = $run->packages()->create([
+        'package_name' => 'drupal/core-recommended',
+        'current_version' => '11.3.8',
+        'new_version' => '11.3.9',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runComposerUpdate(Environment $env, array $packages): array
+        {
+            return [
+                'success' => false,
+                'output' => 'Package drupal/not-installed is not listed in composer.json.',
+                'exit_code' => 1,
+            ];
+        }
+    });
+
+    app(SecurityUpdateService::class)->applyUpdates($run, [$package->id], 'main');
+
+    $run->refresh();
+
+    expect($run->status)->toBe('failed');
+    expect($run->log)->toContain('composer update failed');
+    expect($run->log)->toContain('not listed in composer.json');
+});
+
+test('applying updates for lifna-created site creates review environment without git remote', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'type' => 'new',
+        'git_remote_url' => null,
+        'git_default_branch' => 'main',
+    ]);
+
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'server_path' => 'main-data',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now(),
+    ]);
+
+    $package = $run->packages()->create([
+        'package_name' => 'drupal/core-recommended',
+        'current_version' => '11.3.8',
+        'new_version' => '11.3.9',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    app(SecurityUpdateService::class)->applyUpdates($run, [$package->id], 'main');
+
+    $run->refresh();
+
+    expect($run->status)->toBe('awaiting_approval');
+    expect($run->updateEnvironment)->not->toBeNull();
+    expect($run->updateEnvironment->type)->toBe('update');
+    expect($run->approval->decision)->toBe('pending');
+    expect($run->log)->toContain('not connected to a Git remote');
+    expect($run->log)->toContain('Running composer update drupal/core-recommended');
+});
+
 test('approve security update sets approved status', function () {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
-    $site = Site::factory()->create(['billing_status' => 'active']);
-    $env = Environment::factory()->create([
+    $site = Site::factory()->create([
+        'billing_status' => 'active',
+        'type' => 'github',
+        'git_remote_url' => 'https://github.com/example/site.git',
+    ]);
+
+    Environment::factory()->create([
         'site_id' => $site->id,
         'type' => 'production',
         'status' => 'active',

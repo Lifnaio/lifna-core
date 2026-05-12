@@ -88,6 +88,17 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function runComposerUpdate(Environment $env, array $packages): array
+    {
+        Log::info("[MOCK] composer update " . implode(' ', $packages) . " on {$env->name}");
+
+        return [
+            'success' => true,
+            'output' => '[MOCK] composer update ' . implode(' ', $packages) . " completed.\n",
+            'exit_code' => 0,
+        ];
+    }
+
     public function runHealthCheck(Environment $env): array
     {
         Log::info("[MOCK] Health check on {$env->name}");
@@ -103,6 +114,34 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function browserInstallPending(Environment $env): bool
     {
         return false;
+    }
+
+    public function availableDrupalUpdates(Site $site, string $policy): array
+    {
+        $security = [[
+            'package_name' => 'drupal/core-recommended',
+            'current_version' => '11.3.8',
+            'new_version' => '11.3.9',
+            'package_type' => 'core',
+            'is_security_update' => true,
+            'advisory_url' => 'https://www.drupal.org/security',
+            'selected' => true,
+        ]];
+
+        $stable = [[
+            'package_name' => 'drupal/pathauto',
+            'current_version' => '8.x-1.14',
+            'new_version' => '8.x-1.15',
+            'package_type' => 'module',
+            'is_security_update' => false,
+            'advisory_url' => null,
+            'selected' => true,
+        ]];
+
+        return match ($policy) {
+            'stable', 'rc' => array_merge($security, $stable),
+            default => $security,
+        };
     }
 
     public function fetchGitLog(Site $site, string $branch): array

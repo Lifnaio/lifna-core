@@ -40,22 +40,22 @@ class SecurityUpdateService
     // Discovery phase: find available packages and pause for user selection.
     private function performUpdateCheck(SecurityUpdateRun $run, Site $site): void
     {
-        $mockPackages = $this->getMockUpdates($site);
+        $packages = $this->provisioner->availableDrupalUpdates($site, $site->update_policy ?? 'security');
 
-        if (empty($mockPackages)) {
+        if (empty($packages)) {
             $run->update(['status' => 'no_updates', 'finished_at' => now()]);
             $run->appendLog('No updates available for the configured policy.');
 
             return;
         }
 
-        foreach ($mockPackages as $pkg) {
+        foreach ($packages as $pkg) {
             $run->packages()->create($pkg);
         }
 
         // Pause here — user chooses which packages and which branch before we proceed.
         $run->update(['status' => 'packages_found']);
-        $run->appendLog('Found ' . count($mockPackages) . ' available update(s). Awaiting package selection.');
+        $run->appendLog('Found ' . count($packages) . ' available update(s). Awaiting package selection.');
     }
 
     // Apply phase: triggered by the user after selecting packages and target branch.
@@ -95,38 +95,107 @@ class SecurityUpdateService
 
     private function buildAndDeploy(SecurityUpdateRun $run, Site $site, string $branchName, string $sourceBranch): void
     {
-        // Create update branch off the chosen source
-        $this->provisioner->createBranch($site, $branchName, $sourceBranch);
-        $run->appendLog("Created update branch: {$branchName}");
+        $sourceEnv = $site->environments()
+            ->where('branch', $sourceBranch)
+            ->whereNotNull('server_path')
+            ->first();
+
+        if (! $sourceEnv) {
+            throw new \RuntimeException("No provisioned environment found for branch {$sourceBranch}.");
+        }
+
+        $usesGit = in_array($site->type, ['github', 'gitlab'], true) && filled($site->git_remote_url);
+        if ($usesGit) {
+            $created = $this->provisioner->createBranch($site, $branchName, $sourceBranch);
+            if (! $created) {
+                throw new \RuntimeException("Could not create update branch {$branchName} from {$sourceBranch}.");
+            }
+            $run->appendLog("Created update branch: {$branchName}");
+        } else {
+            $run->appendLog("Preparing update copy from {$sourceEnv->name}. This Lifna-created site is not connected to a Git remote.");
+        }
 
         // Create ephemeral update environment
         $run->update(['status' => 'building']);
+        $envSlug = 'site-upd-' . now()->format('YmdHi');
         $updateEnv = $site->environments()->create([
             'name' => 'site-update-' . now()->format('YmdHi'),
-            'slug' => 'site-upd-' . now()->format('YmdHi'),
+            'slug' => $envSlug,
             'type' => 'update',
             'branch' => $branchName,
-            'url' => 'https://site-upd.' . $site->slug . '.' . config('lifna.domain'),
+            'url' => 'https://' . $envSlug . '.' . $site->slug . '.' . config('lifna.domain'),
             'status' => 'provisioning',
         ]);
 
-        $this->provisioner->createEnvironment($site, $updateEnv);
+        if (! $this->provisioner->createEnvironment($site, $updateEnv)) {
+            $message = $updateEnv->fresh()->health_message ?: 'Container creation failed.';
+            throw new \RuntimeException("Could not create test environment: {$message}");
+        }
         $run->update(['update_environment_id' => $updateEnv->id]);
 
-        $run->appendLog('Running composer update...');
-        $composerResult = $this->provisioner->runComposerInstall($updateEnv);
+        $run->appendLog("Copying codebase from {$sourceEnv->name}...");
+        $codeSync = $this->provisioner->syncCodebase($sourceEnv, $updateEnv);
+        if (! $codeSync['success']) {
+            throw new \RuntimeException('Codebase sync failed: ' . trim($codeSync['output']));
+        }
+
+        $run->appendLog("Copying database and files from {$sourceEnv->name}...");
+        $owner = $site->user;
+        if (! $owner) {
+            throw new \RuntimeException('Site has no owner for update snapshot.');
+        }
+
+        $sourceSnapshot = $this->backupService->createManualBackup($site, $sourceEnv, $owner);
+        if ($sourceSnapshot->status !== 'complete') {
+            throw new \RuntimeException("Source snapshot failed ({$sourceSnapshot->status}).");
+        }
+        $dbRestore = $this->provisioner->restoreDatabase($updateEnv, $sourceSnapshot->db_path);
+        if (! $dbRestore['success']) {
+            throw new \RuntimeException('Database restore failed: ' . trim($dbRestore['output']));
+        }
+        $filesRestore = $this->provisioner->restoreFiles($updateEnv, $sourceSnapshot->files_path);
+        if (! $filesRestore['success']) {
+            throw new \RuntimeException('Files restore failed: ' . trim($filesRestore['output']));
+        }
+
+        $packages = $run->packages()->where('selected', true)->pluck('package_name')->all();
+        $run->appendLog('Running composer update ' . implode(' ', $packages) . '...');
+        $composerResult = $this->provisioner->runComposerUpdate($updateEnv, $packages);
         if (! $composerResult['success']) {
             $run->update(['status' => 'failed', 'finished_at' => now()]);
-            $run->appendLog('composer update failed.');
+            $run->appendLog('composer update failed: ' . trim(substr($composerResult['output'], -4000)));
             $updateEnv->update(['status' => 'failed']);
 
             return;
+        }
+        $run->appendLog(trim(substr($composerResult['output'], -2000)) ?: 'composer update completed.');
+
+        $this->runDrushOrFail($run, $updateEnv, 'updb -y', 'Database updates');
+        $this->clearInstallerMarker($updateEnv);
+        $this->runDrushOrFail($run, $updateEnv, 'cache:rebuild', 'Cache rebuild');
+
+        if ($usesGit) {
+            $this->provisioner->runGitCommand($updateEnv, ['add', 'composer.json', 'composer.lock']);
+            $commit = $this->provisioner->runGitCommand($updateEnv, ['commit', '-m', 'Apply Lifna Drupal updates']);
+            if (! $commit['success'] && ! str_contains($commit['output'], 'nothing to commit')) {
+                throw new \RuntimeException('Could not commit update branch: ' . trim($commit['output']));
+            }
+            $push = $this->provisioner->runGitCommand($updateEnv, ['push', 'origin', $branchName]);
+            if (! $push['success']) {
+                throw new \RuntimeException('Could not push update branch: ' . trim($push['output']));
+            }
         }
 
         $run->update(['status' => 'deploying']);
         $health = $this->provisioner->runHealthCheck($updateEnv);
         $run->appendLog('Health check: ' . $health['message']);
         $updateEnv->update(['status' => 'active', 'health_ok' => $health['success']]);
+        if (! $health['success']) {
+            $run->update(['status' => 'failed', 'finished_at' => now()]);
+            $run->appendLog('Test environment failed health checks. Updates were not approved automatically.');
+
+            return;
+        }
 
         $run->approval()->create(['decision' => 'pending']);
         $run->update(['status' => 'awaiting_approval', 'finished_at' => now()]);
@@ -153,7 +222,13 @@ class SecurityUpdateService
         $run->update(['status' => 'approved']);
         $run->appendLog("Approved by {$user->name}. Merging to {$run->site->git_default_branch}...");
 
-        $this->mergeAndDeploy($run);
+        try {
+            $this->mergeAndDeploy($run);
+        } catch (\Throwable $e) {
+            $run->update(['status' => 'failed', 'finished_at' => now()]);
+            $run->appendLog('Error: ' . $e->getMessage());
+            Log::error('Site update approval failed', ['run_id' => $run->id, 'error' => $e->getMessage()]);
+        }
     }
 
     public function reject(SecurityUpdateRun $run, User $user, ?string $notes = null): void
@@ -183,6 +258,37 @@ class SecurityUpdateService
         $site = $run->site;
         $run->update(['status' => 'merging']);
 
+        $usesGit = in_array($site->type, ['github', 'gitlab'], true) && filled($site->git_remote_url);
+        if (! $usesGit) {
+            $prodEnv = $site->productionEnvironment;
+            $updateEnv = $run->updateEnvironment;
+            if (! $prodEnv || ! $updateEnv) {
+                $run->update(['status' => 'failed']);
+                $run->appendLog('Could not find production or test environment.');
+
+                return;
+            }
+
+            $this->backupService->createPreDeployBackup($site, $prodEnv);
+            $sync = $this->provisioner->syncCodebase($updateEnv, $prodEnv);
+            if (! $sync['success']) {
+                $run->update(['status' => 'failed']);
+                $run->appendLog('Code sync to production failed: ' . trim($sync['output']));
+
+                return;
+            }
+            $this->runDrushOrFail($run, $prodEnv, 'updb -y', 'Production database updates');
+            $this->clearInstallerMarker($prodEnv);
+            $this->runDrushOrFail($run, $prodEnv, 'cache:rebuild', 'Production cache rebuild');
+            $prodEnv->update(['last_deploy_at' => now(), 'health_ok' => true]);
+            $run->update(['status' => 'merged']);
+            $run->appendLog('Updates applied to main environment.');
+
+            $this->environmentService->deleteEnvironment($updateEnv);
+
+            return;
+        }
+
         $merged = $this->provisioner->mergeBranch($site, $run->branch_name, $site->git_default_branch);
         if (! $merged) {
             $run->update(['status' => 'failed']);
@@ -207,105 +313,21 @@ class SecurityUpdateService
         }
     }
 
-    private function getMockUpdates(Site $site): array
+    private function runDrushOrFail(SecurityUpdateRun $run, Environment $env, string $command, string $label): void
     {
-        // MVP: simulate `drush pm:updatestatus`. Real implementation calls the Drupal update API.
-        $policy = $site->update_policy ?? 'security';
+        $run->appendLog("{$label}: drush {$command}");
 
-        $security = [
-            [
-                'package_name' => 'drupal/metatag',
-                'current_version' => '2.2.0',
-                'new_version' => '2.2.1',
-                'package_type' => 'module',
-                'is_security_update' => true,
-                'advisory_url' => 'https://www.drupal.org/sa-contrib-2026-018',
-                'selected' => true,
-            ],
-        ];
+        $result = $this->provisioner->runDrushCommand($env, $command);
+        if (! $result['success']) {
+            throw new \RuntimeException("{$label} failed: " . trim(substr($result['output'], -4000)));
+        }
+    }
 
-        $stable = [
-            [
-                'package_name' => 'drupal/core',
-                'current_version' => '11.3.8',
-                'new_version' => '11.3.9',
-                'package_type' => 'core',
-                'is_security_update' => false,
-                'advisory_url' => null,
-                'selected' => true,
-            ],
-            [
-                'package_name' => 'drupal/canvas',
-                'current_version' => '1.3.3',
-                'new_version' => '1.4.0',
-                'package_type' => 'module',
-                'is_security_update' => false,
-                'advisory_url' => null,
-                'selected' => true,
-            ],
-            [
-                'package_name' => 'drupal/eca',
-                'current_version' => '3.1.1',
-                'new_version' => '3.1.2',
-                'package_type' => 'module',
-                'is_security_update' => false,
-                'advisory_url' => null,
-                'selected' => true,
-            ],
-            [
-                'package_name' => 'drupal/pathauto',
-                'current_version' => '8.x-1.14',
-                'new_version' => '8.x-1.15',
-                'package_type' => 'module',
-                'is_security_update' => false,
-                'advisory_url' => null,
-                'selected' => true,
-            ],
-            [
-                'package_name' => 'drupal/tagify',
-                'current_version' => '1.2.50',
-                'new_version' => '1.2.51',
-                'package_type' => 'module',
-                'is_security_update' => false,
-                'advisory_url' => null,
-                'selected' => true,
-            ],
-            [
-                'package_name' => 'drupal/easy_encryption',
-                'current_version' => '1.0.0',
-                'new_version' => '1.0.2',
-                'package_type' => 'module',
-                'is_security_update' => false,
-                'advisory_url' => null,
-                'selected' => true,
-            ],
-        ];
-
-        $rc = [
-            [
-                'package_name' => 'drupal/webform',
-                'current_version' => '6.3.0-beta8',
-                'new_version' => '6.3.0-beta9',
-                'package_type' => 'module',
-                'is_security_update' => false,
-                'advisory_url' => null,
-                'selected' => true,
-            ],
-            [
-                'package_name' => 'drupal/ai',
-                'current_version' => '1.3.3',
-                'new_version' => '1.3.4',
-                'package_type' => 'module',
-                'is_security_update' => false,
-                'advisory_url' => null,
-                'selected' => true,
-            ],
-        ];
-
-        return match ($policy) {
-            'stable' => array_merge($security, $stable),
-            'rc' => array_merge($security, $stable, $rc),
-            default => $security,
-        };
+    private function clearInstallerMarker(Environment $env): void
+    {
+        $this->provisioner->runDrushCommand(
+            $env,
+            'php:eval "if (defined(\'DRUPAL_ROOT\')) { @unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\'); }"'
+        );
     }
 }

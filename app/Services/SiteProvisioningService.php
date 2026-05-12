@@ -23,7 +23,11 @@ abstract class SiteProvisioningService
 
     abstract public function runComposerInstall(Environment $env): array;
 
+    abstract public function runComposerUpdate(Environment $env, array $packages): array;
+
     abstract public function runHealthCheck(Environment $env): array;
+
+    abstract public function availableDrupalUpdates(Site $site, string $policy): array;
 
     abstract public function browserInstallPending(Environment $env): bool;
 

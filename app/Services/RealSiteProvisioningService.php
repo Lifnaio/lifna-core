@@ -362,6 +362,90 @@ class RealSiteProvisioningService extends SiteProvisioningService
         return $this->runProcess($args, timeout: 600);
     }
 
+    public function runComposerUpdate(Environment $env, array $packages): array
+    {
+        $packages = array_values(array_filter(array_unique($packages)));
+        if ($packages === []) {
+            return ['success' => false, 'output' => 'No Composer packages selected for update.', 'exit_code' => 1];
+        }
+
+        $container = $this->containerName($env->site, $env);
+        $args = [
+            config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
+            '-w', '/var/www/html',
+            '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
+            $container,
+            'composer', 'update',
+            ...$packages,
+            '--with-all-dependencies',
+            '--no-interaction',
+            '--prefer-dist',
+            '--optimize-autoloader',
+        ];
+
+        return $this->runProcess($args, timeout: 1800);
+    }
+
+    public function availableDrupalUpdates(Site $site, string $policy): array
+    {
+        $env = $site->productionEnvironment ?? $site->environments()->whereNotNull('server_path')->first();
+        if (! $env || blank($env->server_path)) {
+            return [];
+        }
+
+        $container = $this->containerName($site, $env);
+        $outdated = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            $container, 'composer', 'outdated', 'drupal/*', '--direct', '--format=json',
+        ], timeout: 180);
+
+        if (! $outdated['success'] && ! str_contains($outdated['output'], '"installed"')) {
+            Log::warning('[REAL] Composer outdated failed', ['site' => $site->slug, 'output' => $outdated['output']]);
+
+            return [];
+        }
+
+        $payload = $this->decodeComposerJson($outdated['output']);
+        $installed = $payload['installed'] ?? [];
+        if (! is_array($installed)) {
+            return [];
+        }
+
+        $securityPackages = $this->composerAuditPackages($container);
+
+        $updates = [];
+        foreach ($installed as $package) {
+            if (! is_array($package)) {
+                continue;
+            }
+
+            $name = (string) ($package['name'] ?? '');
+            $current = is_scalar($package['version'] ?? null) ? (string) $package['version'] : null;
+            $latest = is_scalar($package['latest'] ?? null) ? (string) $package['latest'] : null;
+            if (! str_starts_with($name, 'drupal/') || ! $current || ! $latest || $current === $latest) {
+                continue;
+            }
+
+            $isSecurityUpdate = in_array($name, $securityPackages, true);
+            if ($policy === 'security' && ! $isSecurityUpdate) {
+                continue;
+            }
+
+            $updates[] = [
+                'package_name' => $name,
+                'current_version' => $current,
+                'new_version' => $latest,
+                'package_type' => str_starts_with($name, 'drupal/core') ? 'core' : 'module',
+                'is_security_update' => $isSecurityUpdate,
+                'advisory_url' => $isSecurityUpdate ? 'https://www.drupal.org/security' : null,
+                'selected' => true,
+            ];
+        }
+
+        return $updates;
+    }
+
     public function runHealthCheck(Environment $env): array
     {
         $container = $this->containerName($env->site, $env);
@@ -976,6 +1060,32 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         return "Recent container logs:\n" . $output;
+    }
+
+    private function composerAuditPackages(string $container): array
+    {
+        $audit = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            $container, 'composer', 'audit', '--format=json',
+        ], timeout: 180);
+
+        $payload = $this->decodeComposerJson($audit['output']);
+        $advisories = $payload['advisories'] ?? [];
+
+        return is_array($advisories) ? array_keys($advisories) : [];
+    }
+
+    private function decodeComposerJson(string $output): array
+    {
+        $start = strpos($output, '{');
+        if ($start === false) {
+            return [];
+        }
+
+        $json = substr($output, $start);
+        $payload = json_decode($json, true);
+
+        return is_array($payload) ? $payload : [];
     }
 
     private function runProcess(array $args, int $timeout = 60): array
