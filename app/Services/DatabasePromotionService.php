@@ -49,6 +49,7 @@ class DatabasePromotionService
                 $this->backups->createPreSyncBackup($site, $env);
             } catch (\Throwable $e) {
                 $log .= "[{$env->slug}] backup failed: {$e->getMessage()}\n";
+
                 return ['success' => false, 'output' => $log];
             }
         }
@@ -72,6 +73,7 @@ class DatabasePromotionService
                 foreach ($envs as $revertEnv) {
                     $this->provisioner->createEnvironment($site, $revertEnv->fresh());
                 }
+
                 return ['success' => false, 'output' => $log];
             }
 
@@ -79,7 +81,7 @@ class DatabasePromotionService
             $this->provisioner->createEnvironment($site, $env->fresh());
         }
 
-        return ['success' => true, 'output' => $log . "Promotion complete."];
+        return ['success' => true, 'output' => $log . 'Promotion complete.'];
     }
 
     /**
@@ -100,10 +102,10 @@ class DatabasePromotionService
         //    partial schema/data behind. DROP also drops the user's grants, so
         //    we re-grant after CREATE.
         $resetSql = sprintf(
-            "DROP DATABASE IF EXISTS `%s`; "
-            . "CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; "
+            'DROP DATABASE IF EXISTS `%s`; '
+            . 'CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; '
             . "GRANT ALL ON `%s`.* TO '%s'@'%%'; "
-            . "FLUSH PRIVILEGES;",
+            . 'FLUSH PRIVILEGES;',
             $env->db_name, $env->db_name, $env->db_name, $env->db_user,
         );
         $reset = new Process([

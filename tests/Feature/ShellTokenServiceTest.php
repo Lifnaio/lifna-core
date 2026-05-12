@@ -74,5 +74,5 @@ test('mint throws if no secret is configured', function () {
     $env = Environment::factory()->create();
 
     expect(fn () => (new ShellTokenService)->mint($user, $env, 'c1'))
-        ->toThrow(\RuntimeException::class);
+        ->toThrow(RuntimeException::class);
 });

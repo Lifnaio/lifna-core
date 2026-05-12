@@ -4,13 +4,13 @@
         <div>
             <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email address</label>
             <input id="email" name="email" type="email" autocomplete="email" required value="{{ old('email') }}"
-                   class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
         </div>
 
         <div>
             <label for="password" class="block text-sm font-medium text-slate-700 mb-1">Password</label>
             <input id="password" name="password" type="password" autocomplete="current-password" required
-                   class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
         </div>
 
         <label class="flex items-center gap-2 text-sm">

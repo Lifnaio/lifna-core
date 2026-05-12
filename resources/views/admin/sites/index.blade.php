@@ -21,27 +21,27 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    @foreach($sites as $site)
-                    @php
-                        $tone = match ($site->status) {
-                            'active' => 'success',
-                            'provisioning' => 'info',
-                            'failed' => 'danger',
-                            default => 'neutral',
-                        };
-                    @endphp
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-5 py-2.5">
-                            <p class="text-sm font-semibold text-slate-900">{{ $site->name }}</p>
-                            <p class="text-xs text-slate-500 font-mono">{{ $site->slug }}</p>
-                        </td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600">{{ $site->user->email ?? '—' }}</td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600">{{ $site->agency->name ?? '—' }}</td>
-                        <td class="px-5 py-2.5"><x-badge :tone="$tone">{{ $site->status }}</x-badge></td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600">{{ $site->billing_status }}</td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600 font-mono">{{ $site->environments_count }}</td>
-                        <td class="px-5 py-2.5 text-xs text-slate-500">{{ $site->created_at->format('d M Y') }}</td>
-                    </tr>
+                    @foreach ($sites as $site)
+                        @php
+                            $tone = match ($site->status) {
+                                'active' => 'success',
+                                'provisioning' => 'info',
+                                'failed' => 'danger',
+                                default => 'neutral',
+                            };
+                        @endphp
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-5 py-2.5">
+                                <p class="text-sm font-semibold text-slate-900">{{ $site->name }}</p>
+                                <p class="text-xs text-slate-500 font-mono">{{ $site->slug }}</p>
+                            </td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600">{{ $site->user->email ?? '—' }}</td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600">{{ $site->agency->name ?? '—' }}</td>
+                            <td class="px-5 py-2.5"><x-badge :tone="$tone">{{ $site->status }}</x-badge></td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600">{{ $site->billing_status }}</td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600 font-mono">{{ $site->environments_count }}</td>
+                            <td class="px-5 py-2.5 text-xs text-slate-500">{{ $site->created_at->format('d M Y') }}</td>
+                        </tr>
                     @endforeach
                 </tbody>
             </table>

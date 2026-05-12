@@ -15,27 +15,28 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    @foreach($agencies as $agency)
-                    @php
-                        $discTone = match ($agency->discount_status) {
-                            'approved' => 'success',
-                            'applied' => 'warning',
-                            default => 'neutral',
-                        };
-                    @endphp
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-5 py-2.5">
-                            <p class="text-sm font-semibold text-slate-900">{{ $agency->name }}</p>
-                            <p class="text-xs text-slate-500 font-mono">{{ $agency->slug }}</p>
-                        </td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600">{{ $agency->owner->email ?? '—' }}</td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600 font-mono">{{ $agency->sites_count }}</td>
-                        <td class="px-5 py-2.5">
-                            <x-badge :tone="$discTone">{{ $agency->discount_status }}{{ $agency->discount_percent > 0 ? ' · ' . $agency->discount_percent . '%' : '' }}</x-badge>
-                        </td>
-                        <td class="px-5 py-2.5 text-sm font-medium text-slate-900">£{{ number_format($agency->payout_balance, 2) }}</td>
-                        <td class="px-5 py-2.5 text-xs text-slate-500">{{ $agency->created_at->format('d M Y') }}</td>
-                    </tr>
+                    @foreach ($agencies as $agency)
+                        @php
+                            $discTone = match ($agency->discount_status) {
+                                'approved' => 'success',
+                                'applied' => 'warning',
+                                default => 'neutral',
+                            };
+                        @endphp
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-5 py-2.5">
+                                <p class="text-sm font-semibold text-slate-900">{{ $agency->name }}</p>
+                                <p class="text-xs text-slate-500 font-mono">{{ $agency->slug }}</p>
+                            </td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600">{{ $agency->owner->email ?? '—' }}</td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600 font-mono">{{ $agency->sites_count }}</td>
+                            <td class="px-5 py-2.5">
+                                <x-badge
+                                    :tone="$discTone">{{ $agency->discount_status }}{{ $agency->discount_percent > 0 ? ' · ' . $agency->discount_percent . '%' : '' }}</x-badge>
+                            </td>
+                            <td class="px-5 py-2.5 text-sm font-medium text-slate-900">£{{ number_format($agency->payout_balance, 2) }}</td>
+                            <td class="px-5 py-2.5 text-xs text-slate-500">{{ $agency->created_at->format('d M Y') }}</td>
+                        </tr>
                     @endforeach
                 </tbody>
             </table>

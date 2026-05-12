@@ -36,7 +36,7 @@
         </table>
     </div>
 
-    @if($registrations->hasPages())
+    @if ($registrations->hasPages())
         <div class="border-t border-slate-100 px-5 py-4">
             {{ $registrations->links() }}
         </div>

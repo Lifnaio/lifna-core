@@ -13,11 +13,15 @@
                 <div>
                     <h1 class="text-xl font-bold text-gray-900">Deployment #{{ $deployment->id }}</h1>
                     <p class="text-sm text-gray-500 mt-1">
-                        {{ $deployment->environment->name ?? '—' }} · branch <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">{{ $deployment->branch }}</code>
-                        @if($deployment->triggeredBy) · by {{ $deployment->triggeredBy->name }} @endif
+                        {{ $deployment->environment->name ?? '—' }} · branch <code
+                            class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">{{ $deployment->branch }}</code>
+                        @if ($deployment->triggeredBy)
+                            · by {{ $deployment->triggeredBy->name }}
+                        @endif
                     </p>
                 </div>
-                <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold
+                <span
+                    class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold
                     {{ $deployment->status === 'success' ? 'bg-green-100 text-green-800' : '' }}
                     {{ $deployment->status === 'failed' ? 'bg-red-100 text-red-800' : '' }}
                     {{ $deployment->status === 'running' ? 'bg-blue-100 text-blue-800' : '' }}
@@ -44,27 +48,28 @@
                 </div>
             </dl>
 
-            @if($deployment->steps)
-            <div class="mb-6">
-                <h2 class="text-sm font-semibold text-gray-900 mb-3">Steps</h2>
-                <div class="space-y-2">
-                    @foreach($deployment->steps as $step)
-                    <div class="flex items-center gap-3 text-sm">
-                        <span class="{{ $step['status'] === 'ok' ? 'text-green-600' : ($step['status'] === 'failed' ? 'text-red-600' : 'text-yellow-600') }}">
-                            {{ $step['status'] === 'ok' ? '✓' : ($step['status'] === 'failed' ? '✗' : '⚠') }}
-                        </span>
-                        <span class="font-medium text-gray-700">{{ str_replace('_', ' ', $step['step']) }}</span>
+            @if ($deployment->steps)
+                <div class="mb-6">
+                    <h2 class="text-sm font-semibold text-gray-900 mb-3">Steps</h2>
+                    <div class="space-y-2">
+                        @foreach ($deployment->steps as $step)
+                            <div class="flex items-center gap-3 text-sm">
+                                <span
+                                    class="{{ $step['status'] === 'ok' ? 'text-green-600' : ($step['status'] === 'failed' ? 'text-red-600' : 'text-yellow-600') }}">
+                                    {{ $step['status'] === 'ok' ? '✓' : ($step['status'] === 'failed' ? '✗' : '⚠') }}
+                                </span>
+                                <span class="font-medium text-gray-700">{{ str_replace('_', ' ', $step['step']) }}</span>
+                            </div>
+                        @endforeach
                     </div>
-                    @endforeach
                 </div>
-            </div>
             @endif
 
-            @if($deployment->log)
-            <div>
-                <h2 class="text-sm font-semibold text-gray-900 mb-3">Deployment log</h2>
-                <pre class="bg-gray-900 text-green-400 text-xs rounded-lg p-4 overflow-x-auto whitespace-pre-wrap font-mono leading-5 max-h-96 overflow-y-auto">{{ $deployment->log }}</pre>
-            </div>
+            @if ($deployment->log)
+                <div>
+                    <h2 class="text-sm font-semibold text-gray-900 mb-3">Deployment log</h2>
+                    <pre class="bg-gray-900 text-green-400 text-xs rounded-lg p-4 overflow-x-auto whitespace-pre-wrap font-mono leading-5 max-h-96 overflow-y-auto">{{ $deployment->log }}</pre>
+                </div>
             @endif
         </div>
     </div>

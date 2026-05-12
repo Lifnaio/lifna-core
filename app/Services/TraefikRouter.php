@@ -20,9 +20,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 class TraefikRouter
 {
-    public function __construct(private readonly string $configPath = '')
-    {
-    }
+    public function __construct(private readonly string $configPath = '') {}
 
     /**
      * Rebuild the dynamic config from the current set of provisioned environments.

@@ -276,9 +276,9 @@ class UsageService
             }
         }
         $record = $site->currentUsage;
-        $dbMb    = $record ? $record->db_size_bytes    / 1024 / 1024 : 0.0;
+        $dbMb = $record ? $record->db_size_bytes / 1024 / 1024 : 0.0;
         $filesMb = $record ? $record->files_size_bytes / 1024 / 1024 : 0.0;
-        $solrMb  = $record ? ($record->solr_size_bytes ?? 0) / 1024 / 1024 : 0.0;
+        $solrMb = $record ? ($record->solr_size_bytes ?? 0) / 1024 / 1024 : 0.0;
         // Solr is intentionally excluded from $used — it's an addon, billed
         // separately, and the quota meter shouldn't tick up when a customer
         // enables Solr. Surfaced informationally below the meter.

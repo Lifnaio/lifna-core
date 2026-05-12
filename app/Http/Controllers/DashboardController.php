@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Action;
 use App\Models\SupportTicket;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -39,16 +38,16 @@ class DashboardController extends Controller
             ->count();
 
         $stats = [
-            'total_sites'         => $sites->count(),
-            'active_sites'        => $sites->where('status', 'active')->count(),
-            'failed_deploys_24h'  => Action::query()
+            'total_sites' => $sites->count(),
+            'active_sites' => $sites->where('status', 'active')->count(),
+            'failed_deploys_24h' => Action::query()
                 ->whereIn('site_id', $siteIds)
                 ->where('type', 'deploy')
                 ->where('status', 'failed')
                 ->where('created_at', '>=', now()->subDay())
                 ->count(),
-            'pending_updates'     => $pendingUpdates,
-            'open_tickets'        => SupportTicket::query()
+            'pending_updates' => $pendingUpdates,
+            'open_tickets' => SupportTicket::query()
                 ->where('user_id', $user->id)
                 ->whereIn('status', ['open', 'in_progress', 'waiting_user'])
                 ->count(),

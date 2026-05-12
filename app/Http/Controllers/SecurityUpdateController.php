@@ -55,8 +55,8 @@ class SecurityUpdateController extends Controller
         $this->authorize('deploy', $site);
 
         $validated = $request->validate([
-            'packages'      => ['required', 'array', 'min:1'],
-            'packages.*'    => ['integer'],
+            'packages' => ['required', 'array', 'min:1'],
+            'packages.*' => ['integer'],
             'source_branch' => ['required', 'string', 'max:255'],
         ]);
 

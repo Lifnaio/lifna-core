@@ -76,7 +76,7 @@ class SiteUsageController extends Controller
                 ->where('status', 'success')
                 ->where('created_at', '>=', $since)
                 ->whereNotNull('duration_seconds')
-                ->avg('duration_seconds') ?? 0
+                ->avg('duration_seconds') ?? 0,
         );
 
         $latestSnapshot = $snapshots->last();

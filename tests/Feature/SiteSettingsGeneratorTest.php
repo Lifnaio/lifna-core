@@ -15,9 +15,9 @@ test('emits redis block when redis_enabled', function () {
 
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
 
-    expect($out)->toContain("redis.connection")
+    expect($out)->toContain('redis.connection')
         ->and($out)->toContain("'lifna-acme-redis'") // generated sidecar host
-        ->and($out)->toContain("cache_prefix");
+        ->and($out)->toContain('cache_prefix');
 });
 
 test('omits redis block when disabled', function () {

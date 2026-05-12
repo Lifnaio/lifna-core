@@ -435,8 +435,10 @@ supervisorctl restart lifna-queue:*
 ## GitHub Actions production deploy
 
 Pull requests into `main` run CI through `.github/workflows/deploy-production.yml`.
-The workflow installs PHP dependencies, builds frontend assets, runs the Pest
-suite, and builds the Drupal runner image.
+The workflow installs PHP dependencies, builds frontend assets, runs Pint,
+Larastan/PHPStan, ESLint, Blade formatting checks, and the Pest suite with a
+20% minimum coverage threshold. It uploads the coverage artifact and builds the
+Drupal runner image.
 
 Pushes to `main` run the same checks first, then deploy production. The deploy
 job SSHes into the Hetzner server, resets `/home/lifna/app` to `origin/main`,

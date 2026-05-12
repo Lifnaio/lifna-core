@@ -69,7 +69,7 @@ test('promoteToMariadb flips db_driver and runs the copy when backup + copy succ
     // partial mock on the promotion service to bypass the docker-exec data-copy
     // step (the orchestration is what's under test, not the docker pipeline).
     $backups = Mockery::mock(BackupService::class);
-    $backups->shouldReceive('createPreSyncBackup')->andReturn(new \App\Models\Backup);
+    $backups->shouldReceive('createPreSyncBackup')->andReturn(new App\Models\Backup);
 
     $svc = Mockery::mock(DatabasePromotionService::class, [
         app(SiteProvisioningService::class),
@@ -92,7 +92,7 @@ test('promoteToMariadb auto-reverts to SQLite when the copy fails', function () 
     ]);
 
     $backups = Mockery::mock(BackupService::class);
-    $backups->shouldReceive('createPreSyncBackup')->andReturn(new \App\Models\Backup);
+    $backups->shouldReceive('createPreSyncBackup')->andReturn(new App\Models\Backup);
 
     $svc = Mockery::mock(DatabasePromotionService::class, [
         app(SiteProvisioningService::class),
@@ -116,7 +116,7 @@ test('promoteToMariadb skips envs without server_path (seeded demo data)', funct
     Environment::factory()->create(['site_id' => $site->id, 'slug' => 'develop', 'server_path' => null]);
 
     $backups = Mockery::mock(BackupService::class);
-    $backups->shouldReceive('createPreSyncBackup')->once()->andReturn(new \App\Models\Backup);
+    $backups->shouldReceive('createPreSyncBackup')->once()->andReturn(new App\Models\Backup);
 
     $svc = Mockery::mock(DatabasePromotionService::class, [
         app(SiteProvisioningService::class),

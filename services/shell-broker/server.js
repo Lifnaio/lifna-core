@@ -32,6 +32,10 @@ const SHELL_USER       = process.env.SHELL_USER || 'www-data';
 const WORKDIR          = process.env.SHELL_WORKDIR || '/var/www/html';
 const IDLE_TIMEOUT_MS  = (parseInt(process.env.IDLE_TIMEOUT_SECONDS || '900', 10)) * 1000;
 
+function ignoreExpectedCloseError() {
+    // The WebSocket or PTY may already be closed; cleanup remains best-effort.
+}
+
 function required(name) {
     const v = process.env[name];
     if (!v) { console.error(`Missing required env: ${name}`); process.exit(1); }
@@ -150,13 +154,13 @@ wss.on('connection', (ws, req) => {
     }
     function killForIdle() {
         closeReason = 'idle_timeout';
-        try { ws.send(JSON.stringify({ type: 'status', text: 'idle timeout — closing' })); } catch {}
-        try { ptyProc.kill(); } catch {}
+        try { ws.send(JSON.stringify({ type: 'status', text: 'idle timeout — closing' })); } catch { ignoreExpectedCloseError(); }
+        try { ptyProc.kill(); } catch { ignoreExpectedCloseError(); }
     }
 
     ptyProc.onData((data) => {
         bumpIdle();
-        try { ws.send(data); } catch {}
+        try { ws.send(data); } catch { ignoreExpectedCloseError(); }
     });
 
     ptyProc.onExit(({ exitCode, signal }) => {
@@ -165,7 +169,7 @@ wss.on('connection', (ws, req) => {
         if (closeReason === 'unknown' && exitCode !== 0 && exitCode !== null) {
             closeReason = 'container_died';
         }
-        try { ws.close(1000, closeReason); } catch {}
+        try { ws.close(1000, closeReason); } catch { ignoreExpectedCloseError(); }
     });
 
     ws.on('message', (raw, isBinary) => {
@@ -199,7 +203,7 @@ wss.on('connection', (ws, req) => {
         const reasonFromClient = reasonBuf?.toString?.('utf8');
         if (reasonFromClient === 'user_quit') closeReason = 'user_quit';
 
-        try { ptyProc.kill(); } catch {}
+        try { ptyProc.kill(); } catch { ignoreExpectedCloseError(); }
 
         const duration = Math.round((Date.now() - startedAt) / 1000);
 

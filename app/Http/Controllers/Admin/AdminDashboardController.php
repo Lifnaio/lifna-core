@@ -17,12 +17,12 @@ class AdminDashboardController extends Controller
         $activeSites = Site::where('billing_status', 'active')->count();
 
         $stats = [
-            'total_users'     => User::count(),
-            'total_sites'     => Site::count(),
-            'active_sites'    => $activeSites,
-            'total_agencies'  => Agency::count(),
-            'open_tickets'    => SupportTicket::whereIn('status', ['open', 'in_progress', 'waiting_user'])->count(),
-            'recent_deploys'  => Deployment::where('created_at', '>=', now()->subDay())->count(),
+            'total_users' => User::count(),
+            'total_sites' => Site::count(),
+            'active_sites' => $activeSites,
+            'total_agencies' => Agency::count(),
+            'open_tickets' => SupportTicket::whereIn('status', ['open', 'in_progress', 'waiting_user'])->count(),
+            'recent_deploys' => Deployment::where('created_at', '>=', now()->subDay())->count(),
             'failed_deploys_24h' => Action::where('type', 'deploy')
                 ->where('status', 'failed')
                 ->where('created_at', '>=', now()->subDay())

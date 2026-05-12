@@ -8,6 +8,10 @@
         <iconify-icon icon="{{ $icon }}" class="text-slate-500 text-2xl"></iconify-icon>
     </div>
     <h3 class="text-base font-semibold text-slate-900">{{ $title }}</h3>
-    @if($description)<p class="text-sm text-slate-500 mt-1 max-w-sm">{{ $description }}</p>@endif
-    @isset($action)<div class="mt-5">{{ $action }}</div>@endisset
+    @if ($description)
+        <p class="text-sm text-slate-500 mt-1 max-w-sm">{{ $description }}</p>
+    @endif
+    @isset($action)
+        <div class="mt-5">{{ $action }}</div>
+    @endisset
 </div>

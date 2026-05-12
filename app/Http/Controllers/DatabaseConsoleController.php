@@ -75,7 +75,7 @@ class DatabaseConsoleController extends Controller
         if ($result['success']) {
             $action->succeed("Query ran in {$durationMs}ms.");
         } else {
-            $action->fail("Query failed: " . substr(trim($output), 0, 500));
+            $action->fail('Query failed: ' . substr(trim($output), 0, 500));
         }
 
         return response()->json([

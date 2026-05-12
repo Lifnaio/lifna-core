@@ -168,7 +168,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
         $preview = strlen($sql) > 80 ? substr($sql, 0, 80) . '...' : $sql;
         Log::info("[MOCK] SQL on {$env->slug}: {$preview}");
 
-        return ['success' => true, 'output' => "[MOCK] executed " . substr_count($sql, ';') . " statement(s).\n", 'exit_code' => 0];
+        return ['success' => true, 'output' => '[MOCK] executed ' . substr_count($sql, ';') . " statement(s).\n", 'exit_code' => 0];
     }
 
     public function syncCodebase(Environment $source, Environment $target): array

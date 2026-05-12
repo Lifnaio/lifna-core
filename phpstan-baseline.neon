@@ -1,0 +1,151 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Relation ''environments'' is not found in App\\Models\\Site model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/BackupSitesCommand.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Site model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/NotifyTrialEndingCommand.php
+
+		-
+			message: '#^Relation ''site'' is not found in App\\Models\\Environment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/RecreateEnvironmentCommand.php
+
+		-
+			message: '#^Relation ''productionEnvironment'' is not found in App\\Models\\Site model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/RunDrupalCronCommand.php
+
+		-
+			message: '#^Relation ''environment'' is not found in App\\Models\\Action model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminDashboardController.php
+
+		-
+			message: '#^Relation ''site'' is not found in App\\Models\\Action model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminDashboardController.php
+
+		-
+			message: '#^Relation ''site'' is not found in App\\Models\\SupportTicket model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminDashboardController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Action model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminDashboardController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Site model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminDashboardController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\SupportTicket model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminDashboardController.php
+
+		-
+			message: '#^Relation ''agency'' is not found in App\\Models\\Site model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSiteController.php
+
+		-
+			message: '#^Relation ''ownedAgency'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSiteController.php
+
+		-
+			message: '#^Relation ''owner'' is not found in App\\Models\\Agency model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSiteController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Site model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSiteController.php
+
+		-
+			message: '#^Relation ''agency'' is not found in App\\Models\\AgencyDiscountApplication model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Relation ''assignedTo'' is not found in App\\Models\\SupportTicket model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Relation ''site'' is not found in App\\Models\\SupportTicket model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\SupportTicket model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Relation ''site'' is not found in App\\Models\\Environment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Environment\:\:\$site\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Environment\:\:\$source\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Relation ''sites'' is not found in App\\Models\\Agency model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/AgencyPayoutService.php
+
+		-
+			message: '#^Relation ''productionEnvironment'' is not found in App\\Models\\Site model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/TraefikRouter.php
+
+		-
+			message: '#^Relation ''site'' is not found in App\\Models\\Environment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/TraefikRouter.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 2
+			path: database/seeders/DatabaseSeeder.php

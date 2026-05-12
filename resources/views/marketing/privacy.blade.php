@@ -2,7 +2,8 @@
     <div class="not-prose flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl mb-8">
         <iconify-icon icon="lucide:alert-triangle" class="text-amber-700 text-xl flex-shrink-0 mt-0.5"></iconify-icon>
         <p class="text-sm text-slate-800">
-            <strong>Legal notice:</strong> Placeholder document. The legal text of this Privacy Policy requires review and approval by a qualified solicitor or data protection specialist before going live. Do not use this document as-is for production services.
+            <strong>Legal notice:</strong> Placeholder document. The legal text of this Privacy Policy requires review and approval by a qualified solicitor or
+            data protection specialist before going live. Do not use this document as-is for production services.
         </p>
     </div>
 
@@ -16,7 +17,8 @@
     <p>[Placeholder — to be completed by legal counsel]</p>
 
     <h2>Your rights (GDPR / UK GDPR)</h2>
-    <p>You have the right to access, rectify, erase, restrict, and port your personal data. You may request account deletion via your account settings or by contacting us.</p>
+    <p>You have the right to access, rectify, erase, restrict, and port your personal data. You may request account deletion via your account settings or by
+        contacting us.</p>
 
     <h2>Contact</h2>
     <p>[Data controller contact details to be inserted]</p>

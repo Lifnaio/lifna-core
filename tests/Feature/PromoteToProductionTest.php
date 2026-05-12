@@ -41,7 +41,7 @@ test('owner can promote a non-prod env to production', function () {
     expect($action)->not->toBeNull()
         ->and($action->status)->toBe('success')
         ->and($action->metadata)->toMatchArray([
-            'source_env'    => 'develop',
+            'source_env' => 'develop',
             'source_branch' => 'develop',
             'target_branch' => 'main',
         ]);
@@ -127,8 +127,9 @@ test('promote fails the action when the merge conflicts', function () {
     // Stub the provisioner so mergeBranch returns false (simulating a Git
     // conflict). The Mock service always returns true, which is fine for
     // the happy path but obscures the failure path entirely.
-    $stub = new class extends \App\Services\MockSiteProvisioningService {
-        public function mergeBranch(\App\Models\Site $site, string $from, string $into): bool
+    $stub = new class extends App\Services\MockSiteProvisioningService
+    {
+        public function mergeBranch(Site $site, string $from, string $into): bool
         {
             return false;
         }

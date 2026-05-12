@@ -202,7 +202,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             sleep(2);
             $ping = $this->runProcess([
                 config('lifna.docker.binary'), 'exec', $name,
-                'mariadb-admin', 'ping', '-h', '127.0.0.1', '-uroot', "-p" . $site->getDbRootPasswordDecrypted(),
+                'mariadb-admin', 'ping', '-h', '127.0.0.1', '-uroot', '-p' . $site->getDbRootPasswordDecrypted(),
             ], timeout: 5);
             if ($ping['success']) {
                 return;
@@ -236,11 +236,11 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $rootPwd = $site->getDbRootPasswordDecrypted();
         $envPwd = $env->getDbPasswordDecrypted();
         $sql = sprintf(
-            "CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; "
+            'CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; '
             . "CREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s'; "
             . "ALTER USER '%s'@'%%' IDENTIFIED BY '%s'; "
             . "GRANT ALL ON `%s`.* TO '%s'@'%%'; "
-            . "FLUSH PRIVILEGES;",
+            . 'FLUSH PRIVILEGES;',
             $env->db_name,
             $env->db_user, $envPwd,
             $env->db_user, $envPwd,

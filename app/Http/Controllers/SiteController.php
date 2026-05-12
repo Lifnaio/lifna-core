@@ -264,7 +264,7 @@ class SiteController extends Controller
      * are baked into the container at boot (sidecars, lifna.settings.php, env vars).
      * Provisioning is idempotent — see EnvironmentService::createProductionEnvironment.
      */
-    private function restartAllEnvs(\App\Models\Site $site, string $reason): void
+    private function restartAllEnvs(Site $site, string $reason): void
     {
         $provisioner = app(\App\Services\SiteProvisioningService::class);
         $recorder = app(\App\Services\ActionRecorder::class);

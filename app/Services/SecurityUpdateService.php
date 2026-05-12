@@ -304,8 +304,8 @@ class SecurityUpdateService
 
         return match ($policy) {
             'stable' => array_merge($security, $stable),
-            'rc'     => array_merge($security, $stable, $rc),
-            default  => $security,
+            'rc' => array_merge($security, $stable, $rc),
+            default => $security,
         };
     }
 }

@@ -28,7 +28,7 @@ Route::get('/', function () {
 
     return view('marketing.welcome');
 })->name('welcome');
-Route::get('/pricing', fn () => view('marketing.pricing'))->name('pricing');
+Route::redirect('/pricing', '/#pricing')->name('pricing');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
@@ -48,7 +48,7 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
 
 // Webhooks (no auth, but HMAC-verified by middleware)
-Route::post('/webhooks/shell/event', [\App\Http\Controllers\Webhooks\ShellEventController::class, 'handle'])
+Route::post('/webhooks/shell/event', [App\Http\Controllers\Webhooks\ShellEventController::class, 'handle'])
     ->middleware('shell.webhook')
     ->name('webhooks.shell.event');
 
@@ -66,12 +66,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/sites/create', [SiteController::class, 'create'])->name('sites.create');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
-    Route::get('/sites/{slug}/usage', [\App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
+    Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
-    Route::post('/sites/{slug}/storage/buy', [\App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');
-    Route::post('/sites/{slug}/storage/remove', [\App\Http\Controllers\StorageController::class, 'remove'])->name('sites.storage.remove');
-    Route::post('/sites/{slug}/storage/refresh', [\App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');
+    Route::post('/sites/{slug}/storage/buy', [App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');
+    Route::post('/sites/{slug}/storage/remove', [App\Http\Controllers\StorageController::class, 'remove'])->name('sites.storage.remove');
+    Route::post('/sites/{slug}/storage/refresh', [App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');
     Route::post('/sites/{slug}/addons', [SiteController::class, 'setAddons'])->name('sites.addons');
     Route::post('/sites/{slug}/database/promote', [SiteController::class, 'promoteDatabase'])->name('sites.database.promote');
     Route::post('/sites/{slug}/billing/activate', [SiteController::class, 'activateBilling'])->name('sites.billing.activate');
@@ -90,9 +90,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/sites/{slug}/environments/{envSlug}/sync', [EnvironmentController::class, 'sync'])->name('environments.sync');
     Route::post('/sites/{slug}/environments/{envSlug}/clear-cache', [EnvironmentController::class, 'clearCache'])->name('environments.clear-cache');
     Route::post('/sites/{slug}/environments/{envSlug}/sanitize', [EnvironmentController::class, 'sanitize'])->name('environments.sanitize');
-    Route::post('/sites/{slug}/environments/{envSlug}/shell', [\App\Http\Controllers\ShellController::class, 'start'])->name('environments.shell-start');
-    Route::get('/sites/{slug}/environments/{envSlug}/db-console', [\App\Http\Controllers\DatabaseConsoleController::class, 'show'])->name('environments.db-console');
-    Route::post('/sites/{slug}/environments/{envSlug}/db-console/run', [\App\Http\Controllers\DatabaseConsoleController::class, 'run'])->name('environments.db-console.run');
+    Route::post('/sites/{slug}/environments/{envSlug}/shell', [App\Http\Controllers\ShellController::class, 'start'])->name('environments.shell-start');
+    Route::get('/sites/{slug}/environments/{envSlug}/db-console', [App\Http\Controllers\DatabaseConsoleController::class, 'show'])->name('environments.db-console');
+    Route::post('/sites/{slug}/environments/{envSlug}/db-console/run', [App\Http\Controllers\DatabaseConsoleController::class, 'run'])->name('environments.db-console.run');
     Route::post('/sites/{slug}/environments/{envSlug}/run-cron', [EnvironmentController::class, 'runCron'])->name('environments.run-cron');
     Route::get('/sites/{slug}/environments/{envSlug}/drupal-logs', [EnvironmentController::class, 'drupalLogs'])->name('environments.drupal-logs');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');

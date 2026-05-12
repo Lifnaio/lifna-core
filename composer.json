@@ -15,6 +15,7 @@
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
+        "larastan/larastan": "^3.9",
         "laravel/pint": "^1.13",
         "laravel/sail": "^1.26",
         "mockery/mockery": "^1.6",
@@ -53,14 +54,21 @@
         "test": [
             "@php artisan test"
         ],
+        "coverage": [
+            "XDEBUG_MODE=coverage vendor/bin/pest --coverage --min=20"
+        ],
         "lint": [
             "@php vendor/bin/pint --test"
+        ],
+        "analyse": [
+            "@php vendor/bin/phpstan analyse --memory-limit=1G"
         ],
         "format": [
             "@php vendor/bin/pint"
         ],
         "check": [
             "@composer lint",
+            "@composer analyse",
             "@php artisan test"
         ]
     },

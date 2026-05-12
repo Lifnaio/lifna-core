@@ -50,8 +50,9 @@ test('production environment urls use lifna domain without local port in product
 test('production provisioning failure is surfaced instead of marking env active', function () {
     $site = Site::factory()->create(['slug' => 'broken']);
 
-    $stub = new class extends MockSiteProvisioningService {
-        public function createEnvironment(\App\Models\Site $site, \App\Models\Environment $env): bool
+    $stub = new class extends MockSiteProvisioningService
+    {
+        public function createEnvironment(Site $site, App\Models\Environment $env): bool
         {
             $env->update([
                 'status' => 'failed',

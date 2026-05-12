@@ -289,7 +289,7 @@ class EnvironmentController extends Controller
             "Promote {$env->name} ({$env->branch}) → {$prod->name} ({$prod->branch})",
         );
         $action->update(['metadata' => [
-            'source_env'    => $env->slug,
+            'source_env' => $env->slug,
             'source_branch' => $env->branch,
             'target_branch' => $prod->branch,
         ]]);
@@ -302,7 +302,7 @@ class EnvironmentController extends Controller
                 "Could not promote {$env->branch} → {$prod->branch}. "
                 . 'Either the branches conflict (resolve and push manually, then click Deploy on production), '
                 . 'or Lifna does not have write access to your repository (check the Git token has push permission '
-                . 'and that no branch protection rule blocks direct pushes to ' . $prod->branch . ').'
+                . 'and that no branch protection rule blocks direct pushes to ' . $prod->branch . ').',
             );
 
             return back()->withErrors(['error' => 'Promote failed — see the activity log for details.']);

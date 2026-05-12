@@ -1,6 +1,7 @@
 @props(['title' => 'Dashboard', 'currentSite' => null])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,111 +15,167 @@
         tailwind.config = {
             theme: {
                 extend: {
-                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif']
+                    },
                     colors: {
                         // Lock the platform purple to #6D28D9 (Tailwind purple-700).
-                        purple: { 50:'#faf5ff',100:'#f3e8ff',200:'#e9d5ff',300:'#d8b4fe',400:'#c084fc',500:'#a855f7',600:'#9333ea',700:'#6D28D9',800:'#5b21b6',900:'#4c1d95' }
+                        purple: {
+                            50: '#faf5ff',
+                            100: '#f3e8ff',
+                            200: '#e9d5ff',
+                            300: '#d8b4fe',
+                            400: '#c084fc',
+                            500: '#a855f7',
+                            600: '#9333ea',
+                            700: '#6D28D9',
+                            800: '#5b21b6',
+                            900: '#4c1d95'
+                        }
                     }
                 }
             }
         }
     </script>
     <style>
-        body { font-family: 'Inter', sans-serif; background: #F8FAFC; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #F8FAFC;
+        }
     </style>
 </head>
+
 <body class="h-full text-slate-900 antialiased">
-@php
-    /* Sidebar nav groups. Each item: ['label', 'icon', 'route', 'matches' (optional)]. */
-    $userSites = auth()->user()->sites()->orderBy('name')->get(['id', 'slug', 'name']);
-    $isSitePage = $currentSite || request()->route('slug');
-    $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
+    @php
+        /* Sidebar nav groups. Each item: ['label', 'icon', 'route', 'matches' (optional)]. */
+        $userSites = auth()
+            ->user()
+            ->sites()
+            ->orderBy('name')
+            ->get(['id', 'slug', 'name']);
+        $isSitePage = $currentSite || request()->route('slug');
+        $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
 
-    $primaryNav = [
-        ['label' => 'Overview',          'icon' => 'lucide:layout-dashboard', 'route' => 'dashboard',      'matches' => ['dashboard']],
-        ['label' => 'Sites',             'icon' => 'lucide:globe',            'route' => 'sites.index',    'matches' => ['sites.*', 'environments.*', 'deployments.*', 'backups.*', 'security-updates.*']],
-    ];
-    $siteNav = $contextSite ? [
-        ['label' => 'Environments',      'icon' => 'lucide:git-branch',       'href' => route('sites.show', $contextSite->slug),                          'active' => request()->routeIs('sites.show') || request()->routeIs('environments.show')],
-        ['label' => 'Deployments',       'icon' => 'lucide:rocket',           'href' => route('deployments.index', $contextSite->slug),                   'active' => request()->routeIs('deployments.*')],
-        ['label' => 'Usage',             'icon' => 'lucide:bar-chart-3',      'href' => route('sites.usage', $contextSite->slug),                         'active' => request()->routeIs('sites.usage')],
-        ['label' => 'Security updates',  'icon' => 'lucide:shield-check',     'href' => route('security-updates.index', $contextSite->slug),              'active' => request()->routeIs('security-updates.*')],
-        ['label' => 'Settings',          'icon' => 'lucide:settings',         'href' => route('sites.env-vars', $contextSite->slug),                      'active' => request()->routeIs('sites.env-vars') || request()->routeIs('sites.email')],
-    ] : [];
-@endphp
+        $primaryNav = [
+            ['label' => 'Overview', 'icon' => 'lucide:layout-dashboard', 'route' => 'dashboard', 'matches' => ['dashboard']],
+            [
+                'label' => 'Sites',
+                'icon' => 'lucide:globe',
+                'route' => 'sites.index',
+                'matches' => ['sites.*', 'environments.*', 'deployments.*', 'backups.*', 'security-updates.*'],
+            ],
+        ];
+        $siteNav = $contextSite
+            ? [
+                [
+                    'label' => 'Environments',
+                    'icon' => 'lucide:git-branch',
+                    'href' => route('sites.show', $contextSite->slug),
+                    'active' => request()->routeIs('sites.show') || request()->routeIs('environments.show'),
+                ],
+                [
+                    'label' => 'Deployments',
+                    'icon' => 'lucide:rocket',
+                    'href' => route('deployments.index', $contextSite->slug),
+                    'active' => request()->routeIs('deployments.*'),
+                ],
+                [
+                    'label' => 'Usage',
+                    'icon' => 'lucide:bar-chart-3',
+                    'href' => route('sites.usage', $contextSite->slug),
+                    'active' => request()->routeIs('sites.usage'),
+                ],
+                [
+                    'label' => 'Security updates',
+                    'icon' => 'lucide:shield-check',
+                    'href' => route('security-updates.index', $contextSite->slug),
+                    'active' => request()->routeIs('security-updates.*'),
+                ],
+                [
+                    'label' => 'Settings',
+                    'icon' => 'lucide:settings',
+                    'href' => route('sites.env-vars', $contextSite->slug),
+                    'active' => request()->routeIs('sites.env-vars') || request()->routeIs('sites.email'),
+                ],
+            ]
+            : [];
+    @endphp
 
-<div class="min-h-full flex">
-    {{-- Mobile sidebar overlay --}}
-    <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
-        <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-        <aside class="fixed inset-y-0 left-0 w-72 bg-[#080F24] shadow-2xl flex flex-col">
-            @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
-        </aside>
-    </div>
-
-    {{-- Desktop sidebar --}}
-    <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-[#080F24]">
-        <div class="flex flex-col w-full">
-            @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
+    <div class="min-h-full flex">
+        {{-- Mobile sidebar overlay --}}
+        <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
+            <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
+            <aside class="fixed inset-y-0 left-0 w-72 bg-[#080F24] shadow-2xl flex flex-col">
+                @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
+            </aside>
         </div>
-    </aside>
 
-    {{-- Main content --}}
-    <div class="flex-1 flex flex-col min-w-0">
-        <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-            <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
-                <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
-            </a>
-            <button id="mobile-menu-toggle" type="button" class="p-2 text-slate-400 hover:text-slate-600">
-                <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
-            </button>
-        </div>
-
-        <main class="flex-1 overflow-y-auto">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <div class="space-y-3 mb-4">
-                    @if(session('success'))
-                        <x-toast tone="success">{{ session('success') }}</x-toast>
-                    @endif
-                    @if(session('error'))
-                        <x-toast tone="error">{{ session('error') }}</x-toast>
-                    @endif
-                    @if(session('warning'))
-                        <x-toast tone="warning">{{ session('warning') }}</x-toast>
-                    @endif
-                    @if(session('info'))
-                        <x-toast tone="info">{{ session('info') }}</x-toast>
-                    @endif
-                    @if($errors->any())
-                        <x-toast tone="error" :autoDismissMs="0">
-                            <ul class="list-disc list-inside space-y-1">
-                                @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-                            </ul>
-                        </x-toast>
-                    @endif
-                </div>
-
-                {{ $slot }}
+        {{-- Desktop sidebar --}}
+        <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-[#080F24]">
+            <div class="flex flex-col w-full">
+                @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
             </div>
-        </main>
-    </div>
-</div>
+        </aside>
 
-<script>
-    (function () {
-        const sidebar = document.getElementById('mobile-sidebar');
-        const open = document.getElementById('mobile-menu-toggle');
-        if (sidebar && open) {
-            open.addEventListener('click', () => sidebar.classList.remove('hidden'));
-            sidebar.querySelectorAll('[data-sidebar-close]').forEach(el =>
-                el.addEventListener('click', () => sidebar.classList.add('hidden')));
-        }
-        // Auto-dismiss toasts honouring data-auto-dismiss (ms). 0 disables.
-        document.querySelectorAll('[data-toast]').forEach(t => {
-            const ms = parseInt(t.dataset.autoDismiss ?? '5000', 10);
-            if (ms > 0) setTimeout(() => t.remove(), ms);
-        });
-    })();
-</script>
+        {{-- Main content --}}
+        <div class="flex-1 flex flex-col min-w-0">
+            <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
+                    <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
+                </a>
+                <button id="mobile-menu-toggle" type="button" class="p-2 text-slate-400 hover:text-slate-600">
+                    <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
+                </button>
+            </div>
+
+            <main class="flex-1 overflow-y-auto">
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div class="space-y-3 mb-4">
+                        @if (session('success'))
+                            <x-toast tone="success">{{ session('success') }}</x-toast>
+                        @endif
+                        @if (session('error'))
+                            <x-toast tone="error">{{ session('error') }}</x-toast>
+                        @endif
+                        @if (session('warning'))
+                            <x-toast tone="warning">{{ session('warning') }}</x-toast>
+                        @endif
+                        @if (session('info'))
+                            <x-toast tone="info">{{ session('info') }}</x-toast>
+                        @endif
+                        @if ($errors->any())
+                            <x-toast tone="error" :autoDismissMs="0">
+                                <ul class="list-disc list-inside space-y-1">
+                                    @foreach ($errors->all() as $error)
+                                        <li>{{ $error }}</li>
+                                    @endforeach
+                                </ul>
+                            </x-toast>
+                        @endif
+                    </div>
+
+                    {{ $slot }}
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            const sidebar = document.getElementById('mobile-sidebar');
+            const open = document.getElementById('mobile-menu-toggle');
+            if (sidebar && open) {
+                open.addEventListener('click', () => sidebar.classList.remove('hidden'));
+                sidebar.querySelectorAll('[data-sidebar-close]').forEach(el =>
+                    el.addEventListener('click', () => sidebar.classList.add('hidden')));
+            }
+            // Auto-dismiss toasts honouring data-auto-dismiss (ms). 0 disables.
+            document.querySelectorAll('[data-toast]').forEach(t => {
+                const ms = parseInt(t.dataset.autoDismiss ?? '5000', 10);
+                if (ms > 0) setTimeout(() => t.remove(), ms);
+            });
+        })();
+    </script>
 </body>
+
 </html>

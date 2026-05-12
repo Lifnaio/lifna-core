@@ -3,13 +3,21 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "vite build"
+        "build": "vite build",
+        "lint:js": "eslint .",
+        "lint:blade": "blade-formatter --check-formatted \"resources/views/**/*.blade.php\"",
+        "format:blade": "blade-formatter --write \"resources/views/**/*.blade.php\"",
+        "lint": "npm run lint:js && npm run lint:blade"
     },
     "devDependencies": {
+        "@eslint/js": "^10.0.1",
         "@tailwindcss/forms": "^0.5.7",
         "@tailwindcss/typography": "^0.5.10",
         "autoprefixer": "^10.4.19",
         "axios": "^1.6.4",
+        "blade-formatter": "^1.44.4",
+        "eslint": "^10.3.0",
+        "globals": "^17.6.0",
         "laravel-vite-plugin": "^1.0",
         "postcss": "^8.4.38",
         "tailwindcss": "^3.4.3",

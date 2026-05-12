@@ -7,90 +7,87 @@
 
     {{-- Stats --}}
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-5">
-        @foreach([
-            ['Total sites', $stats['total_sites'], 'lucide:globe'],
-            ['Active paying', $stats['active_sites'], 'lucide:badge-check'],
-            ['Team members', $stats['total_members'], 'lucide:users'],
-            ['Payout balance', '£' . number_format($stats['payout_balance'], 2), 'lucide:banknote'],
-        ] as [$label, $value, $icon])
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon>
-            <p class="text-2xl font-bold text-slate-900 mt-3">{{ $value }}</p>
-            <p class="text-xs text-slate-500 mt-0.5">{{ $label }}</p>
-        </div>
+        @foreach ([['Total sites', $stats['total_sites'], 'lucide:globe'], ['Active paying', $stats['active_sites'], 'lucide:badge-check'], ['Team members', $stats['total_members'], 'lucide:users'], ['Payout balance', '£' . number_format($stats['payout_balance'], 2), 'lucide:banknote']] as [$label, $value, $icon])
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon>
+                <p class="text-2xl font-bold text-slate-900 mt-3">{{ $value }}</p>
+                <p class="text-xs text-slate-500 mt-0.5">{{ $label }}</p>
+            </div>
         @endforeach
     </div>
 
     {{-- Discount status --}}
-    @if($agency->discount_status === 'none' && $agency->isEligibleForDiscount())
-    <x-card padding="px-6 py-5" class="mb-5 bg-purple-50 border-purple-200">
-        <div class="flex items-start gap-3">
-            <div class="w-10 h-10 rounded-full bg-purple-700 flex items-center justify-center flex-shrink-0">
-                <iconify-icon icon="lucide:percent" class="text-white text-xl"></iconify-icon>
+    @if ($agency->discount_status === 'none' && $agency->isEligibleForDiscount())
+        <x-card padding="px-6 py-5" class="mb-5 bg-purple-50 border-purple-200">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-full bg-purple-700 flex items-center justify-center flex-shrink-0">
+                    <iconify-icon icon="lucide:percent" class="text-white text-xl"></iconify-icon>
+                </div>
+                <div class="flex-1">
+                    <p class="text-sm font-semibold text-slate-900">You're eligible for a 10% volume discount</p>
+                    <p class="text-sm text-slate-700 mt-0.5">You have {{ $stats['active_sites'] }} active paying sites. Apply now to reduce your base costs by
+                        10%.</p>
+                </div>
+                <form method="POST" action="{{ route('agency.discount.apply') }}">
+                    @csrf
+                    <x-button variant="primary" size="sm">Apply for discount</x-button>
+                </form>
             </div>
-            <div class="flex-1">
-                <p class="text-sm font-semibold text-slate-900">You're eligible for a 10% volume discount</p>
-                <p class="text-sm text-slate-700 mt-0.5">You have {{ $stats['active_sites'] }} active paying sites. Apply now to reduce your base costs by 10%.</p>
-            </div>
-            <form method="POST" action="{{ route('agency.discount.apply') }}">
-                @csrf
-                <x-button variant="primary" size="sm">Apply for discount</x-button>
-            </form>
-        </div>
-    </x-card>
+        </x-card>
     @elseif($agency->discount_status === 'approved')
-    <x-card tone="success" padding="px-5 py-3" class="mb-5">
-        <p class="text-sm flex items-center gap-2"><iconify-icon icon="lucide:badge-check" class="text-emerald-600 text-lg"></iconify-icon>
-        Volume discount approved: <strong class="text-slate-900">{{ $agency->discount_percent }}% off</strong> your base costs.</p>
-    </x-card>
+        <x-card tone="success" padding="px-5 py-3" class="mb-5">
+            <p class="text-sm flex items-center gap-2"><iconify-icon icon="lucide:badge-check" class="text-emerald-600 text-lg"></iconify-icon>
+                Volume discount approved: <strong class="text-slate-900">{{ $agency->discount_percent }}% off</strong> your base costs.</p>
+        </x-card>
     @elseif($agency->discount_status === 'applied')
-    <x-card tone="warning" padding="px-5 py-3" class="mb-5">
-        <p class="text-sm flex items-center gap-2"><iconify-icon icon="lucide:clock" class="text-amber-600 text-lg"></iconify-icon> Your discount application is under review.</p>
-    </x-card>
+        <x-card tone="warning" padding="px-5 py-3" class="mb-5">
+            <p class="text-sm flex items-center gap-2"><iconify-icon icon="lucide:clock" class="text-amber-600 text-lg"></iconify-icon> Your discount
+                application is under review.</p>
+        </x-card>
     @endif
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <x-card title="Client sites" padding="p-0">
-            @if($agency->sites->isEmpty())
-            <x-empty-state icon="lucide:globe" title="No client sites yet"
-                           description="Create the first one and apply your markup." />
+            @if ($agency->sites->isEmpty())
+                <x-empty-state icon="lucide:globe" title="No client sites yet" description="Create the first one and apply your markup." />
             @else
-            <div class="divide-y divide-slate-100">
-                @foreach($agency->sites as $site)
-                <a href="{{ route('sites.show', $site->slug) }}" class="flex items-center justify-between px-5 py-3 hover:bg-slate-50">
-                    <div class="min-w-0 flex-1">
-                        <p class="text-sm font-semibold text-slate-900 truncate">{{ $site->name }}</p>
-                        <p class="text-xs text-slate-500 truncate font-mono">{{ $site->slug }}.{{ config('lifna.domain') }}</p>
-                    </div>
-                    @if($site->agency_markup)
-                    <p class="text-xs text-slate-500 mr-3 hidden sm:block">
-                        Client £{{ number_format(($site->agency_markup['price_pence'] ?? 2500)/100, 2) }} · Markup £{{ number_format(($site->agency_markup['markup_pence'] ?? 0)/100, 2) }}
-                    </p>
-                    @endif
-                    <iconify-icon icon="lucide:chevron-right" class="text-slate-400 flex-shrink-0"></iconify-icon>
-                </a>
-                @endforeach
-            </div>
+                <div class="divide-y divide-slate-100">
+                    @foreach ($agency->sites as $site)
+                        <a href="{{ route('sites.show', $site->slug) }}" class="flex items-center justify-between px-5 py-3 hover:bg-slate-50">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-semibold text-slate-900 truncate">{{ $site->name }}</p>
+                                <p class="text-xs text-slate-500 truncate font-mono">{{ $site->slug }}.{{ config('lifna.domain') }}</p>
+                            </div>
+                            @if ($site->agency_markup)
+                                <p class="text-xs text-slate-500 mr-3 hidden sm:block">
+                                    Client £{{ number_format(($site->agency_markup['price_pence'] ?? 2500) / 100, 2) }} · Markup
+                                    £{{ number_format(($site->agency_markup['markup_pence'] ?? 0) / 100, 2) }}
+                                </p>
+                            @endif
+                            <iconify-icon icon="lucide:chevron-right" class="text-slate-400 flex-shrink-0"></iconify-icon>
+                        </a>
+                    @endforeach
+                </div>
             @endif
         </x-card>
 
         <x-card title="Recent payout ledger" padding="p-0">
-            @if($agency->payoutLedger->isEmpty())
-            <x-empty-state icon="lucide:banknote" title="No ledger entries yet" />
+            @if ($agency->payoutLedger->isEmpty())
+                <x-empty-state icon="lucide:banknote" title="No ledger entries yet" />
             @else
-            <ul class="divide-y divide-slate-100">
-                @foreach($agency->payoutLedger->take(10) as $entry)
-                <li class="flex items-center justify-between px-5 py-3 text-sm">
-                    <div class="min-w-0">
-                        <p class="text-slate-900 truncate">{{ $entry->description ?? ucfirst($entry->type) }}</p>
-                        <p class="text-xs text-slate-400">{{ $entry->period }} · {{ $entry->created_at->format('d M Y') }}</p>
-                    </div>
-                    <span class="font-semibold {{ $entry->amount > 0 ? 'text-emerald-700' : 'text-red-600' }}">
-                        {{ $entry->amount > 0 ? '+' : '' }}£{{ number_format(abs($entry->amount), 2) }}
-                    </span>
-                </li>
-                @endforeach
-            </ul>
+                <ul class="divide-y divide-slate-100">
+                    @foreach ($agency->payoutLedger->take(10) as $entry)
+                        <li class="flex items-center justify-between px-5 py-3 text-sm">
+                            <div class="min-w-0">
+                                <p class="text-slate-900 truncate">{{ $entry->description ?? ucfirst($entry->type) }}</p>
+                                <p class="text-xs text-slate-400">{{ $entry->period }} · {{ $entry->created_at->format('d M Y') }}</p>
+                            </div>
+                            <span class="font-semibold {{ $entry->amount > 0 ? 'text-emerald-700' : 'text-red-600' }}">
+                                {{ $entry->amount > 0 ? '+' : '' }}£{{ number_format(abs($entry->amount), 2) }}
+                            </span>
+                        </li>
+                    @endforeach
+                </ul>
             @endif
         </x-card>
     </div>

@@ -6,7 +6,8 @@
         </p>
     </div>
 
-    <p>This Data Processing Agreement ("DPA") forms part of the agreement between Lifna and its customers. [Full DPA text to be completed by legal counsel in accordance with GDPR Article 28]</p>
+    <p>This Data Processing Agreement ("DPA") forms part of the agreement between Lifna and its customers. [Full DPA text to be completed by legal counsel in
+        accordance with GDPR Article 28]</p>
 
     <h2>Subprocessors</h2>
     <p>See our <a href="{{ route('subprocessors') }}">Subprocessors list</a>.</p>

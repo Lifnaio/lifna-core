@@ -20,6 +20,7 @@ class PromoteDatabaseJob implements ShouldQueue
     // Don't auto-retry — failures auto-revert; retrying without operator review
     // would either re-do work or stomp the revert.
     public int $tries = 1;
+
     public int $timeout = 1800;
 
     public function __construct(
@@ -40,7 +41,7 @@ class PromoteDatabaseJob implements ShouldQueue
             if ($result['success']) {
                 $action?->succeed("Site {$this->site->slug} promoted to MariaDB.");
             } else {
-                $action?->fail("Promotion failed and was rolled back to SQLite.");
+                $action?->fail('Promotion failed and was rolled back to SQLite.');
             }
         } catch (\Throwable $e) {
             Log::error('PromoteDatabaseJob threw', ['site' => $this->site->slug, 'error' => $e->getMessage()]);

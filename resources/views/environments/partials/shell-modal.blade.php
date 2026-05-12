@@ -13,8 +13,7 @@
                 <span class="font-mono" id="shell-title">shell</span>
                 <span id="shell-status" class="text-xs text-gray-500"></span>
             </div>
-            <button type="button" id="shell-close"
-                    class="text-gray-400 hover:text-white text-sm flex items-center gap-1.5">
+            <button type="button" id="shell-close" class="text-gray-400 hover:text-white text-sm flex items-center gap-1.5">
                 <iconify-icon icon="lucide:x" class="text-base"></iconify-icon>
                 Close
             </button>
@@ -29,16 +28,20 @@
         {{-- Quick commands --}}
         <div class="px-3 py-1.5 bg-gray-950 border-b border-gray-800 flex items-center gap-2 flex-wrap">
             <span class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mr-1">Quick</span>
-            <button type="button" data-shell-cmd="drush cr" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+            <button type="button" data-shell-cmd="drush cr"
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
                 <iconify-icon icon="lucide:eraser" class="text-xs"></iconify-icon> drush cr
             </button>
-            <button type="button" data-shell-cmd="drush status" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+            <button type="button" data-shell-cmd="drush status"
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
                 <iconify-icon icon="lucide:info" class="text-xs"></iconify-icon> drush status
             </button>
-            <button type="button" data-shell-cmd="drush updb -y" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+            <button type="button" data-shell-cmd="drush updb -y"
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
                 <iconify-icon icon="lucide:database" class="text-xs"></iconify-icon> drush updb
             </button>
-            <button type="button" data-shell-cmd="composer install" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+            <button type="button" data-shell-cmd="composer install"
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
                 <iconify-icon icon="lucide:package" class="text-xs"></iconify-icon> composer install
             </button>
             <span class="ml-auto text-[10px] text-gray-500">click inserts at cursor (no Enter)</span>
@@ -54,7 +57,7 @@
         </div>
 
         <div id="shell-secret-pill"
-             class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 bg-amber-500 text-amber-950 text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
+            class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 bg-amber-500 text-amber-950 text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
             ⚠ Looks like a secret on this line — Ctrl+U clears it.
         </div>
     </div>
@@ -86,218 +89,266 @@
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-web-links@0.11.0/lib/addon-web-links.min.js"></script>
 
 <script>
-(function () {
-    const openButtons = document.querySelectorAll('[data-shell-open]');
-    if (!openButtons.length) return;
+    (function() {
+        const openButtons = document.querySelectorAll('[data-shell-open]');
+        if (!openButtons.length) return;
 
-    const modal       = document.getElementById('shell-modal');
-    const closeBtn    = document.getElementById('shell-close');
-    const termHost    = document.getElementById('shell-terminal');
-    const titleEl     = document.getElementById('shell-title');
-    const statusEl    = document.getElementById('shell-status');
-    const pill        = document.getElementById('shell-secret-pill');
-    const confirm     = document.getElementById('shell-secret-confirm');
-    const confirmType = document.getElementById('shell-secret-type');
-    const confirmCancel = document.getElementById('shell-secret-cancel');
-    const confirmSend = document.getElementById('shell-secret-send');
+        const modal = document.getElementById('shell-modal');
+        const closeBtn = document.getElementById('shell-close');
+        const termHost = document.getElementById('shell-terminal');
+        const titleEl = document.getElementById('shell-title');
+        const statusEl = document.getElementById('shell-status');
+        const pill = document.getElementById('shell-secret-pill');
+        const confirm = document.getElementById('shell-secret-confirm');
+        const confirmType = document.getElementById('shell-secret-type');
+        const confirmCancel = document.getElementById('shell-secret-cancel');
+        const confirmSend = document.getElementById('shell-secret-send');
 
-    let term, fit, ws, lineBuffer = '', highConfidenceMatch = null, pendingEnter = false;
+        let term, fit, ws, lineBuffer = '',
+            highConfidenceMatch = null,
+            pendingEnter = false;
 
-    // Patterns mirror app/Services/LogRedactor.php — keep them in sync.
-    // High-confidence: prefix-anchored, no false positives expected → hard confirm on Enter.
-    // Low-confidence: generic, may false-positive → soft pill warning only.
-    const HIGH = [
-        { name: 'Stripe secret key', re: /\bsk_(live|test)_[A-Za-z0-9]{16,}\b/ },
-        { name: 'Stripe publishable key', re: /\bpk_(live|test)_[A-Za-z0-9]{16,}\b/ },
-        { name: 'GitHub PAT', re: /\bghp_[A-Za-z0-9]{30,}\b/ },
-        { name: 'GitHub OAuth token', re: /\bgho_[A-Za-z0-9]{30,}\b/ },
-        { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
-        { name: 'Slack token', re: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/ },
-        { name: 'JWT', re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/ },
-    ];
-    const SOFT = [
-        /(--?(password|pass|pw|secret|token|api[_-]?key)[\s=:]+)([^\s"']+)/i,
-        /\b[A-Z][A-Z0-9_]*(PASSWORD|SECRET|TOKEN|KEY|API_KEY)=([^\s]+)/,
-    ];
+        // Patterns mirror app/Services/LogRedactor.php — keep them in sync.
+        // High-confidence: prefix-anchored, no false positives expected → hard confirm on Enter.
+        // Low-confidence: generic, may false-positive → soft pill warning only.
+        const HIGH = [{
+                name: 'Stripe secret key',
+                re: /\bsk_(live|test)_[A-Za-z0-9]{16,}\b/
+            },
+            {
+                name: 'Stripe publishable key',
+                re: /\bpk_(live|test)_[A-Za-z0-9]{16,}\b/
+            },
+            {
+                name: 'GitHub PAT',
+                re: /\bghp_[A-Za-z0-9]{30,}\b/
+            },
+            {
+                name: 'GitHub OAuth token',
+                re: /\bgho_[A-Za-z0-9]{30,}\b/
+            },
+            {
+                name: 'AWS access key',
+                re: /\bAKIA[0-9A-Z]{16}\b/
+            },
+            {
+                name: 'Slack token',
+                re: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/
+            },
+            {
+                name: 'JWT',
+                re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/
+            },
+        ];
+        const SOFT = [
+            /(--?(password|pass|pw|secret|token|api[_-]?key)[\s=:]+)([^\s"']+)/i,
+            /\b[A-Z][A-Z0-9_]*(PASSWORD|SECRET|TOKEN|KEY|API_KEY)=([^\s]+)/,
+        ];
 
-    function updateLineBuffer(data) {
-        // We're tracking what the user has typed since last Enter.
-        // This isn't a perfect line buffer (no escape-sequence handling for arrows etc.),
-        // but it catches the dominant case of "type a command, press Enter" — paste included.
-        for (const ch of data) {
-            const code = ch.charCodeAt(0);
-            if (code === 13 || code === 10) {            // Enter
-                lineBuffer = '';
-            } else if (code === 127 || code === 8) {     // Backspace / DEL
-                lineBuffer = lineBuffer.slice(0, -1);
-            } else if (code === 21) {                    // Ctrl+U → kill line
-                lineBuffer = '';
-            } else if (code === 3) {                     // Ctrl+C → discard line
-                lineBuffer = '';
-            } else if (code >= 32) {
-                lineBuffer += ch;
+        function updateLineBuffer(data) {
+            // We're tracking what the user has typed since last Enter.
+            // This isn't a perfect line buffer (no escape-sequence handling for arrows etc.),
+            // but it catches the dominant case of "type a command, press Enter" — paste included.
+            for (const ch of data) {
+                const code = ch.charCodeAt(0);
+                if (code === 13 || code === 10) { // Enter
+                    lineBuffer = '';
+                } else if (code === 127 || code === 8) { // Backspace / DEL
+                    lineBuffer = lineBuffer.slice(0, -1);
+                } else if (code === 21) { // Ctrl+U → kill line
+                    lineBuffer = '';
+                } else if (code === 3) { // Ctrl+C → discard line
+                    lineBuffer = '';
+                } else if (code >= 32) {
+                    lineBuffer += ch;
+                }
             }
         }
-    }
 
-    function scanLineBuffer() {
-        highConfidenceMatch = null;
-        for (const p of HIGH) {
-            if (p.re.test(lineBuffer)) { highConfidenceMatch = p; break; }
+        function scanLineBuffer() {
+            highConfidenceMatch = null;
+            for (const p of HIGH) {
+                if (p.re.test(lineBuffer)) {
+                    highConfidenceMatch = p;
+                    break;
+                }
+            }
+            const softMatch = !highConfidenceMatch && SOFT.some(re => re.test(lineBuffer));
+            if (highConfidenceMatch || softMatch) {
+                pill.classList.remove('hidden');
+            } else {
+                pill.classList.add('hidden');
+            }
         }
-        const softMatch = !highConfidenceMatch && SOFT.some(re => re.test(lineBuffer));
-        if (highConfidenceMatch || softMatch) {
-            pill.classList.remove('hidden');
-        } else {
-            pill.classList.add('hidden');
-        }
-    }
 
-    function openModal(btn) {
-        const isProd = btn.dataset.isProd === '1';
-        if (isProd && !window.confirm('You are opening a shell in PRODUCTION. Commands you run here affect the live site. Continue?')) {
-            return;
-        }
-        titleEl.textContent = btn.dataset.envName + ' — connecting...';
-        statusEl.textContent = '';
-        modal.classList.remove('hidden');
+        function openModal(btn) {
+            const isProd = btn.dataset.isProd === '1';
+            if (isProd && !window.confirm('You are opening a shell in PRODUCTION. Commands you run here affect the live site. Continue?')) {
+                return;
+            }
+            titleEl.textContent = btn.dataset.envName + ' — connecting...';
+            statusEl.textContent = '';
+            modal.classList.remove('hidden');
 
-        if (!term) {
-            term = new Terminal({
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                fontSize: 13,
-                cursorBlink: true,
-                scrollback: 5000,                       // ~5k lines of scrollback
-                scrollOnUserInput: true,                // typing snaps back to bottom
-                theme: { background: '#000000' },
+            if (!term) {
+                term = new Terminal({
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                    fontSize: 13,
+                    cursorBlink: true,
+                    scrollback: 5000, // ~5k lines of scrollback
+                    scrollOnUserInput: true, // typing snaps back to bottom
+                    theme: {
+                        background: '#000000'
+                    },
+                });
+                fit = new FitAddon.FitAddon();
+                term.loadAddon(fit);
+                // Web links: auto-detect http(s):// URLs in terminal output and open
+                // them on click (cmd/ctrl-click on most platforms).
+                term.loadAddon(new WebLinksAddon.WebLinksAddon((event, uri) => {
+                    window.open(uri, '_blank', 'noopener,noreferrer');
+                }));
+                term.open(termHost);
+            }
+            // The modal was just unhidden — wait a frame for layout to settle so fit()
+            // reads non-zero dimensions, otherwise we'd send a 0×0 resize that crashes
+            // the PTY (and node-pty closes the WS, surfacing as "session ended").
+            requestAnimationFrame(() => {
+                try {
+                    fit.fit();
+                } catch (e) {
+                    /* terminal not yet ready */
+                }
+                term.focus();
             });
-            fit = new FitAddon.FitAddon();
-            term.loadAddon(fit);
-            // Web links: auto-detect http(s):// URLs in terminal output and open
-            // them on click (cmd/ctrl-click on most platforms).
-            term.loadAddon(new WebLinksAddon.WebLinksAddon((event, uri) => {
-                window.open(uri, '_blank', 'noopener,noreferrer');
-            }));
-            term.open(termHost);
+
+            fetch(btn.dataset.startUrl, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                        'Accept': 'application/json'
+                    },
+                })
+                .then(r => r.ok ? r.json() : Promise.reject(new Error('start failed: ' + r.status)))
+                .then(connect)
+                .catch(err => {
+                    term.writeln('\x1b[31mFailed to start shell session: ' + err.message + '\x1b[0m');
+                });
         }
-        // The modal was just unhidden — wait a frame for layout to settle so fit()
-        // reads non-zero dimensions, otherwise we'd send a 0×0 resize that crashes
-        // the PTY (and node-pty closes the WS, surfacing as "session ended").
-        requestAnimationFrame(() => {
-            try { fit.fit(); } catch (e) { /* terminal not yet ready */ }
+
+        function connect(payload) {
+            titleEl.textContent = payload.site_name + ' / ' + payload.env_name;
+            statusEl.textContent = 'connecting';
+            ws = new WebSocket(payload.ws_url + '/?token=' + encodeURIComponent(payload.token));
+            ws.binaryType = 'arraybuffer';
+
+            ws.onopen = () => {
+                statusEl.textContent = 'connected';
+                // Send initial size so the broker can ioctl(TIOCSWINSZ) the PTY to match.
+                // Skip if dimensions haven't settled yet — the browser-side ResizeObserver
+                // below will send a real resize once layout completes.
+                if (term.cols > 0 && term.rows > 0) {
+                    ws.send(JSON.stringify({
+                        type: 'resize',
+                        cols: term.cols,
+                        rows: term.rows
+                    }));
+                }
+            };
+            ws.onmessage = (ev) => {
+                if (typeof ev.data === 'string') {
+                    try {
+                        const msg = JSON.parse(ev.data);
+                        if (msg.type === 'status') statusEl.textContent = msg.text;
+                        return;
+                    } catch {
+                        /* fall through to write as text */
+                    }
+                    term.write(ev.data);
+                } else {
+                    term.write(new Uint8Array(ev.data));
+                }
+            };
+            ws.onclose = () => {
+                statusEl.textContent = 'disconnected';
+                term.writeln('\r\n\x1b[33m[session ended]\x1b[0m');
+            };
+            ws.onerror = () => {
+                statusEl.textContent = 'error';
+            };
+
+            term.onData((data) => {
+                // Intercept Enter when a high-confidence secret is on the line: pause and confirm.
+                const hasEnter = /[\r\n]/.test(data);
+                if (hasEnter && highConfidenceMatch && !pendingEnter) {
+                    pendingEnter = true;
+                    confirmType.textContent = highConfidenceMatch.name;
+                    confirm.classList.remove('hidden');
+                    return;
+                }
+                updateLineBuffer(data);
+                scanLineBuffer();
+                ws.send(data);
+            });
+
+            const ro = new ResizeObserver(() => {
+                if (!fit) return;
+                fit.fit();
+                if (ws && ws.readyState === 1) {
+                    ws.send(JSON.stringify({
+                        type: 'resize',
+                        cols: term.cols,
+                        rows: term.rows
+                    }));
+                }
+            });
+            ro.observe(termHost);
+        }
+
+        confirmCancel.addEventListener('click', () => {
+            confirm.classList.add('hidden');
+            pendingEnter = false;
+            // User chose to edit — clear the in-memory line buffer + send Ctrl+U to clear the
+            // shell's line buffer too, so the secret never reaches the container.
+            if (ws && ws.readyState === 1) ws.send('\x15');
+            lineBuffer = '';
+            scanLineBuffer();
+            term.focus();
+        });
+        confirmSend.addEventListener('click', () => {
+            confirm.classList.add('hidden');
+            pendingEnter = false;
+            if (ws && ws.readyState === 1) ws.send('\r');
+            updateLineBuffer('\r');
+            scanLineBuffer();
             term.focus();
         });
 
-        fetch(btn.dataset.startUrl, {
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json' },
-        })
-            .then(r => r.ok ? r.json() : Promise.reject(new Error('start failed: ' + r.status)))
-            .then(connect)
-            .catch(err => {
-                term.writeln('\x1b[31mFailed to start shell session: ' + err.message + '\x1b[0m');
+        document.querySelectorAll('[data-shell-cmd]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (ws && ws.readyState === 1) {
+                    const cmd = btn.dataset.shellCmd;
+                    ws.send(cmd);
+                    updateLineBuffer(cmd);
+                    scanLineBuffer();
+                    term.focus();
+                }
             });
-    }
+        });
 
-    function connect(payload) {
-        titleEl.textContent = payload.site_name + ' / ' + payload.env_name;
-        statusEl.textContent = 'connecting';
-        ws = new WebSocket(payload.ws_url + '/?token=' + encodeURIComponent(payload.token));
-        ws.binaryType = 'arraybuffer';
-
-        ws.onopen = () => {
-            statusEl.textContent = 'connected';
-            // Send initial size so the broker can ioctl(TIOCSWINSZ) the PTY to match.
-            // Skip if dimensions haven't settled yet — the browser-side ResizeObserver
-            // below will send a real resize once layout completes.
-            if (term.cols > 0 && term.rows > 0) {
-                ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
-            }
-        };
-        ws.onmessage = (ev) => {
-            if (typeof ev.data === 'string') {
-                try {
-                    const msg = JSON.parse(ev.data);
-                    if (msg.type === 'status') statusEl.textContent = msg.text;
-                    return;
-                } catch { /* fall through to write as text */ }
-                term.write(ev.data);
-            } else {
-                term.write(new Uint8Array(ev.data));
-            }
-        };
-        ws.onclose = () => {
-            statusEl.textContent = 'disconnected';
-            term.writeln('\r\n\x1b[33m[session ended]\x1b[0m');
-        };
-        ws.onerror = () => { statusEl.textContent = 'error'; };
-
-        term.onData((data) => {
-            // Intercept Enter when a high-confidence secret is on the line: pause and confirm.
-            const hasEnter = /[\r\n]/.test(data);
-            if (hasEnter && highConfidenceMatch && !pendingEnter) {
-                pendingEnter = true;
-                confirmType.textContent = highConfidenceMatch.name;
-                confirm.classList.remove('hidden');
-                return;
-            }
-            updateLineBuffer(data);
+        openButtons.forEach(btn => btn.addEventListener('click', () => openModal(btn)));
+        closeBtn.addEventListener('click', () => {
+            if (ws) try {
+                ws.close(1000, 'user_quit');
+            } catch {}
+            modal.classList.add('hidden');
+            lineBuffer = '';
             scanLineBuffer();
-            ws.send(data);
         });
-
-        const ro = new ResizeObserver(() => {
-            if (!fit) return;
-            fit.fit();
-            if (ws && ws.readyState === 1) {
-                ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.classList.contains('hidden') && confirm.classList.contains('hidden')) {
+                closeBtn.click();
             }
         });
-        ro.observe(termHost);
-    }
-
-    confirmCancel.addEventListener('click', () => {
-        confirm.classList.add('hidden');
-        pendingEnter = false;
-        // User chose to edit — clear the in-memory line buffer + send Ctrl+U to clear the
-        // shell's line buffer too, so the secret never reaches the container.
-        if (ws && ws.readyState === 1) ws.send('\x15');
-        lineBuffer = '';
-        scanLineBuffer();
-        term.focus();
-    });
-    confirmSend.addEventListener('click', () => {
-        confirm.classList.add('hidden');
-        pendingEnter = false;
-        if (ws && ws.readyState === 1) ws.send('\r');
-        updateLineBuffer('\r');
-        scanLineBuffer();
-        term.focus();
-    });
-
-    document.querySelectorAll('[data-shell-cmd]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            if (ws && ws.readyState === 1) {
-                const cmd = btn.dataset.shellCmd;
-                ws.send(cmd);
-                updateLineBuffer(cmd);
-                scanLineBuffer();
-                term.focus();
-            }
-        });
-    });
-
-    openButtons.forEach(btn => btn.addEventListener('click', () => openModal(btn)));
-    closeBtn.addEventListener('click', () => {
-        if (ws) try { ws.close(1000, 'user_quit'); } catch {}
-        modal.classList.add('hidden');
-        lineBuffer = '';
-        scanLineBuffer();
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !modal.classList.contains('hidden') && confirm.classList.contains('hidden')) {
-            closeBtn.click();
-        }
-    });
-})();
+    })();
 </script>

@@ -15,15 +15,15 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    @foreach($users as $user)
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-5 py-2.5 text-sm font-medium text-slate-900">{{ $user->name }}</td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600">{{ $user->email }}</td>
-                        <td class="px-5 py-2.5"><x-badge :tone="$user->account_type === 'agency' ? 'purple' : 'neutral'">{{ ucfirst($user->account_type) }}</x-badge></td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600">{{ $user->ownedAgency->name ?? '—' }}</td>
-                        <td class="px-5 py-2.5 text-sm text-slate-600 font-mono">{{ $user->sites_count }}</td>
-                        <td class="px-5 py-2.5 text-xs text-slate-500">{{ $user->created_at->format('d M Y') }}</td>
-                    </tr>
+                    @foreach ($users as $user)
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-5 py-2.5 text-sm font-medium text-slate-900">{{ $user->name }}</td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600">{{ $user->email }}</td>
+                            <td class="px-5 py-2.5"><x-badge :tone="$user->account_type === 'agency' ? 'purple' : 'neutral'">{{ ucfirst($user->account_type) }}</x-badge></td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600">{{ $user->ownedAgency->name ?? '—' }}</td>
+                            <td class="px-5 py-2.5 text-sm text-slate-600 font-mono">{{ $user->sites_count }}</td>
+                            <td class="px-5 py-2.5 text-xs text-slate-500">{{ $user->created_at->format('d M Y') }}</td>
+                        </tr>
                     @endforeach
                 </tbody>
             </table>

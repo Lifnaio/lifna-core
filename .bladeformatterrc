@@ -1,0 +1,7 @@
+{
+  "indentSize": 4,
+  "wrapLineLength": 160,
+  "wrapAttributes": "auto",
+  "sortTailwindcssClasses": false,
+  "noPhpSyntaxCheck": true
+}
