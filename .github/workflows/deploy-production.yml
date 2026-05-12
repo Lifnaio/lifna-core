@@ -128,7 +128,12 @@ jobs:
           APP_DIR: ${{ secrets.PRODUCTION_APP_DIR || '/home/lifna/app' }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/lifna_deploy -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' bash -se" <<'REMOTE'
+          ssh \
+            -i ~/.ssh/lifna_deploy \
+            -p "$SSH_PORT" \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=6 \
+            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' bash -se" <<'REMOTE'
             set -euo pipefail
 
             cd "$APP_DIR"
@@ -189,10 +194,11 @@ jobs:
 
             echo "==> Restarting queues"
             php artisan queue:restart
-            sudo -n supervisorctl restart lifna-queue:*
+            timeout 90 sudo -n /usr/bin/supervisorctl restart 'lifna-queue:*'
 
             echo "==> Smoke checking application"
-            curl --fail --silent --show-error --location --max-time 30 "${APP_URL:-https://app.lifna.io}" >/dev/null
+            curl --fail --silent --show-error --location --max-time 30 "https://${APP_HOST}" >/dev/null
+            curl --fail --silent --show-error --location --max-time 30 "https://${MARKETING_HOST}" >/dev/null
 
             echo "==> Production deploy complete"
           REMOTE
