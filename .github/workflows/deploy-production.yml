@@ -8,6 +8,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      rollback_sha:
+        description: 'Optional commit SHA to roll production back to instead of deploying main'
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -126,6 +131,7 @@ jobs:
           SSH_USER: ${{ secrets.PRODUCTION_SSH_USER || 'lifna' }}
           SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT || '22' }}
           APP_DIR: ${{ secrets.PRODUCTION_APP_DIR || '/home/lifna/app' }}
+          ROLLBACK_SHA: ${{ github.event.inputs.rollback_sha || '' }}
         run: |
           set -euo pipefail
           ssh \
@@ -133,15 +139,154 @@ jobs:
             -p "$SSH_PORT" \
             -o ServerAliveInterval=15 \
             -o ServerAliveCountMax=6 \
-            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' bash -se" <<'REMOTE'
+            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' ROLLBACK_SHA='$ROLLBACK_SHA' bash -se" <<'REMOTE'
             set -euo pipefail
 
             cd "$APP_DIR"
 
+            CURRENT_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
+            DEPLOY_TARGET_SHA=""
+            DB_BACKUP_PATH=""
+            ROLLBACK_STARTED=0
+
+            env_value() {
+              awk -F= -v key="$1" '$1 == key { value = substr($0, index($0, "=") + 1); gsub(/^"|"$/, "", value); print value }' .env | tail -n 1
+            }
+
+            app_host() {
+              local app_url app_host
+              app_url="$(env_value APP_URL)"
+              app_host="${app_url#http://}"
+              app_host="${app_host#https://}"
+              app_host="${app_host%%/*}"
+              printf '%s' "${app_host:-app.lifna.io}"
+            }
+
+            marketing_host() {
+              local host
+              host="$(env_value LIFNA_MARKETING_DOMAIN)"
+              printf '%s' "${host:-lifna.io}"
+            }
+
+            refresh_app() {
+              composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+              php artisan optimize:clear
+              php artisan config:cache
+              php artisan route:cache
+              php artisan view:cache
+              php artisan queue:restart
+              timeout 90 sudo -n /usr/bin/supervisorctl restart 'lifna-queue:*'
+            }
+
+            smoke_check() {
+              curl --fail --silent --show-error --location --max-time 30 "https://$(app_host)/login" >/dev/null
+              curl --fail --silent --show-error --location --max-time 30 "https://$(marketing_host)" | grep -q 'Register interest'
+            }
+
+            rollback_to_current_sha() {
+              local status=$?
+              if [ "$status" -eq 0 ]; then
+                return
+              fi
+              if [ -z "$CURRENT_SHA" ] || [ "$ROLLBACK_STARTED" -eq 1 ]; then
+                exit "$status"
+              fi
+
+              ROLLBACK_STARTED=1
+              echo "!! Deploy failed. Rolling app code back to ${CURRENT_SHA}"
+              if [ -n "$DB_BACKUP_PATH" ]; then
+                echo "!! Pre-migration DB backup is available at ${DB_BACKUP_PATH}"
+              fi
+
+              git reset --hard "$CURRENT_SHA"
+              rm -f public/index.html public/index.htm
+              refresh_app
+              smoke_check
+              echo "!! Rollback complete; original deploy error still reported."
+              exit "$status"
+            }
+
+            trap rollback_to_current_sha EXIT
+
+            backup_database() {
+              local connection backup_dir backup_file dump_binary db_host db_port db_database db_username db_password
+              connection="$(env_value DB_CONNECTION)"
+              if [ "$connection" != "mysql" ]; then
+                echo "==> Skipping DB backup for DB_CONNECTION=${connection:-unset}"
+                return
+              fi
+
+              dump_binary="$(command -v mariadb-dump || command -v mysqldump || true)"
+              if [ -z "$dump_binary" ]; then
+                echo "No mysqldump/mariadb-dump binary available for rollback backup." >&2
+                exit 1
+              fi
+
+              db_host="$(env_value DB_HOST)"
+              db_port="$(env_value DB_PORT)"
+              db_database="$(env_value DB_DATABASE)"
+              db_username="$(env_value DB_USERNAME)"
+              db_password="$(env_value DB_PASSWORD)"
+              backup_dir="$(dirname "$APP_DIR")/deploy-backups"
+              backup_file="${backup_dir}/lifna-${DEPLOY_TARGET_SHA:-unknown}-$(date -u +%Y%m%d%H%M%S).sql.gz"
+
+              mkdir -p "$backup_dir"
+              MYSQL_PWD="$db_password" "$dump_binary" \
+                --single-transaction \
+                --quick \
+                --routines \
+                --triggers \
+                -h "${db_host:-127.0.0.1}" \
+                -P "${db_port:-3306}" \
+                -u "$db_username" \
+                "$db_database" | gzip > "$backup_file"
+
+              DB_BACKUP_PATH="$backup_file"
+              echo "==> DB backup written to ${DB_BACKUP_PATH}"
+            }
+
+            write_edge_routes() {
+              local app_host marketing_host
+              app_host="$(app_host)"
+              marketing_host="$(marketing_host)"
+              mkdir -p docker/traefik/dynamic
+              {
+                printf '%s\n' 'http:'
+                printf '%s\n' '  routers:'
+                printf '%s\n' '    lifna-app:'
+                printf '%s\n' "      rule: Host(\`${app_host}\`) || Host(\`${marketing_host}\`)"
+                printf '%s\n' '      service: lifna-app'
+                printf '%s\n' '      entryPoints:'
+                printf '%s\n' '        - websecure'
+                printf '%s\n' '      tls:'
+                printf '%s\n' '        certResolver: letsencrypt'
+                printf '%s\n' '  services:'
+                printf '%s\n' '    lifna-app:'
+                printf '%s\n' '      loadBalancer:'
+                printf '%s\n' '        servers:'
+                printf '%s\n' '          - url: http://host.docker.internal:8080'
+              } > docker/traefik/dynamic/nginx.yml
+            }
+
             echo "==> Fetching latest main"
             git fetch origin main
             git checkout main
-            git reset --hard origin/main
+
+            if [ -n "${ROLLBACK_SHA}" ]; then
+              echo "==> Manual rollback requested to ${ROLLBACK_SHA}"
+              git cat-file -e "${ROLLBACK_SHA}^{commit}"
+              git reset --hard "$ROLLBACK_SHA"
+              rm -f public/index.html public/index.htm
+              refresh_app
+              write_edge_routes
+              smoke_check
+              trap - EXIT
+              echo "==> Manual rollback complete"
+              exit 0
+            fi
+
+            DEPLOY_TARGET_SHA="$(git rev-parse origin/main)"
+            git reset --hard "$DEPLOY_TARGET_SHA"
             rm -f public/index.html public/index.htm
 
             echo "==> Installing PHP dependencies"
@@ -151,33 +296,10 @@ jobs:
             bash scripts/sync-env-defaults.sh .env.production.example .env
 
             echo "==> Refreshing production edge routing"
-            env_value() {
-              awk -F= -v key="$1" '$1 == key { value = substr($0, index($0, "=") + 1); gsub(/^"|"$/, "", value); print value }' .env | tail -n 1
-            }
-            APP_URL_VALUE="$(env_value APP_URL)"
-            APP_HOST="${APP_URL_VALUE#http://}"
-            APP_HOST="${APP_HOST#https://}"
-            APP_HOST="${APP_HOST%%/*}"
-            APP_HOST="${APP_HOST:-app.lifna.io}"
-            MARKETING_HOST="$(env_value LIFNA_MARKETING_DOMAIN)"
-            MARKETING_HOST="${MARKETING_HOST:-lifna.io}"
-            mkdir -p docker/traefik/dynamic
-            {
-              printf '%s\n' 'http:'
-              printf '%s\n' '  routers:'
-              printf '%s\n' '    lifna-app:'
-              printf '%s\n' "      rule: Host(\`${APP_HOST}\`) || Host(\`${MARKETING_HOST}\`)"
-              printf '%s\n' '      service: lifna-app'
-              printf '%s\n' '      entryPoints:'
-              printf '%s\n' '        - websecure'
-              printf '%s\n' '      tls:'
-              printf '%s\n' '        certResolver: letsencrypt'
-              printf '%s\n' '  services:'
-              printf '%s\n' '    lifna-app:'
-              printf '%s\n' '      loadBalancer:'
-              printf '%s\n' '        servers:'
-              printf '%s\n' '          - url: http://host.docker.internal:8080'
-            } > docker/traefik/dynamic/nginx.yml
+            write_edge_routes
+
+            echo "==> Backing up production database before migrations"
+            backup_database
 
             echo "==> Running migrations"
             php artisan migrate --force
@@ -198,8 +320,8 @@ jobs:
             timeout 90 sudo -n /usr/bin/supervisorctl restart 'lifna-queue:*'
 
             echo "==> Smoke checking application"
-            curl --fail --silent --show-error --location --max-time 30 "https://${APP_HOST}/login" >/dev/null
-            curl --fail --silent --show-error --location --max-time 30 "https://${MARKETING_HOST}" | grep -q 'Register interest'
+            smoke_check
 
+            trap - EXIT
             echo "==> Production deploy complete"
           REMOTE

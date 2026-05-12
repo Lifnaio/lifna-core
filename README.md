@@ -443,9 +443,22 @@ Drupal runner image.
 Pushes to `main` run the same checks first, then deploy production. The deploy
 job SSHes into the Hetzner server, resets `/home/lifna/app` to `origin/main`,
 installs Composer dependencies, appends any new keys from `.env.production.example`
-into `.env` without overwriting existing values, runs migrations, rebuilds the
-Drupal runner image, refreshes Laravel caches, restarts the queue workers, and
-smoke-checks `https://app.lifna.io`.
+into `.env` without overwriting existing values, writes the production edge
+routes, creates a timestamped MySQL backup under `/home/lifna/deploy-backups`,
+runs migrations, rebuilds the Drupal runner image, refreshes Laravel caches,
+restarts the queue workers, and smoke-checks `https://app.lifna.io/login` and
+`https://lifna.io`.
+
+If any remote deploy step fails after the previous app SHA has been captured,
+the workflow automatically resets `/home/lifna/app` back to that SHA, refreshes
+Composer/autoload/cache state, restarts queues, and reruns the smoke checks. The
+database backup path is printed in the failed workflow log. Database restores are
+manual by design, because a failed deploy may have run migrations that need
+operator review before data is restored.
+
+To roll production back manually from GitHub Actions, run **CI and deploy
+production** with `workflow_dispatch` and set `rollback_sha` to a known good
+commit. That skips the normal deploy and switches the server back to that SHA.
 
 Enable branch protection for `main` in GitHub:
 
@@ -469,15 +482,15 @@ PRODUCTION_SSH_PORT            # defaults to 22
 PRODUCTION_APP_DIR             # defaults to /home/lifna/app
 ```
 
-The SSH user needs passwordless sudo for `supervisorctl restart lifna-queue:*`.
-For the default `lifna` user, add a narrow sudoers rule on the server:
+The SSH user needs passwordless sudo for Supervisor queue restarts. For the
+default `lifna` user, add this sudoers rule on the server:
 
 ```bash
 sudo visudo -f /etc/sudoers.d/lifna-deploy
 ```
 
 ```text
-lifna ALL=(root) NOPASSWD: /usr/bin/supervisorctl restart lifna-queue:*
+lifna ALL=(root) NOPASSWD: /usr/bin/supervisorctl
 ```
 
 Deploy env syncing is additive only. When new production environment variables
