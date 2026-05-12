@@ -142,6 +142,7 @@ jobs:
             git fetch origin main
             git checkout main
             git reset --hard origin/main
+            rm -f public/index.html public/index.htm
 
             echo "==> Installing PHP dependencies"
             composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
@@ -197,8 +198,8 @@ jobs:
             timeout 90 sudo -n /usr/bin/supervisorctl restart 'lifna-queue:*'
 
             echo "==> Smoke checking application"
-            curl --fail --silent --show-error --location --max-time 30 "https://${APP_HOST}" >/dev/null
-            curl --fail --silent --show-error --location --max-time 30 "https://${MARKETING_HOST}" >/dev/null
+            curl --fail --silent --show-error --location --max-time 30 "https://${APP_HOST}/login" >/dev/null
+            curl --fail --silent --show-error --location --max-time 30 "https://${MARKETING_HOST}" | grep -q 'Register interest'
 
             echo "==> Production deploy complete"
           REMOTE
