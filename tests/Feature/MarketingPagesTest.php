@@ -2,6 +2,18 @@
 
 use App\Models\User;
 
+test('proxy https requests keep generated redirects secure', function () {
+    $this->withServerVariables([
+        'REMOTE_ADDR' => '172.18.0.2',
+        'HTTP_HOST' => 'app.lifna.io',
+        'HTTP_X_FORWARDED_HOST' => 'app.lifna.io',
+        'HTTP_X_FORWARDED_PROTO' => 'https',
+        'HTTP_X_FORWARDED_PORT' => '443',
+    ])
+        ->get('/sites')
+        ->assertRedirect('https://app.lifna.io/login');
+});
+
 test('marketing homepage renders Lifna positioning and interest CTA', function () {
     $this->get(route('welcome'))
         ->assertOk()
