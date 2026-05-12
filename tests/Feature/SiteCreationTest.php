@@ -83,6 +83,15 @@ test('real provisioner leaves new Drupal sites for browser installer', function 
         ->not->toContain("'LIFNA_AUTO_INSTALL=1'");
 });
 
+test('runner heal disables Drupal asset aggregation for predictable CSS serving', function () {
+    $source = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
+
+    expect($source)
+        ->toContain('system.performance')
+        ->toContain(".preprocess', false")
+        ->toContain('Disabled CSS/JS aggregation');
+});
+
 test('customer can retry failed site provisioning', function () {
     Queue::fake();
 

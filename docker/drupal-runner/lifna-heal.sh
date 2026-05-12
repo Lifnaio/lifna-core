@@ -18,6 +18,8 @@
 #   - dashboard module enabled but the `welcome` Dashboard config entity
 #     (Layout-Builder-based) is missing, breaking /admin/dashboard/welcome.
 #   - Canvas 1.3.x image_convert_avif effect points at a non-existent plugin.
+#   - CSS/JS preprocessing points pages at missing aggregate files under
+#     sites/default/files/css or js, leaving fresh sites unstyled.
 #
 # Designed to be safe to re-run: the polling loop in entrypoint.sh fires
 # this every 15s for 30 minutes. Earlier versions used a sentinel file to
@@ -50,6 +52,25 @@ if (array_key_exists('drupal_cms_installer', \$modules)) {
     unset(\$modules['drupal_cms_installer']);
     \$config->set('module', \$modules)->save();
     echo '[lifna] Removed orphaned drupal_cms_installer from core.extension.';
+}
+" 2>/dev/null || true
+
+# --- Disable CSS/JS aggregation for fresh Lifna tenants ---
+# Aggregates occasionally get referenced before the generated files exist on
+# newly-installed Drupal CMS sites. Source assets are more predictable for MVP
+# hosting; customers can re-enable aggregation later if they want.
+run_drush php:eval "
+\$config = \Drupal::configFactory()->getEditable('system.performance');
+\$changed = false;
+foreach (['css', 'js'] as \$type) {
+    if (\$config->get(\$type . '.preprocess')) {
+        \$config->set(\$type . '.preprocess', false);
+        \$changed = true;
+    }
+}
+if (\$changed) {
+    \$config->save();
+    echo '[lifna] Disabled CSS/JS aggregation for predictable asset serving.';
 }
 " 2>/dev/null || true
 
