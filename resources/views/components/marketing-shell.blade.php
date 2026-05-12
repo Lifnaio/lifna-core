@@ -6,6 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title }} — Lifna</title>
+    <x-favicon />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
@@ -48,10 +49,7 @@
     <nav class="sticky top-0 z-40 bg-white/85 backdrop-blur-md border-b border-slate-200">
         <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
             <a href="{{ route('welcome') }}" class="flex items-center gap-2">
-                <div class="w-8 h-8 bg-purple-700 rounded-lg flex items-center justify-center">
-                    <span class="text-white font-bold text-sm">L</span>
-                </div>
-                <span class="text-xl font-bold text-slate-900">Lifna</span>
+                <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-xl font-bold text-slate-900" />
             </a>
             <div class="flex items-center gap-2">
                 <a href="{{ route('login') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-2">Sign in</a>

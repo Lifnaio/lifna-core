@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? '' }} — Lifna</title>
+    <x-favicon />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
@@ -45,10 +46,7 @@
     <div class="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8">
         <div class="sm:mx-auto sm:w-full sm:max-w-md">
             <a href="{{ route('welcome') }}" class="flex justify-center items-center gap-2 mb-6">
-                <div class="w-10 h-10 bg-purple-600 rounded-xl flex items-center justify-center">
-                    <span class="text-white font-bold">L</span>
-                </div>
-                <span class="text-2xl font-bold text-gray-900">Lifna</span>
+                <x-application-logo markClass="w-10 h-10 rounded-lg" textClass="text-2xl font-bold text-gray-900" />
             </a>
             <h2 class="text-center text-2xl font-bold tracking-tight text-gray-900">{{ $title ?? '' }}</h2>
             @isset($subtitle)
