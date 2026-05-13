@@ -327,7 +327,7 @@ class SecurityUpdateService
     {
         $this->provisioner->runDrushCommand(
             $env,
-            'php:eval "if (defined(\'DRUPAL_ROOT\')) { @unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\'); }"'
+            'php:eval "if (defined(\'DRUPAL_ROOT\')) { @unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\'); }"',
         );
     }
 }

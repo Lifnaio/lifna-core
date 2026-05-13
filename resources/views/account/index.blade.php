@@ -2,33 +2,75 @@
     <x-page-header title="Account settings" subtitle="Profile, data rights, and account closure." icon="lucide:user-cog" />
 
     <div class="max-w-2xl space-y-5">
-        <x-card title="Account details">
+        <x-card title="Account details" subtitle="Update the details you use to sign in to Lifna.">
+            <form method="POST" action="{{ route('account.profile.update') }}" class="space-y-4">
+                @csrf
+                @method('PATCH')
+
+                <div>
+                    <label for="name" class="block text-sm font-medium text-slate-700 mb-1">Name</label>
+                    <input id="name" name="name" type="text" value="{{ old('name', $user->name) }}" required autocomplete="name"
+                        class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                </div>
+
+                <div>
+                    <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email address</label>
+                    <input id="email" name="email" type="email" value="{{ old('email', $user->email) }}" required autocomplete="email"
+                        class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                </div>
+
+                <div class="flex items-center justify-between gap-4 pt-1">
+                    <p class="text-xs text-slate-500">Account type: <span class="font-medium text-slate-700">{{ ucfirst($user->account_type) }}</span></p>
+                    <x-button icon="lucide:save">Save details</x-button>
+                </div>
+            </form>
+        </x-card>
+
+        <x-card title="Password" subtitle="Change your password using your current password.">
+            <form method="POST" action="{{ route('account.password.update') }}" class="space-y-4">
+                @csrf
+                @method('PATCH')
+
+                <div>
+                    <label for="current_password" class="block text-sm font-medium text-slate-700 mb-1">Current password</label>
+                    <input id="current_password" name="current_password" type="password" required autocomplete="current-password"
+                        class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="password" class="block text-sm font-medium text-slate-700 mb-1">New password</label>
+                        <input id="password" name="password" type="password" required autocomplete="new-password"
+                            class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                    </div>
+                    <div>
+                        <label for="password_confirmation" class="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
+                        <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password"
+                            class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                    </div>
+                </div>
+
+                <div class="flex justify-end">
+                    <x-button icon="lucide:key-round">Update password</x-button>
+                </div>
+            </form>
+        </x-card>
+
+        <x-card title="Compliance details">
             <dl class="space-y-2.5 text-sm">
-                <div class="flex justify-between">
-                    <dt class="text-slate-500">Name</dt>
-                    <dd class="font-medium text-slate-900">{{ $user->name }}</dd>
-                </div>
-                <div class="flex justify-between">
-                    <dt class="text-slate-500">Email</dt>
-                    <dd class="font-medium text-slate-900">{{ $user->email }}</dd>
-                </div>
-                <div class="flex justify-between">
-                    <dt class="text-slate-500">Account type</dt>
-                    <dd class="font-medium text-slate-900">{{ ucfirst($user->account_type) }}</dd>
-                </div>
                 @if ($user->company_name)
-                    <div class="flex justify-between">
+                    <div class="flex justify-between gap-4">
                         <dt class="text-slate-500">Company</dt>
-                        <dd class="font-medium text-slate-900">{{ $user->company_name }}</dd>
+                        <dd class="font-medium text-slate-900 text-right">{{ $user->company_name }}</dd>
                     </div>
                 @endif
-                <div class="flex justify-between">
+                <div class="flex justify-between gap-4">
                     <dt class="text-slate-500">Terms accepted</dt>
-                    <dd class="font-medium text-slate-900">{{ $user->terms_accepted_at?->format('d M Y H:i') ?? '—' }}</dd>
+                    <dd class="font-medium text-slate-900 text-right">{{ $user->terms_accepted_at?->format('d M Y H:i') ?? '—' }}</dd>
                 </div>
-                <div class="flex justify-between">
+                <div class="flex justify-between gap-4">
                     <dt class="text-slate-500">Privacy accepted</dt>
-                    <dd class="font-medium text-slate-900">{{ $user->privacy_accepted_at?->format('d M Y H:i') ?? '—' }}</dd>
+                    <dd class="font-medium text-slate-900 text-right">{{ $user->privacy_accepted_at?->format('d M Y H:i') ?? '—' }}</dd>
                 </div>
             </dl>
         </x-card>

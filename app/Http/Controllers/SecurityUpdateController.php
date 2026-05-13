@@ -80,7 +80,7 @@ class SecurityUpdateController extends Controller
             return back()->withErrors(['error' => $e->getMessage()]);
         }
 
-        return back()->with('success', 'Test site is being prepared. Review it before pushing the update branch to main.');
+        return back()->with('success', 'Test site is being prepared. Review it before applying the updates to main.');
     }
 
     public function updateSettings(Request $request, string $slug)

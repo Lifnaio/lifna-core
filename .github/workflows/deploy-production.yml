@@ -177,6 +177,7 @@ jobs:
               php artisan config:cache
               php artisan route:cache
               php artisan view:cache
+              sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
               php artisan queue:restart
               timeout 90 sudo -n /usr/bin/supervisorctl restart 'lifna-queue:*'
             }
@@ -335,6 +336,7 @@ jobs:
             php artisan config:cache
             php artisan route:cache
             php artisan view:cache
+            sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
 
             echo "==> Restarting queues"
             php artisan queue:restart

@@ -90,7 +90,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
 
     public function runComposerUpdate(Environment $env, array $packages): array
     {
-        Log::info("[MOCK] composer update " . implode(' ', $packages) . " on {$env->name}");
+        Log::info('[MOCK] composer update ' . implode(' ', $packages) . " on {$env->name}");
 
         return [
             'success' => true,
