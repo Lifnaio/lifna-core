@@ -16,6 +16,10 @@ return Application::configure(basePath: dirname(__DIR__))
             headers: Illuminate\Http\Request::HEADER_X_FORWARDED_TRAEFIK,
         );
 
+        $middleware->web(append: [
+            App\Http\Middleware\SecureResponseHeaders::class,
+        ]);
+
         $middleware->alias([
             'role' => Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => Spatie\Permission\Middleware\PermissionMiddleware::class,

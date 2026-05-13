@@ -14,7 +14,7 @@ class DataExportController extends Controller
     public function create(Request $request, string $slug)
     {
         $site = Site::where('slug', $slug)->firstOrFail();
-        $this->authorize('view', $site);
+        $this->authorize('update', $site);
 
         return view('sites.export', compact('site'));
     }
@@ -22,7 +22,7 @@ class DataExportController extends Controller
     public function store(Request $request, string $slug)
     {
         $site = Site::where('slug', $slug)->firstOrFail();
-        $this->authorize('view', $site);
+        $this->authorize('update', $site);
 
         $validated = $request->validate([
             'environment_id' => ['required', 'exists:environments,id'],

@@ -99,6 +99,7 @@ class SiteController extends Controller
     public function addDomain(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
 
         $validated = $request->validate([
             'custom_domain' => ['required', 'string', 'max:255', 'unique:sites,custom_domain,' . $site->id],
@@ -138,6 +139,7 @@ class SiteController extends Controller
     public function verifyDomain(string $slug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         if (! $site->custom_domain) {
             return back()->with('error', 'No custom domain configured.');
         }
@@ -231,6 +233,7 @@ class SiteController extends Controller
     public function emailSettings(string $slug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
 
         return view('sites.email-settings', compact('site'));
     }
@@ -294,6 +297,7 @@ class SiteController extends Controller
     public function envVars(string $slug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
 
         return view('sites.env-vars', [
             'site' => $site,
@@ -304,6 +308,7 @@ class SiteController extends Controller
     public function setEnvVar(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
 
         $validated = $request->validate([
             'key' => ['required', 'string', 'max:100', 'regex:/^[A-Z][A-Z0-9_]*$/'],
@@ -326,6 +331,7 @@ class SiteController extends Controller
     public function revealEnvVar(string $slug, string $key)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $vars = $site->getEnvVarsDecrypted();
         if (! array_key_exists($key, $vars)) {
             abort(404);
@@ -337,6 +343,7 @@ class SiteController extends Controller
     public function deleteEnvVar(string $slug, string $key)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $vars = $site->getEnvVarsDecrypted();
         unset($vars[$key]);
         $site->env_vars = $vars ?: null;

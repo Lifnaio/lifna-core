@@ -35,13 +35,13 @@ Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
 Route::get('/subprocessors', fn () => view('marketing.subprocessors'))->name('subprocessors');
 Route::get('/interest', [InterestRegistrationController::class, 'create'])->name('interest.create');
-Route::post('/interest', [InterestRegistrationController::class, 'store'])->name('interest.store');
+Route::post('/interest', [InterestRegistrationController::class, 'store'])->middleware('throttle:10,1')->name('interest.store');
 Route::get('/interest/thanks', [InterestRegistrationController::class, 'thanks'])->name('interest.thanks');
 
 // Auth
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'showForm'])->name('login');
-    Route::post('/login', [LoginController::class, 'login'])->name('login.post');
+    Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:5,1')->name('login.post');
     Route::redirect('/register', '/interest')->name('register');
     Route::post('/register', fn () => redirect()->route('interest.create'))->name('register.post');
 });
@@ -61,7 +61,7 @@ Route::middleware(['auth', 'not_blocked'])->group(function () {
     // Account
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
-    Route::patch('/account/password', [AccountController::class, 'updatePassword'])->name('account.password.update');
+    Route::patch('/account/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1')->name('account.password.update');
     Route::post('/account/delete', [AccountController::class, 'requestDeletion'])->name('account.delete');
 
     // Sites

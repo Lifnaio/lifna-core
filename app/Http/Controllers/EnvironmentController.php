@@ -37,6 +37,7 @@ class EnvironmentController extends Controller
     public function clearCache(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $action = app(\App\Services\ActionRecorder::class)
@@ -57,6 +58,7 @@ class EnvironmentController extends Controller
     public function runCron(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $action = app(\App\Services\ActionRecorder::class)
@@ -77,6 +79,7 @@ class EnvironmentController extends Controller
     public function drupalLogs(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         // Pull recent watchdog entries; --extended includes the variables/message
@@ -88,6 +91,7 @@ class EnvironmentController extends Controller
     public function revealEnvVar(string $slug, string $envSlug, string $key)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $vars = $env->getEnvVarsDecrypted();
@@ -101,6 +105,7 @@ class EnvironmentController extends Controller
     public function envVars(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         return view('environments.env-vars', [
@@ -362,6 +367,7 @@ class EnvironmentController extends Controller
     public function createDevelop(string $slug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
 
         if ($site->developEnvironment) {
             return back()->withErrors(['error' => 'Develop environment already exists.']);
@@ -376,6 +382,7 @@ class EnvironmentController extends Controller
     public function createPreview(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
 
         $validated = $request->validate([
             'branch' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_\-\/\.]+$/'],
@@ -399,6 +406,7 @@ class EnvironmentController extends Controller
     public function sync(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $target = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $validated = $request->validate([

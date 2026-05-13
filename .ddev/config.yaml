@@ -70,6 +70,9 @@ web_environment:
   - DB_PASSWORD=db
   - CACHE_STORE=database
   - SESSION_DRIVER=database
+  - SESSION_ENCRYPT=true
+  - SESSION_SECURE_COOKIE=true
+  - SESSION_SAME_SITE=lax
   - QUEUE_CONNECTION=database
   - DB_QUEUE_RETRY_AFTER=1800
   # DDEV ships Mailpit; web UI at https://lifna.ddev.site:8026, SMTP at 127.0.0.1:1025
