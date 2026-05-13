@@ -36,6 +36,11 @@ Cloud-init writes progress to:
 ```
 
 The cloud-init file calls `scripts/deploy-hetzner.sh`, so there is still one canonical bootstrap implementation.
+It also enables fail2ban for SSH and configures UFW to allow only SSH, HTTP, and HTTPS inbound.
+
+If you intentionally move SSH off port 22, set `SSH_PORT` in `/etc/lifna/bootstrap.env`
+before first boot or before re-running `scripts/deploy-hetzner.sh`, and update the
+GitHub Actions `PRODUCTION_SSH_PORT` secret to match.
 
 ## 2. DNS
 
@@ -64,6 +69,7 @@ ACME_EMAIL=ops@lifna.io \
 ```
 
 This installs nginx, PHP 8.3, MariaDB, Redis, Docker, Traefik, supervisor, clones the app, configures the queue worker, schedules the Laravel cron, creates the deploy sudoers rule, builds the Drupal runner image, and starts Traefik.
+It also enables fail2ban and UFW with inbound access limited to SSH, HTTP, and HTTPS.
 
 ## 4. Configure `.env`
 

@@ -20,6 +20,13 @@ Use this before hosting live customer Drupal sites.
 - Agency members can view assigned sites, but only owners/admins can manage secrets, exports, deploys, shells, or environment operations
 - Login, interest registration, and password-change routes are rate-limited
 
+## Host firewall and SSH
+
+- `scripts/deploy-hetzner.sh` enables fail2ban for SSH and UFW on the production host
+- Inbound UFW rules are limited to SSH (`SSH_PORT`, default `22`), HTTP `80`, and HTTPS `443`
+- Do not disable root SSH or move SSH to a custom port until a non-root deploy/login user has been verified and GitHub Actions `PRODUCTION_SSH_USER` / `PRODUCTION_SSH_PORT` secrets have been updated
+- If SSH is moved off `22`, set `SSH_PORT` before re-running `scripts/deploy-hetzner.sh`
+
 ## Secrets
 
 - Production `.env` is never committed

@@ -14,7 +14,9 @@ package_upgrade: false
 packages:
   - ca-certificates
   - curl
+  - fail2ban
   - git
+  - ufw
 
 write_files:
   - path: /etc/lifna/bootstrap.env
@@ -26,6 +28,7 @@ write_files:
       DOMAIN=app.lifna.io
       MARKETING_DOMAIN=lifna.io
       ACME_EMAIL=ops@lifna.io
+      SSH_PORT=22
 
 runcmd:
   - |
@@ -38,6 +41,7 @@ runcmd:
     DOMAIN="$DOMAIN" \
     MARKETING_DOMAIN="$MARKETING_DOMAIN" \
     ACME_EMAIL="$ACME_EMAIL" \
+    SSH_PORT="$SSH_PORT" \
       bash /opt/lifna-bootstrap/scripts/deploy-hetzner.sh 2>&1 | tee /var/log/lifna-cloud-init-bootstrap.log
 
 final_message: "Lifna bootstrap finished. See /var/log/lifna-cloud-init-bootstrap.log and docs/HETZNER.md for post-bootstrap steps."

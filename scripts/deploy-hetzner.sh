@@ -8,6 +8,7 @@ LIFNA_DIR="/home/${LIFNA_USER}/app"
 DOMAIN="${DOMAIN:-app.lifna.io}"
 MARKETING_DOMAIN="${MARKETING_DOMAIN:-lifna.io}"
 ACME_EMAIL="${ACME_EMAIL:-ops@lifna.io}"
+SSH_PORT="${SSH_PORT:-22}"
 
 # Set LIFNA_REPO_URL before running:
 #   export LIFNA_REPO_URL=https://github.com/your-org/lifna.git
@@ -16,10 +17,29 @@ LIFNA_REPO_URL="${LIFNA_REPO_URL:?LIFNA_REPO_URL must be set to the Git clone UR
 echo "==> Installing system packages"
 apt-get update
 apt-get install -y \
+    fail2ban ufw \
     nginx \
     php8.3-cli php8.3-fpm php8.3-mysql php8.3-redis php8.3-curl php8.3-gd \
     php8.3-mbstring php8.3-xml php8.3-zip php8.3-intl php8.3-bcmath \
     mariadb-server redis-server git unzip supervisor
+
+echo "==> Host firewall and SSH brute-force protection"
+cat >/etc/fail2ban/jail.d/lifna-sshd.conf <<FAIL2BAN
+[sshd]
+backend = auto
+enabled = true
+port = ssh,${SSH_PORT}
+mode = aggressive
+banaction = iptables-multiport
+FAIL2BAN
+systemctl enable --now fail2ban
+
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow "${SSH_PORT}/tcp"
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
 
 # Composer
 if ! command -v composer >/dev/null; then
