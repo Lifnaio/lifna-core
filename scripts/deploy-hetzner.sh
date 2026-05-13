@@ -36,6 +36,14 @@ echo "==> Creating ${LIFNA_USER} user"
 id -u ${LIFNA_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${LIFNA_USER}
 usermod -aG docker ${LIFNA_USER}
 
+echo "==> Deploy sudoers"
+cat >/etc/sudoers.d/lifna-deploy <<SUDOERS
+${LIFNA_USER} ALL=(root) NOPASSWD: /usr/bin/supervisorctl restart lifna-queue\:*
+${LIFNA_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl reload php8.3-fpm
+SUDOERS
+chmod 0440 /etc/sudoers.d/lifna-deploy
+visudo -c -f /etc/sudoers.d/lifna-deploy >/dev/null
+
 echo "==> Cloning / pulling app to ${LIFNA_DIR}"
 if [ ! -d "${LIFNA_DIR}/.git" ]; then
     sudo -u ${LIFNA_USER} git clone "${LIFNA_REPO_URL}" "${LIFNA_DIR}"

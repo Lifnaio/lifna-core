@@ -1,0 +1,43 @@
+#cloud-config
+#
+# Lifna Hetzner bootstrap user-data.
+#
+# Usage:
+# 1. Copy this file and replace the values in /etc/lifna/bootstrap.env below.
+# 2. Pass it to Hetzner Cloud as user-data when creating an Ubuntu 24.04 server.
+# 3. Follow the post-bootstrap steps in docs/HETZNER.md to create .env secrets,
+#    run migrations, seed the admin user, and confirm GitHub Actions deploy secrets.
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - ca-certificates
+  - curl
+  - git
+
+write_files:
+  - path: /etc/lifna/bootstrap.env
+    owner: root:root
+    permissions: '0600'
+    content: |
+      LIFNA_REPO_URL=https://github.com/c-archer/Lifna.git
+      LIFNA_USER=lifna
+      DOMAIN=app.lifna.io
+      MARKETING_DOMAIN=lifna.io
+      ACME_EMAIL=ops@lifna.io
+
+runcmd:
+  - |
+    set -euo pipefail
+    . /etc/lifna/bootstrap.env
+    rm -rf /opt/lifna-bootstrap
+    git clone --depth=1 "$LIFNA_REPO_URL" /opt/lifna-bootstrap
+    LIFNA_REPO_URL="$LIFNA_REPO_URL" \
+    LIFNA_USER="$LIFNA_USER" \
+    DOMAIN="$DOMAIN" \
+    MARKETING_DOMAIN="$MARKETING_DOMAIN" \
+    ACME_EMAIL="$ACME_EMAIL" \
+      bash /opt/lifna-bootstrap/scripts/deploy-hetzner.sh 2>&1 | tee /var/log/lifna-cloud-init-bootstrap.log
+
+final_message: "Lifna bootstrap finished. See /var/log/lifna-cloud-init-bootstrap.log and docs/HETZNER.md for post-bootstrap steps."

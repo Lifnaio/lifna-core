@@ -14,6 +14,29 @@ A Lifna server has three roles in one host:
 - **Volume**: Attach a Hetzner Volume (≥100 GB) and mount at `/var/lifna` — that's where SQLite DBs, files, backups, and per-site code live
 - **Firewall**: Allow 22 (SSH), 80, 443 inbound. Block everything else.
 
+For new servers, use cloud-init so the base host is reproducible:
+
+```bash
+cp scripts/cloud-init/hetzner-lifna.yaml /tmp/lifna-cloud-init.yaml
+nano /tmp/lifna-cloud-init.yaml
+
+hcloud server create \
+  --name lifna-prod \
+  --type cx32 \
+  --image ubuntu-24.04 \
+  --location nbg1 \
+  --ssh-key "YOUR SSH KEY NAME" \
+  --user-data-from-file /tmp/lifna-cloud-init.yaml
+```
+
+Cloud-init writes progress to:
+
+```bash
+/var/log/lifna-cloud-init-bootstrap.log
+```
+
+The cloud-init file calls `scripts/deploy-hetzner.sh`, so there is still one canonical bootstrap implementation.
+
 ## 2. DNS
 
 In your DNS provider:
@@ -29,15 +52,18 @@ and `feature-x.drupal.lifna.io` all resolve.
 
 ## 3. One-shot bootstrap
 
-SSH in as `root` and run:
+Cloud-init is preferred for fresh servers. If you are bootstrapping an already-created Ubuntu 24.04 server, SSH in as `root` and run the same bootstrap manually:
 
 ```bash
-git clone https://github.com/YOUR_GITHUB/lifna.git /tmp/lifna
-DOMAIN=app.lifna.io ACME_EMAIL=ops@lifna.io bash /tmp/lifna/scripts/deploy-hetzner.sh
+git clone https://github.com/c-archer/Lifna.git /tmp/lifna
+LIFNA_REPO_URL=https://github.com/c-archer/Lifna.git \
+DOMAIN=app.lifna.io \
+MARKETING_DOMAIN=lifna.io \
+ACME_EMAIL=ops@lifna.io \
+  bash /tmp/lifna/scripts/deploy-hetzner.sh
 ```
 
-This installs nginx, PHP 8.3, MariaDB, Redis, Docker, Traefik, supervisor, certbot,
-clones the app, configures the queue worker, schedules the Laravel cron, and starts Traefik.
+This installs nginx, PHP 8.3, MariaDB, Redis, Docker, Traefik, supervisor, clones the app, configures the queue worker, schedules the Laravel cron, creates the deploy sudoers rule, builds the Drupal runner image, and starts Traefik.
 
 ## 4. Configure `.env`
 
@@ -89,12 +115,10 @@ in composer + `SENTRY_LARAVEL_DSN`.
 
 ## 9. Updates
 
-```bash
-sudo -u lifna -i
-cd app
-git pull
-composer install --no-dev --optimize-autoloader
-php artisan migrate --force
-php artisan config:clear
-php artisan queue:restart   # graceful restart of all workers
-```
+Normal app updates are deployed by GitHub Actions on push to `main`. Do not use cloud-init or `scripts/deploy-hetzner.sh` for day-to-day deploys.
+
+Use `scripts/deploy-hetzner.sh` only when:
+
+- creating a new server without cloud-init
+- repairing/re-applying base server services
+- rebuilding a production host from scratch

@@ -396,9 +396,26 @@ tests/
 
 ## Hetzner Deployment Notes
 
-Production is bootstrapped by `scripts/deploy-hetzner.sh` on Ubuntu 24.04. The script installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds `lifna/drupal-runner:1.0`. Traefik serves public HTTPS for `app.lifna.io`, `lifna.io`, and tenant `*.lifna.io` routes; nginx listens privately behind Traefik on port `8080`.
+Production is bootstrapped by cloud-init on Ubuntu 24.04. The cloud-init template at `scripts/cloud-init/hetzner-lifna.yaml` clones this repo and runs `scripts/deploy-hetzner.sh`, so there is one canonical server bootstrap path. The bootstrap installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds `lifna/drupal-runner:1.0`. Traefik serves public HTTPS for `app.lifna.io`, `lifna.io`, and tenant `*.lifna.io` routes; nginx listens privately behind Traefik on port `8080`.
 
-First run on a fresh server:
+Preferred first run on a fresh Hetzner server:
+
+```bash
+cp scripts/cloud-init/hetzner-lifna.yaml /tmp/lifna-cloud-init.yaml
+nano /tmp/lifna-cloud-init.yaml
+
+hcloud server create \
+  --name lifna-prod \
+  --type cx32 \
+  --image ubuntu-24.04 \
+  --location nbg1 \
+  --ssh-key "YOUR SSH KEY NAME" \
+  --user-data-from-file /tmp/lifna-cloud-init.yaml
+```
+
+Bootstrap logs are written on the server to `/var/log/lifna-cloud-init-bootstrap.log`.
+
+Manual bootstrap for an existing Ubuntu 24.04 server:
 
 ```bash
 export LIFNA_REPO_URL=https://github.com/your-org/lifna.git
