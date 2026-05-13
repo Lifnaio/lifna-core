@@ -6,6 +6,19 @@ return [
     'base_price_pence' => env('LIFNA_BASE_PRICE_PENCE', 2500),
     'free_trial_days' => (int) env('LIFNA_FREE_TRIAL_DAYS', 60),
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
+    'legal' => [
+        'company_name' => env('LIFNA_LEGAL_COMPANY_NAME', 'Lifna'),
+        'trading_name' => env('LIFNA_LEGAL_TRADING_NAME', 'Lifna'),
+        'registered_address' => env('LIFNA_LEGAL_REGISTERED_ADDRESS', 'United Kingdom'),
+        'jurisdiction' => env('LIFNA_LEGAL_JURISDICTION', 'England and Wales'),
+        'privacy_email' => env('LIFNA_PRIVACY_EMAIL', 'privacy@lifna.io'),
+        'security_email' => env('LIFNA_SECURITY_EMAIL', 'security@lifna.io'),
+        'support_email' => env('LIFNA_SUPPORT_EMAIL', 'support@lifna.io'),
+        'ico_registration' => env('LIFNA_ICO_REGISTRATION', 'To be confirmed'),
+        'terms_version' => env('LIFNA_TERMS_VERSION', '2026-05-13'),
+        'privacy_version' => env('LIFNA_PRIVACY_VERSION', '2026-05-13'),
+        'dpa_version' => env('LIFNA_DPA_VERSION', '2026-05-13'),
+    ],
     // Empty env value falls back to storage/app/* — only override in production
     'sites_path' => env('LIFNA_SITES_PATH') ?: storage_path('app/sites'),
     'backups_path' => env('LIFNA_BACKUPS_PATH') ?: storage_path('app/backups'),
@@ -70,9 +83,9 @@ return [
     'warning_threshold' => 0.80,
     'overlimit_threshold' => 1.00,
 
-    'backup_retention_days' => 30,
-    'export_expiry_hours' => 24,
-    'deletion_retention_days' => 30,
+    'backup_retention_days' => (int) env('LIFNA_BACKUP_RETENTION_DAYS', 30),
+    'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 24),
+    'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),
 
     // Default Drupal DB sanitize ruleset, applied when copying prod → non-prod.
     // Each rule is a single SQL statement, run via `drush sql:cli` inside the container.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\DataExportRequest;
 use App\Models\DeletionRequest;
 use App\Models\Site;
 use App\Models\User;
@@ -34,6 +35,18 @@ test('account deletion is scheduled after retention period', function () {
     expect($request->scheduled_for->format('Y-m-d'))->toBe($expectedDate);
 });
 
+test('account deletion request logs the user out', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->post(route('account.delete'), [
+            'confirm' => 'DELETE MY ACCOUNT',
+        ])
+        ->assertRedirect(route('welcome'));
+
+    $this->assertGuest();
+});
+
 test('site deletion request marks site as deleting', function () {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id, 'status' => 'active']);
@@ -50,4 +63,27 @@ test('site deletion request marks site as deleting', function () {
 
     expect($deletionRequest)->not->toBeNull();
     expect($deletionRequest->type)->toBe('site');
+});
+
+test('expired data export files are purged', function () {
+    $user = User::factory()->create();
+    $path = storage_path('framework/testing/expired-export.sql.gz');
+    @mkdir(dirname($path), 0775, true);
+    file_put_contents($path, 'sensitive export');
+
+    $export = DataExportRequest::create([
+        'user_id' => $user->id,
+        'type' => 'site_db',
+        'status' => 'ready',
+        'file_path' => $path,
+        'expires_at' => now()->subHour(),
+        'download_token' => 'expired-export-token',
+    ]);
+
+    $this->artisan('lifna:expire-exports')
+        ->expectsOutput('Expired 1 data export(s).')
+        ->assertExitCode(0);
+
+    expect(file_exists($path))->toBeFalse();
+    expect($export->fresh()->status)->toBe('expired');
 });

@@ -34,11 +34,23 @@ Use this before hosting live customer Drupal sites.
 - `LIFNA_SHELL_TOKEN_SECRET` and `LIFNA_SHELL_WEBHOOK_SECRET` are generated with `openssl rand -hex 48`
 - Tenant env vars, Git tokens, database passwords, and SMTP passwords are encrypted at rest
 
+## Legal and GDPR
+
+- Set `LIFNA_LEGAL_COMPANY_NAME`, `LIFNA_LEGAL_REGISTERED_ADDRESS`, `LIFNA_PRIVACY_EMAIL`, `LIFNA_SECURITY_EMAIL`, and `LIFNA_ICO_REGISTRATION` in production `.env`
+- Have a solicitor/data protection specialist review `/privacy`, `/terms`, `/dpa`, `/cookies`, and `/subprocessors` before public launch
+- Conclude the Hetzner DPA in the Hetzner customer portal and keep the TOMs/audit report with company records
+- Use EU Hetzner locations for production servers, volumes, and object storage unless a customer explicitly requires another region
+- Do not enable analytics, advertising pixels, session replay, or third-party support widgets until cookie consent and the subprocessor list are updated
+- Self-host fonts/icons/assets where practical before broad launch, or document any CDN providers in `/cookies` and `/subprocessors`
+- Keep a lightweight Record of Processing Activities for Lifna account data, hosted Drupal site data, backups, exports, logs, billing, and support
+- Test data export, account deletion, site deletion, and expired export cleanup before onboarding live customers
+
 ## Data and backups
 
 - MariaDB backup is taken before production migrations in GitHub Actions
 - Lifna tenant backups should use Hetzner Object Storage/S3 before customer launch
 - Test backup restore on at least one real tenant environment
+- Data exports expire after `LIFNA_EXPORT_EXPIRY_HOURS` / `config('lifna.export_expiry_hours')` and are purged by `lifna:expire-exports`
 
 ## Runtime
 

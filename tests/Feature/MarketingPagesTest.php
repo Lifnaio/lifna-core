@@ -39,10 +39,19 @@ test('pricing route points to pricing section on homepage', function () {
 test('legal marketing pages render', function (string $route, string $expectedText) {
     $this->get(route($route))
         ->assertOk()
-        ->assertSee($expectedText);
+        ->assertSee($expectedText)
+        ->assertDontSee('Placeholder');
 })->with([
     ['privacy', 'Privacy Policy'],
     ['terms', 'Terms of Service'],
     ['dpa', 'Data Processing Agreement'],
+    ['cookies', 'Cookie Policy'],
     ['subprocessors', 'Subprocessors'],
 ]);
+
+test('security contact file is published', function () {
+    $this->get(route('security.txt'))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+        ->assertSee('Contact: mailto:security@lifna.io');
+});

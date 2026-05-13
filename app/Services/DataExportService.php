@@ -37,7 +37,7 @@ class DataExportService
     private function processExport(DataExportRequest $request, Site $site, Environment $env): void
     {
         $basePath = config('lifna.exports_path') . '/' . $site->slug;
-        @mkdir($basePath, 0755, true);
+        @mkdir($basePath, 0750, true);
 
         $timestamp = now()->format('YmdHis');
         $extByType = ['site_db' => 'sql.gz', 'site_files' => 'tar.gz', 'site_code' => 'tar.gz', 'full_site' => 'tar.gz'];
@@ -56,6 +56,10 @@ class DataExportService
             throw new \RuntimeException($result['output'] ?? 'Export failed');
         }
 
+        if (file_exists($filePath)) {
+            @chmod($filePath, 0600);
+        }
+
         $request->update([
             'status' => 'ready',
             'file_path' => $filePath,
@@ -68,7 +72,7 @@ class DataExportService
     private function dumpFullSite(Environment $env, string $filePath): array
     {
         $tmp = sys_get_temp_dir() . '/lifna-export-' . uniqid();
-        @mkdir($tmp, 0755, true);
+        @mkdir($tmp, 0700, true);
 
         $db = $this->provisioner->dumpDatabase($env, $tmp . '/db.sql.gz');
         if (! $db['success']) {
@@ -115,7 +119,10 @@ class DataExportService
             'type' => $request->type,
         ]);
 
-        return response()->download($request->file_path);
+        $response = response()->download($request->file_path);
+        $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+
+        return $response;
     }
 
     public function expireOldExports(): int

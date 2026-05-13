@@ -251,6 +251,7 @@
                 <a href="{{ route('privacy') }}" class="hover:text-white">Privacy</a>
                 <a href="{{ route('terms') }}" class="hover:text-white">Terms</a>
                 <a href="{{ route('dpa') }}" class="hover:text-white">DPA</a>
+                <a href="{{ route('cookies') }}" class="hover:text-white">Cookies</a>
                 <a href="{{ route('subprocessors') }}" class="hover:text-white">Subprocessors</a>
             </div>
         </div>

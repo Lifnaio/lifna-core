@@ -20,6 +20,9 @@ Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverla
 // Process pending deletions daily at 4 AM
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping();
 
+// Purge expired data export files after their short download window
+Schedule::command('lifna:expire-exports')->dailyAt('04:30')->withoutOverlapping();
+
 // Auto-clean actions left running by killed workers (every 5 minutes)
 Schedule::command('lifna:sweep-stale-actions --minutes=15')->everyFiveMinutes()->withoutOverlapping();
 

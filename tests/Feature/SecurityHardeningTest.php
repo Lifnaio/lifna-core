@@ -4,13 +4,20 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
 test('web responses include baseline security headers', function () {
-    $this->get(route('login'))
+    $response = $this->get(route('login'))
         ->assertOk()
         ->assertHeader('X-Content-Type-Options', 'nosniff')
         ->assertHeader('X-Frame-Options', 'DENY')
         ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
         ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-        ->assertHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+        ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin')
+        ->assertHeader('X-Permitted-Cross-Domain-Policies', 'none')
+        ->assertHeader('X-Download-Options', 'noopen');
+
+    expect($response->headers->get('Content-Security-Policy'))
+        ->toContain("frame-ancestors 'none'")
+        ->toContain("object-src 'none'")
+        ->toContain("form-action 'self'");
 });
 
 test('production https responses include hsts', function () {

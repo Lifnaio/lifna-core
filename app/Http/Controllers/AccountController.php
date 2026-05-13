@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\DeletionService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -54,6 +55,9 @@ class AccountController extends Controller
         ]);
 
         $deletionRequest = $deletionService->requestAccountDeletion($request->user(), $validated['reason'] ?? null);
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
         return redirect()->route('welcome')
             ->with('success', "Account deletion scheduled. Your data will be removed on {$deletionRequest->scheduled_for->format('d M Y')}. You have been logged out.");

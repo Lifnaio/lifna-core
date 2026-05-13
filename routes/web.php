@@ -33,7 +33,20 @@ Route::redirect('/pricing', '/#pricing')->name('pricing');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
+Route::get('/cookies', fn () => view('marketing.cookies'))->name('cookies');
 Route::get('/subprocessors', fn () => view('marketing.subprocessors'))->name('subprocessors');
+Route::get('/.well-known/security.txt', function () {
+    $email = config('lifna.legal.security_email');
+
+    return response(implode("\n", [
+        "Contact: mailto:{$email}",
+        'Policy: ' . route('security.txt'),
+        'Preferred-Languages: en',
+        'Canonical: ' . url('/.well-known/security.txt'),
+        'Expires: ' . now()->addMonths(6)->toRfc7231String(),
+        '',
+    ]), 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+})->name('security.txt');
 Route::get('/interest', [InterestRegistrationController::class, 'create'])->name('interest.create');
 Route::post('/interest', [InterestRegistrationController::class, 'store'])->middleware('throttle:10,1')->name('interest.store');
 Route::get('/interest/thanks', [InterestRegistrationController::class, 'thanks'])->name('interest.thanks');

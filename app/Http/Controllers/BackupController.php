@@ -48,7 +48,10 @@ class BackupController extends Controller
             ->start('audit', $site, $backup->environment, request()->user(), "Downloaded {$kind} from backup #{$backup->id}")
             ->succeed('Done.');
 
-        return response()->download($path, $filename);
+        $response = response()->download($path, $filename);
+        $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+
+        return $response;
     }
 
     public function restore(Request $request, string $slug, Backup $backup)
