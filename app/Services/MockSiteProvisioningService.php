@@ -138,8 +138,19 @@ class MockSiteProvisioningService extends SiteProvisioningService
             'selected' => true,
         ]];
 
+        $major = [[
+            'package_name' => 'drupal/editoria11y',
+            'current_version' => '2.2.22',
+            'new_version' => '3.0.2',
+            'package_type' => 'module',
+            'is_security_update' => false,
+            'advisory_url' => null,
+            'selected' => true,
+        ]];
+
         return match ($policy) {
             'stable', 'rc' => array_merge($security, $stable),
+            'major' => array_merge($security, $stable, $major),
             default => $security,
         };
     }

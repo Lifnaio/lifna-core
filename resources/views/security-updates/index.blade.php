@@ -1,5 +1,6 @@
 @php
     $latestActionable = $runs->first(fn($run) => in_array($run->status, ['packages_found', 'building', 'deploying', 'awaiting_approval'], true));
+    $currentUpdatePolicy = ($site->update_policy ?? 'security') === 'rc' ? 'stable' : $site->update_policy ?? 'security';
     $steps = [
         ['Check', 'Find Drupal core/module updates'],
         ['Test', 'Create a disposable review site'],
@@ -283,9 +284,9 @@
                         <div>
                             <p class="mb-2 text-sm font-medium text-slate-900">Update policy</p>
                             <div class="space-y-2">
-                                @foreach ([['security', 'Security only', 'Known CVEs or Drupal security advisories. Lowest risk.', 'danger', 'Recommended'], ['stable', 'Stable releases', 'Security fixes plus stable package updates.', null, null], ['rc', 'Include pre-releases', 'Also include release candidates, beta and alpha versions.', null, null]] as [$value, $label, $desc, $badgeTone, $badgeLabel])
+                                @foreach ([['security', 'Security only', 'Known CVEs or Drupal security advisories. Lowest risk.', 'danger', 'Recommended'], ['stable', 'Stable releases', 'Security fixes plus stable patch and minor updates.', null, null], ['major', 'Major updates', 'Include major version upgrades. Higher risk; test carefully before approval.', 'warning', 'Opt-in']] as [$value, $label, $desc, $badgeTone, $badgeLabel])
                                     <label class="flex cursor-pointer items-start gap-3">
-                                        <input type="radio" name="update_policy" value="{{ $value }}" @checked(($site->update_policy ?? 'security') === $value)
+                                        <input type="radio" name="update_policy" value="{{ $value }}" @checked($currentUpdatePolicy === $value)
                                             class="mt-0.5 border-slate-300 text-purple-700 focus:ring-purple-700">
                                         <div>
                                             <div class="flex items-center gap-1.5 text-sm font-medium text-slate-900">

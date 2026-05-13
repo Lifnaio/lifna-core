@@ -14,6 +14,13 @@
     $recentActions = $site->actions()->with('environment', 'user')->take(15)->get();
     $storage = app(\App\Services\UsageService::class)->storageStatus($site);
     $blockMb = (int) config('lifna.storage.block_mb');
+    $updatePolicyLabel =
+        [
+            'security' => 'Security only',
+            'stable' => 'Stable releases',
+            'major' => 'Major updates',
+            'rc' => 'Stable releases',
+        ][$site->update_policy ?? 'security'] ?? 'Security only';
     $statusTone = match ($site->status) {
         'active' => 'success',
         'provisioning' => 'info',
@@ -287,7 +294,9 @@
                     @endif
                     <div class="flex justify-between">
                         <dt class="text-slate-500">Site updates</dt>
-                        <dd class="font-medium text-slate-900">{{ $site->auto_security_updates ? ucfirst($site->update_policy ?? 'security') : 'Off' }}</dd>
+                        <dd class="font-medium text-slate-900">
+                            {{ $site->auto_security_updates ? $updatePolicyLabel : 'Off' }}
+                        </dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-slate-500">Database</dt>

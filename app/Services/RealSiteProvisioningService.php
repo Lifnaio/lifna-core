@@ -423,12 +423,17 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $name = (string) ($package['name'] ?? '');
             $current = is_scalar($package['version'] ?? null) ? (string) $package['version'] : null;
             $latest = is_scalar($package['latest'] ?? null) ? (string) $package['latest'] : null;
+            $latestStatus = is_scalar($package['latest-status'] ?? null) ? (string) $package['latest-status'] : null;
             if (! str_starts_with($name, 'drupal/') || ! $current || ! $latest || $current === $latest) {
                 continue;
             }
 
             $isSecurityUpdate = in_array($name, $securityPackages, true);
             if ($policy === 'security' && ! $isSecurityUpdate) {
+                continue;
+            }
+
+            if (! $isSecurityUpdate && $policy !== 'major' && $latestStatus === 'update-possible') {
                 continue;
             }
 

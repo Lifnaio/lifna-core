@@ -94,6 +94,47 @@ test('owner can trigger a Drupal update check from the page', function () {
     expect($site->securityUpdateRuns()->count())->toBe(1);
 });
 
+test('stable update policy excludes major upgrades', function () {
+    $site = Site::factory()->create([
+        'update_policy' => 'stable',
+    ]);
+
+    $run = app(SecurityUpdateService::class)->checkAndCreateRun($site);
+
+    expect($run->packages->pluck('package_name')->all())
+        ->toContain('drupal/pathauto')
+        ->not->toContain('drupal/editoria11y');
+});
+
+test('major update policy includes major upgrades', function () {
+    $site = Site::factory()->create([
+        'update_policy' => 'major',
+    ]);
+
+    $run = app(SecurityUpdateService::class)->checkAndCreateRun($site);
+
+    expect($run->packages->pluck('package_name')->all())->toContain('drupal/editoria11y');
+});
+
+test('pre-release update policy is no longer accepted', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'update_policy' => 'security',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('security-updates.settings', $site->slug), [
+            'auto_security_updates' => '1',
+            'update_policy' => 'rc',
+        ])
+        ->assertSessionHasErrors(['update_policy']);
+
+    expect($site->fresh()->update_policy)->toBe('security');
+});
+
 test('non owner cannot trigger a Drupal update check', function () {
     $site = Site::factory()->create();
 

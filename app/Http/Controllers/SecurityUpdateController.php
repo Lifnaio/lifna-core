@@ -90,7 +90,7 @@ class SecurityUpdateController extends Controller
 
         $validated = $request->validate([
             'auto_security_updates' => ['boolean'],
-            'update_policy' => ['required', 'string', 'in:security,stable,rc'],
+            'update_policy' => ['required', 'string', 'in:security,stable,major'],
         ]);
 
         $site->update([
