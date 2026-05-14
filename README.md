@@ -43,6 +43,7 @@ For each Drupal site you create through the UI, also add an /etc/hosts entry for
 **URLs:**
 - Lifna admin app: `https://lifna.ddev.site`
 - Drupal sites: `http://<slug>.lifna.test:8080`
+- Local email inbox: `https://lifna.ddev.site:8026` (DDEV Mailpit, MailHog-compatible SMTP on port `1025`)
 - Traefik dashboard: `http://localhost:8081`
 
 The runner image can also be rebuilt directly:
@@ -448,6 +449,21 @@ LIFNA_PROVISIONING_DRIVER=real
 LIFNA_DOCKER_NETWORK=lifna-net
 LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
 LIFNA_DOCKER_BIN=docker
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtp
+MAIL_HOST=smtp.eu.mailgun.org
+MAIL_PORT=587
+MAIL_USERNAME=postmaster@mg.lifna.io
+MAIL_PASSWORD=...
+MAIL_ENCRYPTION=tls
+MAILGUN_DOMAIN=mg.lifna.io
+MAILGUN_SECRET=...
+MAILGUN_ENDPOINT=api.eu.mailgun.net
+LIFNA_SMTP_HOST=smtp.eu.mailgun.org
+LIFNA_SMTP_PORT=587
+LIFNA_SMTP_USERNAME=postmaster@mg.lifna.io
+LIFNA_SMTP_PASSWORD=...
+LIFNA_SMTP_ENCRYPTION=tls
 ```
 
 DNS:

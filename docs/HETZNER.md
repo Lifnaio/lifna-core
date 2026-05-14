@@ -77,7 +77,7 @@ It also enables fail2ban and UFW with inbound access limited to SSH, HTTP, and H
 sudo -u lifna -i
 cd app
 cp .env.production.example .env
-nano .env          # set DB_PASSWORD, STRIPE_SECRET, POSTMARK_TOKEN, AWS_*
+nano .env          # set DB_PASSWORD, STRIPE_SECRET, MAILGUN_*, AWS_*
 php artisan key:generate
 php artisan migrate --force
 php artisan db:seed --class=DatabaseSeeder   # creates roles + admin user
@@ -89,7 +89,40 @@ php artisan db:seed --class=DatabaseSeeder   # creates roles + admin user
 supervisorctl restart lifna-queue:*
 ```
 
-## 6. Stripe webhook
+## 6. Mailgun
+
+Use a Mailgun EU-region sending domain for production, for example `mg.lifna.io`.
+Add the DNS records Mailgun gives you for SPF, DKIM, tracking, and bounce handling,
+then set these values in `.env`:
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtp
+MAIL_HOST=smtp.eu.mailgun.org
+MAIL_PORT=587
+MAIL_USERNAME=postmaster@mg.lifna.io
+MAIL_PASSWORD=...
+MAIL_ENCRYPTION=tls
+MAILGUN_DOMAIN=mg.lifna.io
+MAILGUN_SECRET=...
+MAILGUN_ENDPOINT=api.eu.mailgun.net
+
+LIFNA_SMTP_HOST=smtp.eu.mailgun.org
+LIFNA_SMTP_PORT=587
+LIFNA_SMTP_USERNAME=postmaster@mg.lifna.io
+LIFNA_SMTP_PASSWORD=...
+LIFNA_SMTP_ENCRYPTION=tls
+LIFNA_SMTP_FROM=noreply@lifna.io
+```
+
+`MAIL_*` sends Lifna app emails. `LIFNA_SMTP_*` is injected into tenant Drupal
+sites as the default platform relay, so customer sites can send basic email
+without each customer configuring SMTP.
+
+Local DDEV email stays inside the local MailHog-compatible inbox at
+`https://lifna.ddev.site:8026`; do not use real Mailgun credentials locally.
+
+## 7. Stripe webhook
 
 In the Stripe dashboard, create a webhook pointing at `https://app.lifna.io/stripe/webhook`
 listening for at least:
@@ -101,7 +134,7 @@ listening for at least:
 
 Paste the signing secret into `.env` as `STRIPE_WEBHOOK_SECRET`.
 
-## 7. Backups
+## 8. Backups
 
 Backups land in `/var/lifna/backups/{site}/{env}/db_*.sql.gz` plus `files_*.tar.gz`.
 
@@ -109,7 +142,7 @@ For off-host durability, mount Hetzner Object Storage as the Laravel `s3` filesy
 (see `.env.production.example`) and add a nightly `aws s3 sync` cron, or have the
 backup-store step use the disk directly.
 
-## 8. Monitoring
+## 9. Monitoring
 
 - App logs: `/home/lifna/app/storage/logs/`
 - Queue logs: `/home/lifna/app/storage/logs/queue.log`
@@ -119,7 +152,7 @@ backup-store step use the disk directly.
 Recommended: pipe `storage/logs/laravel.log` into Sentry by uncommenting `sentry/sentry-laravel`
 in composer + `SENTRY_LARAVEL_DSN`.
 
-## 9. Updates
+## 10. Updates
 
 Normal app updates are deployed by GitHub Actions on push to `main`. Do not use cloud-init or `scripts/deploy-hetzner.sh` for day-to-day deploys.
 

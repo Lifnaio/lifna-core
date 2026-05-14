@@ -195,8 +195,8 @@ Next steps:
   2. Edit .env:
        - DB password
        - Stripe live keys + price IDs (storage + Solr addons)
-       - Postmark token (Laravel app email)
-       - LIFNA_SMTP_* (platform email relay for tenant Drupal sites)
+       - Mailgun SMTP/API values (MAIL_*, MAILGUN_*)
+       - LIFNA_SMTP_* Mailgun relay values for tenant Drupal sites
        - LIFNA_SHELL_TOKEN_SECRET + LIFNA_SHELL_WEBHOOK_SECRET
          (generate: openssl rand -hex 48)
   3. cd ${LIFNA_DIR} && php artisan key:generate

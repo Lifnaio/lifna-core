@@ -75,8 +75,10 @@ web_environment:
   - SESSION_SAME_SITE=lax
   - QUEUE_CONNECTION=database
   - DB_QUEUE_RETRY_AFTER=1800
-  # DDEV ships Mailpit; web UI at https://lifna.ddev.site:8026, SMTP at 127.0.0.1:1025
+  # DDEV ships a MailHog-compatible Mailpit inbox; web UI at
+  # https://lifna.ddev.site:8026, SMTP at 127.0.0.1:1025.
   - MAIL_MAILER=smtp
+  - MAIL_SCHEME=null
   - MAIL_HOST=127.0.0.1
   - MAIL_PORT=1025
   - MAIL_ENCRYPTION=null
@@ -84,6 +86,9 @@ web_environment:
   - MAIL_PASSWORD=null
   - MAIL_FROM_ADDRESS=hello@lifna.test
   - MAIL_FROM_NAME=Lifna
+  - MAILGUN_DOMAIN=mg.lifna.io
+  - MAILGUN_SECRET=
+  - MAILGUN_ENDPOINT=api.eu.mailgun.net
   - LIFNA_PROVISIONING_DRIVER=real
   - LIFNA_DOMAIN=lifna.test
   - LIFNA_MARKETING_DOMAIN=lifna.ddev.site
@@ -112,8 +117,8 @@ web_environment:
   - LIFNA_SHELL_TOKEN_SECRET=ddev-shell-token-secret-change-in-prod
   - LIFNA_SHELL_WEBHOOK_SECRET=ddev-shell-webhook-secret-change-in-prod
   - LIFNA_SHELL_WEBHOOK_URL=https://lifna.ddev.site/webhooks/shell/event
-  # Tenant Drupal containers need to reach Mailpit on the DDEV host. From a sibling
-  # container that's host.docker.internal (DDEV adds the host-gateway route).
+  # Tenant Drupal containers need to reach the local MailHog-compatible inbox on
+  # the DDEV host. From a sibling container that's host.docker.internal.
   - LIFNA_SMTP_HOST=host.docker.internal
   - LIFNA_SMTP_PORT=1025
   - LIFNA_SMTP_ENCRYPTION=

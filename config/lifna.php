@@ -70,7 +70,7 @@ return [
     // Platform email relay — built-in SMTP so Drupal sites can send email out of the box.
     // Customers can override per-site with their own SMTP if they prefer.
     'platform_smtp' => [
-        'host' => env('LIFNA_SMTP_HOST', 'smtp.postmarkapp.com'),
+        'host' => env('LIFNA_SMTP_HOST', 'smtp.eu.mailgun.org'),
         'port' => (int) env('LIFNA_SMTP_PORT', 587),
         'username' => env('LIFNA_SMTP_USERNAME'),
         'password' => env('LIFNA_SMTP_PASSWORD'),
