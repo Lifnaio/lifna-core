@@ -38,4 +38,12 @@ return [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@lifna.test'),
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Lifna')),
     ],
+
+    'markdown' => [
+        'theme' => env('MAIL_MARKDOWN_THEME', 'lifna'),
+
+        'paths' => [
+            resource_path('views/vendor/mail'),
+        ],
+    ],
 ];

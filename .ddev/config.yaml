@@ -86,6 +86,7 @@ web_environment:
   - MAIL_PASSWORD=null
   - MAIL_FROM_ADDRESS=hello@lifna.test
   - MAIL_FROM_NAME=Lifna
+  - MAIL_MARKDOWN_THEME=lifna
   - MAILGUN_DOMAIN=mg.lifna.io
   - MAILGUN_SECRET=
   - MAILGUN_ENDPOINT=api.eu.mailgun.net
