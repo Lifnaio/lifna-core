@@ -15,6 +15,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
+use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\SecurityUpdateController;
 use App\Http\Controllers\SiteController;
@@ -76,6 +77,11 @@ Route::middleware(['auth', 'not_blocked'])->group(function () {
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
     Route::patch('/account/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1')->name('account.password.update');
     Route::post('/account/delete', [AccountController::class, 'requestDeletion'])->name('account.delete');
+
+    // GitHub integration
+    Route::get('/github/connect', [GitHubController::class, 'redirect'])->name('github.connect');
+    Route::get('/github/callback', [GitHubController::class, 'callback'])->name('github.callback');
+    Route::delete('/github/disconnect', [GitHubController::class, 'disconnect'])->name('github.disconnect');
 
     // Sites
     Route::get('/sites', [SiteController::class, 'index'])->name('sites.index');

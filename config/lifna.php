@@ -26,6 +26,13 @@ return [
     'git_repo_path' => env('LIFNA_GIT_REPO_PATH') ?: storage_path('app/repos'),
     'provisioning_driver' => env('LIFNA_PROVISIONING_DRIVER', 'mock'),
 
+    'github' => [
+        'client_id' => env('LIFNA_GITHUB_CLIENT_ID'),
+        'client_secret' => env('LIFNA_GITHUB_CLIENT_SECRET'),
+        'redirect_url' => env('LIFNA_GITHUB_REDIRECT_URL'),
+        'scope' => env('LIFNA_GITHUB_SCOPE', 'repo read:user'),
+    ],
+
     // Real provisioning (Docker)
     'docker' => [
         'network' => env('LIFNA_DOCKER_NETWORK', 'lifna-net'),

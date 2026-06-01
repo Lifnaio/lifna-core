@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 
 test('user can update their account email and name', function () {
     $user = User::factory()->create([
@@ -68,4 +70,111 @@ test('user cannot update password with wrong current password', function () {
         ->assertSessionHasErrors(['current_password']);
 
     expect(Hash::check('current-password', $user->fresh()->password))->toBeTrue();
+});
+
+test('user can start GitHub connection', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+    config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
+
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->get(route('github.connect'));
+
+    $response->assertRedirect();
+
+    $location = $response->headers->get('Location');
+    expect(str_starts_with($location, 'https://github.com/login/oauth/authorize?'))->toBeTrue()
+        ->and($location)->toContain('client_id=client-id')
+        ->and($location)->toContain('redirect_uri=https%3A%2F%2Flifna.ddev.site%2Fgithub%2Fcallback')
+        ->and(session('github_oauth_state'))->not->toBeEmpty();
+});
+
+test('user can start GitHub connection from site creation', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+    config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
+
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->get(route('github.connect', ['return_to' => 'sites.create']));
+
+    $response->assertRedirect();
+
+    expect(session('github_oauth_state'))->not->toBeEmpty()
+        ->and(session('github_oauth_return_to'))->toBe('sites.create');
+});
+
+test('GitHub callback stores encrypted connection token', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+    config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_connected_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat'], 200),
+    ]);
+
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->withSession(['github_oauth_state' => 'known-state'])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('account.show'))
+        ->assertSessionHas('success', 'GitHub connected.');
+
+    $user->refresh();
+
+    expect($user->github_id)->toBe('12345')
+        ->and($user->github_username)->toBe('octocat')
+        ->and($user->github_connected_at)->not->toBeNull()
+        ->and($user->getGithubTokenDecrypted())->toBe('gho_connected_token')
+        ->and(DB::table('users')->where('id', $user->id)->value('github_token'))->not->toBe('gho_connected_token');
+});
+
+test('GitHub callback returns to site creation when started there', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+    config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_connected_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat'], 200),
+    ]);
+
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->withSession([
+            'github_oauth_state' => 'known-state',
+            'github_oauth_return_to' => 'sites.create',
+        ])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('sites.create'))
+        ->assertSessionHas('success', 'GitHub connected.');
+
+    expect($user->fresh()->hasGithubConnection())->toBeTrue();
+});
+
+test('user can disconnect GitHub', function () {
+    $user = User::factory()->create([
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->github_token = 'gho_connected_token';
+    $user->save();
+
+    $this->actingAs($user)
+        ->delete(route('github.disconnect'))
+        ->assertRedirect(route('account.show'))
+        ->assertSessionHas('success', 'GitHub disconnected.');
+
+    $user->refresh();
+
+    expect($user->hasGithubConnection())->toBeFalse()
+        ->and($user->github_id)->toBeNull()
+        ->and($user->github_username)->toBeNull()
+        ->and($user->getGithubTokenDecrypted())->toBeNull()
+        ->and($user->github_connected_at)->toBeNull();
 });

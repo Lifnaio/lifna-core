@@ -53,5 +53,5 @@ test('security contact file is published', function () {
     $this->get(route('security.txt'))
         ->assertOk()
         ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
-        ->assertSee('Contact: mailto:security@lifna.io');
+        ->assertSee('Contact: mailto:' . config('lifna.legal.security_email'));
 });

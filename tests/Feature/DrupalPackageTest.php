@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 
 test('drupal_package defaults to drupal/cms when creating a new site', function () {
     Spatie\Permission\Models\Role::findOrCreate('customer');
@@ -36,14 +37,30 @@ test('drupal_package can be set to drupal core', function () {
 
 test('imported sites force drupal/cms package value', function () {
     Spatie\Permission\Models\Role::findOrCreate('customer');
+    Http::fake([
+        'https://api.github.com/repos/example/repo' => Http::response([
+            'full_name' => 'example/repo',
+            'clone_url' => 'https://github.com/example/repo.git',
+            'default_branch' => 'main',
+            'private' => false,
+        ], 200),
+    ]);
+
     $user = User::factory()->create();
     $user->assignRole('customer');
+    $user->forceFill([
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->github_token = 'gho_connected_token';
+    $user->save();
 
     $this->actingAs($user)->post('/sites', [
         'name' => 'Imported',
         'slug' => 'imported',
         'type' => 'github',
-        'git_remote_url' => 'https://github.com/example/repo.git',
+        'github_repository' => 'example/repo',
         'drupal_package' => 'drupal/recommended-project', // should be ignored
     ]);
 

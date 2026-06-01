@@ -5,11 +5,16 @@ namespace App\Http\Controllers;
 use App\Jobs\ProvisionSiteJob;
 use App\Models\Site;
 use App\Services\BillingService;
+use App\Services\GitHubService;
 use Illuminate\Http\Request;
+use RuntimeException;
 
 class SiteController extends Controller
 {
-    public function __construct(private readonly BillingService $billingService) {}
+    public function __construct(
+        private readonly BillingService $billingService,
+        private readonly GitHubService $github,
+    ) {}
 
     public function index(Request $request)
     {
@@ -25,8 +30,18 @@ class SiteController extends Controller
     public function create(Request $request)
     {
         $isFirstSite = $request->user()->sites()->count() === 0;
+        $githubRepositories = [];
+        $githubError = null;
 
-        return view('sites.create', compact('isFirstSite'));
+        if ($request->user()->hasGithubConnection()) {
+            try {
+                $githubRepositories = $this->github->repositories($request->user());
+            } catch (RuntimeException $e) {
+                $githubError = $e->getMessage();
+            }
+        }
+
+        return view('sites.create', compact('isFirstSite', 'githubRepositories', 'githubError'));
     }
 
     public function store(Request $request)
@@ -34,23 +49,52 @@ class SiteController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'slug' => ['required', 'string', 'max:63', 'unique:sites', 'regex:/^[a-z0-9\-]+$/'],
-            'type' => ['required', 'in:new,github,gitlab'],
-            'git_remote_url' => ['nullable', 'url', 'required_if:type,github', 'required_if:type,gitlab'],
-            'git_token' => ['nullable', 'string', 'max:500'],
+            'type' => ['required', 'in:new,github'],
+            'github_repository' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/'],
             'git_default_branch' => ['nullable', 'string', 'max:100'],
             'git_develop_branch' => ['nullable', 'string', 'max:100'],
             'drupal_package' => ['nullable', 'in:drupal/cms,drupal/recommended-project'],
         ]);
 
+        $gitRemoteUrl = null;
+        $gitToken = null;
+        $gitDefaultBranch = ($validated['git_default_branch'] ?? null) ?: 'main';
+
+        if ($validated['type'] === 'github') {
+            if (! $request->user()->hasGithubConnection()) {
+                return back()->withInput()->withErrors([
+                    'github_repository' => 'Connect GitHub before choosing a repository.',
+                ]);
+            }
+
+            if (blank($validated['github_repository'] ?? null)) {
+                return back()->withInput()->withErrors([
+                    'github_repository' => 'Choose a GitHub repository.',
+                ]);
+            }
+
+            try {
+                $repository = $this->github->repository($request->user(), $validated['github_repository']);
+            } catch (RuntimeException $e) {
+                return back()->withInput()->withErrors([
+                    'github_repository' => $e->getMessage(),
+                ]);
+            }
+
+            $gitRemoteUrl = $repository['clone_url'];
+            $gitToken = $request->user()->getGithubTokenDecrypted();
+            $gitDefaultBranch = ($validated['git_default_branch'] ?? null) ?: $repository['default_branch'];
+        }
+
         $site = $request->user()->sites()->create([
             'name' => $validated['name'],
             'slug' => $validated['slug'],
             'type' => $validated['type'],
-            'git_remote_url' => $validated['git_remote_url'] ?? null,
+            'git_remote_url' => $gitRemoteUrl,
             'git_provider' => $validated['type'] !== 'new' ? $validated['type'] : null,
-            'git_token' => $validated['git_token'] ?? null,
-            'git_default_branch' => $validated['git_default_branch'] ?? 'main',
-            'git_develop_branch' => $validated['git_develop_branch'] ?? 'develop',
+            'git_token' => $gitToken,
+            'git_default_branch' => $gitDefaultBranch,
+            'git_develop_branch' => ($validated['git_develop_branch'] ?? null) ?: 'develop',
             'drupal_package' => $validated['type'] === 'new' ? ($validated['drupal_package'] ?? 'drupal/cms') : 'drupal/cms',
             'status' => 'provisioning',
             'billing_status' => 'free',

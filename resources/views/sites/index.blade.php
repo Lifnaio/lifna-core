@@ -8,7 +8,7 @@
     @if ($sites->isEmpty())
         <x-card>
             <x-empty-state icon="lucide:globe" title="No sites yet"
-                description="Spin up a new Drupal site in about 60 seconds. Start with a fresh Drupal CMS or import an existing GitHub/GitLab repo.">
+                description="Spin up a new Drupal site in about 60 seconds. Start with a fresh Drupal CMS or import an existing GitHub repo.">
                 <x-slot:action>
                     <x-button :href="route('sites.create')" icon="lucide:plus">Create your first site</x-button>
                 </x-slot:action>

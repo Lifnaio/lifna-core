@@ -1,5 +1,5 @@
 <x-app-layout title="Account">
-    <x-page-header title="Account settings" subtitle="Profile, data rights, and account closure." icon="lucide:user-cog" />
+    <x-page-header title="Account settings" subtitle="Profile, integrations, data rights, and account closure." icon="lucide:user-cog" />
 
     <div class="max-w-2xl space-y-5">
         <x-card title="Account details" subtitle="Update the details you use to sign in to Lifna.">
@@ -54,6 +54,34 @@
                     <x-button icon="lucide:key-round">Update password</x-button>
                 </div>
             </form>
+        </x-card>
+
+        <x-card title="GitHub" subtitle="Import private repositories without pasting access tokens into each site.">
+            @if ($user->hasGithubConnection())
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-2xl bg-slate-950 flex items-center justify-center flex-shrink-0">
+                            <iconify-icon icon="lucide:github" class="text-white text-xl"></iconify-icon>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-slate-900 truncate">{{ '@' . $user->github_username }}</p>
+                            <p class="text-xs text-slate-500">Connected {{ $user->github_connected_at?->diffForHumans() }}</p>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ route('github.disconnect') }}">
+                        @csrf
+                        @method('DELETE')
+                        <x-button variant="secondary" icon="lucide:unlink">Disconnect</x-button>
+                    </form>
+                </div>
+            @elseif (config('lifna.github.client_id') && config('lifna.github.client_secret'))
+                <x-button :href="route('github.connect')" variant="secondary" icon="lucide:github">Connect GitHub</x-button>
+            @else
+                <div class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <iconify-icon icon="lucide:triangle-alert" class="text-lg mt-0.5"></iconify-icon>
+                    <p>GitHub OAuth credentials have not been configured for this Lifna environment.</p>
+                </div>
+            @endif
         </x-card>
 
         <x-card title="Compliance details">

@@ -5,6 +5,7 @@ use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 
@@ -35,27 +36,104 @@ test('customer can create new Drupal CMS site', function () {
     Queue::assertPushed(ProvisionSiteJob::class);
 });
 
-test('customer can import GitHub project', function () {
+test('GitHub import requires a connected account', function () {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
-    $response = $this->actingAs($user)->post(route('sites.store'), [
+    $this->actingAs($user)->post(route('sites.store'), [
         'name' => 'Imported Site',
         'slug' => 'imported-site',
         'type' => 'github',
-        'git_remote_url' => 'https://github.com/example/drupal-site.git',
-        'git_default_branch' => 'main',
+        'github_repository' => 'example/drupal-site',
+    ])->assertSessionHasErrors(['github_repository']);
+
+    expect(Site::where('slug', 'imported-site')->exists())->toBeFalse();
+    Queue::assertNotPushed(ProvisionSiteJob::class);
+});
+
+test('customer can import connected GitHub repository', function () {
+    Queue::fake();
+
+    Http::fake([
+        'https://api.github.com/repos/example/private-drupal' => Http::response([
+            'full_name' => 'example/private-drupal',
+            'clone_url' => 'https://github.com/example/private-drupal.git',
+            'default_branch' => 'trunk',
+            'private' => true,
+        ], 200),
+    ]);
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $user->forceFill([
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->github_token = 'gho_connected_token';
+    $user->save();
+
+    $response = $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Private Drupal',
+        'slug' => 'private-drupal',
+        'type' => 'github',
+        'github_repository' => 'example/private-drupal',
         'git_develop_branch' => 'develop',
     ]);
 
     $response->assertRedirect();
 
-    $site = Site::where('slug', 'imported-site')->first();
+    $site = Site::where('slug', 'private-drupal')->first();
+    expect($site)->not->toBeNull();
     expect($site->type)->toBe('github');
-    expect($site->git_remote_url)->toBe('https://github.com/example/drupal-site.git');
+    expect($site->git_remote_url)->toBe('https://github.com/example/private-drupal.git');
+    expect($site->git_default_branch)->toBe('trunk');
     expect($site->git_provider)->toBe('github');
+    expect($site->getGitTokenDecrypted())->toBe('gho_connected_token');
+
+    Queue::assertPushed(ProvisionSiteJob::class);
+});
+
+test('GitHub import requires repository selection', function () {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $user->forceFill([
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->github_token = 'gho_connected_token';
+    $user->save();
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Missing Repo',
+        'slug' => 'missing-repo',
+        'type' => 'github',
+    ])->assertSessionHasErrors(['github_repository']);
+
+    expect(Site::where('slug', 'missing-repo')->exists())->toBeFalse();
+    Queue::assertNotPushed(ProvisionSiteJob::class);
+});
+
+test('GitLab import is not accepted while the integration is paused', function () {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'GitLab Site',
+        'slug' => 'gitlab-site',
+        'type' => 'gitlab',
+        'git_remote_url' => 'https://gitlab.com/example/drupal-site.git',
+    ])->assertSessionHasErrors(['type']);
+
+    expect(Site::where('slug', 'gitlab-site')->exists())->toBeFalse();
+    Queue::assertNotPushed(ProvisionSiteJob::class);
 });
 
 test('free site has no billing at creation', function () {

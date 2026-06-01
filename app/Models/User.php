@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Crypt;
 use Laravel\Cashier\Billable;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -17,10 +18,11 @@ class User extends Authenticatable
         'name', 'email', 'password', 'account_type', 'company_name', 'phone', 'country',
         'terms_accepted_at', 'privacy_accepted_at', 'dpa_accepted_at',
         'marketing_consent', 'marketing_consent_at', 'blocked_at',
+        'github_id', 'github_username', 'github_token', 'github_connected_at',
     ];
 
     protected $hidden = [
-        'password', 'remember_token',
+        'password', 'remember_token', 'github_token',
     ];
 
     protected function casts(): array
@@ -33,6 +35,7 @@ class User extends Authenticatable
             'marketing_consent_at' => 'datetime',
             'marketing_consent' => 'boolean',
             'blocked_at' => 'datetime',
+            'github_connected_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -92,6 +95,29 @@ class User extends Authenticatable
     public function hasAcceptedTerms(): bool
     {
         return $this->terms_accepted_at !== null;
+    }
+
+    public function hasGithubConnection(): bool
+    {
+        return $this->github_connected_at !== null && filled($this->github_token);
+    }
+
+    public function setGithubTokenAttribute(?string $value): void
+    {
+        $this->attributes['github_token'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getGithubTokenDecrypted(): ?string
+    {
+        if (! ($this->attributes['github_token'] ?? null)) {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($this->attributes['github_token']);
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     // Record consent without storing unnecessary personal data in logs
