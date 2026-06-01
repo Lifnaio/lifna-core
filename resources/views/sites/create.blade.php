@@ -58,7 +58,8 @@
                                     class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                                     <option value="">Choose a repository</option>
                                     @foreach ($githubRepositories as $repo)
-                                        <option value="{{ $repo['full_name'] }}" data-default-branch="{{ $repo['default_branch'] }}" @selected($selectedGithubRepository === $repo['full_name'])>
+                                        <option value="{{ $repo['full_name'] }}" data-default-branch="{{ $repo['default_branch'] }}"
+                                            @selected($selectedGithubRepository === $repo['full_name'])>
                                             {{ $repo['full_name'] }}{{ $repo['private'] ? ' · private' : '' }}
                                         </option>
                                     @endforeach
@@ -79,8 +80,7 @@
                                         <p class="mt-0.5 text-xs">You will come back here before entering the site name.</p>
                                     </div>
                                     @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-                                        <x-button :href="route('github.connect', ['return_to' => 'sites.create'])" variant="secondary" icon="lucide:github"
-                                            class="whitespace-nowrap">
+                                        <x-button :href="route('github.connect', ['return_to' => 'sites.create'])" variant="secondary" icon="lucide:github" class="whitespace-nowrap">
                                             Connect GitHub
                                         </x-button>
                                     @else
@@ -95,63 +95,63 @@
 
             <div data-site-details class="{{ $readyForDetails ? '' : 'hidden' }}">
                 <x-card title="Site details">
-                <div class="space-y-5">
-                    <div>
-                        <label for="name" class="block text-sm font-medium text-slate-700 mb-1">Site name</label>
-                        <input id="name" name="name" type="text" required placeholder="My Drupal Site" value="{{ old('name') }}"
-                            data-slug-source="name"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                    </div>
-
-                    <div>
-                        <label for="slug" class="block text-sm font-medium text-slate-700 mb-1">
-                            Site URL <span class="text-slate-400 font-normal text-xs">(generated from the site name)</span>
-                        </label>
-                        <div class="flex rounded-lg shadow-sm">
-                            <span
-                                class="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">https://</span>
-                            <input id="slug" name="slug" type="text" required readonly value="{{ old('slug') }}" data-slug-target="slug"
-                                class="flex-1 rounded-none border-slate-300 bg-slate-50 text-slate-700 shadow-sm text-sm cursor-not-allowed font-mono"
-                                pattern="[a-z0-9\-]+">
-                            <span
-                                class="inline-flex items-center px-3 rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">.{{ config('lifna.domain') }}</span>
+                    <div class="space-y-5">
+                        <div>
+                            <label for="name" class="block text-sm font-medium text-slate-700 mb-1">Site name</label>
+                            <input id="name" name="name" type="text" required placeholder="My Drupal Site" value="{{ old('name') }}"
+                                data-slug-source="name"
+                                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                         </div>
-                    </div>
 
-                    <div id="drupal-flavor-block">
-                        <label class="block text-sm font-medium text-slate-700 mb-1">Drupal flavor</label>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            @foreach ([['drupal/cms', 'Drupal CMS', 'Curated distribution with admin UI, recipes, ready-made content types'], ['drupal/recommended-project', 'Drupal core', 'Bare Drupal — start from scratch, add only what you need']] as [$value, $label, $desc])
-                                <label class="relative cursor-pointer">
-                                    <input type="radio" name="drupal_package" value="{{ $value }}" class="sr-only peer"
-                                        {{ old('drupal_package', 'drupal/cms') === $value ? 'checked' : '' }}>
-                                    <div
-                                        class="border-2 border-slate-200 rounded-xl p-3 peer-checked:border-purple-700 peer-checked:bg-purple-50 hover:border-slate-300 transition-colors">
-                                        <div class="text-sm font-semibold text-slate-900">{{ $label }}</div>
-                                        <div class="text-xs text-slate-500 mt-0.5">{{ $desc }}</div>
-                                    </div>
-                                </label>
-                            @endforeach
-                        </div>
-                    </div>
-
-                    <div id="import-fields" class="space-y-4 hidden">
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label for="git_default_branch" class="block text-sm font-medium text-slate-700 mb-1">Production branch</label>
-                                <input id="git_default_branch" name="git_default_branch" type="text" placeholder="main"
-                                    value="{{ old('git_default_branch', 'main') }}"
-                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
-                            </div>
-                            <div>
-                                <label for="git_develop_branch" class="block text-sm font-medium text-slate-700 mb-1">Test branch</label>
-                                <input id="git_develop_branch" name="git_develop_branch" type="text" placeholder="develop"
-                                    value="{{ old('git_develop_branch', 'develop') }}"
-                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
+                        <div>
+                            <label for="slug" class="block text-sm font-medium text-slate-700 mb-1">
+                                Site URL <span class="text-slate-400 font-normal text-xs">(generated from the site name)</span>
+                            </label>
+                            <div class="flex rounded-lg shadow-sm">
+                                <span
+                                    class="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">https://</span>
+                                <input id="slug" name="slug" type="text" required readonly value="{{ old('slug') }}" data-slug-target="slug"
+                                    class="flex-1 rounded-none border-slate-300 bg-slate-50 text-slate-700 shadow-sm text-sm cursor-not-allowed font-mono"
+                                    pattern="[a-z0-9\-]+">
+                                <span
+                                    class="inline-flex items-center px-3 rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">.{{ config('lifna.domain') }}</span>
                             </div>
                         </div>
+
+                        <div id="drupal-flavor-block">
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Drupal flavor</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                @foreach ([['drupal/cms', 'Drupal CMS', 'Curated distribution with admin UI, recipes, ready-made content types'], ['drupal/recommended-project', 'Drupal core', 'Bare Drupal — start from scratch, add only what you need']] as [$value, $label, $desc])
+                                    <label class="relative cursor-pointer">
+                                        <input type="radio" name="drupal_package" value="{{ $value }}" class="sr-only peer"
+                                            {{ old('drupal_package', 'drupal/cms') === $value ? 'checked' : '' }}>
+                                        <div
+                                            class="border-2 border-slate-200 rounded-xl p-3 peer-checked:border-purple-700 peer-checked:bg-purple-50 hover:border-slate-300 transition-colors">
+                                            <div class="text-sm font-semibold text-slate-900">{{ $label }}</div>
+                                            <div class="text-xs text-slate-500 mt-0.5">{{ $desc }}</div>
+                                        </div>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div id="import-fields" class="space-y-4 hidden">
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label for="git_default_branch" class="block text-sm font-medium text-slate-700 mb-1">Production branch</label>
+                                    <input id="git_default_branch" name="git_default_branch" type="text" placeholder="main"
+                                        value="{{ old('git_default_branch', 'main') }}"
+                                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
+                                </div>
+                                <div>
+                                    <label for="git_develop_branch" class="block text-sm font-medium text-slate-700 mb-1">Test branch</label>
+                                    <input id="git_develop_branch" name="git_develop_branch" type="text" placeholder="develop"
+                                        value="{{ old('git_develop_branch', 'develop') }}"
+                                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                </div>
                 </x-card>
             </div>
 
