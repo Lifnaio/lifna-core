@@ -32,6 +32,19 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         Log::info("[REAL] Creating environment container {$container} for {$host}");
 
+        $usesGitImport = in_array($site->type, ['github', 'gitlab'], true) && filled($site->git_remote_url);
+        $gitToken = $usesGitImport ? $site->getGitTokenDecrypted() : null;
+
+        if ($site->type === 'github' && filled($site->git_remote_url) && blank($gitToken)) {
+            $message = 'GitHub token missing. Reconnect GitHub and retry provisioning.';
+            $env->update(['status' => 'failed', 'health_message' => $message]);
+            Log::error("[REAL] {$message}", ['site' => $site->slug, 'environment' => $env->slug]);
+
+            return false;
+        }
+
+        $env->update(['health_message' => null]);
+
         $this->ensureNetwork();
         $this->dockerRm($container);
 
@@ -83,15 +96,14 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         // For GitHub/GitLab imports, hand the entrypoint enough info to clone the repo.
-        if (in_array($site->type, ['github', 'gitlab'], true) && $site->git_remote_url) {
+        if ($usesGitImport) {
             $args[] = '-e';
             $args[] = 'LIFNA_GIT_URL=' . $site->git_remote_url;
             $args[] = '-e';
             $args[] = 'LIFNA_GIT_BRANCH=' . ($env->branch ?: $site->git_default_branch);
-            $token = $site->getGitTokenDecrypted();
-            if ($token) {
+            if ($gitToken) {
                 $args[] = '-e';
-                $args[] = 'LIFNA_GIT_TOKEN=' . $token;
+                $args[] = 'LIFNA_GIT_TOKEN=' . $gitToken;
             }
         }
 

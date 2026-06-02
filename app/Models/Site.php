@@ -218,7 +218,7 @@ class Site extends Model
 
     public function getGitTokenDecrypted(): ?string
     {
-        if (! $this->attributes['git_token']) {
+        if (! ($this->attributes['git_token'] ?? null)) {
             return null;
         }
         try {

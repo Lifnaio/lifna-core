@@ -77,6 +77,7 @@ test('real deployment fails clearly when environment has no provisioned containe
     expect($deployment->status)->toBe('failed');
     expect($deployment->log)->toContain('Retry site provisioning before deploying.');
     expect($env->fresh()->status)->toBe('failed');
+    expect($env->fresh()->health_message)->toBe('Environment has no provisioned container. Retry site provisioning before deploying.');
 });
 
 test('composer failure output is copied into the action log', function () {
@@ -103,6 +104,7 @@ test('composer failure output is copied into the action log', function () {
     $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
 
     expect($deployment->status)->toBe('failed');
+    expect($env->fresh()->health_message)->toBe('composer install failed');
     expect($action->log)->toContain('No such container: lifna-missing-main');
     expect($action->message)->toContain('composer install failed');
 });

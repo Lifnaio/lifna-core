@@ -5,6 +5,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\EnvironmentService;
 use App\Services\MockSiteProvisioningService;
+use App\Services\RealSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use App\Services\TraefikRouter;
 use Spatie\Permission\Models\Role;
@@ -248,6 +249,26 @@ test('production provisioning failure is surfaced instead of marking env active'
         ->toThrow(RuntimeException::class, 'runner image missing pdo_mysql');
 
     expect($site->environments()->where('slug', 'main')->first()->status)->toBe('failed');
+});
+
+test('real provisioner fails github imports before docker when token is missing', function () {
+    $site = Site::factory()->create([
+        'slug' => 'missing-github-token',
+        'type' => 'github',
+        'git_remote_url' => 'https://github.com/example/private-drupal.git',
+        'git_provider' => 'github',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'status' => 'provisioning',
+        'server_path' => null,
+    ]);
+
+    $result = (new RealSiteProvisioningService)->createEnvironment($site, $env);
+
+    expect($result)->toBeFalse();
+    expect($env->fresh()->status)->toBe('failed');
+    expect($env->fresh()->health_message)->toBe('GitHub token missing. Reconnect GitHub and retry provisioning.');
 });
 
 test('max 5 preview environments enforced', function () {

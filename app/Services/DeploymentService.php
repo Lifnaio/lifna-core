@@ -298,7 +298,11 @@ class DeploymentService
             'duration_seconds' => (int) abs($deployment->started_at->diffInSeconds($finished)),
         ]);
         $deployment->appendLog("DEPLOYMENT FAILED: {$reason}");
-        $env->update(['status' => 'failed']);
+        $env->update([
+            'status' => 'failed',
+            'health_ok' => false,
+            'health_message' => $reason,
+        ]);
 
         // Notify the site owner so they can investigate
         if ($owner = $env->site->user) {

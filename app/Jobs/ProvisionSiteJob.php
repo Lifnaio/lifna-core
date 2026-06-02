@@ -35,9 +35,10 @@ class ProvisionSiteJob implements ShouldQueue
         DeploymentService $deploymentService,
         ActionRecorder $recorder,
     ): void {
-        Log::info("Provisioning site: {$this->site->slug}");
+        $site = $this->site->fresh() ?? $this->site;
 
-        $site = $this->site;
+        Log::info("Provisioning site: {$site->slug}");
+
         // Re-use the Action created at dispatch (so the site page sees pending → running),
         // otherwise start a fresh one for direct calls (tests etc).
         $action = $this->actionId ? \App\Models\Action::find($this->actionId) : null;

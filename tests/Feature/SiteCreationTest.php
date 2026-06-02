@@ -5,6 +5,11 @@ use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\ActionRecorder;
+use App\Services\DeploymentService;
+use App\Services\EnvironmentService;
+use App\Services\MockSiteProvisioningService;
+use App\Services\SiteProvisioningService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
@@ -94,6 +99,44 @@ test('customer can import connected GitHub repository', function () {
     expect($site->getGitTokenDecrypted())->toBe('gho_connected_token');
 
     Queue::assertPushed(ProvisionSiteJob::class);
+});
+
+test('provision job uses fresh github token from the database', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create([
+        'type' => 'github',
+        'git_remote_url' => 'https://github.com/example/private-drupal.git',
+        'git_provider' => 'github',
+        'git_default_branch' => 'main',
+        'status' => 'provisioning',
+    ]);
+
+    $queuedSiteSnapshot = $site;
+    $site->fresh()->update(['git_token' => 'gho_latest_token']);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public ?string $tokenSeenByCreateEnvironment = null;
+
+        public function createEnvironment(Site $site, Environment $env): bool
+        {
+            $this->tokenSeenByCreateEnvironment = $site->getGitTokenDecrypted();
+
+            return parent::createEnvironment($site, $env);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    (new ProvisionSiteJob($queuedSiteSnapshot))->handle(
+        $provisioner,
+        app(EnvironmentService::class),
+        app(DeploymentService::class),
+        app(ActionRecorder::class),
+    );
+
+    expect($provisioner->tokenSeenByCreateEnvironment)->toBe('gho_latest_token');
+    expect($site->fresh()->status)->toBe('active');
 });
 
 test('GitHub import requires repository selection', function () {

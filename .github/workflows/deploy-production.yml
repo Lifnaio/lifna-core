@@ -171,6 +171,30 @@ jobs:
               printf '%s' "${host:-lifna.io}"
             }
 
+            restart_queues() {
+              local status
+
+              php artisan queue:restart
+              timeout 90 sudo -n /usr/bin/supervisorctl restart 'lifna-queue:*' || true
+
+              for _ in $(seq 1 30); do
+                status="$(sudo -n /usr/bin/supervisorctl status 'lifna-queue:*' || true)"
+                printf '%s\n' "$status"
+
+                if [ -n "$status" ] && printf '%s\n' "$status" | awk '$2 != "RUNNING" { bad = 1 } END { exit bad ? 1 : 0 }'; then
+                  return 0
+                fi
+
+                sudo -n /usr/bin/supervisorctl start 'lifna-queue:*' >/dev/null 2>&1 || true
+                sleep 3
+              done
+
+              echo "Queue workers did not return to RUNNING." >&2
+              sudo -n /usr/bin/supervisorctl status 'lifna-queue:*' >&2 || true
+
+              return 1
+            }
+
             refresh_app() {
               composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
               php artisan optimize:clear
@@ -178,8 +202,7 @@ jobs:
               php artisan route:cache
               php artisan view:cache
               sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
-              php artisan queue:restart
-              timeout 90 sudo -n /usr/bin/supervisorctl restart 'lifna-queue:*'
+              restart_queues
             }
 
             smoke_check() {
@@ -339,8 +362,7 @@ jobs:
             sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
 
             echo "==> Restarting queues"
-            php artisan queue:restart
-            timeout 90 sudo -n /usr/bin/supervisorctl restart 'lifna-queue:*'
+            restart_queues
 
             echo "==> Smoke checking application"
             smoke_check
