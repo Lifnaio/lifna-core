@@ -123,7 +123,7 @@ class SecurityUpdateService
             'slug' => $envSlug,
             'type' => 'update',
             'branch' => $branchName,
-            'url' => 'https://' . $envSlug . '.' . $site->slug . '.' . config('lifna.domain'),
+            'url' => $this->testEnvironmentUrl($site, $envSlug),
             'status' => 'provisioning',
         ]);
 
@@ -311,6 +311,17 @@ class SecurityUpdateService
         if ($run->updateEnvironment) {
             $this->environmentService->deleteEnvironment($run->updateEnvironment);
         }
+    }
+
+    private function testEnvironmentUrl(Site $site, string $envSlug): string
+    {
+        $domain = config('lifna.test_site_domain', 'lifna.site');
+        $host = $envSlug . '.' . $site->slug . '.' . $domain;
+        $isLocal = str_ends_with($domain, '.test');
+        $scheme = $isLocal ? 'http' : 'https';
+        $port = $isLocal ? ':' . config('lifna.local_port') : '';
+
+        return "{$scheme}://{$host}{$port}";
     }
 
     private function runDrushOrFail(SecurityUpdateRun $run, Environment $env, string $command, string $label): void

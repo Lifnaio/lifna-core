@@ -100,6 +100,144 @@
         </x-slot:actions>
     </x-page-header>
 
+    {{-- Environment action navbar --}}
+    @php
+        $envCount = count($env->getEnvVarsDecrypted());
+        $navButton =
+            'inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm shadow-slate-200/60 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30';
+        $menuItem =
+            'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30';
+        $disabledMenuItem = 'opacity-50 cursor-not-allowed hover:bg-white';
+    @endphp
+
+    {{-- Hidden forms referenced via the form= attribute below --}}
+    <form id="clear-cache-{{ $env->slug }}" method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}" class="hidden">@csrf</form>
+    <form id="run-cron-{{ $env->slug }}" method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}" class="hidden">@csrf</form>
+
+    <nav data-env-controls-nav class="sticky top-3 z-30 mb-6 rounded-2xl border border-slate-200 bg-white/95 px-3 py-3 shadow-sm shadow-slate-200/80 backdrop-blur" aria-label="Environment controls">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <iconify-icon icon="lucide:sliders-horizontal" class="text-slate-500"></iconify-icon>
+                Environment controls
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <details data-env-control-menu class="group relative">
+                    <summary class="{{ $navButton }} cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                        <iconify-icon icon="lucide:external-link" class="text-base"></iconify-icon>
+                        Quick links
+                        <iconify-icon icon="lucide:chevron-down" class="text-base transition-transform group-open:rotate-180"></iconify-icon>
+                    </summary>
+                    <div class="absolute left-0 top-full z-40 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg shadow-slate-200/80">
+                        @if ($env->server_path)
+                            <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener" class="{{ $menuItem }}">
+                                <iconify-icon icon="lucide:external-link" class="text-base text-slate-500"></iconify-icon>
+                                Open site
+                            </a>
+                        @endif
+                        <a href="{{ route('deployments.index', $site->slug) }}" class="{{ $menuItem }}">
+                            <iconify-icon icon="lucide:list" class="text-base text-slate-500"></iconify-icon>
+                            Deployments
+                        </a>
+                    </div>
+                </details>
+
+                <details data-env-control-menu class="group relative">
+                    <summary class="{{ $navButton }} cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                        <iconify-icon icon="lucide:wrench" class="text-base"></iconify-icon>
+                        Drupal
+                        <iconify-icon icon="lucide:chevron-down" class="text-base transition-transform group-open:rotate-180"></iconify-icon>
+                    </summary>
+                    <div class="absolute left-0 top-full z-40 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg shadow-slate-200/80">
+                        <button form="clear-cache-{{ $env->slug }}" type="submit" class="{{ $menuItem }} {{ $hasActiveAction ? $disabledMenuItem : '' }}" @disabled($hasActiveAction)>
+                            <iconify-icon icon="lucide:eraser" class="text-base text-slate-500"></iconify-icon>
+                            Clear cache
+                        </button>
+                        <button form="run-cron-{{ $env->slug }}" type="submit" class="{{ $menuItem }} {{ $hasActiveAction ? $disabledMenuItem : '' }}" @disabled($hasActiveAction)>
+                            <iconify-icon icon="lucide:clock" class="text-base text-slate-500"></iconify-icon>
+                            Run cron
+                        </button>
+                        <button type="button" data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
+                            data-feature-modal-title="Drupal logs — {{ $env->name }}" class="{{ $menuItem }}">
+                            <iconify-icon icon="lucide:scroll-text" class="text-base text-slate-500"></iconify-icon>
+                            Logs
+                        </button>
+                    </div>
+                </details>
+
+                <details data-env-control-menu class="group relative">
+                    <summary class="{{ $navButton }} cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                        <iconify-icon icon="lucide:database" class="text-base"></iconify-icon>
+                        Data and access
+                        <iconify-icon icon="lucide:chevron-down" class="text-base transition-transform group-open:rotate-180"></iconify-icon>
+                    </summary>
+                    <div class="absolute left-0 top-full z-40 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg shadow-slate-200/80 sm:left-auto sm:right-0">
+                        <button type="button" data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
+                            data-feature-modal-title="Database console — {{ $env->name }}" class="{{ $menuItem }}">
+                            <iconify-icon icon="lucide:database" class="text-base text-slate-500"></iconify-icon>
+                            DB console
+                            @if ($env->isProduction())
+                                <span class="ml-auto rounded bg-red-100 px-1 py-0.5 text-[10px] font-bold leading-none text-red-700">PROD</span>
+                            @endif
+                        </button>
+                        <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
+                            data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $menuItem }}">
+                            <iconify-icon icon="lucide:terminal" class="text-base text-slate-500"></iconify-icon>
+                            Shell
+                        </button>
+                        <button type="button" data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
+                            data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $menuItem }}">
+                            <iconify-icon icon="lucide:archive" class="text-base text-slate-500"></iconify-icon>
+                            Backups
+                        </button>
+                        <a href="{{ route('exports.create', [$site->slug, 'environment' => $env->slug]) }}" class="{{ $menuItem }}">
+                            <iconify-icon icon="lucide:download" class="text-base text-slate-500"></iconify-icon>
+                            Export data
+                        </a>
+                        <button type="button" data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
+                            data-feature-modal-title="Environment variables — {{ $env->name }}" class="{{ $menuItem }}">
+                            <iconify-icon icon="lucide:key-round" class="text-base text-slate-500"></iconify-icon>
+                            Env vars
+                            @if ($envCount > 0)
+                                <span class="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-purple-100 px-1 text-[10px] font-semibold text-purple-800">{{ $envCount }}</span>
+                            @endif
+                        </button>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </nav>
+
+    @include('environments.partials.shell-modal')
+    @include('environments.partials.feature-modal')
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const nav = document.querySelector('[data-env-controls-nav]');
+            if (!nav) return;
+
+            const menus = Array.from(nav.querySelectorAll('[data-env-control-menu]'));
+            const closeAll = except => {
+                menus.forEach(menu => {
+                    if (menu !== except) menu.open = false;
+                });
+            };
+
+            menus.forEach(menu => {
+                menu.addEventListener('toggle', () => {
+                    if (menu.open) closeAll(menu);
+                });
+            });
+
+            document.addEventListener('click', event => {
+                if (!nav.contains(event.target)) closeAll();
+            });
+
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape') closeAll();
+            });
+        });
+    </script>
+
     <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
         <div class="space-y-5 min-w-0">
 
@@ -178,100 +316,6 @@
                     </div>
                 </x-card>
             @endif
-
-            {{-- Environment controls --}}
-            @php
-                $envCount = count($env->getEnvVarsDecrypted());
-                $controlBtn =
-                    'inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30';
-                $disabledControlBtn = 'opacity-50 cursor-not-allowed hover:bg-white';
-            @endphp
-
-            {{-- Hidden forms referenced via the form= attribute below --}}
-            <form id="clear-cache-{{ $env->slug }}" method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}"
-                class="hidden">@csrf</form>
-            <form id="run-cron-{{ $env->slug }}" method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}" class="hidden">
-                @csrf</form>
-
-            <x-card title="Environment controls">
-                <div class="grid gap-4 xl:grid-cols-[1fr,1fr,1fr]">
-                    <section class="space-y-2">
-                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Quick links</p>
-                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-                            @if ($env->server_path)
-                                <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener" class="{{ $controlBtn }}">
-                                    <iconify-icon icon="lucide:external-link" class="text-base"></iconify-icon>
-                                    Open site
-                                </a>
-                            @endif
-                            <a href="{{ route('deployments.index', $site->slug) }}" class="{{ $controlBtn }}">
-                                <iconify-icon icon="lucide:list" class="text-base"></iconify-icon>
-                                Deployments
-                            </a>
-                        </div>
-                    </section>
-
-                    <section class="space-y-2">
-                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Drupal maintenance</p>
-                        <div class="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
-                            <button form="clear-cache-{{ $env->slug }}" type="submit"
-                                class="{{ $controlBtn }} {{ $hasActiveAction ? $disabledControlBtn : '' }}" @disabled($hasActiveAction)>
-                                <iconify-icon icon="lucide:eraser" class="text-base"></iconify-icon>
-                                Clear cache
-                            </button>
-                            <button form="run-cron-{{ $env->slug }}" type="submit" class="{{ $controlBtn }} {{ $hasActiveAction ? $disabledControlBtn : '' }}"
-                                @disabled($hasActiveAction)>
-                                <iconify-icon icon="lucide:clock" class="text-base"></iconify-icon>
-                                Run cron
-                            </button>
-                            <button type="button" data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-                                data-feature-modal-title="Drupal logs — {{ $env->name }}" class="{{ $controlBtn }}">
-                                <iconify-icon icon="lucide:scroll-text" class="text-base"></iconify-icon>
-                                Logs
-                            </button>
-                        </div>
-                    </section>
-
-                    <section class="space-y-2">
-                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Data and access</p>
-                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-                            <button type="button" data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
-                                data-feature-modal-title="Database console — {{ $env->name }}" class="{{ $controlBtn }}">
-                                <iconify-icon icon="lucide:database" class="text-base"></iconify-icon>
-                                DB console
-                                @if ($env->isProduction())
-                                    <span class="rounded bg-red-100 px-1 py-0.5 text-[10px] font-bold leading-none text-red-700">PROD</span>
-                                @endif
-                            </button>
-                            <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
-                                data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $controlBtn }}">
-                                <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon>
-                                Shell
-                            </button>
-                            <button type="button" data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
-                                data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $controlBtn }}">
-                                <iconify-icon icon="lucide:archive" class="text-base"></iconify-icon>
-                                Backups
-                            </button>
-                            <a href="{{ route('exports.create', [$site->slug, 'environment' => $env->slug]) }}" class="{{ $controlBtn }}">
-                                <iconify-icon icon="lucide:download" class="text-base"></iconify-icon>
-                                Export data
-                            </a>
-                            <button type="button" data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
-                                data-feature-modal-title="Environment variables — {{ $env->name }}" class="{{ $controlBtn }}">
-                                <iconify-icon icon="lucide:key-round" class="text-base"></iconify-icon>
-                                Env vars
-                                @if ($envCount > 0)
-                                    <span class="inline-flex min-w-[18px] items-center justify-center rounded-full bg-purple-100 px-1 text-[10px] font-semibold text-purple-800">{{ $envCount }}</span>
-                                @endif
-                            </button>
-                        </div>
-                    </section>
-                </div>
-            </x-card>
-
-            @include('environments.partials.shell-modal')
-            @include('environments.partials.feature-modal')
 
             {{-- Sync card --}}
             @if (!$env->isProduction())

@@ -89,6 +89,7 @@ web_environment:
   - MAIL_MARKDOWN_THEME=lifna
   - LIFNA_PROVISIONING_DRIVER=real
   - LIFNA_DOMAIN=lifna.test
+  - LIFNA_TEST_SITE_DOMAIN=lifna.site
   - LIFNA_MARKETING_DOMAIN=lifna.ddev.site
   - LIFNA_LOCAL_PORT=8080
   - LIFNA_DEFAULT_PHP_VERSION=8.4

@@ -288,6 +288,8 @@ test('applying updates for lifna-created site creates review environment without
     expect($run->status)->toBe('awaiting_approval');
     expect($run->updateEnvironment)->not->toBeNull();
     expect($run->updateEnvironment->type)->toBe('update');
+    expect($run->updateEnvironment->url)->toEndWith(".{$site->slug}.lifna.site");
+    expect($run->updateEnvironment->url)->not->toContain('lifna.io');
     expect($run->approval->decision)->toBe('pending');
     expect($run->log)->toContain('not connected to a Git remote');
     expect($run->log)->toContain('Running composer update drupal/core-recommended');

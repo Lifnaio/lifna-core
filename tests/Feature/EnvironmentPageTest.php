@@ -39,9 +39,12 @@ test('environment page groups controls and keeps active health copy calm', funct
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('Environment controls')
+        ->assertSee('data-env-controls-nav', false)
+        ->assertSee('aria-label="Environment controls"', false)
+        ->assertSee('sticky top-3', false)
+        ->assertSee('<details', false)
         ->assertSee('Quick links')
-        ->assertSee('Drupal maintenance')
+        ->assertSee('Drupal')
         ->assertSee('Data and access')
         ->assertSee('Clear cache')
         ->assertSee('Run cron')
@@ -61,6 +64,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertDontSee('Activity filters')
         ->assertDontSee('Runtime')
         ->assertDontSee('Deploy mode')
+        ->assertDontSee('Drupal maintenance')
         ->assertDontSee('MORE');
 });
 

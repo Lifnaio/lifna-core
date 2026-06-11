@@ -50,10 +50,12 @@ In your DNS provider:
 app.lifna.io     A  <server-ip>
 *.lifna.io       A  <server-ip>     # wildcard for site URLs
 *.*.lifna.io     A  <server-ip>     # wildcard for develop / preview env URLs
+*.lifna.site     A  <server-ip>     # wildcard for security-update test sites
+*.*.lifna.site   A  <server-ip>     # wildcard for per-site test-site URLs
 ```
 
 The wildcard records are what let `drupal.lifna.io`, `develop.drupal.lifna.io`,
-and `feature-x.drupal.lifna.io` all resolve.
+`feature-x.drupal.lifna.io`, and `site-upd-202606111230.drupal.lifna.site` all resolve.
 
 ## 3. One-shot bootstrap
 

@@ -225,6 +225,12 @@ develop.project.lifna.io
 {preview}.project.lifna.io
 ```
 
+Disposable security-update review sites use `LIFNA_TEST_SITE_DOMAIN=lifna.site`:
+
+```text
+site-upd-202606111230.project.lifna.site
+```
+
 In production Traefik owns public `:80` and `:443`, terminates HTTPS with
 Let's Encrypt, and routes tenant domains to Drupal containers on `lifna-net`.
 Nginx serves the Laravel app and marketing site behind Traefik on host port
@@ -478,6 +484,8 @@ app.lifna.io       A → server IP
 lifna.io           A → marketing host/server IP
 *.lifna.io         A → server IP
 *.*.lifna.io       A → server IP
+*.lifna.site       A → server IP
+*.*.lifna.site     A → server IP
 ```
 
 When updating production code:

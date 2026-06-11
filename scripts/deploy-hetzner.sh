@@ -205,6 +205,9 @@ Next steps:
   6. Point DNS: ${DOMAIN} A → this server's IP
                 ${MARKETING_DOMAIN} A → this server's IP
                 *.lifna.io A → this server's IP (wildcard)
+                *.*.lifna.io A → this server's IP (env wildcard)
+                *.lifna.site A → this server's IP (test-site wildcard)
+                *.*.lifna.site A → this server's IP (test-site wildcard)
   7. Re-run this script (or just the Traefik step) so shell-broker picks up
      LIFNA_SHELL_* secrets from .env.
   8. supervisorctl restart lifna-queue:*

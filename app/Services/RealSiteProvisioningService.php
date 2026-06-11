@@ -1052,7 +1052,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
     private function hostnameFor(Site $site, Environment $env): string
     {
-        $domain = config('lifna.domain');
+        $domain = $this->domainFor($env);
 
         return match ($env->type) {
             'production' => $site->slug . '.' . $domain,
@@ -1061,13 +1061,31 @@ class RealSiteProvisioningService extends SiteProvisioningService
         };
     }
 
+    private function domainFor(Environment $env): string
+    {
+        return $env->type === 'update'
+            ? config('lifna.test_site_domain', 'lifna.site')
+            : config('lifna.domain');
+    }
+
     private function urlFor(string $host): string
     {
-        $isLocal = str_ends_with(config('lifna.domain'), '.test');
+        $isLocal = str_ends_with($this->domainFromHost($host), '.test');
         $scheme = $isLocal ? 'http' : 'https';
         $port = $isLocal ? ':' . config('lifna.local_port') : '';
 
         return "{$scheme}://{$host}{$port}";
+    }
+
+    private function domainFromHost(string $host): string
+    {
+        $testSiteDomain = config('lifna.test_site_domain', 'lifna.site');
+
+        if (str_ends_with($host, '.' . $testSiteDomain)) {
+            return $testSiteDomain;
+        }
+
+        return config('lifna.domain');
     }
 
     private function generateAdminPassword(Environment $env): string
