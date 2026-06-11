@@ -59,6 +59,24 @@ class GitHubService
         return $response->json();
     }
 
+    public function fetchPrimaryVerifiedEmail(string $token, array $githubUser): ?string
+    {
+        if (filled($githubUser['email'] ?? null)) {
+            return $githubUser['email'];
+        }
+
+        $response = $this->api($token)->get(self::API_URL . '/user/emails');
+
+        if (! $response->successful()) {
+            return null;
+        }
+
+        $email = collect($response->json())
+            ->first(fn ($email) => ($email['primary'] ?? false) && ($email['verified'] ?? false))['email'] ?? null;
+
+        return $email ?: null;
+    }
+
     public function repositories(User $user): array
     {
         $response = $this->api($this->connectedToken($user))

@@ -11,7 +11,6 @@ class UsageSnapshot extends Model
         'recorded_at',
         'db_size_bytes',
         'files_size_bytes',
-        'solr_size_bytes',
         'visits',
         'bandwidth_bytes',
     ];
@@ -22,7 +21,6 @@ class UsageSnapshot extends Model
             'recorded_at' => 'datetime',
             'db_size_bytes' => 'integer',
             'files_size_bytes' => 'integer',
-            'solr_size_bytes' => 'integer',
             'visits' => 'integer',
             'bandwidth_bytes' => 'integer',
         ];

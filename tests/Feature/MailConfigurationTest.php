@@ -3,19 +3,21 @@
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\Messages\MailMessage;
 
-test('production example uses Mailgun SMTP for app and tenant email', function () {
+test('production example uses Resend SMTP for app and tenant email', function () {
     $env = file_get_contents(base_path('.env.production.example'));
 
     expect($env)
         ->toContain('MAIL_MAILER=smtp')
-        ->toContain('MAIL_SCHEME=smtp')
-        ->toContain('MAIL_HOST=smtp.eu.mailgun.org')
-        ->toContain('MAIL_USERNAME=postmaster@mg.lifna.io')
-        ->toContain('MAILGUN_DOMAIN=mg.lifna.io')
-        ->toContain('MAILGUN_ENDPOINT=api.eu.mailgun.net')
+        ->toContain('MAIL_SCHEME=smtps')
+        ->toContain('MAIL_HOST=smtp.resend.com')
+        ->toContain('MAIL_PORT=465')
+        ->toContain('MAIL_USERNAME=resend')
         ->toContain('MAIL_MARKDOWN_THEME=lifna')
-        ->toContain('LIFNA_SMTP_HOST=smtp.eu.mailgun.org')
-        ->toContain('LIFNA_SMTP_USERNAME=postmaster@mg.lifna.io')
+        ->toContain('LIFNA_SMTP_HOST=smtp.resend.com')
+        ->toContain('LIFNA_SMTP_PORT=465')
+        ->toContain('LIFNA_SMTP_USERNAME=resend')
+        ->toContain('LIFNA_SMTP_ENCRYPTION=ssl')
+        ->not->toContain('MAILGUN_')
         ->not->toContain('POSTMARK_TOKEN=');
 });
 
@@ -29,20 +31,30 @@ test('local examples keep email inside the MailHog compatible inbox', function (
         ->toContain('MAIL_PORT=1025')
         ->toContain('MAIL_MARKDOWN_THEME=lifna')
         ->toContain('LIFNA_SMTP_HOST=host.docker.internal')
-        ->toContain('LIFNA_SMTP_PORT=1025');
+        ->toContain('LIFNA_SMTP_PORT=1025')
+        ->not->toContain('MAILGUN_');
 
     expect($ddev)
         ->toContain('MailHog-compatible')
         ->toContain('MAIL_HOST=127.0.0.1')
         ->toContain('MAIL_MARKDOWN_THEME=lifna')
-        ->toContain('LIFNA_SMTP_HOST=host.docker.internal');
+        ->toContain('LIFNA_SMTP_HOST=host.docker.internal')
+        ->toContain('LIFNA_SMTP_USERNAME=')
+        ->toContain('LIFNA_SMTP_PASSWORD=')
+        ->not->toContain('MAILGUN_');
 });
 
-test('mail config is explicit and platform relay no longer defaults to Postmark', function () {
+test('mail config is explicit and platform relay defaults to Resend SMTP', function () {
+    $lifnaConfig = file_get_contents(config_path('lifna.php'));
+
     expect(config('mail.mailers.smtp.transport'))->toBe('smtp');
     expect(config('mail.markdown.theme'))->toBe('lifna');
-    expect(config('services.mailgun.endpoint'))->toBe('api.eu.mailgun.net');
-    expect(config('lifna.platform_smtp.host'))->not->toBe('smtp.postmarkapp.com');
+    expect(config('services.mailgun'))->toBeNull();
+    expect($lifnaConfig)
+        ->toContain("'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com')")
+        ->toContain("'port' => (int) env('LIFNA_SMTP_PORT', 465)")
+        ->toContain("'username' => env('LIFNA_SMTP_USERNAME', 'resend')")
+        ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'ssl')");
 });
 
 test('notification mail renders with the Lifna branded markdown template', function () {

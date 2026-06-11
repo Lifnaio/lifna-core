@@ -93,10 +93,16 @@
                     'active' => request()->routeIs('security-updates.*'),
                 ],
                 [
+                    'label' => 'Env variables',
+                    'icon' => 'lucide:key-round',
+                    'href' => route('sites.env-vars', $contextSite->slug),
+                    'active' => request()->routeIs('sites.env-vars'),
+                ],
+                [
                     'label' => 'Settings',
                     'icon' => 'lucide:settings',
-                    'href' => route('sites.env-vars', $contextSite->slug),
-                    'active' => request()->routeIs('sites.env-vars') || request()->routeIs('sites.email'),
+                    'href' => route('sites.settings', $contextSite->slug),
+                    'active' => request()->routeIs('sites.settings') || request()->routeIs('sites.email'),
                 ],
             ]
             : [];
@@ -124,7 +130,7 @@
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
                     <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
                 </a>
-                <button id="mobile-menu-toggle" type="button" class="p-2 text-slate-400 hover:text-slate-600">
+                <button id="mobile-menu-toggle" type="button" class="p-2 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500" aria-label="Open navigation" aria-controls="mobile-sidebar" aria-expanded="false">
                     <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
                 </button>
             </div>
@@ -166,9 +172,27 @@
             const sidebar = document.getElementById('mobile-sidebar');
             const open = document.getElementById('mobile-menu-toggle');
             if (sidebar && open) {
-                open.addEventListener('click', () => sidebar.classList.remove('hidden'));
+                const setSidebarOpen = isOpen => {
+                    sidebar.classList.toggle('hidden', !isOpen);
+                    open.setAttribute('aria-expanded', String(isOpen));
+                    document.body.classList.toggle('overflow-hidden', isOpen);
+
+                    if (isOpen) {
+                        sidebar.querySelector('[data-sidebar-close]')?.focus();
+                    }
+                };
+
+                open.addEventListener('click', () => setSidebarOpen(true));
                 sidebar.querySelectorAll('[data-sidebar-close]').forEach(el =>
-                    el.addEventListener('click', () => sidebar.classList.add('hidden')));
+                    el.addEventListener('click', () => setSidebarOpen(false)));
+                sidebar.querySelectorAll('a').forEach(link =>
+                    link.addEventListener('click', () => setSidebarOpen(false)));
+                document.addEventListener('keydown', e => {
+                    if (e.key === 'Escape' && !sidebar.classList.contains('hidden')) {
+                        setSidebarOpen(false);
+                        open.focus();
+                    }
+                });
             }
             // Auto-dismiss toasts honouring data-auto-dismiss (ms). 0 disables.
             document.querySelectorAll('[data-toast]').forEach(t => {

@@ -26,7 +26,7 @@ class DataExportController extends Controller
 
         $validated = $request->validate([
             'environment_id' => ['required', 'exists:environments,id'],
-            'type' => ['required', 'in:site_db,site_files,site_code,full_site'],
+            'type' => ['required', 'in:site_db,site_files,site_code,full_site,local_dev_kit'],
             'gdpr_acknowledged' => ['accepted'],
         ]);
 

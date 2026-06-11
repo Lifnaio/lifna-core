@@ -55,3 +55,54 @@ test('security contact file is published', function () {
         ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
         ->assertSee('Contact: mailto:' . config('lifna.legal.security_email'));
 });
+
+test('public setup guide explains site and Git onboarding', function () {
+    $this->get(route('docs.index'))
+        ->assertOk()
+        ->assertSee('Lifna Developer Center')
+        ->assertSee('Supported runtimes')
+        ->assertSee('Run locally first')
+        ->assertSee('Git imports')
+        ->assertSee(route('docs.php'), false)
+        ->assertSee('Email delivery')
+        ->assertSee('Deploy with Git');
+
+    $this->get(route('docs.setting-up-a-site'))
+        ->assertOk()
+        ->assertSee('Setting up a Drupal site on Lifna')
+        ->assertSee('Supported runtimes and databases')
+        ->assertSee('PHP')
+        ->assertSee('8.3 and 8.4')
+        ->assertSee('MariaDB 11')
+        ->assertSee('Get a site ready locally')
+        ->assertSee('Connect GitHub')
+        ->assertSee('Import from GitHub')
+        ->assertSee('Add environment variables')
+        ->assertSee('Set up email delivery')
+        ->assertSee('Platform relay')
+        ->assertSee('Custom SMTP')
+        ->assertSee('SPF, DKIM, and DMARC')
+        ->assertSee('Mailpit')
+        ->assertSee('Launch checklist')
+        ->assertSee('Go live');
+});
+
+test('public php reference explains supported versions and runtime details', function () {
+    $this->get(route('docs.php'))
+        ->assertOk()
+        ->assertSee('PHP on Lifna')
+        ->assertSee('Supported PHP versions')
+        ->assertSee('PHP 8.4')
+        ->assertSee('Default and recommended')
+        ->assertSee('PHP 8.3')
+        ->assertSee('Security support until 31 Dec 2027', false)
+        ->assertSee('Site settings')
+        ->assertSee('Runtime')
+        ->assertSee('pdo_mysql')
+        ->assertSee('pdo_sqlite')
+        ->assertSee('Composer 2')
+        ->assertSee('memory_limit')
+        ->assertSee('1024M')
+        ->assertSee('MariaDB 11')
+        ->assertSee('Upgrade checklist');
+});

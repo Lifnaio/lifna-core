@@ -49,7 +49,7 @@ Long-running processes go in `.ddev/config.yaml` `web_extra_daemons` (local) **a
 - **Authorization**: `SitePolicy::view` / `update` / `deploy`. Reuse — don't bypass.
 - **Provisioning is abstracted**: `SiteProvisioningService` (abstract) + `RealSiteProvisioningService` + `MockSiteProvisioningService`. New abstract methods → all three.
 - **Tenant Drupal config**: `SiteSettingsGenerator` writes `web/sites/default/lifna.settings.php`; `RealSiteProvisioningService::writeLifnaSettings()` ships it into the container; the runner image's `entrypoint.sh` includes it.
-- **Container naming**: `lifna-{site_slug}-{env_slug}`; volumes `…-data`; sidecars `lifna-{site_slug}-{redis|solr}`. Address via `SiteProvisioningService::containerNameFor($env)`.
+- **Container naming**: `lifna-{site_slug}-{env_slug}`; volumes `…-data`; sidecars `lifna-{site_slug}-{redis|db}`. Address via `SiteProvisioningService::containerNameFor($env)`.
 - **Manual deploy gate**: prod envs default `deploy_mode=manual` — auto-triggered deploys queue. User-triggered always run. Env var changes on manual envs stage to `pending_env_vars`.
 - **Env var inheritance**: site → parent env chain → self. Use `Environment::resolvedEnvVars()` when injecting into containers.
 

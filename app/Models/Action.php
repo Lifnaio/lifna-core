@@ -98,8 +98,9 @@ class Action extends Model
             'db_query' => 'DB query',
             'restart' => 'Restart container',
             'promote_db' => 'Promote DB to MariaDB',
-            'promote' => 'Promote to production',
+            'promote' => 'Branch merge',
             'cron' => 'Cron',
+            'cdn' => 'CDN',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -147,8 +148,9 @@ class Action extends Model
             'db_query' => 'DB query',
             'restart' => 'Container restart',
             'promote_db' => 'DB promotion',
-            'promote' => 'Promotion',
+            'promote' => 'Branch merge',
             'cron' => 'Cron run',
+            'cdn' => 'CDN update',
         ];
         $verb = $verbs[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type));
         $outcome = match ($this->status) {

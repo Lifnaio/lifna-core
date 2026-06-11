@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Services\BillingService;
 use App\Services\GitHubService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 
 class SiteController extends Controller
@@ -41,7 +42,12 @@ class SiteController extends Controller
             }
         }
 
-        return view('sites.create', compact('isFirstSite', 'githubRepositories', 'githubError'));
+        return view('sites.create', [
+            'isFirstSite' => $isFirstSite,
+            'githubRepositories' => $githubRepositories,
+            'githubError' => $githubError,
+            'phpVersions' => config('lifna.supported_php_versions'),
+        ]);
     }
 
     public function store(Request $request)
@@ -54,6 +60,7 @@ class SiteController extends Controller
             'git_default_branch' => ['nullable', 'string', 'max:100'],
             'git_develop_branch' => ['nullable', 'string', 'max:100'],
             'drupal_package' => ['nullable', 'in:drupal/cms,drupal/recommended-project'],
+            'php_version' => ['nullable', Rule::in(config('lifna.supported_php_versions'))],
         ]);
 
         $gitRemoteUrl = null;
@@ -96,6 +103,7 @@ class SiteController extends Controller
             'git_default_branch' => $gitDefaultBranch,
             'git_develop_branch' => ($validated['git_develop_branch'] ?? null) ?: 'develop',
             'drupal_package' => $validated['type'] === 'new' ? ($validated['drupal_package'] ?? 'drupal/cms') : 'drupal/cms',
+            'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
             'status' => 'provisioning',
             'billing_status' => 'free',
             'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),
@@ -137,7 +145,21 @@ class SiteController extends Controller
             }
         }
 
-        return view('sites.show', compact('site', 'branches'));
+        return view('sites.show', [
+            'site' => $site,
+            'branches' => $branches,
+        ]);
+    }
+
+    public function settings(string $slug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        return view('sites.settings', [
+            'site' => $site,
+            'phpVersions' => config('lifna.supported_php_versions'),
+        ]);
     }
 
     public function addDomain(Request $request, string $slug)
@@ -165,12 +187,7 @@ class SiteController extends Controller
         $this->billingService->activateBilling($site, $user);
 
         app(\App\Services\DomainVerifier::class)->verify($site);
-        if ($site->fresh()->custom_domain_verified) {
-            app(\App\Services\TraefikRouter::class)->regenerate();
-            if ($site->productionEnvironment) {
-                \App\Jobs\EnsureTenantCertificatesJob::dispatch($site->productionEnvironment->id)->onQueue('default');
-            }
-        }
+        $this->finalizeVerifiedDomain($site->fresh());
 
         // Audit
         app(\App\Services\ActionRecorder::class)
@@ -188,14 +205,36 @@ class SiteController extends Controller
             return back()->with('error', 'No custom domain configured.');
         }
         app(\App\Services\DomainVerifier::class)->verify($site);
+        $site = $site->fresh();
+        if ($site->custom_domain_verified) {
+            $this->finalizeVerifiedDomain($site);
+        }
+
+        return back()->with('success', "DNS check complete: {$site->domain_status}.");
+    }
+
+    private function finalizeVerifiedDomain(Site $site): void
+    {
+        if (! $site->custom_domain_verified) {
+            return;
+        }
+
+        if ($site->hasBunnyCdn()) {
+            try {
+                app(\App\Services\BunnyCdnService::class)->activateCustomHostname($site);
+            } catch (\Throwable $e) {
+                $site->update(['bunny_last_error' => $e->getMessage()]);
+            }
+
+            return;
+        }
+
         if ($site->fresh()->custom_domain_verified) {
             app(\App\Services\TraefikRouter::class)->regenerate();
             if ($site->productionEnvironment) {
                 \App\Jobs\EnsureTenantCertificatesJob::dispatch($site->productionEnvironment->id)->onQueue('default');
             }
         }
-
-        return back()->with('success', "DNS check complete: {$site->fresh()->domain_status}.");
     }
 
     public function destroy(Request $request, string $slug)
@@ -255,23 +294,69 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        $validated = $request->validate([
+        $request->validate([
             'redis_enabled' => ['boolean'],
-            'solr_enabled' => ['boolean'],
         ]);
 
         $update = [
             'redis_enabled' => $request->boolean('redis_enabled'),
-            'solr_enabled' => $request->boolean('solr_enabled'),
         ];
-        // Solr addon billing follows the toggle: enabling Solr activates the addon flag,
-        // disabling deactivates it. (Stripe sync left as a follow-up similar to storage.)
-        $update['solr_addon_active'] = $update['solr_enabled'];
 
         $site->update($update);
         $this->restartAllEnvs($site, 'addon toggle');
 
-        return back()->with('success', 'Addons updated and env containers restarted to apply.');
+        return back()->with('success', 'Add-ons updated and env containers restarted to apply.');
+    }
+
+    public function setRuntime(Request $request, string $slug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $validated = $request->validate([
+            'php_version' => ['required', Rule::in(config('lifna.supported_php_versions'))],
+            'confirm_runtime_change' => ['accepted'],
+            'confirm_site_slug' => ['required', Rule::in([$site->slug])],
+        ]);
+
+        $site->update([
+            'php_version' => $validated['php_version'],
+        ]);
+
+        $provisioner = app(\App\Services\SiteProvisioningService::class);
+        $recorder = app(\App\Services\ActionRecorder::class);
+
+        foreach ($site->environments()->get() as $env) {
+            $env->update([
+                'php_version' => $validated['php_version'],
+            ]);
+
+            if (blank($env->server_path)) {
+                continue;
+            }
+
+            $action = $recorder->start('restart', $site, $env, $request->user(), "Restart {$env->name} with site runtime");
+            try {
+                $ok = $provisioner->createEnvironment($site, $env->fresh());
+                $env->refresh();
+                if (! $ok) {
+                    $action->fail($env->health_message ?: 'Container restart failed after runtime change.');
+
+                    continue;
+                }
+
+                $env->update(['status' => 'active', 'health_message' => null]);
+                $action->succeed("Restarted {$env->name} with PHP {$validated['php_version']}.");
+            } catch (\Throwable $e) {
+                $action->fail("Runtime restart failed: {$e->getMessage()}");
+            }
+        }
+
+        if (! $site->environments()->where('status', 'failed')->exists()) {
+            $site->update(['status' => 'active']);
+        }
+
+        return back()->with('success', 'Site runtime saved and provisioned environments restarted where possible.');
     }
 
     public function emailSettings(string $slug)
@@ -279,7 +364,7 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        return view('sites.email-settings', compact('site'));
+        return redirect()->route('sites.settings', $site->slug);
     }
 
     public function setEmailSettings(Request $request, string $slug)
@@ -289,8 +374,9 @@ class SiteController extends Controller
 
         $validated = $request->validate([
             'mode' => ['required', 'in:platform,custom'],
-            'smtp_host' => ['required_if:mode,custom', 'nullable', 'string', 'max:253'],
-            'smtp_port' => ['required_if:mode,custom', 'nullable', 'integer', 'min:1', 'max:65535'],
+            'email_sending_enabled' => ['boolean'],
+            'smtp_host' => [Rule::requiredIf(fn () => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'string', 'max:253'],
+            'smtp_port' => [Rule::requiredIf(fn () => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'integer', 'min:1', 'max:65535'],
             'smtp_username' => ['nullable', 'string', 'max:255'],
             'smtp_password' => ['nullable', 'string', 'max:1024'],
             'smtp_encryption' => ['nullable', 'in:tls,ssl,none'],
@@ -299,6 +385,7 @@ class SiteController extends Controller
         ]);
 
         $update = [
+            'email_sending_enabled' => $request->boolean('email_sending_enabled'),
             'email_use_platform_relay' => $validated['mode'] === 'platform',
             'smtp_host' => $validated['smtp_host'] ?? null,
             'smtp_port' => $validated['smtp_port'] ?? null,
@@ -318,6 +405,71 @@ class SiteController extends Controller
         return back()->with('success', 'Email settings saved and env containers restarted to apply.');
     }
 
+    public function setAccessSettings(Request $request, string $slug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $validated = $request->validate([
+            'hide_from_search_engines' => ['boolean'],
+            'access_allowed_ips' => ['nullable', 'string', 'max:4000'],
+        ]);
+
+        [$allowedIps, $invalid] = $this->parseIpAllowlist($validated['access_allowed_ips'] ?? '');
+        if ($invalid !== []) {
+            return back()->withInput()->withErrors([
+                'access_allowed_ips' => 'Invalid IP or CIDR range: ' . implode(', ', array_slice($invalid, 0, 5)),
+            ]);
+        }
+
+        $site->update([
+            'hide_from_search_engines' => $request->boolean('hide_from_search_engines'),
+            'access_allowed_ips' => $allowedIps ?: null,
+        ]);
+
+        $this->restartAllEnvs($site, 'site access settings change');
+
+        return back()->with('success', 'Site access settings saved and env containers restarted to apply.');
+    }
+
+    private function parseIpAllowlist(string $value): array
+    {
+        $entries = preg_split('/[\s,]+/', trim($value), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $allowed = [];
+        $invalid = [];
+
+        foreach ($entries as $entry) {
+            $entry = trim($entry);
+            if ($this->isValidIpOrCidr($entry)) {
+                $allowed[] = $entry;
+            } else {
+                $invalid[] = $entry;
+            }
+        }
+
+        return [array_values(array_unique($allowed)), array_values(array_unique($invalid))];
+    }
+
+    private function isValidIpOrCidr(string $entry): bool
+    {
+        [$ip, $prefix] = array_pad(explode('/', $entry, 2), 2, null);
+        if (! filter_var($ip, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+
+        if ($prefix === null) {
+            return true;
+        }
+
+        if ($prefix === '' || ! ctype_digit($prefix)) {
+            return false;
+        }
+
+        $max = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? 32 : 128;
+
+        return (int) $prefix >= 0 && (int) $prefix <= $max;
+    }
+
     /**
      * Recreate every active container for this site so it picks up changes that
      * are baked into the container at boot (sidecars, lifna.settings.php, env vars).
@@ -330,11 +482,23 @@ class SiteController extends Controller
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
             $action = $recorder->start('restart', $site, $env, request()->user(), "Auto-restart {$env->name} ({$reason})");
             try {
-                $provisioner->createEnvironment($site, $env);
+                $ok = $provisioner->createEnvironment($site, $env);
+                $env->refresh();
+                if (! $ok) {
+                    $action->fail($env->health_message ?: "Auto-restart failed after {$reason}.");
+
+                    continue;
+                }
+
+                $env->update(['status' => 'active', 'health_message' => null]);
                 $action->succeed("Restarted {$env->name} after {$reason}.");
             } catch (\Throwable $e) {
                 $action->fail("Auto-restart failed: {$e->getMessage()}");
             }
+        }
+
+        if (! $site->environments()->where('status', 'failed')->exists()) {
+            $site->update(['status' => 'active']);
         }
     }
 

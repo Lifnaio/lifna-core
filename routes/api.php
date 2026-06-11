@@ -1,0 +1,16 @@
+<?php
+
+use App\Http\Controllers\Api\DdevEnvironmentController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('ddev/v1/sites/{siteSlug}/environments/{envSlug}')
+    ->name('api.ddev.environments.')
+    ->group(function () {
+        Route::get('/', [DdevEnvironmentController::class, 'status'])->name('status');
+        Route::get('/pull/database', [DdevEnvironmentController::class, 'pullDatabase'])->name('pull-database');
+        Route::get('/pull/files', [DdevEnvironmentController::class, 'pullFiles'])->name('pull-files');
+        Route::post('/push/database', [DdevEnvironmentController::class, 'pushDatabase'])->name('push-database');
+        Route::post('/push/files', [DdevEnvironmentController::class, 'pushFiles'])->name('push-files');
+        Route::post('/spinup', [DdevEnvironmentController::class, 'spinup'])->name('spinup');
+        Route::post('/pause', [DdevEnvironmentController::class, 'pause'])->name('pause');
+    });

@@ -18,7 +18,8 @@ class DomainVerifier
             return ['status' => 'none', 'message' => 'No custom domain set.'];
         }
 
-        $expected = $site->slug . '.' . config('lifna.domain');
+        $expected = $this->expectedSiteTarget($site);
+        $expectsBunny = $site->hasBunnyCdn() && filled($site->bunnyDnsTarget());
         $domain = $site->custom_domain;
         $error = null;
         $status = 'failed';
@@ -35,7 +36,7 @@ class DomainVerifier
             }
 
             // Allow A record matches against the platform IP if configured
-            if ($status !== 'verified' && $platformIp = config('lifna.platform_ip')) {
+            if (! $expectsBunny && $status !== 'verified' && $platformIp = config('lifna.platform_ip')) {
                 $a = @dns_get_record($domain, DNS_A) ?: [];
                 foreach ($a as $r) {
                     if (($r['ip'] ?? null) === $platformIp) {
@@ -62,6 +63,15 @@ class DomainVerifier
         ]);
 
         return ['status' => $site->domain_status, 'message' => $error ?? 'Verified.'];
+    }
+
+    private function expectedSiteTarget(Site $site): string
+    {
+        if ($site->hasBunnyCdn() && $site->bunnyDnsTarget()) {
+            return $site->bunnyDnsTarget();
+        }
+
+        return $site->slug . '.' . config('lifna.domain');
     }
 
     /**

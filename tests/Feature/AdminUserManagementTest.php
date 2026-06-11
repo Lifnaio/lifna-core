@@ -41,6 +41,34 @@ test('admin can create a user from the users screen', function () {
     expect($user->hasRole('customer'))->toBeTrue();
 });
 
+test('admin user creation form shows a strength indicator', function () {
+    $admin = adminUser();
+
+    $this->actingAs($admin)
+        ->get(route('admin.users'))
+        ->assertOk()
+        ->assertSee('data-password-strength', false)
+        ->assertSee('12+ characters')
+        ->assertSee('Upper and lower case')
+        ->assertSee('Number')
+        ->assertSee('Symbol');
+});
+
+test('admin supplied user password must be strong', function () {
+    $admin = adminUser();
+
+    $this->actingAs($admin)->post(route('admin.users.store'), [
+        'name' => 'Weak Password',
+        'email' => 'weak@example.com',
+        'company_name' => 'Weak Co',
+        'account_type' => 'customer',
+        'password' => 'weak-password',
+    ])
+        ->assertSessionHasErrors(['password']);
+
+    expect(User::where('email', 'weak@example.com')->exists())->toBeFalse();
+});
+
 test('admin can create an account from an interest registration', function () {
     $admin = adminUser();
     $registration = InterestRegistration::create([

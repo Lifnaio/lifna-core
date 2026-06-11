@@ -28,6 +28,7 @@ class EnvironmentService
                 'branch' => $site->git_default_branch,
                 'url' => $site->main_url,
                 'status' => 'provisioning',
+                'php_version' => $site->php_version ?: config('lifna.default_php_version'),
                 'is_primary' => true,
             ],
         );
@@ -46,6 +47,8 @@ class EnvironmentService
 
     public function createDevelopEnvironment(Site $site): Environment
     {
+        $sourceEnv = $site->productionEnvironment;
+        $phpVersion = $site->php_version ?: config('lifna.default_php_version');
         $env = $site->environments()->firstOrCreate(
             ['slug' => 'develop'],
             [
@@ -54,7 +57,8 @@ class EnvironmentService
                 'branch' => $site->git_develop_branch,
                 'url' => $site->develop_url,
                 'status' => 'provisioning',
-                'source_environment_id' => $site->productionEnvironment?->id,
+                'php_version' => $phpVersion,
+                'source_environment_id' => $sourceEnv?->id,
             ],
         );
 
@@ -63,8 +67,11 @@ class EnvironmentService
         return $env;
     }
 
-    public function createPreviewEnvironment(Site $site, string $branch, string $sourceEnvSlug = 'main'): Environment
-    {
+    public function createPreviewEnvironment(
+        Site $site,
+        string $branch,
+        string $sourceEnvSlug = 'main',
+    ): Environment {
         if (! $site->canAddPreviewEnvironment()) {
             throw new \RuntimeException('Maximum preview environments reached (' . config('lifna.max_preview_environments') . ').');
         }
@@ -82,6 +89,7 @@ class EnvironmentService
             'branch' => $branch,
             'url' => $url,
             'status' => 'provisioning',
+            'php_version' => $site->php_version ?: config('lifna.default_php_version'),
             'source_environment_id' => $sourceEnv?->id,
         ]);
 

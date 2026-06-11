@@ -1,0 +1,289 @@
+@php
+    $accessAllowedIpsText = old('access_allowed_ips', implode("\n", $site->accessAllowedIps()));
+    $bunnyService = app(\App\Services\BunnyCdnService::class);
+    $bunnyConfigured = $bunnyService->configured();
+    $bunnyOrigin = $bunnyService->originUrl($site);
+@endphp
+
+<x-app-layout :title="$site->name . ' settings'" :currentSite="$site">
+    <x-page-header :title="$site->name . ' settings'" icon="lucide:settings"
+        :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Settings']]">
+        <x-slot:meta>
+            <span>Site-wide settings apply to every environment.</span>
+        </x-slot:meta>
+        <x-slot:actions>
+            <x-button variant="secondary" icon="lucide:arrow-left" :href="route('sites.show', $site->slug)">Back to site</x-button>
+        </x-slot:actions>
+    </x-page-header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr),340px] gap-6">
+        <div class="space-y-5 min-w-0">
+            <x-card title="Runtime" subtitle="The PHP version is site-wide and restarts provisioned environments when changed.">
+                <div class="flex flex-wrap gap-2">
+                    <x-badge tone="purple">PHP {{ $site->php_version }}</x-badge>
+                </div>
+
+                <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50">
+                    <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800">Change runtime</summary>
+                    <form method="POST" action="{{ route('sites.runtime', $site->slug) }}" class="border-t border-slate-200 p-4 space-y-4">
+                        @csrf
+                        <label class="block">
+                            <span class="block text-xs font-medium text-slate-600 mb-1">PHP version</span>
+                            <select name="php_version"
+                                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                @foreach ($phpVersions as $version)
+                                    <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+                            <input type="checkbox" name="confirm_runtime_change" value="1"
+                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                            <span>Restart every provisioned environment on this site</span>
+                        </label>
+                        <label class="block">
+                            <span class="block text-xs font-medium text-slate-600 mb-1">Type site slug to confirm</span>
+                            <input type="text" name="confirm_site_slug" placeholder="{{ $site->slug }}"
+                                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
+                        </label>
+                        <x-button variant="primary" size="sm">Save site runtime</x-button>
+                    </form>
+                </details>
+            </x-card>
+
+            <x-card id="database" title="Database" subtitle="Choose the backing database tier for every environment on this site.">
+                <div class="flex flex-wrap gap-2">
+                    <x-badge :tone="$site->usesMariadb() ? 'success' : 'neutral'">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</x-badge>
+                </div>
+
+                @if ($site->usesMariadb())
+                    <p class="mt-3 text-sm text-slate-600">This site is already using MariaDB for tenant database storage.</p>
+                @else
+                    <p class="mt-3 text-sm text-slate-600">SQLite is free, fast, and a good fit for previews or lower-traffic sites.</p>
+                    @if ($site->isFree())
+                        <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
+                            class="mt-4 inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">
+                            <iconify-icon icon="lucide:lock" class="text-slate-400"></iconify-icon>
+                            Requires paid plan — view options
+                        </button>
+                    @else
+                        <form method="POST" action="{{ route('sites.database.promote', $site->slug) }}" class="mt-4"
+                            onsubmit="return confirm('Promote this site to MariaDB? Each env is backed up first; data is migrated and the runner restarts. If anything fails the site auto-reverts to SQLite.')">
+                            @csrf
+                            <x-button variant="primary" size="sm" icon="lucide:arrow-up-circle">Upgrade to MariaDB</x-button>
+                        </form>
+                    @endif
+                @endif
+            </x-card>
+
+            <x-card id="add-ons" title="Add-ons" subtitle="Site-wide services are applied by restarting provisioned environments.">
+                <form method="POST" action="{{ route('sites.addons', $site->slug) }}" class="space-y-4">
+                    @csrf
+                    <input type="hidden" name="redis_enabled" value="0">
+                    <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                        <input type="checkbox" name="redis_enabled" value="1" @checked(old('redis_enabled', $site->redis_enabled))
+                            class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <span class="min-w-0">
+                            <span class="block font-medium text-slate-900">Redis cache <span class="ml-1 text-xs text-emerald-700">free</span></span>
+                            <span class="block text-xs text-slate-500 mt-0.5">Page and entity cache for faster Drupal responses.</span>
+                        </span>
+                    </label>
+                    <x-button variant="primary" size="sm">Save add-ons</x-button>
+                </form>
+            </x-card>
+
+            <x-card id="cdn" title="Bunny CDN" subtitle="Per-site pull zone, cache purge, and visitor usage reporting.">
+                <div class="space-y-4">
+                    <div class="grid sm:grid-cols-2 gap-3 text-sm">
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                            <p class="text-xs font-medium text-slate-500">Status</p>
+                            <p class="mt-1 font-semibold text-slate-900">{{ $site->hasBunnyCdn() ? 'Enabled' : 'Not enabled' }}</p>
+                        </div>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                            <p class="text-xs font-medium text-slate-500">Origin</p>
+                            <code class="mt-1 block truncate text-xs text-slate-800">{{ $bunnyOrigin }}</code>
+                        </div>
+                    </div>
+
+                    @if ($site->hasBunnyCdn())
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <p class="text-xs font-medium text-slate-500">Bunny hostname</p>
+                                    <code class="mt-1 block break-all rounded bg-white px-2 py-1 text-xs text-slate-800">{{ $site->bunny_cdn_hostname }}</code>
+                                </div>
+                                <div>
+                                    <p class="text-xs font-medium text-slate-500">DNS target</p>
+                                    <code class="mt-1 block break-all rounded bg-white px-2 py-1 text-xs text-slate-800">CNAME {{ $site->custom_domain ?: 'cdn.example.com' }} -> {{ $site->bunnyDnsTarget() }}</code>
+                                </div>
+                            </div>
+                            @if ($site->bunny_last_synced_at)
+                                <p class="mt-3 text-xs text-slate-500">Last synced {{ $site->bunny_last_synced_at->diffForHumans() }}</p>
+                            @endif
+                        </div>
+
+                        @if ($site->bunny_last_error)
+                            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                                {{ $site->bunny_last_error }}
+                            </div>
+                        @endif
+
+                        <form method="POST" action="{{ route('sites.cdn.purge', $site->slug) }}">
+                            @csrf
+                            <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Purge Bunny cache</x-button>
+                        </form>
+                    @else
+                        @if ($bunnyConfigured)
+                            <form method="POST" action="{{ route('sites.cdn.enable', $site->slug) }}">
+                                @csrf
+                                <x-button variant="primary" size="sm" icon="lucide:cloud">Enable Bunny CDN</x-button>
+                            </form>
+                        @else
+                            <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                                Bunny CDN is not configured on this Lifna install.
+                            </div>
+                        @endif
+                    @endif
+                </div>
+            </x-card>
+
+            <x-card title="Outgoing email" subtitle="Control whether Drupal can send mail, then choose the relay configuration.">
+                <form method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
+                    @csrf
+                    <input type="hidden" name="email_sending_enabled" value="0">
+                    <label class="flex items-start gap-3 text-sm cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <input type="checkbox" name="email_sending_enabled" value="1" @checked(old('email_sending_enabled', $site->email_sending_enabled))
+                            class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <span>
+                            <span class="block font-medium text-slate-900">Allow this site to send email</span>
+                            <span class="block text-xs text-slate-500 mt-0.5">When disabled, Drupal mail is captured and not delivered.</span>
+                        </span>
+                    </label>
+
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer">
+                            <input type="radio" name="mode" value="platform" @checked(old('mode', $site->email_use_platform_relay ? 'platform' : 'custom') === 'platform')
+                                class="mt-1 text-purple-700 focus:ring-purple-700">
+                            <span>
+                                <span class="block font-medium text-slate-900">Platform relay</span>
+                                <span class="block text-xs text-slate-500 mt-0.5">{{ number_format(config('lifna.platform_smtp.monthly_quota')) }} emails/month included.</span>
+                            </span>
+                        </label>
+                        <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer">
+                            <input type="radio" name="mode" value="custom" @checked(old('mode', $site->email_use_platform_relay ? 'platform' : 'custom') === 'custom')
+                                class="mt-1 text-purple-700 focus:ring-purple-700">
+                            <span>
+                                <span class="block font-medium text-slate-900">Custom SMTP</span>
+                                <span class="block text-xs text-slate-500 mt-0.5">Use your own provider.</span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="rounded-xl border border-slate-200 p-4 space-y-4">
+                        <h3 class="text-sm font-semibold text-slate-900">Custom SMTP details</h3>
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">Host</span>
+                                <input type="text" name="smtp_host" value="{{ old('smtp_host', $site->smtp_host) }}" placeholder="smtp.example.com"
+                                    class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                            </label>
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">Port</span>
+                                <input type="number" name="smtp_port" value="{{ old('smtp_port', $site->smtp_port ?: 587) }}"
+                                    class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                            </label>
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">Username</span>
+                                <input type="text" name="smtp_username" value="{{ old('smtp_username', $site->smtp_username) }}" autocomplete="off"
+                                    class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                            </label>
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">Password</span>
+                                <input type="password" name="smtp_password" placeholder="{{ $site->smtp_password ? 'Leave blank to keep current password' : '' }}"
+                                    autocomplete="new-password" class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                            </label>
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">Encryption</span>
+                                <select name="smtp_encryption" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                    @foreach (['tls' => 'TLS (STARTTLS)', 'ssl' => 'SSL/TLS', 'none' => 'None'] as $value => $label)
+                                        <option value="{{ $value }}" @selected(old('smtp_encryption', $site->smtp_encryption ?: 'tls') === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">From address</span>
+                                <input type="email" name="smtp_from_address" value="{{ old('smtp_from_address', $site->smtp_from_address) }}"
+                                    placeholder="noreply@example.com" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                            </label>
+                            <label class="block sm:col-span-2">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">From name</span>
+                                <input type="text" name="smtp_from_name" value="{{ old('smtp_from_name', $site->smtp_from_name) }}"
+                                    placeholder="{{ $site->name }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                            </label>
+                        </div>
+                    </div>
+
+                    <x-button variant="primary" size="sm">Save email settings</x-button>
+                </form>
+            </x-card>
+
+            <x-card title="Access and search visibility" subtitle="Control crawler indexing and restrict who can view tenant sites.">
+                <form method="POST" action="{{ route('sites.access.save', $site->slug) }}" class="space-y-4">
+                    @csrf
+                    <input type="hidden" name="hide_from_search_engines" value="0">
+                    <label class="flex items-start gap-3 text-sm cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <input type="checkbox" name="hide_from_search_engines" value="1" @checked(old('hide_from_search_engines', $site->hide_from_search_engines))
+                            class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <span>
+                            <span class="block font-medium text-slate-900">Hide this site from search engines</span>
+                            <span class="block text-xs text-slate-500 mt-0.5">Adds a no-index HTTP header across all environments.</span>
+                        </span>
+                    </label>
+
+                    <label class="block">
+                        <span class="block text-sm font-medium text-slate-900 mb-1">Allowed viewer IPs</span>
+                        <textarea name="access_allowed_ips" rows="5" placeholder="203.0.113.10&#10;198.51.100.0/24"
+                            class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">{{ $accessAllowedIpsText }}</textarea>
+                        <span class="block text-xs text-slate-500 mt-1">Leave blank for public access. Supports IPv4, IPv6, and CIDR ranges.</span>
+                    </label>
+
+                    <x-button variant="primary" size="sm">Save access settings</x-button>
+                </form>
+            </x-card>
+        </div>
+
+        <aside class="space-y-5">
+            <x-card title="Current state">
+                <dl class="space-y-2 text-sm">
+                    <div class="flex justify-between"><dt class="text-slate-500">Runtime</dt><dd class="font-medium text-slate-900">PHP {{ $site->php_version }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Database</dt><dd class="font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Redis</dt><dd class="font-medium text-slate-900">{{ $site->redis_enabled ? 'Enabled' : 'Off' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">CDN</dt><dd class="font-medium text-slate-900">{{ $site->hasBunnyCdn() ? 'Bunny' : 'Off' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Email</dt><dd class="font-medium text-slate-900">{{ $site->email_sending_enabled ? 'Enabled' : 'Disabled' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Search</dt><dd class="font-medium text-slate-900">{{ $site->hide_from_search_engines ? 'Hidden' : 'Indexable' }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Access</dt><dd class="font-medium text-slate-900">{{ count($site->accessAllowedIps()) ? 'Restricted' : 'Public' }}</dd></div>
+                </dl>
+            </x-card>
+
+        </aside>
+    </div>
+
+    @if ($site->isFree())
+        <x-confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate your Live site plan"
+            message="Unlock MariaDB, custom domains, and all production features." confirmLabel="Activate — £25/mo" confirmTone="primary"
+            cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
+            <x-slot:extra>
+                <ul class="space-y-1.5 text-sm text-slate-700">
+                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                        MariaDB database</li>
+                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                        Custom domain + SSL</li>
+                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                        20,000 visits/month</li>
+                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon> 1 GB
+                        database + 10 GB files</li>
+                </ul>
+            </x-slot:extra>
+        </x-confirm-modal>
+    @endif
+</x-app-layout>

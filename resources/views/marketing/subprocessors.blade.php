@@ -33,11 +33,11 @@
                     <td class="px-5 py-3 text-slate-600">UK, EEA, and US processing with Stripe transfer safeguards.</td>
                 </tr>
                 <tr class="hover:bg-slate-50">
-                    <td class="px-5 py-3 font-medium text-slate-900">Mailgun Technologies, Inc.</td>
+                    <td class="px-5 py-3 font-medium text-slate-900">Plus Five Five, Inc. (Resend)</td>
                     <td class="px-5 py-3 text-slate-600">Transactional email for account, billing, security, platform, and optional tenant-site email relay.
                     </td>
                     <td class="px-5 py-3 text-slate-600">Recipient email, sender details, message content, delivery logs, and SMTP metadata.</td>
-                    <td class="px-5 py-3 text-slate-600">EU-region sending domain where configured, with Mailgun DPA and transfer safeguards.</td>
+                    <td class="px-5 py-3 text-slate-600">US processing with Resend DPA and transfer safeguards.</td>
                 </tr>
                 <tr class="hover:bg-slate-50">
                     <td class="px-5 py-3 font-medium text-slate-900">Git provider configured by customer</td>

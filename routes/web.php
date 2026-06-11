@@ -10,14 +10,18 @@ use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BackupController;
+use App\Http\Controllers\CompromisedPasswordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\InterestRegistrationController;
+use App\Http\Controllers\LocalAccessTokenController;
 use App\Http\Controllers\SecurityUpdateController;
+use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SupportTicketController;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +40,9 @@ Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
 Route::get('/cookies', fn () => view('marketing.cookies'))->name('cookies');
 Route::get('/subprocessors', fn () => view('marketing.subprocessors'))->name('subprocessors');
+Route::get('/docs', fn () => view('marketing.docs.index'))->name('docs.index');
+Route::get('/docs/php', fn () => view('marketing.docs.php'))->name('docs.php');
+Route::get('/docs/setting-up-a-site', fn () => view('marketing.docs.setting-up-a-site'))->name('docs.setting-up-a-site');
 Route::get('/.well-known/security.txt', function () {
     $email = config('lifna.legal.security_email');
 
@@ -56,10 +63,12 @@ Route::get('/interest/thanks', [InterestRegistrationController::class, 'thanks']
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'showForm'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:5,1')->name('login.post');
-    Route::redirect('/register', '/interest')->name('register');
-    Route::post('/register', fn () => redirect()->route('interest.create'))->name('register.post');
+    Route::get('/register', [RegisterController::class, 'showForm'])->name('register');
+    Route::post('/register', [RegisterController::class, 'register'])->name('register.post');
 });
 
+Route::get('/github/connect', [GitHubController::class, 'redirect'])->middleware(['password.safe', 'throttle:10,1'])->name('github.connect');
+Route::get('/github/callback', [GitHubController::class, 'callback'])->middleware(['password.safe', 'throttle:10,1'])->name('github.callback');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
 
 // Webhooks (no auth, but HMAC-verified by middleware)
@@ -67,8 +76,14 @@ Route::post('/webhooks/shell/event', [App\Http\Controllers\Webhooks\ShellEventCo
     ->middleware('shell.webhook')
     ->name('webhooks.shell.event');
 
-// Authenticated user routes
+// Password change gate
 Route::middleware(['auth', 'not_blocked'])->group(function () {
+    Route::get('/account/password-required', [CompromisedPasswordController::class, 'edit'])->name('account.password.required');
+    Route::patch('/account/password-required', [CompromisedPasswordController::class, 'update'])->middleware('throttle:6,1')->name('account.password.required.update');
+});
+
+// Authenticated user routes
+Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
     // Dashboard
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
@@ -79,8 +94,6 @@ Route::middleware(['auth', 'not_blocked'])->group(function () {
     Route::post('/account/delete', [AccountController::class, 'requestDeletion'])->name('account.delete');
 
     // GitHub integration
-    Route::get('/github/connect', [GitHubController::class, 'redirect'])->name('github.connect');
-    Route::get('/github/callback', [GitHubController::class, 'callback'])->name('github.callback');
     Route::delete('/github/disconnect', [GitHubController::class, 'disconnect'])->name('github.disconnect');
 
     // Sites
@@ -88,17 +101,24 @@ Route::middleware(['auth', 'not_blocked'])->group(function () {
     Route::get('/sites/create', [SiteController::class, 'create'])->name('sites.create');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
+    Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
     Route::post('/sites/{slug}/storage/buy', [App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');
     Route::post('/sites/{slug}/storage/remove', [App\Http\Controllers\StorageController::class, 'remove'])->name('sites.storage.remove');
     Route::post('/sites/{slug}/storage/refresh', [App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');
+    Route::post('/sites/{slug}/cdn/enable', [SiteCdnController::class, 'enable'])->name('sites.cdn.enable');
+    Route::post('/sites/{slug}/cdn/purge', [SiteCdnController::class, 'purge'])->name('sites.cdn.purge');
+    Route::post('/sites/{slug}/runtime', [SiteController::class, 'setRuntime'])->name('sites.runtime');
     Route::post('/sites/{slug}/addons', [SiteController::class, 'setAddons'])->name('sites.addons');
     Route::post('/sites/{slug}/database/promote', [SiteController::class, 'promoteDatabase'])->name('sites.database.promote');
     Route::post('/sites/{slug}/billing/activate', [SiteController::class, 'activateBilling'])->name('sites.billing.activate');
     Route::get('/sites/{slug}/email', [SiteController::class, 'emailSettings'])->name('sites.email');
     Route::post('/sites/{slug}/email', [SiteController::class, 'setEmailSettings'])->name('sites.email.save');
+    Route::post('/sites/{slug}/access', [SiteController::class, 'setAccessSettings'])->name('sites.access.save');
+    Route::post('/sites/{slug}/local-access-tokens', [LocalAccessTokenController::class, 'store'])->name('sites.local-access-tokens.store');
+    Route::delete('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'destroy'])->name('sites.local-access-tokens.destroy');
     Route::get('/sites/{slug}/env-vars', [SiteController::class, 'envVars'])->name('sites.env-vars');
     Route::post('/sites/{slug}/env-vars', [SiteController::class, 'setEnvVar'])->name('sites.set-env-var');
     Route::get('/sites/{slug}/env-vars/{key}/reveal', [SiteController::class, 'revealEnvVar'])->name('sites.reveal-env-var');
@@ -127,7 +147,6 @@ Route::middleware(['auth', 'not_blocked'])->group(function () {
     Route::post('/sites/{slug}/environments/{envSlug}/domain', [EnvironmentController::class, 'addDomain'])->name('environments.domain');
     Route::post('/sites/{slug}/environments/{envSlug}/domain/verify', [EnvironmentController::class, 'verifyDomain'])->name('environments.domain.verify');
     Route::delete('/sites/{slug}/environments/{envSlug}/domain', [EnvironmentController::class, 'removeDomain'])->name('environments.domain.remove');
-    Route::post('/sites/{slug}/environments/{envSlug}/promote', [EnvironmentController::class, 'promoteToProduction'])->name('environments.promote');
     Route::delete('/sites/{slug}/environments/{envSlug}', [EnvironmentController::class, 'destroy'])->name('environments.destroy');
 
     // Deployments

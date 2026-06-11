@@ -59,7 +59,7 @@ class DatabaseSeeder extends Seeder
                 'billing_status' => 'free',
                 'trial_ends_at' => now()->addDays(45),
                 'auto_security_updates' => true,
-                'php_version' => '8.3',
+                'php_version' => config('lifna.default_php_version'),
             ]);
 
             // URL via Site accessors so they adapt to the configured LIFNA_DOMAIN
@@ -74,6 +74,7 @@ class DatabaseSeeder extends Seeder
                     'status' => 'active',
                     'is_primary' => true,
                     'health_ok' => true,
+                    'php_version' => config('lifna.default_php_version'),
                 ],
                 [
                     'name' => 'develop',
@@ -82,6 +83,7 @@ class DatabaseSeeder extends Seeder
                     'branch' => 'develop',
                     'url' => $site->develop_url,
                     'status' => 'active',
+                    'php_version' => config('lifna.default_php_version'),
                 ],
             ]);
         }

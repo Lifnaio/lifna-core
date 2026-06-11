@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\CompromisedPasswordChecker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -13,7 +14,7 @@ class LoginController extends Controller
         return view('auth.login');
     }
 
-    public function login(Request $request)
+    public function login(Request $request, CompromisedPasswordChecker $passwordChecker)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -32,6 +33,14 @@ class LoginController extends Controller
             $request->session()->regenerate();
 
             $user = Auth::user();
+            if ($passwordChecker->isCompromised($credentials['password'])) {
+                $request->session()->put('password_change_required', true);
+                $request->session()->put('password_change_required_reason', 'compromised');
+                $request->session()->put('password_change_required_at', now()->toIso8601String());
+
+                return redirect()->route('account.password.required');
+            }
+
             if ($user->isAdmin()) {
                 return redirect()->route('admin.dashboard');
             }

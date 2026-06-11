@@ -37,7 +37,7 @@
         <li>The base live-site price is GBP {{ number_format(config('lifna.base_price_pence') / 100, 2) }} per month per live site, unless agreed otherwise.
         </li>
         <li>Billing starts when a live site uses a custom domain or when another paid feature is activated.</li>
-        <li>Add-ons such as storage or Solr may be billed separately at the prices shown in the app.</li>
+        <li>Add-ons such as storage may be billed separately at the prices shown in the app.</li>
         <li>Stripe processes payment details. Lifna does not store full card numbers.</li>
     </ul>
 

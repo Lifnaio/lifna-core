@@ -155,12 +155,17 @@ class EnvironmentController extends Controller
         $ok = $this->provisioner->createEnvironment($site, $env);
 
         if ($ok) {
+            $env->update(['status' => 'active', 'health_message' => null]);
+            if (! $site->environments()->where('status', 'failed')->exists()) {
+                $site->update(['status' => 'active']);
+            }
             $action->succeed("{$verb} {$validated['key']} and restarted {$env->name}.");
 
             return back()->with('success', "{$verb} {$validated['key']} and restarted {$env->name}.");
         }
 
-        $action->fail('Container restart failed.');
+        $env->refresh();
+        $action->fail($env->health_message ?: 'Container restart failed.');
 
         return back()->with('error', "Saved {$validated['key']} but container restart failed.");
     }
@@ -192,12 +197,17 @@ class EnvironmentController extends Controller
         $ok = $this->provisioner->createEnvironment($site, $env);
 
         if ($ok) {
+            $env->update(['status' => 'active', 'health_message' => null]);
+            if (! $site->environments()->where('status', 'failed')->exists()) {
+                $site->update(['status' => 'active']);
+            }
             $action->succeed("Removed {$key} and restarted {$env->name}.");
 
             return back()->with('success', "Removed {$key} and restarted {$env->name}.");
         }
 
-        $action->fail('Container restart failed.');
+        $env->refresh();
+        $action->fail($env->health_message ?: 'Container restart failed.');
 
         return back()->with('error', "Removed {$key} but container restart failed.");
     }
@@ -236,12 +246,17 @@ class EnvironmentController extends Controller
         $action->progress(50, 'Recreating container with applied variables...');
         $ok = $this->provisioner->createEnvironment($site, $env);
         if ($ok) {
+            $env->update(['status' => 'active', 'health_message' => null]);
+            if (! $site->environments()->where('status', 'failed')->exists()) {
+                $site->update(['status' => 'active']);
+            }
             $action->succeed("Applied env var changes and restarted {$env->name}.");
 
             return back()->with('success', "Applied env var changes and restarted {$env->name}.");
         }
 
-        $action->fail('Container restart failed after apply.');
+        $env->refresh();
+        $action->fail($env->health_message ?: 'Container restart failed after apply.');
 
         return back()->with('error', "Applied {$env->name} but container restart failed.");
     }
@@ -258,86 +273,6 @@ class EnvironmentController extends Controller
         return back()->with('success', 'Discarded pending env var changes.');
     }
 
-    /**
-     * Promote a non-prod environment's branch into production: merges the
-     * source branch into prod's branch via the provisioner's git path
-     * (which fetches, checks out, merges, and pushes inside the env's
-     * container), then queues a manual-trigger deploy of the new prod
-     * HEAD. Two Actions land in the activity feed — one for the merge
-     * and one for the deploy — so a deploy failure later doesn't visually
-     * undo the merge that already succeeded.
-     */
-    public function promoteToProduction(Request $request, string $slug, string $envSlug)
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
-
-        if ($env->isProduction()) {
-            return back()->withErrors(['error' => 'This is already the production environment.']);
-        }
-
-        $prod = $site->productionEnvironment;
-        if (! $prod) {
-            return back()->withErrors(['error' => 'No production environment to promote to.']);
-        }
-
-        if ($env->branch === $prod->branch) {
-            return back()->withErrors(['error' => 'Source and target are already on the same branch — nothing to promote.']);
-        }
-
-        $action = app(\App\Services\ActionRecorder::class)->start(
-            'promote',
-            $site,
-            $prod,
-            $request->user(),
-            "Promote {$env->name} ({$env->branch}) → {$prod->name} ({$prod->branch})",
-        );
-        $action->update(['metadata' => [
-            'source_env' => $env->slug,
-            'source_branch' => $env->branch,
-            'target_branch' => $prod->branch,
-        ]]);
-
-        $action->progress(20, "Merging {$env->branch} into {$prod->branch}...");
-        $merged = $this->provisioner->mergeBranch($site, $env->branch, $prod->branch);
-
-        if (! $merged) {
-            $action->fail(
-                "Could not promote {$env->branch} → {$prod->branch}. "
-                . 'Either the branches conflict (resolve and push manually, then click Deploy on production), '
-                . 'or Lifna does not have write access to your repository (check the Git token has push permission '
-                . 'and that no branch protection rule blocks direct pushes to ' . $prod->branch . ').',
-            );
-
-            return back()->withErrors(['error' => 'Promote failed — see the activity log for details.']);
-        }
-
-        // Open a separate deploy Action up-front so the activity feed shows
-        // 'pending → running' instead of nothing during the queue handoff.
-        $deployAction = app(\App\Services\ActionRecorder::class)->start(
-            'deploy',
-            $site,
-            $prod,
-            $request->user(),
-            "Deploy {$prod->branch} (post-promote)",
-        );
-        $deployAction->update(['status' => 'pending', 'message' => 'Deploy queued (post-promote).']);
-
-        \App\Jobs\DeployEnvironmentJob::dispatch(
-            $site,
-            $prod,
-            $prod->branch,
-            $request->user(),
-            'manual',
-            $deployAction->id,
-        )->onQueue('deployments');
-
-        $action->succeed("Merged {$env->branch} → {$prod->branch}; deploy queued.");
-
-        return back()->with('success', "Promoted {$env->name} → {$prod->name}. Deploy is running now.");
-    }
-
     public function show(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
@@ -348,7 +283,10 @@ class EnvironmentController extends Controller
             'backups' => fn ($q) => $q->latest()->take(5),
         ]);
 
-        return view('environments.show', compact('site', 'env'));
+        return view('environments.show', [
+            'site' => $site,
+            'env' => $env,
+        ]);
     }
 
     public function open(string $slug, string $envSlug)

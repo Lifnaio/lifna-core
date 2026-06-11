@@ -1,0 +1,156 @@
+<?php
+
+use App\Models\Action;
+use App\Models\Environment;
+use App\Models\Site;
+use App\Models\UsageSnapshot;
+use App\Models\User;
+use App\Services\UsageService;
+use Illuminate\Support\Facades\Http;
+
+test('site owner can enable bunny cdn for a site', function () {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+        'lifna.bunny.zone_prefix' => 'lifna-test',
+    ]);
+
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'demo-site']);
+    Environment::factory()->for($site)->create([
+        'type' => 'production',
+        'slug' => 'main',
+        'url' => 'https://demo-site.lifna.io',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/pullzone' => Http::response([
+            'Id' => 98765,
+            'Name' => 'lifna-test-demo-site-' . $site->id,
+            'Hostnames' => [
+                ['Value' => 'lifna-test-demo-site.b-cdn.net'],
+            ],
+        ], 201),
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('sites.cdn.enable', $site->slug))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $site->refresh();
+
+    expect($site->bunny_cdn_enabled)->toBeTrue()
+        ->and($site->bunny_pull_zone_id)->toBe(98765)
+        ->and($site->bunny_cdn_hostname)->toBe('lifna-test-demo-site.b-cdn.net')
+        ->and(Action::where('site_id', $site->id)->where('type', 'cdn')->where('status', 'success')->exists())->toBeTrue();
+
+    Http::assertSent(fn ($request) => $request->url() === 'https://api.bunny.net/pullzone'
+        && $request->hasHeader('AccessKey', 'test-bunny-key')
+        && $request['Name'] === 'lifna-test-demo-site-' . $site->id
+        && $request['OriginUrl'] === 'https://demo-site.lifna.io'
+        && $request['OriginHostHeader'] === 'demo-site.lifna.io');
+});
+
+test('site owner can purge bunny cdn cache', function () {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/pullzone/12345/purgeCache' => Http::response([], 204),
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('sites.cdn.purge', $site->slug))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(Action::where('site_id', $site->id)->where('type', 'cdn')->where('status', 'success')->exists())->toBeTrue();
+
+    Http::assertSent(fn ($request) => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache'
+        && $request->hasHeader('AccessKey', 'test-bunny-key'));
+});
+
+test('real usage collection uses bunny statistics for visits and bandwidth', function () {
+    config([
+        'lifna.provisioning_driver' => 'real',
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/statistics*' => Http::response([
+            'TotalRequestsServed' => 4321,
+            'TotalBandwidthUsed' => 10485760,
+        ]),
+    ]);
+
+    $record = app(UsageService::class)->collectUsage($site);
+    $snapshot = UsageSnapshot::where('site_id', $site->id)->first();
+
+    expect($record->visits)->toBe(4321)
+        ->and($record->bandwidth_bytes)->toBe(10485760)
+        ->and($snapshot->visits)->toBe(4321)
+        ->and($snapshot->bandwidth_bytes)->toBe(10485760);
+});
+
+test('usage page shows the per-site visitor report', function () {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    UsageSnapshot::create([
+        'site_id' => $site->id,
+        'recorded_at' => now()->subDay()->startOfDay(),
+        'db_size_bytes' => 0,
+        'files_size_bytes' => 0,
+        'visits' => 100,
+        'bandwidth_bytes' => 5 * 1024 * 1024,
+    ]);
+    UsageSnapshot::create([
+        'site_id' => $site->id,
+        'recorded_at' => now()->startOfDay(),
+        'db_size_bytes' => 0,
+        'files_size_bytes' => 0,
+        'visits' => 250,
+        'bandwidth_bytes' => 12 * 1024 * 1024,
+    ]);
+    $site->usageRecords()->create([
+        'period' => now()->format('Y-m'),
+        'visits' => 250,
+        'db_size_bytes' => 0,
+        'files_size_bytes' => 0,
+        'bandwidth_bytes' => 12 * 1024 * 1024,
+        'recorded_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.usage', $site->slug))
+        ->assertOk()
+        ->assertSee('Visitor report')
+        ->assertSee('Visits this month')
+        ->assertSee('250')
+        ->assertSee('Visits in range')
+        ->assertSee('150');
+});

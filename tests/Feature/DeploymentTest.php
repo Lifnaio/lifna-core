@@ -40,6 +40,87 @@ test('deployment log contains timestamps', function () {
     expect($deployment->log)->toContain('drush cr');
 });
 
+test('deployment prepares runtime config after composer install', function () {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $calls = [];
+
+        public function runComposerInstall(Environment $env): array
+        {
+            $this->calls[] = 'composer';
+
+            return parent::runComposerInstall($env);
+        }
+
+        public function prepareRuntimeConfig(Environment $env): array
+        {
+            $this->calls[] = 'runtime';
+
+            return [
+                'success' => true,
+                'output' => "runtime prepared\n",
+                'exit_code' => 0,
+            ];
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->calls[] = 'drush';
+
+            return parent::runDrushCommand($env, $command);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect(array_slice($provisioner->calls, 0, 2))->toBe(['composer', 'runtime']);
+    expect($deployment->log)->toContain('runtime prepared');
+});
+
+test('deployment clears stale failed health when Drupal install is pending', function () {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'branch' => 'main',
+        'health_ok' => false,
+        'health_message' => 'composer install failed',
+    ]);
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            if ($command === 'status --field=bootstrap') {
+                return [
+                    'success' => false,
+                    'output' => 'Drupal not installed',
+                    'exit_code' => 1,
+                ];
+            }
+
+            return parent::runDrushCommand($env, $command);
+        }
+
+        public function runHealthCheck(Environment $env): array
+        {
+            return [
+                'success' => true,
+                'http_status' => 302,
+                'drush_status' => false,
+                'message' => 'Web server responding (HTTP 302). Drupal not yet installed.',
+            ];
+        }
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success');
+    expect($env->fresh()->health_ok)->toBeTrue();
+    expect($env->fresh()->health_message)->toContain('Drupal not yet installed');
+});
+
 test('deployment log does not contain secrets', function () {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);

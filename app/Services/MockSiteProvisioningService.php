@@ -34,7 +34,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
         @mkdir($path, 0755, true);
 
         // Mirror real provisioner: write a fake lifna.settings.php so devs can
-        // verify the addon/email config changes are wired without running docker.
+        // verify Redis/email config changes are wired without running docker.
         $settingsDir = $path . '/web/sites/default';
         @mkdir($settingsDir, 0755, true);
         @file_put_contents(
@@ -45,11 +45,22 @@ class MockSiteProvisioningService extends SiteProvisioningService
         if ($site->redis_enabled) {
             Log::info("[MOCK] Would start Redis sidecar lifna-{$site->slug}-redis");
         }
-        if ($site->solr_enabled && $site->solr_addon_active) {
-            Log::info("[MOCK] Would start Solr sidecar lifna-{$site->slug}-solr");
-        }
 
         return true;
+    }
+
+    public function resumeEnvironment(Site $site, Environment $env): array
+    {
+        Log::info("[MOCK] Resuming environment: {$env->name} for {$site->slug}");
+
+        return ['success' => true, 'output' => '[MOCK] environment resumed', 'exit_code' => 0];
+    }
+
+    public function pauseEnvironment(Environment $env): array
+    {
+        Log::info("[MOCK] Pausing environment: {$env->name}");
+
+        return ['success' => true, 'output' => '[MOCK] environment paused', 'exit_code' => 0];
     }
 
     public function deleteEnvironment(Environment $env): bool
@@ -84,6 +95,17 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return [
             'success' => true,
             'output' => "[MOCK] composer install completed.\nGenerated optimized autoload files.\n",
+            'exit_code' => 0,
+        ];
+    }
+
+    public function prepareRuntimeConfig(Environment $env): array
+    {
+        Log::info("[MOCK] prepare runtime config on {$env->name}");
+
+        return [
+            'success' => true,
+            'output' => "[MOCK] runtime config prepared.\n",
             'exit_code' => 0,
         ];
     }

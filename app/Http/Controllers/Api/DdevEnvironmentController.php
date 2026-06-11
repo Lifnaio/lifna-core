@@ -1,0 +1,328 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Environment;
+use App\Models\LocalAccessToken;
+use App\Models\Site;
+use App\Services\ActionRecorder;
+use App\Services\DataExportService;
+use App\Services\LocalAccessTokenService;
+use App\Services\SiteProvisioningService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\Process\Process;
+
+class DdevEnvironmentController extends Controller
+{
+    public function __construct(
+        private readonly LocalAccessTokenService $tokens,
+        private readonly DataExportService $exports,
+        private readonly SiteProvisioningService $provisioner,
+        private readonly ActionRecorder $recorder,
+    ) {}
+
+    public function status(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
+        $this->recordDdevAccess($request, $site, $env, $token, 'status')->succeed('Done.');
+
+        return response()->json($this->environmentPayload($site, $env, $token));
+    }
+
+    public function pullDatabase(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
+
+        if (! $site->usesMariadb()) {
+            return response()->json([
+                'message' => 'DDEV provider database sync requires a MariaDB-backed Lifna environment.',
+            ], 409);
+        }
+
+        $export = $this->exports->createExport($token->user, $site, $env, 'site_db');
+        if (! $export->isReady()) {
+            return response()->json(['message' => 'Database export could not be prepared.'], 500);
+        }
+
+        $this->recordDdevAccess($request, $site, $env, $token, 'pull_database', $export->file_path ? filesize($export->file_path) : null)
+            ->succeed('Done.');
+
+        return $this->exports->getDownloadResponse($export);
+    }
+
+    public function pullFiles(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
+
+        $export = $this->exports->createExport($token->user, $site, $env, 'site_files');
+        if (! $export->isReady()) {
+            return response()->json(['message' => 'Files export could not be prepared.'], 500);
+        }
+
+        $this->recordDdevAccess($request, $site, $env, $token, 'pull_files', $export->file_path ? filesize($export->file_path) : null)
+            ->succeed('Done.');
+
+        return $this->exports->getDownloadResponse($export);
+    }
+
+    public function pushDatabase(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+
+        if (! $site->usesMariadb()) {
+            return response()->json([
+                'message' => 'DDEV provider database sync requires a MariaDB-backed Lifna environment.',
+            ], 409);
+        }
+
+        $validated = $request->validate([
+            'database' => ['required', 'file', 'max:1048576'],
+        ]);
+
+        $path = $validated['database']->storeAs('ddev-uploads', Str::uuid() . '.sql.gz');
+        $action = $this->recordDdevAccess($request, $site, $env, $token, 'push_database', $validated['database']->getSize(), 'sync');
+
+        try {
+            $result = $this->provisioner->restoreDatabase($env, Storage::path($path));
+
+            if (! $result['success']) {
+                $action->fail($result['output'] ?: 'Database restore failed.');
+
+                return response()->json([
+                    'message' => 'Database restore failed.',
+                    'output' => $result['output'],
+                ], 422);
+            }
+
+            $env->update(['status' => 'active', 'health_message' => null]);
+            $action->succeed('Database restored from DDEV.');
+
+            return response()->json([
+                'ok' => true,
+                'message' => 'Database restored from DDEV.',
+                'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+            ]);
+        } finally {
+            Storage::delete($path);
+        }
+    }
+
+    public function pushFiles(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+
+        $validated = $request->validate([
+            'files' => ['required', 'file', 'max:5242880'],
+        ]);
+
+        $path = $validated['files']->storeAs('ddev-uploads', Str::uuid() . '.tar.gz');
+        $action = $this->recordDdevAccess($request, $site, $env, $token, 'push_files', $validated['files']->getSize(), 'sync');
+
+        try {
+            $tarError = $this->unsafeTarPathMessage(Storage::path($path));
+            if ($tarError !== null) {
+                $action->fail($tarError);
+
+                return response()->json(['message' => $tarError], 422);
+            }
+
+            $result = $this->provisioner->restoreFiles($env, Storage::path($path));
+
+            if (! $result['success']) {
+                $action->fail($result['output'] ?: 'Files restore failed.');
+
+                return response()->json([
+                    'message' => 'Files restore failed.',
+                    'output' => $result['output'],
+                ], 422);
+            }
+
+            $env->update(['status' => 'active', 'health_message' => null]);
+            $action->succeed('Files restored from DDEV.');
+
+            return response()->json([
+                'ok' => true,
+                'message' => 'Files restored from DDEV.',
+                'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+            ]);
+        } finally {
+            Storage::delete($path);
+        }
+    }
+
+    public function spinup(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_LIFECYCLE);
+
+        $action = $this->recordDdevAccess($request, $site, $env, $token, 'spinup', null, 'restart');
+        $env->update(['status' => 'provisioning', 'health_message' => 'Spinup requested from DDEV.']);
+
+        $result = $this->provisioner->resumeEnvironment($site, $env);
+        if (! $result['success']) {
+            $env->update(['status' => 'failed', 'health_ok' => false, 'health_message' => $result['output']]);
+            $action->fail($result['output'] ?: 'Spinup failed.');
+
+            return response()->json([
+                'message' => 'Spinup failed.',
+                'output' => $result['output'],
+            ], 422);
+        }
+
+        $env->update(['status' => 'active', 'health_ok' => true, 'health_message' => null]);
+        $action->succeed('Environment is running.');
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'Environment is running.',
+            'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+        ]);
+    }
+
+    public function pause(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_LIFECYCLE);
+
+        $action = $this->recordDdevAccess($request, $site, $env, $token, 'pause', null, 'restart');
+        $env->update(['status' => 'pausing', 'health_message' => 'Pause requested from DDEV.']);
+
+        $result = $this->provisioner->pauseEnvironment($env);
+        if (! $result['success']) {
+            $env->update(['status' => 'active', 'health_message' => $result['output']]);
+            $action->fail($result['output'] ?: 'Pause failed.');
+
+            return response()->json([
+                'message' => 'Pause failed.',
+                'output' => $result['output'],
+            ], 422);
+        }
+
+        $env->update(['status' => 'paused', 'health_ok' => false, 'health_message' => 'Paused from DDEV.']);
+        $action->succeed('Environment paused.');
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'Environment paused.',
+            'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+        ]);
+    }
+
+    private function authorise(Request $request, string $siteSlug, string $envSlug, string $ability): array
+    {
+        $plainToken = $request->bearerToken();
+
+        if (! $plainToken) {
+            abort(401, 'Missing Lifna local access token.');
+        }
+
+        $site = Site::where('slug', $siteSlug)->firstOrFail();
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        $token = $this->tokens->findValidToken($plainToken, $site, $env, $ability);
+        if (! $token) {
+            abort(401, 'Invalid Lifna local access token.');
+        }
+
+        $policy = $ability === LocalAccessTokenService::ABILITY_PULL ? 'view' : 'deploy';
+        if (Gate::forUser($token->user)->denies($policy, $site)) {
+            abort(403);
+        }
+
+        return [$site, $env, $token];
+    }
+
+    private function recordDdevAccess(
+        Request $request,
+        Site $site,
+        Environment $env,
+        LocalAccessToken $token,
+        string $ddevAction,
+        ?int $bytes = null,
+        string $type = 'audit',
+    ): \App\Models\Action {
+        $action = $this->recorder->start(
+            $type,
+            $site,
+            $env,
+            $token->user,
+            'DDEV ' . str_replace('_', ' ', $ddevAction),
+        );
+
+        $action->update([
+            'metadata' => [
+                'source' => 'ddev_api',
+                'ddev_action' => $ddevAction,
+                'local_access_token_id' => $token->id,
+                'ip' => $request->ip(),
+                'user_agent' => substr($request->userAgent() ?? '', 0, 255),
+                'bytes' => $bytes,
+            ],
+        ]);
+
+        return $action;
+    }
+
+    private function unsafeTarPathMessage(string $path): ?string
+    {
+        $process = new Process(['tar', '-tzf', $path]);
+        $process->setTimeout(30);
+        $process->run();
+
+        if (! $process->isSuccessful()) {
+            return 'Files archive could not be inspected safely.';
+        }
+
+        foreach (preg_split('/\r?\n/', trim($process->getOutput())) as $entry) {
+            if ($entry === '') {
+                continue;
+            }
+
+            if (
+                str_starts_with($entry, '/')
+                || $entry === '..'
+                || str_starts_with($entry, '../')
+                || str_contains($entry, '/../')
+                || str_ends_with($entry, '/..')
+            ) {
+                return 'Files archive contains an unsafe path and was rejected.';
+            }
+        }
+
+        return null;
+    }
+
+    private function environmentPayload(Site $site, Environment $env, LocalAccessToken $token): array
+    {
+        return [
+            'site' => [
+                'id' => $site->id,
+                'name' => $site->name,
+                'slug' => $site->slug,
+                'status' => $site->status,
+                'db_driver' => $site->usesMariadb() ? 'mariadb' : 'sqlite',
+            ],
+            'environment' => [
+                'id' => $env->id,
+                'name' => $env->name,
+                'slug' => $env->slug,
+                'type' => $env->type,
+                'branch' => $env->branch,
+                'url' => $env->url,
+                'status' => $env->status,
+                'php_version' => $env->php_version,
+                'health_ok' => $env->health_ok,
+                'health_message' => $env->health_message,
+            ],
+            'token' => [
+                'name' => $token->name,
+                'abilities' => $token->abilities,
+                'expires_at' => $token->expires_at?->toIso8601String(),
+            ],
+        ];
+    }
+}

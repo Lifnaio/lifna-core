@@ -8,6 +8,7 @@ use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use App\Services\TraefikRouter;
+use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -28,6 +29,204 @@ test('main and develop branch mapping', function () {
     expect($prod->type)->toBe('production');
     expect($dev->branch)->toBe('develop');
     expect($dev->type)->toBe('development');
+});
+
+test('environments use the site PHP runtime version', function () {
+    Queue::fake();
+
+    $site = Site::factory()->create([
+        'php_version' => '8.4',
+    ]);
+    $source = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'php_version' => '8.3',
+    ]);
+
+    $service = app(EnvironmentService::class);
+    $preview = $service->createPreviewEnvironment($site, 'feature/site-runtime', $source->slug);
+
+    expect($preview->php_version)->toBe('8.4');
+});
+
+test('site runtime changes require confirmation and apply to every environment', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create([
+        'php_version' => '8.4',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'php_version' => '8.4',
+        'server_path' => 'runtime-main-data',
+    ]);
+    $other = Environment::factory()->for($site)->create([
+        'slug' => 'develop',
+        'php_version' => '8.4',
+        'server_path' => 'runtime-develop-data',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $restarted = [];
+
+        public function createEnvironment(Site $site, Environment $env): bool
+        {
+            $this->restarted[] = $env->slug;
+
+            return true;
+        }
+    };
+
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
+        'php_version' => '8.3',
+    ])->assertSessionHasErrors(['confirm_runtime_change', 'confirm_site_slug']);
+
+    $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
+        'php_version' => '8.3',
+        'confirm_runtime_change' => '1',
+        'confirm_site_slug' => $site->slug,
+    ])->assertRedirect();
+
+    expect($site->fresh()->php_version)->toBe('8.3');
+    expect($env->fresh()->php_version)->toBe('8.3');
+    expect($other->fresh()->php_version)->toBe('8.3');
+    expect($env->fresh()->status)->toBe('active');
+    expect($env->fresh()->health_message)->toBeNull();
+    expect(collect($provisioner->restarted)->sort()->values()->all())->toBe(['develop', 'main']);
+});
+
+test('site runtime restart records provisioner failure reason', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'php_version' => '8.4',
+        'server_path' => 'runtime-main-data',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function createEnvironment(Site $site, Environment $env): bool
+        {
+            $env->update(['status' => 'failed', 'health_message' => 'runner image missing bcmath']);
+
+            return false;
+        }
+    });
+
+    $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
+        'php_version' => '8.3',
+        'confirm_runtime_change' => '1',
+        'confirm_site_slug' => $site->slug,
+    ])->assertRedirect();
+
+    $action = $site->actions()->where('type', 'restart')->where('environment_id', $env->id)->latest('id')->first();
+
+    expect($action->status)->toBe('failed');
+    expect($action->message)->toBe('runner image missing bcmath');
+});
+
+test('site settings page exposes runtime email and access controls', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create();
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Change runtime')
+        ->assertSee('Database')
+        ->assertSee('Add-ons')
+        ->assertSee('Redis cache')
+        ->assertSee('Outgoing email')
+        ->assertSee('Hide this site from search engines')
+        ->assertSee('Allowed viewer IPs')
+        ->assertDontSee('Solr');
+});
+
+test('site access settings normalize IP allowlist and restart provisioned environments', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create();
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'server_path' => 'access-main-data',
+    ]);
+    Environment::factory()->for($site)->create([
+        'slug' => 'develop',
+        'server_path' => 'access-develop-data',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $restarted = [];
+
+        public function createEnvironment(Site $site, Environment $env): bool
+        {
+            $this->restarted[] = $env->slug;
+
+            return true;
+        }
+    };
+
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)->post(route('sites.access.save', $site->slug), [
+        'hide_from_search_engines' => '1',
+        'access_allowed_ips' => "203.0.113.10\n198.51.100.0/24, 2001:db8::/32",
+    ])->assertRedirect();
+
+    $site->refresh();
+    expect($site->hide_from_search_engines)->toBeTrue();
+    expect($site->accessAllowedIps())->toBe(['203.0.113.10', '198.51.100.0/24', '2001:db8::/32']);
+    expect(collect($provisioner->restarted)->sort()->values()->all())->toBe(['develop', 'main']);
+});
+
+test('site access settings reject invalid IP allowlist entries', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create();
+
+    $this->actingAs($user)->post(route('sites.access.save', $site->slug), [
+        'access_allowed_ips' => "203.0.113.10\nnot-an-ip",
+    ])->assertSessionHasErrors(['access_allowed_ips']);
+
+    expect($site->fresh()->access_allowed_ips)->toBeNull();
+});
+
+test('site email settings can disable outgoing delivery', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create(['email_sending_enabled' => true]);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'server_path' => 'email-main-data',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $restarted = [];
+
+        public function createEnvironment(Site $site, Environment $env): bool
+        {
+            $this->restarted[] = $env->slug;
+
+            return true;
+        }
+    };
+
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)->post(route('sites.email.save', $site->slug), [
+        'mode' => 'platform',
+    ])->assertRedirect();
+
+    expect($site->fresh()->email_sending_enabled)->toBeFalse();
+    expect($provisioner->restarted)->toBe(['main']);
 });
 
 test('production environment urls use lifna domain without local port in production config', function () {

@@ -10,6 +10,7 @@
             $selectedType = old('type', 'new');
             $selectedGithubRepository = old('github_repository');
             $readyForDetails = $selectedType !== 'github' || ($githubConnected && filled($selectedGithubRepository));
+            $phpVersions = $phpVersions ?? config('lifna.supported_php_versions');
         @endphp
         @if ($isFirstSite)
             <x-card padding="px-6 py-5" class="mb-5 bg-purple-50 border-purple-200">
@@ -152,6 +153,18 @@
                             </div>
                         </div>
                     </div>
+                </x-card>
+
+                <x-card title="Runtime" class="mt-5">
+                    <label class="block">
+                        <span class="block text-sm font-medium text-slate-700 mb-1">PHP version</span>
+                        <select name="php_version"
+                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            @foreach ($phpVersions as $version)
+                                <option value="{{ $version }}" @selected(old('php_version', config('lifna.default_php_version')) === $version)>PHP {{ $version }}</option>
+                            @endforeach
+                        </select>
+                    </label>
                 </x-card>
             </div>
 

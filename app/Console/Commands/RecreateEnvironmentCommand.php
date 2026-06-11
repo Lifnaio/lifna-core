@@ -32,6 +32,15 @@ class RecreateEnvironmentCommand extends Command
         $this->info("Recreating container for {$env->site->slug}/{$env->slug}...");
         $ok = $provisioner->createEnvironment($env->site, $env);
 
+        if ($ok) {
+            $env->refresh();
+            $env->update(['status' => 'active', 'health_message' => null]);
+
+            if (! $env->site->environments()->where('status', 'failed')->exists()) {
+                $env->site->update(['status' => 'active']);
+            }
+        }
+
         $this->{$ok ? 'info' : 'error'}($ok
             ? 'Container recreated. Volume preserved.'
             : 'Recreate failed — check the logs.');

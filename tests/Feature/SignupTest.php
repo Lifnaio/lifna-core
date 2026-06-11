@@ -2,6 +2,8 @@
 
 use App\Models\InterestRegistration;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -17,9 +19,14 @@ test('login remains accessible', function () {
         ->assertSee('Register interest');
 });
 
-test('public register route redirects to interest form', function () {
+test('public register route shows github signup', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+
     $this->get(route('register'))
-        ->assertRedirect(route('interest.create'));
+        ->assertOk()
+        ->assertSee('Create your Lifna account')
+        ->assertSee('Continue with GitHub');
 });
 
 test('marketing page promotes interest instead of public signup', function () {
@@ -43,6 +50,140 @@ test('public signup post is disabled and does not create a user', function () {
     $response->assertRedirect(route('interest.create'));
 
     expect(User::where('email', 'jane@example.com')->exists())->toBeFalse();
+});
+
+test('guest can start github registration', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+    config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
+
+    $response = $this->get(route('github.connect', ['return_to' => 'dashboard']));
+
+    $response->assertRedirect();
+
+    $location = $response->headers->get('Location');
+    expect(str_starts_with($location, 'https://github.com/login/oauth/authorize?'))->toBeTrue()
+        ->and($location)->toContain('client_id=client-id')
+        ->and($location)->toContain('scope=repo+read%3Auser+user%3Aemail')
+        ->and(session('github_oauth_state'))->not->toBeEmpty()
+        ->and(session('github_oauth_return_to'))->toBe('dashboard');
+});
+
+test('github callback creates a customer account and signs the user in', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+    config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_signup_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat', 'name' => 'Mona Octocat', 'email' => null], 200),
+        'https://api.github.com/user/emails' => Http::response([
+            ['email' => 'mona@example.com', 'primary' => true, 'verified' => true],
+        ], 200),
+    ]);
+
+    $this->withSession([
+        'github_oauth_state' => 'known-state',
+        'github_oauth_return_to' => 'dashboard',
+    ])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('success', 'Lifna account created with GitHub.');
+
+    $user = User::where('email', 'mona@example.com')->first();
+
+    expect($user)->not->toBeNull()
+        ->and($user->name)->toBe('Mona Octocat')
+        ->and($user->account_type)->toBe('customer')
+        ->and($user->hasRole('customer'))->toBeTrue()
+        ->and($user->email_verified_at)->not->toBeNull()
+        ->and($user->terms_accepted_at)->not->toBeNull()
+        ->and($user->privacy_accepted_at)->not->toBeNull()
+        ->and($user->github_id)->toBe('12345')
+        ->and($user->github_username)->toBe('octocat')
+        ->and($user->getGithubTokenDecrypted())->toBe('gho_signup_token')
+        ->and(DB::table('users')->where('id', $user->id)->value('github_token'))->not->toBe('gho_signup_token');
+
+    $this->assertAuthenticatedAs($user);
+});
+
+test('github callback signs in an existing user with the same verified email', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+
+    $user = User::factory()->create([
+        'email' => 'mona@example.com',
+        'github_id' => null,
+    ]);
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_login_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat', 'email' => null], 200),
+        'https://api.github.com/user/emails' => Http::response([
+            ['email' => 'mona@example.com', 'primary' => true, 'verified' => true],
+        ], 200),
+    ]);
+
+    $this->withSession([
+        'github_oauth_state' => 'known-state',
+        'github_oauth_return_to' => 'dashboard',
+    ])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('success', 'Signed in with GitHub.');
+
+    expect(User::where('email', 'mona@example.com')->count())->toBe(1)
+        ->and($user->fresh()->github_id)->toBe('12345')
+        ->and($user->fresh()->getGithubTokenDecrypted())->toBe('gho_login_token');
+
+    $this->assertAuthenticatedAs($user->fresh());
+});
+
+test('github callback does not sign in blocked users', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+
+    $user = User::factory()->create([
+        'email' => 'blocked@example.com',
+        'blocked_at' => now(),
+    ]);
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_blocked_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat', 'email' => null], 200),
+        'https://api.github.com/user/emails' => Http::response([
+            ['email' => 'blocked@example.com', 'primary' => true, 'verified' => true],
+        ], 200),
+    ]);
+
+    $this->withSession(['github_oauth_state' => 'known-state'])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error', 'This account has been blocked. Please contact Lifna support.');
+
+    $this->assertGuest();
+    expect($user->fresh()->github_id)->toBeNull();
+});
+
+test('github registration requires a verified email address', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_no_email_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat', 'email' => null], 200),
+        'https://api.github.com/user/emails' => Http::response([
+            ['email' => 'mona@example.com', 'primary' => true, 'verified' => false],
+        ], 200),
+    ]);
+
+    $this->withSession(['github_oauth_state' => 'known-state'])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error', 'GitHub did not provide a verified email address. Make sure Lifna can read your GitHub email address and try again.');
+
+    $this->assertGuest();
+    expect(User::where('github_id', '12345')->exists())->toBeFalse();
 });
 
 test('interest form saves a lead', function () {

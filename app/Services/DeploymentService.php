@@ -178,6 +178,14 @@ class DeploymentService
         }
         $deployment->appendLog($result['output']);
 
+        $action->progress(45, 'Preparing Drupal runtime');
+        $deployment->appendLog('Preparing Drupal runtime config...');
+        $result = $this->provisioner->prepareRuntimeConfig($env);
+        $steps[] = ['step' => 'runtime_config', 'status' => $result['success'] ? 'ok' : 'warning', 'output' => $result['output']];
+        if (trim($result['output']) !== '') {
+            $deployment->appendLog($result['output']);
+        }
+
         // Step 2: custom build commands
         $buildCommands = $site->buildCommands()->where('enabled', true)->get();
         foreach ($buildCommands as $cmd) {
@@ -198,6 +206,9 @@ class DeploymentService
         if (! $drupalReady) {
             $deployment->appendLog('Drupal not yet installed — skipping drush updb / cim / cr. Complete the browser installer at ' . $env->url);
             $steps[] = ['step' => 'drupal_post_install', 'status' => 'skipped', 'reason' => 'Drupal not installed'];
+            $health = $this->provisioner->runHealthCheck($env);
+            $steps[] = ['step' => 'health_check', 'status' => $health['success'] ? 'ok' : 'warning', 'message' => $health['message']];
+            $deployment->appendLog($health['message']);
 
             $finished = now();
             $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
@@ -210,7 +221,12 @@ class DeploymentService
             $deployment->appendLog('Deployment completed (Drupal install still pending).');
             $action->succeed("Code deployed to {$env->name}. Complete the Drupal installer at {$env->url}.");
 
-            $env->update(['status' => 'active', 'last_deploy_at' => $finished]);
+            $env->update([
+                'status' => 'active',
+                'last_deploy_at' => $finished,
+                'health_ok' => $health['success'],
+                'health_message' => $health['message'],
+            ]);
             $site->update(['last_deploy_at' => $finished]);
 
             return;

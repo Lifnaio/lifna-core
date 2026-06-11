@@ -1,4 +1,16 @@
 <x-guest-layout title="Sign in to Lifna" subtitle="Welcome back">
+    @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
+        <x-button :href="route('github.connect', ['return_to' => 'dashboard'])" variant="secondary" icon="lucide:github" class="w-full justify-center">
+            Continue with GitHub
+        </x-button>
+
+        <div class="my-5 flex items-center gap-3 text-xs font-semibold uppercase text-slate-400">
+            <span class="h-px flex-1 bg-slate-200"></span>
+            <span>Email</span>
+            <span class="h-px flex-1 bg-slate-200"></span>
+        </div>
+    @endif
+
     <form method="POST" action="{{ route('login.post') }}" class="space-y-4">
         @csrf
         <div>
@@ -23,6 +35,8 @@
 
     <p class="mt-6 text-center text-sm text-slate-600">
         Lifna is in early access.
+        <a href="{{ route('register') }}" class="font-semibold text-purple-700 hover:text-purple-900">Create an account</a>
+        or
         <a href="{{ route('interest.create') }}" class="font-semibold text-purple-700 hover:text-purple-900">Register interest</a>
     </p>
 </x-guest-layout>

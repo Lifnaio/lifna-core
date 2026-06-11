@@ -15,6 +15,10 @@ abstract class SiteProvisioningService
 
     abstract public function createEnvironment(Site $site, Environment $env): bool;
 
+    abstract public function resumeEnvironment(Site $site, Environment $env): array;
+
+    abstract public function pauseEnvironment(Environment $env): array;
+
     abstract public function deleteEnvironment(Environment $env): bool;
 
     abstract public function deleteSite(Site $site): bool;
@@ -22,6 +26,8 @@ abstract class SiteProvisioningService
     abstract public function runDrushCommand(Environment $env, string $command): array;
 
     abstract public function runComposerInstall(Environment $env): array;
+
+    abstract public function prepareRuntimeConfig(Environment $env): array;
 
     abstract public function runComposerUpdate(Environment $env, array $packages): array;
 

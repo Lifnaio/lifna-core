@@ -74,6 +74,9 @@ test('security update page exposes safe test site workflow', function () {
         ->get(route('security-updates.index', $site->slug))
         ->assertOk()
         ->assertSee('Safe Drupal update workflow')
+        ->assertSee('Production waits for approval')
+        ->assertSee('Updates found')
+        ->assertSee('Current settings')
         ->assertSee('Create test site')
         ->assertSee('Push');
 });

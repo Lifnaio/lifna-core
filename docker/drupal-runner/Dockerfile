@@ -1,4 +1,5 @@
-FROM php:8.3-apache
+ARG PHP_VERSION=8.4
+FROM php:${PHP_VERSION}-apache
 
 ENV DEBIAN_FRONTEND=noninteractive \
     COMPOSER_ALLOW_SUPERUSER=1 \
@@ -31,12 +32,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         pdo_mysql \
         mysqli \
         zip \
+        bcmath \
         gd \
         intl \
         mbstring \
         opcache \
         xml \
-    && a2enmod rewrite headers \
+    && a2enmod rewrite headers remoteip \
     && rm -rf /var/lib/apt/lists/*
 
 # sqlite3-to-mysql — proper SQLite → MySQL/MariaDB converter used by the

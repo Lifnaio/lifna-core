@@ -1,5 +1,5 @@
 <x-app-layout :title="$site->name . ' — Usage'" :currentSite="$site">
-    <x-page-header title="Usage" icon="lucide:bar-chart-3" :subtitle="'Storage growth and deploy activity over the last ' . $days . ' days.'" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Usage']]">
+    <x-page-header title="Usage" icon="lucide:bar-chart-3" :subtitle="'Visitors, storage growth, and deploy activity over the last ' . $days . ' days.'" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Usage']]">
         <x-slot:actions>
             <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5">
                 @foreach ([7, 30, 60, 90] as $opt)
@@ -16,6 +16,9 @@
     @php
         $avgDur = $stats['avg_deploy_duration_seconds'];
         $avgDurLabel = $avgDur > 0 ? ($avgDur < 60 ? $avgDur . 's' : intdiv($avgDur, 60) . 'm ' . $avgDur % 60 . 's') : '—';
+        $bandwidthMb = $stats['current_bandwidth_mb'];
+        $bandwidthLabel = $bandwidthMb >= 1024 ? number_format($bandwidthMb / 1024, 1) . ' GB' : number_format($bandwidthMb, 1) . ' MB';
+        $peakVisitorDay = $stats['peak_visitor_day'] ?? null;
         $successTone =
             $stats['success_rate'] === null ? 'neutral' : ($stats['success_rate'] >= 95 ? 'success' : ($stats['success_rate'] >= 80 ? 'warning' : 'danger'));
         $toneRing = [
@@ -27,6 +30,27 @@
             'neutral' => 'bg-slate-100 text-slate-700',
         ];
         $statCards = [
+            [
+                'label' => 'Visits this month',
+                'value' => number_format($stats['current_visits']),
+                'sub' => $site->hasBunnyCdn() ? 'from Bunny CDN' : 'tracked usage',
+                'icon' => 'lucide:users',
+                'tone' => 'info',
+            ],
+            [
+                'label' => 'Visits in range',
+                'value' => number_format($stats['period_visits']),
+                'sub' => $peakVisitorDay ? 'peak ' . number_format($peakVisitorDay['visits']) . ' on ' . $peakVisitorDay['date'] : 'no traffic yet',
+                'icon' => 'lucide:activity',
+                'tone' => 'success',
+            ],
+            [
+                'label' => 'Bandwidth',
+                'value' => $bandwidthLabel,
+                'sub' => 'current month',
+                'icon' => 'lucide:gauge',
+                'tone' => 'neutral',
+            ],
             [
                 'label' => 'Successful deploys',
                 'value' => $stats['deploys_successful'],
@@ -59,7 +83,7 @@
         ];
     @endphp
 
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         @foreach ($statCards as $stat)
             <div class="block bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
                 @include('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
@@ -68,6 +92,17 @@
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <x-card title="Visitor report" subtitle="Daily visits from usage snapshots.">
+            @if ($visitorSeries->isEmpty())
+                <x-empty-state icon="lucide:users" title="No visitor data yet"
+                    description="Traffic data will appear after the next usage collection." />
+            @else
+                <div class="relative h-72">
+                    <canvas id="lifna-visitors-chart" data-series='@json($visitorSeries)'></canvas>
+                </div>
+            @endif
+        </x-card>
+
         <x-card title="Storage growth" subtitle="Database + files in MB, daily snapshots.">
             @if ($storageSeries->isEmpty())
                 <x-empty-state icon="lucide:line-chart" title="No snapshots yet"
@@ -98,6 +133,71 @@
             // Wait for Chart.js to load (deferred CDN script).
             function init() {
                 if (typeof Chart === 'undefined') return setTimeout(init, 50);
+
+                const visitorsCanvas = document.getElementById('lifna-visitors-chart');
+                if (visitorsCanvas) {
+                    const series = JSON.parse(visitorsCanvas.dataset.series);
+                    new Chart(visitorsCanvas, {
+                        type: 'bar',
+                        data: {
+                            labels: series.map(s => s.date),
+                            datasets: [{
+                                label: 'Visits',
+                                data: series.map(s => s.visits),
+                                backgroundColor: '#0F766E',
+                                borderRadius: 4,
+                            }],
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: {
+                                        boxWidth: 10,
+                                        boxHeight: 10,
+                                        font: {
+                                            size: 11
+                                        }
+                                    }
+                                },
+                                tooltip: {
+                                    callbacks: {
+                                        label: (c) => c.dataset.label + ': ' + c.parsed.y.toLocaleString()
+                                    }
+                                },
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: {
+                                        precision: 0,
+                                        font: {
+                                            size: 11
+                                        }
+                                    },
+                                    grid: {
+                                        color: 'rgba(148, 163, 184, 0.15)'
+                                    },
+                                },
+                                x: {
+                                    ticks: {
+                                        font: {
+                                            size: 10
+                                        },
+                                        maxRotation: 0,
+                                        autoSkip: true,
+                                        maxTicksLimit: 8
+                                    },
+                                    grid: {
+                                        display: false
+                                    },
+                                },
+                            },
+                        },
+                    });
+                }
 
                 const storageCanvas = document.getElementById('lifna-storage-chart');
                 if (storageCanvas) {

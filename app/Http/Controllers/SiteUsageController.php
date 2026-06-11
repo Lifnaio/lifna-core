@@ -8,14 +8,14 @@ use App\Models\UsageSnapshot;
 use Illuminate\Http\Request;
 
 /**
- * Site usage page — time-series storage growth + deploy frequency + a header
- * stat row. Reads from usage_snapshots (one row per site per day) and Actions.
+ * Site usage page — time-series storage growth, visits, deploy frequency, and
+ * a header stat row. Reads from usage_snapshots and Actions.
  */
 class SiteUsageController extends Controller
 {
     public function show(Request $request, string $slug)
     {
-        $site = Site::where('slug', $slug)->firstOrFail();
+        $site = Site::where('slug', $slug)->with('currentUsage')->firstOrFail();
         $this->authorize('view', $site);
 
         $days = (int) $request->input('days', 30);
@@ -29,14 +29,36 @@ class SiteUsageController extends Controller
         $snapshots = UsageSnapshot::where('site_id', $site->id)
             ->where('recorded_at', '>=', $since)
             ->orderBy('recorded_at')
-            ->get(['recorded_at', 'db_size_bytes', 'files_size_bytes', 'solr_size_bytes', 'visits', 'bandwidth_bytes']);
+            ->get(['recorded_at', 'db_size_bytes', 'files_size_bytes', 'visits', 'bandwidth_bytes']);
+
+        $previousSnapshot = UsageSnapshot::where('site_id', $site->id)
+            ->where('recorded_at', '<', $since)
+            ->orderByDesc('recorded_at')
+            ->first(['recorded_at', 'visits']);
 
         $storageSeries = $snapshots->map(fn ($s) => [
             'date' => $s->recorded_at->format('Y-m-d'),
             'db_mb' => round($s->db_size_bytes / 1024 / 1024, 2),
             'files_mb' => round($s->files_size_bytes / 1024 / 1024, 2),
-            'solr_mb' => round($s->solr_size_bytes / 1024 / 1024, 2),
         ])->values();
+
+        $visitorSeries = [];
+        $previous = $previousSnapshot;
+        foreach ($snapshots as $snapshot) {
+            $sameMonth = $previous && $previous->recorded_at->format('Y-m') === $snapshot->recorded_at->format('Y-m');
+            $dailyVisits = $sameMonth
+                ? max(0, (int) $snapshot->visits - (int) $previous->visits)
+                : (int) $snapshot->visits;
+
+            $visitorSeries[] = [
+                'date' => $snapshot->recorded_at->format('Y-m-d'),
+                'visits' => $dailyVisits,
+                'month_total' => (int) $snapshot->visits,
+                'bandwidth_mb' => round($snapshot->bandwidth_bytes / 1024 / 1024, 2),
+            ];
+            $previous = $snapshot;
+        }
+        $visitorSeries = collect($visitorSeries);
 
         // Deploy frequency — count successful + failed deploy actions per day.
         // Bucketed in PHP rather than SQL because date functions diverge across
@@ -83,13 +105,24 @@ class SiteUsageController extends Controller
         $currentStorageMb = $latestSnapshot
             ? round(($latestSnapshot->db_size_bytes + $latestSnapshot->files_size_bytes) / 1024 / 1024, 1)
             : 0.0;
+        $currentVisits = (int) ($site->currentUsage?->visits ?? $latestSnapshot?->visits ?? 0);
+        $currentBandwidthMb = round(($site->currentUsage?->bandwidth_bytes ?? $latestSnapshot?->bandwidth_bytes ?? 0) / 1024 / 1024, 1);
+        $periodVisits = (int) $visitorSeries->sum('visits');
+        $peakVisitorDay = $visitorSeries
+            ->sortByDesc('visits')
+            ->first();
 
         return view('sites.usage', [
             'site' => $site,
             'days' => $days,
             'storageSeries' => $storageSeries,
+            'visitorSeries' => $visitorSeries->values(),
             'deploySeries' => $deploySeries,
             'stats' => [
+                'current_visits' => $currentVisits,
+                'period_visits' => $periodVisits,
+                'current_bandwidth_mb' => $currentBandwidthMb,
+                'peak_visitor_day' => $peakVisitorDay,
                 'deploys_successful' => $deploysSuccessful,
                 'deploys_failed' => $deploysFailed,
                 'success_rate' => $successRate,

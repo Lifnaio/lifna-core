@@ -6,6 +6,8 @@ return [
     'base_price_pence' => env('LIFNA_BASE_PRICE_PENCE', 2500),
     'free_trial_days' => (int) env('LIFNA_FREE_TRIAL_DAYS', 60),
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
+    'default_php_version' => env('LIFNA_DEFAULT_PHP_VERSION', '8.4'),
+    'supported_php_versions' => ['8.3', '8.4'],
     'legal' => [
         'company_name' => env('LIFNA_LEGAL_COMPANY_NAME', 'Lifna'),
         'trading_name' => env('LIFNA_LEGAL_TRADING_NAME', 'Lifna'),
@@ -30,13 +32,26 @@ return [
         'client_id' => env('LIFNA_GITHUB_CLIENT_ID'),
         'client_secret' => env('LIFNA_GITHUB_CLIENT_SECRET'),
         'redirect_url' => env('LIFNA_GITHUB_REDIRECT_URL'),
-        'scope' => env('LIFNA_GITHUB_SCOPE', 'repo read:user'),
+        'scope' => env('LIFNA_GITHUB_SCOPE', 'repo read:user user:email'),
+    ],
+
+    'bunny' => [
+        'enabled' => (bool) env('LIFNA_BUNNY_ENABLED', false),
+        'api_key' => env('LIFNA_BUNNY_API_KEY'),
+        'base_url' => env('LIFNA_BUNNY_BASE_URL', 'https://api.bunny.net'),
+        'zone_prefix' => env('LIFNA_BUNNY_ZONE_PREFIX', 'lifna'),
+        'hostname_suffix' => env('LIFNA_BUNNY_HOSTNAME_SUFFIX', 'b-cdn.net'),
+        'timeout' => (int) env('LIFNA_BUNNY_TIMEOUT', 15),
     ],
 
     // Real provisioning (Docker)
     'docker' => [
         'network' => env('LIFNA_DOCKER_NETWORK', 'lifna-net'),
         'runner_image' => env('LIFNA_RUNNER_IMAGE', 'lifna/drupal-runner:1.0'),
+        'runner_images' => [
+            '8.3' => env('LIFNA_RUNNER_IMAGE_8_3', 'lifna/drupal-runner:8.3'),
+            '8.4' => env('LIFNA_RUNNER_IMAGE_8_4', 'lifna/drupal-runner:8.4'),
+        ],
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],
     'local_port' => (int) env('LIFNA_LOCAL_PORT', 8080),
@@ -61,12 +76,6 @@ return [
         'hard_block_at' => 1.10,
     ],
 
-    // Solr addon: Solr is heavier than Redis (own JVM container per site), so we charge.
-    'solr' => [
-        'price_pence' => (int) env('LIFNA_SOLR_PRICE', 800),                    // £8/mo
-        'stripe_price_id' => env('LIFNA_SOLR_STRIPE_PRICE_ID'),                 // TODO: create in Stripe
-        'image' => env('LIFNA_SOLR_IMAGE', 'solr:9'),
-    ],
     'redis' => [
         'image' => env('LIFNA_REDIS_IMAGE', 'redis:7-alpine'),
     ],
@@ -77,11 +86,11 @@ return [
     // Platform email relay — built-in SMTP so Drupal sites can send email out of the box.
     // Customers can override per-site with their own SMTP if they prefer.
     'platform_smtp' => [
-        'host' => env('LIFNA_SMTP_HOST', 'smtp.eu.mailgun.org'),
-        'port' => (int) env('LIFNA_SMTP_PORT', 587),
-        'username' => env('LIFNA_SMTP_USERNAME'),
+        'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com'),
+        'port' => (int) env('LIFNA_SMTP_PORT', 465),
+        'username' => env('LIFNA_SMTP_USERNAME', 'resend'),
         'password' => env('LIFNA_SMTP_PASSWORD'),
-        'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'tls'),
+        'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'ssl'),
         'from_address' => env('LIFNA_SMTP_FROM', 'noreply@lifna.io'),
         'from_name' => env('LIFNA_SMTP_FROM_NAME', 'Lifna'),
         'monthly_quota' => (int) env('LIFNA_SMTP_QUOTA', 5000),                 // emails/month included

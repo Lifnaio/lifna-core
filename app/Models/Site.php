@@ -25,9 +25,12 @@ class Site extends Model
         'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks',
-        'redis_enabled', 'solr_enabled', 'solr_addon_active',
-        'email_use_platform_relay', 'smtp_host', 'smtp_port', 'smtp_username',
+        'redis_enabled',
+        'email_use_platform_relay', 'email_sending_enabled', 'smtp_host', 'smtp_port', 'smtp_username',
         'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
+        'hide_from_search_engines', 'access_allowed_ips',
+        'bunny_cdn_enabled', 'bunny_pull_zone_id', 'bunny_pull_zone_name', 'bunny_cdn_hostname',
+        'bunny_last_synced_at', 'bunny_last_error',
         'db_driver', 'db_root_password',
     ];
 
@@ -44,12 +47,20 @@ class Site extends Model
             'agency_markup' => 'array',
             'sanitize_overrides' => 'array',
             'redis_enabled' => 'boolean',
-            'solr_enabled' => 'boolean',
-            'solr_addon_active' => 'boolean',
             'email_use_platform_relay' => 'boolean',
+            'email_sending_enabled' => 'boolean',
+            'hide_from_search_engines' => 'boolean',
+            'access_allowed_ips' => 'array',
+            'bunny_cdn_enabled' => 'boolean',
+            'bunny_last_synced_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',
             'payment_failed_at' => 'datetime',
         ];
+    }
+
+    public function accessAllowedIps(): array
+    {
+        return array_values(array_filter($this->access_allowed_ips ?? []));
     }
 
     public function deploysBlocked(): bool
@@ -208,6 +219,16 @@ class Site extends Model
     public function canAddPreviewEnvironment(): bool
     {
         return $this->preview_env_count < config('lifna.max_preview_environments');
+    }
+
+    public function hasBunnyCdn(): bool
+    {
+        return $this->bunny_cdn_enabled && filled($this->bunny_pull_zone_id);
+    }
+
+    public function bunnyDnsTarget(): ?string
+    {
+        return $this->bunny_cdn_hostname;
     }
 
     // Store encrypted git token

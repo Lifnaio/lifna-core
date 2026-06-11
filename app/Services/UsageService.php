@@ -16,7 +16,7 @@ class UsageService
 
     private float $limitThreshold;
 
-    public function __construct()
+    public function __construct(private readonly BunnyCdnService $bunnyCdn)
     {
         $this->limits = config('lifna.usage_limits');
         $this->warnThreshold = config('lifna.warning_threshold', 0.80);
@@ -49,7 +49,6 @@ class UsageService
                 'visits' => $usage['visits'],
                 'db_size_bytes' => (int) ($usage['db_mb'] * 1024 * 1024),
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
-                'solr_size_bytes' => (int) (($usage['solr_mb'] ?? 0) * 1024 * 1024),
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
                 'visits_warning' => $visitsPct >= $this->warnThreshold,
                 'db_warning' => $dbPct >= $this->warnThreshold,
@@ -84,7 +83,6 @@ class UsageService
             [
                 'db_size_bytes' => (int) ($usage['db_mb'] * 1024 * 1024),
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
-                'solr_size_bytes' => (int) (($usage['solr_mb'] ?? 0) * 1024 * 1024),
                 'visits' => $usage['visits'],
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
             ],
@@ -111,23 +109,20 @@ class UsageService
             'visits' => rand(1000, 22000),
             'db_mb' => rand(50, 1100) / 10,
             'files_mb' => rand(100, 11000) / 10,
-            'solr_mb' => $site->solr_enabled && $site->solr_addon_active ? rand(50, 800) / 10 : 0,
             'bandwidth_mb' => rand(1000, 110000) / 10,
         ];
     }
 
     /**
-     * Measure real disk usage by `docker exec`-ing into each env's runner container
-     * and summing `du -sb` on the DB file (or MariaDB DB) + the public files dir.
-     *
-     * Returns the same shape as getMockUsage so collectUsage doesn't have to branch.
-     * Bandwidth + visits aren't measured here yet (need nginx access logs); they
-     * default to 0 and remain a follow-up.
+     * Measure real disk usage by `docker exec`-ing into each env's runner container.
+     * Traffic comes from Bunny when a pull zone is attached; otherwise it keeps the
+     * previous monthly traffic values until an edge provider is available.
      */
     private function measureRealUsage(Site $site): array
     {
         $dbBytes = 0;
         $filesBytes = 0;
+        $traffic = $this->measureTrafficUsage($site);
 
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
             $filesBytes += $this->dockerDuBytes($env, '/var/www/html/web/sites/default/files');
@@ -140,51 +135,45 @@ class UsageService
             }
         }
 
-        // Solr addon — index lives in the per-site sidecar's filesystem.
-        // Measured separately so the storage card can show it for visibility
-        // without folding it into the included quota (the £8/mo addon fee
-        // covers the index disk; we don't want the quota meter to surprise
-        // users by ticking up faster when they enable Solr).
-        $solrBytes = $this->solrIndexBytes($site);
-
         return [
-            'visits' => 0,                                         // TODO: parse nginx access logs
+            'visits' => $traffic['visits'],
             'db_mb' => $dbBytes / 1024 / 1024,
             'files_mb' => $filesBytes / 1024 / 1024,
-            'solr_mb' => $solrBytes / 1024 / 1024,
-            'bandwidth_mb' => 0,                                   // TODO: parse nginx access logs
+            'bandwidth_mb' => $traffic['bandwidth_mb'],
         ];
     }
 
     /**
-     * du -sb the Solr container's data dir. Returns 0 when Solr isn't
-     * enabled, the addon isn't active, or the container isn't running yet.
+     * @return array{visits: int, bandwidth_mb: float}
      */
-    private function solrIndexBytes(Site $site): int
+    private function measureTrafficUsage(Site $site): array
     {
-        if (! $site->solr_enabled || ! $site->solr_addon_active) {
-            return 0;
+        if ($site->hasBunnyCdn() && $this->bunnyCdn->configured()) {
+            try {
+                $usage = $this->bunnyCdn->usage($site, now()->startOfMonth(), now());
+                $site->update([
+                    'bunny_last_synced_at' => now(),
+                    'bunny_last_error' => null,
+                ]);
+
+                return [
+                    'visits' => $usage['visits'],
+                    'bandwidth_mb' => $usage['bandwidth_bytes'] / 1024 / 1024,
+                ];
+            } catch (\Throwable $e) {
+                $site->update(['bunny_last_error' => $e->getMessage()]);
+                Log::info('Bunny usage lookup failed', ['site' => $site->slug, 'error' => $e->getMessage()]);
+            }
         }
 
-        $container = 'lifna-' . $site->slug . '-solr';
-        $proc = new Process([
-            config('lifna.docker.binary'), 'exec', $container,
-            'du', '-sb', '/var/solr/data',
-        ]);
-        $proc->setTimeout(15);
-        try {
-            $proc->run();
-        } catch (\Throwable $e) {
-            return 0;
-        }
-        if (! $proc->isSuccessful()) {
-            return 0;
-        }
+        $current = $site->usageRecords()
+            ->where('period', now()->format('Y-m'))
+            ->first();
 
-        $output = trim($proc->getOutput());
-        $first = strtok($output, "\t ");
-
-        return is_numeric($first) ? (int) $first : 0;
+        return [
+            'visits' => (int) ($current?->visits ?? 0),
+            'bandwidth_mb' => $current ? $current->bandwidth_bytes / 1024 / 1024 : 0.0,
+        ];
     }
 
     private function dockerDuBytes(Environment $env, string $path): int
@@ -251,7 +240,7 @@ class UsageService
     }
 
     /**
-     * @return array{used_mb: float, db_mb: float, files_mb: float, solr_mb: float, quota_mb: int, included_mb: int, addon_blocks: int, addon_mb: int, percent: float, db_percent: float, files_percent: float, soft_warn: bool, hard_block: bool, recorded_at: ?\Carbon\Carbon}
+     * @return array{used_mb: float, db_mb: float, files_mb: float, quota_mb: int, included_mb: int, addon_blocks: int, addon_mb: int, percent: float, db_percent: float, files_percent: float, soft_warn: bool, hard_block: bool, recorded_at: ?\Carbon\Carbon}
      */
     public function storageStatus(Site $site): array
     {
@@ -278,10 +267,6 @@ class UsageService
         $record = $site->currentUsage;
         $dbMb = $record ? $record->db_size_bytes / 1024 / 1024 : 0.0;
         $filesMb = $record ? $record->files_size_bytes / 1024 / 1024 : 0.0;
-        $solrMb = $record ? ($record->solr_size_bytes ?? 0) / 1024 / 1024 : 0.0;
-        // Solr is intentionally excluded from $used — it's an addon, billed
-        // separately, and the quota meter shouldn't tick up when a customer
-        // enables Solr. Surfaced informationally below the meter.
         $used = $dbMb + $filesMb;
         $quota = $this->storageQuotaMb($site);
         $pct = $quota > 0 ? $used / $quota : 0;
@@ -290,7 +275,6 @@ class UsageService
             'used_mb' => round($used, 1),
             'db_mb' => round($dbMb, 1),
             'files_mb' => round($filesMb, 1),
-            'solr_mb' => round($solrMb, 1),
             'quota_mb' => $quota,
             'included_mb' => (int) config('lifna.storage.included_mb'),
             'addon_blocks' => (int) $site->storage_addon_blocks,

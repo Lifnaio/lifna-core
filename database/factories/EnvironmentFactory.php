@@ -18,7 +18,7 @@ class EnvironmentFactory extends Factory
             'url' => 'https://test-site.lifna.io',
             'status' => 'active',
             'is_primary' => false,
-            'php_version' => '8.3',
+            'php_version' => config('lifna.default_php_version', '8.4'),
             'health_ok' => true,
         ];
     }

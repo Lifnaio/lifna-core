@@ -32,10 +32,8 @@ class SiteSettingsGenerator
         if ($site->redis_enabled) {
             $php .= $this->redisBlock($site);
         }
-        if ($site->solr_enabled && $site->solr_addon_active) {
-            $php .= $this->solrBlock($site);
-        }
 
+        $php .= $this->siteAccessBlock($site);
         $php .= $this->emailBlock($site);
 
         return $php;
@@ -85,24 +83,19 @@ PHP;
 PHP;
     }
 
-    private function solrBlock(Site $site): string
+    private function emailBlock(Site $site): string
     {
-        $host = 'lifna-' . $site->slug . '-solr';
+        if (! $site->email_sending_enabled) {
+            return <<<PHP
 
-        return <<<PHP
-
-// --- Solr (managed by Lifna) ---
-\$config['search_api.server.lifna_solr']['backend_config']['connector_config']['host'] = '{$host}';
-\$config['search_api.server.lifna_solr']['backend_config']['connector_config']['port'] = 8983;
-\$config['search_api.server.lifna_solr']['backend_config']['connector_config']['path'] = '/';
-\$config['search_api.server.lifna_solr']['backend_config']['connector_config']['core'] = 'lifna_{$site->slug}';
+// --- Email disabled (managed by Lifna) ---
+\$settings['lifna_email_sending_enabled'] = false;
+\$config['system.mail']['interface']['default'] = 'test_mail_collector';
 
 
 PHP;
-    }
+        }
 
-    private function emailBlock(Site $site): string
-    {
         if ($site->email_use_platform_relay) {
             $host = config('lifna.platform_smtp.host');
             $port = (int) config('lifna.platform_smtp.port');
@@ -138,6 +131,7 @@ PHP;
 
 // --- Email (managed by Lifna) ---
 {$note}
+\$settings['lifna_email_sending_enabled'] = true;
 \$config['system.mail']['interface']['default'] = 'symfony_mailer';
 \$config['symfony_mailer.settings']['default_transport'] = 'lifna_smtp';
 \$config['symfony_mailer.mailer_transport.lifna_smtp']['plugin'] = 'smtp';
@@ -148,6 +142,22 @@ PHP;
 \$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['encryption'] = '{$enc}';
 \$config['system.site']['mail'] = '{$f}';
 \$config['system.site']['name'] = isset(\$config['system.site']['name']) ? \$config['system.site']['name'] : '{$fn}';
+
+
+PHP;
+    }
+
+    private function siteAccessBlock(Site $site): string
+    {
+        $hide = $site->hide_from_search_engines ? 'true' : 'false';
+        $ips = $site->accessAllowedIps();
+        $encodedIps = var_export($ips, true);
+
+        return <<<PHP
+
+// --- Site access controls (managed by Lifna) ---
+\$settings['lifna_hide_from_search_engines'] = {$hide};
+\$settings['lifna_access_allowed_ips'] = {$encodedIps};
 
 
 PHP;

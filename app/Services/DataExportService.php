@@ -6,7 +6,10 @@ use App\Models\DataExportRequest;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\Process\Process;
+use Symfony\Component\Yaml\Yaml;
 
 class DataExportService
 {
@@ -40,7 +43,13 @@ class DataExportService
         @mkdir($basePath, 0750, true);
 
         $timestamp = now()->format('YmdHis');
-        $extByType = ['site_db' => 'sql.gz', 'site_files' => 'tar.gz', 'site_code' => 'tar.gz', 'full_site' => 'tar.gz'];
+        $extByType = [
+            'site_db' => 'sql.gz',
+            'site_files' => 'tar.gz',
+            'site_code' => 'tar.gz',
+            'full_site' => 'tar.gz',
+            'local_dev_kit' => 'tar.gz',
+        ];
         $ext = $extByType[$request->type] ?? 'tar.gz';
         $filePath = $basePath . '/export_' . $timestamp . '_' . $request->type . '.' . $ext;
 
@@ -49,6 +58,7 @@ class DataExportService
             'site_files' => $this->provisioner->dumpFiles($env, $filePath),
             'site_code' => $this->provisioner->dumpCodebase($env, $filePath),
             'full_site' => $this->dumpFullSite($env, $filePath),
+            'local_dev_kit' => $this->dumpLocalDevKit($site, $env, $filePath),
             default => ['success' => false, 'output' => 'Unknown export type'],
         };
 
@@ -87,7 +97,7 @@ class DataExportService
             return $code;
         }
 
-        $tar = new \Symfony\Component\Process\Process(['tar', '-czf', $filePath, '-C', $tmp, '.']);
+        $tar = new Process(['tar', '-czf', $filePath, '-C', $tmp, '.']);
         $tar->setTimeout(600);
         $tar->run();
 
@@ -101,6 +111,589 @@ class DataExportService
             'output' => $tar->getErrorOutput(),
             'exit_code' => $tar->getExitCode() ?? 1,
         ];
+    }
+
+    private function dumpLocalDevKit(Site $site, Environment $env, string $filePath): array
+    {
+        $tmp = sys_get_temp_dir() . '/lifna-local-dev-kit-' . uniqid();
+        $assetsPath = $tmp . '/lifna-export';
+        @mkdir($assetsPath, 0700, true);
+
+        $dbFile = $site->usesMariadb() ? 'database.sql.gz' : 'database.sqlite.gz';
+        $exports = [
+            'database' => fn () => $this->provisioner->dumpDatabase($env, $assetsPath . '/' . $dbFile),
+            'files' => fn () => $this->provisioner->dumpFiles($env, $assetsPath . '/files.tar.gz'),
+            'code' => fn () => $this->provisioner->dumpCodebase($env, $assetsPath . '/code.tar.gz'),
+        ];
+
+        foreach ($exports as $name => $export) {
+            $result = $export();
+
+            if (! $result['success']) {
+                File::deleteDirectory($tmp);
+
+                return [
+                    'success' => false,
+                    'output' => "Could not export {$name}: " . ($result['output'] ?? 'Export failed'),
+                    'exit_code' => $result['exit_code'] ?? 1,
+                ];
+            }
+        }
+
+        @mkdir($tmp . '/.ddev', 0700, true);
+        @mkdir($tmp . '/.ddev/commands/host', 0700, true);
+        @mkdir($tmp . '/.ddev/lifna', 0700, true);
+        @mkdir($tmp . '/.ddev/providers', 0700, true);
+        @mkdir($tmp . '/.lifna', 0700, true);
+        file_put_contents($tmp . '/.lifna/environment.json', $this->generateLifnaManifest($site, $env, $dbFile));
+        file_put_contents($tmp . '/.ddev/config.yaml', $this->generateDdevConfig($site, $env));
+        file_put_contents($tmp . '/.ddev/providers/lifna.yaml', $this->generateDdevProvider());
+        file_put_contents($tmp . '/README.md', $this->generateLocalDevReadme($site, $env, $dbFile));
+
+        $agentContext = $this->generateAgentContext($site, $env);
+        file_put_contents($tmp . '/CLAUDE.md', $agentContext);
+        file_put_contents($tmp . '/AGENTS.md', $agentContext);
+
+        $ddevCommandPath = $tmp . '/.ddev/commands/host/lifna';
+        file_put_contents($ddevCommandPath, $this->generateDdevLifnaCommand());
+        @chmod($ddevCommandPath, 0750);
+
+        $clientPath = $tmp . '/.ddev/lifna/client.sh';
+        file_put_contents($clientPath, $this->generateDdevLifnaClient());
+        @chmod($clientPath, 0750);
+
+        $setupPath = $tmp . '/lifna-local-setup.sh';
+        file_put_contents($setupPath, $this->generateLocalSetupScript($site, $dbFile));
+        @chmod($setupPath, 0750);
+
+        $tar = new Process(['tar', '-czf', $filePath, '-C', $tmp, '.']);
+        $tar->setTimeout(1200);
+        $tar->run();
+
+        File::deleteDirectory($tmp);
+
+        return [
+            'success' => $tar->isSuccessful(),
+            'output' => $tar->getErrorOutput(),
+            'exit_code' => $tar->getExitCode() ?? 1,
+        ];
+    }
+
+    private function generateDdevConfig(Site $site, Environment $env): string
+    {
+        $config = [
+            'name' => $this->ddevProjectName($site),
+            'type' => $this->ddevProjectType($site),
+            'docroot' => 'web',
+            'php_version' => (string) ($site->php_version ?: config('lifna.default_php_version', '8.4')),
+            'webserver_type' => 'nginx-fpm',
+            'xdebug_enabled' => false,
+            'additional_hostnames' => [],
+            'additional_fqdns' => [],
+            'database' => [
+                'type' => 'mariadb',
+                'version' => '10.11',
+            ],
+            'use_dns_when_possible' => true,
+            'composer_version' => '2',
+            'web_environment' => [
+                'LIFNA_BASE_URL=' . rtrim((string) config('app.url'), '/'),
+                'LIFNA_SITE=' . $site->slug,
+                'LIFNA_ENVIRONMENT=' . $env->slug,
+            ],
+        ];
+
+        return "# Generated by Lifna for local Drupal development.\n" . Yaml::dump($config, 4, 2);
+    }
+
+    private function generateLifnaManifest(Site $site, Environment $env, string $dbFile): string
+    {
+        return json_encode([
+            'generated_by' => 'lifna',
+            'lifna' => [
+                'base_url' => rtrim((string) config('app.url'), '/'),
+            ],
+            'site' => [
+                'name' => $site->name,
+                'slug' => $site->slug,
+                'git_remote_url' => $site->git_remote_url,
+                'default_branch' => $site->git_default_branch,
+                'develop_branch' => $site->git_develop_branch,
+            ],
+            'environment' => [
+                'name' => $env->name,
+                'slug' => $env->slug,
+                'type' => $env->type,
+                'branch' => $env->branch,
+                'url' => $env->url,
+            ],
+            'runtime' => [
+                'docroot' => 'web',
+                'php_version' => (string) ($site->php_version ?: config('lifna.default_php_version', '8.4')),
+                'drupal_version' => $site->drupal_version,
+                'drupal_package' => $site->drupal_package,
+            ],
+            'database' => [
+                'driver' => $site->usesMariadb() ? 'mariadb' : 'sqlite',
+                'export' => 'lifna-export/' . $dbFile,
+            ],
+            'exports' => [
+                'code' => 'lifna-export/code.tar.gz',
+                'files' => 'lifna-export/files.tar.gz',
+            ],
+            'local_runner' => [
+                'name' => 'ddev',
+                'config' => '.ddev/config.yaml',
+                'provider' => '.ddev/providers/lifna.yaml',
+                'command' => '.ddev/commands/host/lifna',
+            ],
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    }
+
+    private function generateDdevProvider(): string
+    {
+        return <<<'YAML'
+# Generated by Lifna.
+#
+# Native DDEV provider integration:
+#   ddev pull lifna   # pull database + user files from Lifna
+#   ddev push lifna   # push database + user files to Lifna
+#
+# Code remains Git-first; this provider only syncs database and user-generated files.
+
+info_command:
+  command: |
+    bash .ddev/lifna/client.sh info
+
+auth_command:
+  command: |
+    bash .ddev/lifna/client.sh auth
+
+db_pull_command:
+  command: |
+    bash .ddev/lifna/client.sh pull-db
+
+files_pull_command:
+  command: |
+    bash .ddev/lifna/client.sh pull-files
+
+db_push_command:
+  command: |
+    bash .ddev/lifna/client.sh push-db
+
+files_push_command:
+  command: |
+    bash .ddev/lifna/client.sh push-files
+YAML;
+    }
+
+    private function generateDdevLifnaCommand(): string
+    {
+        return <<<'SH'
+#!/usr/bin/env bash
+## Description: Manage this Lifna-linked environment
+## Usage: lifna [status|spinup|pause|open|auth|login]
+## Example: ddev lifna status
+
+set -euo pipefail
+
+subcommand="${1:-status}"
+shift || true
+
+case "${subcommand}" in
+  status|spinup|pause|open|auth|login|info)
+    if [ -n "${LIFNA_TOKEN:-}" ]; then
+      bash .ddev/lifna/client.sh "${subcommand}" "$@"
+    else
+      ddev exec bash .ddev/lifna/client.sh "${subcommand}" "$@"
+    fi
+    ;;
+  *)
+    cat >&2 <<'USAGE'
+Usage: ddev lifna [status|spinup|pause|open|auth|login]
+
+Native data sync uses DDEV's provider commands:
+  ddev pull lifna
+  ddev push lifna
+USAGE
+    exit 64
+    ;;
+esac
+SH;
+    }
+
+    private function generateDdevLifnaClient(): string
+    {
+        return <<<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+
+manifest=".lifna/environment.json"
+downloads=".ddev/.downloads"
+
+json_value() {
+  python3 - "$1" "$manifest" <<'PY'
+import json
+import sys
+
+path = sys.argv[1].split(".")
+with open(sys.argv[2], "r", encoding="utf-8") as handle:
+    data = json.load(handle)
+
+value = data
+for part in path:
+    value = value.get(part) if isinstance(value, dict) else None
+    if value is None:
+        break
+
+print("" if value is None else value)
+PY
+}
+
+lifna_site="${LIFNA_SITE:-$(json_value site.slug)}"
+lifna_environment="${LIFNA_ENVIRONMENT:-$(json_value environment.slug)}"
+lifna_base_url="${LIFNA_BASE_URL:-}"
+lifna_token="${LIFNA_TOKEN:-}"
+lifna_environment_type="${LIFNA_ENVIRONMENT_TYPE:-$(json_value environment.type)}"
+
+if [ -z "${lifna_base_url}" ] && [ -f "${manifest}" ]; then
+  lifna_base_url="$(json_value lifna.base_url)"
+fi
+
+api_path="/api/ddev/v1/sites/${lifna_site}/environments/${lifna_environment}"
+
+require_context() {
+  if [ -z "${lifna_base_url}" ] || [ -z "${lifna_site}" ] || [ -z "${lifna_environment}" ]; then
+    echo "Missing Lifna context. Set LIFNA_BASE_URL, LIFNA_SITE, and LIFNA_ENVIRONMENT or regenerate the Lifna local dev kit." >&2
+    exit 64
+  fi
+}
+
+require_token() {
+  if [ -z "${lifna_token}" ]; then
+    cat >&2 <<'TOKEN'
+Missing LIFNA_TOKEN.
+
+Create a Lifna local access token in your Lifna account, then add it locally:
+  ddev config --web-environment-add="LIFNA_TOKEN=..."
+  ddev restart
+
+Do not commit tokens to Git.
+TOKEN
+    exit 64
+  fi
+}
+
+validate_base_url() {
+  local trusted_url="https://app.lifna.com"
+
+  if [ "${LIFNA_DEV_MODE:-0}" = "1" ]; then
+    case "${lifna_base_url}" in
+      https://*|http://localhost:*|http://localhost|http://127.0.0.1:*|http://127.0.0.1|http://[::1]:*|http://[::1])
+        return 0
+        ;;
+      *)
+        echo "Dev mode allows HTTPS and local HTTP URLs only." >&2
+        exit 64
+        ;;
+    esac
+  fi
+
+  if [ "${lifna_base_url}" != "${trusted_url}" ]; then
+    echo "Refusing untrusted Lifna URL: ${lifna_base_url}" >&2
+    echo "Expected ${trusted_url}. Set LIFNA_DEV_MODE=1 only for local Lifna development." >&2
+    exit 64
+  fi
+}
+
+curl_lifna() {
+  require_context
+  validate_base_url
+  require_token
+  curl --fail --silent --show-error \
+    -H "Authorization: Bearer ${lifna_token}" \
+    -H "Accept: application/json" \
+    "$@"
+}
+
+post_lifna() {
+  curl_lifna -X POST "${lifna_base_url}${api_path}/$1"
+}
+
+is_protected_environment() {
+  local slug
+  local type
+  slug="$(printf '%s' "${lifna_environment}" | tr '[:upper:]' '[:lower:]')"
+  type="$(printf '%s' "${lifna_environment_type}" | tr '[:upper:]' '[:lower:]')"
+
+  case "${slug}" in
+    main|live|prod|production) return 0 ;;
+  esac
+
+  case "${type}" in
+    production|live|prod) return 0 ;;
+  esac
+
+  return 1
+}
+
+confirm_protected_push() {
+  if ! is_protected_environment; then
+    return 0
+  fi
+
+  local phrase="push ${lifna_site}/${lifna_environment}"
+  local reply=""
+
+  echo "This will upload your local database/files to protected Lifna environment ${lifna_site}/${lifna_environment}."
+  echo "Type '${phrase}' to continue:"
+  IFS= read -r reply
+
+  if [ "${reply}" != "${phrase}" ]; then
+    echo "Push cancelled." >&2
+    exit 67
+  fi
+}
+
+validate_tar_paths() {
+  local archive="$1"
+
+  tar -tzf "${archive}" | while IFS= read -r entry; do
+    case "${entry}" in
+      /*|../*|*/../*|..|*/..)
+        echo "Unsafe path in Lifna files archive: ${entry}" >&2
+        exit 1
+        ;;
+    esac
+  done
+}
+
+case "${1:-status}" in
+  info)
+    require_context
+    echo "${lifna_site}.${lifna_environment} @ ${lifna_base_url}"
+    ;;
+  auth)
+    curl_lifna "${lifna_base_url}${api_path}" >/dev/null
+    echo "Authenticated to Lifna as ${lifna_site}/${lifna_environment}."
+    ;;
+  login)
+    require_context
+    echo "Open Lifna and create a local access token for ${lifna_site}/${lifna_environment}:"
+    echo "  ${lifna_base_url}/sites/${lifna_site}/export"
+    ;;
+  status)
+    curl_lifna "${lifna_base_url}${api_path}"
+    ;;
+  spinup)
+    post_lifna spinup
+    ;;
+  pause)
+    post_lifna pause
+    ;;
+  open)
+    require_context
+    env_url="$(json_value environment.url)"
+    if [ -n "${env_url}" ]; then
+      echo "${env_url}"
+    else
+      curl_lifna "${lifna_base_url}${api_path}"
+    fi
+    ;;
+  pull-db)
+    mkdir -p "${downloads}"
+    curl_lifna -L "${lifna_base_url}${api_path}/pull/database" -o "${downloads}/db.sql.gz"
+    echo "Downloaded Lifna database to ${downloads}/db.sql.gz"
+    ;;
+  pull-files)
+    mkdir -p "${downloads}"
+    rm -rf "${downloads}/files"
+    mkdir -p "${downloads}/files"
+    curl_lifna -L "${lifna_base_url}${api_path}/pull/files" -o "${downloads}/files.tar.gz"
+    validate_tar_paths "${downloads}/files.tar.gz"
+    tar -xzf "${downloads}/files.tar.gz" -C "${downloads}/files"
+    echo "Downloaded Lifna files to ${downloads}/files"
+    ;;
+  push-db)
+    if [ ! -f "${downloads}/db.sql.gz" ]; then
+      echo "DDEV did not provide ${downloads}/db.sql.gz for push." >&2
+      exit 66
+    fi
+    confirm_protected_push
+    curl_lifna -X POST -F "database=@${downloads}/db.sql.gz" "${lifna_base_url}${api_path}/push/database"
+    ;;
+  push-files)
+    mkdir -p "${downloads}"
+    if [ -d "web/sites/default/files" ]; then
+      tar -czf "${downloads}/files-push.tar.gz" -C web/sites/default files
+    elif [ -n "${DDEV_FILES_DIRS:-}" ]; then
+      tar -czf "${downloads}/files-push.tar.gz" ${DDEV_FILES_DIRS}
+    else
+      echo "No Drupal files directory found to push." >&2
+      exit 66
+    fi
+    validate_tar_paths "${downloads}/files-push.tar.gz"
+    confirm_protected_push
+    curl_lifna -X POST -F "files=@${downloads}/files-push.tar.gz" "${lifna_base_url}${api_path}/push/files"
+    ;;
+  *)
+    echo "Unknown Lifna command: $1" >&2
+    exit 64
+    ;;
+esac
+SH;
+    }
+
+    private function generateLocalSetupScript(Site $site, string $dbFile): string
+    {
+        $dbDriver = $site->usesMariadb() ? 'mariadb' : 'sqlite';
+        $siteName = $this->shellQuote($site->name);
+
+        return <<<SH
+#!/usr/bin/env bash
+set -euo pipefail
+
+SITE_NAME={$siteName}
+DB_DRIVER={$this->shellQuote($dbDriver)}
+DB_FILE={$this->shellQuote($dbFile)}
+EXPORT_DIR="lifna-export"
+LIFNA_ENV_FILE=".lifna/environment.json"
+
+if ! command -v ddev >/dev/null 2>&1; then
+    echo "DDEV is required before setting up \${SITE_NAME}: https://ddev.readthedocs.io/"
+    exit 1
+fi
+
+if [ ! -f "\${EXPORT_DIR}/code.tar.gz" ]; then
+    echo "Run this script from the extracted Lifna local dev kit root."
+    exit 1
+fi
+
+echo "Using Lifna environment manifest: \${LIFNA_ENV_FILE}"
+
+tar -xzf "\${EXPORT_DIR}/code.tar.gz" -C .
+mkdir -p web/sites/default
+tar -xzf "\${EXPORT_DIR}/files.tar.gz" -C web/sites/default
+
+if [ "\${DB_DRIVER}" = "sqlite" ]; then
+    mkdir -p db
+    gunzip -c "\${EXPORT_DIR}/\${DB_FILE}" > db/drupal.sqlite
+fi
+
+ddev start
+ddev composer install
+
+if [ "\${DB_DRIVER}" = "mariadb" ]; then
+    ddev import-db --file="\${EXPORT_DIR}/\${DB_FILE}"
+fi
+
+ddev drush updb -y
+ddev drush cr
+
+echo "Local copy ready: \$(ddev describe -j | sed -n 's/.*"primary_url":"\\([^"]*\\)".*/\\1/p')"
+SH;
+    }
+
+    private function generateLocalDevReadme(Site $site, Environment $env, string $dbFile): string
+    {
+        $dbDriver = $site->usesMariadb() ? 'MariaDB' : 'SQLite';
+        $repo = $site->git_remote_url ?: 'Not connected to an external Git remote';
+
+        return <<<MD
+# {$site->name} Lifna local dev kit
+
+This kit was generated by Lifna for the `{$env->name}` environment on branch `{$env->branch}`.
+Lifna is the source of truth for the environment; DDEV is the local runner generated from that Lifna context.
+
+## Quick start
+
+1. Install DDEV.
+2. Extract this archive into an empty project folder.
+3. Run `./lifna-local-setup.sh`.
+4. Open the local site with `ddev launch`.
+
+## Included
+
+- `.lifna/environment.json` with the Lifna site, environment, runtime, database, and export metadata.
+- `.ddev/config.yaml` generated from the Lifna runtime so DDEV can run the local copy.
+- `.ddev/providers/lifna.yaml` for native `ddev pull lifna` and `ddev push lifna` data/files sync.
+- `.ddev/commands/host/lifna` for `ddev lifna status`, `ddev lifna spinup`, `ddev lifna pause`, and `ddev lifna open`.
+- `CLAUDE.md` and `AGENTS.md` so Claude Code and Codex start with the right Lifna/DDEV context.
+- `lifna-export/code.tar.gz` with the Drupal codebase, excluding `vendor`, `.git`, DB files, and public files.
+- `lifna-export/files.tar.gz` with `web/sites/default/files`.
+- `lifna-export/{$dbFile}` with the {$dbDriver} database export.
+
+## Lifna DDEV commands
+
+- `ddev pull lifna` pulls the Lifna environment database and user files into DDEV.
+- `ddev push lifna` pushes local database and user files back to the linked Lifna environment.
+- `ddev lifna status` shows the linked environment.
+- `ddev lifna spinup` starts or recreates the linked Lifna environment.
+- `ddev lifna pause` pauses the linked Lifna environment.
+- `ddev lifna open` prints the Lifna environment URL.
+
+Code remains Git-first. These commands do not deploy local code.
+
+Git remote: `{$repo}`
+
+This archive can contain personal data. Keep it private, do not commit the export files, and delete it when you no longer need the local copy.
+MD;
+    }
+
+    private function generateAgentContext(Site $site, Environment $env): string
+    {
+        $repo = $site->git_remote_url ?: 'No external Git remote is connected in Lifna.';
+        $phpVersion = $site->php_version ?: config('lifna.default_php_version', '8.4');
+
+        return <<<MD
+# {$site->name} - Lifna local Drupal development
+
+This repository is a Lifna-managed Drupal site. Lifna is the source of truth for environments; DDEV is only the local runner.
+
+## Commands
+
+- `ddev start` to run the site.
+- `ddev composer <...>` instead of host Composer.
+- `ddev drush <...>` instead of host Drush.
+- `ddev npm <...>` if the project has frontend tooling.
+- `ddev drush updb -y && ddev drush cr` after pulling code or importing data.
+- `ddev pull lifna` to refresh local database and files from Lifna.
+- `ddev push lifna` to push local database and files to the linked Lifna environment.
+- `ddev lifna status`, `ddev lifna spinup`, and `ddev lifna pause` for Lifna environment lifecycle.
+
+## Project context
+
+- Drupal docroot: `web`
+- PHP runtime: `{$phpVersion}`
+- Lifna environment: `{$env->name}` (`{$env->slug}`)
+- Source branch: `{$env->branch}`
+- Git remote: `{$repo}`
+- Lifna manifest: `.lifna/environment.json`
+
+## Guardrails
+
+- Do not commit database dumps, uploaded files exports, or generated local secrets.
+- Keep `.ddev/` changes local unless the project intentionally versions DDEV config.
+- Prefer Drupal config, Composer, and Drush workflows over editing generated runtime files.
+MD;
+    }
+
+    private function ddevProjectName(Site $site): string
+    {
+        $name = strtolower((string) preg_replace('/[^a-z0-9-]+/', '-', $site->slug));
+        $name = trim((string) preg_replace('/-+/', '-', $name), '-');
+
+        return $name !== '' ? $name : 'lifna-site';
+    }
+
+    private function ddevProjectType(Site $site): string
+    {
+        return str_starts_with((string) $site->drupal_version, '11') ? 'drupal11' : 'drupal10';
+    }
+
+    private function shellQuote(string $value): string
+    {
+        return "'" . str_replace("'", "'\"'\"'", $value) . "'";
     }
 
     public function getDownloadResponse(DataExportRequest $request): \Symfony\Component\HttpFoundation\BinaryFileResponse

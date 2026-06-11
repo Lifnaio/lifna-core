@@ -37,8 +37,54 @@ test('customer can create new Drupal CMS site', function () {
     expect($site->type)->toBe('new');
     expect($site->status)->toBe('provisioning');
     expect($site->billing_status)->toBe('free');
+    expect($site->php_version)->toBe('8.4');
 
     Queue::assertPushed(ProvisionSiteJob::class);
+});
+
+test('customer can choose PHP runtime version during site creation', function () {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Runtime Site',
+        'slug' => 'runtime-site',
+        'type' => 'new',
+        'php_version' => '8.3',
+    ])->assertRedirect();
+
+    $site = Site::where('slug', 'runtime-site')->first();
+
+    expect($site->php_version)->toBe('8.3');
+});
+
+test('site creation form does not expose solr controls', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $this->actingAs($user)
+        ->get(route('sites.create'))
+        ->assertOk()
+        ->assertSee('PHP version')
+        ->assertDontSee('Solr');
+});
+
+test('site creation rejects unsupported runtime versions', function () {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Old Runtime',
+        'slug' => 'old-runtime',
+        'type' => 'new',
+        'php_version' => '8.2',
+    ])->assertSessionHasErrors(['php_version']);
+
+    expect(Site::where('slug', 'old-runtime')->exists())->toBeFalse();
 });
 
 test('GitHub import requires a connected account', function () {
@@ -236,6 +282,88 @@ test('real provisioner removes stale volumes before first scaffold', function ()
         ->toContain('blank($env->server_path)')
         ->toContain("'volume', 'rm', '-f', \$volume")
         ->toContain('old Docker volume');
+});
+
+test('real provisioner requires github token only before first clone', function () {
+    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+
+    expect($source)
+        ->toContain("blank(\$env->server_path) && blank(\$gitToken)")
+        ->toContain('GitHub token missing. Reconnect GitHub and retry provisioning.');
+});
+
+test('runner supports current Drupal commerce platform requirements', function () {
+    $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
+    $build = file_get_contents(base_path('docker/drupal-runner/build.sh'));
+    $workflow = file_get_contents(base_path('.github/workflows/deploy-production.yml'));
+
+    expect($dockerfile)
+        ->toContain('ARG PHP_VERSION=8.4')
+        ->toContain('FROM php:${PHP_VERSION}-apache')
+        ->toContain('bcmath')
+        ->and($build)
+        ->toContain('for version in 8.3 8.4')
+        ->toContain('lifna/drupal-runner:${version}')
+        ->toContain('lifna/drupal-runner:1.0')
+        ->and($workflow)
+        ->toContain('lifna/drupal-runner:8.3')
+        ->toContain('lifna/drupal-runner:8.4')
+        ->toContain('version_compare(PHP_VERSION')
+        ->toContain('8.4.1')
+        ->toContain('bcmath|pdo_mysql');
+});
+
+test('real provisioner selects runner images from site PHP runtime version', function () {
+    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+
+    expect($source)
+        ->toContain('runnerImageFor')
+        ->toContain('$env->site?->php_version')
+        ->toContain('LIFNA_PHP_VERSION=')
+        ->not->toContain('LIFNA_SOLR_VERSION=')
+        ->not->toContain('solrImageFor')
+        ->not->toContain('solr-precreate');
+});
+
+test('runner keeps composer cache writable on preserved volumes', function () {
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+
+    expect($entrypoint)
+        ->toContain('Composer home/cache must exist on every boot')
+        ->toContain('mkdir -p /var/www/.composer /var/www/.cache')
+        ->toContain('chown -R www-data:www-data /var/www/.composer /var/www/.cache /var/www/html');
+
+    expect(strpos($entrypoint, 'Composer home/cache must exist on every boot'))
+        ->toBeLessThan(strpos($entrypoint, 'if [ ! -f composer.json ]; then'));
+});
+
+test('runner neutralizes imported redis overrides when Lifna redis is disabled', function () {
+    $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
+    $provisioner = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+
+    expect($heal)
+        ->toContain('LIFNA_REDIS_ENABLED')
+        ->toContain('LIFNA_DISABLED_IMPORTED_REDIS')
+        ->toContain('redis.services.yml')
+        ->toContain('settings.ddev.redis.php')
+        ->and($provisioner)
+        ->toContain('LIFNA_REDIS_ENABLED=');
+});
+
+test('runner enforces site search and IP access controls', function () {
+    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+    $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
+
+    expect($source)
+        ->toContain('LIFNA_HIDE_FROM_SEARCH_ENGINES=')
+        ->toContain('LIFNA_ACCESS_ALLOWED_IPS=')
+        ->and($dockerfile)
+        ->toContain('remoteip')
+        ->and($entrypoint)
+        ->toContain('RemoteIPHeader X-Forwarded-For')
+        ->toContain('X-Robots-Tag')
+        ->toContain('Require ip');
 });
 
 test('customer can retry failed site provisioning', function () {

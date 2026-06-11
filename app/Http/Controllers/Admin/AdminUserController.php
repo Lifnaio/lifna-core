@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\InterestRegistration;
 use App\Models\User;
+use App\Services\PasswordPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -24,14 +25,14 @@ class AdminUserController extends Controller
         return view('admin.users.index', compact('users'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, PasswordPolicy $passwordPolicy): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'company_name' => ['nullable', 'string', 'max:255'],
             'account_type' => ['required', Rule::in(['customer', 'agency', 'admin'])],
-            'password' => ['nullable', 'string', 'min:10', 'max:255'],
+            'password' => $passwordPolicy->rules(required: false),
         ]);
 
         $temporaryPassword = $validated['password'] ?? $this->temporaryPassword();
@@ -138,6 +139,6 @@ class AdminUserController extends Controller
 
     private function temporaryPassword(): string
     {
-        return 'lifna-' . Str::random(18);
+        return 'Lifna-' . Str::random(18) . '7!';
     }
 }

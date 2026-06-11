@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\GitHubService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Spatie\Permission\Models\Role;
 
 class GitHubController extends Controller
 {
@@ -13,10 +17,10 @@ class GitHubController extends Controller
 
     public function redirect(Request $request)
     {
-        $returnTo = $this->returnRoute($request->query('return_to'));
+        $returnTo = $this->returnRoute($request->query('return_to'), $request->user());
 
         if (! $this->github->isConfigured()) {
-            return redirect()->route($returnTo)
+            return redirect()->route($request->user() ? $returnTo : 'login')
                 ->with('error', 'GitHub is not configured yet.');
         }
 
@@ -29,16 +33,17 @@ class GitHubController extends Controller
 
     public function callback(Request $request)
     {
-        $returnTo = $this->returnRoute($request->session()->pull('github_oauth_return_to', 'account.show'));
+        $returnTo = $this->returnRoute($request->session()->pull('github_oauth_return_to'), $request->user());
+        $errorRoute = $request->user() ? $returnTo : 'login';
 
         if ($request->filled('error')) {
-            return redirect()->route($returnTo)
+            return redirect()->route($errorRoute)
                 ->with('error', 'GitHub connection was cancelled.');
         }
 
         $expectedState = (string) $request->session()->pull('github_oauth_state');
         if (blank($expectedState) || ! hash_equals($expectedState, (string) $request->input('state'))) {
-            return redirect()->route($returnTo)
+            return redirect()->route($errorRoute)
                 ->with('error', 'GitHub connection could not be verified. Please try again.');
         }
 
@@ -50,18 +55,34 @@ class GitHubController extends Controller
             $token = $this->github->exchangeCode($validated['code']);
             $githubUser = $this->github->fetchUser($token);
         } catch (RuntimeException $e) {
-            return redirect()->route($returnTo)->with('error', $e->getMessage());
+            return redirect()->route($errorRoute)->with('error', $e->getMessage());
         }
 
-        $request->user()->update([
-            'github_id' => (string) $githubUser['id'],
-            'github_username' => $githubUser['login'],
-            'github_token' => $token,
-            'github_connected_at' => now(),
-        ]);
+        if ($request->user()) {
+            $this->connectUser($request->user(), $githubUser, $token);
+
+            return redirect()->route($returnTo)
+                ->with('success', 'GitHub connected.');
+        }
+
+        try {
+            $user = $this->findOrCreateUser($token, $githubUser);
+        } catch (RuntimeException $e) {
+            return redirect()->route('login')->with('error', $e->getMessage());
+        }
+
+        if ($user->isBlocked()) {
+            return redirect()->route('login')
+                ->with('error', 'This account has been blocked. Please contact Lifna support.');
+        }
+
+        $this->connectUser($user, $githubUser, $token);
+
+        Auth::login($user);
+        $request->session()->regenerate();
 
         return redirect()->route($returnTo)
-            ->with('success', 'GitHub connected.');
+            ->with('success', $user->wasRecentlyCreated ? 'Lifna account created with GitHub.' : 'Signed in with GitHub.');
     }
 
     public function disconnect(Request $request)
@@ -77,8 +98,59 @@ class GitHubController extends Controller
             ->with('success', 'GitHub disconnected.');
     }
 
-    private function returnRoute(?string $route): string
+    private function returnRoute(?string $route, ?User $user = null): string
     {
-        return in_array($route, ['account.show', 'sites.create'], true) ? $route : 'account.show';
+        $fallback = $user ? 'account.show' : 'dashboard';
+        $allowed = $user
+            ? ['account.show', 'sites.create', 'dashboard']
+            : ['dashboard', 'sites.create', 'login', 'register'];
+
+        return in_array($route, $allowed, true) ? $route : $fallback;
+    }
+
+    private function connectUser(User $user, array $githubUser, string $token): void
+    {
+        $user->update([
+            'github_id' => (string) $githubUser['id'],
+            'github_username' => $githubUser['login'],
+            'github_token' => $token,
+            'github_connected_at' => now(),
+        ]);
+    }
+
+    private function findOrCreateUser(string $token, array $githubUser): User
+    {
+        $githubId = (string) $githubUser['id'];
+        $email = $this->github->fetchPrimaryVerifiedEmail($token, $githubUser);
+
+        if (blank($email)) {
+            throw new RuntimeException('GitHub did not provide a verified email address. Make sure Lifna can read your GitHub email address and try again.');
+        }
+
+        $user = User::where('github_id', $githubId)->first()
+            ?? User::where('email', $email)->first();
+
+        if ($user) {
+            return $user;
+        }
+
+        $user = User::create([
+            'name' => $githubUser['name'] ?? $githubUser['login'],
+            'email' => $email,
+            'email_verified_at' => now(),
+            'password' => Hash::make(Str::random(64)),
+            'account_type' => 'customer',
+            'terms_accepted_at' => now(),
+            'privacy_accepted_at' => now(),
+            'github_id' => $githubId,
+            'github_username' => $githubUser['login'],
+            'github_token' => $token,
+            'github_connected_at' => now(),
+        ]);
+
+        Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
+        $user->assignRole('customer');
+
+        return $user;
     }
 }

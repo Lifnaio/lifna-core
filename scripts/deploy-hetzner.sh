@@ -194,9 +194,9 @@ Next steps:
   1. cp ${LIFNA_DIR}/.env.production.example ${LIFNA_DIR}/.env
   2. Edit .env:
        - DB password
-       - Stripe live keys + price IDs (storage + Solr addons)
-       - Mailgun SMTP/API values (MAIL_*, MAILGUN_*)
-       - LIFNA_SMTP_* Mailgun relay values for tenant Drupal sites
+       - Stripe live keys + price IDs (storage add-ons)
+       - Resend SMTP values (MAIL_*)
+       - LIFNA_SMTP_* Resend relay values for tenant Drupal sites
        - LIFNA_SHELL_TOKEN_SECRET + LIFNA_SHELL_WEBHOOK_SECRET
          (generate: openssl rand -hex 48)
   3. cd ${LIFNA_DIR} && php artisan key:generate

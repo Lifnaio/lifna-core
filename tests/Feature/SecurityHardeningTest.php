@@ -58,8 +58,8 @@ test('password change attempts are throttled', function () {
 
     $payload = [
         'current_password' => 'wrong-password',
-        'password' => 'new-secure-password',
-        'password_confirmation' => 'new-secure-password',
+        'password' => 'New-secure-password1!',
+        'password_confirmation' => 'New-secure-password1!',
     ];
 
     for ($i = 0; $i < 6; $i++) {

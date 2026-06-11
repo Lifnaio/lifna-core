@@ -31,6 +31,36 @@ set -e
 
 cd /var/www/html
 
+if [ "${LIFNA_REDIS_ENABLED:-0}" != "1" ] && [ -f /var/www/html/web/sites/default/settings.php ]; then
+    python3 - <<'PY'
+from pathlib import Path
+
+path = Path("/var/www/html/web/sites/default/settings.php")
+lines = path.read_text().splitlines(keepends=True)
+updated = []
+changed = False
+
+for line in lines:
+    stripped = line.lstrip()
+    should_disable = (
+        ("redis.services.yml" in line and "container_yamls" in line)
+        or ("settings.ddev.redis.php" in line and stripped.startswith("include "))
+        or ("cache.backend.redis" in line and stripped.startswith("$settings["))
+        or ("redis.connection" in line and stripped.startswith("$settings["))
+    )
+
+    if should_disable and "LIFNA_DISABLED_IMPORTED_REDIS" not in line:
+        updated.append("// LIFNA_DISABLED_IMPORTED_REDIS: " + line)
+        changed = True
+    else:
+        updated.append(line)
+
+if changed:
+    path.write_text("".join(updated))
+    print("[lifna] Disabled imported Redis settings because Lifna Redis is off.")
+PY
+fi
+
 # Bail if Drupal isn't bootstrapped yet (browser installer not finished).
 if ! sudo -u www-data vendor/bin/drush status --field=bootstrap 2>/dev/null | grep -q Successful; then
     exit 0

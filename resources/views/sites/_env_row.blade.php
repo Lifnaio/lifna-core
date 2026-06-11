@@ -50,6 +50,8 @@
             <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
                 <span class="inline-flex items-center gap-1"><iconify-icon icon="lucide:git-branch" class="text-xs"></iconify-icon>branch <code
                         class="font-mono text-slate-700">{{ $env->branch }}</code></span>
+                <span class="inline-flex items-center gap-1"><iconify-icon icon="lucide:braces" class="text-xs"></iconify-icon>PHP
+                    {{ $site->php_version }}</span>
                 @if ($showParent && $env->source)
                     <span class="inline-flex items-center gap-1"><iconify-icon icon="lucide:corner-down-right" class="text-xs"></iconify-icon>parent
                         <a href="{{ route('environments.show', [$site->slug, $env->source->slug]) }}"
@@ -64,35 +66,4 @@
         </div>
     </div>
 
-    @if (!$env->isProduction() && $site->productionEnvironment)
-        <div class="relative z-10 flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200">
-            <button type="button" onclick="openConfirmModal('confirm-promote-{{ $env->slug }}')"
-                class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-purple-700 hover:bg-purple-50 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                <iconify-icon icon="lucide:arrow-up-circle" class="text-xs"></iconify-icon> Promote to production
-            </button>
-        </div>
-    @endif
 </div>
-
-@if (!$env->isProduction() && $site->productionEnvironment)
-    <x-confirm-modal id="confirm-promote-{{ $env->slug }}" title="Promote {{ $env->name }} to production?"
-        message="This will merge {{ $env->branch }} into {{ $site->productionEnvironment->branch }} and deploy to production." confirmLabel="Yes, promote"
-        confirmTone="primary" :action="route('environments.promote', [$site->slug, $env->slug])">
-        <x-slot:extra>
-            <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
-                <p class="flex items-start gap-1.5"><iconify-icon icon="lucide:alert-triangle" class="text-amber-700 mt-0.5"></iconify-icon><span>This
-                        overwrites production code and configuration. Only promote when {{ $env->name }} is verified.</span></p>
-            </div>
-            <dl class="text-xs text-slate-600 mt-3 space-y-1">
-                <div class="flex justify-between">
-                    <dt>Source</dt>
-                    <dd class="font-mono text-slate-900">{{ $env->name }} ({{ $env->branch }})</dd>
-                </div>
-                <div class="flex justify-between">
-                    <dt>Target</dt>
-                    <dd class="font-mono text-slate-900">{{ $site->productionEnvironment->name }} ({{ $site->productionEnvironment->branch }})</dd>
-                </div>
-            </dl>
-        </x-slot:extra>
-    </x-confirm-modal>
-@endif

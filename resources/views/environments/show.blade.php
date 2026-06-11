@@ -13,7 +13,7 @@
     $actions = $env
         ->actions()
         ->with(['user', 'environment'])
-        ->take(10)
+        ->take(5)
         ->get();
 
     $statusTone = match (true) {
@@ -24,6 +24,10 @@
     };
 
     $lastError = $env->actions()->where('status', 'failed')->latest('id')->first();
+    $currentErrorMessage = $env->status === 'failed'
+        ? ($env->health_message ?: ($lastError?->message ?: $lastError?->activity_title))
+        : null;
+    $healthMessage = $env->status !== 'failed' ? $env->health_message : null;
     $lastBackup = $env->actions()->where('type', 'backup')->where('status', 'success')->latest('id')->first();
     $failedDeploysIn24h = $env
         ->actions()
@@ -175,12 +179,12 @@
                 </x-card>
             @endif
 
-            {{-- Action toolbar: secondary + tertiary --}}
+            {{-- Environment controls --}}
             @php
                 $envCount = count($env->getEnvVarsDecrypted());
-                $groupBtn =
-                    'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white focus:outline-none focus:z-10 focus:ring-2 focus:ring-inset focus:ring-purple-500/40 transition-colors ' .
-                    ($hasActiveAction ? 'text-slate-400 cursor-not-allowed' : 'text-slate-700 hover:bg-slate-50');
+                $controlBtn =
+                    'inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30';
+                $disabledControlBtn = 'opacity-50 cursor-not-allowed hover:bg-white';
             @endphp
 
             {{-- Hidden forms referenced via the form= attribute below --}}
@@ -189,66 +193,78 @@
             <form id="run-cron-{{ $env->slug }}" method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}" class="hidden">
                 @csrf</form>
 
-            <x-action-toolbar>
-                <x-slot:secondary>
-                    @if ($env->server_path)
-                        <x-button :href="route('environments.open', [$site->slug, $env->slug])" variant="secondary" size="sm" icon="lucide:external-link" target="_blank" rel="noopener">Open
-                            site</x-button>
-                    @endif
-                    <x-button :href="route('deployments.index', $site->slug)" variant="secondary" size="sm" icon="lucide:list">Deployments</x-button>
-                </x-slot:secondary>
-
-                <x-slot:tertiary>
-                    {{-- Drupal ops --}}
-                    <div class="inline-flex rounded-lg border border-slate-300 shadow-sm divide-x divide-slate-200 overflow-hidden">
-                        <button form="clear-cache-{{ $env->slug }}" type="submit" class="{{ $groupBtn }}" @disabled($hasActiveAction)
-                            title="Clear Drupal caches">
-                            <iconify-icon icon="lucide:eraser" class="text-sm"></iconify-icon> Clear cache
-                        </button>
-                        <button form="run-cron-{{ $env->slug }}" type="submit" class="{{ $groupBtn }}" @disabled($hasActiveAction)
-                            title="Run Drupal cron">
-                            <iconify-icon icon="lucide:clock" class="text-sm"></iconify-icon> Cron
-                        </button>
-                        <button type="button" data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-title="Drupal logs — {{ $env->name }}" class="{{ $groupBtn }}">
-                            <iconify-icon icon="lucide:scroll-text" class="text-sm"></iconify-icon> Logs
-                        </button>
-                    </div>
-
-                    {{-- Dev tools --}}
-                    <div class="inline-flex rounded-lg border border-slate-300 shadow-sm divide-x divide-slate-200 overflow-hidden">
-                        <button type="button" data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-title="Database console — {{ $env->name }}" class="{{ $groupBtn }}">
-                            <iconify-icon icon="lucide:database" class="text-sm"></iconify-icon>
-                            DB console
-                            @if ($env->isProduction())
-                                <span class="ml-0.5 px-1 py-0.5 rounded text-[10px] bg-red-100 text-red-700 font-bold leading-none">PROD</span>
+            <x-card title="Environment controls">
+                <div class="grid gap-4 xl:grid-cols-[1fr,1fr,1fr]">
+                    <section class="space-y-2">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Quick links</p>
+                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+                            @if ($env->server_path)
+                                <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener" class="{{ $controlBtn }}">
+                                    <iconify-icon icon="lucide:external-link" class="text-base"></iconify-icon>
+                                    Open site
+                                </a>
                             @endif
-                        </button>
-                        <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
-                            data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $groupBtn }}">
-                            <iconify-icon icon="lucide:terminal" class="text-sm"></iconify-icon> Shell
-                        </button>
-                    </div>
+                            <a href="{{ route('deployments.index', $site->slug) }}" class="{{ $controlBtn }}">
+                                <iconify-icon icon="lucide:list" class="text-base"></iconify-icon>
+                                Deployments
+                            </a>
+                        </div>
+                    </section>
 
-                    {{-- Manage --}}
-                    <div class="inline-flex rounded-lg border border-slate-300 shadow-sm divide-x divide-slate-200 overflow-hidden">
-                        <button type="button" data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $groupBtn }}">
-                            <iconify-icon icon="lucide:archive" class="text-sm"></iconify-icon> Backups
-                        </button>
-                        <button type="button" data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-title="Environment variables — {{ $env->name }}" class="{{ $groupBtn }}">
-                            <iconify-icon icon="lucide:key-round" class="text-sm"></iconify-icon>
-                            Env vars
-                            @if ($envCount > 0)
-                                <span
-                                    class="ml-1 inline-flex items-center justify-center min-w-[18px] px-1 text-[10px] bg-purple-100 text-purple-800 rounded-full font-semibold">{{ $envCount }}</span>
-                            @endif
-                        </button>
-                    </div>
-                </x-slot:tertiary>
-            </x-action-toolbar>
+                    <section class="space-y-2">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Drupal maintenance</p>
+                        <div class="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
+                            <button form="clear-cache-{{ $env->slug }}" type="submit"
+                                class="{{ $controlBtn }} {{ $hasActiveAction ? $disabledControlBtn : '' }}" @disabled($hasActiveAction)>
+                                <iconify-icon icon="lucide:eraser" class="text-base"></iconify-icon>
+                                Clear cache
+                            </button>
+                            <button form="run-cron-{{ $env->slug }}" type="submit" class="{{ $controlBtn }} {{ $hasActiveAction ? $disabledControlBtn : '' }}"
+                                @disabled($hasActiveAction)>
+                                <iconify-icon icon="lucide:clock" class="text-base"></iconify-icon>
+                                Run cron
+                            </button>
+                            <button type="button" data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
+                                data-feature-modal-title="Drupal logs — {{ $env->name }}" class="{{ $controlBtn }}">
+                                <iconify-icon icon="lucide:scroll-text" class="text-base"></iconify-icon>
+                                Logs
+                            </button>
+                        </div>
+                    </section>
+
+                    <section class="space-y-2">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Data and access</p>
+                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+                            <button type="button" data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
+                                data-feature-modal-title="Database console — {{ $env->name }}" class="{{ $controlBtn }}">
+                                <iconify-icon icon="lucide:database" class="text-base"></iconify-icon>
+                                DB console
+                                @if ($env->isProduction())
+                                    <span class="rounded bg-red-100 px-1 py-0.5 text-[10px] font-bold leading-none text-red-700">PROD</span>
+                                @endif
+                            </button>
+                            <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
+                                data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $controlBtn }}">
+                                <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon>
+                                Shell
+                            </button>
+                            <button type="button" data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
+                                data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $controlBtn }}">
+                                <iconify-icon icon="lucide:archive" class="text-base"></iconify-icon>
+                                Backups
+                            </button>
+                            <button type="button" data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
+                                data-feature-modal-title="Environment variables — {{ $env->name }}" class="{{ $controlBtn }}">
+                                <iconify-icon icon="lucide:key-round" class="text-base"></iconify-icon>
+                                Env vars
+                                @if ($envCount > 0)
+                                    <span class="inline-flex min-w-[18px] items-center justify-center rounded-full bg-purple-100 px-1 text-[10px] font-semibold text-purple-800">{{ $envCount }}</span>
+                                @endif
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            </x-card>
 
             @include('environments.partials.shell-modal')
             @include('environments.partials.feature-modal')
@@ -283,168 +299,209 @@
                                         <select name="source"
                                             class="mt-1 w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                                             @foreach ($site->environments->where('slug', '!=', $env->slug) as $otherEnv)
-<option value="{{ $otherEnv->slug }}">{{ $otherEnv->name }}</option>
-@endforeach
-                                </select>
-                            </label>
-                            <label class="block">
-                                <span class="text-xs font-medium text-slate-600">Sync type</span>
-                                <select name="mode" class="mt-1 w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                                    <option value="full">Code, database &amp; files</option>
-                                    <option value="data">Database &amp; files only</option>
-                                    <option value="code">Code (composer) only</option>
-                                </select>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
-                        <iconify-icon icon="lucide:alert-triangle" class="text-amber-700 flex-shrink-0 mt-0.5"></iconify-icon>
-                        <span>Syncing data from production may copy personal data to this environment.</span>
-                    </div>
-                    <div class="flex justify-end">
-                        <x-button variant="primary" icon="lucide:arrow-down-up" :disabled="$hasActiveAction">{{ $hasActiveAction ? 'Working…' : 'Sync environment' }}</x-button>
-                    </div>
-                </form>
-@endif
+                                                <option value="{{ $otherEnv->slug }}">{{ $otherEnv->name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                    <label class="block">
+                                        <span class="text-xs font-medium text-slate-600">Sync type</span>
+                                        <select name="mode" class="mt-1 w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                            <option value="full">Code, database &amp; files</option>
+                                            <option value="data">Database &amp; files only</option>
+                                            <option value="code">Code (composer) only</option>
+                                        </select>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
+                                <iconify-icon icon="lucide:alert-triangle" class="text-amber-700 flex-shrink-0 mt-0.5"></iconify-icon>
+                                <span>Syncing data from production may copy personal data to this environment.</span>
+                            </div>
+                            <div class="flex justify-end">
+                                <x-button variant="primary" icon="lucide:arrow-down-up" :disabled="$hasActiveAction">{{ $hasActiveAction ? 'Working…' : 'Sync environment' }}</x-button>
+                            </div>
+                        </form>
+                    @endif
             </x-card>
             @endif
 
             <x-activity-feed :actions="$actions"
+                             title="Recent activity"
                              :viewAllUrl="route('deployments.index', $site->slug)"
+                             :showFilters="false"
+                             :group="false"
                              :excludeActionId="$activeAction?->id" />
         </div>
 
         {{-- Right context sidebar --}}
         <aside class="space-y-5">
-            <x-card title="Status">
-                <dl class="space-y-2 text-sm">
-                    <div class="flex justify-between"><dt class="text-slate-500">State</dt><dd><x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge></dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Branch</dt><dd class="font-mono text-xs text-slate-700">{{ $env->branch }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Type</dt><dd class="text-slate-700">{{ ucfirst($env->type) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Last deploy</dt><dd class="text-slate-700">{{ $env->last_deploy_at ? $env->last_deploy_at->diffForHumans() : '—' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Database</dt><dd class="text-slate-700">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Last backup</dt>
-                        <dd class="text-slate-700">{{ $lastBackup ? $lastBackup->created_at->diffForHumans() : '—' }}</dd>
+            <x-card title="Environment summary">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-900">{{ ucfirst($env->type) }}</p>
+                        <p class="mt-1 text-xs text-slate-500">Branch <code class="rounded bg-slate-100 px-1 py-0.5">{{ $env->branch }}</code></p>
                     </div>
-                    @if ($lastError)
-<div class="pt-2 mt-2 border-t border-slate-100">
-                        <dt class="text-xs text-red-600 font-semibold flex items-center gap-1">
-                            <iconify-icon icon="lucide:alert-triangle" class="text-sm"></iconify-icon> Last error
-                        </dt>
-                        <dd class="text-xs text-slate-600 mt-1 line-clamp-2">{{ $lastError->message ?: $lastError->activity_title }}</dd>
-                        <a href="{{ route('actions.show', [$site->slug, $lastError->id]) }}" class="text-xs text-purple-700 hover:text-purple-900 mt-1 inline-block">View error log →</a>
-                    </div>
- @endif
-                                                </dl>
-                                                </x-card>
+                    <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
+                </div>
 
-                                                {{-- Health / confidence signals --}}
-                                                <x-card title="Health">
-                                                <ul class="space-y-2 text-sm">
-                                                <li class="flex items-start gap-2">
-                                                @if ($lastBackup && $lastBackup->created_at->gt(now()->subDay()))
-                                                <x-status-dot tone="success" /><span class="text-slate-700">Daily backups active</span>
-                                            @else
-                                                <x-status-dot tone="warning" /><span class="text-slate-700">No recent backup
-                                                ({{ $lastBackup ? 'last ' . $lastBackup->created_at->diffForHumans() : 'never' }})</span>
-                                            @endif
-                                            </li>
-                                            <li class="flex items-start gap-2">
-                                            @if ($failedDeploysIn24h === 0)
-                                            <x-status-dot tone="success" /><span class="text-slate-700">No failed deploys in 24h</span>
-                                        @else
-                                            <x-status-dot tone="danger" /><span class="text-slate-700">{{ $failedDeploysIn24h }} failed
-                                            deploy{{ $failedDeploysIn24h === 1 ? '' : 's' }} in 24h</span>
+                <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                    <div>
+                        <dt class="text-xs text-slate-500">PHP</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->php_version }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-500">Database</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-500">Last deploy</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $env->last_deploy_at ? $env->last_deploy_at->diffForHumans() : 'None yet' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-slate-500">Last backup</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $lastBackup ? $lastBackup->created_at->diffForHumans() : 'None yet' }}</dd>
+                    </div>
+                </dl>
+
+                <div class="mt-4 border-t border-slate-100 pt-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-900">Deployment</p>
+                            <p class="mt-1 text-xs leading-5 text-slate-500">
+                                @if ($env->isManualDeploy())
+                                    Pushes to <code class="rounded bg-slate-100 px-1 py-0.5">{{ $env->branch }}</code> queue here.
+                                @else
+                                    Every push to <code class="rounded bg-slate-100 px-1 py-0.5">{{ $env->branch }}</code> deploys.
+                                @endif
+                            </p>
+                        </div>
+                        <x-badge tone="{{ $env->isManualDeploy() ? 'warning' : 'success' }}">{{ $env->isManualDeploy() ? 'Manual' : 'Automatic' }}</x-badge>
+                    </div>
+                    <form method="POST" action="{{ route('deployments.deploy-mode', [$site->slug, $env->slug]) }}" class="mt-3">
+                        @csrf
+                        <input type="hidden" name="deploy_mode" value="{{ $env->isManualDeploy() ? 'auto' : 'manual' }}">
+                        <x-button variant="ghost" size="sm" class="w-full">Switch to {{ $env->isManualDeploy() ? 'automatic' : 'manual' }}</x-button>
+                    </form>
+                </div>
+
+                <div class="mt-4 border-t border-slate-100 pt-4">
+                    <p class="text-sm font-semibold text-slate-900">Health</p>
+                    <ul class="mt-3 space-y-2 text-sm">
+                        <li class="flex items-start gap-2">
+                            @if ($lastBackup && $lastBackup->created_at->gt(now()->subDay()))
+                                <x-status-dot tone="success" />
+                                <span class="text-slate-700">Recent backup completed</span>
+                            @else
+                                <x-status-dot tone="warning" />
+                                <span class="text-slate-700">No recent backup {{ $lastBackup ? '(last ' . $lastBackup->created_at->diffForHumans() . ')' : '(never)' }}</span>
+                            @endif
+                        </li>
+                        <li class="flex items-start gap-2">
+                            @if ($failedDeploysIn24h === 0)
+                                <x-status-dot tone="success" />
+                                <span class="text-slate-700">No failed deploys in 24h</span>
+                            @else
+                                <x-status-dot tone="danger" />
+                                <span class="text-slate-700">{{ $failedDeploysIn24h }} failed deploy{{ $failedDeploysIn24h === 1 ? '' : 's' }} in 24h</span>
+                            @endif
+                        </li>
+                        <li class="flex items-start gap-2">
+                            @if ($site->auto_security_updates ?? true)
+                                <x-status-dot tone="success" />
+                                <span class="text-slate-700">Auto security updates enabled</span>
+                            @else
+                                <x-status-dot tone="warning" />
+                                <span class="text-slate-700">Auto security updates disabled</span>
+                            @endif
+                        </li>
+                    </ul>
+                    @if ($healthMessage)
+                        <div class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                            <p class="font-semibold text-slate-700">Last health check</p>
+                            <p class="mt-1">{{ $healthMessage }}</p>
+                        </div>
                     @endif
-                    </li>
-                    <li class="flex items-start gap-2">
-                    @if ($site->auto_security_updates ?? true)
-                    <x-status-dot tone="success" /><span class="text-slate-700">Auto security updates enabled</span>
-                @else
-                    <x-status-dot tone="warning" /><span class="text-slate-700">Auto security updates disabled</span>
-            @endif
-            </li>
-            </ul>
-            </x-card>
+                    @if ($currentErrorMessage)
+                        <div class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                            <p class="text-xs font-semibold text-red-700">Current issue</p>
+                            <p class="mt-1 line-clamp-2 text-xs text-slate-700">{{ $currentErrorMessage }}</p>
+                            @if ($lastError)
+                                <a href="{{ route('actions.show', [$site->slug, $lastError->id]) }}" class="mt-1 inline-block text-xs font-medium text-purple-700 hover:text-purple-900">View error log →</a>
+                            @endif
+                        </div>
+                    @endif
+                </div>
 
-            <x-card title="Deploy mode">
-            <p class="text-sm text-slate-600">
-            @if ($env->isManualDeploy())
-            <span class="font-semibold text-slate-900">Manual.</span> Pushes to <code
-            class="bg-slate-100 px-1 rounded">{{ $env->branch }}</code> queue here.
-        @else
-            <span class="font-semibold text-slate-900">Automatic.</span> Every push to <code
-            class="bg-slate-100 px-1 rounded">{{ $env->branch }}</code> deploys.
-            @endif
-            </p>
-            <form method="POST" action="{{ route('deployments.deploy-mode', [$site->slug, $env->slug]) }}" class="mt-3">
-            @csrf
-            <input type="hidden" name="deploy_mode" value="{{ $env->isManualDeploy() ? 'auto' : 'manual' }}">
-            <x-button variant="ghost" size="sm">Switch to {{ $env->isManualDeploy() ? 'automatic' : 'manual' }}</x-button>
-            </form>
+                <div class="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
+                    <a href="{{ route('sites.settings', $site->slug) }}"
+                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                        <iconify-icon icon="lucide:settings"></iconify-icon>
+                        Site settings
+                    </a>
+                    <a href="{{ route('deployments.index', $site->slug) }}"
+                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                        <iconify-icon icon="lucide:list"></iconify-icon>
+                        Deployments
+                    </a>
+                </div>
             </x-card>
 
             @if (!$env->isProduction())
-            <x-card title="Custom domain">
-            @if ($env->custom_domain)
-            <div class="flex items-center gap-2 mb-3 flex-wrap">
-            <code class="text-sm bg-slate-100 px-2 py-1 rounded">{{ $env->custom_domain }}</code>
-            </div>
-            @php
-                $dnsTone = ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$env->domain_status] ?? 'neutral';
-                $sslTone = ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$env->ssl_status] ?? 'neutral';
-            @endphp
-            <div class="flex gap-1.5 flex-wrap mb-3">
-            <x-badge :tone="$dnsTone">DNS: {{ ucfirst($env->domain_status) }}</x-badge>
-            <x-badge :tone="$sslTone">SSL: {{ ucfirst($env->ssl_status) }}</x-badge>
-            </div>
-            @if ($env->domain_status !== 'verified')
-            <p class="text-xs text-slate-600 mb-1">Add at your registrar:</p>
-            <code class="block bg-slate-50 border border-slate-200 p-2 rounded text-[11px] font-mono break-all">CNAME {{ $env->custom_domain }} →
-            {{ parse_url($env->url, PHP_URL_HOST) }}</code>
-            @if ($env->domain_check_error)
-            <p class="text-xs text-red-600 mt-1">{{ $env->domain_check_error }}</p>
-            @endif
-            <form method="POST" action="{{ route('environments.domain.verify', [$site->slug, $env->slug]) }}" class="mt-2">
-            @csrf
-            <x-button variant="ghost" size="sm">Verify now</x-button>
-            </form>
-            @endif
-            <form method="POST" action="{{ route('environments.domain.remove', [$site->slug, $env->slug]) }}"
-            class="mt-3 pt-3 border-t border-slate-100"
-            onsubmit="return confirm('Remove custom domain from this branch?')">
-            @csrf @method('DELETE')
-            <button type="submit" class="text-xs text-red-700 hover:text-red-900 font-medium">Remove domain</button>
-            </form>
-        @else
-            <p class="text-xs text-slate-500 mb-2">Add a per-branch URL like <code
-            class="bg-slate-100 px-1 rounded">staging.example.com</code>.</p>
-            <form method="POST" action="{{ route('environments.domain', [$site->slug, $env->slug]) }}" class="space-y-2">
-            @csrf
-            <input type="text" name="custom_domain" placeholder="staging.example.com" required
-            class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-            <x-button variant="primary" size="sm" class="w-full">Add domain</x-button>
-            </form>
-            @endif
-            </x-card>
-            @endif
+                <x-card title="Custom domain">
+                    @if ($env->custom_domain)
+                        <code class="block truncate rounded bg-slate-100 px-2 py-1 text-sm text-slate-700">{{ $env->custom_domain }}</code>
+                        @php
+                            $dnsTone = ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$env->domain_status] ?? 'neutral';
+                            $sslTone = ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$env->ssl_status] ?? 'neutral';
+                        @endphp
+                        <div class="mt-3 flex flex-wrap gap-1.5">
+                            <x-badge :tone="$dnsTone">DNS {{ ucfirst($env->domain_status) }}</x-badge>
+                            <x-badge :tone="$sslTone">SSL {{ ucfirst($env->ssl_status) }}</x-badge>
+                        </div>
+                        @if ($env->domain_status !== 'verified')
+                            <div class="mt-3 space-y-2">
+                                <p class="text-xs text-slate-600">Add this CNAME at your registrar:</p>
+                                <code class="block rounded border border-slate-200 bg-slate-50 p-2 text-[11px] font-mono text-slate-700 break-all">CNAME {{ $env->custom_domain }} -> {{ parse_url($env->url, PHP_URL_HOST) }}</code>
+                                @if ($env->domain_check_error)
+                                    <p class="text-xs text-red-600">{{ $env->domain_check_error }}</p>
+                                @endif
+                                <form method="POST" action="{{ route('environments.domain.verify', [$site->slug, $env->slug]) }}">
+                                    @csrf
+                                    <x-button variant="ghost" size="sm">Verify now</x-button>
+                                </form>
+                            </div>
+                        @endif
+                        <form method="POST" action="{{ route('environments.domain.remove', [$site->slug, $env->slug]) }}" class="mt-3 border-t border-slate-100 pt-3"
+                            onsubmit="return confirm('Remove custom domain from this branch?')">
+                            @csrf @method('DELETE')
+                            <button type="submit" class="text-xs font-medium text-red-700 hover:text-red-900">Remove domain</button>
+                        </form>
+                    @else
+                        <p class="text-sm text-slate-600">Add a per-branch URL for testing or stakeholder review.</p>
+                        <form method="POST" action="{{ route('environments.domain', [$site->slug, $env->slug]) }}" class="mt-3 space-y-2">
+                            @csrf
+                            <input type="text" name="custom_domain" placeholder="staging.example.com" required
+                                class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            <x-button variant="primary" size="sm" class="w-full">Add domain</x-button>
+                        </form>
+                    @endif
+                </x-card>
 
-            @if (!$env->isProduction())
-            <x-card title="Danger zone" tone="danger">
-            <form method="POST" action="{{ route('environments.sanitize', [$site->slug, $env->slug]) }}"
-            onsubmit="return confirm('Sanitize {{ $env->name }}? This scrubs PII from the database. Cannot be undone.')">
-            @csrf
-            <x-button variant="secondary" size="sm" icon="lucide:shield-check" class="w-full">Sanitize database</x-button>
-            </form>
-            <form method="POST" action="{{ route('environments.destroy', [$site->slug, $env->slug]) }}" class="mt-2"
-            onsubmit="return confirm('Delete this environment? This cannot be undone.')">
-            @csrf @method('DELETE')
-            <x-button variant="danger" size="sm" icon="lucide:trash-2" class="w-full">Delete environment</x-button>
-            </form>
-            </x-card>
+                <x-card title="Danger zone" tone="danger">
+                    <form method="POST" action="{{ route('environments.sanitize', [$site->slug, $env->slug]) }}"
+                        onsubmit="return confirm('Sanitize {{ $env->name }}? This scrubs PII from the database. Cannot be undone.')">
+                        @csrf
+                        <x-button variant="secondary" size="sm" icon="lucide:shield-check" class="w-full">Sanitize database</x-button>
+                    </form>
+                    <form method="POST" action="{{ route('environments.destroy', [$site->slug, $env->slug]) }}" class="mt-2"
+                        onsubmit="return confirm('Delete this environment? This cannot be undone.')">
+                        @csrf @method('DELETE')
+                        <x-button variant="danger" size="sm" icon="lucide:trash-2" class="w-full">Delete environment</x-button>
+                    </form>
+                </x-card>
             @endif
-            </aside>
-            </div>
+        </aside>
+    </div>
 
-            @include('components.action-log-modal')
-            </x-app-layout>)
+    @include('components.action-log-modal')
+</x-app-layout>

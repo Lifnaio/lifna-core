@@ -6,6 +6,7 @@ use App\Jobs\EnsureTenantCertificatesJob;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Notifications\DnsPendingNotification;
+use App\Services\BunnyCdnService;
 use App\Services\DomainVerifier;
 use App\Services\TraefikRouter;
 use Illuminate\Console\Command;
@@ -16,12 +17,13 @@ class VerifyDomainsCommand extends Command
 
     protected $description = 'Re-check DNS for sites with custom domains; email owners on stuck pending';
 
-    public function handle(DomainVerifier $verifier, TraefikRouter $router): int
+    public function handle(DomainVerifier $verifier, TraefikRouter $router, BunnyCdnService $bunny): int
     {
         $checked = $verified = 0;
+        $traefikVerified = false;
         Site::whereNotNull('custom_domain')
             ->whereIn('domain_status', ['none', 'pending', 'failed'])
-            ->each(function (Site $site) use ($verifier, &$checked, &$verified) {
+            ->each(function (Site $site) use ($verifier, $bunny, &$checked, &$verified, &$traefikVerified) {
                 $checked++;
                 $before = $site->domain_status;
                 $verifier->verify($site);
@@ -30,6 +32,17 @@ class VerifyDomainsCommand extends Command
                 if ($site->domain_status === 'verified' && $before !== 'verified') {
                     $verified++;
                     $this->line("  verified: {$site->slug} → {$site->custom_domain}");
+
+                    if ($site->hasBunnyCdn()) {
+                        try {
+                            $bunny->activateCustomHostname($site);
+                        } catch (\Throwable $e) {
+                            $site->update(['bunny_last_error' => $e->getMessage()]);
+                            $this->warn("  Bunny activation pending: {$e->getMessage()}");
+                        }
+                    } else {
+                        $traefikVerified = true;
+                    }
                 }
 
                 // Nudge owner if still pending after 24h since first check
@@ -44,7 +57,7 @@ class VerifyDomainsCommand extends Command
         Environment::whereNotNull('custom_domain')
             ->whereIn('domain_status', ['none', 'pending', 'failed'])
             ->with('site')
-            ->each(function (Environment $env) use ($verifier, &$checked, &$verified) {
+            ->each(function (Environment $env) use ($verifier, &$checked, &$verified, &$traefikVerified) {
                 $checked++;
                 $before = $env->domain_status;
                 $verifier->verifyEnvironment($env);
@@ -52,11 +65,12 @@ class VerifyDomainsCommand extends Command
 
                 if ($env->domain_status === 'verified' && $before !== 'verified') {
                     $verified++;
+                    $traefikVerified = true;
                     $this->line("  verified: {$env->site->slug}/{$env->slug} → {$env->custom_domain}");
                 }
             });
 
-        if ($verified > 0) {
+        if ($traefikVerified) {
             $router->regenerate();
             EnsureTenantCertificatesJob::dispatch()->onQueue('default');
         }

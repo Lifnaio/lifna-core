@@ -35,7 +35,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $usesGitImport = in_array($site->type, ['github', 'gitlab'], true) && filled($site->git_remote_url);
         $gitToken = $usesGitImport ? $site->getGitTokenDecrypted() : null;
 
-        if ($site->type === 'github' && filled($site->git_remote_url) && blank($gitToken)) {
+        if ($site->type === 'github' && filled($site->git_remote_url) && blank($env->server_path) && blank($gitToken)) {
             $message = 'GitHub token missing. Reconnect GitHub and retry provisioning.';
             $env->update(['status' => 'failed', 'health_message' => $message]);
             Log::error("[REAL] {$message}", ['site' => $site->slug, 'environment' => $env->slug]);
@@ -76,6 +76,11 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-v', "{$volume}:/var/www/html",
             '-e', 'LIFNA_SITE_NAME=' . $site->name,
             '-e', 'LIFNA_SITE_URL=' . $this->urlFor($host),
+            '-e', 'LIFNA_PHP_VERSION=' . $this->phpVersionFor($env),
+            '-e', 'LIFNA_REDIS_ENABLED=' . ($site->redis_enabled ? '1' : '0'),
+            '-e', 'LIFNA_EMAIL_SENDING_ENABLED=' . ($site->email_sending_enabled ? '1' : '0'),
+            '-e', 'LIFNA_HIDE_FROM_SEARCH_ENGINES=' . ($site->hide_from_search_engines ? '1' : '0'),
+            '-e', 'LIFNA_ACCESS_ALLOWED_IPS=' . implode(',', $site->accessAllowedIps()),
             // Drush respects DRUSH_OPTIONS_URI as a global --uri flag, so
             // `drush uli` (and any other URL-emitting command) renders the
             // real env URL instead of "default".
@@ -107,7 +112,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             }
         }
 
-        $args[] = config('lifna.docker.runner_image');
+        $args[] = $this->runnerImageFor($env);
 
         $result = $this->runProcess($args, timeout: 90);
 
@@ -124,9 +129,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'url' => $this->urlFor($host),
         ]);
 
-        // Sidecars + lifna.settings.php for optional services (Redis, Solr, email).
+        // Sidecars + lifna.settings.php for optional services (Redis, email).
         // Done after the main container is up so we can `docker exec` the file in.
-        $this->ensureSidecars($site);
+        $this->ensureSidecars($site, $env);
         $this->ensureMariadbDatabaseAndUser($site, $env);
         $this->waitForContainerPath($container, '/var/www/html/web/sites/default', attempts: 120, sleepSeconds: 5);
         $this->writeLifnaSettings($env);
@@ -146,11 +151,64 @@ class RealSiteProvisioningService extends SiteProvisioningService
         return $healthy;
     }
 
+    public function resumeEnvironment(Site $site, Environment $env): array
+    {
+        $container = $this->containerName($site, $env);
+        $inspect = $this->runProcess([
+            config('lifna.docker.binary'), 'inspect', '--format', '{{.State.Status}}', $container,
+        ], timeout: 5);
+
+        if (! $inspect['success']) {
+            $created = $this->createEnvironment($site, $env);
+
+            return [
+                'success' => $created,
+                'output' => $created ? "Created {$container}" : ($env->health_message ?: "Failed to create {$container}"),
+                'exit_code' => $created ? 0 : 1,
+            ];
+        }
+
+        $this->ensureNetwork();
+        $this->ensureSidecars($site, $env);
+        $this->ensureMariadbDatabaseAndUser($site, $env);
+
+        $start = $this->runProcess([config('lifna.docker.binary'), 'start', $container], timeout: 60);
+        if (! $start['success']) {
+            return $start;
+        }
+
+        $this->waitForContainerPath($container, '/var/www/html/web/sites/default', attempts: 60, sleepSeconds: 2);
+        $this->writeLifnaSettings($env);
+        app(TraefikRouter::class)->regenerate();
+
+        $healthy = $this->waitForHealthy($container, attempts: 90, sleepSeconds: 2);
+
+        return [
+            'success' => $healthy,
+            'output' => $healthy ? "Started {$container}" : "Container {$container} did not become healthy.",
+            'exit_code' => $healthy ? 0 : 1,
+        ];
+    }
+
+    public function pauseEnvironment(Environment $env): array
+    {
+        $container = $this->containerName($env->site, $env);
+        $inspect = $this->runProcess([
+            config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $container,
+        ], timeout: 5);
+
+        if (! $inspect['success']) {
+            return ['success' => true, 'output' => "{$container} is not running.", 'exit_code' => 0];
+        }
+
+        return $this->runProcess([config('lifna.docker.binary'), 'stop', $container], timeout: 90);
+    }
+
     /**
-     * Start Redis / Solr / MariaDB sidecars on the site's docker network if enabled.
+     * Start Redis / MariaDB sidecars on the site's docker network if enabled.
      * Idempotent — `docker run` after a check, so re-runs are no-ops.
      */
-    private function ensureSidecars(Site $site): void
+    private function ensureSidecars(Site $site, Environment $env): void
     {
         $network = config('lifna.docker.network');
 
@@ -167,19 +225,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             }
         }
 
-        if ($site->solr_enabled && $site->solr_addon_active) {
-            $name = 'lifna-' . $site->slug . '-solr';
-            $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $name], timeout: 5);
-            if (! $check['success']) {
-                $this->runProcess([
-                    config('lifna.docker.binary'), 'run', '-d',
-                    '--name', $name, '--restart', 'unless-stopped', '--network', $network,
-                    '--label', "lifna.site={$site->slug}", '--label', 'lifna.role=solr',
-                    config('lifna.solr.image', 'solr:9'),
-                    'solr-precreate', "lifna_{$site->slug}",
-                ], timeout: 60);
-            }
-        }
+        $this->dockerRm($this->legacySolrContainerName($site, $env));
 
         if ($site->usesMariadb()) {
             $this->ensureMariadbSidecar($site);
@@ -320,6 +366,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ]);
 
         $this->dockerRm($container);
+        $this->dockerRm($this->legacySolrContainerName($site, $env));
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
 
         // Drop the route from the Traefik file provider.
@@ -338,9 +385,14 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $this->deleteEnvironment($env);
         }
 
-        foreach (['redis', 'solr', 'db'] as $role) {
+        foreach ($site->environments()->withTrashed()->get() as $env) {
+            $this->dockerRm($this->legacySolrContainerName($site, $env));
+        }
+
+        foreach (['redis', 'db'] as $role) {
             $this->dockerRm('lifna-' . $site->slug . '-' . $role);
         }
+        $this->dockerRm('lifna-' . $site->slug . '-solr');
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', 'lifna-' . $site->slug . '-db-data'], timeout: 30);
         app(TraefikRouter::class)->regenerate();
 
@@ -372,6 +424,15 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ];
 
         return $this->runProcess($args, timeout: 600);
+    }
+
+    public function prepareRuntimeConfig(Environment $env): array
+    {
+        return $this->runProcess([
+            config('lifna.docker.binary'), 'exec',
+            $this->containerName($env->site, $env),
+            '/usr/local/bin/lifna-heal',
+        ], timeout: 180);
     }
 
     public function runComposerUpdate(Environment $env, array $packages): array
@@ -963,9 +1024,30 @@ class RealSiteProvisioningService extends SiteProvisioningService
         return 'lifna-' . $site->slug . '-' . $env->slug;
     }
 
+    private function legacySolrContainerName(Site $site, Environment $env): string
+    {
+        return 'lifna-' . $site->slug . '-' . $env->slug . '-solr';
+    }
+
     private function volumeName(Site $site, Environment $env): string
     {
         return 'lifna-' . $site->slug . '-' . $env->slug . '-data';
+    }
+
+    private function phpVersionFor(Environment $env): string
+    {
+        $supported = config('lifna.supported_php_versions', ['8.4']);
+        $version = $env->site?->php_version ?: config('lifna.default_php_version', '8.4');
+
+        return in_array($version, $supported, true) ? $version : config('lifna.default_php_version', '8.4');
+    }
+
+    private function runnerImageFor(Environment $env): string
+    {
+        $version = $this->phpVersionFor($env);
+        $images = config('lifna.docker.runner_images', []);
+
+        return $images[$version] ?? config('lifna.docker.runner_image', 'lifna/drupal-runner:1.0');
     }
 
     private function hostnameFor(Site $site, Environment $env): string

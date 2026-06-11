@@ -1,0 +1,250 @@
+<x-docs-shell title="Setting up a Drupal site" description="Create a Lifna-hosted Drupal site, connect GitHub, deploy branches, and prepare for launch.">
+    @php
+        $sections = [
+            ['choose-how-the-site-starts', 'Choose a start path'],
+            ['supported-runtimes-and-databases', 'Supported versions'],
+            ['get-a-site-ready-locally', 'Local readiness'],
+            ['connect-github-for-existing-projects', 'Connect GitHub'],
+            ['pick-branches-and-runtime', 'Branches and runtime'],
+            ['wait-for-provisioning', 'Provisioning'],
+            ['finish-drupal-installation', 'Drupal installation'],
+            ['add-environment-variables', 'Environment variables'],
+            ['set-up-email-delivery', 'Email delivery'],
+            ['configure-site-services', 'Site services'],
+            ['use-preview-environments', 'Preview environments'],
+            ['go-live', 'Go live'],
+            ['keep-the-site-healthy', 'Keep it healthy'],
+        ];
+    @endphp
+
+    <section class="border-b border-slate-200 bg-white px-5 py-10 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl">
+            <a href="{{ route('docs.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-950">
+                <iconify-icon icon="lucide:arrow-left"></iconify-icon>
+                Docs home
+            </a>
+            <div class="mt-8 max-w-3xl">
+                <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Guide</p>
+                <h1 class="mt-3 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">Setting up a Drupal site on Lifna</h1>
+                <p class="mt-5 text-lg leading-8 text-slate-600">
+                    Create a Lifna-hosted Drupal site, connect a Git repository, configure environments, and check that deploys, backups, and updates are
+                    ready before launch.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="px-5 py-10 sm:px-6 lg:px-8">
+        <div class="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
+            <aside class="hidden lg:block">
+                <div class="sticky top-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <p class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">On this page</p>
+                    <nav class="space-y-1 text-sm">
+                        @foreach ($sections as [$id, $label])
+                            <a href="#{{ $id }}" class="block rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-950">{{ $label }}</a>
+                        @endforeach
+                    </nav>
+                </div>
+            </aside>
+
+            <article
+                class="docs-prose prose prose-slate max-w-none rounded-xl border border-slate-200 bg-white p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-slate-950 prose-h2:scroll-mt-24 prose-a:text-purple-700 prose-code:rounded prose-code:bg-slate-100 prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
+                <h2 id="choose-how-the-site-starts">1. Choose how the site starts</h2>
+                <p>
+                    From the Lifna dashboard, choose <strong>New site</strong>. Lifna can either create a fresh Drupal codebase or import an existing Drupal
+                    project from GitHub.
+                </p>
+                <ul>
+                    <li><strong>New Drupal site</strong>: starts from Drupal CMS or Drupal core and leaves the Drupal installer available at the site URL.</li>
+                    <li><strong>Import from GitHub</strong>: clones an existing repository and deploys it into a Lifna environment.</li>
+                </ul>
+
+                <h2 id="supported-runtimes-and-databases">2. Supported runtimes and databases</h2>
+                <p>
+                    Lifna runs Drupal sites in managed runner containers. The PHP version is selected per site and applies to every environment for that
+                    site. For the full PHP compatibility matrix, see <a href="{{ route('docs.php') }}">PHP on Lifna</a>.
+                </p>
+                <div class="not-prose overflow-hidden rounded-xl border border-slate-200">
+                    <table class="min-w-full divide-y divide-slate-100 text-sm">
+                        <thead class="bg-slate-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Area</th>
+                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Supported</th>
+                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr>
+                                <td class="px-4 py-3 font-medium text-slate-900">PHP</td>
+                                <td class="px-4 py-3 text-slate-600">8.3 and 8.4</td>
+                                <td class="px-4 py-3 text-slate-600">Choose during site creation or change later from Runtime settings.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-3 font-medium text-slate-900">Drupal package</td>
+                                <td class="px-4 py-3 text-slate-600">Drupal CMS or Drupal core</td>
+                                <td class="px-4 py-3 text-slate-600">New sites can start from <code>drupal/cms</code> or <code>drupal/recommended-project</code>.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-3 font-medium text-slate-900">Default database</td>
+                                <td class="px-4 py-3 text-slate-600">SQLite</td>
+                                <td class="px-4 py-3 text-slate-600">Good for initial setup and development; stored inside the environment volume.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-3 font-medium text-slate-900">Managed database</td>
+                                <td class="px-4 py-3 text-slate-600">MariaDB 11</td>
+                                <td class="px-4 py-3 text-slate-600">Available as the managed database tier with a per-site sidecar and per-environment database/user.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-3 font-medium text-slate-900">Cache</td>
+                                <td class="px-4 py-3 text-slate-600">Redis 7</td>
+                                <td class="px-4 py-3 text-slate-600">Optional managed Redis cache sidecar.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h2 id="get-a-site-ready-locally">3. Get a site ready locally</h2>
+                <p>
+                    Before importing an existing Drupal project, make sure it can install or boot outside Lifna. A clean local run catches most issues before
+                    the first hosted deploy.
+                </p>
+                <ul>
+                    <li>Run <code>composer install</code> successfully from the repository root.</li>
+                    <li>Confirm the project works on the PHP version you plan to select in Lifna.</li>
+                    <li>Commit <code>composer.json</code> and <code>composer.lock</code>.</li>
+                    <li>Commit Drupal configuration under <code>config/sync/*.yml</code> if you expect config imports during deploys.</li>
+                    <li>Keep uploaded files, local database dumps, and generated caches out of Git.</li>
+                    <li>List required environment variables so they can be added to Lifna before the first deploy.</li>
+                    <li>Check that custom modules/themes do not depend on machine-specific paths or local-only services.</li>
+                </ul>
+                <p>
+                    If you use DDEV locally, a good readiness check is: install dependencies, import or install a database, run <code>drush updb</code>,
+                    run <code>drush cim</code> if the project has committed config, then run <code>drush cr</code>.
+                </p>
+
+                <h2 id="connect-github-for-existing-projects">4. Connect GitHub for existing projects</h2>
+                <p>
+                    If the site already has code in GitHub, connect GitHub before creating the Lifna site. Lifna uses the connection to list repositories,
+                    clone private projects, and deploy the selected branches. GitHub tokens are encrypted at rest.
+                </p>
+                <p>
+                    When importing a repository, make sure the project has a <code>composer.json</code> file at the repository root. If the project uses Drupal
+                    configuration management, keep committed configuration in <code>config/sync/*.yml</code> so Lifna can run configuration imports during
+                    deploys.
+                </p>
+
+                <h2 id="pick-branches-and-runtime">5. Pick branches and runtime</h2>
+                <p>
+                    Lifna asks for the production branch and the test branch. The production environment tracks the production branch, while the development
+                    environment tracks the test branch.
+                </p>
+                <p>
+                    Choose the PHP version during site creation. Runtime is site-wide, so production, development, and preview environments use the same PHP
+                    runner image. You can change the PHP version later from site settings; Lifna will ask for confirmation and restart provisioned
+                    environments.
+                </p>
+
+                <h2 id="wait-for-provisioning">6. Wait for provisioning</h2>
+                <p>
+                    After creation, Lifna provisions the production environment and records progress in the site activity feed. A new Drupal site opens the
+                    browser installer once the container is ready. An imported project runs the deploy pipeline against the imported code.
+                </p>
+                <p>
+                    A normal deploy runs Composer, Drupal database updates, configuration import when config files exist, cache rebuild, and a health check.
+                </p>
+
+                <h2 id="finish-drupal-installation">7. Finish Drupal installation</h2>
+                <p>
+                    For a fresh Drupal site, open the production environment and complete the Drupal installer. Once Drupal is installed, future Lifna deploys
+                    can run database updates, import configuration, and rebuild caches automatically.
+                </p>
+                <p>
+                    For imported projects, check the deployment log after the first deploy. Missing Composer dependencies, invalid Drupal config, or
+                    unavailable environment variables will be shown there.
+                </p>
+
+                <h2 id="add-environment-variables">8. Add environment variables</h2>
+                <p>
+                    Use project variables for values shared by every environment, such as API keys or third-party service credentials. Use
+                    environment-specific variables when production, development, or preview environments need different values.
+                </p>
+                <p>
+                    Secrets are encrypted at rest. On manual-deploy environments, changes can be staged as pending variables until you apply them.
+                </p>
+
+                <h2 id="set-up-email-delivery">9. Set up email delivery</h2>
+                <p>
+                    Lifna can manage outbound email for Drupal sites, or you can provide your own SMTP provider. Email settings are site-wide and are applied
+                    to each environment through the generated Drupal settings file.
+                </p>
+                <ul>
+                    <li><strong>Platform relay</strong>: use Lifna's configured SMTP relay for straightforward transactional email.</li>
+                    <li><strong>Custom SMTP</strong>: enter the SMTP host, port, username, password, encryption mode, from address, and from name.</li>
+                    <li><strong>Email disabled</strong>: block outbound delivery while still letting Drupal collect test mail safely.</li>
+                </ul>
+                <p>
+                    SMTP passwords are encrypted at rest. If you use a custom domain for sender addresses, configure the provider's DNS records, such as SPF,
+                    DKIM, and DMARC, before relying on production email delivery.
+                </p>
+                <div class="not-prose rounded-xl border border-slate-200 bg-slate-50 p-5">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Email checks before launch</h3>
+                    <ul class="mt-3 space-y-2 text-sm text-slate-700">
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Send a Drupal password reset or contact form test email.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Confirm the from address uses the expected site or customer domain.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Verify SPF, DKIM, and DMARC with the SMTP provider.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Check spam/junk placement for the first real messages.</span></li>
+                    </ul>
+                </div>
+                <p>
+                    In local development, Lifna routes tenant mail to the DDEV Mailpit inbox at <code>https://lifna.ddev.site:8026</code>, so test messages do
+                    not leave your machine.
+                </p>
+
+                <h2 id="configure-site-services">10. Configure site services</h2>
+                <p>Site settings control platform-managed services and access controls:</p>
+                <ul>
+                    <li><strong>Redis</strong>: optional managed Redis cache sidecar for Drupal cache storage.</li>
+                    <li><strong>Access</strong>: hide environments from search engines or restrict viewer IP addresses.</li>
+                    <li><strong>Runtime</strong>: update the site-wide PHP version.</li>
+                </ul>
+                <p>
+                    Lifna writes platform-managed Drupal settings into <code>web/sites/default/lifna.settings.php</code> inside each tenant environment.
+                </p>
+
+                <h2 id="use-preview-environments">11. Use preview environments</h2>
+                <p>
+                    Create preview environments for feature branches or pull requests. Each preview gets its own URL, container, volume, deploy history, and
+                    activity feed, so changes can be tested away from production.
+                </p>
+                <p>Preview environment limits are controlled by the site plan. Delete old previews when they are no longer needed.</p>
+
+                <h2 id="go-live">12. Go live</h2>
+                <p>
+                    Add a custom domain from the site page, then follow the DNS instructions shown in Lifna. Once DNS verifies, Lifna updates routing and
+                    warms the tenant certificate through Traefik.
+                </p>
+                <p>
+                    Before launch, check the deployment log, backups, usage page, security update page, email settings, and any required environment
+                    variables.
+                </p>
+                <div class="not-prose rounded-xl border border-purple-100 bg-purple-50 p-5">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-purple-800">Launch checklist</h3>
+                    <ul class="mt-3 space-y-2 text-sm text-slate-700">
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Production deploy completed without failed actions.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Required environment variables and SMTP settings are present.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Transactional email has been tested from Drupal.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Backups are visible and a fresh backup has completed.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Security updates page has no urgent unresolved work.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Custom domain DNS verifies and HTTPS opens correctly.</span></li>
+                    </ul>
+                </div>
+
+                <h2 id="keep-the-site-healthy">13. Keep the site healthy</h2>
+                <p>
+                    Use the site activity feed to monitor deploys, backups, security update checks, and failed actions. User-triggered deploys run
+                    immediately. Automatic deploys respect each environment's deploy mode; production environments default to manual release.
+                </p>
+            </article>
+        </div>
+    </section>
+</x-docs-shell>

@@ -42,6 +42,7 @@
                         <label for="password" class="block text-sm font-medium text-slate-700 mb-1">New password</label>
                         <input id="password" name="password" type="password" required autocomplete="new-password"
                             class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        <x-password-strength for="password" />
                     </div>
                     <div>
                         <label for="password_confirmation" class="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>

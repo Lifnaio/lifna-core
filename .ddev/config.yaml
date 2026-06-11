@@ -87,13 +87,11 @@ web_environment:
   - MAIL_FROM_ADDRESS=hello@lifna.test
   - MAIL_FROM_NAME=Lifna
   - MAIL_MARKDOWN_THEME=lifna
-  - MAILGUN_DOMAIN=mg.lifna.io
-  - MAILGUN_SECRET=
-  - MAILGUN_ENDPOINT=api.eu.mailgun.net
   - LIFNA_PROVISIONING_DRIVER=real
   - LIFNA_DOMAIN=lifna.test
   - LIFNA_MARKETING_DOMAIN=lifna.ddev.site
   - LIFNA_LOCAL_PORT=8080
+  - LIFNA_DEFAULT_PHP_VERSION=8.4
   - LIFNA_LEGAL_COMPANY_NAME=Lifna
   - LIFNA_LEGAL_TRADING_NAME=Lifna
   - LIFNA_LEGAL_REGISTERED_ADDRESS=Local development
@@ -108,8 +106,16 @@ web_environment:
   - LIFNA_BACKUP_RETENTION_DAYS=30
   - LIFNA_EXPORT_EXPIRY_HOURS=24
   - LIFNA_DELETION_RETENTION_DAYS=30
+  - LIFNA_BUNNY_ENABLED=false
+  - LIFNA_BUNNY_API_KEY=
+  - LIFNA_BUNNY_BASE_URL=https://api.bunny.net
+  - LIFNA_BUNNY_ZONE_PREFIX=lifna-local
+  - LIFNA_BUNNY_HOSTNAME_SUFFIX=b-cdn.net
+  - LIFNA_BUNNY_TIMEOUT=15
   - LIFNA_DOCKER_NETWORK=lifna-net
   - LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
+  - LIFNA_RUNNER_IMAGE_8_3=lifna/drupal-runner:8.3
+  - LIFNA_RUNNER_IMAGE_8_4=lifna/drupal-runner:8.4
   - LIFNA_MARIADB_IMAGE=mariadb:11
   # Shell broker — DDEV exposes container 9223 → host https port 9223 (see web_extra_exposed_ports).
   # The browser connects directly to the broker on the host; Laravel and the broker
@@ -122,6 +128,8 @@ web_environment:
   # the DDEV host. From a sibling container that's host.docker.internal.
   - LIFNA_SMTP_HOST=host.docker.internal
   - LIFNA_SMTP_PORT=1025
+  - LIFNA_SMTP_USERNAME=
+  - LIFNA_SMTP_PASSWORD=
   - LIFNA_SMTP_ENCRYPTION=
   - LIFNA_SMTP_FROM=noreply@lifna.test
   - LIFNA_SMTP_FROM_NAME=Lifna (local)

@@ -40,6 +40,7 @@
                 <label for="password" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Password</label>
                 <input id="password" name="password" type="text" value="{{ old('password') }}" placeholder="Auto-generate"
                     class="mt-1 w-full rounded-xl border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
+                <x-password-strength for="password" />
             </div>
             <div class="lg:col-span-5">
                 <label for="company_name" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Company</label>

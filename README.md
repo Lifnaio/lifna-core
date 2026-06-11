@@ -46,14 +46,14 @@ For each Drupal site you create through the UI, also add an /etc/hosts entry for
 - Local email inbox: `https://lifna.ddev.site:8026` (DDEV Mailpit, MailHog-compatible SMTP on port `1025`)
 - Traefik dashboard: `http://localhost:8081`
 
-The runner image can also be rebuilt directly:
+The runner images can also be rebuilt directly:
 
 ```bash
 cd docker/drupal-runner
 ./build.sh
 ```
 
-If provisioning fails with `pull access denied for lifna/drupal-runner`, the host cannot see the local runner image. Build it on the same Docker host that runs the queue worker, then restart the failed provisioning action from Lifna.
+This builds `lifna/drupal-runner:8.3`, `lifna/drupal-runner:8.4`, and the compatibility alias `lifna/drupal-runner:1.0` pointing at PHP 8.4. If provisioning fails with `pull access denied for lifna/drupal-runner`, the host cannot see the local runner images. Build them on the same Docker host that runs the queue worker, then restart the failed provisioning action from Lifna.
 
 **Demo accounts (created by seeder):**
 
@@ -87,6 +87,10 @@ To tail its output:
 ```bash
 ddev exec supervisorctl tail -f queue
 ```
+
+## Public Documentation
+
+Customer-facing setup documentation lives in the app at `/docs/setting-up-a-site`.
 
 #### Adding Stripe test keys
 
@@ -207,9 +211,9 @@ Business logic lives in `app/Services/`. Controllers are thin.
 For a new Drupal CMS site, the production provisioning flow is:
 
 1. `ProvisionSiteJob` starts on the `provisioning` queue and marks the Action running.
-2. `RealSiteProvisioningService` creates the Docker network/volume and starts `lifna/drupal-runner:1.0`.
+2. `RealSiteProvisioningService` creates the Docker network/volume and starts the runner image for the site's PHP version.
 3. The runner entrypoint scaffolds `drupal/cms`, installs Composer dependencies, ensures Drush exists, and writes SQLite/trusted-host settings.
-4. Lifna writes platform-managed `lifna.settings.php` for Redis, Solr, MariaDB, and SMTP settings.
+4. Lifna writes platform-managed `lifna.settings.php` for Redis, MariaDB, and SMTP settings.
 5. The initial deploy runs `composer install`. If Drupal is already installed it also runs `drush updb`, `drush cim` when config exists, `drush cr`, and a health check; otherwise it leaves the browser installer available at the site URL.
 6. Failure at any step marks the Environment/Site/Action failed and records the useful Docker or Drush output.
 
@@ -235,10 +239,10 @@ Build on the Docker host before creating sites:
 ```bash
 cd /home/lifna/app/docker/drupal-runner
 ./build.sh
-docker image inspect lifna/drupal-runner:1.0
+docker image inspect lifna/drupal-runner:8.3 lifna/drupal-runner:8.4
 ```
 
-The image contains PHP 8.3, Apache, Composer, Git, Node/npm, SQLite, MariaDB client tooling, PHP `pdo_mysql`/`mysqli`, and the Lifna bootstrap scripts:
+Lifna currently exposes PHP `8.3` and `8.4` during site creation and on the project Runtime card. Runtime selection is site-wide: production, staging, and preview environments all use the site's configured PHP version. Changing it requires confirmation, then Lifna restarts each provisioned environment so containers pick up the new runner image. The runner images contain Apache, Composer, Git, Node/npm, SQLite, MariaDB client tooling, PHP `pdo_mysql`/`mysqli`/`bcmath`, and the Lifna bootstrap scripts:
 
 - `entrypoint.sh` scaffolds or clones a Drupal codebase and starts Apache.
 - `lifna-heal.sh` repeatedly repairs known partial Drupal CMS install states during first boot.
@@ -397,7 +401,7 @@ tests/
 
 ## Hetzner Deployment Notes
 
-Production is bootstrapped by cloud-init on Ubuntu 24.04. The cloud-init template at `scripts/cloud-init/hetzner-lifna.yaml` clones this repo and runs `scripts/deploy-hetzner.sh`, so there is one canonical server bootstrap path. The bootstrap installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds `lifna/drupal-runner:1.0`. Traefik serves public HTTPS for `app.lifna.io`, `lifna.io`, and tenant `*.lifna.io` routes; nginx listens privately behind Traefik on port `8080`.
+Production is bootstrapped by cloud-init on Ubuntu 24.04. The cloud-init template at `scripts/cloud-init/hetzner-lifna.yaml` clones this repo and runs `scripts/deploy-hetzner.sh`, so there is one canonical server bootstrap path. The bootstrap installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds the PHP 8.3/8.4 Drupal runner images. Traefik serves public HTTPS for `app.lifna.io`, `lifna.io`, and tenant `*.lifna.io` routes; nginx listens privately behind Traefik on port `8080`.
 
 Preferred first run on a fresh Hetzner server:
 
@@ -448,23 +452,23 @@ LIFNA_DOMAIN=lifna.io
 LIFNA_PROVISIONING_DRIVER=real
 LIFNA_DOCKER_NETWORK=lifna-net
 LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
+LIFNA_DEFAULT_PHP_VERSION=8.4
+LIFNA_RUNNER_IMAGE_8_3=lifna/drupal-runner:8.3
+LIFNA_RUNNER_IMAGE_8_4=lifna/drupal-runner:8.4
 LIFNA_DOCKER_BIN=docker
 MAIL_MAILER=smtp
-MAIL_SCHEME=smtp
-MAIL_HOST=smtp.eu.mailgun.org
-MAIL_PORT=587
-MAIL_USERNAME=postmaster@mg.lifna.io
+MAIL_SCHEME=smtps
+MAIL_HOST=smtp.resend.com
+MAIL_PORT=465
+MAIL_USERNAME=resend
 MAIL_PASSWORD=...
-MAIL_ENCRYPTION=tls
-MAILGUN_DOMAIN=mg.lifna.io
-MAILGUN_SECRET=...
-MAILGUN_ENDPOINT=api.eu.mailgun.net
+MAIL_ENCRYPTION=ssl
 MAIL_MARKDOWN_THEME=lifna
-LIFNA_SMTP_HOST=smtp.eu.mailgun.org
-LIFNA_SMTP_PORT=587
-LIFNA_SMTP_USERNAME=postmaster@mg.lifna.io
+LIFNA_SMTP_HOST=smtp.resend.com
+LIFNA_SMTP_PORT=465
+LIFNA_SMTP_USERNAME=resend
 LIFNA_SMTP_PASSWORD=...
-LIFNA_SMTP_ENCRYPTION=tls
+LIFNA_SMTP_ENCRYPTION=ssl
 ```
 
 DNS:

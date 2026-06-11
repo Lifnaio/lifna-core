@@ -25,6 +25,19 @@ test('user can update their account email and name', function () {
     expect($user->email)->toBe('new@example.com');
 });
 
+test('account password form shows a strength indicator', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('account.show'))
+        ->assertOk()
+        ->assertSee('data-password-strength', false)
+        ->assertSee('12+ characters')
+        ->assertSee('Upper and lower case')
+        ->assertSee('Number')
+        ->assertSee('Symbol');
+});
+
 test('user email must be unique', function () {
     User::factory()->create(['email' => 'taken@example.com']);
     $user = User::factory()->create(['email' => 'current@example.com']);
@@ -47,13 +60,13 @@ test('user can update their password with current password', function () {
     $this->actingAs($user)
         ->patch(route('account.password.update'), [
             'current_password' => 'current-password',
-            'password' => 'new-secure-password',
-            'password_confirmation' => 'new-secure-password',
+            'password' => 'New-secure-password1!',
+            'password_confirmation' => 'New-secure-password1!',
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    expect(Hash::check('new-secure-password', $user->fresh()->password))->toBeTrue();
+    expect(Hash::check('New-secure-password1!', $user->fresh()->password))->toBeTrue();
 });
 
 test('user cannot update password with wrong current password', function () {
@@ -64,10 +77,26 @@ test('user cannot update password with wrong current password', function () {
     $this->actingAs($user)
         ->patch(route('account.password.update'), [
             'current_password' => 'wrong-password',
-            'password' => 'new-secure-password',
-            'password_confirmation' => 'new-secure-password',
+            'password' => 'New-secure-password1!',
+            'password_confirmation' => 'New-secure-password1!',
         ])
         ->assertSessionHasErrors(['current_password']);
+
+    expect(Hash::check('current-password', $user->fresh()->password))->toBeTrue();
+});
+
+test('user cannot update password to a weak password', function () {
+    $user = User::factory()->create([
+        'password' => Hash::make('current-password'),
+    ]);
+
+    $this->actingAs($user)
+        ->patch(route('account.password.update'), [
+            'current_password' => 'current-password',
+            'password' => 'weak-password',
+            'password_confirmation' => 'weak-password',
+        ])
+        ->assertSessionHasErrors(['password']);
 
     expect(Hash::check('current-password', $user->fresh()->password))->toBeTrue();
 });

@@ -8,7 +8,6 @@ test('emits redis block when redis_enabled', function () {
     $site = Site::factory()->create([
         'slug' => 'acme',
         'redis_enabled' => true,
-        'solr_enabled' => false,
         'email_use_platform_relay' => false,
     ]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
@@ -28,23 +27,12 @@ test('omits redis block when disabled', function () {
     expect($out)->not->toContain('redis.connection');
 });
 
-test('emits solr block only when both solr_enabled AND solr_addon_active', function () {
-    $site = Site::factory()->create([
-        'slug' => 'acme',
-        'solr_enabled' => true,
-        'solr_addon_active' => true,
-        'email_use_platform_relay' => false,
-    ]);
+test('does not emit managed solr config', function () {
+    $site = Site::factory()->create(['email_use_platform_relay' => false]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
 
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
-    expect($out)->toContain('search_api.server.lifna_solr')
-        ->and($out)->toContain("'lifna-acme-solr'");
-
-    // Toggle off the addon flag — config must drop out (no billing → no service).
-    $site->update(['solr_addon_active' => false]);
-    $out2 = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
-    expect($out2)->not->toContain('search_api.server.lifna_solr');
+    expect($out)->not->toContain('search_api.server.lifna_solr');
 });
 
 test('platform email block uses config values', function () {
@@ -80,6 +68,37 @@ test('custom SMTP block uses encrypted password from site', function () {
     expect($out)->toContain('Customer-supplied SMTP')
         ->and($out)->toContain('plain-password')   // generator decrypts before emitting
         ->and($out)->toContain('custom.smtp.test');
+});
+
+test('disabled email uses Drupal test mail collector', function () {
+    $site = Site::factory()->create([
+        'email_sending_enabled' => false,
+        'email_use_platform_relay' => true,
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain('Email disabled')
+        ->and($out)->toContain("\$settings['lifna_email_sending_enabled'] = false")
+        ->and($out)->toContain("'test_mail_collector'")
+        ->and($out)->not->toContain('symfony_mailer');
+});
+
+test('site access control settings are emitted', function () {
+    $site = Site::factory()->create([
+        'hide_from_search_engines' => true,
+        'access_allowed_ips' => ['203.0.113.10', '198.51.100.0/24'],
+        'email_use_platform_relay' => false,
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain("\$settings['lifna_hide_from_search_engines'] = true")
+        ->and($out)->toContain("\$settings['lifna_access_allowed_ips']")
+        ->and($out)->toContain('203.0.113.10')
+        ->and($out)->toContain('198.51.100.0/24');
 });
 
 test('mariadb block emitted only when site uses mariadb AND env has db creds', function () {

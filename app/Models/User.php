@@ -15,7 +15,7 @@ class User extends Authenticatable
     use Billable, HasFactory, HasRoles, Notifiable, SoftDeletes;
 
     protected $fillable = [
-        'name', 'email', 'password', 'account_type', 'company_name', 'phone', 'country',
+        'name', 'email', 'email_verified_at', 'password', 'account_type', 'company_name', 'phone', 'country',
         'terms_accepted_at', 'privacy_accepted_at', 'dpa_accepted_at',
         'marketing_consent', 'marketing_consent_at', 'blocked_at',
         'github_id', 'github_username', 'github_token', 'github_connected_at',
@@ -65,6 +65,11 @@ class User extends Authenticatable
     public function supportTickets()
     {
         return $this->hasMany(SupportTicket::class);
+    }
+
+    public function localAccessTokens()
+    {
+        return $this->hasMany(LocalAccessToken::class);
     }
 
     public function deletionRequests()

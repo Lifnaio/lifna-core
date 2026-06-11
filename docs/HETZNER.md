@@ -77,7 +77,7 @@ It also enables fail2ban and UFW with inbound access limited to SSH, HTTP, and H
 sudo -u lifna -i
 cd app
 cp .env.production.example .env
-nano .env          # set DB_PASSWORD, STRIPE_SECRET, MAILGUN_*, AWS_*
+nano .env          # set DB_PASSWORD, STRIPE_SECRET, Resend SMTP, AWS_*
 php artisan key:generate
 php artisan migrate --force
 php artisan db:seed --class=DatabaseSeeder   # creates roles + admin user
@@ -89,30 +89,27 @@ php artisan db:seed --class=DatabaseSeeder   # creates roles + admin user
 supervisorctl restart lifna-queue:*
 ```
 
-## 6. Mailgun
+## 6. Resend
 
-Use a Mailgun EU-region sending domain for production, for example `mg.lifna.io`.
-Add the DNS records Mailgun gives you for SPF, DKIM, tracking, and bounce handling,
-then set these values in `.env`:
+Verify the Lifna sending domain in Resend, add the DNS records Resend gives you
+for SPF, DKIM, tracking, and bounce handling, then set these values in `.env`:
+Use the Resend API key as both `MAIL_PASSWORD` and `LIFNA_SMTP_PASSWORD`.
 
 ```dotenv
 MAIL_MAILER=smtp
-MAIL_SCHEME=smtp
-MAIL_HOST=smtp.eu.mailgun.org
-MAIL_PORT=587
-MAIL_USERNAME=postmaster@mg.lifna.io
+MAIL_SCHEME=smtps
+MAIL_HOST=smtp.resend.com
+MAIL_PORT=465
+MAIL_USERNAME=resend
 MAIL_PASSWORD=...
-MAIL_ENCRYPTION=tls
-MAILGUN_DOMAIN=mg.lifna.io
-MAILGUN_SECRET=...
-MAILGUN_ENDPOINT=api.eu.mailgun.net
+MAIL_ENCRYPTION=ssl
 MAIL_MARKDOWN_THEME=lifna
 
-LIFNA_SMTP_HOST=smtp.eu.mailgun.org
-LIFNA_SMTP_PORT=587
-LIFNA_SMTP_USERNAME=postmaster@mg.lifna.io
+LIFNA_SMTP_HOST=smtp.resend.com
+LIFNA_SMTP_PORT=465
+LIFNA_SMTP_USERNAME=resend
 LIFNA_SMTP_PASSWORD=...
-LIFNA_SMTP_ENCRYPTION=tls
+LIFNA_SMTP_ENCRYPTION=ssl
 LIFNA_SMTP_FROM=noreply@lifna.io
 ```
 
@@ -121,7 +118,7 @@ sites as the default platform relay, so customer sites can send basic email
 without each customer configuring SMTP.
 
 Local DDEV email stays inside the local MailHog-compatible inbox at
-`https://lifna.ddev.site:8026`; do not use real Mailgun credentials locally.
+`https://lifna.ddev.site:8026`; do not use real Resend credentials locally.
 
 ## 7. Stripe webhook
 

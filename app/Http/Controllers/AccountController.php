@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Services\DeletionService;
+use App\Services\PasswordPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class AccountController extends Controller
 {
@@ -33,11 +33,11 @@ class AccountController extends Controller
         return back()->with('success', 'Account details updated.');
     }
 
-    public function updatePassword(Request $request)
+    public function updatePassword(Request $request, PasswordPolicy $passwordPolicy)
     {
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::min(10)],
+            'password' => $passwordPolicy->rules(extra: ['confirmed']),
         ]);
 
         $request->user()->update([

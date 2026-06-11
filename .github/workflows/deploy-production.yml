@@ -90,15 +90,22 @@ jobs:
 
       - name: Verify runner tools
         run: |
-          docker run --rm --entrypoint sh lifna/drupal-runner:1.0 -lc '
+          docker run --rm --entrypoint php lifna/drupal-runner:8.3 -r "exit(str_starts_with(PHP_VERSION, \"8.3.\") ? 0 : 1);"
+          docker run --rm --entrypoint sh lifna/drupal-runner:8.4 -lc '
             php -v
-            php -m | grep -E "^(pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            php -r "exit(version_compare(PHP_VERSION, \"8.4.1\", \">=\") ? 0 : 1);"
+            php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
             composer --version
             git --version
             node --version
             npm --version
             command -v lifna-heal
             command -v lifna-sqlite3mysql
+          '
+          docker run --rm --entrypoint sh lifna/drupal-runner:8.3 -lc '
+            php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            composer --version
+            command -v lifna-heal
           '
 
   deploy:

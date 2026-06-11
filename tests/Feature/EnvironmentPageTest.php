@@ -1,0 +1,94 @@
+<?php
+
+use App\Models\Action;
+use App\Models\Environment;
+use App\Models\Site;
+use App\Models\User;
+
+test('environment page groups controls and keeps active health copy calm', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Jane',
+        'slug' => 'jane',
+        'php_version' => '8.3',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'status' => 'active',
+        'server_path' => '/srv/lifna/jane/main',
+        'health_message' => 'Health checks passed (HTTP 200, Drupal bootstrap ok).',
+        'deploy_mode' => 'manual',
+    ]);
+    $env->env_vars = ['STRIPE_SECRET_KEY' => 'sk_test_value'];
+    $env->save();
+
+    Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'db_query',
+        'status' => 'failed',
+        'message' => 'A historical query failed.',
+        'created_at' => now()->subMinutes(2),
+        'updated_at' => now()->subMinutes(2),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('Environment controls')
+        ->assertSee('Quick links')
+        ->assertSee('Drupal maintenance')
+        ->assertSee('Data and access')
+        ->assertSee('Clear cache')
+        ->assertSee('Run cron')
+        ->assertSee('DB console')
+        ->assertSee('Shell')
+        ->assertSee('Backups')
+        ->assertSee('Env vars')
+        ->assertSee('Environment summary')
+        ->assertSee('Deployment')
+        ->assertSee('Health')
+        ->assertSee('Last health check')
+        ->assertSee('Recent activity')
+        ->assertDontSee('Current issue')
+        ->assertDontSee('Current error')
+        ->assertDontSee('Activity filters')
+        ->assertDontSee('Runtime')
+        ->assertDontSee('Deploy mode')
+        ->assertDontSee('MORE');
+});
+
+test('failed environment page surfaces the current issue', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'status' => 'failed',
+        'health_message' => 'Container failed health check.',
+    ]);
+
+    Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'deploy',
+        'status' => 'failed',
+        'message' => 'Deploy failed during health check.',
+        'created_at' => now()->subMinutes(4),
+        'updated_at' => now()->subMinutes(4),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('Current issue')
+        ->assertSee('Container failed health check.')
+        ->assertSee('View error log')
+        ->assertDontSee('Last health check');
+});

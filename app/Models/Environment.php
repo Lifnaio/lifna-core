@@ -30,6 +30,7 @@ class Environment extends Model
         return [
             'is_primary' => 'boolean',
             'auto_deploy' => 'boolean',
+            'health_ok' => 'boolean',
             'custom_domain_verified' => 'boolean',
             'last_deploy_at' => 'datetime',
             'last_health_check_at' => 'datetime',
