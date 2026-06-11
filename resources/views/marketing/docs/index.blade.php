@@ -46,17 +46,18 @@ https://project.lifna.io</code></pre>
             </div>
             <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 @foreach ([
-                    ['lucide:rocket', 'Quick start', 'Create your first Drupal site and complete the initial setup.', route('docs.setting-up-a-site')],
-                    ['lucide:server-cog', 'Supported runtimes', 'PHP, database, and Drupal project requirements.', route('docs.php')],
-                    ['lucide:laptop', 'Run locally first', 'Prepare and test a Drupal repository before importing it.', route('docs.setting-up-a-site') . '#get-a-site-ready-locally'],
-                    ['lucide:github', 'Git imports', 'Connect GitHub, import a repository, and deploy branches.', route('docs.setting-up-a-site') . '#connect-github-for-existing-projects'],
-                    ['lucide:git-branch', 'Environments', 'Work with production, development, and preview environments.', route('docs.setting-up-a-site') . '#use-preview-environments'],
-                    ['lucide:key-round', 'Environment variables', 'Add shared and environment-specific secrets safely.', route('docs.setting-up-a-site') . '#add-environment-variables'],
-                    ['lucide:mail', 'Email delivery', 'Choose the platform relay or bring your own SMTP provider.', route('docs.setting-up-a-site') . '#set-up-email-delivery'],
-                    ['lucide:shield-check', 'Access controls', 'Configure Redis, search visibility, and IP restrictions.', route('docs.setting-up-a-site') . '#configure-site-services'],
-                    ['lucide:globe', 'Go live', 'Add DNS, warm certificates, and check launch readiness.', route('docs.setting-up-a-site') . '#go-live'],
-                ] as [$icon, $title, $copy, $href])
-                    <a href="{{ $href }}" class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-purple-200 hover:shadow-md">
+        ['lucide:rocket', 'Quick start', 'Create your first Drupal site and complete the initial setup.', route('docs.setting-up-a-site')],
+        ['lucide:server-cog', 'Supported runtimes', 'PHP, database, and Drupal project requirements.', route('docs.php')],
+        ['lucide:laptop', 'Run locally first', 'Prepare and test a Drupal repository before importing it.', route('docs.setting-up-a-site') . '#get-a-site-ready-locally'],
+        ['lucide:github', 'Git imports', 'Connect GitHub, import a repository, and deploy branches.', route('docs.setting-up-a-site') . '#connect-github-for-existing-projects'],
+        ['lucide:git-branch', 'Environments', 'Work with production, development, and preview environments.', route('docs.setting-up-a-site') . '#use-preview-environments'],
+        ['lucide:key-round', 'Environment variables', 'Add shared and environment-specific secrets safely.', route('docs.setting-up-a-site') . '#add-environment-variables'],
+        ['lucide:mail', 'Email delivery', 'Choose the platform relay or bring your own SMTP provider.', route('docs.setting-up-a-site') . '#set-up-email-delivery'],
+        ['lucide:shield-check', 'Access controls', 'Configure Redis, search visibility, and IP restrictions.', route('docs.setting-up-a-site') . '#configure-site-services'],
+        ['lucide:globe', 'Go live', 'Add DNS, warm certificates, and check launch readiness.', route('docs.setting-up-a-site') . '#go-live'],
+    ] as [$icon, $title, $copy, $href])
+                    <a href="{{ $href }}"
+                        class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-purple-200 hover:shadow-md">
                         <div class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-purple-50 text-purple-700">
                             <iconify-icon icon="{{ $icon }}" class="text-xl"></iconify-icon>
                         </div>
@@ -80,7 +81,8 @@ https://project.lifna.io</code></pre>
             <div class="grid gap-3 sm:grid-cols-3">
                 @foreach ([['1', 'Connect', 'Authorise GitHub and choose a repository.'], ['2', 'Deploy', 'Run Composer, Drupal updates, config import, and cache rebuild.'], ['3', 'Promote', 'Review in a preview or develop environment before production.']] as [$num, $title, $copy])
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                        <div class="mb-4 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-700 text-sm font-bold text-white">{{ $num }}</div>
+                        <div class="mb-4 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-700 text-sm font-bold text-white">{{ $num }}
+                        </div>
                         <h3 class="font-bold text-slate-950">{{ $title }}</h3>
                         <p class="mt-2 text-sm leading-6 text-slate-600">{{ $copy }}</p>
                     </div>

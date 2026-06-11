@@ -94,8 +94,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <x-card title="Visitor report" subtitle="Daily visits from usage snapshots.">
             @if ($visitorSeries->isEmpty())
-                <x-empty-state icon="lucide:users" title="No visitor data yet"
-                    description="Traffic data will appear after the next usage collection." />
+                <x-empty-state icon="lucide:users" title="No visitor data yet" description="Traffic data will appear after the next usage collection." />
             @else
                 <div class="relative h-72">
                     <canvas id="lifna-visitors-chart" data-series='@json($visitorSeries)'></canvas>

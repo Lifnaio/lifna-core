@@ -6,8 +6,11 @@
 @endphp
 
 <x-app-layout :title="$site->name . ' settings'" :currentSite="$site">
-    <x-page-header :title="$site->name . ' settings'" icon="lucide:settings"
-        :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Settings']]">
+    <x-page-header :title="$site->name . ' settings'" icon="lucide:settings" :breadcrumbs="[
+        ['label' => 'Sites', 'url' => route('sites.index')],
+        ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+        ['label' => 'Settings'],
+    ]">
         <x-slot:meta>
             <span>Site-wide settings apply to every environment.</span>
         </x-slot:meta>
@@ -114,7 +117,8 @@
                                 </div>
                                 <div>
                                     <p class="text-xs font-medium text-slate-500">DNS target</p>
-                                    <code class="mt-1 block break-all rounded bg-white px-2 py-1 text-xs text-slate-800">CNAME {{ $site->custom_domain ?: 'cdn.example.com' }} -> {{ $site->bunnyDnsTarget() }}</code>
+                                    <code class="mt-1 block break-all rounded bg-white px-2 py-1 text-xs text-slate-800">CNAME
+                                        {{ $site->custom_domain ?: 'cdn.example.com' }} -> {{ $site->bunnyDnsTarget() }}</code>
                                 </div>
                             </div>
                             @if ($site->bunny_last_synced_at)
@@ -166,7 +170,8 @@
                                 class="mt-1 text-purple-700 focus:ring-purple-700">
                             <span>
                                 <span class="block font-medium text-slate-900">Platform relay</span>
-                                <span class="block text-xs text-slate-500 mt-0.5">{{ number_format(config('lifna.platform_smtp.monthly_quota')) }} emails/month included.</span>
+                                <span class="block text-xs text-slate-500 mt-0.5">{{ number_format(config('lifna.platform_smtp.monthly_quota')) }}
+                                    emails/month included.</span>
                             </span>
                         </label>
                         <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer">
@@ -199,8 +204,9 @@
                             </label>
                             <label class="block">
                                 <span class="block text-xs font-medium text-slate-600 mb-1">Password</span>
-                                <input type="password" name="smtp_password" placeholder="{{ $site->smtp_password ? 'Leave blank to keep current password' : '' }}"
-                                    autocomplete="new-password" class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                                <input type="password" name="smtp_password"
+                                    placeholder="{{ $site->smtp_password ? 'Leave blank to keep current password' : '' }}" autocomplete="new-password"
+                                    class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
                             </label>
                             <label class="block">
                                 <span class="block text-xs font-medium text-slate-600 mb-1">Encryption</span>
@@ -255,13 +261,34 @@
         <aside class="space-y-5">
             <x-card title="Current state">
                 <dl class="space-y-2 text-sm">
-                    <div class="flex justify-between"><dt class="text-slate-500">Runtime</dt><dd class="font-medium text-slate-900">PHP {{ $site->php_version }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Database</dt><dd class="font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Redis</dt><dd class="font-medium text-slate-900">{{ $site->redis_enabled ? 'Enabled' : 'Off' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">CDN</dt><dd class="font-medium text-slate-900">{{ $site->hasBunnyCdn() ? 'Bunny' : 'Off' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Email</dt><dd class="font-medium text-slate-900">{{ $site->email_sending_enabled ? 'Enabled' : 'Disabled' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Search</dt><dd class="font-medium text-slate-900">{{ $site->hide_from_search_engines ? 'Hidden' : 'Indexable' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">Access</dt><dd class="font-medium text-slate-900">{{ count($site->accessAllowedIps()) ? 'Restricted' : 'Public' }}</dd></div>
+                    <div class="flex justify-between">
+                        <dt class="text-slate-500">Runtime</dt>
+                        <dd class="font-medium text-slate-900">PHP {{ $site->php_version }}</dd>
+                    </div>
+                    <div class="flex justify-between">
+                        <dt class="text-slate-500">Database</dt>
+                        <dd class="font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd>
+                    </div>
+                    <div class="flex justify-between">
+                        <dt class="text-slate-500">Redis</dt>
+                        <dd class="font-medium text-slate-900">{{ $site->redis_enabled ? 'Enabled' : 'Off' }}</dd>
+                    </div>
+                    <div class="flex justify-between">
+                        <dt class="text-slate-500">CDN</dt>
+                        <dd class="font-medium text-slate-900">{{ $site->hasBunnyCdn() ? 'Bunny' : 'Off' }}</dd>
+                    </div>
+                    <div class="flex justify-between">
+                        <dt class="text-slate-500">Email</dt>
+                        <dd class="font-medium text-slate-900">{{ $site->email_sending_enabled ? 'Enabled' : 'Disabled' }}</dd>
+                    </div>
+                    <div class="flex justify-between">
+                        <dt class="text-slate-500">Search</dt>
+                        <dd class="font-medium text-slate-900">{{ $site->hide_from_search_engines ? 'Hidden' : 'Indexable' }}</dd>
+                    </div>
+                    <div class="flex justify-between">
+                        <dt class="text-slate-500">Access</dt>
+                        <dd class="font-medium text-slate-900">{{ count($site->accessAllowedIps()) ? 'Restricted' : 'Public' }}</dd>
+                    </div>
                 </dl>
             </x-card>
 

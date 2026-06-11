@@ -30,7 +30,7 @@
         'billing_required' => 'warning',
         default => 'neutral',
     };
-    $emailStatus = ! $site->email_sending_enabled ? 'Disabled' : ($site->email_use_platform_relay ? 'Platform relay' : 'Custom SMTP');
+    $emailStatus = !$site->email_sending_enabled ? 'Disabled' : ($site->email_use_platform_relay ? 'Platform relay' : 'Custom SMTP');
     $isFreeTrial = $site->isFree() && $site->isInTrialPeriod();
     $planCardTitle = $isFreeTrial ? 'Live trial' : 'Activate Live';
     $planCardSubtitle = $isFreeTrial
@@ -169,7 +169,7 @@
 
                         return $prodEnv?->id ?? 0;
                     });
-                    $treeRoots = $prodEnv ? collect([$prodEnv]) : ($childrenByParentId->get(0) ?? collect());
+                    $treeRoots = $prodEnv ? collect([$prodEnv]) : $childrenByParentId->get(0) ?? collect();
                 @endphp
                 <x-card title="Environment tree" subtitle="Production is the root. Test and preview environments branch from their parent.">
                     <x-slot:actions>
@@ -198,7 +198,8 @@
                                         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                             <div>
                                                 <p class="text-sm font-semibold text-slate-900">Create a test branch from production</p>
-                                                <p class="mt-1 text-xs text-slate-500">Use develop or previews to verify changes before promoting them back to main.</p>
+                                                <p class="mt-1 text-xs text-slate-500">Use develop or previews to verify changes before promoting them back to
+                                                    main.</p>
                                             </div>
                                             <x-button variant="primary" size="sm" icon="lucide:plus">Create environment</x-button>
                                         </div>
@@ -328,8 +329,10 @@
                         @if ($site->custom_domain)
                             @php
                                 $dnsTone =
-                                    ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$site->domain_status] ?? 'neutral';
-                                $sslTone = ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$site->ssl_status] ?? 'neutral';
+                                    ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$site->domain_status] ??
+                                    'neutral';
+                                $sslTone =
+                                    ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$site->ssl_status] ?? 'neutral';
                             @endphp
                             <dd class="mt-1 flex flex-wrap items-center gap-1.5">
                                 <code class="max-w-full truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{{ $site->custom_domain }}</code>
@@ -354,7 +357,8 @@
                         @if ($site->domain_status !== 'verified')
                             <div class="mt-3 space-y-2">
                                 <p class="text-xs text-slate-600">Add this CNAME at your registrar:</p>
-                                <code class="block rounded border border-slate-200 bg-white p-2 text-[11px] font-mono text-slate-700 break-all">CNAME {{ $site->custom_domain }} -> {{ $site->slug }}.{{ config('lifna.domain') }}</code>
+                                <code class="block rounded border border-slate-200 bg-white p-2 text-[11px] font-mono text-slate-700 break-all">CNAME
+                                    {{ $site->custom_domain }} -> {{ $site->slug }}.{{ config('lifna.domain') }}</code>
                                 @if ($site->domain_check_error)
                                     <p class="text-xs text-red-600">{{ $site->domain_check_error }}</p>
                                 @endif
@@ -370,7 +374,7 @@
                             <p class="mt-3 text-xs text-slate-600">DNS is verified. SSL is {{ $site->ssl_status }}.</p>
                         @endif
                     </details>
-                @elseif (! $site->isFree())
+                @elseif (!$site->isFree())
                     <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
                         <summary class="cursor-pointer text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded">
                             Add custom domain
@@ -490,8 +494,8 @@
             {{-- Plan activation modal (used by the plan and launch CTAs) --}}
             @if ($site->isFree())
                 <x-confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate your Live site plan"
-                    message="Unlock MariaDB, custom domains, and all production features." :confirmLabel="'Activate — ' . $monthlyPriceLabel" confirmTone="primary"
-                    cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
+                    message="Unlock MariaDB, custom domains, and all production features." :confirmLabel="'Activate — ' . $monthlyPriceLabel" confirmTone="primary" cancelLabel="Maybe later"
+                    :action="route('sites.billing.activate', $site->slug)">
                     <x-slot:extra>
                         <ul class="space-y-1.5 text-sm text-slate-700">
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>

@@ -42,12 +42,31 @@
                 symbol: value => /[^A-Za-z0-9]/.test(value),
             };
 
-            const states = [
-                { label: 'Required', text: 'text-slate-500', bar: 'bg-slate-200' },
-                { label: 'Weak', text: 'text-red-700', bar: 'bg-red-500' },
-                { label: 'Fair', text: 'text-amber-700', bar: 'bg-amber-500' },
-                { label: 'Good', text: 'text-blue-700', bar: 'bg-blue-500' },
-                { label: 'Strong', text: 'text-emerald-700', bar: 'bg-emerald-500' },
+            const states = [{
+                    label: 'Required',
+                    text: 'text-slate-500',
+                    bar: 'bg-slate-200'
+                },
+                {
+                    label: 'Weak',
+                    text: 'text-red-700',
+                    bar: 'bg-red-500'
+                },
+                {
+                    label: 'Fair',
+                    text: 'text-amber-700',
+                    bar: 'bg-amber-500'
+                },
+                {
+                    label: 'Good',
+                    text: 'text-blue-700',
+                    bar: 'bg-blue-500'
+                },
+                {
+                    label: 'Strong',
+                    text: 'text-emerald-700',
+                    bar: 'bg-emerald-500'
+                },
             ];
 
             const setClasses = (element, add, remove) => {
@@ -100,6 +119,7 @@
 
             document.addEventListener('DOMContentLoaded', initPasswordStrength);
             initPasswordStrength();
-        })();
+        })
+        ();
     </script>
 @endonce

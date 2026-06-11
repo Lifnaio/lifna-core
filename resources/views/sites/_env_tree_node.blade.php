@@ -8,8 +8,8 @@
     };
     $nextVisited = array_merge($visited, [$env->id]);
     $children = ($childrenByParentId->get($env->id) ?? collect())
-        ->reject(fn ($child) => in_array($child->id, $nextVisited, true))
-        ->sortBy(fn ($child) => sprintf('%02d-%s', ['development' => 0, 'preview' => 1][$child->type] ?? 9, $child->name))
+        ->reject(fn($child) => in_array($child->id, $nextVisited, true))
+        ->sortBy(fn($child) => sprintf('%02d-%s', ['development' => 0, 'preview' => 1][$child->type] ?? 9, $child->name))
         ->values();
 @endphp
 

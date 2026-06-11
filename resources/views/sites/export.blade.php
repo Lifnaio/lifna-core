@@ -24,8 +24,8 @@
                     <li>Install <a href="https://ddev.readthedocs.io" target="_blank" class="text-purple-700">DDEV</a> on your machine</li>
                     <li>Choose <strong>Lifna local dev kit</strong> below for a ready-to-run bundle</li>
                     <li>Extract the archive into an empty folder and run <code class="bg-slate-100 px-1 rounded">./lifna-local-setup.sh</code></li>
-                    <li>Use <code class="bg-slate-100 px-1 rounded">ddev pull lifna</code>, <code
-                            class="bg-slate-100 px-1 rounded">ddev push lifna</code>, and <code class="bg-slate-100 px-1 rounded">ddev lifna status</code>
+                    <li>Use <code class="bg-slate-100 px-1 rounded">ddev pull lifna</code>, <code class="bg-slate-100 px-1 rounded">ddev push lifna</code>, and
+                        <code class="bg-slate-100 px-1 rounded">ddev lifna status</code>
                     </li>
                 </ol>
                 <p class="text-xs text-slate-500 mt-2">
@@ -44,7 +44,8 @@
                 @php($connectCommand = 'ddev lifna connect --site=' . $localAccessToken['site_slug'] . ' --environment=' . $localAccessToken['environment_slug'] . ' --base-url=' . $baseUrl . ($baseUrl === 'https://app.lifna.com' ? '' : ' --dev'))
                 <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 mb-4">
                     <p class="font-semibold">Token for {{ $localAccessToken['site_slug'] }}/{{ $localAccessToken['environment_slug'] }}</p>
-                    <p class="mt-2 text-xs text-emerald-800">Copy this token now; Lifna only shows it once. Paste it when <code>ddev lifna connect</code> prompts for <code>LIFNA_TOKEN</code>.</p>
+                    <p class="mt-2 text-xs text-emerald-800">Copy this token now; Lifna only shows it once. Paste it when <code>ddev lifna connect</code>
+                        prompts for <code>LIFNA_TOKEN</code>.</p>
                     <pre class="mt-3 overflow-x-auto rounded bg-white p-3 text-xs text-slate-900">{{ $localAccessToken['plain'] }}</pre>
                     <p class="mt-3 text-xs text-emerald-800">Then run this from your DDEV project:</p>
                     <pre class="mt-2 overflow-x-auto rounded bg-white p-3 text-xs text-slate-900">{{ $connectCommand }}</pre>
@@ -80,7 +81,8 @@
                         Push
                     </label>
                     <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">
-                        <input type="checkbox" name="abilities[]" value="lifecycle" checked class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <input type="checkbox" name="abilities[]" value="lifecycle" checked
+                            class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                         Spinup / pause
                     </label>
                 </div>

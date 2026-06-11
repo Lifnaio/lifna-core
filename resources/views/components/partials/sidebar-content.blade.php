@@ -1,7 +1,8 @@
 @props(['userSites', 'contextSite', 'siteNav'])
 
 @php
-    $navLinkBase = 'group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
+    $navLinkBase =
+        'group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
     $navLinkActive = 'bg-white/[0.08] text-white ring-1 ring-white/10';
     $navLinkInactive = 'text-slate-300 hover:bg-white/[0.06] hover:text-white';
     $navIconBase = 'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors';
@@ -14,10 +15,13 @@
 {{-- Logo + project switcher --}}
 <div class="px-4 pt-5 pb-3">
     <div class="flex items-center justify-between gap-3 px-2">
-        <a href="{{ route('dashboard') }}" class="flex items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-300">
+        <a href="{{ route('dashboard') }}"
+            class="flex items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-300">
             <x-application-logo markClass="w-9 h-9 rounded-lg" textClass="text-xl font-extrabold text-white" />
         </a>
-        <button type="button" data-sidebar-close class="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300" aria-label="Close navigation">
+        <button type="button" data-sidebar-close
+            class="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
+            aria-label="Close navigation">
             <iconify-icon icon="lucide:x" class="text-xl"></iconify-icon>
         </button>
     </div>
@@ -41,7 +45,8 @@
                     @php($isCurrentProject = $s->id === $contextSite->id)
                     <a href="{{ route('sites.show', $s->slug) }}" role="menuitem"
                         class="flex items-center gap-2 px-3 py-2.5 text-sm transition-colors {{ $isCurrentProject ? 'bg-purple-50 font-semibold text-purple-800' : 'text-slate-700 hover:bg-slate-50' }}">
-                        <iconify-icon icon="lucide:globe" class="flex-shrink-0 text-base {{ $isCurrentProject ? 'text-purple-600' : 'text-slate-400' }}"></iconify-icon>
+                        <iconify-icon icon="lucide:globe"
+                            class="flex-shrink-0 text-base {{ $isCurrentProject ? 'text-purple-600' : 'text-slate-400' }}"></iconify-icon>
                         <span class="truncate">{{ $s->name }}</span>
                         @if ($s->id === $contextSite->id)
                             <iconify-icon icon="lucide:check" class="ml-auto flex-shrink-0 text-purple-700"></iconify-icon>
@@ -49,7 +54,8 @@
                     </a>
                 @endforeach
                 <div class="border-t border-slate-100">
-                    <a href="{{ route('sites.create') }}" role="menuitem" class="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-purple-700 hover:bg-purple-50">
+                    <a href="{{ route('sites.create') }}" role="menuitem"
+                        class="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-purple-700 hover:bg-purple-50">
                         <iconify-icon icon="lucide:plus" class="flex-shrink-0"></iconify-icon>
                         <span>Create site</span>
                     </a>
@@ -63,8 +69,7 @@
     {{-- Top-level nav --}}
     <div class="space-y-1">
         @php($dashboardActive = request()->routeIs('dashboard'))
-        <a href="{{ route('dashboard') }}"
-            @if ($dashboardActive) aria-current="page" @endif
+        <a href="{{ route('dashboard') }}" @if ($dashboardActive) aria-current="page" @endif
             class="{{ $navLinkBase }} {{ $dashboardActive ? $navLinkActive : $navLinkInactive }}">
             <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $dashboardActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
             <span class="{{ $navIconBase }} {{ $dashboardActive ? $navIconActive : $navIconInactive }}">
@@ -73,8 +78,7 @@
             <span class="truncate">Overview</span>
         </a>
         @php($sitesActive = request()->routeIs('sites.index') || request()->routeIs('sites.create'))
-        <a href="{{ route('sites.index') }}"
-            @if ($sitesActive) aria-current="page" @endif
+        <a href="{{ route('sites.index') }}" @if ($sitesActive) aria-current="page" @endif
             class="{{ $navLinkBase }} {{ $sitesActive ? $navLinkActive : $navLinkInactive }}">
             <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $sitesActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
             <span class="{{ $navIconBase }} {{ $sitesActive ? $navIconActive : $navIconInactive }}">
@@ -90,10 +94,10 @@
             <p class="{{ $sectionLabelClass }}">{{ $contextSite->slug }}</p>
             <div class="space-y-1">
                 @foreach ($siteNav as $item)
-                    <a href="{{ $item['href'] }}"
-                        @if ($item['active']) aria-current="page" @endif
+                    <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
                         class="{{ $navLinkBase }} {{ $item['active'] ? $navLinkActive : $navLinkInactive }}">
-                        <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $item['active'] ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                        <span aria-hidden="true"
+                            class="{{ $navMarkerBase }} {{ $item['active'] ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                         <span class="{{ $navIconBase }} {{ $item['active'] ? $navIconActive : $navIconInactive }}">
                             <iconify-icon icon="{{ $item['icon'] }}" class="text-lg"></iconify-icon>
                         </span>
@@ -110,8 +114,7 @@
         <div class="space-y-1">
             @if (auth()->user()->isAgency())
                 @php($agencyActive = request()->routeIs('agency.dashboard'))
-                <a href="{{ route('agency.dashboard') }}"
-                    @if ($agencyActive) aria-current="page" @endif
+                <a href="{{ route('agency.dashboard') }}" @if ($agencyActive) aria-current="page" @endif
                     class="{{ $navLinkBase }} {{ $agencyActive ? $navLinkActive : $navLinkInactive }}">
                     <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $agencyActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                     <span class="{{ $navIconBase }} {{ $agencyActive ? $navIconActive : $navIconInactive }}">
@@ -119,16 +122,14 @@
                     </span>
                     <span class="truncate">Clients</span>
                 </a>
-                <a href="{{ route('agency.dashboard') }}#markup"
-                    class="{{ $navLinkBase }} {{ $navLinkInactive }}">
+                <a href="{{ route('agency.dashboard') }}#markup" class="{{ $navLinkBase }} {{ $navLinkInactive }}">
                     <span aria-hidden="true" class="{{ $navMarkerBase }} opacity-0 group-hover:opacity-50"></span>
                     <span class="{{ $navIconBase }} {{ $navIconInactive }}">
                         <iconify-icon icon="lucide:tag" class="text-lg"></iconify-icon>
                     </span>
                     <span class="truncate">Billing &amp; markup</span>
                 </a>
-                <a href="{{ route('agency.dashboard') }}#payouts"
-                    class="{{ $navLinkBase }} {{ $navLinkInactive }}">
+                <a href="{{ route('agency.dashboard') }}#payouts" class="{{ $navLinkBase }} {{ $navLinkInactive }}">
                     <span aria-hidden="true" class="{{ $navMarkerBase }} opacity-0 group-hover:opacity-50"></span>
                     <span class="{{ $navIconBase }} {{ $navIconInactive }}">
                         <iconify-icon icon="lucide:banknote" class="text-lg"></iconify-icon>
@@ -137,8 +138,7 @@
                 </a>
             @endif
             @php($supportActive = request()->routeIs('support.*'))
-            <a href="{{ route('support.index') }}"
-                @if ($supportActive) aria-current="page" @endif
+            <a href="{{ route('support.index') }}" @if ($supportActive) aria-current="page" @endif
                 class="{{ $navLinkBase }} {{ $supportActive ? $navLinkActive : $navLinkInactive }}">
                 <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $supportActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                 <span class="{{ $navIconBase }} {{ $supportActive ? $navIconActive : $navIconInactive }}">
@@ -153,20 +153,20 @@
         <div>
             <p class="{{ $sectionLabelClass }}">Admin</p>
             @php($adminDashboardActive = request()->routeIs('admin.dashboard'))
-            <a href="{{ route('admin.dashboard') }}"
-                @if ($adminDashboardActive) aria-current="page" @endif
+            <a href="{{ route('admin.dashboard') }}" @if ($adminDashboardActive) aria-current="page" @endif
                 class="{{ $navLinkBase }} {{ $adminDashboardActive ? $navLinkActive : $navLinkInactive }}">
-                <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $adminDashboardActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                <span aria-hidden="true"
+                    class="{{ $navMarkerBase }} {{ $adminDashboardActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                 <span class="{{ $navIconBase }} {{ $adminDashboardActive ? $navIconActive : $navIconInactive }}">
                     <iconify-icon icon="lucide:shield" class="text-lg"></iconify-icon>
                 </span>
                 <span class="truncate">Admin Panel</span>
             </a>
             @php($adminInterestActive = request()->routeIs('admin.interest'))
-            <a href="{{ route('admin.interest') }}"
-                @if ($adminInterestActive) aria-current="page" @endif
+            <a href="{{ route('admin.interest') }}" @if ($adminInterestActive) aria-current="page" @endif
                 class="{{ $navLinkBase }} {{ $adminInterestActive ? $navLinkActive : $navLinkInactive }}">
-                <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $adminInterestActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                <span aria-hidden="true"
+                    class="{{ $navMarkerBase }} {{ $adminInterestActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                 <span class="{{ $navIconBase }} {{ $adminInterestActive ? $navIconActive : $navIconInactive }}">
                     <iconify-icon icon="lucide:mail-plus" class="text-lg"></iconify-icon>
                 </span>
@@ -178,7 +178,8 @@
 
 {{-- User block at bottom --}}
 <div class="border-t border-white/10 p-3">
-    <a href="{{ route('account.show') }}" class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+    <a href="{{ route('account.show') }}"
+        class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
         <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-purple-500/20 ring-1 ring-white/10">
             <span class="text-sm font-semibold text-purple-100">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
         </div>
@@ -190,7 +191,8 @@
     </a>
     <form method="POST" action="{{ route('logout') }}" class="mt-1">
         @csrf
-        <button type="submit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-400 hover:bg-white/[0.06] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+        <button type="submit"
+            class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-400 hover:bg-white/[0.06] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
             <iconify-icon icon="lucide:log-out" class="text-sm"></iconify-icon>
             <span>Sign out</span>
         </button>

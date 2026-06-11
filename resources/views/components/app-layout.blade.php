@@ -130,7 +130,9 @@
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
                     <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
                 </a>
-                <button id="mobile-menu-toggle" type="button" class="p-2 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500" aria-label="Open navigation" aria-controls="mobile-sidebar" aria-expanded="false">
+                <button id="mobile-menu-toggle" type="button"
+                    class="p-2 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
+                    aria-label="Open navigation" aria-controls="mobile-sidebar" aria-expanded="false">
                     <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
                 </button>
             </div>

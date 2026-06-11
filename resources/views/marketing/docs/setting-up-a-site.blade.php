@@ -15,6 +15,7 @@
             ['go-live', 'Go live'],
             ['keep-the-site-healthy', 'Keep it healthy'],
         ];
+        $emailDnsRecords = 'SPF, DKIM, and DMARC';
     @endphp
 
     <section class="border-b border-slate-200 bg-white px-5 py-10 sm:px-6 lg:px-8">
@@ -41,7 +42,8 @@
                     <p class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">On this page</p>
                     <nav class="space-y-1 text-sm">
                         @foreach ($sections as [$id, $label])
-                            <a href="#{{ $id }}" class="block rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-950">{{ $label }}</a>
+                            <a href="#{{ $id }}"
+                                class="block rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-950">{{ $label }}</a>
                         @endforeach
                     </nav>
                 </div>
@@ -82,7 +84,9 @@
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Drupal package</td>
                                 <td class="px-4 py-3 text-slate-600">Drupal CMS or Drupal core</td>
-                                <td class="px-4 py-3 text-slate-600">New sites can start from <code>drupal/cms</code> or <code>drupal/recommended-project</code>.</td>
+                                <td class="px-4 py-3 text-slate-600">New sites can start from <code>drupal/cms</code> or
+                                    <code>drupal/recommended-project</code>.
+                                </td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Default database</td>
@@ -92,7 +96,8 @@
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Managed database</td>
                                 <td class="px-4 py-3 text-slate-600">MariaDB 11</td>
-                                <td class="px-4 py-3 text-slate-600">Available as the managed database tier with a per-site sidecar and per-environment database/user.</td>
+                                <td class="px-4 py-3 text-slate-600">Available as the managed database tier with a per-site sidecar and per-environment
+                                    database/user.</td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Cache</td>
@@ -183,16 +188,20 @@
                     <li><strong>Email disabled</strong>: block outbound delivery while still letting Drupal collect test mail safely.</li>
                 </ul>
                 <p>
-                    SMTP passwords are encrypted at rest. If you use a custom domain for sender addresses, configure the provider's DNS records, such as SPF,
-                    DKIM, and DMARC, before relying on production email delivery.
+                    SMTP passwords are encrypted at rest. If you use a custom domain for sender addresses, configure the provider's DNS records, such as
+                    {{ $emailDnsRecords }}, before relying on production email delivery.
                 </p>
                 <div class="not-prose rounded-xl border border-slate-200 bg-slate-50 p-5">
                     <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Email checks before launch</h3>
                     <ul class="mt-3 space-y-2 text-sm text-slate-700">
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Send a Drupal password reset or contact form test email.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Confirm the from address uses the expected site or customer domain.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Verify SPF, DKIM, and DMARC with the SMTP provider.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Check spam/junk placement for the first real messages.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Send a Drupal
+                                password reset or contact form test email.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Confirm the from
+                                address uses the expected site or customer domain.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Verify
+                                {{ $emailDnsRecords }} with the SMTP provider.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Check spam/junk
+                                placement for the first real messages.</span></li>
                     </ul>
                 </div>
                 <p>
@@ -230,12 +239,18 @@
                 <div class="not-prose rounded-xl border border-purple-100 bg-purple-50 p-5">
                     <h3 class="text-sm font-bold uppercase tracking-wider text-purple-800">Launch checklist</h3>
                     <ul class="mt-3 space-y-2 text-sm text-slate-700">
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Production deploy completed without failed actions.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Required environment variables and SMTP settings are present.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Transactional email has been tested from Drupal.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Backups are visible and a fresh backup has completed.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Security updates page has no urgent unresolved work.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Custom domain DNS verifies and HTTPS opens correctly.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Production deploy
+                                completed without failed actions.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Required
+                                environment variables and SMTP settings are present.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Transactional
+                                email has been tested from Drupal.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Backups are
+                                visible and a fresh backup has completed.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Security updates
+                                page has no urgent unresolved work.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Custom domain DNS
+                                verifies and HTTPS opens correctly.</span></li>
                     </ul>
                 </div>
 

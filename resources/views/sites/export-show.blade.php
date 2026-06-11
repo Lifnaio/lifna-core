@@ -1,13 +1,14 @@
 @php
     $tone = $export->status === 'ready' ? 'success' : ($export->status === 'processing' ? 'info' : ($export->status === 'failed' ? 'danger' : 'neutral'));
     $icon = $export->status === 'ready' ? 'lucide:check-circle-2' : ($export->status === 'processing' ? 'lucide:loader-2' : 'lucide:circle');
-    $typeLabel = [
-        'site_db' => 'Database only',
-        'site_files' => 'Uploaded files',
-        'site_code' => 'Code only',
-        'full_site' => 'Full site',
-        'local_dev_kit' => 'Lifna local dev kit',
-    ][$export->type] ?? ucfirst(str_replace('_', ' ', $export->type));
+    $typeLabel =
+        [
+            'site_db' => 'Database only',
+            'site_files' => 'Uploaded files',
+            'site_code' => 'Code only',
+            'full_site' => 'Full site',
+            'local_dev_kit' => 'Lifna local dev kit',
+        ][$export->type] ?? ucfirst(str_replace('_', ' ', $export->type));
 @endphp
 <x-app-layout title="Export ready">
     <x-page-header title="Data export" icon="lucide:download" />

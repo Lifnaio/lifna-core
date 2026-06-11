@@ -35,7 +35,8 @@
                     <p class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">On this page</p>
                     <nav class="space-y-1 text-sm">
                         @foreach ($sections as [$id, $label])
-                            <a href="#{{ $id }}" class="block rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-950">{{ $label }}</a>
+                            <a href="#{{ $id }}"
+                                class="block rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-950">{{ $label }}</a>
                         @endforeach
                     </nav>
                 </div>
