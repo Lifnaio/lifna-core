@@ -141,3 +141,33 @@ test('site owner can request a local dev kit from the export form', function () 
         File::deleteDirectory($exportsPath);
     }
 });
+
+test('export page can preselect an environment from environment page links', function () {
+    $user = User::factory()->create();
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'slug' => 'demo',
+    ]);
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'Production',
+        'slug' => 'main',
+        'branch' => 'main',
+        'status' => 'active',
+    ]);
+    $develop = Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'Development',
+        'slug' => 'develop',
+        'branch' => 'develop',
+        'status' => 'active',
+    ]);
+
+    $response = $this->actingAs($user)
+        ->get(route('exports.create', [$site->slug, 'environment' => $develop->slug]))
+        ->assertOk()
+        ->assertSee('DDEV access token')
+        ->assertSee('Prepare export');
+
+    expect(substr_count($response->getContent(), 'value="' . $develop->id . '" selected'))->toBe(2);
+});

@@ -6,9 +6,7 @@ use Illuminate\Validation\Rules\Password;
 
 class PasswordPolicy
 {
-    public function __construct(private readonly CompromisedPasswordChecker $compromisedPasswordChecker)
-    {
-    }
+    public function __construct(private readonly CompromisedPasswordChecker $compromisedPasswordChecker) {}
 
     public function rules(bool $required = true, array $extra = []): array
     {

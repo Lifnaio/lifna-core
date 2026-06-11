@@ -1,3 +1,5 @@
+@php($selectedEnvironmentId = (int) old('environment_id', $selectedEnvironment?->id ?? 0))
+
 <x-app-layout title="Download for DDEV" :currentSite="$site">
     <x-page-header title="Download for DDEV / local development" icon="lucide:download" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Download for local']]" />
 
@@ -57,7 +59,7 @@
                     <select id="token_environment_id" name="environment_id" required
                         class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                         @foreach ($site->environments->where('status', 'active') as $env)
-                            <option value="{{ $env->id }}">{{ $env->name }} ({{ $env->slug }})</option>
+                            <option value="{{ $env->id }}" @selected($selectedEnvironmentId === $env->id)>{{ $env->name }} ({{ $env->slug }})</option>
                         @endforeach
                     </select>
                 </div>
@@ -97,7 +99,7 @@
                     <select id="environment_id" name="environment_id" required
                         class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                         @foreach ($site->environments->where('status', 'active') as $env)
-                            <option value="{{ $env->id }}">{{ $env->name }} ({{ $env->branch }})</option>
+                            <option value="{{ $env->id }}" @selected($selectedEnvironmentId === $env->id)>{{ $env->name }} ({{ $env->branch }})</option>
                         @endforeach
                     </select>
                 </div>

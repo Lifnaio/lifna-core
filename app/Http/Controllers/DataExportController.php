@@ -16,7 +16,25 @@ class DataExportController extends Controller
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
 
-        return view('sites.export', compact('site'));
+        $requestedEnvironment = $request->query('environment');
+        $selectedEnvironment = null;
+
+        if ($requestedEnvironment) {
+            $selectedEnvironment = $site->environments()
+                ->where('status', 'active')
+                ->where(function ($query) use ($requestedEnvironment) {
+                    $query->where('slug', $requestedEnvironment);
+
+                    if (ctype_digit((string) $requestedEnvironment)) {
+                        $query->orWhere('id', (int) $requestedEnvironment);
+                    }
+                })
+                ->first();
+        }
+
+        $selectedEnvironment ??= $site->environments()->where('status', 'active')->first();
+
+        return view('sites.export', compact('site', 'selectedEnvironment'));
     }
 
     public function store(Request $request, string $slug)

@@ -48,6 +48,8 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('DB console')
         ->assertSee('Shell')
         ->assertSee('Backups')
+        ->assertSee('Export data')
+        ->assertSee(route('exports.create', [$site->slug, 'environment' => $env->slug]), false)
         ->assertSee('Env vars')
         ->assertSee('Environment summary')
         ->assertSee('Deployment')

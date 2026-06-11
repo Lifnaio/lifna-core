@@ -8,9 +8,9 @@ use App\Models\User;
 use App\Services\LocalAccessTokenService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Illuminate\Http\UploadedFile;
 use Symfony\Component\Process\Process;
 
 function issueDdevToken(User $user, Site $site, Environment $env, array $abilities = ['pull', 'push', 'lifecycle']): string

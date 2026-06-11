@@ -253,6 +253,10 @@
                                 <iconify-icon icon="lucide:archive" class="text-base"></iconify-icon>
                                 Backups
                             </button>
+                            <a href="{{ route('exports.create', [$site->slug, 'environment' => $env->slug]) }}" class="{{ $controlBtn }}">
+                                <iconify-icon icon="lucide:download" class="text-base"></iconify-icon>
+                                Export data
+                            </a>
                             <button type="button" data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
                                 data-feature-modal-title="Environment variables — {{ $env->name }}" class="{{ $controlBtn }}">
                                 <iconify-icon icon="lucide:key-round" class="text-base"></iconify-icon>

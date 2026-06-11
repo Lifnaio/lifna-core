@@ -288,7 +288,7 @@ test('real provisioner requires github token only before first clone', function 
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 
     expect($source)
-        ->toContain("blank(\$env->server_path) && blank(\$gitToken)")
+        ->toContain('blank($env->server_path) && blank($gitToken)')
         ->toContain('GitHub token missing. Reconnect GitHub and retry provisioning.');
 });
 

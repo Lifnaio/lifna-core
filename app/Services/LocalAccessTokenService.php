@@ -12,7 +12,9 @@ use Illuminate\Support\Str;
 class LocalAccessTokenService
 {
     public const ABILITY_PULL = 'pull';
+
     public const ABILITY_PUSH = 'push';
+
     public const ABILITY_LIFECYCLE = 'lifecycle';
 
     public function issue(

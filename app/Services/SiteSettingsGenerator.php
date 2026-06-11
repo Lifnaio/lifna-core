@@ -86,11 +86,11 @@ PHP;
     private function emailBlock(Site $site): string
     {
         if (! $site->email_sending_enabled) {
-            return <<<PHP
+            return <<<'PHP'
 
 // --- Email disabled (managed by Lifna) ---
-\$settings['lifna_email_sending_enabled'] = false;
-\$config['system.mail']['interface']['default'] = 'test_mail_collector';
+$settings['lifna_email_sending_enabled'] = false;
+$config['system.mail']['interface']['default'] = 'test_mail_collector';
 
 
 PHP;

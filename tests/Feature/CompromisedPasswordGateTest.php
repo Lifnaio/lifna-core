@@ -6,10 +6,9 @@ use Illuminate\Support\Facades\Hash;
 
 function fakeCompromisedPasswordChecker(array $compromisedPasswords): void
 {
-    app()->instance(CompromisedPasswordChecker::class, new class($compromisedPasswords) extends CompromisedPasswordChecker {
-        public function __construct(private readonly array $compromisedPasswords)
-        {
-        }
+    app()->instance(CompromisedPasswordChecker::class, new class($compromisedPasswords) extends CompromisedPasswordChecker
+    {
+        public function __construct(private readonly array $compromisedPasswords) {}
 
         public function isCompromised(string $password): bool
         {
