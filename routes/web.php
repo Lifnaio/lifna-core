@@ -201,11 +201,13 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
         Route::get('/interest', [AdminInterestRegistrationController::class, 'index'])->name('interest');
         Route::post('/interest/{registration}/create-user', [AdminUserController::class, 'createFromInterest'])->name('interest.create-user');
         Route::get('/sites', [AdminSiteController::class, 'index'])->name('sites');
+        Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');
         Route::get('/users', [AdminUserController::class, 'index'])->name('users');
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
         Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset-password');
         Route::post('/users/{user}/block', [AdminUserController::class, 'block'])->name('users.block');
         Route::post('/users/{user}/unblock', [AdminUserController::class, 'unblock'])->name('users.unblock');
+        Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');

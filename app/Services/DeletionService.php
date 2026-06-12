@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DeletionRequest;
 use App\Models\Site;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Log;
 
 class DeletionService
@@ -18,22 +19,30 @@ class DeletionService
      * Request account deletion — GDPR Article 17 Right to Erasure.
      * Schedules deletion after retention period, does not delete immediately.
      */
-    public function requestAccountDeletion(User $user, ?string $reason = null): DeletionRequest
+    public function requestAccountDeletion(
+        User $user,
+        ?string $reason = null,
+        ?User $requestedBy = null,
+        ?CarbonInterface $scheduledFor = null,
+    ): DeletionRequest
     {
-        $scheduledFor = now()->addDays(config('lifna.deletion_retention_days', 30));
-
         return DeletionRequest::create([
-            'user_id' => $user->id,
+            'user_id' => ($requestedBy ?? $user)->id,
             'deletable_type' => User::class,
             'deletable_id' => $user->id,
             'type' => 'account',
             'status' => 'pending',
             'reason' => $reason,
-            'scheduled_for' => $scheduledFor,
+            'scheduled_for' => $scheduledFor ?? now()->addDays(config('lifna.deletion_retention_days', 30)),
         ]);
     }
 
-    public function requestSiteDeletion(User $user, Site $site, ?string $reason = null): DeletionRequest
+    public function requestSiteDeletion(
+        User $user,
+        Site $site,
+        ?string $reason = null,
+        ?CarbonInterface $scheduledFor = null,
+    ): DeletionRequest
     {
         $site->update(['status' => 'deleting']);
 
@@ -44,7 +53,7 @@ class DeletionService
             'type' => 'site',
             'status' => 'pending',
             'reason' => $reason,
-            'scheduled_for' => now()->addDays(config('lifna.deletion_retention_days', 30)),
+            'scheduled_for' => $scheduledFor ?? now()->addDays(config('lifna.deletion_retention_days', 30)),
         ]);
     }
 

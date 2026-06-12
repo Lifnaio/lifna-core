@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\InterestRegistration;
 use App\Models\User;
+use App\Services\DeletionService;
 use App\Services\PasswordPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -126,6 +127,34 @@ class AdminUserController extends Controller
         return redirect()
             ->route('admin.users')
             ->with('success', "Unblocked {$user->email}.");
+    }
+
+    public function destroy(Request $request, User $user, DeletionService $deletionService): RedirectResponse
+    {
+        if ($request->user()?->is($user)) {
+            return back()->withErrors(['user' => 'You cannot delete your own admin account.']);
+        }
+
+        $validated = $request->validate([
+            'confirm' => ['required', 'in:DELETE USER'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $email = $user->email;
+        $reason = trim('Admin deletion by ' . $request->user()->email . '. ' . ($validated['reason'] ?? ''));
+        $deletionRequest = $deletionService->requestAccountDeletion($user, $reason, $request->user(), now());
+
+        $deletionService->processAccountDeletion($deletionRequest);
+
+        if (User::withTrashed()->whereKey($user->id)->exists()) {
+            return redirect()
+                ->route('admin.users')
+                ->with('error', "Deletion for {$email} could not be completed. Check deletion request #{$deletionRequest->id}.");
+        }
+
+        return redirect()
+            ->route('admin.users')
+            ->with('success', "Deleted {$email} and associated sites.");
     }
 
     private function syncPrimaryRole(User $user, string $accountType): void
