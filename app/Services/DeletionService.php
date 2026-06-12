@@ -24,8 +24,7 @@ class DeletionService
         ?string $reason = null,
         ?User $requestedBy = null,
         ?CarbonInterface $scheduledFor = null,
-    ): DeletionRequest
-    {
+    ): DeletionRequest {
         return DeletionRequest::create([
             'user_id' => ($requestedBy ?? $user)->id,
             'deletable_type' => User::class,
@@ -42,8 +41,7 @@ class DeletionService
         Site $site,
         ?string $reason = null,
         ?CarbonInterface $scheduledFor = null,
-    ): DeletionRequest
-    {
+    ): DeletionRequest {
         $site->update(['status' => 'deleting']);
 
         return DeletionRequest::create([

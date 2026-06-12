@@ -63,6 +63,7 @@ class SitePolicy
         if ($site->user_id === $user->id) {
             return true;
         }
+
         return $this->hasAgencySiteManagerRole($user, $site);
     }
 
