@@ -5,6 +5,19 @@
         </x-slot:actions>
     </x-page-header>
 
+    @if (session('temporary_password'))
+        <x-card class="mb-5" tone="warning" title="Temporary password generated"
+            subtitle="Share this with the team member through a trusted channel. It is only shown once.">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <p class="text-sm font-medium text-slate-900">{{ session('temporary_password_email') }}</p>
+                    <code class="mt-2 inline-flex rounded-lg bg-slate-950 px-3 py-2 text-sm font-semibold text-white">{{ session('temporary_password') }}</code>
+                </div>
+                <x-badge tone="warning" icon="lucide:key-round">One-time display</x-badge>
+            </div>
+        </x-card>
+    @endif
+
     {{-- Stats --}}
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-5">
         @foreach ([['Total sites', $stats['total_sites'], 'lucide:globe'], ['Active paying', $stats['active_sites'], 'lucide:badge-check'], ['Team members', $stats['total_members'], 'lucide:users'], ['Payout balance', '£' . number_format($stats['payout_balance'], 2), 'lucide:banknote']] as [$label, $value, $icon])
@@ -47,6 +60,57 @@
     @endif
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <x-card title="Team members"
+            subtitle="{{ $stats['billable_seats'] }} billable seat{{ $stats['billable_seats'] === 1 ? '' : 's' }} at £{{ number_format(config('lifna.agency_seat_price_pence') / 100, 2) }}/user/mo">
+            @if ($canManageTeam)
+                <form method="POST" action="{{ route('agency.team.store') }}" class="mb-5 grid gap-3 sm:grid-cols-5">
+                    @csrf
+                    <div class="sm:col-span-2">
+                        <label for="team_name" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Name</label>
+                        <input id="team_name" name="name" type="text" value="{{ old('name') }}" required
+                            class="mt-1 w-full rounded-xl border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="team_email" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Email</label>
+                        <input id="team_email" name="email" type="email" value="{{ old('email') }}" required
+                            class="mt-1 w-full rounded-xl border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
+                    </div>
+                    <div class="flex items-end">
+                        <x-button size="sm" icon="lucide:user-plus" class="w-full">Add</x-button>
+                    </div>
+                </form>
+            @endif
+
+            <div class="divide-y divide-slate-100">
+                <div class="flex items-center justify-between gap-3 py-3">
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-900 truncate">{{ $agency->owner->name }}</p>
+                        <p class="text-xs text-slate-500 truncate">{{ $agency->owner->email }}</p>
+                    </div>
+                    <x-badge tone="purple" icon="lucide:crown">Owner</x-badge>
+                </div>
+                @foreach ($agency->memberships->where('user_id', '!=', $agency->owner_id) as $membership)
+                    <div class="flex items-center justify-between gap-3 py-3">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-slate-900 truncate">{{ $membership->user->name }}</p>
+                            <p class="text-xs text-slate-500 truncate">{{ $membership->user->email }}</p>
+                        </div>
+                        <div class="flex flex-shrink-0 items-center gap-2">
+                            <x-badge tone="info" icon="lucide:settings">Site manager</x-badge>
+                            @if ($canManageTeam)
+                                <form method="POST" action="{{ route('agency.team.destroy', $membership) }}"
+                                    onsubmit="return confirm('Remove {{ $membership->user->email }} from this agency?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-button size="sm" variant="danger" icon="lucide:user-minus">Remove</x-button>
+                                </form>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </x-card>
+
         <x-card title="Client sites" padding="p-0">
             @if ($agency->sites->isEmpty())
                 <x-empty-state icon="lucide:globe" title="No client sites yet" description="Create the first one and apply your markup." />

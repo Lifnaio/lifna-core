@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
+use App\Http\Controllers\Agency\AgencyTeamController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BackupController;
@@ -191,6 +192,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
     // Agency routes
     Route::middleware('agency')->prefix('agency')->name('agency.')->group(function () {
         Route::get('/dashboard', AgencyDashboardController::class)->name('dashboard');
+        Route::post('/team', [AgencyTeamController::class, 'store'])->name('team.store');
+        Route::delete('/team/{membership}', [AgencyTeamController::class, 'destroy'])->name('team.destroy');
         Route::post('/sites/{slug}/markup', [AgencyMarkupController::class, 'setMarkup'])->name('markup');
         Route::post('/discount/apply', [AgencyMarkupController::class, 'applyForDiscount'])->name('discount.apply');
     });

@@ -5,6 +5,8 @@ return [
     'test_site_domain' => env('LIFNA_TEST_SITE_DOMAIN', 'lifna.site'),
     'marketing_domain' => env('LIFNA_MARKETING_DOMAIN', 'lifna.io'),
     'base_price_pence' => env('LIFNA_BASE_PRICE_PENCE', 2500),
+    'agency_seat_price_pence' => (int) env('LIFNA_AGENCY_SEAT_PRICE_PENCE', 500),
+    'agency_seat_stripe_price_id' => env('LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID'),
     'free_trial_days' => (int) env('LIFNA_FREE_TRIAL_DAYS', 60),
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
     'default_php_version' => env('LIFNA_DEFAULT_PHP_VERSION', '8.4'),

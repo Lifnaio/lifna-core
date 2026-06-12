@@ -89,7 +89,14 @@ class User extends Authenticatable
 
     public function isAgency(): bool
     {
-        return $this->account_type === 'agency';
+        return $this->account_type === 'agency'
+            || $this->ownedAgency()->exists()
+            || $this->agencies()->exists();
+    }
+
+    public function primaryAgency(): ?Agency
+    {
+        return $this->ownedAgency()->first() ?? $this->agencies()->first();
     }
 
     public function isBlocked(): bool

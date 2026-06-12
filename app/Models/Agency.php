@@ -75,4 +75,11 @@ class Agency extends Model
             ->where('status', 'pending')
             ->sum('amount');
     }
+
+    public function billableTeamSeatCount(): int
+    {
+        return $this->memberships()
+            ->where('user_id', '!=', $this->owner_id)
+            ->count();
+    }
 }

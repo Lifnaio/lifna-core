@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Agency;
+use App\Models\AgencyMembership;
 use App\Models\AgencyPayoutLedger;
 use App\Models\Site;
 use App\Models\User;
@@ -91,4 +92,96 @@ test('10 or more agency sites makes agency eligible for discount', function () {
     ]);
     $agency->refresh();
     expect($agency->isEligibleForDiscount())->toBeTrue();
+});
+
+test('agency owner can add a billable site manager', function () {
+    config()->set('lifna.agency_seat_price_pence', 500);
+
+    $owner = User::factory()->create(['account_type' => 'agency']);
+    $agency = Agency::factory()->create(['owner_id' => $owner->id]);
+
+    $this->actingAs($owner)
+        ->post(route('agency.team.store'), [
+            'name' => 'Site Manager',
+            'email' => 'manager@example.com',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success')
+        ->assertSessionHas('temporary_password');
+
+    $manager = User::where('email', 'manager@example.com')->first();
+    $membership = AgencyMembership::where('agency_id', $agency->id)
+        ->where('user_id', $manager->id)
+        ->first();
+
+    expect($manager)->not->toBeNull();
+    expect($manager->account_type)->toBe('customer');
+    expect($manager->isAgency())->toBeTrue();
+    expect($membership)->not->toBeNull();
+    expect($membership->role)->toBe('admin');
+    expect($agency->fresh()->billableTeamSeatCount())->toBe(1);
+});
+
+test('agency site manager can manage sites but not team members', function () {
+    $owner = User::factory()->create(['account_type' => 'agency']);
+    $manager = User::factory()->create(['account_type' => 'customer']);
+    $agency = Agency::factory()->create(['owner_id' => $owner->id]);
+    AgencyMembership::create([
+        'agency_id' => $agency->id,
+        'user_id' => $manager->id,
+        'role' => 'admin',
+        'joined_at' => now(),
+    ]);
+    $site = Site::factory()->create([
+        'user_id' => $owner->id,
+        'agency_id' => $agency->id,
+        'php_version' => '8.3',
+    ]);
+
+    $this->actingAs($manager)
+        ->get(route('agency.dashboard'))
+        ->assertOk()
+        ->assertSee('Team members')
+        ->assertDontSee('Add</button>', false);
+
+    $this->actingAs($manager)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk();
+
+    $this->actingAs($manager)
+        ->post(route('sites.runtime', $site->slug), [
+            'php_version' => '8.4',
+            'confirm_runtime_change' => '1',
+            'confirm_site_slug' => $site->slug,
+        ])
+        ->assertRedirect();
+
+    expect($site->fresh()->php_version)->toBe('8.4');
+
+    $this->actingAs($manager)
+        ->post(route('agency.team.store'), [
+            'name' => 'Another Manager',
+            'email' => 'another-manager@example.com',
+        ])
+        ->assertForbidden();
+});
+
+test('agency owner can remove a billable site manager', function () {
+    $owner = User::factory()->create(['account_type' => 'agency']);
+    $manager = User::factory()->create(['account_type' => 'customer']);
+    $agency = Agency::factory()->create(['owner_id' => $owner->id]);
+    $membership = AgencyMembership::create([
+        'agency_id' => $agency->id,
+        'user_id' => $manager->id,
+        'role' => 'admin',
+        'joined_at' => now(),
+    ]);
+
+    $this->actingAs($owner)
+        ->delete(route('agency.team.destroy', $membership))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(AgencyMembership::whereKey($membership->id)->exists())->toBeFalse();
+    expect($agency->fresh()->billableTeamSeatCount())->toBe(0);
 });

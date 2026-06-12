@@ -21,7 +21,8 @@ class DashboardController extends Controller
 
         $agencyData = null;
         if ($user->isAgency()) {
-            $agency = $user->ownedAgency()->with(['sites', 'payoutLedger'])->first();
+            $agency = $user->ownedAgency()->with(['sites', 'payoutLedger'])->first()
+                ?? $user->agencies()->with(['sites', 'payoutLedger'])->first();
             if ($agency) {
                 $agencyData = [
                     'agency' => $agency,
