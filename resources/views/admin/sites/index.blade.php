@@ -23,8 +23,18 @@
         $statCards = [
             ['label' => 'Total sites', 'value' => $stats['total_sites'], 'icon' => 'lucide:globe', 'tone' => 'purple'],
             ['label' => 'Active sites', 'value' => $stats['active_sites'], 'icon' => 'lucide:check-circle-2', 'tone' => 'success'],
-            ['label' => 'Unhealthy envs', 'value' => $stats['unhealthy_environments'], 'icon' => 'lucide:activity', 'tone' => $stats['unhealthy_environments'] > 0 ? 'danger' : 'success'],
-            ['label' => 'Over limit', 'value' => $stats['over_limit_sites'], 'icon' => 'lucide:gauge', 'tone' => $stats['over_limit_sites'] > 0 ? 'warning' : 'success'],
+            [
+                'label' => 'Unhealthy envs',
+                'value' => $stats['unhealthy_environments'],
+                'icon' => 'lucide:activity',
+                'tone' => $stats['unhealthy_environments'] > 0 ? 'danger' : 'success',
+            ],
+            [
+                'label' => 'Over limit',
+                'value' => $stats['over_limit_sites'],
+                'icon' => 'lucide:gauge',
+                'tone' => $stats['over_limit_sites'] > 0 ? 'warning' : 'success',
+            ],
             ['label' => 'Storage tracked', 'value' => $formatBytes($stats['storage_bytes']), 'icon' => 'lucide:hard-drive', 'tone' => 'info'],
         ];
 
@@ -72,7 +82,7 @@
                             $usage = $site->currentUsage;
                             $storageBytes = (int) (($usage?->db_size_bytes ?? 0) + ($usage?->files_size_bytes ?? 0));
                             $latestHealthCheck = $site->environments->pluck('last_health_check_at')->filter()->sortDesc()->first();
-                            $problemEnv = $site->environments->first(fn ($env) => $env->status === 'failed' || $env->health_ok === false);
+                            $problemEnv = $site->environments->first(fn($env) => $env->status === 'failed' || $env->health_ok === false);
                             $siteTone = match ($site->status) {
                                 'active' => 'success',
                                 'provisioning' => 'info',

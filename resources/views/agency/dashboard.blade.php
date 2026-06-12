@@ -1,4 +1,16 @@
 <x-app-layout title="Agency Dashboard">
+    @php
+        $teamMemberships = $agency->memberships->where('user_id', '!=', $agency->owner_id);
+        $seatPrice = number_format(config('lifna.agency_seat_price_pence') / 100, 2);
+        $billableSeatLabel = $stats['billable_seats'] . ' billable seat' . ($stats['billable_seats'] === 1 ? '' : 's') . ' at £' . $seatPrice . '/user/mo';
+        $statCards = [
+            ['Total sites', $stats['total_sites'], 'lucide:globe'],
+            ['Active paying', $stats['active_sites'], 'lucide:badge-check'],
+            ['Team members', $stats['total_members'], 'lucide:users'],
+            ['Payout balance', '£' . number_format($stats['payout_balance'], 2), 'lucide:banknote'],
+        ];
+    @endphp
+
     <x-page-header :title="$agency->name" subtitle="Agency dashboard." icon="lucide:building-2">
         <x-slot:actions>
             <x-button :href="route('sites.create')" icon="lucide:plus">New client site</x-button>
@@ -18,9 +30,8 @@
         </x-card>
     @endif
 
-    {{-- Stats --}}
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-5">
-        @foreach ([['Total sites', $stats['total_sites'], 'lucide:globe'], ['Active paying', $stats['active_sites'], 'lucide:badge-check'], ['Team members', $stats['total_members'], 'lucide:users'], ['Payout balance', '£' . number_format($stats['payout_balance'], 2), 'lucide:banknote']] as [$label, $value, $icon])
+        @foreach ($statCards as [$label, $value, $icon])
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                 <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon>
                 <p class="text-2xl font-bold text-slate-900 mt-3">{{ $value }}</p>
@@ -29,7 +40,6 @@
         @endforeach
     </div>
 
-    {{-- Discount status --}}
     @if ($agency->discount_status === 'none' && $agency->isEligibleForDiscount())
         <x-card padding="px-6 py-5" class="mb-5 bg-purple-50 border-purple-200">
             <div class="flex items-start gap-3">
@@ -49,19 +59,22 @@
         </x-card>
     @elseif($agency->discount_status === 'approved')
         <x-card tone="success" padding="px-5 py-3" class="mb-5">
-            <p class="text-sm flex items-center gap-2"><iconify-icon icon="lucide:badge-check" class="text-emerald-600 text-lg"></iconify-icon>
-                Volume discount approved: <strong class="text-slate-900">{{ $agency->discount_percent }}% off</strong> your base costs.</p>
+            <p class="text-sm flex items-center gap-2">
+                <iconify-icon icon="lucide:badge-check" class="text-emerald-600 text-lg"></iconify-icon>
+                Volume discount approved: <strong class="text-slate-900">{{ $agency->discount_percent }}% off</strong> your base costs.
+            </p>
         </x-card>
     @elseif($agency->discount_status === 'applied')
         <x-card tone="warning" padding="px-5 py-3" class="mb-5">
-            <p class="text-sm flex items-center gap-2"><iconify-icon icon="lucide:clock" class="text-amber-600 text-lg"></iconify-icon> Your discount
-                application is under review.</p>
+            <p class="text-sm flex items-center gap-2">
+                <iconify-icon icon="lucide:clock" class="text-amber-600 text-lg"></iconify-icon>
+                Your discount application is under review.
+            </p>
         </x-card>
     @endif
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <x-card title="Team members"
-            subtitle="{{ $stats['billable_seats'] }} billable seat{{ $stats['billable_seats'] === 1 ? '' : 's' }} at £{{ number_format(config('lifna.agency_seat_price_pence') / 100, 2) }}/user/mo">
+        <x-card title="Team members" :subtitle="$billableSeatLabel">
             @if ($canManageTeam)
                 <form method="POST" action="{{ route('agency.team.store') }}" class="mb-5 grid gap-3 sm:grid-cols-5">
                     @csrf
@@ -89,7 +102,7 @@
                     </div>
                     <x-badge tone="purple" icon="lucide:crown">Owner</x-badge>
                 </div>
-                @foreach ($agency->memberships->where('user_id', '!=', $agency->owner_id) as $membership)
+                @foreach ($teamMemberships as $membership)
                     <div class="flex items-center justify-between gap-3 py-3">
                         <div class="min-w-0">
                             <p class="text-sm font-semibold text-slate-900 truncate">{{ $membership->user->name }}</p>
@@ -99,7 +112,7 @@
                             <x-badge tone="info" icon="lucide:settings">Site manager</x-badge>
                             @if ($canManageTeam)
                                 <form method="POST" action="{{ route('agency.team.destroy', $membership) }}"
-                                    onsubmit="return confirm('Remove {{ $membership->user->email }} from this agency?');">
+                                    onsubmit="return confirm('Remove this team member from the agency?');">
                                     @csrf
                                     @method('DELETE')
                                     <x-button size="sm" variant="danger" icon="lucide:user-minus">Remove</x-button>
