@@ -75,8 +75,30 @@ test('admin can delete a site from the system view', function () {
     Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main']);
 
     $this->actingAs($admin)
+        ->get(route('admin.sites'))
+        ->assertOk()
+        ->assertSee(route('admin.sites.confirm-delete', $site), false)
+        ->assertDontSee('method="POST" action="' . route('admin.sites.destroy', $site) . '"', false);
+
+    $this->actingAs($admin)
+        ->get(route('admin.sites.confirm-delete', $site))
+        ->assertOk()
+        ->assertSee('Delete Delete Site')
+        ->assertSee('This site has 1 environment.')
+        ->assertSee('I understand this will delete the site and tear down all hosted environments.');
+
+    $this->actingAs($admin)
         ->delete(route('admin.sites.destroy', $site), [
             'confirm' => 'DELETE SITE',
+        ])
+        ->assertSessionHasErrors('delete_environments');
+
+    expect(Site::whereKey($site->id)->exists())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->delete(route('admin.sites.destroy', $site), [
+            'confirm' => 'DELETE SITE',
+            'delete_environments' => '1',
             'reason' => 'Duplicate test site.',
         ])
         ->assertRedirect(route('admin.sites'))

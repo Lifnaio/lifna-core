@@ -109,13 +109,7 @@
                                         </form>
                                     @endif
                                     @if (!$user->is(auth()->user()))
-                                        <form method="POST" action="{{ route('admin.users.destroy', $user) }}"
-                                            onsubmit="return confirm('Delete {{ $user->email }} and all associated sites? This will tear down hosted environments.');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <input type="hidden" name="confirm" value="DELETE USER">
-                                            <x-button size="sm" variant="danger" icon="lucide:trash-2">Delete</x-button>
-                                        </form>
+                                        <x-button :href="route('admin.users.confirm-delete', $user)" size="sm" variant="danger" icon="lucide:trash-2">Delete</x-button>
                                     @endif
                                 </div>
                             </td>

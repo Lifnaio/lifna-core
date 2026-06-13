@@ -129,16 +129,40 @@ class AdminUserController extends Controller
             ->with('success', "Unblocked {$user->email}.");
     }
 
+    public function confirmDelete(Request $request, User $user): View|RedirectResponse
+    {
+        if ($request->user()?->is($user)) {
+            return redirect()
+                ->route('admin.users')
+                ->withErrors(['user' => 'You cannot delete your own admin account.']);
+        }
+
+        $user->load([
+            'sites' => fn ($query) => $query
+                ->withCount('environments')
+                ->latest(),
+        ]);
+        $user->loadCount('sites');
+
+        return view('admin.users.confirm-delete', compact('user'));
+    }
+
     public function destroy(Request $request, User $user, DeletionService $deletionService): RedirectResponse
     {
         if ($request->user()?->is($user)) {
             return back()->withErrors(['user' => 'You cannot delete your own admin account.']);
         }
 
-        $validated = $request->validate([
+        $rules = [
             'confirm' => ['required', 'in:DELETE USER'],
             'reason' => ['nullable', 'string', 'max:1000'],
-        ]);
+        ];
+
+        if ($user->sites()->exists()) {
+            $rules['delete_sites'] = ['accepted'];
+        }
+
+        $validated = $request->validate($rules);
 
         $email = $user->email;
         $reason = trim('Admin deletion by ' . $request->user()->email . '. ' . ($validated['reason'] ?? ''));

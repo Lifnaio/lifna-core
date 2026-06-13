@@ -170,13 +170,7 @@
                             <td class="px-5 py-3 align-top">
                                 <div class="flex flex-wrap justify-end gap-2">
                                     <x-button :href="route('sites.show', $site->slug)" size="sm" variant="secondary" icon="lucide:external-link">View</x-button>
-                                    <form method="POST" action="{{ route('admin.sites.destroy', $site) }}"
-                                        onsubmit="return confirm('Delete {{ $site->name }}? This will tear down hosted environments and remove the site record.');">
-                                        @csrf
-                                        @method('DELETE')
-                                        <input type="hidden" name="confirm" value="DELETE SITE">
-                                        <x-button size="sm" variant="danger" icon="lucide:trash-2">Delete</x-button>
-                                    </form>
+                                    <x-button :href="route('admin.sites.confirm-delete', $site)" size="sm" variant="danger" icon="lucide:trash-2">Delete</x-button>
                                 </div>
                             </td>
                         </tr>

@@ -55,12 +55,26 @@ class AdminSiteController extends Controller
         return view('admin.sites.index', compact('sites', 'stats'));
     }
 
+    public function confirmDelete(Site $site): View
+    {
+        $site->load(['user', 'agency', 'environments' => fn ($query) => $query->latest('id')]);
+        $site->loadCount('environments');
+
+        return view('admin.sites.confirm-delete', compact('site'));
+    }
+
     public function destroy(Request $request, Site $site, DeletionService $deletionService): RedirectResponse
     {
-        $validated = $request->validate([
+        $rules = [
             'confirm' => ['required', 'in:DELETE SITE'],
             'reason' => ['nullable', 'string', 'max:1000'],
-        ]);
+        ];
+
+        if ($site->environments()->exists()) {
+            $rules['delete_environments'] = ['accepted'];
+        }
+
+        $validated = $request->validate($rules);
 
         $name = $site->name;
         $reason = trim('Admin deletion by ' . $request->user()->email . '. ' . ($validated['reason'] ?? ''));
