@@ -4,21 +4,97 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Agency;
+use App\Models\Environment;
 use App\Models\Site;
+use App\Models\UsageRecord;
+use App\Services\DeletionService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class AdminSiteController extends Controller
 {
-    public function index()
+    public function index(): View
     {
         $sites = Site::with(['user', 'agency'])
-            ->withCount('environments')
+            ->with([
+                'currentUsage',
+                'environments' => fn ($query) => $query
+                    ->select('id', 'site_id', 'name', 'slug', 'status', 'health_ok', 'health_message', 'last_health_check_at')
+                    ->latest('id'),
+            ])
+            ->withCount([
+                'environments',
+                'environments as healthy_environments_count' => fn ($query) => $query
+                    ->where('status', 'active')
+                    ->where('health_ok', true),
+                'environments as unhealthy_environments_count' => fn ($query) => $query
+                    ->where(fn ($inner) => $inner
+                        ->where('status', 'failed')
+                        ->orWhere('health_ok', false)),
+            ])
             ->latest()
             ->paginate(25);
 
-        return view('admin.sites.index', compact('sites'));
+        $period = now()->format('Y-m');
+        $stats = [
+            'total_sites' => Site::count(),
+            'active_sites' => Site::where('status', 'active')->count(),
+            'unhealthy_environments' => Environment::where(fn ($query) => $query
+                ->where('status', 'failed')
+                ->orWhere('health_ok', false))
+                ->count(),
+            'over_limit_sites' => UsageRecord::where('period', $period)
+                ->where('over_limit', true)
+                ->count(),
+            'storage_bytes' => (int) UsageRecord::where('period', $period)
+                ->sum(DB::raw('db_size_bytes + files_size_bytes')),
+        ];
+
+        return view('admin.sites.index', compact('sites', 'stats'));
     }
 
-    public function agencies()
+    public function confirmDelete(Site $site): View
+    {
+        $site->load(['user', 'agency', 'environments' => fn ($query) => $query->latest('id')]);
+        $site->loadCount('environments');
+
+        return view('admin.sites.confirm-delete', compact('site'));
+    }
+
+    public function destroy(Request $request, Site $site, DeletionService $deletionService): RedirectResponse
+    {
+        $rules = [
+            'confirm' => ['required', 'in:DELETE SITE'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ];
+
+        if ($site->environments()->exists()) {
+            $rules['delete_environments'] = ['accepted'];
+        }
+
+        $validated = $request->validate($rules);
+
+        $name = $site->name;
+        $reason = trim('Admin deletion by ' . $request->user()->email . '. ' . ($validated['reason'] ?? ''));
+        $deletionRequest = $deletionService->requestSiteDeletion($request->user(), $site, $reason, now());
+
+        $deletionService->processSiteDeletion($deletionRequest);
+        $deletionRequest->refresh();
+
+        if ($deletionRequest->status === 'failed') {
+            return redirect()
+                ->route('admin.sites')
+                ->with('error', "Deletion for {$name} failed. {$deletionRequest->processing_log}");
+        }
+
+        return redirect()
+            ->route('admin.sites')
+            ->with('success', "Deleted {$name}.");
+    }
+
+    public function agencies(): View
     {
         $agencies = Agency::with(['owner'])
             ->withCount('sites')

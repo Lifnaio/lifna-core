@@ -108,6 +108,9 @@
                                             <x-button size="sm" variant="danger" icon="lucide:ban">Block</x-button>
                                         </form>
                                     @endif
+                                    @if (!$user->is(auth()->user()))
+                                        <x-button :href="route('admin.users.confirm-delete', $user)" size="sm" variant="danger" icon="lucide:trash-2">Delete</x-button>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

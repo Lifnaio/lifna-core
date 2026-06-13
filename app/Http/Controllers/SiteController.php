@@ -19,13 +19,16 @@ class SiteController extends Controller
 
     public function index(Request $request)
     {
-        $sites = $request->user()->sites()
-            ->with(['currentUsage', 'environments'])
+        $user = $request->user();
+        $isAdmin = $user->isAdmin();
+
+        $sites = ($isAdmin ? Site::query() : $user->sites())
+            ->with(['currentUsage', 'environments', 'user', 'agency'])
             ->withCount('environments')
             ->latest()
             ->paginate(12);
 
-        return view('sites.index', compact('sites'));
+        return view('sites.index', compact('sites', 'isAdmin'));
     }
 
     public function create(Request $request)

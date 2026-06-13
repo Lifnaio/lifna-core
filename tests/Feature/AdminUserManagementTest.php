@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\DeletionRequest;
+use App\Models\Environment;
 use App\Models\InterestRegistration;
+use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
@@ -153,4 +156,73 @@ test('admin cannot block their own account', function () {
         ->assertSessionHasErrors('user');
 
     expect($admin->refresh()->isBlocked())->toBeFalse();
+});
+
+test('admin user deletion requires a confirmation step for associated sites', function () {
+    $admin = adminUser();
+    $user = User::factory()->create(['email' => 'confirm-delete@example.com']);
+    $site = Site::factory()->create(['user_id' => $user->id, 'name' => 'Confirm Site', 'slug' => 'confirm-site']);
+    Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main']);
+
+    $this->actingAs($admin)
+        ->get(route('admin.users'))
+        ->assertOk()
+        ->assertSee(route('admin.users.confirm-delete', $user), false)
+        ->assertDontSee('method="POST" action="' . route('admin.users.destroy', $user) . '"', false);
+
+    $this->actingAs($admin)
+        ->get(route('admin.users.confirm-delete', $user))
+        ->assertOk()
+        ->assertSee('Delete confirm-delete@example.com')
+        ->assertSee('This user owns 1 site.')
+        ->assertSee('Confirm Site')
+        ->assertSee('I understand this will delete all sites owned by this user');
+
+    $this->actingAs($admin)
+        ->delete(route('admin.users.destroy', $user), [
+            'confirm' => 'DELETE USER',
+        ])
+        ->assertSessionHasErrors('delete_sites');
+
+    expect(User::whereKey($user->id)->exists())->toBeTrue();
+    expect(Site::whereKey($site->id)->exists())->toBeTrue();
+});
+
+test('admin can delete a user account and associated sites', function () {
+    $admin = adminUser();
+    $user = User::factory()->create(['email' => 'delete-me@example.com']);
+    $site = Site::factory()->create(['user_id' => $user->id, 'slug' => 'delete-me']);
+    Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main']);
+
+    $this->actingAs($admin)
+        ->delete(route('admin.users.destroy', $user), [
+            'confirm' => 'DELETE USER',
+            'delete_sites' => '1',
+            'reason' => 'Customer requested removal through support.',
+        ])
+        ->assertRedirect(route('admin.users'))
+        ->assertSessionHas('success');
+
+    expect(User::withTrashed()->whereKey($user->id)->exists())->toBeFalse();
+    expect(Site::withTrashed()->whereKey($site->id)->exists())->toBeFalse();
+
+    $request = DeletionRequest::where('deletable_type', User::class)
+        ->where('deletable_id', $user->id)
+        ->first();
+
+    expect($request)->not->toBeNull();
+    expect($request->user_id)->toBe($admin->id);
+    expect($request->status)->toBe('completed');
+});
+
+test('admin cannot delete their own account', function () {
+    $admin = adminUser();
+
+    $this->actingAs($admin)
+        ->delete(route('admin.users.destroy', $admin), [
+            'confirm' => 'DELETE USER',
+        ])
+        ->assertSessionHasErrors('user');
+
+    expect(User::whereKey($admin->id)->exists())->toBeTrue();
 });

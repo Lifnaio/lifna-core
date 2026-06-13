@@ -34,12 +34,20 @@ class SitePolicy
 
     public function update(User $user, Site $site): bool
     {
-        return $user->isAdmin() || $site->user_id === $user->id;
+        if ($user->isAdmin() || $site->user_id === $user->id) {
+            return true;
+        }
+
+        return $this->hasAgencySiteManagerRole($user, $site);
     }
 
     public function delete(User $user, Site $site): bool
     {
-        return $user->isAdmin() || $site->user_id === $user->id;
+        if ($user->isAdmin() || $site->user_id === $user->id) {
+            return true;
+        }
+
+        return $this->hasAgencySiteManagerRole($user, $site);
     }
 
     public function deploy(User $user, Site $site): bool
@@ -55,11 +63,23 @@ class SitePolicy
         if ($site->user_id === $user->id) {
             return true;
         }
-        $membership = $user->agencyMemberships()
+
+        return $this->hasAgencySiteManagerRole($user, $site);
+    }
+
+    private function hasAgencySiteManagerRole(User $user, Site $site): bool
+    {
+        if (! $site->agency_id) {
+            return false;
+        }
+
+        if ($site->agency?->owner_id === $user->id) {
+            return true;
+        }
+
+        return $user->agencyMemberships()
             ->where('agency_id', $site->agency_id)
             ->whereIn('role', ['owner', 'admin'])
-            ->first();
-
-        return $membership !== null;
+            ->exists();
     }
 }

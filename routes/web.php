@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
+use App\Http\Controllers\Agency\AgencyTeamController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BackupController;
@@ -191,6 +192,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
     // Agency routes
     Route::middleware('agency')->prefix('agency')->name('agency.')->group(function () {
         Route::get('/dashboard', AgencyDashboardController::class)->name('dashboard');
+        Route::post('/team', [AgencyTeamController::class, 'store'])->name('team.store');
+        Route::delete('/team/{membership}', [AgencyTeamController::class, 'destroy'])->name('team.destroy');
         Route::post('/sites/{slug}/markup', [AgencyMarkupController::class, 'setMarkup'])->name('markup');
         Route::post('/discount/apply', [AgencyMarkupController::class, 'applyForDiscount'])->name('discount.apply');
     });
@@ -201,11 +204,15 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
         Route::get('/interest', [AdminInterestRegistrationController::class, 'index'])->name('interest');
         Route::post('/interest/{registration}/create-user', [AdminUserController::class, 'createFromInterest'])->name('interest.create-user');
         Route::get('/sites', [AdminSiteController::class, 'index'])->name('sites');
+        Route::get('/sites/{site}/delete', [AdminSiteController::class, 'confirmDelete'])->name('sites.confirm-delete');
+        Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');
         Route::get('/users', [AdminUserController::class, 'index'])->name('users');
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
         Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset-password');
         Route::post('/users/{user}/block', [AdminUserController::class, 'block'])->name('users.block');
         Route::post('/users/{user}/unblock', [AdminUserController::class, 'unblock'])->name('users.unblock');
+        Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');
+        Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');
