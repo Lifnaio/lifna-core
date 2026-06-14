@@ -23,7 +23,9 @@
         'provisioning' => 'Provisioning…',
         default => 'Deploy',
     };
-    $parentOptions = collect($sourceOptions ?? [])->reject(fn ($sourceEnv) => $sourceEnv->id === $env->id)->values();
+    $parentOptions = collect($sourceOptions ?? [])
+        ->reject(fn($sourceEnv) => $sourceEnv->id === $env->id)
+        ->values();
 @endphp
 <div class="relative flex flex-col gap-3 {{ $rowCls }} group">
     {{-- Whole-card link to the environment page --}}

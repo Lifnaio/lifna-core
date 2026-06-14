@@ -122,9 +122,7 @@
                                         <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
                                             <span>No billing</span>
                                             <input type="checkbox" name="billing_exempt" value="1" role="switch" @checked($user->isBillingExempt())
-                                                aria-label="Set no billing for {{ $user->email }}"
-                                                class="peer sr-only"
-                                                onchange="this.form.submit()">
+                                                aria-label="Set no billing for {{ $user->email }}" class="peer sr-only" onchange="this.form.submit()">
                                             <span
                                                 class="relative inline-flex h-5 w-9 items-center rounded-full bg-slate-200 transition peer-checked:bg-emerald-600 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-purple-600 after:absolute after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-4"></span>
                                         </label>

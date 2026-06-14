@@ -15,7 +15,7 @@
         ->unique()
         ->values();
     $activeBranches = $envs->pluck('branch')->filter()->unique()->values();
-    $inactiveBranches = $branchList->reject(fn ($branch) => $activeBranches->contains($branch))->values();
+    $inactiveBranches = $branchList->reject(fn($branch) => $activeBranches->contains($branch))->values();
     $previewMax = (int) config('lifna.max_preview_environments');
     $recentActions = $site->actions()->with('environment', 'user')->take(15)->get();
     $storage = app(\App\Services\UsageService::class)->storageStatus($site);
@@ -176,10 +176,9 @@
                         return $prodEnv?->id ?? 0;
                     });
                     $treeRoots = $prodEnv ? collect([$prodEnv]) : $childrenByParentId->get(0) ?? collect();
-                    $showCreateFirstTest =
-                        $allNonProd->isEmpty() && !($site->git_provider === 'github' && $inactiveBranches->isNotEmpty());
+                    $showCreateFirstTest = $allNonProd->isEmpty() && !($site->git_provider === 'github' && $inactiveBranches->isNotEmpty());
                     $sourceOptions = $envs
-                        ->sortBy(fn ($env) => sprintf('%02d-%s', ['production' => 0, 'development' => 1, 'preview' => 2][$env->type] ?? 9, $env->name))
+                        ->sortBy(fn($env) => sprintf('%02d-%s', ['production' => 0, 'development' => 1, 'preview' => 2][$env->type] ?? 9, $env->name))
                         ->values();
                 @endphp
                 <x-card title="Environment tree" subtitle="Production is the root. Test and preview environments branch from their parent.">

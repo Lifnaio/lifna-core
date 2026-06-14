@@ -19,9 +19,10 @@
         $bandwidthMb = $stats['current_bandwidth_mb'];
         $bandwidthLabel = $bandwidthMb >= 1024 ? number_format($bandwidthMb / 1024, 1) . ' GB' : number_format($bandwidthMb, 1) . ' MB';
         $cdnEstimate = $cdnBillingEstimate;
-        $cdnBandwidthLabel = $cdnEstimate['bandwidth_gb'] >= 1
-            ? number_format($cdnEstimate['bandwidth_gb'], 2) . ' GB'
-            : number_format($cdnEstimate['bandwidth_bytes'] / 1024 / 1024, 1) . ' MB';
+        $cdnBandwidthLabel =
+            $cdnEstimate['bandwidth_gb'] >= 1
+                ? number_format($cdnEstimate['bandwidth_gb'], 2) . ' GB'
+                : number_format($cdnEstimate['bandwidth_bytes'] / 1024 / 1024, 1) . ' MB';
         $cdnPriceLabel = '£' . number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) . '/GB';
         $cdnOverageLabel = '£' . number_format($cdnEstimate['overage_pence'] / 100, 2);
         $peakVisitorDay = $stats['peak_visitor_day'] ?? null;

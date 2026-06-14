@@ -12,7 +12,8 @@
     <div class="flex flex-col gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">Inactive</span>
+                <span
+                    class="inline-flex items-center rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">Inactive</span>
                 <code class="truncate font-mono text-sm font-semibold text-slate-800">{{ $branch }}</code>
             </div>
             <p class="mt-1 text-xs text-slate-500">GitHub branch not provisioned yet.</p>
