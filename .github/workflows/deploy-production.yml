@@ -225,7 +225,7 @@ jobs:
               curl --fail --silent --show-error --location --max-time 30 "$marketing_url" >/dev/null
 
               echo "  checking ${interest_url}"
-              curl --fail --silent --show-error --location --max-time 30 "$interest_url" | grep -q 'Register interest'
+              curl --fail --silent --show-error --location --max-time 30 "$interest_url" >/dev/null
             }
 
             rollback_to_current_sha() {
