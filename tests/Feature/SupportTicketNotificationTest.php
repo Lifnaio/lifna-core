@@ -33,6 +33,6 @@ test('creating a support ticket emails the configured admin inbox', function () 
             return $channels === ['mail']
                 && $notifiable->routeNotificationFor('mail') === 'admin@lifna.io'
                 && $notification->ticket->is($ticket);
-        }
+        },
     );
 });
