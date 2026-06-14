@@ -130,7 +130,7 @@ class DeploymentService
         }
 
         // Pre-deploy backup for paid/production environments
-        if ($env->isProduction() && $site->billing_status === 'active') {
+        if ($env->isProduction() && $site->hasActiveBillingEntitlement()) {
             $action->progress(10, 'Creating pre-deploy backup...');
             $deployment->appendLog('Creating pre-deploy backup...');
             $backup = $this->backupService->createPreDeployBackup($site, $env);

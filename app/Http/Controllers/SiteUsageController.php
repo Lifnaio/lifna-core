@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Action;
 use App\Models\Site;
 use App\Models\UsageSnapshot;
+use App\Services\BillingService;
 use Illuminate\Http\Request;
 
 /**
@@ -13,6 +14,8 @@ use Illuminate\Http\Request;
  */
 class SiteUsageController extends Controller
 {
+    public function __construct(private readonly BillingService $billing) {}
+
     public function show(Request $request, string $slug)
     {
         $site = Site::where('slug', $slug)->with('currentUsage')->firstOrFail();
@@ -118,6 +121,7 @@ class SiteUsageController extends Controller
             'storageSeries' => $storageSeries,
             'visitorSeries' => $visitorSeries->values(),
             'deploySeries' => $deploySeries,
+            'cdnBillingEstimate' => $this->billing->getCdnBillingEstimate($site),
             'stats' => [
                 'current_visits' => $currentVisits,
                 'period_visits' => $periodVisits,

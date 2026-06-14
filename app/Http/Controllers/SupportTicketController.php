@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\SupportTicket;
+use App\Notifications\SupportTicketCreatedNotification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Notification;
 
 class SupportTicketController extends Controller
 {
@@ -48,6 +50,9 @@ class SupportTicketController extends Controller
         }
 
         $ticket = $request->user()->supportTickets()->create($validated);
+
+        Notification::route('mail', config('lifna.support.notification_email'))
+            ->notify(new SupportTicketCreatedNotification($ticket->load(['user', 'site', 'environment'])));
 
         return redirect()->route('support.show', $ticket->id)
             ->with('success', "Ticket {$ticket->reference} created.");

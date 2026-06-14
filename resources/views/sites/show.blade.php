@@ -10,6 +10,12 @@
     $prodEnv = $envs->firstWhere('type', 'production');
     $devEnv = $envs->firstWhere('type', 'development');
     $previews = $envs->where('type', 'preview')->sortBy('name')->values();
+    $branchList = collect($branches ?? [])
+        ->filter()
+        ->unique()
+        ->values();
+    $activeBranches = $envs->pluck('branch')->filter()->unique()->values();
+    $inactiveBranches = $branchList->reject(fn ($branch) => $activeBranches->contains($branch))->values();
     $previewMax = (int) config('lifna.max_preview_environments');
     $recentActions = $site->actions()->with('environment', 'user')->take(15)->get();
     $storage = app(\App\Services\UsageService::class)->storageStatus($site);
@@ -160,7 +166,7 @@
                         ->filter()
                         ->merge($previews);
                     $nonProdMax = $previewMax;
-                    $canAddEnv = $allNonProd->count() < $nonProdMax;
+                    $canAddEnv = $site->canAddTestEnvironment();
                     $envIds = $envs->pluck('id');
                     $childrenByParentId = $allNonProd->groupBy(function ($env) use ($prodEnv, $envIds) {
                         if ($env->source_environment_id && $envIds->contains($env->source_environment_id)) {
@@ -170,6 +176,11 @@
                         return $prodEnv?->id ?? 0;
                     });
                     $treeRoots = $prodEnv ? collect([$prodEnv]) : $childrenByParentId->get(0) ?? collect();
+                    $showCreateFirstTest =
+                        $allNonProd->isEmpty() && !($site->git_provider === 'github' && $inactiveBranches->isNotEmpty());
+                    $sourceOptions = $envs
+                        ->sortBy(fn ($env) => sprintf('%02d-%s', ['production' => 0, 'development' => 1, 'preview' => 2][$env->type] ?? 9, $env->name))
+                        ->values();
                 @endphp
                 <x-card title="Environment tree" subtitle="Production is the root. Test and preview environments branch from their parent.">
                     <x-slot:actions>
@@ -185,10 +196,14 @@
                                 'depth' => 0,
                                 'visited' => [],
                                 'isLast' => $loop->last,
+                                'inactiveBranches' => $inactiveBranches,
+                                'canAddEnv' => $canAddEnv,
+                                'devEnv' => $devEnv,
+                                'sourceOptions' => $sourceOptions,
                             ])
                         @endforeach
 
-                        @if ($allNonProd->isEmpty())
+                        @if ($showCreateFirstTest)
                             <div class="relative pl-7">
                                 <span class="absolute left-0 top-0 h-7 w-px bg-slate-200"></span>
                                 <span class="absolute left-0 top-7 h-px w-5 bg-slate-200"></span>
@@ -245,7 +260,7 @@
                                                 <span class="sr-only">Source environment</span>
                                                 <select name="source"
                                                     class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
-                                                    @foreach ($site->environments as $sourceEnv)
+                                                    @foreach ($sourceOptions as $sourceEnv)
                                                         <option value="{{ $sourceEnv->slug }}">from {{ $sourceEnv->name }}</option>
                                                     @endforeach
                                                 </select>
@@ -298,10 +313,12 @@
                 <x-card title="Plan">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <p class="text-sm font-semibold text-slate-900">Live site plan</p>
-                            <p class="mt-1 text-sm text-slate-500">{{ $monthlyPriceLabel }} · billing active</p>
+                            <p class="text-sm font-semibold text-slate-900">{{ $site->isBillingExempt() ? 'No billing plan' : 'Live site plan' }}</p>
+                            <p class="mt-1 text-sm text-slate-500">
+                                {{ $site->isBillingExempt() ? 'Billing is disabled for this account.' : $monthlyPriceLabel . ' · billing active' }}
+                            </p>
                         </div>
-                        <x-badge tone="success" icon="lucide:check">Active</x-badge>
+                        <x-badge tone="success" icon="lucide:check">{{ $site->isBillingExempt() ? 'No billing' : 'Active' }}</x-badge>
                     </div>
                 </x-card>
             @endif

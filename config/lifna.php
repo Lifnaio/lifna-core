@@ -24,6 +24,9 @@ return [
         'privacy_version' => env('LIFNA_PRIVACY_VERSION', '2026-05-13'),
         'dpa_version' => env('LIFNA_DPA_VERSION', '2026-05-13'),
     ],
+    'support' => [
+        'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),
+    ],
     // Empty env value falls back to storage/app/* — only override in production
     'sites_path' => env('LIFNA_SITES_PATH') ?: storage_path('app/sites'),
     'backups_path' => env('LIFNA_BACKUPS_PATH') ?: storage_path('app/backups'),
@@ -45,6 +48,9 @@ return [
         'zone_prefix' => env('LIFNA_BUNNY_ZONE_PREFIX', 'lifna'),
         'hostname_suffix' => env('LIFNA_BUNNY_HOSTNAME_SUFFIX', 'b-cdn.net'),
         'timeout' => (int) env('LIFNA_BUNNY_TIMEOUT', 15),
+        'included_bandwidth_gb' => (int) env('LIFNA_BUNNY_INCLUDED_BANDWIDTH_GB', 100),
+        'overage_price_pence_per_gb' => (int) env('LIFNA_BUNNY_OVERAGE_PRICE_PENCE_PER_GB', 5),
+        'overage_stripe_price_id' => env('LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID'),
     ],
 
     // Real provisioning (Docker)

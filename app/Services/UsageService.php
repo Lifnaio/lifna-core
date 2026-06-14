@@ -16,8 +16,10 @@ class UsageService
 
     private float $limitThreshold;
 
-    public function __construct(private readonly BunnyCdnService $bunnyCdn)
-    {
+    public function __construct(
+        private readonly BunnyCdnService $bunnyCdn,
+        private readonly BillingService $billing,
+    ) {
         $this->limits = config('lifna.usage_limits');
         $this->warnThreshold = config('lifna.warning_threshold', 0.80);
         $this->limitThreshold = config('lifna.overlimit_threshold', 1.00);
@@ -59,7 +61,11 @@ class UsageService
             ],
         );
 
-        if ($overLimit && $site->status === 'active') {
+        if (! $this->billing->syncCdnOverageUsage($site->fresh(['currentUsage', 'user']))) {
+            Log::info('Bunny CDN overage sync failed', ['site' => $site->slug]);
+        }
+
+        if ($overLimit && $site->status === 'active' && ! $site->isBillingExempt()) {
             $site->update(['status' => 'billing_required']);
         }
 

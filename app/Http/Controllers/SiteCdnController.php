@@ -19,6 +19,10 @@ class SiteCdnController extends Controller
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
 
+        if (! $site->hasActiveBillingEntitlement()) {
+            return back()->withErrors(['billing' => 'Activate billing before enabling Bunny CDN.']);
+        }
+
         $action = $this->recorder->start('cdn', $site, null, $request->user(), "Enable Bunny CDN for {$site->name}");
 
         try {

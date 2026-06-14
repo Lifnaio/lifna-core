@@ -108,8 +108,8 @@ class SiteController extends Controller
             'drupal_package' => $validated['type'] === 'new' ? ($validated['drupal_package'] ?? 'drupal/cms') : 'drupal/cms',
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
             'status' => 'provisioning',
-            'billing_status' => 'free',
-            'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),
+            'billing_status' => $request->user()->isBillingExempt() ? 'exempt' : 'free',
+            'trial_ends_at' => $request->user()->isBillingExempt() ? null : now()->addDays(config('lifna.free_trial_days')),
         ]);
 
         // Open a pending Action up-front so the site page shows progress immediately,
@@ -136,15 +136,21 @@ class SiteController extends Controller
             'securityUpdateRuns' => fn ($q) => $q->latest()->take(3),
         ]);
 
-        // For the create-preview form: list remote branches from the production env
-        // (best-effort; falls back to empty list if git isn't available).
         $branches = [];
-        if ($site->productionEnvironment && $site->productionEnvironment->status === 'active') {
+        if ($site->git_provider === 'github') {
+            try {
+                $branches = $this->github->branches($site);
+            } catch (\Throwable $e) {
+                $branches = [];
+            }
+        }
+
+        if ($branches === [] && $site->productionEnvironment && $site->productionEnvironment->status === 'active') {
             try {
                 $branches = app(\App\Services\SiteProvisioningService::class)
                     ->listBranches($site->productionEnvironment);
             } catch (\Throwable $e) {
-                // Silent fallback — the form just becomes a free-text input
+                $branches = [];
             }
         }
 
@@ -176,7 +182,7 @@ class SiteController extends Controller
 
         // Require billing before activating custom domain
         $user = $request->user();
-        if (! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
+        if (! $user->isBillingExempt() && ! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
             return back()->withErrors(['billing' => 'Please add a payment method before adding a custom domain.']);
         }
 
@@ -283,7 +289,7 @@ class SiteController extends Controller
         }
 
         $user = $request->user();
-        if (! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
+        if (! $user->isBillingExempt() && ! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
             return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Site;
 use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -110,6 +111,43 @@ class GitHubService
         return $this->normaliseRepository($response->json());
     }
 
+    public function branches(Site $site): array
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->branchToken($site);
+
+        if (! $fullName || ! $token) {
+            throw new RuntimeException('Could not read GitHub branches for this site.');
+        }
+
+        $branches = [];
+        $page = 1;
+
+        do {
+            $response = $this->api($token)
+                ->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/branches', [
+                    'per_page' => 100,
+                    'page' => $page,
+                ]);
+
+            if (! $response->successful()) {
+                throw new RuntimeException('Could not read GitHub branches for this site.');
+            }
+
+            $pageBranches = collect($response->json())
+                ->filter(fn ($branch) => is_array($branch) && filled($branch['name'] ?? null))
+                ->pluck('name')
+                ->all();
+
+            $branches = array_merge($branches, $pageBranches);
+            $page++;
+        } while (count($pageBranches) === 100 && $page <= 10);
+
+        sort($branches);
+
+        return array_values(array_unique($branches));
+    }
+
     private function redirectUrl(): string
     {
         return config('lifna.github.redirect_url') ?: route('github.callback');
@@ -136,6 +174,12 @@ class GitHubService
         return $token;
     }
 
+    private function branchToken(Site $site): ?string
+    {
+        return $site->getGitTokenDecrypted()
+            ?: $site->user?->getGithubTokenDecrypted();
+    }
+
     private function normaliseRepository(array $repo): array
     {
         $fullName = $repo['full_name'];
@@ -154,5 +198,18 @@ class GitHubService
         return collect(explode('/', $fullName))
             ->map(fn ($part) => rawurlencode($part))
             ->implode('/');
+    }
+
+    private function repositoryFullNameFromRemoteUrl(?string $remoteUrl): ?string
+    {
+        if (blank($remoteUrl)) {
+            return null;
+        }
+
+        if (preg_match('/github\.com[:\/]([^\/:]+\/[^\/]+?)(?:\.git)?$/', $remoteUrl, $matches)) {
+            return preg_replace('/\.git$/', '', $matches[1]);
+        }
+
+        return null;
     }
 }

@@ -3,6 +3,8 @@
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 test('site overview keeps essentials focused and surfaces a trial-aware live plan', function () {
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -76,8 +78,163 @@ test('site overview renders environments as a parent tree', function () {
         ->assertSee('develop')
         ->assertSee('feature/tree')
         ->assertSee('Add environment')
+        ->assertSee(route('environments.parent', [$site->slug, 'develop']), false)
+        ->assertSee(route('environments.parent', [$site->slug, 'feature-tree']), false)
         ->assertDontSee('Promote to production')
         ->assertDontSee('Live environment');
+});
+
+test('github site overview renders inactive branches from github', function () {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Settle Railway',
+        'slug' => 'settle-railway',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+    $site->git_token = 'gho_site_token';
+    $site->save();
+
+    Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+    ]);
+    Environment::factory()->for($site)->create([
+        'name' => 'feature/active',
+        'slug' => 'feature-active',
+        'type' => 'preview',
+        'branch' => 'feature/active',
+    ]);
+
+    Http::fake([
+        'https://api.github.com/repos/acme/settle-railway/branches*' => Http::response([
+            ['name' => 'main'],
+            ['name' => 'develop'],
+            ['name' => 'feature/active'],
+            ['name' => 'feature/search'],
+        ]),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSeeInOrder(['PROD', 'main', 'Inactive', 'develop', 'Inactive', 'feature/search'])
+        ->assertSee('develop')
+        ->assertSee('feature/search')
+        ->assertSee('GitHub branch not provisioned yet.')
+        ->assertDontSee('Inactive GitHub branches')
+        ->assertSee('name="branch" value="feature/search"', false)
+        ->assertSee('<select name="source"', false)
+        ->assertSee(route('environments.create-preview', $site->slug), false);
+
+    Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://api.github.com/repos/acme/settle-railway/branches'));
+});
+
+test('github site overview can read branches from the connected user token', function () {
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->github_token = 'gho_user_token';
+    $user->save();
+
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Settle Railway',
+        'slug' => 'settle-railway',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+        'git_token' => null,
+    ]);
+
+    Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+    ]);
+
+    Http::fake([
+        'https://api.github.com/repos/acme/settle-railway/branches*' => Http::response([
+            ['name' => 'main'],
+            ['name' => 'develop'],
+            ['name' => 'feature/search'],
+        ]),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('develop')
+        ->assertSee('feature/search')
+        ->assertSee('name="branch" value="feature/search"', false);
+
+    Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer gho_user_token'));
+});
+
+test('activating a branch respects existing environments and test slot limit', function () {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'branch-activation',
+        'type' => 'github',
+        'git_provider' => 'github',
+    ]);
+
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+    ]);
+    Environment::factory()->for($site)->create([
+        'name' => 'feature/active',
+        'slug' => 'feature-active',
+        'type' => 'preview',
+        'branch' => 'feature/active',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('environments.create-preview', $site->slug), [
+            'branch' => 'feature/active',
+            'source' => 'main',
+        ])
+        ->assertSessionHasErrors(['branch']);
+
+    $this->actingAs($user)
+        ->post(route('environments.create-preview', $site->slug), [
+            'branch' => 'feature/search',
+            'source' => 'main',
+        ])
+        ->assertRedirect(route('environments.show', [$site->slug, 'feature-search']));
+
+    expect($site->fresh()->preview_env_count)->toBe(1)
+        ->and($site->environments()->where('branch', 'feature/search')->exists())->toBeTrue();
+
+    for ($i = 1; $i <= 3; $i++) {
+        Environment::factory()->for($site)->create([
+            'name' => "feature/extra-{$i}",
+            'slug' => "feature-extra-{$i}",
+            'type' => 'preview',
+            'branch' => "feature/extra-{$i}",
+        ]);
+    }
+
+    expect($site->fresh()->testEnvironmentCount())->toBe(5);
+
+    $this->actingAs($user)
+        ->post(route('environments.create-preview', $site->slug), [
+            'branch' => 'feature/overflow',
+            'source' => 'main',
+        ])
+        ->assertSessionHasErrors(['error']);
+
+    expect($site->environments()->where('branch', 'feature/overflow')->exists())->toBeFalse();
 });
 
 test('environment branch promotion endpoint is removed', function () {

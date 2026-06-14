@@ -17,7 +17,10 @@ test('site owner can enable bunny cdn for a site', function () {
     ]);
 
     $user = User::factory()->create();
-    $site = Site::factory()->for($user)->create(['slug' => 'demo-site']);
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'demo-site',
+        'billing_status' => 'active',
+    ]);
     Environment::factory()->for($site)->create([
         'type' => 'production',
         'slug' => 'main',
@@ -51,6 +54,32 @@ test('site owner can enable bunny cdn for a site', function () {
         && $request['Name'] === 'lifna-test-demo-site-' . $site->id
         && $request['OriginUrl'] === 'https://demo-site.lifna.io'
         && $request['OriginHostHeader'] === 'demo-site.lifna.io');
+});
+
+test('site owner must activate billing before enabling bunny cdn', function () {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    Http::fake();
+
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'free',
+        'trial_ends_at' => now()->addDays(10),
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('sites.cdn.enable', $site->slug))
+        ->assertRedirect()
+        ->assertSessionHasErrors('billing');
+
+    expect($site->fresh()->hasBunnyCdn())->toBeFalse()
+        ->and(Action::where('site_id', $site->id)->where('type', 'cdn')->exists())->toBeFalse();
+
+    Http::assertNothingSent();
 });
 
 test('site owner can purge bunny cdn cache', function () {
@@ -153,4 +182,34 @@ test('usage page shows the per-site visitor report', function () {
         ->assertSee('250')
         ->assertSee('Visits in range')
         ->assertSee('150');
+});
+
+test('usage page shows cdn billing estimate for bunny sites', function () {
+    config()->set('lifna.bunny.included_bandwidth_gb', 100);
+    config()->set('lifna.bunny.overage_price_pence_per_gb', 5);
+
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+    $site->usageRecords()->create([
+        'period' => now()->format('Y-m'),
+        'visits' => 250,
+        'db_size_bytes' => 0,
+        'files_size_bytes' => 0,
+        'bandwidth_bytes' => 126 * 1024 * 1024 * 1024,
+        'recorded_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.usage', $site->slug))
+        ->assertOk()
+        ->assertSee('CDN billing')
+        ->assertSee('100 GB')
+        ->assertSee('26 GB')
+        ->assertSee('£0.05/GB')
+        ->assertSee('£1.30');
 });

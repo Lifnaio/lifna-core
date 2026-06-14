@@ -242,6 +242,29 @@ test('free site has no billing at creation', function () {
     expect($site->stripe_subscription_id)->toBeNull();
 });
 
+test('billing exempt users create exempt sites without trial billing', function () {
+    Queue::fake();
+
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'billing_exempt' => true,
+    ]);
+    $user->assignRole('customer');
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Exempt Site',
+        'slug' => 'exempt-site',
+        'type' => 'new',
+    ])->assertRedirect();
+
+    $site = Site::where('slug', 'exempt-site')->first();
+
+    expect($site->billing_status)->toBe('exempt');
+    expect($site->trial_ends_at)->toBeNull();
+    expect($site->stripe_subscription_id)->toBeNull();
+    Queue::assertPushed(ProvisionSiteJob::class);
+});
+
 test('real provisioner leaves new Drupal sites for browser installer', function () {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 

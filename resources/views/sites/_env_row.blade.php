@@ -1,4 +1,4 @@
-@props(['env', 'site', 'badge', 'showParent' => false, 'prominent' => false])
+@props(['env', 'site', 'badge', 'showParent' => false, 'prominent' => false, 'sourceOptions' => null])
 @php
     $statusTone = match (true) {
         $env->status === 'active' => 'success',
@@ -23,6 +23,7 @@
         'provisioning' => 'Provisioning…',
         default => 'Deploy',
     };
+    $parentOptions = collect($sourceOptions ?? [])->reject(fn ($sourceEnv) => $sourceEnv->id === $env->id)->values();
 @endphp
 <div class="relative flex flex-col gap-3 {{ $rowCls }} group">
     {{-- Whole-card link to the environment page --}}
@@ -63,6 +64,24 @@
                         {{ $env->last_deploy_at->diffForHumans() }}</span>
                 @endif
             </div>
+            @if (!$env->isProduction() && $parentOptions->isNotEmpty())
+                <form method="POST" action="{{ route('environments.parent', [$site->slug, $env->slug]) }}"
+                    class="relative z-10 mt-2 inline-flex items-center gap-2 text-xs text-slate-500">
+                    @csrf
+                    <label for="parent-{{ $env->slug }}" class="inline-flex items-center gap-1">
+                        <iconify-icon icon="lucide:corner-down-right" class="text-xs"></iconify-icon>
+                        parent
+                    </label>
+                    <select id="parent-{{ $env->slug }}" name="source" onchange="this.form.submit()"
+                        class="rounded-lg border-slate-200 bg-white py-1 pl-2 pr-7 text-xs font-medium text-slate-700 shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                        @foreach ($parentOptions as $sourceEnv)
+                            <option value="{{ $sourceEnv->slug }}" @selected($env->source_environment_id === $sourceEnv->id)>
+                                {{ $sourceEnv->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </form>
+            @endif
         </div>
     </div>
 
