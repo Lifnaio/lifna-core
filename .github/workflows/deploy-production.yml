@@ -213,8 +213,19 @@ jobs:
             }
 
             smoke_check() {
-              curl --fail --silent --show-error --location --max-time 30 "https://$(app_host)/login" >/dev/null
-              curl --fail --silent --show-error --location --max-time 30 "https://$(marketing_host)" | grep -q 'Register interest'
+              local app_url marketing_url interest_url
+              app_url="https://$(app_host)/login"
+              marketing_url="https://$(marketing_host)"
+              interest_url="${marketing_url}/interest"
+
+              echo "  checking ${app_url}"
+              curl --fail --silent --show-error --location --max-time 30 "$app_url" >/dev/null
+
+              echo "  checking ${marketing_url}"
+              curl --fail --silent --show-error --location --max-time 30 "$marketing_url" >/dev/null
+
+              echo "  checking ${interest_url}"
+              curl --fail --silent --show-error --location --max-time 30 "$interest_url" | grep -q 'Register interest'
             }
 
             rollback_to_current_sha() {
