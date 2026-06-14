@@ -72,7 +72,7 @@ class EnvironmentService
         string $branch,
         string $sourceEnvSlug = 'main',
     ): Environment {
-        if (! $site->canAddPreviewEnvironment()) {
+        if (! $site->canAddTestEnvironment()) {
             throw new \RuntimeException('Maximum preview environments reached (' . config('lifna.max_preview_environments') . ').');
         }
 

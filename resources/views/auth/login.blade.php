@@ -20,7 +20,10 @@
         </div>
 
         <div>
-            <label for="password" class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+            <div class="mb-1 flex items-center justify-between gap-3">
+                <label for="password" class="block text-sm font-medium text-slate-700">Password</label>
+                <a href="{{ route('password.request') }}" class="text-xs font-semibold text-purple-700 hover:text-purple-900">Reset password</a>
+            </div>
             <input id="password" name="password" type="password" autocomplete="current-password" required
                 class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
         </div>

@@ -24,6 +24,9 @@ return [
         'privacy_version' => env('LIFNA_PRIVACY_VERSION', '2026-05-13'),
         'dpa_version' => env('LIFNA_DPA_VERSION', '2026-05-13'),
     ],
+    'support' => [
+        'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),
+    ],
     // Empty env value falls back to storage/app/* — only override in production
     'sites_path' => env('LIFNA_SITES_PATH') ?: storage_path('app/sites'),
     'backups_path' => env('LIFNA_BACKUPS_PATH') ?: storage_path('app/backups'),

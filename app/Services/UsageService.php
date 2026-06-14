@@ -59,7 +59,7 @@ class UsageService
             ],
         );
 
-        if ($overLimit && $site->status === 'active') {
+        if ($overLimit && $site->status === 'active' && ! $site->isBillingExempt()) {
             $site->update(['status' => 'billing_required']);
         }
 

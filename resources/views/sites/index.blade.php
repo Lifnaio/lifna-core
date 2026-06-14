@@ -43,6 +43,7 @@
                                 };
                                 $billingTone = match ($site->billing_status) {
                                     'active' => 'success',
+                                    'exempt' => 'success',
                                     'past_due', 'grace_period' => 'warning',
                                     'restricted', 'suspended', 'cancelled' => 'danger',
                                     default => 'neutral',

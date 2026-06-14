@@ -5,7 +5,9 @@ use App\Models\Environment;
 use App\Models\InterestRegistration;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -42,6 +44,79 @@ test('admin can create a user from the users screen', function () {
     expect($user->name)->toBe('New Customer');
     expect($user->company_name)->toBe('New Co');
     expect($user->hasRole('customer'))->toBeTrue();
+});
+
+test('admin can create a billing exempt user', function () {
+    $admin = adminUser();
+
+    $this->actingAs($admin)->post(route('admin.users.store'), [
+        'name' => 'Free Customer',
+        'email' => 'free@example.com',
+        'company_name' => 'Free Co',
+        'account_type' => 'customer',
+        'billing_exempt' => '1',
+    ])->assertRedirect(route('admin.users'));
+
+    $user = User::where('email', 'free@example.com')->first();
+
+    expect($user->isBillingExempt())->toBeTrue();
+});
+
+test('admin can mark an existing user no billing and apply it to their sites', function () {
+    $admin = adminUser();
+    $user = User::factory()->create(['billing_exempt' => false]);
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'billing_status' => 'active',
+        'billing_started_at' => now(),
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.users.billing-exemption', $user), ['billing_exempt' => '1'])
+        ->assertRedirect(route('admin.users'));
+
+    expect($user->fresh()->isBillingExempt())->toBeTrue();
+    expect($site->fresh()->billing_status)->toBe('exempt');
+    expect($site->fresh()->billing_started_at)->toBeNull();
+});
+
+test('admin can return an exempt user to standard billing', function () {
+    $admin = adminUser();
+    $user = User::factory()->create(['billing_exempt' => true]);
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'billing_status' => 'exempt',
+        'custom_domain' => 'www.example.com',
+        'status' => 'active',
+        'trial_ends_at' => null,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.users.billing-exemption', $user), ['billing_exempt' => '0'])
+        ->assertRedirect(route('admin.users'));
+
+    $site->refresh();
+
+    expect($user->fresh()->isBillingExempt())->toBeFalse();
+    expect($site->billing_status)->toBe('free');
+    expect($site->status)->toBe('billing_required');
+    expect($site->trial_ends_at)->not->toBeNull();
+});
+
+test('admin users screen renders no billing as a toggle', function () {
+    $admin = adminUser();
+    $user = User::factory()->create([
+        'email' => 'toggle@example.com',
+        'billing_exempt' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.users'))
+        ->assertOk()
+        ->assertSee('Billing')
+        ->assertSee(route('admin.users.billing-exemption', $user), false)
+        ->assertSee('role="switch"', false)
+        ->assertSee('Set no billing for toggle@example.com', false);
 });
 
 test('admin user creation form shows a strength indicator', function () {
@@ -112,6 +187,20 @@ test('admin can reset a user password', function () {
     $user->refresh();
 
     expect(Hash::check($temporaryPassword, $user->password))->toBeTrue();
+});
+
+test('admin can send a one-time password reset link to a user', function () {
+    Notification::fake();
+
+    $admin = adminUser();
+    $user = User::factory()->create(['email' => 'reset-link@example.com']);
+
+    $this->actingAs($admin)
+        ->post(route('admin.users.password-reset-link', $user))
+        ->assertRedirect(route('admin.users'))
+        ->assertSessionHas('success', 'Sent a one-time password reset link to reset-link@example.com.');
+
+    Notification::assertSentTo($user, ResetPassword::class);
 });
 
 test('admin can block and unblock a user', function () {

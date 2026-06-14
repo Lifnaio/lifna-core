@@ -470,6 +470,19 @@ test('real provisioner fails github imports before docker when token is missing'
     expect($env->fresh()->health_message)->toBe('GitHub token missing. Reconnect GitHub and retry provisioning.');
 });
 
+test('real provisioner branch list ignores bare origin remote refs', function () {
+    $provisioner = new class extends RealSiteProvisioningService
+    {
+        public function parse(string $output): array
+        {
+            return $this->parseRemoteBranchRefs($output);
+        }
+    };
+
+    expect($provisioner->parse("origin\norigin/HEAD\norigin/develop\norigin/main\n"))
+        ->toBe(['develop', 'main']);
+});
+
 test('max 5 preview environments enforced', function () {
     $site = Site::factory()->create(['preview_env_count' => 0]);
 

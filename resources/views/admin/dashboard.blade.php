@@ -81,6 +81,7 @@
                             @php
                                 $bt = match ($site->billing_status) {
                                     'active' => 'success',
+                                    'exempt' => 'success',
                                     'past_due' => 'warning',
                                     'restricted', 'suspended' => 'danger',
                                     default => 'neutral',

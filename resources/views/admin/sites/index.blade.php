@@ -93,6 +93,7 @@
                             $healthTone = $site->unhealthy_environments_count > 0 ? 'danger' : ($site->healthy_environments_count > 0 ? 'success' : 'neutral');
                             $billingTone = match ($site->billing_status) {
                                 'active' => 'success',
+                                'exempt' => 'success',
                                 'past_due', 'grace_period' => 'warning',
                                 'restricted', 'suspended', 'cancelled' => 'danger',
                                 default => 'neutral',

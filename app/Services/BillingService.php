@@ -12,7 +12,19 @@ class BillingService
 
     public function activateBilling(Site $site, User $user): void
     {
-        if ($site->billing_status === 'active') {
+        if (in_array($site->billing_status, ['active', 'exempt'], true)) {
+            return;
+        }
+
+        if ($user->isBillingExempt()) {
+            $site->update([
+                'billing_status' => 'exempt',
+                'billing_started_at' => null,
+                'payment_failed_at' => null,
+            ]);
+
+            Log::info("Billing exemption applied for site {$site->slug}");
+
             return;
         }
 
@@ -39,6 +51,10 @@ class BillingService
 
     public function getSitePrice(Site $site): int
     {
+        if ($site->isBillingExempt()) {
+            return 0;
+        }
+
         if ($site->agency_markup) {
             return $site->agency_markup['price_pence'] ?? self::BASE_PRICE_PENCE;
         }
@@ -57,8 +73,12 @@ class BillingService
 
     public function checkBillingRequired(Site $site): bool
     {
+        if ($site->isBillingExempt()) {
+            return false;
+        }
+
         // Billing required if custom domain set or trial expired
-        if ($site->custom_domain && $site->billing_status !== 'active') {
+        if ($site->custom_domain && ! $site->hasActiveBillingEntitlement()) {
             return true;
         }
         if (! $site->isInTrialPeriod() && $site->billing_status === 'free') {
