@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\EnvironmentService;
 use App\Services\SiteProvisioningService;
@@ -311,6 +312,10 @@ class EnvironmentController extends Controller
             return back()->withErrors(['error' => 'Develop environment already exists.']);
         }
 
+        if (! $site->canAddTestEnvironment()) {
+            return back()->withErrors(['error' => 'Maximum test environments reached (' . config('lifna.max_preview_environments') . ').']);
+        }
+
         $env = $this->environmentService->createDevelopEnvironment($site);
 
         return redirect()->route('environments.show', [$site->slug, $env->slug])
@@ -324,14 +329,28 @@ class EnvironmentController extends Controller
 
         $validated = $request->validate([
             'branch' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_\-\/\.]+$/'],
-            'source' => ['nullable', 'string', 'in:main,develop'],
+            'source' => ['nullable', 'string', 'max:63'],
         ]);
+
+        if ($site->environments()->where('branch', $validated['branch'])->exists()) {
+            return back()->withErrors(['branch' => 'That branch already has an active environment.']);
+        }
+
+        if (! $site->canAddTestEnvironment()) {
+            return back()->withErrors(['error' => 'Maximum test environments reached (' . config('lifna.max_preview_environments') . ').']);
+        }
+
+        $sourceSlug = $validated['source'] ?? $site->productionEnvironment?->slug ?? 'main';
+        $sourceEnv = $site->environments()->where('slug', $sourceSlug)->first();
+        if (! $sourceEnv) {
+            return back()->withErrors(['source' => 'Choose an existing parent environment.']);
+        }
 
         try {
             $env = $this->environmentService->createPreviewEnvironment(
                 $site,
                 $validated['branch'],
-                $validated['source'] ?? 'main',
+                $sourceEnv->slug,
             );
         } catch (\RuntimeException $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
@@ -339,6 +358,38 @@ class EnvironmentController extends Controller
 
         return redirect()->route('environments.show', [$site->slug, $env->slug])
             ->with('success', "Preview environment created for branch '{$validated['branch']}'.");
+    }
+
+    public function setParent(Request $request, string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        if ($env->isProduction()) {
+            return back()->withErrors(['source' => 'Production is the root environment.']);
+        }
+
+        $validated = $request->validate([
+            'source' => ['required', 'string', 'max:63'],
+        ]);
+
+        $source = $site->environments()
+            ->where('slug', $validated['source'])
+            ->where('id', '!=', $env->id)
+            ->first();
+
+        if (! $source) {
+            return back()->withErrors(['source' => 'Choose an existing parent environment.']);
+        }
+
+        if ($this->wouldCreateParentCycle($env, $source)) {
+            return back()->withErrors(['source' => 'Choose a parent above this environment, not one of its children.']);
+        }
+
+        $env->update(['source_environment_id' => $source->id]);
+
+        return back()->with('success', "{$env->name} now branches from {$source->name}.");
     }
 
     public function sync(Request $request, string $slug, string $envSlug)
@@ -452,5 +503,22 @@ class EnvironmentController extends Controller
         $this->authorize('view', $site);
 
         return $site;
+    }
+
+    private function wouldCreateParentCycle(Environment $env, Environment $source): bool
+    {
+        $visited = [$env->id => true];
+        $current = $source;
+
+        while ($current) {
+            if (isset($visited[$current->id])) {
+                return true;
+            }
+
+            $visited[$current->id] = true;
+            $current = $current->source;
+        }
+
+        return false;
     }
 }

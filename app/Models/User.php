@@ -17,7 +17,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'email_verified_at', 'password', 'account_type', 'company_name', 'phone', 'country',
         'terms_accepted_at', 'privacy_accepted_at', 'dpa_accepted_at',
-        'marketing_consent', 'marketing_consent_at', 'blocked_at',
+        'marketing_consent', 'marketing_consent_at', 'blocked_at', 'billing_exempt',
         'github_id', 'github_username', 'github_token', 'github_connected_at',
     ];
 
@@ -35,6 +35,7 @@ class User extends Authenticatable
             'marketing_consent_at' => 'datetime',
             'marketing_consent' => 'boolean',
             'blocked_at' => 'datetime',
+            'billing_exempt' => 'boolean',
             'github_connected_at' => 'datetime',
             'password' => 'hashed',
         ];
@@ -104,6 +105,11 @@ class User extends Authenticatable
         return $this->blocked_at !== null;
     }
 
+    public function isBillingExempt(): bool
+    {
+        return (bool) $this->billing_exempt;
+    }
+
     public function hasAcceptedTerms(): bool
     {
         return $this->terms_accepted_at !== null;
@@ -111,7 +117,7 @@ class User extends Authenticatable
 
     public function hasGithubConnection(): bool
     {
-        return $this->github_connected_at !== null && filled($this->github_token);
+        return $this->github_connected_at !== null && filled($this->getGithubTokenDecrypted());
     }
 
     public function setGithubTokenAttribute(?string $value): void

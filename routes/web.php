@@ -11,6 +11,8 @@ use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
 use App\Http\Controllers\Agency\AgencyTeamController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\CompromisedPasswordController;
@@ -64,6 +66,10 @@ Route::get('/interest/thanks', [InterestRegistrationController::class, 'thanks']
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'showForm'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:5,1')->name('login.post');
+    Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:5,1')->name('password.email');
+    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:6,1')->name('password.store');
     Route::get('/register', [RegisterController::class, 'showForm'])->name('register');
     Route::post('/register', [RegisterController::class, 'register'])->name('register.post');
 });
@@ -131,6 +137,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
     Route::post('/sites/{slug}/environments/preview', [EnvironmentController::class, 'createPreview'])->name('environments.create-preview');
     Route::get('/sites/{slug}/environments/{envSlug}/open', [EnvironmentController::class, 'open'])->name('environments.open');
     Route::get('/sites/{slug}/environments/{envSlug}', [EnvironmentController::class, 'show'])->name('environments.show');
+    Route::post('/sites/{slug}/environments/{envSlug}/parent', [EnvironmentController::class, 'setParent'])->name('environments.parent');
     Route::post('/sites/{slug}/environments/{envSlug}/sync', [EnvironmentController::class, 'sync'])->name('environments.sync');
     Route::post('/sites/{slug}/environments/{envSlug}/clear-cache', [EnvironmentController::class, 'clearCache'])->name('environments.clear-cache');
     Route::post('/sites/{slug}/environments/{envSlug}/sanitize', [EnvironmentController::class, 'sanitize'])->name('environments.sanitize');
@@ -208,7 +215,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
         Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');
         Route::get('/users', [AdminUserController::class, 'index'])->name('users');
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
+        Route::post('/users/{user}/password-reset-link', [AdminUserController::class, 'sendPasswordResetLink'])->name('users.password-reset-link');
         Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset-password');
+        Route::patch('/users/{user}/billing-exemption', [AdminUserController::class, 'updateBillingExemption'])->name('users.billing-exemption');
         Route::post('/users/{user}/block', [AdminUserController::class, 'block'])->name('users.block');
         Route::post('/users/{user}/unblock', [AdminUserController::class, 'unblock'])->name('users.unblock');
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');

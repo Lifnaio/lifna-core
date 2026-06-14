@@ -18,6 +18,12 @@
         $avgDurLabel = $avgDur > 0 ? ($avgDur < 60 ? $avgDur . 's' : intdiv($avgDur, 60) . 'm ' . $avgDur % 60 . 's') : '—';
         $bandwidthMb = $stats['current_bandwidth_mb'];
         $bandwidthLabel = $bandwidthMb >= 1024 ? number_format($bandwidthMb / 1024, 1) . ' GB' : number_format($bandwidthMb, 1) . ' MB';
+        $cdnEstimate = $cdnBillingEstimate;
+        $cdnBandwidthLabel = $cdnEstimate['bandwidth_gb'] >= 1
+            ? number_format($cdnEstimate['bandwidth_gb'], 2) . ' GB'
+            : number_format($cdnEstimate['bandwidth_bytes'] / 1024 / 1024, 1) . ' MB';
+        $cdnPriceLabel = '£' . number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) . '/GB';
+        $cdnOverageLabel = '£' . number_format($cdnEstimate['overage_pence'] / 100, 2);
         $peakVisitorDay = $stats['peak_visitor_day'] ?? null;
         $successTone =
             $stats['success_rate'] === null ? 'neutral' : ($stats['success_rate'] >= 95 ? 'success' : ($stats['success_rate'] >= 80 ? 'warning' : 'danger'));
@@ -90,6 +96,31 @@
             </div>
         @endforeach
     </div>
+
+    @if ($cdnEstimate['enabled'])
+        <x-card class="mb-6" title="CDN billing" subtitle="Bunny bandwidth allowance and current-month overage estimate.">
+            <div class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <p class="text-xs font-medium text-slate-500">Included bandwidth</p>
+                    <p class="mt-1 font-semibold text-slate-900">{{ number_format($cdnEstimate['included_gb']) }} GB</p>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <p class="text-xs font-medium text-slate-500">Used this month</p>
+                    <p class="mt-1 font-semibold text-slate-900">{{ $cdnBandwidthLabel }}</p>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <p class="text-xs font-medium text-slate-500">Billable overage</p>
+                    <p class="mt-1 font-semibold text-slate-900">{{ number_format($cdnEstimate['billable_gb']) }} GB</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ $cdnEstimate['exempt'] ? 'billing exempt' : $cdnPriceLabel }}</p>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <p class="text-xs font-medium text-slate-500">Estimated charge</p>
+                    <p class="mt-1 font-semibold text-slate-900">{{ $cdnOverageLabel }}</p>
+                    <p class="mt-1 text-xs text-slate-500">current month</p>
+                </div>
+            </div>
+        </x-card>
+    @endif
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <x-card title="Visitor report" subtitle="Daily visits from usage snapshots.">

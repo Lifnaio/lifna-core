@@ -81,7 +81,7 @@ class StorageController extends Controller
     private function syncStripeQuantity(Site $site, int $blocks): bool
     {
         $priceId = config('lifna.storage.stripe_price_id');
-        if (! $priceId || ! $site->user?->subscribed('default')) {
+        if ($site->isBillingExempt() || ! $priceId || ! $site->user?->subscribed('default')) {
             // Either not configured yet, or the site owner doesn't have a base
             // subscription. The local count still updates so UI/admin can see intent.
             return true;

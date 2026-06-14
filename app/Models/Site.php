@@ -202,8 +202,22 @@ class Site extends Model
         return $this->billing_status === 'free';
     }
 
+    public function isBillingExempt(): bool
+    {
+        return $this->billing_status === 'exempt' || (bool) $this->user?->billing_exempt;
+    }
+
+    public function hasActiveBillingEntitlement(): bool
+    {
+        return in_array($this->billing_status, ['active', 'exempt'], true) || $this->isBillingExempt();
+    }
+
     public function isInTrialPeriod(): bool
     {
+        if ($this->isBillingExempt()) {
+            return true;
+        }
+
         if ($this->trial_ends_at === null) {
             return now()->diffInDays($this->created_at, false) < config('lifna.free_trial_days');
         }
@@ -213,12 +227,32 @@ class Site extends Model
 
     public function isBillingRequired(): bool
     {
-        return $this->custom_domain !== null && $this->billing_status === 'free';
+        return ! $this->isBillingExempt()
+            && $this->custom_domain !== null
+            && $this->billing_status === 'free';
     }
 
     public function canAddPreviewEnvironment(): bool
     {
         return $this->preview_env_count < config('lifna.max_preview_environments');
+    }
+
+    public function testEnvironmentCount(): int
+    {
+        if ($this->relationLoaded('environments')) {
+            return $this->environments
+                ->whereIn('type', ['development', 'preview'])
+                ->count();
+        }
+
+        return $this->environments()
+            ->whereIn('type', ['development', 'preview'])
+            ->count();
+    }
+
+    public function canAddTestEnvironment(): bool
+    {
+        return $this->testEnvironmentCount() < config('lifna.max_preview_environments');
     }
 
     public function hasBunnyCdn(): bool

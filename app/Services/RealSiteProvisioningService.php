@@ -705,12 +705,18 @@ class RealSiteProvisioningService extends SiteProvisioningService
             return [];
         }
 
+        return $this->parseRemoteBranchRefs($result['output']);
+    }
+
+    protected function parseRemoteBranchRefs(string $output): array
+    {
         $branches = [];
-        foreach (preg_split('/\r?\n/', trim($result['output'])) as $line) {
+        foreach (preg_split('/\r?\n/', trim($output)) as $line) {
             $line = trim($line);
-            if ($line === '' || str_ends_with($line, '/HEAD')) {
+            if ($line === '' || $line === 'origin' || $line === 'HEAD' || str_ends_with($line, '/HEAD')) {
                 continue;
             }
+
             // Strip the "origin/" prefix
             $branches[] = preg_replace('|^origin/|', '', $line);
         }
