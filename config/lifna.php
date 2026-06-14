@@ -48,6 +48,9 @@ return [
         'zone_prefix' => env('LIFNA_BUNNY_ZONE_PREFIX', 'lifna'),
         'hostname_suffix' => env('LIFNA_BUNNY_HOSTNAME_SUFFIX', 'b-cdn.net'),
         'timeout' => (int) env('LIFNA_BUNNY_TIMEOUT', 15),
+        'included_bandwidth_gb' => (int) env('LIFNA_BUNNY_INCLUDED_BANDWIDTH_GB', 100),
+        'overage_price_pence_per_gb' => (int) env('LIFNA_BUNNY_OVERAGE_PRICE_PENCE_PER_GB', 5),
+        'overage_stripe_price_id' => env('LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID'),
     ],
 
     // Real provisioning (Docker)

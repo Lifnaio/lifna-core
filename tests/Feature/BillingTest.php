@@ -82,6 +82,44 @@ test('billing service returns zero price for exempt users', function () {
     expect($service->getSitePrice($site->fresh(['user'])))->toBe(0);
 });
 
+test('billing service estimates cdn overage beyond included bandwidth', function () {
+    config()->set('lifna.bunny.included_bandwidth_gb', 100);
+    config()->set('lifna.bunny.overage_price_pence_per_gb', 5);
+
+    $site = Site::factory()->create([
+        'billing_status' => 'active',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+    ]);
+    $site->usageRecords()->create([
+        'period' => now()->format('Y-m'),
+        'visits' => 0,
+        'db_size_bytes' => 0,
+        'files_size_bytes' => 0,
+        'bandwidth_bytes' => (int) (125.2 * 1024 * 1024 * 1024),
+        'recorded_at' => now(),
+    ]);
+
+    $estimate = app(BillingService::class)->getCdnBillingEstimate($site->fresh(['currentUsage']));
+
+    expect($estimate['enabled'])->toBeTrue()
+        ->and($estimate['included_gb'])->toBe(100)
+        ->and($estimate['billable_gb'])->toBe(26)
+        ->and($estimate['overage_pence'])->toBe(130);
+});
+
+test('cdn overage sync is a no-op until a Stripe price is configured', function () {
+    config()->set('lifna.bunny.overage_stripe_price_id', null);
+
+    $site = Site::factory()->create([
+        'billing_status' => 'active',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+    ]);
+
+    expect(app(BillingService::class)->syncCdnOverageUsage($site))->toBeTrue();
+});
+
 test('billing required check for custom domain without active billing', function () {
     $site = Site::factory()->create([
         'custom_domain' => 'example.com',

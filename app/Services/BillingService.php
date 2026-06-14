@@ -71,6 +71,59 @@ class BillingService
         return 0;
     }
 
+    /**
+     * @return array{enabled: bool, exempt: bool, bandwidth_bytes: int, bandwidth_gb: float, included_gb: int, billable_gb: int, price_pence_per_gb: int, overage_pence: int}
+     */
+    public function getCdnBillingEstimate(Site $site): array
+    {
+        $bandwidthBytes = (int) ($site->currentUsage?->bandwidth_bytes ?? 0);
+        $bandwidthGb = $bandwidthBytes / 1024 / 1024 / 1024;
+        $includedGb = max(0, (int) config('lifna.bunny.included_bandwidth_gb', 100));
+        $pricePence = max(0, (int) config('lifna.bunny.overage_price_pence_per_gb', 5));
+        $exempt = $site->isBillingExempt();
+        $billableGb = $exempt ? 0 : (int) ceil(max(0, $bandwidthGb - $includedGb));
+
+        return [
+            'enabled' => $site->hasBunnyCdn(),
+            'exempt' => $exempt,
+            'bandwidth_bytes' => $bandwidthBytes,
+            'bandwidth_gb' => round($bandwidthGb, 2),
+            'included_gb' => $includedGb,
+            'billable_gb' => $billableGb,
+            'price_pence_per_gb' => $pricePence,
+            'overage_pence' => $billableGb * $pricePence,
+        ];
+    }
+
+    public function syncCdnOverageUsage(Site $site): bool
+    {
+        $priceId = config('lifna.bunny.overage_stripe_price_id');
+        if (! $site->hasBunnyCdn() || $site->isBillingExempt() || ! $priceId || ! $site->user?->subscribed('default')) {
+            return true;
+        }
+
+        $estimate = $this->getCdnBillingEstimate($site);
+
+        try {
+            $subscription = $site->user->subscription('default');
+            if (! $subscription->hasPrice($priceId)) {
+                if ($estimate['billable_gb'] === 0) {
+                    return true;
+                }
+
+                $subscription->addMeteredPrice($priceId);
+            }
+
+            $subscription->reportUsageFor($priceId, $estimate['billable_gb'], now()->startOfMonth());
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+
     public function checkBillingRequired(Site $site): bool
     {
         if ($site->isBillingExempt()) {
