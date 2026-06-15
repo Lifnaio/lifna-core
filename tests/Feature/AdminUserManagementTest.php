@@ -5,7 +5,7 @@ use App\Models\Environment;
 use App\Models\InterestRegistration;
 use App\Models\Site;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\QueuedResetPasswordNotification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role;
@@ -200,7 +200,7 @@ test('admin can send a one-time password reset link to a user', function () {
         ->assertRedirect(route('admin.users'))
         ->assertSessionHas('success', 'Sent a one-time password reset link to reset-link@example.com.');
 
-    Notification::assertSentTo($user, ResetPassword::class);
+    Notification::assertSentTo($user, QueuedResetPasswordNotification::class);
 });
 
 test('admin can block and unblock a user', function () {

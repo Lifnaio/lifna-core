@@ -1,7 +1,8 @@
 <?php
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\QueuedResetPasswordNotification;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -23,7 +24,9 @@ test('guest can request a one-time password reset link', function () {
     ])
         ->assertSessionHas('success');
 
-    Notification::assertSentTo($user, ResetPassword::class);
+    Notification::assertSentTo($user, QueuedResetPasswordNotification::class, function ($notification) {
+        return $notification instanceof ShouldQueue;
+    });
 });
 
 test('guest can reset their password with a one-time link', function () {
@@ -39,7 +42,7 @@ test('guest can reset their password with a one-time link', function () {
     ])->assertSessionHas('success');
 
     $token = null;
-    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use (&$token) {
+    Notification::assertSentTo($user, QueuedResetPasswordNotification::class, function (QueuedResetPasswordNotification $notification) use (&$token) {
         $token = $notification->token;
 
         return true;
