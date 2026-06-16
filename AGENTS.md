@@ -1,6 +1,6 @@
 # Lifna — Codex context
 
-Always-loaded essentials. The full specialist agent is at `.Codex/agents/lifna.md` — delegate non-trivial work there.
+Always-loaded essentials. If `.Codex/agents/lifna.md` exists, delegate non-trivial work there.
 
 ## Stack
 
@@ -71,6 +71,9 @@ Pest. Lives in `tests/Feature/`.
 
 ## Coding standards
 
+- Use Laravel Pint with the repository `pint.json` Laravel preset. Run `ddev composer lint` before committing.
+- Run Larastan with `ddev composer analyse` for PHP changes.
+- Run the full quality gate with `ddev composer check` before any push or PR.
 - PSR-12 (4-space indent, opening braces on same line for classes/methods)
 - Constructor property promotion (`public function __construct(private readonly Foo $foo) {}`)
 - Laravel helpers (`now()`, `config()`, `route()`, `auth()->user()`) over fully-qualified equivalents
@@ -82,8 +85,10 @@ Pest. Lives in `tests/Feature/`.
 ## Workflow
 
 1. Read first. Find the existing pattern; don't invent a parallel one.
-2. Wire the four corners for new config.
-3. Tests come with the change, not in a follow-up.
-4. Run `ddev artisan test` and report the result.
-5. For UI changes, verify in the browser at `https://lifna.ddev.site` — don't claim a feature works without testing it.
-6. Exploratory questions ("what should we do about X?") → recommendation + main tradeoff in 2–3 sentences, **ask before building**.
+2. Work on a dedicated branch for changes and open a PR instead of pushing directly to `main`.
+3. Wire the four corners for new config.
+4. Tests come with the change, not in a follow-up.
+5. Before committing or pushing, run `ddev composer check` and ensure Pint, Larastan, and Pest all pass.
+6. Run `ddev artisan test` and report the result for any behaviour change. If you can't, say so explicitly.
+7. For UI changes, verify in the browser at `https://lifna.ddev.site` — don't claim a feature works without testing it.
+8. Exploratory questions ("what should we do about X?") → recommendation + main tradeoff in 2–3 sentences, **ask before building**.
