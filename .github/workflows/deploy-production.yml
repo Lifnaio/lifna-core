@@ -188,7 +188,15 @@ jobs:
                 status="$(sudo -n /usr/bin/supervisorctl status 'lifna-queue:*' || true)"
                 printf '%s\n' "$status"
 
-                if [ -n "$status" ] && printf '%s\n' "$status" | awk '$2 != "RUNNING" { bad = 1 } END { exit bad ? 1 : 0 }'; then
+                if [ -n "$status" ] && printf '%s\n' "$status" | awk '
+                  $2 == "RUNNING" { running++ }
+                  $2 ~ /^(FATAL|BACKOFF|EXITED|UNKNOWN)$/ { bad = 1 }
+                  $2 != "RUNNING" && $2 != "STOPPING" { bad = 1 }
+                  END { exit (running > 0 && ! bad) ? 0 : 1 }
+                '; then
+                  if printf '%s\n' "$status" | awk '$2 == "STOPPING" { found = 1 } END { exit found ? 0 : 1 }'; then
+                    echo "Queue restart still draining one or more workers; continuing because replacement worker(s) are RUNNING."
+                  fi
                   return 0
                 fi
 
