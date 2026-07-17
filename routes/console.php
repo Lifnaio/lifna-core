@@ -5,6 +5,9 @@ use Illuminate\Support\Facades\Schedule;
 // Daily automated backups at 2 AM
 Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping();
 
+// Mirror local backup archives to off-host Object Storage after the backup window
+Schedule::command('lifna:sync-backups-offsite')->dailyAt('03:30')->withoutOverlapping();
+
 // Weekly security update checks (Tuesday 3 AM — avoid Monday morning congestion)
 Schedule::command('lifna:security-updates')->weeklyOn(2, '03:00')->withoutOverlapping();
 

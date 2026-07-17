@@ -138,9 +138,19 @@ Paste the signing secret into `.env` as `STRIPE_WEBHOOK_SECRET`.
 
 Backups land in `/var/lifna/backups/{site}/{env}/db_*.sql.gz` plus `files_*.tar.gz`.
 
-For off-host durability, mount Hetzner Object Storage as the Laravel `s3` filesystem disk
-(see `.env.production.example`) and add a nightly `aws s3 sync` cron, or have the
-backup-store step use the disk directly.
+For off-host durability, configure Hetzner Object Storage as the Laravel `s3`
+filesystem disk (see `.env.production.example`). The scheduler runs
+`lifna:sync-backups-offsite` nightly after tenant backups and mirrors completed
+archives to `LIFNA_BACKUP_OFFSITE_DISK` under `LIFNA_BACKUP_OFFSITE_PREFIX`.
+
+Verify the path before launch:
+
+```bash
+cd /home/lifna/app
+php artisan lifna:backup-sites --site=<test-site>
+php artisan queue:work redis --queue=backups --stop-when-empty
+php artisan lifna:sync-backups-offsite --backup=<backup-id>
+```
 
 ## 9. Monitoring
 

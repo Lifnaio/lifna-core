@@ -7,6 +7,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class BackupService
 {
@@ -135,5 +136,103 @@ class BackupService
                 @unlink($backup->$field);
             }
         }
+    }
+
+    /**
+     * Keep local files as the restore source, but mirror archives to S3/Object
+     * Storage so a host loss is recoverable.
+     *
+     * @return array{synced:int,skipped:int,failed:int,messages:array<int,string>}
+     */
+    public function syncCompletedBackupsOffsite(?int $backupId = null): array
+    {
+        $disk = config('lifna.backup_offsite.disk');
+        $prefix = trim((string) config('lifna.backup_offsite.prefix', 'lifna-backups'), '/');
+
+        if (! $disk) {
+            return [
+                'synced' => 0,
+                'skipped' => 0,
+                'failed' => 0,
+                'messages' => ['Offsite backup disk is not configured. Set LIFNA_BACKUP_OFFSITE_DISK=s3 in production.'],
+            ];
+        }
+
+        $result = ['synced' => 0, 'skipped' => 0, 'failed' => 0, 'messages' => []];
+        $query = Backup::query()
+            ->where('status', 'complete')
+            ->with(['site', 'environment']);
+
+        if ($backupId !== null) {
+            $query->whereKey($backupId);
+        }
+
+        foreach ($query->get() as $backup) {
+            foreach ($this->backupArchivePaths($backup) as $kind => $path) {
+                if (! $path) {
+                    $result['skipped']++;
+
+                    continue;
+                }
+
+                if (! is_file($path)) {
+                    $result['failed']++;
+                    $result['messages'][] = "Missing {$kind} archive for backup #{$backup->id}: {$path}";
+
+                    continue;
+                }
+
+                $remotePath = $this->offsiteBackupPath($backup, $kind, $path, $prefix);
+                $stream = fopen($path, 'rb');
+
+                try {
+                    Storage::disk($disk)->put($remotePath, $stream);
+                    $result['synced']++;
+                    $result['messages'][] = "Synced backup #{$backup->id} {$kind} to {$disk}:{$remotePath}";
+                } catch (\Throwable $e) {
+                    $result['failed']++;
+                    $result['messages'][] = "Failed backup #{$backup->id} {$kind}: {$e->getMessage()}";
+                    Log::error('Offsite backup sync failed', [
+                        'backup_id' => $backup->id,
+                        'kind' => $kind,
+                        'disk' => $disk,
+                        'remote_path' => $remotePath,
+                        'error' => $e->getMessage(),
+                    ]);
+                } finally {
+                    if (is_resource($stream)) {
+                        fclose($stream);
+                    }
+                }
+            }
+        }
+
+        if ($backupId !== null && $query->count() === 0) {
+            $result['failed']++;
+            $result['messages'][] = "No completed backup found for #{$backupId}.";
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array{db:?string,files:?string,private_files:?string}
+     */
+    private function backupArchivePaths(Backup $backup): array
+    {
+        return [
+            'db' => $backup->db_path,
+            'files' => $backup->files_path,
+            'private_files' => $backup->private_files_path,
+        ];
+    }
+
+    private function offsiteBackupPath(Backup $backup, string $kind, string $path, string $prefix): string
+    {
+        $site = $backup->site?->slug ?? 'unknown-site';
+        $environment = $backup->environment?->slug ?? 'unknown-env';
+        $filename = basename($path);
+
+        return trim("{$prefix}/{$site}/{$environment}/{$backup->id}/{$kind}/{$filename}", '/');
     }
 }

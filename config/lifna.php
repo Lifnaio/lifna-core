@@ -109,6 +109,10 @@ return [
     'overlimit_threshold' => 1.00,
 
     'backup_retention_days' => (int) env('LIFNA_BACKUP_RETENTION_DAYS', 30),
+    'backup_offsite' => [
+        'disk' => env('LIFNA_BACKUP_OFFSITE_DISK'),
+        'prefix' => env('LIFNA_BACKUP_OFFSITE_PREFIX', 'lifna-backups'),
+    ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 24),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),
 

@@ -49,7 +49,7 @@ Use this before hosting live customer Drupal sites.
 ## Data and backups
 
 - MariaDB backup is taken before production migrations in GitHub Actions
-- Lifna tenant backups should use Hetzner Object Storage/S3 before customer launch
+- Lifna tenant backups are mirrored off-host by `lifna:sync-backups-offsite`; set `LIFNA_BACKUP_OFFSITE_DISK=s3` and verify the Object Storage bucket before customer launch
 - Test backup restore on at least one real tenant environment
 - Data exports expire after `LIFNA_EXPORT_EXPIRY_HOURS` / `config('lifna.export_expiry_hours')` and are purged by `lifna:expire-exports`
 
