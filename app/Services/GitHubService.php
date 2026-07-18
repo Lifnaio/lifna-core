@@ -80,6 +80,17 @@ class GitHubService
         return $email ?: null;
     }
 
+    public function fallbackEmail(array $githubUser): ?string
+    {
+        if (blank($githubUser['id'] ?? null) || blank($githubUser['login'] ?? null)) {
+            return null;
+        }
+
+        $login = preg_replace('/[^A-Za-z0-9-]/', '-', (string) $githubUser['login']);
+
+        return $githubUser['id'] . '+' . $login . '@users.noreply.github.com';
+    }
+
     public function repositories(User $user): array
     {
         $response = $this->api($this->connectedToken($user))
