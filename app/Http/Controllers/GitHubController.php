@@ -121,14 +121,19 @@ class GitHubController extends Controller
     private function findOrCreateUser(string $token, array $githubUser): User
     {
         $githubId = (string) $githubUser['id'];
+        $user = User::where('github_id', $githubId)->first();
+
+        if ($user) {
+            return $user;
+        }
+
         $email = $this->github->fetchVerifiedEmail($token, $githubUser);
 
         if (blank($email)) {
-            throw new RuntimeException('GitHub did not provide a verified email address. Make sure Lifna can read your GitHub email address and try again.');
+            throw new RuntimeException('GitHub did not provide an email Lifna can match to your account. Sign in with email and password once, then connect GitHub from your account settings.');
         }
 
-        $user = User::where('github_id', $githubId)->first()
-            ?? User::where('email', $email)->first();
+        $user = User::where('email', $email)->first();
 
         if ($user) {
             return $user;

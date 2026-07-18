@@ -169,6 +169,61 @@ test('github callback uses a verified non primary email when primary email is un
     $this->assertAuthenticatedAs($user);
 });
 
+test('github callback signs in an existing github-linked user when emails are unavailable', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+
+    $user = User::factory()->create([
+        'email' => 'mona@example.com',
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+    ]);
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_login_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat', 'email' => null], 200),
+    ]);
+
+    $this->withSession([
+        'github_oauth_state' => 'known-state',
+        'github_oauth_return_to' => 'dashboard',
+    ])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('success', 'Signed in with GitHub.');
+
+    expect($user->fresh()->email)->toBe('mona@example.com')
+        ->and($user->fresh()->getGithubTokenDecrypted())->toBe('gho_login_token');
+
+    $this->assertAuthenticatedAs($user->fresh());
+});
+
+test('github callback asks existing users to connect github when emails are unavailable', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+
+    User::factory()->create([
+        'email' => 'mona@example.com',
+    ]);
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_signup_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat', 'name' => 'Mona Octocat', 'email' => null], 200),
+        'https://api.github.com/user/emails' => Http::response([], 200),
+    ]);
+
+    $this->withSession([
+        'github_oauth_state' => 'known-state',
+        'github_oauth_return_to' => 'dashboard',
+    ])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error', 'GitHub did not provide an email Lifna can match to your account. Sign in with email and password once, then connect GitHub from your account settings.');
+
+    $this->assertGuest();
+    expect(User::where('github_id', '12345')->exists())->toBeFalse();
+});
+
 test('github callback does not sign in blocked users', function () {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
@@ -195,22 +250,20 @@ test('github callback does not sign in blocked users', function () {
     expect($user->fresh()->github_id)->toBeNull();
 });
 
-test('github registration requires a verified email address', function () {
+test('github registration fails when account identity is incomplete', function () {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
     Http::fake([
         'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_no_email_token'], 200),
-        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat', 'email' => null], 200),
-        'https://api.github.com/user/emails' => Http::response([
-            ['email' => 'mona@example.com', 'primary' => true, 'verified' => false],
-        ], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => null, 'email' => null], 200),
+        'https://api.github.com/user/emails' => Http::response([], 200),
     ]);
 
     $this->withSession(['github_oauth_state' => 'known-state'])
         ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
         ->assertRedirect(route('login'))
-        ->assertSessionHas('error', 'GitHub did not provide a verified email address. Make sure Lifna can read your GitHub email address and try again.');
+        ->assertSessionHas('error', 'GitHub did not provide an email Lifna can match to your account. Sign in with email and password once, then connect GitHub from your account settings.');
 
     $this->assertGuest();
     expect(User::where('github_id', '12345')->exists())->toBeFalse();
