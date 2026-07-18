@@ -60,7 +60,7 @@ class GitHubService
         return $response->json();
     }
 
-    public function fetchPrimaryVerifiedEmail(string $token, array $githubUser): ?string
+    public function fetchVerifiedEmail(string $token, array $githubUser): ?string
     {
         if (filled($githubUser['email'] ?? null)) {
             return $githubUser['email'];
@@ -72,8 +72,10 @@ class GitHubService
             return null;
         }
 
-        $email = collect($response->json())
-            ->first(fn ($email) => ($email['primary'] ?? false) && ($email['verified'] ?? false))['email'] ?? null;
+        $emails = collect($response->json())
+            ->filter(fn ($email) => is_array($email) && filled($email['email'] ?? null) && ($email['verified'] ?? false));
+
+        $email = ($emails->first(fn ($email) => $email['primary'] ?? false) ?? $emails->first())['email'] ?? null;
 
         return $email ?: null;
     }

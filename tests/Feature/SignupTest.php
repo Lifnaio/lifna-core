@@ -139,6 +139,36 @@ test('github callback signs in an existing user with the same verified email', f
     $this->assertAuthenticatedAs($user->fresh());
 });
 
+test('github callback uses a verified non primary email when primary email is unavailable', function () {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+
+    Http::fake([
+        'https://github.com/login/oauth/access_token' => Http::response(['access_token' => 'gho_signup_token'], 200),
+        'https://api.github.com/user' => Http::response(['id' => 12345, 'login' => 'octocat', 'name' => 'Mona Octocat', 'email' => null], 200),
+        'https://api.github.com/user/emails' => Http::response([
+            ['email' => 'hidden-primary@example.com', 'primary' => true, 'verified' => false],
+            ['email' => 'mona@example.com', 'primary' => false, 'verified' => true],
+        ], 200),
+    ]);
+
+    $this->withSession([
+        'github_oauth_state' => 'known-state',
+        'github_oauth_return_to' => 'dashboard',
+    ])
+        ->get(route('github.callback', ['code' => 'oauth-code', 'state' => 'known-state']))
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('success', 'Lifna account created with GitHub.');
+
+    $user = User::where('email', 'mona@example.com')->first();
+
+    expect($user)->not->toBeNull()
+        ->and($user->github_id)->toBe('12345')
+        ->and($user->email_verified_at)->not->toBeNull();
+
+    $this->assertAuthenticatedAs($user);
+});
+
 test('github callback does not sign in blocked users', function () {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
