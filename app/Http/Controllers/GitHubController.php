@@ -127,11 +127,10 @@ class GitHubController extends Controller
             return $user;
         }
 
-        $email = $this->github->fetchVerifiedEmail($token, $githubUser)
-            ?? $this->github->fallbackEmail($githubUser);
+        $email = $this->github->fetchVerifiedEmail($token, $githubUser);
 
         if (blank($email)) {
-            throw new RuntimeException('GitHub did not provide a verified email address. Make sure Lifna can read your GitHub email address and try again.');
+            throw new RuntimeException('GitHub did not provide an email Lifna can match to your account. Sign in with email and password once, then connect GitHub from your account settings.');
         }
 
         $user = User::where('email', $email)->first();
