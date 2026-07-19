@@ -11,11 +11,11 @@ use App\Services\TraefikRouter;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
 });
 
-test('main and develop branch mapping', function () {
+test('main and develop branch mapping', function (): void {
     $site = Site::factory()->create([
         'git_default_branch' => 'main',
         'git_develop_branch' => 'develop',
@@ -31,7 +31,7 @@ test('main and develop branch mapping', function () {
     expect($dev->type)->toBe('development');
 });
 
-test('environments use the site PHP runtime version', function () {
+test('environments use the site PHP runtime version', function (): void {
     Queue::fake();
 
     $site = Site::factory()->create([
@@ -49,7 +49,7 @@ test('environments use the site PHP runtime version', function () {
     expect($preview->php_version)->toBe('8.4');
 });
 
-test('site runtime changes require confirmation and apply to every environment', function () {
+test('site runtime changes require confirmation and apply to every environment', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
     $site = Site::factory()->for($user)->create([
@@ -98,7 +98,7 @@ test('site runtime changes require confirmation and apply to every environment',
     expect(collect($provisioner->restarted)->sort()->values()->all())->toBe(['develop', 'main']);
 });
 
-test('site runtime restart records provisioner failure reason', function () {
+test('site runtime restart records provisioner failure reason', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
     $site = Site::factory()->for($user)->create();
@@ -130,7 +130,7 @@ test('site runtime restart records provisioner failure reason', function () {
     expect($action->message)->toBe('runner image missing bcmath');
 });
 
-test('site settings page exposes runtime email and access controls', function () {
+test('site settings page exposes runtime email and access controls', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
     $site = Site::factory()->for($user)->create();
@@ -150,7 +150,7 @@ test('site settings page exposes runtime email and access controls', function ()
         ->assertDontSee('Solr');
 });
 
-test('site settings page shows custom smtp details when custom smtp is selected', function () {
+test('site settings page shows custom smtp details when custom smtp is selected', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
     $site = Site::factory()->for($user)->create(['email_use_platform_relay' => false]);
@@ -162,7 +162,7 @@ test('site settings page shows custom smtp details when custom smtp is selected'
         ->assertSee('Custom SMTP details');
 });
 
-test('site access settings normalize IP allowlist and restart provisioned environments', function () {
+test('site access settings normalize IP allowlist and restart provisioned environments', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
     $site = Site::factory()->for($user)->create();
@@ -200,7 +200,7 @@ test('site access settings normalize IP allowlist and restart provisioned enviro
     expect(collect($provisioner->restarted)->sort()->values()->all())->toBe(['develop', 'main']);
 });
 
-test('site access settings reject invalid IP allowlist entries', function () {
+test('site access settings reject invalid IP allowlist entries', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
     $site = Site::factory()->for($user)->create();
@@ -212,7 +212,7 @@ test('site access settings reject invalid IP allowlist entries', function () {
     expect($site->fresh()->access_allowed_ips)->toBeNull();
 });
 
-test('site email settings can disable outgoing delivery', function () {
+test('site email settings can disable outgoing delivery', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
     $site = Site::factory()->for($user)->create(['email_sending_enabled' => true]);
@@ -243,7 +243,7 @@ test('site email settings can disable outgoing delivery', function () {
     expect($provisioner->restarted)->toBe(['main']);
 });
 
-test('production environment urls use lifna domain without local port in production config', function () {
+test('production environment urls use lifna domain without local port in production config', function (): void {
     config([
         'lifna.domain' => 'lifna.io',
         'lifna.local_port' => 8080,
@@ -264,7 +264,7 @@ test('production environment urls use lifna domain without local port in product
     expect($dev->url)->toBe('https://develop.project.lifna.io');
 });
 
-test('open environment redirects first-time Drupal sites to the browser installer', function () {
+test('open environment redirects first-time Drupal sites to the browser installer', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -293,7 +293,7 @@ test('open environment redirects first-time Drupal sites to the browser installe
         ->assertRedirect('https://installer-site.lifna.io/core/install.php');
 });
 
-test('open environment redirects installed Drupal sites to the homepage', function () {
+test('open environment redirects installed Drupal sites to the homepage', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -314,7 +314,7 @@ test('open environment redirects installed Drupal sites to the homepage', functi
         ->assertRedirect('https://installed-site.lifna.io');
 });
 
-test('traefik tenant routes are generated on secure entrypoint with lets encrypt', function () {
+test('traefik tenant routes are generated on secure entrypoint with lets encrypt', function (): void {
     $site = Site::factory()->create([
         'slug' => 'secure-site',
         'custom_domain' => 'www.secure-site.test',
@@ -365,7 +365,7 @@ test('traefik tenant routes are generated on secure entrypoint with lets encrypt
         ->not->toContain('- web' . PHP_EOL);
 });
 
-test('traefik skips deleting sites and unverified custom domains', function () {
+test('traefik skips deleting sites and unverified custom domains', function (): void {
     $active = Site::factory()->create([
         'slug' => 'active-site',
         'custom_domain' => 'www.active-site.test',
@@ -413,7 +413,7 @@ test('traefik skips deleting sites and unverified custom domains', function () {
         ->not->toContain('deleted-site.lifna.io');
 });
 
-test('traefik local tenant routes stay on plain web entrypoint', function () {
+test('traefik local tenant routes stay on plain web entrypoint', function (): void {
     $site = Site::factory()->create(['slug' => 'local-site']);
 
     $site->environments()->create([
@@ -440,7 +440,7 @@ test('traefik local tenant routes stay on plain web entrypoint', function () {
         ->not->toContain('certResolver: letsencrypt');
 });
 
-test('production provisioning failure is surfaced instead of marking env active', function () {
+test('production provisioning failure is surfaced instead of marking env active', function (): void {
     $site = Site::factory()->create(['slug' => 'broken']);
 
     $stub = new class extends MockSiteProvisioningService
@@ -464,7 +464,7 @@ test('production provisioning failure is surfaced instead of marking env active'
     expect($site->environments()->where('slug', 'main')->first()->status)->toBe('failed');
 });
 
-test('real provisioner fails github imports before docker when token is missing', function () {
+test('real provisioner fails github imports before docker when token is missing', function (): void {
     $site = Site::factory()->create([
         'slug' => 'missing-github-token',
         'type' => 'github',
@@ -484,7 +484,7 @@ test('real provisioner fails github imports before docker when token is missing'
     expect($env->fresh()->health_message)->toBe('GitHub token missing. Reconnect GitHub and retry provisioning.');
 });
 
-test('real provisioner branch list ignores bare origin remote refs', function () {
+test('real provisioner branch list ignores bare origin remote refs', function (): void {
     $provisioner = new class extends RealSiteProvisioningService
     {
         public function parse(string $output): array
@@ -497,7 +497,7 @@ test('real provisioner branch list ignores bare origin remote refs', function ()
         ->toBe(['develop', 'main']);
 });
 
-test('max 5 preview environments enforced', function () {
+test('max 5 preview environments enforced', function (): void {
     $site = Site::factory()->create(['preview_env_count' => 0]);
 
     $service = app(EnvironmentService::class);
@@ -516,7 +516,7 @@ test('max 5 preview environments enforced', function () {
         ->toThrow(RuntimeException::class, 'Maximum preview environments reached');
 });
 
-test('creating preview environment increments preview count', function () {
+test('creating preview environment increments preview count', function (): void {
     $site = Site::factory()->create(['preview_env_count' => 0]);
 
     app(EnvironmentService::class)->createPreviewEnvironment($site, 'feature/test-branch');
@@ -525,7 +525,7 @@ test('creating preview environment increments preview count', function () {
     expect($site->preview_env_count)->toBe(1);
 });
 
-test('deleting preview environment decrements preview count', function () {
+test('deleting preview environment decrements preview count', function (): void {
     $site = Site::factory()->create(['preview_env_count' => 0]);
     $service = app(EnvironmentService::class);
 

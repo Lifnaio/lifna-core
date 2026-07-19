@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Policies;
 
 use App\Models\SupportTicket;
@@ -9,6 +11,10 @@ class SupportTicketPolicy
 {
     public function view(User $user, SupportTicket $ticket): bool
     {
-        return $user->isAdmin() || $ticket->user_id === $user->id;
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return $ticket->user_id === $user->id;
     }
 }

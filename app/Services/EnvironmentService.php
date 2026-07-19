@@ -142,6 +142,6 @@ class EnvironmentService
 
     private function sanitiseBranchSlug(string $branch): string
     {
-        return substr(preg_replace('/[^a-z0-9\-]/', '-', strtolower($branch)), 0, 63);
+        return substr((string) preg_replace('/[^a-z0-9\-]/', '-', strtolower($branch)), 0, 63);
     }
 }

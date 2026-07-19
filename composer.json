@@ -23,7 +23,8 @@
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.0",
         "pestphp/pest": "^2.34",
-        "pestphp/pest-plugin-laravel": "^2.3"
+        "pestphp/pest-plugin-laravel": "^2.3",
+        "rector/rector": "^2.4"
     },
     "autoload": {
         "psr-4": {
@@ -62,14 +63,25 @@
         "lint": [
             "@php vendor/bin/pint --test"
         ],
+        "rector": [
+            "@php vendor/bin/rector process --dry-run"
+        ],
         "analyse": [
             "@php vendor/bin/phpstan analyse --memory-limit=1G"
         ],
         "format": [
             "@php vendor/bin/pint"
         ],
+        "rector:fix": [
+            "@php vendor/bin/rector process"
+        ],
+        "fix": [
+            "@composer rector:fix",
+            "@composer format"
+        ],
         "check": [
             "@composer lint",
+            "@composer rector",
             "@composer analyse",
             "@php artisan test"
         ]

@@ -91,7 +91,7 @@ abstract class SiteProvisioningService
             '/-----BEGIN[^-]+-----.*?-----END[^-]+-----/s' => '[CERTIFICATE REDACTED]',
         ];
         foreach ($patterns as $pattern => $replacement) {
-            $output = preg_replace($pattern, $replacement, $output);
+            $output = preg_replace($pattern, $replacement, (string) $output);
         }
 
         return $output;

@@ -13,6 +13,7 @@ class UsageRecord extends Model
         'over_limit', 'recorded_at',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
-test('local dev kit export bundles DDEV and agent setup files', function () {
+test('local dev kit export bundles DDEV and agent setup files', function (): void {
     $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
     $extractPath = storage_path('framework/testing/local-dev-kit-' . Str::random(8));
     config()->set('lifna.exports_path', $exportsPath);
@@ -150,7 +150,7 @@ test('local dev kit export bundles DDEV and agent setup files', function () {
     }
 });
 
-test('site owner can request a local dev kit from the export form', function () {
+test('site owner can request a local dev kit from the export form', function (): void {
     $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
     config()->set('lifna.exports_path', $exportsPath);
 
@@ -190,7 +190,7 @@ test('site owner can request a local dev kit from the export form', function () 
     }
 });
 
-test('export page can preselect an environment from environment page links', function () {
+test('export page can preselect an environment from environment page links', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create([
         'user_id' => $user->id,
@@ -217,5 +217,5 @@ test('export page can preselect an environment from environment page links', fun
         ->assertSee('DDEV access token')
         ->assertSee('Prepare export');
 
-    expect(substr_count($response->getContent(), 'value="' . $develop->id . '" selected'))->toBe(2);
+    expect(substr_count((string) $response->getContent(), 'value="' . $develop->id . '" selected'))->toBe(2);
 });

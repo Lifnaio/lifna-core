@@ -16,7 +16,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->boolean('redis_enabled')->default(false)->after('drupal_package');
             $table->boolean('solr_enabled')->default(false)->after('redis_enabled');
             $table->boolean('solr_addon_active')->default(false)->after('solr_enabled');
@@ -35,7 +35,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->dropColumn([
                 'redis_enabled', 'solr_enabled', 'solr_addon_active',
                 'email_use_platform_relay', 'smtp_host', 'smtp_port',

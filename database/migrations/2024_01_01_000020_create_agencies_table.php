@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('agencies', function (Blueprint $table) {
+        Schema::create('agencies', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('owner_id')->constrained('users')->cascadeOnDelete();
             $table->string('name');
@@ -26,7 +26,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('agency_memberships', function (Blueprint $table) {
+        Schema::create('agency_memberships', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('agency_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
@@ -36,7 +36,7 @@ return new class extends Migration
             $table->unique(['agency_id', 'user_id']);
         });
 
-        Schema::create('agency_discount_applications', function (Blueprint $table) {
+        Schema::create('agency_discount_applications', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('agency_id')->constrained()->cascadeOnDelete();
             $table->foreignId('submitted_by')->constrained('users');
@@ -49,7 +49,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('agency_payout_ledger', function (Blueprint $table) {
+        Schema::create('agency_payout_ledger', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('agency_id')->constrained()->cascadeOnDelete();
             $table->string('reference')->nullable();

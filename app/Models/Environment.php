@@ -25,6 +25,7 @@ class Environment extends Model
         'db_name', 'db_user', 'db_password',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [
@@ -172,7 +173,7 @@ class Environment extends Model
             'added' => array_values(array_diff(array_keys($pending), array_keys($active))),
             'changed' => array_values(array_filter(
                 array_intersect(array_keys($pending), array_keys($active)),
-                fn (string $k) => $active[$k] !== $pending[$k],
+                fn (string $k): bool => $active[$k] !== $pending[$k],
             )),
             'removed' => array_values(array_diff(array_keys($active), array_keys($pending))),
         ];

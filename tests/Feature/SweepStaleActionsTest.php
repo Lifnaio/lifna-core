@@ -3,7 +3,7 @@
 use App\Models\Action;
 use App\Models\Environment;
 
-test('stale running action is marked failed and env unblocked', function () {
+test('stale running action is marked failed and env unblocked', function (): void {
     $env = Environment::factory()->create(['status' => 'syncing']);
     $action = Action::create([
         'site_id' => $env->site_id,
@@ -23,7 +23,7 @@ test('stale running action is marked failed and env unblocked', function () {
         ->and($env->fresh()->status)->toBe('active');
 });
 
-test('recently-updated running action is left alone', function () {
+test('recently-updated running action is left alone', function (): void {
     $env = Environment::factory()->create(['status' => 'syncing']);
     $action = Action::create([
         'site_id' => $env->site_id,

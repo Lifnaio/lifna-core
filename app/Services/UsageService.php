@@ -12,9 +12,9 @@ class UsageService
 {
     private array $limits;
 
-    private float $warnThreshold;
+    private readonly float $warnThreshold;
 
-    private float $limitThreshold;
+    private readonly float $limitThreshold;
 
     public function __construct(
         private readonly BunnyCdnService $bunnyCdn,
@@ -109,13 +109,13 @@ class UsageService
     private function getMockUsage(Site $site): array
     {
         // Seed deterministically from site ID for consistent mock data
-        srand($site->id + (int) date('Ym'));
+        mt_srand($site->id + (int) date('Ym'));
 
         return [
-            'visits' => rand(1000, 22000),
-            'db_mb' => rand(50, 1100) / 10,
-            'files_mb' => rand(100, 11000) / 10,
-            'bandwidth_mb' => rand(1000, 110000) / 10,
+            'visits' => random_int(1000, 22000),
+            'db_mb' => random_int(50, 1100) / 10,
+            'files_mb' => random_int(100, 11000) / 10,
+            'bandwidth_mb' => random_int(1000, 110000) / 10,
         ];
     }
 
@@ -216,7 +216,7 @@ class UsageService
         $proc->setTimeout(10);
         try {
             $proc->run();
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return 0;
         }
 

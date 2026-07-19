@@ -3,7 +3,7 @@
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\Messages\MailMessage;
 
-test('production example uses Resend SMTP for app and tenant email', function () {
+test('production example uses Resend SMTP for app and tenant email', function (): void {
     $env = file_get_contents(base_path('.env.production.example'));
 
     expect($env)
@@ -21,7 +21,7 @@ test('production example uses Resend SMTP for app and tenant email', function ()
         ->not->toContain('POSTMARK_TOKEN=');
 });
 
-test('local examples keep email inside the MailHog compatible inbox', function () {
+test('local examples keep email inside the MailHog compatible inbox', function (): void {
     $env = file_get_contents(base_path('.env.example'));
     $ddev = file_get_contents(base_path('.ddev/config.yaml'));
 
@@ -44,7 +44,7 @@ test('local examples keep email inside the MailHog compatible inbox', function (
         ->not->toContain('MAILGUN_');
 });
 
-test('mail config is explicit and platform relay defaults to Resend SMTP', function () {
+test('mail config is explicit and platform relay defaults to Resend SMTP', function (): void {
     $lifnaConfig = file_get_contents(config_path('lifna.php'));
 
     expect(config('mail.mailers.smtp.transport'))->toBe('smtp');
@@ -57,7 +57,7 @@ test('mail config is explicit and platform relay defaults to Resend SMTP', funct
         ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'ssl')");
 });
 
-test('notification mail renders with the Lifna branded markdown template', function () {
+test('notification mail renders with the Lifna branded markdown template', function (): void {
     config()->set('app.name', 'Lifna');
     config()->set('app.url', 'https://app.lifna.io');
     config()->set('mail.markdown.theme', 'lifna');

@@ -6,7 +6,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\DeploymentService;
 
-test('auto-triggered deploy on a manual env queues instead of running', function () {
+test('auto-triggered deploy on a manual env queues instead of running', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([
         'site_id' => $site->id,
@@ -30,7 +30,7 @@ test('auto-triggered deploy on a manual env queues instead of running', function
     expect($deployment->started_at)->toBeNull();
 });
 
-test('auto-triggered deploy on an auto env runs immediately', function () {
+test('auto-triggered deploy on an auto env runs immediately', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([
         'site_id' => $site->id,
@@ -47,7 +47,7 @@ test('auto-triggered deploy on an auto env runs immediately', function () {
     expect($deployment->started_at)->not->toBeNull();
 });
 
-test('user-initiated deploy always runs even on a manual env', function () {
+test('user-initiated deploy always runs even on a manual env', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'deploy_mode' => 'manual']);
     $user = User::factory()->create();
@@ -59,7 +59,7 @@ test('user-initiated deploy always runs even on a manual env', function () {
     expect($deployment->status)->not->toBe('queued');
 });
 
-test('flushQueue runs the newest queued deployment and cancels older ones', function () {
+test('flushQueue runs the newest queued deployment and cancels older ones', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([
         'site_id' => $site->id, 'deploy_mode' => 'manual', 'type' => 'production',
@@ -79,7 +79,7 @@ test('flushQueue runs the newest queued deployment and cancels older ones', func
     expect($cancelled->pluck('status')->toArray())->each->toBe('cancelled');
 });
 
-test('flushQueue returns null when there is nothing to release', function () {
+test('flushQueue returns null when there is nothing to release', function (): void {
     $env = Environment::factory()->create();
     expect(app(DeploymentService::class)->flushQueue($env))->toBeNull();
 });

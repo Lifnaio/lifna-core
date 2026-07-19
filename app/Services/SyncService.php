@@ -75,14 +75,14 @@ class SyncService
         $action = $this->recorder->start('sync', $site, $target, $user, "Sync ({$mode}) from {$source->name}");
         $action->update(['metadata' => ['source_id' => $source->id, 'mode' => $mode]]);
 
-        $progress = function (int $pct, string $msg) use ($target, $action) {
+        $progress = function (int $pct, string $msg) use ($target, $action): void {
             $target->update(['health_message' => "{$pct}% — {$msg}"]);
             $action->progress($pct, $msg);
         };
 
         $progress(5, 'Checking target environment...');
         $bootstrap = $this->provisioner->runDrushCommand($target, 'status --field=bootstrap');
-        $targetReady = $bootstrap['success'] && stripos($bootstrap['output'], 'Successful') !== false;
+        $targetReady = $bootstrap['success'] && stripos((string) $bootstrap['output'], 'Successful') !== false;
 
         if ($targetReady && $doData) {
             $progress(10, 'Backing up target (rollback safety)...');
@@ -93,7 +93,7 @@ class SyncService
             $progress(20, 'Syncing composer dependencies (modules)...');
             $codeResult = $this->provisioner->syncCodebase($source, $target);
             if (! $codeResult['success']) {
-                $msg = 'Sync failed during codebase copy: ' . substr(trim($codeResult['output']), -2000);
+                $msg = 'Sync failed during codebase copy: ' . substr(trim((string) $codeResult['output']), -2000);
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 
@@ -116,7 +116,7 @@ class SyncService
             $progress(55, 'Restoring database into target...');
             $dbResult = $this->provisioner->restoreDatabase($target, $sourceSnapshot->db_path);
             if (! $dbResult['success']) {
-                $msg = 'Sync failed during database restore: ' . substr(trim($dbResult['output']), -2000);
+                $msg = 'Sync failed during database restore: ' . substr(trim((string) $dbResult['output']), -2000);
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 
@@ -126,7 +126,7 @@ class SyncService
             $progress(80, 'Restoring files into target...');
             $filesResult = $this->provisioner->restoreFiles($target, $sourceSnapshot->files_path);
             if (! $filesResult['success']) {
-                $msg = 'Sync failed during files restore: ' . substr(trim($filesResult['output']), -2000);
+                $msg = 'Sync failed during files restore: ' . substr(trim((string) $filesResult['output']), -2000);
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 

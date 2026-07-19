@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('deletion_requests', function (Blueprint $table) {
+        Schema::create('deletion_requests', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->morphs('deletable'); // can be User, Site, Environment, etc.
@@ -21,7 +21,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('data_export_requests', function (Blueprint $table) {
+        Schema::create('data_export_requests', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('site_id')->nullable()->constrained()->nullOnDelete();
@@ -38,7 +38,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('consent_records', function (Blueprint $table) {
+        Schema::create('consent_records', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->string('type'); // terms, privacy, dpa, marketing, data_sync_warning

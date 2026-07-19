@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('environments', function (Blueprint $table) {
+        Schema::create('environments', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('site_id')->constrained()->cascadeOnDelete();
             $table->string('name'); // main, develop, or branch name

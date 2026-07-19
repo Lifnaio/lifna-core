@@ -63,7 +63,7 @@ Route::post('/interest', [InterestRegistrationController::class, 'store'])->midd
 Route::get('/interest/thanks', [InterestRegistrationController::class, 'thanks'])->name('interest.thanks');
 
 // Auth
-Route::middleware('guest')->group(function () {
+Route::middleware('guest')->group(function (): void {
     Route::get('/login', [LoginController::class, 'showForm'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:5,1')->name('login.post');
     Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
@@ -84,13 +84,13 @@ Route::post('/webhooks/shell/event', [App\Http\Controllers\Webhooks\ShellEventCo
     ->name('webhooks.shell.event');
 
 // Password change gate
-Route::middleware(['auth', 'not_blocked'])->group(function () {
+Route::middleware(['auth', 'not_blocked'])->group(function (): void {
     Route::get('/account/password-required', [CompromisedPasswordController::class, 'edit'])->name('account.password.required');
     Route::patch('/account/password-required', [CompromisedPasswordController::class, 'update'])->middleware('throttle:6,1')->name('account.password.required.update');
 });
 
 // Authenticated user routes
-Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
+Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): void {
     // Dashboard
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
@@ -197,7 +197,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
     Route::post('/support/{ticket}/reply', [SupportTicketController::class, 'reply'])->name('support.reply');
 
     // Agency routes
-    Route::middleware('agency')->prefix('agency')->name('agency.')->group(function () {
+    Route::middleware('agency')->prefix('agency')->name('agency.')->group(function (): void {
         Route::get('/dashboard', AgencyDashboardController::class)->name('dashboard');
         Route::post('/team', [AgencyTeamController::class, 'store'])->name('team.store');
         Route::delete('/team/{membership}', [AgencyTeamController::class, 'destroy'])->name('team.destroy');
@@ -206,7 +206,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function () {
     });
 
     // Admin routes
-    Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
+    Route::middleware('admin')->prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
         Route::get('/interest', [AdminInterestRegistrationController::class, 'index'])->name('interest');
         Route::post('/interest/{registration}/create-user', [AdminUserController::class, 'createFromInterest'])->name('interest.create-user');

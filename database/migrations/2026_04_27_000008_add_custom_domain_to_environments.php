@@ -13,7 +13,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->string('custom_domain')->nullable()->after('url');
             $table->boolean('custom_domain_verified')->default(false)->after('custom_domain');
             $table->enum('domain_status', ['none', 'pending', 'verified', 'failed'])->default('none')->after('custom_domain_verified');
@@ -25,7 +25,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->dropColumn([
                 'custom_domain', 'custom_domain_verified', 'domain_status',
                 'ssl_status', 'domain_last_checked_at', 'domain_check_error',

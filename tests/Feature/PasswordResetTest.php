@@ -7,14 +7,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 
-test('login form shows a reset password link', function () {
+test('login form shows a reset password link', function (): void {
     $this->get(route('login'))
         ->assertOk()
         ->assertSee('Reset password')
         ->assertSee(route('password.request'), false);
 });
 
-test('guest can request a one-time password reset link', function () {
+test('guest can request a one-time password reset link', function (): void {
     Notification::fake();
 
     $user = User::factory()->create(['email' => 'reset-me@example.com']);
@@ -24,12 +24,10 @@ test('guest can request a one-time password reset link', function () {
     ])
         ->assertSessionHas('success');
 
-    Notification::assertSentTo($user, QueuedResetPasswordNotification::class, function ($notification) {
-        return $notification instanceof ShouldQueue;
-    });
+    Notification::assertSentTo($user, QueuedResetPasswordNotification::class, fn ($notification): bool => $notification instanceof ShouldQueue);
 });
 
-test('guest can reset their password with a one-time link', function () {
+test('guest can reset their password with a one-time link', function (): void {
     Notification::fake();
 
     $user = User::factory()->create([
@@ -42,7 +40,7 @@ test('guest can reset their password with a one-time link', function () {
     ])->assertSessionHas('success');
 
     $token = null;
-    Notification::assertSentTo($user, QueuedResetPasswordNotification::class, function (QueuedResetPasswordNotification $notification) use (&$token) {
+    Notification::assertSentTo($user, QueuedResetPasswordNotification::class, function (QueuedResetPasswordNotification $notification) use (&$token): true {
         $token = $notification->token;
 
         return true;

@@ -3,7 +3,7 @@
 use App\Models\Environment;
 use App\Models\Site;
 
-test('site env_vars are encrypted at rest', function () {
+test('site env_vars are encrypted at rest', function (): void {
     $site = Site::factory()->create();
     $site->env_vars = ['PROJECT_KEY' => 'proj-secret'];
     $site->save();
@@ -13,7 +13,7 @@ test('site env_vars are encrypted at rest', function () {
     expect($site->fresh()->getEnvVarsDecrypted())->toBe(['PROJECT_KEY' => 'proj-secret']);
 });
 
-test('resolvedEnvVars merges site → ancestors → self with later layers winning', function () {
+test('resolvedEnvVars merges site → ancestors → self with later layers winning', function (): void {
     $site = Site::factory()->create();
     $site->env_vars = ['SHARED' => 'site-value', 'SITE_ONLY' => 'from-site'];
     $site->save();
@@ -40,7 +40,7 @@ test('resolvedEnvVars merges site → ancestors → self with later layers winni
     ]);
 });
 
-test('resolvedEnvVarsWithSource tags each key with its origin layer', function () {
+test('resolvedEnvVarsWithSource tags each key with its origin layer', function (): void {
     $site = Site::factory()->create();
     $site->env_vars = ['SITE_KEY' => 'a'];
     $site->save();
@@ -65,7 +65,7 @@ test('resolvedEnvVarsWithSource tags each key with its origin layer', function (
     expect($sourced['MAIN_KEY']['value'])->toBe('d');
 });
 
-test('ancestor chain is cycle-safe', function () {
+test('ancestor chain is cycle-safe', function (): void {
     // Manually construct a cycle: a → b → a (shouldn't ever happen, but the
     // walker must not infinite-loop).
     $site = Site::factory()->create();
@@ -77,7 +77,7 @@ test('ancestor chain is cycle-safe', function () {
     expect($resolved)->toBeArray(); // Just must not hang.
 });
 
-test('manual deploy mode triggers env var staging on prod', function () {
+test('manual deploy mode triggers env var staging on prod', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([
         'site_id' => $site->id,
@@ -91,7 +91,7 @@ test('manual deploy mode triggers env var staging on prod', function () {
     expect($env->fresh()->envVarsAreStaged())->toBeFalse();
 });
 
-test('envVarPendingDiff reports added/changed/removed correctly', function () {
+test('envVarPendingDiff reports added/changed/removed correctly', function (): void {
     $env = Environment::factory()->create();
     $env->env_vars = ['KEEP' => '1', 'CHANGE' => 'old', 'REMOVE' => 'gone'];
     $env->pending_env_vars = ['KEEP' => '1', 'CHANGE' => 'new', 'ADD' => 'fresh'];
@@ -103,7 +103,7 @@ test('envVarPendingDiff reports added/changed/removed correctly', function () {
     expect($diff['removed'])->toBe(['REMOVE']);
 });
 
-test('clearing pending_env_vars to null reports an empty diff', function () {
+test('clearing pending_env_vars to null reports an empty diff', function (): void {
     $env = Environment::factory()->create();
     $env->env_vars = ['FOO' => '1'];
     $env->pending_env_vars = null;

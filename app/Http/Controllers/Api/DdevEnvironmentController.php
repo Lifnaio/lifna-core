@@ -224,7 +224,7 @@ class DdevEnvironmentController extends Controller
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $token = $this->tokens->findValidToken($plainToken, $site, $env, $ability);
-        if (! $token) {
+        if (! $token instanceof LocalAccessToken) {
             abort(401, 'Invalid Lifna local access token.');
         }
 

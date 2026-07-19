@@ -6,7 +6,7 @@ use App\Services\BackupService;
 use App\Services\DatabasePromotionService;
 use App\Services\SiteProvisioningService;
 
-test('Site::usesMariadb reflects the db_driver column', function () {
+test('Site::usesMariadb reflects the db_driver column', function (): void {
     $site = Site::factory()->create(['db_driver' => 'sqlite']);
     expect($site->usesMariadb())->toBeFalse();
 
@@ -14,7 +14,7 @@ test('Site::usesMariadb reflects the db_driver column', function () {
     expect($site->fresh()->usesMariadb())->toBeTrue();
 });
 
-test('Site db_root_password round-trips through Crypt', function () {
+test('Site db_root_password round-trips through Crypt', function (): void {
     $site = Site::factory()->create();
     $site->db_root_password = 'super-secret-root-pwd';
     $site->save();
@@ -24,7 +24,7 @@ test('Site db_root_password round-trips through Crypt', function () {
     expect($site->fresh()->getDbRootPasswordDecrypted())->toBe('super-secret-root-pwd');
 });
 
-test('Environment db_password round-trips through Crypt', function () {
+test('Environment db_password round-trips through Crypt', function (): void {
     $env = Environment::factory()->create();
     $env->db_password = 'env-specific-pwd';
     $env->save();
@@ -34,7 +34,7 @@ test('Environment db_password round-trips through Crypt', function () {
     expect($env->fresh()->getDbPasswordDecrypted())->toBe('env-specific-pwd');
 });
 
-test('Site/Environment decrypted getters return null when no value stored', function () {
+test('Site/Environment decrypted getters return null when no value stored', function (): void {
     $site = Site::factory()->create();
     expect($site->getDbRootPasswordDecrypted())->toBeNull();
 
@@ -42,7 +42,7 @@ test('Site/Environment decrypted getters return null when no value stored', func
     expect($env->getDbPasswordDecrypted())->toBeNull();
 });
 
-test('promoteToMariadb is a no-op when site is already on MariaDB', function () {
+test('promoteToMariadb is a no-op when site is already on MariaDB', function (): void {
     $site = Site::factory()->create(['db_driver' => 'mariadb']);
 
     // Real services bound — but the short-circuit means none of them run.
@@ -56,7 +56,7 @@ test('promoteToMariadb is a no-op when site is already on MariaDB', function () 
     expect($result['output'])->toContain('Already on MariaDB');
 });
 
-test('promoteToMariadb flips db_driver and runs the copy when backup + copy succeed', function () {
+test('promoteToMariadb flips db_driver and runs the copy when backup + copy succeed', function (): void {
     $site = Site::factory()->create(['db_driver' => 'sqlite']);
     Environment::factory()->create([
         'site_id' => $site->id,
@@ -83,7 +83,7 @@ test('promoteToMariadb flips db_driver and runs the copy when backup + copy succ
     expect($site->fresh()->db_driver)->toBe('mariadb');
 });
 
-test('promoteToMariadb auto-reverts to SQLite when the copy fails', function () {
+test('promoteToMariadb auto-reverts to SQLite when the copy fails', function (): void {
     $site = Site::factory()->create(['db_driver' => 'sqlite']);
     Environment::factory()->create([
         'site_id' => $site->id,
@@ -109,7 +109,7 @@ test('promoteToMariadb auto-reverts to SQLite when the copy fails', function () 
     expect($site->fresh()->db_driver)->toBe('sqlite');
 });
 
-test('promoteToMariadb skips envs without server_path (seeded demo data)', function () {
+test('promoteToMariadb skips envs without server_path (seeded demo data)', function (): void {
     $site = Site::factory()->create(['db_driver' => 'sqlite']);
     // Two envs: one provisioned, one seeded-only (no server_path).
     Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main',    'server_path' => '/fake/path']);

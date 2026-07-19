@@ -8,12 +8,12 @@ use App\Models\User;
 use App\Services\AgencyPayoutService;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'agency', 'guard_name' => 'web']);
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
 });
 
-test('agency markup calculation is correct', function () {
+test('agency markup calculation is correct', function (): void {
     $agencyUser = User::factory()->create(['account_type' => 'agency']);
     $agency = Agency::factory()->create(['owner_id' => $agencyUser->id]);
 
@@ -34,7 +34,7 @@ test('agency markup calculation is correct', function () {
     );
 });
 
-test('agency payout ledger records markup accrual', function () {
+test('agency payout ledger records markup accrual', function (): void {
     $agencyUser = User::factory()->create(['account_type' => 'agency']);
     $agency = Agency::factory()->create(['owner_id' => $agencyUser->id, 'payout_balance' => 0]);
 
@@ -56,7 +56,7 @@ test('agency payout ledger records markup accrual', function () {
     expect((float) $agency->payout_balance)->toBe(20.0);
 });
 
-test('agency payout ledger does not double-accrue same period', function () {
+test('agency payout ledger does not double-accrue same period', function (): void {
     $agency = Agency::factory()->create(['payout_balance' => 0]);
     $site = Site::factory()->create([
         'agency_id' => $agency->id,
@@ -72,7 +72,7 @@ test('agency payout ledger does not double-accrue same period', function () {
     expect($count)->toBe(1);
 });
 
-test('10 or more agency sites makes agency eligible for discount', function () {
+test('10 or more agency sites makes agency eligible for discount', function (): void {
     $agencyUser = User::factory()->create(['account_type' => 'agency']);
     $agency = Agency::factory()->create(['owner_id' => $agencyUser->id]);
 
@@ -94,7 +94,7 @@ test('10 or more agency sites makes agency eligible for discount', function () {
     expect($agency->isEligibleForDiscount())->toBeTrue();
 });
 
-test('agency owner can add a billable site manager', function () {
+test('agency owner can add a billable site manager', function (): void {
     config()->set('lifna.agency_seat_price_pence', 500);
 
     $owner = User::factory()->create(['account_type' => 'agency']);
@@ -122,7 +122,7 @@ test('agency owner can add a billable site manager', function () {
     expect($agency->fresh()->billableTeamSeatCount())->toBe(1);
 });
 
-test('agency site manager can manage sites but not team members', function () {
+test('agency site manager can manage sites but not team members', function (): void {
     $owner = User::factory()->create(['account_type' => 'agency']);
     $manager = User::factory()->create(['account_type' => 'customer']);
     $agency = Agency::factory()->create(['owner_id' => $owner->id]);
@@ -166,7 +166,7 @@ test('agency site manager can manage sites but not team members', function () {
         ->assertForbidden();
 });
 
-test('agency owner can remove a billable site manager', function () {
+test('agency owner can remove a billable site manager', function (): void {
     $owner = User::factory()->create(['account_type' => 'agency']);
     $manager = User::factory()->create(['account_type' => 'customer']);
     $agency = Agency::factory()->create(['owner_id' => $owner->id]);

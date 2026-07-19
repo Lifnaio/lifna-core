@@ -33,8 +33,8 @@ class ShellTokenService
             'exp' => $exp,
         ];
 
-        $body = self::base64UrlEncode(json_encode($payload, JSON_UNESCAPED_SLASHES));
-        $sig = self::base64UrlEncode(hash_hmac('sha256', $body, $this->secret(), true));
+        $body = $this->base64UrlEncode(json_encode($payload, JSON_UNESCAPED_SLASHES));
+        $sig = $this->base64UrlEncode(hash_hmac('sha256', $body, $this->secret(), true));
 
         return [
             'token' => $body . '.' . $sig,
@@ -54,12 +54,12 @@ class ShellTokenService
         }
         [$body, $sig] = explode('.', $token, 2);
 
-        $expected = self::base64UrlEncode(hash_hmac('sha256', $body, $this->secret(), true));
+        $expected = $this->base64UrlEncode(hash_hmac('sha256', $body, $this->secret(), true));
         if (! hash_equals($expected, $sig)) {
             return null;
         }
 
-        $payload = json_decode(self::base64UrlDecode($body), true);
+        $payload = json_decode($this->base64UrlDecode($body), true);
         if (! is_array($payload) || ! isset($payload['exp'], $payload['jti'])) {
             return null;
         }
@@ -80,12 +80,12 @@ class ShellTokenService
         return $secret;
     }
 
-    private static function base64UrlEncode(string $bytes): string
+    private function base64UrlEncode(string $bytes): string
     {
         return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     }
 
-    private static function base64UrlDecode(string $token): string
+    private function base64UrlDecode(string $token): string
     {
         return base64_decode(strtr($token, '-_', '+/'));
     }

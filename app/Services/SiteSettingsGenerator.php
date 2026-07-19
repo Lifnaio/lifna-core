@@ -34,9 +34,8 @@ class SiteSettingsGenerator
         }
 
         $php .= $this->siteAccessBlock($site);
-        $php .= $this->emailBlock($site);
 
-        return $php;
+        return $php . $this->emailBlock($site);
     }
 
     private function mariadbBlock(Site $site, Environment $env): string

@@ -172,7 +172,7 @@ class DeploymentService
             $deployment->appendLog('composer install FAILED: ' . $result['output']);
             $this->failDeployment($deployment, $env, 'composer install failed');
             $action->update(['log' => $deployment->log]);
-            $action->fail('composer install failed: ' . trim(substr($result['output'], 0, 350)));
+            $action->fail('composer install failed: ' . trim(substr((string) $result['output'], 0, 350)));
 
             return;
         }
@@ -182,7 +182,7 @@ class DeploymentService
         $deployment->appendLog('Preparing Drupal runtime config...');
         $result = $this->provisioner->prepareRuntimeConfig($env);
         $steps[] = ['step' => 'runtime_config', 'status' => $result['success'] ? 'ok' : 'warning', 'output' => $result['output']];
-        if (trim($result['output']) !== '') {
+        if (trim((string) $result['output']) !== '') {
             $deployment->appendLog($result['output']);
         }
 
@@ -201,7 +201,7 @@ class DeploymentService
         // Skip them gracefully on freshly-scaffolded sites that haven't completed the
         // browser installer yet (the user can complete install at the site URL).
         $bootstrap = $this->provisioner->runDrushCommand($env, 'status --field=bootstrap');
-        $drupalReady = $bootstrap['success'] && stripos($bootstrap['output'], 'Successful') !== false;
+        $drupalReady = $bootstrap['success'] && stripos((string) $bootstrap['output'], 'Successful') !== false;
 
         if (! $drupalReady) {
             $deployment->appendLog('Drupal not yet installed — skipping drush updb / cim / cr. Complete the browser installer at ' . $env->url);
@@ -252,7 +252,7 @@ class DeploymentService
         $action->progress(75, 'drush cim');
         $deployment->appendLog('Running drush cim...');
         $hasConfig = $this->provisioner->runDrushCommand($env, 'php:eval "echo (count(glob(DRUPAL_ROOT.\"/../config/sync/*.yml\")) > 0) ? 1 : 0;"');
-        if (trim($hasConfig['output']) === '1') {
+        if (trim((string) $hasConfig['output']) === '1') {
             $result = $this->provisioner->runDrushCommand($env, 'cim -y');
             $steps[] = ['step' => 'drush_cim', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
             if (! $result['success']) {

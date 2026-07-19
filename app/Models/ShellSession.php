@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +17,7 @@ class ShellSession extends Model
         'close_reason', 'history_redacted',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

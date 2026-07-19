@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('support_tickets', function (Blueprint $table) {
+        Schema::create('support_tickets', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('site_id')->nullable()->constrained()->nullOnDelete();
@@ -26,7 +26,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('support_ticket_replies', function (Blueprint $table) {
+        Schema::create('support_ticket_replies', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('support_ticket_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();

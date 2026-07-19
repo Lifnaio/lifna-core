@@ -15,6 +15,7 @@ class SupportTicket extends Model
         'type', 'status', 'priority', 'assigned_to', 'resolved_at',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [
@@ -22,11 +23,12 @@ class SupportTicket extends Model
         ];
     }
 
+    #[\Override]
     protected static function boot(): void
     {
         parent::boot();
-        static::creating(function ($ticket) {
-            $ticket->reference = $ticket->reference ?? 'LF-' . strtoupper(Str::random(6));
+        static::creating(function ($ticket): void {
+            $ticket->reference ??= 'LF-' . strtoupper(Str::random(6));
         });
     }
 

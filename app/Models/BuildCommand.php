@@ -8,6 +8,7 @@ class BuildCommand extends Model
 {
     protected $fillable = ['site_id', 'name', 'command', 'order', 'enabled', 'environments'];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

@@ -5,11 +5,11 @@ use App\Models\User;
 use App\Services\BillingService;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
 });
 
-test('adding custom domain requires billing', function () {
+test('adding custom domain requires billing', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -27,7 +27,7 @@ test('adding custom domain requires billing', function () {
     $response->assertSessionHasErrors('billing');
 });
 
-test('billing exempt users can add custom domains without payment method', function () {
+test('billing exempt users can add custom domains without payment method', function (): void {
     $user = User::factory()->create([
         'account_type' => 'customer',
         'billing_exempt' => true,
@@ -52,14 +52,14 @@ test('billing exempt users can add custom domains without payment method', funct
     expect($user->hasStripeId())->toBeFalse();
 });
 
-test('billing service returns correct base price', function () {
+test('billing service returns correct base price', function (): void {
     $site = Site::factory()->create(['agency_markup' => null]);
     $service = app(BillingService::class);
 
     expect($service->getSitePrice($site))->toBe(2500);
 });
 
-test('billing service returns agency markup price', function () {
+test('billing service returns agency markup price', function (): void {
     $site = Site::factory()->create([
         'agency_markup' => [
             'price_pence' => 4500,
@@ -73,7 +73,7 @@ test('billing service returns agency markup price', function () {
     expect($service->getMarkup($site))->toBe(2000);
 });
 
-test('billing service returns zero price for exempt users', function () {
+test('billing service returns zero price for exempt users', function (): void {
     $user = User::factory()->create(['billing_exempt' => true]);
     $site = Site::factory()->create(['user_id' => $user->id]);
 
@@ -82,7 +82,7 @@ test('billing service returns zero price for exempt users', function () {
     expect($service->getSitePrice($site->fresh(['user'])))->toBe(0);
 });
 
-test('billing service estimates cdn overage beyond included bandwidth', function () {
+test('billing service estimates cdn overage beyond included bandwidth', function (): void {
     config()->set('lifna.bunny.included_bandwidth_gb', 100);
     config()->set('lifna.bunny.overage_price_pence_per_gb', 5);
 
@@ -108,8 +108,8 @@ test('billing service estimates cdn overage beyond included bandwidth', function
         ->and($estimate['overage_pence'])->toBe(130);
 });
 
-test('cdn overage sync is a no-op until a Stripe price is configured', function () {
-    config()->set('lifna.bunny.overage_stripe_price_id', null);
+test('cdn overage sync is a no-op until a Stripe price is configured', function (): void {
+    config()->set('lifna.bunny.overage_stripe_price_id');
 
     $site = Site::factory()->create([
         'billing_status' => 'active',
@@ -120,7 +120,7 @@ test('cdn overage sync is a no-op until a Stripe price is configured', function 
     expect(app(BillingService::class)->syncCdnOverageUsage($site))->toBeTrue();
 });
 
-test('billing required check for custom domain without active billing', function () {
+test('billing required check for custom domain without active billing', function (): void {
     $site = Site::factory()->create([
         'custom_domain' => 'example.com',
         'billing_status' => 'free',
@@ -130,7 +130,7 @@ test('billing required check for custom domain without active billing', function
     expect($service->checkBillingRequired($site))->toBeTrue();
 });
 
-test('billing required check ignores exempt users', function () {
+test('billing required check ignores exempt users', function (): void {
     $user = User::factory()->create(['billing_exempt' => true]);
     $site = Site::factory()->create([
         'user_id' => $user->id,

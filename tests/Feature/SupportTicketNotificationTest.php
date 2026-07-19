@@ -6,7 +6,7 @@ use App\Models\User;
 use App\Notifications\SupportTicketCreatedNotification;
 use Illuminate\Support\Facades\Notification;
 
-test('creating a support ticket emails the configured admin inbox', function () {
+test('creating a support ticket emails the configured admin inbox', function (): void {
     Notification::fake();
     config()->set('lifna.support.notification_email', 'admin@lifna.io');
 
@@ -29,10 +29,8 @@ test('creating a support ticket emails the configured admin inbox', function () 
 
     Notification::assertSentOnDemand(
         SupportTicketCreatedNotification::class,
-        function (SupportTicketCreatedNotification $notification, array $channels, $notifiable) use ($ticket) {
-            return $channels === ['mail']
-                && $notifiable->routeNotificationFor('mail') === 'admin@lifna.io'
-                && $notification->ticket->is($ticket);
-        },
+        fn (SupportTicketCreatedNotification $notification, array $channels, $notifiable): bool => $channels === ['mail']
+            && $notifiable->routeNotificationFor('mail') === 'admin@lifna.io'
+            && $notification->ticket->is($ticket),
     );
 });

@@ -2,7 +2,7 @@
 
 use App\Models\User;
 
-test('proxy https requests keep generated redirects secure', function () {
+test('proxy https requests keep generated redirects secure', function (): void {
     $this->withServerVariables([
         'REMOTE_ADDR' => '172.18.0.2',
         'HTTP_HOST' => 'app.lifna.io',
@@ -14,7 +14,7 @@ test('proxy https requests keep generated redirects secure', function () {
         ->assertRedirect('https://app.lifna.io/login');
 });
 
-test('marketing homepage renders Lifna positioning and interest CTA', function () {
+test('marketing homepage renders Lifna positioning and interest CTA', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
         ->assertSee('Simple Drupal hosting that keeps itself up to date.')
@@ -23,7 +23,7 @@ test('marketing homepage renders Lifna positioning and interest CTA', function (
         ->assertSee('£25');
 });
 
-test('logged in users visiting marketing homepage are sent to dashboard', function () {
+test('logged in users visiting marketing homepage are sent to dashboard', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -31,12 +31,12 @@ test('logged in users visiting marketing homepage are sent to dashboard', functi
         ->assertRedirect(route('dashboard'));
 });
 
-test('pricing route points to pricing section on homepage', function () {
+test('pricing route points to pricing section on homepage', function (): void {
     $this->get(route('pricing'))
         ->assertRedirect('/#pricing');
 });
 
-test('legal marketing pages render', function (string $route, string $expectedText) {
+test('legal marketing pages render', function (string $route, string $expectedText): void {
     $this->get(route($route))
         ->assertOk()
         ->assertSee($expectedText)
@@ -49,14 +49,14 @@ test('legal marketing pages render', function (string $route, string $expectedTe
     ['subprocessors', 'Subprocessors'],
 ]);
 
-test('security contact file is published', function () {
+test('security contact file is published', function (): void {
     $this->get(route('security.txt'))
         ->assertOk()
         ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
         ->assertSee('Contact: mailto:' . config('lifna.legal.security_email'));
 });
 
-test('public setup guide explains site and Git onboarding', function () {
+test('public setup guide explains site and Git onboarding', function (): void {
     $this->get(route('docs.index'))
         ->assertOk()
         ->assertSee('Lifna Developer Center')
@@ -87,7 +87,7 @@ test('public setup guide explains site and Git onboarding', function () {
         ->assertSee('Go live');
 });
 
-test('public php reference explains supported versions and runtime details', function () {
+test('public php reference explains supported versions and runtime details', function (): void {
     $this->get(route('docs.php'))
         ->assertOk()
         ->assertSee('PHP on Lifna')

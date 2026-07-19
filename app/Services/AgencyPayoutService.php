@@ -49,9 +49,9 @@ class AgencyPayoutService
 
     public function calculateMonthlyPayouts(string $period): void
     {
-        Agency::with(['sites' => function ($q) {
+        Agency::with(['sites' => function ($q): void {
             $q->where('billing_status', 'active');
-        }])->each(function (Agency $agency) use ($period) {
+        }])->each(function (Agency $agency) use ($period): void {
             foreach ($agency->sites as $site) {
                 $this->accrueMonthlyMarkup($site, $period);
             }

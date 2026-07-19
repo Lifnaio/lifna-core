@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('security_update_runs', function (Blueprint $table) {
+        Schema::create('security_update_runs', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('site_id')->constrained()->cascadeOnDelete();
             $table->string('branch_name')->nullable(); // lifna-security-updates/YYYY-MM-DD-HHMM
@@ -24,7 +24,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('security_update_packages', function (Blueprint $table) {
+        Schema::create('security_update_packages', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('security_update_run_id')->constrained()->cascadeOnDelete();
             $table->string('package_name');
@@ -36,7 +36,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('security_update_approvals', function (Blueprint $table) {
+        Schema::create('security_update_approvals', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('security_update_run_id')->constrained()->cascadeOnDelete();
             $table->foreignId('reviewed_by')->nullable()->constrained('users')->nullOnDelete();

@@ -16,14 +16,14 @@ class AdminSupportController extends Controller
             ->latest()
             ->paginate(25);
 
-        return view('admin.support.index', compact('tickets'));
+        return view('admin.support.index', ['tickets' => $tickets]);
     }
 
     public function show(SupportTicket $ticket)
     {
         $ticket->load(['user', 'site', 'replies.user', 'assignedTo']);
 
-        return view('admin.support.show', compact('ticket'));
+        return view('admin.support.show', ['ticket' => $ticket]);
     }
 
     public function reply(Request $request, SupportTicket $ticket)
@@ -51,7 +51,7 @@ class AdminSupportController extends Controller
             ->latest()
             ->paginate(20);
 
-        return view('admin.support.discount-applications', compact('applications'));
+        return view('admin.support.discount-applications', ['applications' => $applications]);
     }
 
     public function reviewDiscountApplication(Request $request, AgencyDiscountApplication $application)

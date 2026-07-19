@@ -23,7 +23,7 @@ class VerifyDomainsCommand extends Command
         $traefikVerified = false;
         Site::whereNotNull('custom_domain')
             ->whereIn('domain_status', ['none', 'pending', 'failed'])
-            ->each(function (Site $site) use ($verifier, $bunny, &$checked, &$verified, &$traefikVerified) {
+            ->each(function (Site $site) use ($verifier, $bunny, &$checked, &$verified, &$traefikVerified): void {
                 $checked++;
                 $before = $site->domain_status;
                 $verifier->verify($site);
@@ -57,7 +57,7 @@ class VerifyDomainsCommand extends Command
         Environment::whereNotNull('custom_domain')
             ->whereIn('domain_status', ['none', 'pending', 'failed'])
             ->with('site')
-            ->each(function (Environment $env) use ($verifier, &$checked, &$verified, &$traefikVerified) {
+            ->each(function (Environment $env) use ($verifier, &$checked, &$verified, &$traefikVerified): void {
                 $checked++;
                 $before = $env->domain_status;
                 $verifier->verifyEnvironment($env);

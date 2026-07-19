@@ -3,7 +3,7 @@
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 
-test('drupal_package defaults to drupal/cms when creating a new site', function () {
+test('drupal_package defaults to drupal/cms when creating a new site', function (): void {
     Spatie\Permission\Models\Role::findOrCreate('customer');
     $user = User::factory()->create();
     $user->assignRole('customer');
@@ -19,7 +19,7 @@ test('drupal_package defaults to drupal/cms when creating a new site', function 
         ->and($site->drupal_package)->toBe('drupal/cms');
 });
 
-test('drupal_package can be set to drupal core', function () {
+test('drupal_package can be set to drupal core', function (): void {
     Spatie\Permission\Models\Role::findOrCreate('customer');
     $user = User::factory()->create();
     $user->assignRole('customer');
@@ -35,7 +35,7 @@ test('drupal_package can be set to drupal core', function () {
         ->toBe('drupal/recommended-project');
 });
 
-test('imported sites force drupal/cms package value', function () {
+test('imported sites force drupal/cms package value', function (): void {
     Spatie\Permission\Models\Role::findOrCreate('customer');
     Http::fake([
         'https://api.github.com/repos/example/repo' => Http::response([

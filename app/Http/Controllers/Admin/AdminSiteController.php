@@ -52,7 +52,7 @@ class AdminSiteController extends Controller
                 ->sum(DB::raw('db_size_bytes + files_size_bytes')),
         ];
 
-        return view('admin.sites.index', compact('sites', 'stats'));
+        return view('admin.sites.index', ['sites' => $sites, 'stats' => $stats]);
     }
 
     public function confirmDelete(Site $site): View
@@ -60,7 +60,7 @@ class AdminSiteController extends Controller
         $site->load(['user', 'agency', 'environments' => fn ($query) => $query->latest('id')]);
         $site->loadCount('environments');
 
-        return view('admin.sites.confirm-delete', compact('site'));
+        return view('admin.sites.confirm-delete', ['site' => $site]);
     }
 
     public function destroy(Request $request, Site $site, DeletionService $deletionService): RedirectResponse
@@ -101,6 +101,6 @@ class AdminSiteController extends Controller
             ->latest()
             ->paginate(25);
 
-        return view('admin.agencies.index', compact('agencies'));
+        return view('admin.agencies.index', ['agencies' => $agencies]);
     }
 }

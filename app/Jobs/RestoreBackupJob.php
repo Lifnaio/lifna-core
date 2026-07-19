@@ -43,7 +43,7 @@ class RestoreBackupJob implements ShouldQueue
             $action?->progress(40, 'Restoring database into ' . $this->target->name . '...');
             $db = $provisioner->restoreDatabase($this->target, $this->backup->db_path);
             if (! $db['success']) {
-                $action?->fail('Database restore failed: ' . substr(trim($db['output']), -2000));
+                $action?->fail('Database restore failed: ' . substr(trim((string) $db['output']), -2000));
 
                 return;
             }
@@ -51,7 +51,7 @@ class RestoreBackupJob implements ShouldQueue
             $action?->progress(75, 'Restoring files into ' . $this->target->name . '...');
             $files = $provisioner->restoreFiles($this->target, $this->backup->files_path);
             if (! $files['success']) {
-                $action?->fail('Files restore failed: ' . substr(trim($files['output']), -2000));
+                $action?->fail('Files restore failed: ' . substr(trim((string) $files['output']), -2000));
 
                 return;
             }

@@ -3,7 +3,7 @@
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
-test('web responses include baseline security headers', function () {
+test('web responses include baseline security headers', function (): void {
     $response = $this->get(route('login'))
         ->assertOk()
         ->assertHeader('X-Content-Type-Options', 'nosniff')
@@ -20,7 +20,7 @@ test('web responses include baseline security headers', function () {
         ->toContain("form-action 'self'");
 });
 
-test('production https responses include hsts', function () {
+test('production https responses include hsts', function (): void {
     config()->set('app.env', 'production');
 
     $this->withHeader('X-Forwarded-Proto', 'https')
@@ -28,7 +28,7 @@ test('production https responses include hsts', function () {
         ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
 });
 
-test('production environment example pins secure session cookies', function () {
+test('production environment example pins secure session cookies', function (): void {
     $env = file_get_contents(base_path('.env.production.example'));
 
     expect($env)->toContain('SESSION_ENCRYPT=true');
@@ -36,7 +36,7 @@ test('production environment example pins secure session cookies', function () {
     expect($env)->toContain('SESSION_SAME_SITE=lax');
 });
 
-test('login attempts are throttled', function () {
+test('login attempts are throttled', function (): void {
     $payload = [
         'email' => 'nobody@example.com',
         'password' => 'wrong-password',
@@ -51,7 +51,7 @@ test('login attempts are throttled', function () {
         ->assertTooManyRequests();
 });
 
-test('password change attempts are throttled', function () {
+test('password change attempts are throttled', function (): void {
     $user = User::factory()->create([
         'password' => Hash::make('current-password'),
     ]);

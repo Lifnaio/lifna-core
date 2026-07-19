@@ -14,11 +14,11 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
 });
 
-test('customer can create new Drupal CMS site', function () {
+test('customer can create new Drupal CMS site', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -42,7 +42,7 @@ test('customer can create new Drupal CMS site', function () {
     Queue::assertPushed(ProvisionSiteJob::class);
 });
 
-test('customer can choose PHP runtime version during site creation', function () {
+test('customer can choose PHP runtime version during site creation', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -60,7 +60,7 @@ test('customer can choose PHP runtime version during site creation', function ()
     expect($site->php_version)->toBe('8.3');
 });
 
-test('site creation form does not expose solr controls', function () {
+test('site creation form does not expose solr controls', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -71,7 +71,7 @@ test('site creation form does not expose solr controls', function () {
         ->assertDontSee('Solr');
 });
 
-test('site creation rejects unsupported runtime versions', function () {
+test('site creation rejects unsupported runtime versions', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -87,7 +87,7 @@ test('site creation rejects unsupported runtime versions', function () {
     expect(Site::where('slug', 'old-runtime')->exists())->toBeFalse();
 });
 
-test('GitHub import requires a connected account', function () {
+test('GitHub import requires a connected account', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -104,7 +104,7 @@ test('GitHub import requires a connected account', function () {
     Queue::assertNotPushed(ProvisionSiteJob::class);
 });
 
-test('customer can import connected GitHub repository', function () {
+test('customer can import connected GitHub repository', function (): void {
     Queue::fake();
 
     Http::fake([
@@ -147,7 +147,7 @@ test('customer can import connected GitHub repository', function () {
     Queue::assertPushed(ProvisionSiteJob::class);
 });
 
-test('provision job uses fresh github token from the database', function () {
+test('provision job uses fresh github token from the database', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
     $site = Site::factory()->for($user)->create([
@@ -185,7 +185,7 @@ test('provision job uses fresh github token from the database', function () {
     expect($site->fresh()->status)->toBe('active');
 });
 
-test('GitHub import requires repository selection', function () {
+test('GitHub import requires repository selection', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -208,7 +208,7 @@ test('GitHub import requires repository selection', function () {
     Queue::assertNotPushed(ProvisionSiteJob::class);
 });
 
-test('GitLab import is not accepted while the integration is paused', function () {
+test('GitLab import is not accepted while the integration is paused', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -225,7 +225,7 @@ test('GitLab import is not accepted while the integration is paused', function (
     Queue::assertNotPushed(ProvisionSiteJob::class);
 });
 
-test('free site has no billing at creation', function () {
+test('free site has no billing at creation', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -242,7 +242,7 @@ test('free site has no billing at creation', function () {
     expect($site->stripe_subscription_id)->toBeNull();
 });
 
-test('billing exempt users create exempt sites without trial billing', function () {
+test('billing exempt users create exempt sites without trial billing', function (): void {
     Queue::fake();
 
     $user = User::factory()->create([
@@ -265,7 +265,7 @@ test('billing exempt users create exempt sites without trial billing', function 
     Queue::assertPushed(ProvisionSiteJob::class);
 });
 
-test('real provisioner leaves new Drupal sites for browser installer', function () {
+test('real provisioner leaves new Drupal sites for browser installer', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 
     expect($source)
@@ -273,7 +273,7 @@ test('real provisioner leaves new Drupal sites for browser installer', function 
         ->not->toContain("'LIFNA_AUTO_INSTALL=1'");
 });
 
-test('runner heal disables Drupal asset aggregation for predictable CSS serving', function () {
+test('runner heal disables Drupal asset aggregation for predictable CSS serving', function (): void {
     $source = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
 
     expect($source)
@@ -282,7 +282,7 @@ test('runner heal disables Drupal asset aggregation for predictable CSS serving'
         ->toContain('Disabled CSS/JS aggregation');
 });
 
-test('runner redirects pending installs to Drupal installer', function () {
+test('runner redirects pending installs to Drupal installer', function (): void {
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
     $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
 
@@ -298,7 +298,7 @@ test('runner redirects pending installs to Drupal installer', function () {
         ->toContain('removed installer redirect marker');
 });
 
-test('real provisioner removes stale volumes before first scaffold', function () {
+test('real provisioner removes stale volumes before first scaffold', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 
     expect($source)
@@ -307,7 +307,7 @@ test('real provisioner removes stale volumes before first scaffold', function ()
         ->toContain('old Docker volume');
 });
 
-test('real provisioner requires github token only before first clone', function () {
+test('real provisioner requires github token only before first clone', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 
     expect($source)
@@ -315,7 +315,7 @@ test('real provisioner requires github token only before first clone', function 
         ->toContain('GitHub token missing. Reconnect GitHub and retry provisioning.');
 });
 
-test('runner supports current Drupal commerce platform requirements', function () {
+test('runner supports current Drupal commerce platform requirements', function (): void {
     $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
     $build = file_get_contents(base_path('docker/drupal-runner/build.sh'));
     $workflow = file_get_contents(base_path('.github/workflows/deploy-production.yml'));
@@ -336,7 +336,7 @@ test('runner supports current Drupal commerce platform requirements', function (
         ->toContain('bcmath|pdo_mysql');
 });
 
-test('real provisioner selects runner images from site PHP runtime version', function () {
+test('real provisioner selects runner images from site PHP runtime version', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 
     expect($source)
@@ -348,7 +348,7 @@ test('real provisioner selects runner images from site PHP runtime version', fun
         ->not->toContain('solr-precreate');
 });
 
-test('runner keeps composer cache writable on preserved volumes', function () {
+test('runner keeps composer cache writable on preserved volumes', function (): void {
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
 
     expect($entrypoint)
@@ -360,7 +360,7 @@ test('runner keeps composer cache writable on preserved volumes', function () {
         ->toBeLessThan(strpos($entrypoint, 'if [ ! -f composer.json ]; then'));
 });
 
-test('runner neutralizes imported redis overrides when Lifna redis is disabled', function () {
+test('runner neutralizes imported redis overrides when Lifna redis is disabled', function (): void {
     $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
     $provisioner = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 
@@ -373,7 +373,7 @@ test('runner neutralizes imported redis overrides when Lifna redis is disabled',
         ->toContain('LIFNA_REDIS_ENABLED=');
 });
 
-test('runner enforces site search and IP access controls', function () {
+test('runner enforces site search and IP access controls', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
     $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
@@ -389,7 +389,7 @@ test('runner enforces site search and IP access controls', function () {
         ->toContain('Require ip');
 });
 
-test('customer can retry failed site provisioning', function () {
+test('customer can retry failed site provisioning', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -424,7 +424,7 @@ test('customer can retry failed site provisioning', function () {
     Queue::assertPushed(ProvisionSiteJob::class);
 });
 
-test('site provisioning retry is blocked while another action is active', function () {
+test('site provisioning retry is blocked while another action is active', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -452,7 +452,7 @@ test('site provisioning retry is blocked while another action is active', functi
     Queue::assertNotPushed(ProvisionSiteJob::class);
 });
 
-test('retrying a failed deploy without a provisioned container requeues provisioning', function () {
+test('retrying a failed deploy without a provisioned container requeues provisioning', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);

@@ -13,7 +13,7 @@ class SupportTicketController extends Controller
     {
         $tickets = $request->user()->supportTickets()->latest()->paginate(15);
 
-        return view('support.index', compact('tickets'));
+        return view('support.index', ['tickets' => $tickets]);
     }
 
     public function create(Request $request)
@@ -23,7 +23,7 @@ class SupportTicketController extends Controller
         $type = $request->query('type', 'general');
         $sites = $request->user()->sites()->with(['environments:id,site_id,name,slug,branch,url,type'])->get(['id', 'name', 'slug']);
 
-        return view('support.create', compact('sites', 'siteId', 'envId', 'type'));
+        return view('support.create', ['sites' => $sites, 'siteId' => $siteId, 'envId' => $envId, 'type' => $type]);
     }
 
     public function store(Request $request)
@@ -46,7 +46,7 @@ class SupportTicketController extends Controller
                 abort(403);
             }
             // Auto-fill site_id from env if not provided
-            $validated['site_id'] = $validated['site_id'] ?? $env->site_id;
+            $validated['site_id'] ??= $env->site_id;
         }
 
         $ticket = $request->user()->supportTickets()->create($validated);
@@ -63,7 +63,7 @@ class SupportTicketController extends Controller
         $this->authorize('view', $ticket);
         $ticket->load(['replies.user', 'site']);
 
-        return view('support.show', compact('ticket'));
+        return view('support.show', ['ticket' => $ticket]);
     }
 
     public function reply(Request $request, SupportTicket $ticket)
