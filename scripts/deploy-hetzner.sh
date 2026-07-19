@@ -9,6 +9,7 @@ DOMAIN="${DOMAIN:-app.lifna.io}"
 MARKETING_DOMAIN="${MARKETING_DOMAIN:-lifna.io}"
 ACME_EMAIL="${ACME_EMAIL:-ops@lifna.io}"
 SSH_PORT="${SSH_PORT:-22}"
+PHP_FPM_USER="${PHP_FPM_USER:-www-data}"
 
 # Set LIFNA_REPO_URL before running:
 #   export LIFNA_REPO_URL=https://github.com/your-org/lifna.git
@@ -55,6 +56,7 @@ fi
 echo "==> Creating ${LIFNA_USER} user"
 id -u ${LIFNA_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${LIFNA_USER}
 usermod -aG docker ${LIFNA_USER}
+usermod -aG docker ${PHP_FPM_USER}
 
 echo "==> Deploy sudoers"
 cat >/etc/sudoers.d/lifna-deploy <<SUDOERS
@@ -94,6 +96,11 @@ ln -sf /etc/nginx/sites-available/lifna /etc/nginx/sites-enabled/lifna
 rm -f /etc/nginx/sites-enabled/default
 rm -f /etc/nginx/sites-enabled/lifna-root
 nginx -t && systemctl reload nginx
+
+# PHP-FPM serves synchronous control-plane actions, including add-on toggles
+# that recreate tenant containers. Restart so the docker group membership above
+# is present in new worker processes.
+systemctl restart php8.3-fpm
 
 echo "==> Supervisor: queue worker"
 cat >/etc/supervisor/conf.d/lifna-queue.conf <<SUPER
