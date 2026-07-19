@@ -59,7 +59,11 @@ class GitHubController extends Controller
         }
 
         if ($request->user()) {
-            $this->connectUser($request->user(), $githubUser, $token);
+            try {
+                $this->connectUser($request->user(), $githubUser, $token);
+            } catch (RuntimeException $e) {
+                return redirect()->route($returnTo)->with('error', $e->getMessage());
+            }
 
             return redirect()->route($returnTo)
                 ->with('success', 'GitHub connected.');
@@ -110,8 +114,17 @@ class GitHubController extends Controller
 
     private function connectUser(User $user, array $githubUser, string $token): void
     {
+        $githubId = (string) $githubUser['id'];
+        $existingUser = User::where('github_id', $githubId)
+            ->whereKeyNot($user->getKey())
+            ->first();
+
+        if ($existingUser) {
+            throw new RuntimeException('That GitHub account is already connected to another Lifna account. Sign in to that Lifna account or disconnect GitHub there first.');
+        }
+
         $user->update([
-            'github_id' => (string) $githubUser['id'],
+            'github_id' => $githubId,
             'github_username' => $githubUser['login'],
             'github_token' => $token,
             'github_connected_at' => now(),
