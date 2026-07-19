@@ -25,12 +25,12 @@ web_extra_daemons:
     # `queue:listen` reboots the framework per job so code/config changes are picked up
     # without restarting the worker. Slower per-job than `queue:work` but ideal for local dev.
     # Switch to `queue:work` in production (with a deploy hook that runs `queue:restart`).
-    command: "php /var/www/html/artisan queue:listen --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800"
+    command: "bash /var/www/html/.ddev/scripts/ensure-docker-access.sh && php /var/www/html/artisan queue:listen --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800"
     directory: /var/www/html
   - name: shell-broker
     # Runs in-place from services/shell-broker. install-shell-broker.sh runs `npm install`
     # idempotently on container start so node-pty's native build only happens once.
-    command: "bash /var/www/html/.ddev/scripts/install-shell-broker.sh && node /var/www/html/services/shell-broker/server.js"
+    command: "bash /var/www/html/.ddev/scripts/ensure-docker-access.sh && bash /var/www/html/.ddev/scripts/install-shell-broker.sh && node /var/www/html/services/shell-broker/server.js"
     directory: /var/www/html/services/shell-broker
 
 # Expose the shell-broker's WS port to the host so the browser can reach it directly.
@@ -48,9 +48,8 @@ hooks:
     - exec: "php artisan key:generate --ansi --no-interaction || true"
     - exec: "mkdir -p storage/app/sites storage/app/backups storage/app/exports storage/app/repos"
     - exec: "chmod -R 775 storage bootstrap/cache"
-    # Install the Docker CLI so Lifna can manage sibling containers via the mounted socket
-    - exec: "bash /var/www/html/.ddev/scripts/install-docker-cli.sh"
-    - exec: "sudo chmod 666 /var/run/docker.sock 2>/dev/null || true"
+    # Install the Docker CLI and verify Lifna can manage sibling containers.
+    - exec: "bash /var/www/html/.ddev/scripts/ensure-docker-access.sh"
     # Self-heal demo accounts if the users table is empty. Re-running a stray
     # `migrate:fresh` or letting tests cross-contaminate would otherwise lock you
     # out — this turns it into "restart DDEV, log in again".
