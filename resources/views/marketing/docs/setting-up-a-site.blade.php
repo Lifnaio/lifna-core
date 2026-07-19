@@ -183,7 +183,7 @@
                     to each environment through the generated Drupal settings file.
                 </p>
                 <ul>
-                    <li><strong>Platform relay</strong>: use Lifna's configured SMTP relay for straightforward transactional email.</li>
+                    <li><strong>Lifna relay</strong>: use Lifna's configured SMTP relay for straightforward transactional email.</li>
                     <li><strong>Custom SMTP</strong>: enter the SMTP host, port, username, password, encryption mode, from address, and from name.</li>
                     <li><strong>Email disabled</strong>: block outbound delivery while still letting Drupal collect test mail safely.</li>
                 </ul>
