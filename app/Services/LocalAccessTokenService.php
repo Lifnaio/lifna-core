@@ -19,8 +19,8 @@ class LocalAccessTokenService
 
     public function issue(
         User $user,
-        Site $site,
-        Environment $environment,
+        ?Site $site,
+        ?Environment $environment,
         string $name,
         array $abilities,
         ?CarbonInterface $expiresAt = null,
@@ -33,8 +33,8 @@ class LocalAccessTokenService
 
         $token = LocalAccessToken::create([
             'user_id' => $user->id,
-            'site_id' => $site->id,
-            'environment_id' => $environment->id,
+            'site_id' => $site?->id,
+            'environment_id' => $environment?->id,
             'name' => $name,
             'token_hash' => $this->hash($plainToken),
             'abilities' => $abilities,
@@ -48,11 +48,17 @@ class LocalAccessTokenService
     {
         $token = LocalAccessToken::with('user')
             ->where('token_hash', $this->hash($plainToken))
-            ->where('site_id', $site->id)
-            ->where('environment_id', $environment->id)
             ->first();
 
         if (! $token?->allows($ability)) {
+            return null;
+        }
+
+        if ($token->site_id !== null && $token->site_id !== $site->id) {
+            return null;
+        }
+
+        if ($token->environment_id !== null && $token->environment_id !== $environment->id) {
             return null;
         }
 

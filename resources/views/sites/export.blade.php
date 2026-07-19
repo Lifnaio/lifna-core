@@ -41,9 +41,11 @@
             @if (session('local_access_token'))
                 @php($localAccessToken = session('local_access_token'))
                 @php($baseUrl = rtrim(config('app.url'), '/'))
-                @php($connectCommand = 'ddev lifna connect --site=' . $localAccessToken['site_slug'] . ' --environment=' . $localAccessToken['environment_slug'] . ' --base-url=' . $baseUrl . ($baseUrl === 'https://app.lifna.com' ? '' : ' --dev'))
+                @php($isTrustedBaseUrl = in_array($baseUrl, ['https://app.lifna.io', 'https://app.lifna.com'], true))
+                @php($connectCommand = 'ddev lifna connect --site=' . $localAccessToken['site_slug'] . ' --environment=' . $localAccessToken['environment_slug'] . ($isTrustedBaseUrl ? '' : ' --base-url=' . $baseUrl . ' --dev'))
                 <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 mb-4">
-                    <p class="font-semibold">Token for {{ $localAccessToken['site_slug'] }}/{{ $localAccessToken['environment_slug'] }}</p>
+                    <p class="font-semibold">Token for
+                        {{ $localAccessToken['scope'] ?? $localAccessToken['site_slug'] . '/' . $localAccessToken['environment_slug'] }}</p>
                     <p class="mt-2 text-xs text-emerald-800">Copy this token now; Lifna only shows it once. Paste it when <code>ddev lifna connect</code>
                         prompts for <code>LIFNA_TOKEN</code>.</p>
                     <pre class="mt-3 overflow-x-auto rounded bg-white p-3 text-xs text-slate-900">{{ $localAccessToken['plain'] }}</pre>
@@ -57,9 +59,10 @@
                 @csrf
                 <div>
                     <label for="token_environment_id" class="block text-sm font-medium text-slate-700 mb-1">Linked Lifna environment</label>
-                    <select id="token_environment_id" name="environment_id" required
+                    <select id="token_environment_id" name="environment_id"
                         class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                        @foreach ($site->environments->where('status', 'active') as $env)
+                        <option value="" @selected($selectedEnvironmentId === 0)>Account-wide token (all sites you can access)</option>
+                        @foreach ($site->environments as $env)
                             <option value="{{ $env->id }}" @selected($selectedEnvironmentId === $env->id)>{{ $env->name }} ({{ $env->slug }})</option>
                         @endforeach
                     </select>

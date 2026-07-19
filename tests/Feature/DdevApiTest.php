@@ -27,6 +27,20 @@ function issueDdevToken(User $user, Site $site, Environment $env, array $abiliti
     return $plainToken;
 }
 
+function issueAccountDdevToken(User $user, array $abilities = ['pull', 'push', 'lifecycle']): string
+{
+    [, $plainToken] = app(LocalAccessTokenService::class)->issue(
+        $user,
+        null,
+        null,
+        'DDEV account',
+        $abilities,
+        now()->addDays(30),
+    );
+
+    return $plainToken;
+}
+
 function createDdevSite(array $siteOverrides = [], array $envOverrides = []): array
 {
     $user = User::factory()->create();
@@ -114,6 +128,45 @@ test('DDEV API rejects wrong environment scopes and expired tokens', function ()
     $this->withToken($expiredToken)
         ->getJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}")
         ->assertUnauthorized();
+});
+
+test('DDEV status endpoint accepts an account-wide local access token for authorised sites', function () {
+    [$user, $site, $env] = createDdevSite();
+    $otherEnv = Environment::factory()->create([
+        'site_id' => $site->id,
+        'slug' => 'develop',
+        'status' => 'active',
+    ]);
+    $plainToken = issueAccountDdevToken($user, ['pull']);
+
+    $this->withToken($plainToken)
+        ->getJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}")
+        ->assertOk()
+        ->assertJsonPath('token.name', 'DDEV account');
+
+    $this->withToken($plainToken)
+        ->getJson("/api/ddev/v1/sites/{$site->slug}/environments/{$otherEnv->slug}")
+        ->assertOk()
+        ->assertJsonPath('environment.slug', 'develop');
+
+    $token = LocalAccessToken::first();
+
+    expect($token->site_id)->toBeNull()
+        ->and($token->environment_id)->toBeNull()
+        ->and($token->last_used_at)->not->toBeNull();
+});
+
+test('DDEV API rejects account-wide local access tokens for unauthorised sites', function () {
+    [$user] = createDdevSite();
+    [, $otherSite, $otherEnv] = createDdevSite([
+        'user_id' => User::factory()->create()->id,
+        'slug' => 'someone-else',
+    ]);
+    $plainToken = issueAccountDdevToken($user, ['pull']);
+
+    $this->withToken($plainToken)
+        ->getJson("/api/ddev/v1/sites/{$otherSite->slug}/environments/{$otherEnv->slug}")
+        ->assertForbidden();
 });
 
 test('DDEV pull endpoints stream database and files exports', function () {
@@ -274,8 +327,30 @@ test('site owner can create a scoped local access token from the DDEV export pag
         ->and($token->expires_at)->not->toBeNull();
 });
 
+test('site owner can create an account-wide local access token from the DDEV export page', function () {
+    [$user, $site] = createDdevSite();
+
+    $this->actingAs($user)
+        ->post(route('sites.local-access-tokens.store', $site->slug), [
+            'environment_id' => '',
+            'name' => '',
+            'abilities' => ['pull', 'push', 'lifecycle'],
+            'expires_in_days' => 90,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('local_access_token.plain')
+        ->assertSessionHas('local_access_token.scope', 'Account-wide');
+
+    $token = LocalAccessToken::first();
+
+    expect($token->name)->toBe('DDEV account')
+        ->and($token->site_id)->toBeNull()
+        ->and($token->environment_id)->toBeNull()
+        ->and($token->abilities)->toBe(['pull', 'push', 'lifecycle']);
+});
+
 test('DDEV export page shows one-time token separately from connect command', function () {
-    config()->set('app.url', 'https://app.lifna.com');
+    config()->set('app.url', 'https://app.lifna.io');
     [$user, $site, $env] = createDdevSite();
 
     $this->actingAs($user)
@@ -293,7 +368,9 @@ test('DDEV export page shows one-time token separately from connect command', fu
         ->assertOk()
         ->assertSee('Copy this token now')
         ->assertSee('lft_visible_once')
-        ->assertSee("ddev lifna connect --site={$site->slug} --environment={$env->slug} --base-url=https://app.lifna.com", false)
+        ->assertSee('Account-wide token (all sites you can access)')
+        ->assertSee("ddev lifna connect --site={$site->slug} --environment={$env->slug}", false)
+        ->assertDontSee('--base-url=https://app.lifna.io', false)
         ->assertDontSee('ddev config --web-environment-add', false)
         ->assertDontSee('LIFNA_TOKEN=lft_visible_once', false);
 });
@@ -301,6 +378,22 @@ test('DDEV export page shows one-time token separately from connect command', fu
 test('site owner can revoke a scoped local access token', function () {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['pull']);
+    $token = LocalAccessToken::first();
+
+    $this->actingAs($user)
+        ->delete(route('sites.local-access-tokens.destroy', [$site->slug, $token]))
+        ->assertRedirect();
+
+    expect($token->fresh()->revoked_at)->not->toBeNull();
+
+    $this->withToken($plainToken)
+        ->getJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}")
+        ->assertUnauthorized();
+});
+
+test('site owner can revoke their account-wide local access token', function () {
+    [$user, $site, $env] = createDdevSite();
+    $plainToken = issueAccountDdevToken($user, ['pull']);
     $token = LocalAccessToken::first();
 
     $this->actingAs($user)

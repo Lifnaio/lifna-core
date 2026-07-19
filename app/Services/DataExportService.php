@@ -292,7 +292,7 @@ YAML;
         return <<<'SH'
 #!/usr/bin/env bash
 ## Description: Manage this Lifna-linked environment
-## Usage: lifna [status|spinup|pause|open|auth|login]
+## Usage: lifna [connect|status|spinup|pause|open|auth|login]
 ## Example: ddev lifna status
 
 set -euo pipefail
@@ -301,6 +301,125 @@ subcommand="${1:-status}"
 shift || true
 
 case "${subcommand}" in
+  connect)
+    lifna_site=""
+    lifna_environment=""
+    lifna_base_url="https://app.lifna.io"
+    lifna_dev_mode="0"
+    lifna_token="${LIFNA_TOKEN:-}"
+
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --site=*)
+          lifna_site="${1#*=}"
+          if [ -z "${lifna_site}" ]; then
+            if [ -n "${2:-}" ] && [[ "${2}" != --* ]]; then
+              lifna_site="$2"
+              shift
+            else
+              echo "Missing value for --site." >&2
+              exit 64
+            fi
+          fi
+          ;;
+        --site)
+          if [ -z "${2:-}" ] || [[ "${2}" == --* ]]; then
+            echo "Missing value for --site." >&2
+            exit 64
+          fi
+          lifna_site="$2"
+          shift
+          ;;
+        --environment=*)
+          lifna_environment="${1#*=}"
+          if [ -z "${lifna_environment}" ]; then
+            if [ -n "${2:-}" ] && [[ "${2}" != --* ]]; then
+              lifna_environment="$2"
+              shift
+            else
+              echo "Missing value for --environment." >&2
+              exit 64
+            fi
+          fi
+          ;;
+        --environment)
+          if [ -z "${2:-}" ] || [[ "${2}" == --* ]]; then
+            echo "Missing value for --environment." >&2
+            exit 64
+          fi
+          lifna_environment="$2"
+          shift
+          ;;
+        --base-url=*)
+          lifna_base_url="${1#*=}"
+          if [ -z "${lifna_base_url}" ]; then
+            if [ -n "${2:-}" ] && [[ "${2}" != --* ]]; then
+              lifna_base_url="$2"
+              shift
+            else
+              echo "Missing value for --base-url." >&2
+              exit 64
+            fi
+          fi
+          lifna_base_url="${lifna_base_url%/}"
+          ;;
+        --base-url)
+          if [ -z "${2:-}" ] || [[ "${2}" == --* ]]; then
+            echo "Missing value for --base-url." >&2
+            exit 64
+          fi
+          lifna_base_url="${2%/}"
+          shift
+          ;;
+        --dev)
+          lifna_dev_mode="1"
+          ;;
+        *)
+          echo "Unknown option for ddev lifna connect: $1" >&2
+          exit 64
+          ;;
+      esac
+      shift
+    done
+
+    if [ -z "${lifna_site}" ] || [ -z "${lifna_environment}" ]; then
+      cat >&2 <<'USAGE'
+Usage: ddev lifna connect --site=<site> --environment=<environment> [--base-url=https://app.lifna.io] [--dev]
+USAGE
+      exit 64
+    fi
+
+    case "${lifna_base_url}" in
+      https://*.lifna.site|http://*.lifna.site)
+        echo "--base-url should be the Lifna app URL, not the Drupal site URL." >&2
+        echo "Use https://app.lifna.io unless your Lifna page shows a different app host." >&2
+        exit 64
+        ;;
+    esac
+
+    if [ -z "${lifna_token}" ]; then
+      printf "LIFNA_TOKEN: " >&2
+      IFS= read -r -s lifna_token
+      printf "\n" >&2
+    fi
+
+    if [ -z "${lifna_token}" ]; then
+      echo "Missing LIFNA_TOKEN." >&2
+      exit 64
+    fi
+
+    ddev config --web-environment-add="LIFNA_BASE_URL=${lifna_base_url}"
+    ddev config --web-environment-add="LIFNA_SITE=${lifna_site}"
+    ddev config --web-environment-add="LIFNA_ENVIRONMENT=${lifna_environment}"
+    ddev config --web-environment-add="LIFNA_TOKEN=${lifna_token}"
+
+    if [ "${lifna_dev_mode}" = "1" ]; then
+      ddev config --web-environment-add="LIFNA_DEV_MODE=1"
+    fi
+
+    ddev restart
+    echo "Connected this DDEV project to Lifna ${lifna_site}/${lifna_environment}."
+    ;;
   status|spinup|pause|open|auth|login|info)
     if [ -n "${LIFNA_TOKEN:-}" ]; then
       bash .ddev/lifna/client.sh "${subcommand}" "$@"
@@ -310,7 +429,7 @@ case "${subcommand}" in
     ;;
   *)
     cat >&2 <<'USAGE'
-Usage: ddev lifna [status|spinup|pause|open|auth|login]
+Usage: ddev lifna [connect|status|spinup|pause|open|auth|login]
 
 Native data sync uses DDEV's provider commands:
   ddev pull lifna
@@ -385,7 +504,8 @@ TOKEN
 }
 
 validate_base_url() {
-  local trusted_url="https://app.lifna.com"
+  local trusted_url="https://app.lifna.io"
+  local legacy_trusted_url="https://app.lifna.com"
 
   if [ "${LIFNA_DEV_MODE:-0}" = "1" ]; then
     case "${lifna_base_url}" in
@@ -399,7 +519,7 @@ validate_base_url() {
     esac
   fi
 
-  if [ "${lifna_base_url}" != "${trusted_url}" ]; then
+  if [ "${lifna_base_url}" != "${trusted_url}" ] && [ "${lifna_base_url}" != "${legacy_trusted_url}" ]; then
     echo "Refusing untrusted Lifna URL: ${lifna_base_url}" >&2
     echo "Expected ${trusted_url}. Set LIFNA_DEV_MODE=1 only for local Lifna development." >&2
     exit 64
