@@ -36,7 +36,7 @@
         'billing_required' => 'warning',
         default => 'neutral',
     };
-    $emailStatus = !$site->email_sending_enabled ? 'Disabled' : ($site->email_use_platform_relay ? 'Platform relay' : 'Custom SMTP');
+    $emailStatus = !$site->email_sending_enabled ? 'Disabled' : ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP');
     $isFreeTrial = $site->isFree() && $site->isInTrialPeriod();
     $planCardTitle = $isFreeTrial ? 'Live trial' : 'Activate Live';
     $planCardSubtitle = $isFreeTrial

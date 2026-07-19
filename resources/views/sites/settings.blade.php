@@ -154,6 +154,9 @@
             <x-card title="Outgoing email" subtitle="Control whether Drupal can send mail, then choose the relay configuration.">
                 <form method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
                     @csrf
+                    @php
+                        $emailMode = old('mode', $site->email_use_platform_relay ? 'platform' : 'custom');
+                    @endphp
                     <input type="hidden" name="email_sending_enabled" value="0">
                     <label class="flex items-start gap-3 text-sm cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                         <input type="checkbox" name="email_sending_enabled" value="1" @checked(old('email_sending_enabled', $site->email_sending_enabled))
@@ -166,16 +169,16 @@
 
                     <div class="grid sm:grid-cols-2 gap-3">
                         <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer">
-                            <input type="radio" name="mode" value="platform" @checked(old('mode', $site->email_use_platform_relay ? 'platform' : 'custom') === 'platform')
+                            <input type="radio" name="mode" value="platform" @checked($emailMode === 'platform')
                                 class="mt-1 text-purple-700 focus:ring-purple-700">
                             <span>
-                                <span class="block font-medium text-slate-900">Platform relay</span>
+                                <span class="block font-medium text-slate-900">Lifna relay</span>
                                 <span class="block text-xs text-slate-500 mt-0.5">{{ number_format(config('lifna.platform_smtp.monthly_quota')) }}
                                     emails/month included.</span>
                             </span>
                         </label>
                         <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer">
-                            <input type="radio" name="mode" value="custom" @checked(old('mode', $site->email_use_platform_relay ? 'platform' : 'custom') === 'custom')
+                            <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom')
                                 class="mt-1 text-purple-700 focus:ring-purple-700">
                             <span>
                                 <span class="block font-medium text-slate-900">Custom SMTP</span>
@@ -184,7 +187,7 @@
                         </label>
                     </div>
 
-                    <div class="rounded-xl border border-slate-200 p-4 space-y-4">
+                    <div data-email-custom-details class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
                         <h3 class="text-sm font-semibold text-slate-900">Custom SMTP details</h3>
                         <div class="grid sm:grid-cols-2 gap-3">
                             <label class="block">
@@ -231,6 +234,19 @@
 
                     <x-button variant="primary" size="sm">Save email settings</x-button>
                 </form>
+                <script>
+                    document.addEventListener('DOMContentLoaded', () => {
+                        const details = document.querySelector('[data-email-custom-details]');
+                        const radios = document.querySelectorAll('input[name="mode"]');
+                        const syncEmailMode = () => {
+                            const selected = document.querySelector('input[name="mode"]:checked')?.value;
+                            details?.classList.toggle('hidden', selected !== 'custom');
+                        };
+
+                        radios.forEach(radio => radio.addEventListener('change', syncEmailMode));
+                        syncEmailMode();
+                    });
+                </script>
             </x-card>
 
             <x-card title="Access and search visibility" subtitle="Control crawler indexing and restrict who can view tenant sites.">

@@ -79,7 +79,7 @@ test('public setup guide explains site and Git onboarding', function () {
         ->assertSee('Import from GitHub')
         ->assertSee('Add environment variables')
         ->assertSee('Set up email delivery')
-        ->assertSee('Platform relay')
+        ->assertSee('Lifna relay')
         ->assertSee('Custom SMTP')
         ->assertSee('SPF, DKIM, and DMARC')
         ->assertSee('Mailpit')
