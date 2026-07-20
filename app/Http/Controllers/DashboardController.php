@@ -56,6 +56,6 @@ class DashboardController extends Controller
                 * (int) config('lifna.base_price_pence', 2500),
         ];
 
-        return view('dashboard.index', compact('sites', 'agencyData', 'pendingUpdates', 'stats'));
+        return view('dashboard.index', ['sites' => $sites, 'agencyData' => $agencyData, 'pendingUpdates' => $pendingUpdates, 'stats' => $stats]);
     }
 }

@@ -6,7 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-test('site overview keeps essentials focused and surfaces a trial-aware live plan', function () {
+test('site overview keeps essentials focused and surfaces a trial-aware live plan', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
 
@@ -38,7 +38,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertDontSee('Upgrade to MariaDB');
 });
 
-test('site overview renders environments as a parent tree', function () {
+test('site overview renders environments as a parent tree', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     $production = Environment::factory()->for($site)->create([
@@ -84,7 +84,7 @@ test('site overview renders environments as a parent tree', function () {
         ->assertDontSee('Live environment');
 });
 
-test('github site overview renders inactive branches from github', function () {
+test('github site overview renders inactive branches from github', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'name' => 'Settle Railway',
@@ -130,10 +130,10 @@ test('github site overview renders inactive branches from github', function () {
         ->assertSee('<select name="source"', false)
         ->assertSee(route('environments.create-preview', $site->slug), false);
 
-    Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://api.github.com/repos/acme/settle-railway/branches'));
+    Http::assertSent(fn ($request): bool => str_starts_with((string) $request->url(), 'https://api.github.com/repos/acme/settle-railway/branches'));
 });
 
-test('github site overview can read branches from the connected user token', function () {
+test('github site overview can read branches from the connected user token', function (): void {
     $user = User::factory()->create([
         'account_type' => 'customer',
         'github_id' => '12345',
@@ -177,7 +177,7 @@ test('github site overview can read branches from the connected user token', fun
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer gho_user_token'));
 });
 
-test('activating a branch respects existing environments and test slot limit', function () {
+test('activating a branch respects existing environments and test slot limit', function (): void {
     Queue::fake();
 
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -237,7 +237,7 @@ test('activating a branch respects existing environments and test slot limit', f
     expect($site->environments()->where('branch', 'feature/overflow')->exists())->toBeFalse();
 });
 
-test('environment branch promotion endpoint is removed', function () {
+test('environment branch promotion endpoint is removed', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     $develop = Environment::factory()->for($site)->create([

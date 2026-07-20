@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'name' => env('APP_NAME', 'Lifna'),
     'env' => env('APP_ENV', 'production'),
@@ -11,7 +13,7 @@ return [
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_GB'),
     'cipher' => 'AES-256-CBC',
     'key' => env('APP_KEY'),
-    'previous_keys' => array_filter(explode(',', env('APP_PREVIOUS_KEYS', ''))),
+    'previous_keys' => array_filter(explode(',', (string) env('APP_PREVIOUS_KEYS', ''))),
     'maintenance' => ['driver' => 'file'],
     'providers' => Illuminate\Support\ServiceProvider::defaultProviders()->merge([
         App\Providers\AppServiceProvider::class,

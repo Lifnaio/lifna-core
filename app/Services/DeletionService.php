@@ -12,7 +12,6 @@ class DeletionService
 {
     public function __construct(
         private readonly SiteProvisioningService $provisioner,
-        private readonly BackupService $backupService,
     ) {}
 
     /**

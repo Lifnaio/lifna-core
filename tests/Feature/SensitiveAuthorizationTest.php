@@ -33,7 +33,7 @@ function agencyMemberWithSite(): array
     return [$member, $site, $env];
 }
 
-test('agency viewer can view a site but cannot open project secrets', function () {
+test('agency viewer can view a site but cannot open project secrets', function (): void {
     [$member, $site] = agencyMemberWithSite();
 
     $this->actingAs($member)
@@ -49,7 +49,7 @@ test('agency viewer can view a site but cannot open project secrets', function (
         ->assertForbidden();
 });
 
-test('agency viewer cannot open environment secrets or data exports', function () {
+test('agency viewer cannot open environment secrets or data exports', function (): void {
     [$member, $site, $env] = agencyMemberWithSite();
 
     $this->actingAs($member)
@@ -65,7 +65,7 @@ test('agency viewer cannot open environment secrets or data exports', function (
         ->assertForbidden();
 });
 
-test('site owner can still manage secrets and exports', function () {
+test('site owner can still manage secrets and exports', function (): void {
     $owner = User::factory()->create();
     $site = Site::factory()->create([
         'user_id' => $owner->id,

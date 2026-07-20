@@ -17,7 +17,7 @@ function fakeCompromisedPasswordChecker(array $compromisedPasswords): void
     });
 }
 
-test('login with a compromised password forces an in-app password change', function () {
+test('login with a compromised password forces an in-app password change', function (): void {
     fakeCompromisedPasswordChecker(['current-password']);
 
     $user = User::factory()->create([
@@ -45,7 +45,7 @@ test('login with a compromised password forces an in-app password change', funct
         ->assertDontSee('Current password');
 });
 
-test('password change gate rejects another compromised password', function () {
+test('password change gate rejects another compromised password', function (): void {
     fakeCompromisedPasswordChecker(['Another-leaked-password1!']);
 
     $user = User::factory()->create([
@@ -64,7 +64,7 @@ test('password change gate rejects another compromised password', function () {
     expect(Hash::check('current-password', $user->fresh()->password))->toBeTrue();
 });
 
-test('safe password change clears the compromised password gate', function () {
+test('safe password change clears the compromised password gate', function (): void {
     fakeCompromisedPasswordChecker(['current-password']);
 
     $user = User::factory()->create([
@@ -92,7 +92,7 @@ test('safe password change clears the compromised password gate', function () {
         ->assertOk();
 });
 
-test('account password update rejects compromised replacement passwords', function () {
+test('account password update rejects compromised replacement passwords', function (): void {
     fakeCompromisedPasswordChecker(['Leaked-replacement-password1!']);
 
     $user = User::factory()->create([
@@ -110,7 +110,7 @@ test('account password update rejects compromised replacement passwords', functi
     expect(Hash::check('current-password', $user->fresh()->password))->toBeTrue();
 });
 
-test('password change gate rejects weak replacement passwords', function () {
+test('password change gate rejects weak replacement passwords', function (): void {
     fakeCompromisedPasswordChecker([]);
 
     $user = User::factory()->create([
@@ -129,7 +129,7 @@ test('password change gate rejects weak replacement passwords', function () {
     expect(Hash::check('current-password', $user->fresh()->password))->toBeTrue();
 });
 
-test('compromised password gate blocks authenticated github setup', function () {
+test('compromised password gate blocks authenticated github setup', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)

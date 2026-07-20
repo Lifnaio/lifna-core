@@ -29,6 +29,6 @@ class AgencyDashboardController extends Controller
             'payout_balance' => $agency->payout_balance,
         ];
 
-        return view('agency.dashboard', compact('agency', 'stats', 'canManageTeam'));
+        return view('agency.dashboard', ['agency' => $agency, 'stats' => $stats, 'canManageTeam' => $canManageTeam]);
     }
 }

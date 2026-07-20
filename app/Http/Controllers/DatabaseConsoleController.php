@@ -17,7 +17,7 @@ use Illuminate\Http\Request;
  */
 class DatabaseConsoleController extends Controller
 {
-    private const RESULT_CAP_BYTES = 200_000;
+    private const int RESULT_CAP_BYTES = 200_000;
 
     public function __construct(
         private readonly SiteProvisioningService $provisioner,
@@ -32,7 +32,7 @@ class DatabaseConsoleController extends Controller
         $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        return view('environments.db-console', compact('site', 'env'));
+        return view('environments.db-console', ['site' => $site, 'env' => $env]);
     }
 
     public function run(Request $request, string $slug, string $envSlug)
@@ -45,7 +45,7 @@ class DatabaseConsoleController extends Controller
             'sql' => ['required', 'string', 'max:16384'],
         ]);
 
-        $sql = trim($validated['sql']);
+        $sql = trim((string) $validated['sql']);
         $preview = strlen($sql) > 80 ? substr($sql, 0, 80) . '…' : $sql;
 
         $action = $this->recorder->start(

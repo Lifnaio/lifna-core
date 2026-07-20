@@ -27,7 +27,7 @@ class EnforceBillingStatesCommand extends Command
         // past_due → restricted after 7 days
         Site::where('billing_status', 'past_due')
             ->where('payment_failed_at', '<', $now->copy()->subDays(7))
-            ->each(function (Site $site) {
+            ->each(function (Site $site): void {
                 $site->update(['billing_status' => 'restricted']);
                 $this->line("  restricted: {$site->slug}");
             });
@@ -35,7 +35,7 @@ class EnforceBillingStatesCommand extends Command
         // restricted → suspended after 14 days total
         Site::where('billing_status', 'restricted')
             ->where('payment_failed_at', '<', $now->copy()->subDays(14))
-            ->each(function (Site $site) {
+            ->each(function (Site $site): void {
                 $site->update(['billing_status' => 'suspended']);
                 $this->line("  suspended: {$site->slug}");
             });

@@ -4,7 +4,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 
-test('preview env stores its source environment', function () {
+test('preview env stores its source environment', function (): void {
     $site = Site::factory()->create();
     $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
     $preview = Environment::factory()->create([
@@ -18,12 +18,12 @@ test('preview env stores its source environment', function () {
         ->and($main->children->pluck('id'))->toContain($preview->id);
 });
 
-test('environment without source has no parent', function () {
+test('environment without source has no parent', function (): void {
     $env = Environment::factory()->create(['source_environment_id' => null]);
     expect($env->source)->toBeNull();
 });
 
-test('site owner can change a non production environment parent', function () {
+test('site owner can change a non production environment parent', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create();
     $main = Environment::factory()->for($site)->create([
@@ -54,7 +54,7 @@ test('site owner can change a non production environment parent', function () {
     expect($hotfix->fresh()->source_environment_id)->toBe($develop->id);
 });
 
-test('environment parent cannot be changed to itself or a descendant', function () {
+test('environment parent cannot be changed to itself or a descendant', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create();
     $main = Environment::factory()->for($site)->create([

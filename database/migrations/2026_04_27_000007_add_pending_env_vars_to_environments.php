@@ -13,14 +13,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->text('pending_env_vars')->nullable()->after('env_vars');
         });
     }
 
     public function down(): void
     {
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->dropColumn('pending_env_vars');
         });
     }

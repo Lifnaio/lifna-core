@@ -29,7 +29,7 @@ class SiteController extends Controller
             ->latest()
             ->paginate(12);
 
-        return view('sites.index', compact('sites', 'isAdmin'));
+        return view('sites.index', ['sites' => $sites, 'isAdmin' => $isAdmin]);
     }
 
     public function create(Request $request)
@@ -141,7 +141,7 @@ class SiteController extends Controller
         if ($site->git_provider === 'github') {
             try {
                 $branches = $this->github->branches($site);
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 $branches = [];
             }
         }
@@ -155,7 +155,7 @@ class SiteController extends Controller
             try {
                 $branches = app(\App\Services\SiteProvisioningService::class)
                     ->listBranches($productionEnvironment);
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 $branches = [];
             }
         }
@@ -395,8 +395,8 @@ class SiteController extends Controller
         $validated = $request->validate([
             'mode' => ['required', 'in:platform,custom'],
             'email_sending_enabled' => ['boolean'],
-            'smtp_host' => [Rule::requiredIf(fn () => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'string', 'max:253'],
-            'smtp_port' => [Rule::requiredIf(fn () => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'integer', 'min:1', 'max:65535'],
+            'smtp_host' => [Rule::requiredIf(fn (): bool => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'string', 'max:253'],
+            'smtp_port' => [Rule::requiredIf(fn (): bool => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'integer', 'min:1', 'max:65535'],
             'smtp_username' => ['nullable', 'string', 'max:255'],
             'smtp_password' => ['nullable', 'string', 'max:1024'],
             'smtp_encryption' => ['nullable', 'in:tls,ssl,none'],

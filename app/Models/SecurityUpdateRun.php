@@ -14,6 +14,7 @@ class SecurityUpdateRun extends Model
         'log', 'started_at', 'finished_at',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

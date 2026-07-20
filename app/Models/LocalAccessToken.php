@@ -19,6 +19,7 @@ class LocalAccessToken extends Model
         'revoked_at',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

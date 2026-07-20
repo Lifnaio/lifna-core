@@ -21,7 +21,7 @@ class CleanupTenantsCommand extends Command
             ->whereHas('site', fn ($query) => $query->whereNotIn('status', ['deleted', 'deleting']))
             ->with('site')
             ->get()
-            ->map(fn (Environment $env) => 'lifna-' . $env->site->slug . '-' . $env->slug)
+            ->map(fn (Environment $env): string => 'lifna-' . $env->site->slug . '-' . $env->slug)
             ->all();
         $activeSites = \App\Models\Site::query()
             ->whereNotIn('status', ['deleted', 'deleting'])
@@ -35,7 +35,7 @@ class CleanupTenantsCommand extends Command
         ]);
 
         foreach ($containers as $row) {
-            [$container, $siteSlug, $environmentSlug] = array_pad(explode("\t", $row), 4, '');
+            [$container, $siteSlug, $environmentSlug] = array_pad(explode("\t", (string) $row), 4, '');
             $staleEnvironment = $environmentSlug !== '' && ! in_array($container, $expected, true);
             $staleSidecar = $environmentSlug === '' && ! in_array($siteSlug, $activeSites, true);
 
@@ -51,12 +51,17 @@ class CleanupTenantsCommand extends Command
 
         $volumes = $this->docker(['volume', 'ls', '--format', '{{.Name}}']);
         foreach ($volumes as $volume) {
-            if (! str_starts_with($volume, 'lifna-') || ! str_ends_with($volume, '-data')) {
+            if (! str_starts_with((string) $volume, 'lifna-')) {
                 continue;
             }
-
-            $container = substr($volume, 0, -5);
-            if (in_array($container, $expected, true) || $this->activeSidecarVolume($volume, $activeSites)) {
+            if (! str_ends_with((string) $volume, '-data')) {
+                continue;
+            }
+            $container = substr((string) $volume, 0, -5);
+            if (in_array($container, $expected, true)) {
+                continue;
+            }
+            if ($this->activeSidecarVolume($volume, $activeSites)) {
                 continue;
             }
 

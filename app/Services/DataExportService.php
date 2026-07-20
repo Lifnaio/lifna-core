@@ -121,9 +121,9 @@ class DataExportService
 
         $dbFile = $site->usesMariadb() ? 'database.sql.gz' : 'database.sqlite.gz';
         $exports = [
-            'database' => fn () => $this->provisioner->dumpDatabase($env, $assetsPath . '/' . $dbFile),
-            'files' => fn () => $this->provisioner->dumpFiles($env, $assetsPath . '/files.tar.gz'),
-            'code' => fn () => $this->provisioner->dumpCodebase($env, $assetsPath . '/code.tar.gz'),
+            'database' => fn (): array => $this->provisioner->dumpDatabase($env, $assetsPath . '/' . $dbFile),
+            'files' => fn (): array => $this->provisioner->dumpFiles($env, $assetsPath . '/files.tar.gz'),
+            'code' => fn (): array => $this->provisioner->dumpCodebase($env, $assetsPath . '/code.tar.gz'),
         ];
 
         foreach ($exports as $name => $export) {
@@ -843,7 +843,7 @@ MD;
         $count = 0;
         DataExportRequest::where('expires_at', '<', now())
             ->where('status', 'ready')
-            ->each(function ($req) use (&$count) {
+            ->each(function ($req) use (&$count): void {
                 if ($req->file_path && file_exists($req->file_path)) {
                     @unlink($req->file_path);
                 }

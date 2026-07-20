@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +13,7 @@ class SecurityUpdatePackage extends Model
         'new_version', 'package_type', 'is_security_update', 'advisory_url', 'selected',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

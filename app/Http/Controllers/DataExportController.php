@@ -22,7 +22,7 @@ class DataExportController extends Controller
         if ($requestedEnvironment) {
             $selectedEnvironment = $site->environments()
                 ->where('status', 'active')
-                ->where(function ($query) use ($requestedEnvironment) {
+                ->where(function ($query) use ($requestedEnvironment): void {
                     $query->where('slug', $requestedEnvironment);
 
                     if (ctype_digit((string) $requestedEnvironment)) {
@@ -34,7 +34,7 @@ class DataExportController extends Controller
 
         $selectedEnvironment ??= $site->environments()->where('status', 'active')->first();
 
-        return view('sites.export', compact('site', 'selectedEnvironment'));
+        return view('sites.export', ['site' => $site, 'selectedEnvironment' => $selectedEnvironment]);
     }
 
     public function store(Request $request, string $slug)
@@ -61,7 +61,7 @@ class DataExportController extends Controller
             abort(403);
         }
 
-        return view('sites.export-show', compact('export'));
+        return view('sites.export-show', ['export' => $export]);
     }
 
     public function download(string $token)

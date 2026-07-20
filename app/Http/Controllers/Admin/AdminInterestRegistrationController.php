@@ -15,6 +15,6 @@ class AdminInterestRegistrationController extends Controller
             ->pluck('email')
             ->all();
 
-        return view('admin.interest.index', compact('registrations', 'existingUserEmails'));
+        return view('admin.interest.index', ['registrations' => $registrations, 'existingUserEmails' => $existingUserEmails]);
     }
 }

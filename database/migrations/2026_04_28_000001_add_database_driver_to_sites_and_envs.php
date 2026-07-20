@@ -22,11 +22,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->string('db_driver', 20)->default('sqlite')->after('drupal_version');
             $table->text('db_root_password')->nullable()->after('db_driver');
         });
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->string('db_name')->nullable()->after('database_name');
             $table->string('db_user')->nullable()->after('db_name');
             $table->text('db_password')->nullable()->after('db_user');
@@ -35,10 +35,10 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->dropColumn(['db_driver', 'db_root_password']);
         });
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->dropColumn(['db_name', 'db_user', 'db_password']);
         });
     }

@@ -5,7 +5,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\SyncService;
 
-test('sync requires confirmation when source is production', function () {
+test('sync requires confirmation when source is production', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id]);
     $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
@@ -17,7 +17,7 @@ test('sync requires confirmation when source is production', function () {
         ->and($result['message'])->toContain('personal data');
 });
 
-test('confirmed sync queues a job and flips target to syncing', function () {
+test('confirmed sync queues a job and flips target to syncing', function (): void {
     Illuminate\Support\Facades\Queue::fake();
 
     $user = User::factory()->create();
@@ -32,7 +32,7 @@ test('confirmed sync queues a job and flips target to syncing', function () {
     Illuminate\Support\Facades\Queue::assertPushed(App\Jobs\SyncEnvironmentJob::class);
 });
 
-test('invalid mode falls back to full', function () {
+test('invalid mode falls back to full', function (): void {
     Illuminate\Support\Facades\Queue::fake();
 
     $user = User::factory()->create();

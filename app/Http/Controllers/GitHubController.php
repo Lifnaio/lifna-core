@@ -104,8 +104,8 @@ class GitHubController extends Controller
 
     private function returnRoute(?string $route, ?User $user = null): string
     {
-        $fallback = $user ? 'account.show' : 'dashboard';
-        $allowed = $user
+        $fallback = $user instanceof User ? 'account.show' : 'dashboard';
+        $allowed = $user instanceof User
             ? ['account.show', 'sites.create', 'dashboard']
             : ['dashboard', 'sites.create', 'login', 'register'];
 

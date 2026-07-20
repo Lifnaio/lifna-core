@@ -13,6 +13,7 @@ class DataExportRequest extends Model
         'downloaded_at', 'gdpr_warning_shown',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [
@@ -21,11 +22,12 @@ class DataExportRequest extends Model
         ];
     }
 
+    #[\Override]
     protected static function boot(): void
     {
         parent::boot();
-        static::creating(function ($model) {
-            $model->download_token = $model->download_token ?? Str::random(64);
+        static::creating(function ($model): void {
+            $model->download_token ??= Str::random(64);
         });
     }
 

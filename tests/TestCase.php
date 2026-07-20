@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -12,6 +14,7 @@ abstract class TestCase extends BaseTestCase
      * the dev MySQL DB from being wiped if phpunit.xml's <env> ever fails to
      * override DDEV's web_environment.
      */
+    #[\Override]
     protected function refreshApplication(): void
     {
         putenv('DB_CONNECTION=testing');

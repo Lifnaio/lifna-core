@@ -4,7 +4,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Services\SiteSettingsGenerator;
 
-test('emits redis block when redis_enabled', function () {
+test('emits redis block when redis_enabled', function (): void {
     $site = Site::factory()->create([
         'slug' => 'acme',
         'redis_enabled' => true,
@@ -19,7 +19,7 @@ test('emits redis block when redis_enabled', function () {
         ->and($out)->toContain('cache_prefix');
 });
 
-test('omits redis block when disabled', function () {
+test('omits redis block when disabled', function (): void {
     $site = Site::factory()->create(['redis_enabled' => false, 'email_use_platform_relay' => false]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
 
@@ -27,7 +27,7 @@ test('omits redis block when disabled', function () {
     expect($out)->not->toContain('redis.connection');
 });
 
-test('does not emit managed solr config', function () {
+test('does not emit managed solr config', function (): void {
     $site = Site::factory()->create(['email_use_platform_relay' => false]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
 
@@ -35,7 +35,7 @@ test('does not emit managed solr config', function () {
     expect($out)->not->toContain('search_api.server.lifna_solr');
 });
 
-test('platform email block uses config values', function () {
+test('platform email block uses config values', function (): void {
     config()->set('lifna.platform_smtp.host', 'smtp.test');
     config()->set('lifna.platform_smtp.port', 2525);
     config()->set('lifna.platform_smtp.from_address', 'noreply@test');
@@ -50,7 +50,7 @@ test('platform email block uses config values', function () {
         ->and($out)->toContain('noreply@test');
 });
 
-test('custom SMTP block uses encrypted password from site', function () {
+test('custom SMTP block uses encrypted password from site', function (): void {
     $site = Site::factory()->create([
         'email_use_platform_relay' => false,
         'smtp_host' => 'custom.smtp.test',
@@ -70,7 +70,7 @@ test('custom SMTP block uses encrypted password from site', function () {
         ->and($out)->toContain('custom.smtp.test');
 });
 
-test('disabled email uses Drupal test mail collector', function () {
+test('disabled email uses Drupal test mail collector', function (): void {
     $site = Site::factory()->create([
         'email_sending_enabled' => false,
         'email_use_platform_relay' => true,
@@ -85,7 +85,7 @@ test('disabled email uses Drupal test mail collector', function () {
         ->and($out)->not->toContain('symfony_mailer');
 });
 
-test('site access control settings are emitted', function () {
+test('site access control settings are emitted', function (): void {
     $site = Site::factory()->create([
         'hide_from_search_engines' => true,
         'access_allowed_ips' => ['203.0.113.10', '198.51.100.0/24'],
@@ -101,7 +101,7 @@ test('site access control settings are emitted', function () {
         ->and($out)->toContain('198.51.100.0/24');
 });
 
-test('mariadb block emitted only when site uses mariadb AND env has db creds', function () {
+test('mariadb block emitted only when site uses mariadb AND env has db creds', function (): void {
     $site = Site::factory()->create([
         'slug' => 'acme',
         'db_driver' => 'mariadb',
@@ -124,7 +124,7 @@ test('mariadb block emitted only when site uses mariadb AND env has db creds', f
         ->and($out)->toContain('super-secret-pwd');   // password decrypted into config
 });
 
-test('mariadb block omitted when site is sqlite', function () {
+test('mariadb block omitted when site is sqlite', function (): void {
     $site = Site::factory()->create([
         'db_driver' => 'sqlite',
         'redis_enabled' => false,
@@ -136,8 +136,8 @@ test('mariadb block omitted when site is sqlite', function () {
     expect($out)->not->toContain('mysql')->not->toContain('lifna-' . $site->slug . '-db');
 });
 
-test('email block degrades safely when no host configured', function () {
-    config()->set('lifna.platform_smtp.host', null);
+test('email block degrades safely when no host configured', function (): void {
+    config()->set('lifna.platform_smtp.host');
     $site = Site::factory()->create(['email_use_platform_relay' => true]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
 

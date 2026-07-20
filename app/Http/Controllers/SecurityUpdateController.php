@@ -20,7 +20,7 @@ class SecurityUpdateController extends Controller
 
         $environments = $site->environments()->whereIn('type', ['production', 'development'])->get();
 
-        return view('security-updates.index', compact('site', 'runs', 'environments'));
+        return view('security-updates.index', ['site' => $site, 'runs' => $runs, 'environments' => $environments]);
     }
 
     public function checkNow(string $slug)
@@ -42,7 +42,7 @@ class SecurityUpdateController extends Controller
         $site = $this->getSiteForUser($slug);
         $run->load(['packages', 'approval.reviewer', 'updateEnvironment']);
 
-        return view('security-updates.show', compact('site', 'run'));
+        return view('security-updates.show', ['site' => $site, 'run' => $run]);
     }
 
     public function approve(Request $request, string $slug, SecurityUpdateRun $run)

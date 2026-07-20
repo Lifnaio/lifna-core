@@ -33,7 +33,7 @@ class StorageController extends Controller
         if ($request->expectsJson()) {
             $site->load('currentUsage');
             $storage = $service->storageStatus($site);
-            $html = view('sites._storage_card_body', compact('site', 'storage'))->render();
+            $html = view('sites._storage_card_body', ['site' => $site, 'storage' => $storage])->render();
 
             return response()->json([
                 'html' => $html,

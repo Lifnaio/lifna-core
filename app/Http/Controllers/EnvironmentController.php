@@ -45,12 +45,12 @@ class EnvironmentController extends Controller
             ->start('cache_clear', $site, $env, $request->user(), "Clear Drupal cache on {$env->name}");
 
         $result = $this->provisioner->runDrushCommand($env, 'cache:rebuild');
-        $action->update(['log' => ($action->log ?? '') . trim($result['output']) . "\n"]);
+        $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
 
         if ($result['success']) {
             $action->succeed("Cache cleared for {$env->name}.");
         } else {
-            $action->fail('drush cache:rebuild failed: ' . trim($result['output']));
+            $action->fail('drush cache:rebuild failed: ' . trim((string) $result['output']));
         }
 
         return back();
@@ -66,12 +66,12 @@ class EnvironmentController extends Controller
             ->start('cron', $site, $env, $request->user(), "Run Drupal cron on {$env->name}");
 
         $result = $this->provisioner->runDrushCommand($env, 'cron');
-        $action->update(['log' => ($action->log ?? '') . trim($result['output']) . "\n"]);
+        $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
 
         if ($result['success']) {
             $action->succeed("Cron ran for {$env->name}.");
         } else {
-            $action->fail('drush cron failed: ' . trim($result['output']));
+            $action->fail('drush cron failed: ' . trim((string) $result['output']));
         }
 
         return back();
@@ -86,7 +86,7 @@ class EnvironmentController extends Controller
         // Pull recent watchdog entries; --extended includes the variables/message
         $result = $this->provisioner->runDrushCommand($env, 'watchdog:show --count=50 --extended');
 
-        return view('environments.drupal-logs', compact('site', 'env', 'result'));
+        return view('environments.drupal-logs', ['site' => $site, 'env' => $env, 'result' => $result]);
     }
 
     public function revealEnvVar(string $slug, string $envSlug, string $key)
@@ -435,7 +435,7 @@ class EnvironmentController extends Controller
         ]);
 
         $env->update([
-            'custom_domain' => strtolower($validated['custom_domain']),
+            'custom_domain' => strtolower((string) $validated['custom_domain']),
             'custom_domain_verified' => false,
             'domain_status' => 'pending',
             'ssl_status' => 'none',

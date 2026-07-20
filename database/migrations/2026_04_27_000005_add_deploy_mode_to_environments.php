@@ -9,7 +9,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             // 'auto'   — every push triggers a deploy (default for develop + preview)
             // 'manual' — pushes accumulate as 'queued' deployments; user clicks Deploy (default for production)
             $table->enum('deploy_mode', ['auto', 'manual'])->default('manual')->after('auto_deploy');
@@ -22,7 +22,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->dropColumn('deploy_mode');
         });
     }

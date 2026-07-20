@@ -6,7 +6,7 @@ use App\Services\TenantCertificateService;
 use App\Services\TraefikRouter;
 use Illuminate\Support\Facades\Http;
 
-test('tenant certificate service warms generated and verified custom hosts', function () {
+test('tenant certificate service warms generated and verified custom hosts', function (): void {
     Http::fake([
         'https://cert-site.lifna.io/*' => Http::response('ok'),
         'https://www.cert-site.test/*' => Http::response('ok'),
@@ -39,11 +39,11 @@ test('tenant certificate service warms generated and verified custom hosts', fun
     expect($site->fresh()->ssl_status)->toBe('active');
     expect($env->fresh()->ssl_status)->toBe('active');
 
-    Http::assertSent(fn ($request) => $request->url() === 'https://cert-site.lifna.io/');
-    Http::assertSent(fn ($request) => $request->url() === 'https://www.cert-site.test/');
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://cert-site.lifna.io/');
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://www.cert-site.test/');
 });
 
-test('tenant certificate service ignores local http environments', function () {
+test('tenant certificate service ignores local http environments', function (): void {
     Http::fake();
 
     $site = Site::factory()->create(['slug' => 'local-cert']);

@@ -15,6 +15,7 @@ class Deployment extends Model
         'duration_seconds', 'pre_deploy_backup_id', 'steps',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

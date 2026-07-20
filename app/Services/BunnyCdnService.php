@@ -89,7 +89,7 @@ class BunnyCdnService
             'Hostname' => $site->custom_domain,
         ]);
 
-        if (! $response->successful() && ! str_contains(strtolower($response->body()), 'already')) {
+        if (! $response->successful() && ! str_contains(strtolower((string) $response->body()), 'already')) {
             throw new RuntimeException($this->errorMessage($response, 'Bunny custom hostname setup failed.'));
         }
 
@@ -168,12 +168,12 @@ class BunnyCdnService
             : $site->productionEnvironment()->value('url');
 
         if ($productionUrl) {
-            return rtrim($productionUrl, '/');
+            return rtrim((string) $productionUrl, '/');
         }
 
         $domain = config('lifna.domain');
-        $scheme = str_ends_with($domain, '.test') ? 'http' : 'https';
-        $port = str_ends_with($domain, '.test') ? ':' . config('lifna.local_port') : '';
+        $scheme = str_ends_with((string) $domain, '.test') ? 'http' : 'https';
+        $port = str_ends_with((string) $domain, '.test') ? ':' . config('lifna.local_port') : '';
 
         return "{$scheme}://{$site->slug}.{$domain}{$port}";
     }
@@ -202,7 +202,7 @@ class BunnyCdnService
 
     private function url(string $path): string
     {
-        return rtrim(config('lifna.bunny.base_url'), '/') . '/' . ltrim($path, '/');
+        return rtrim((string) config('lifna.bunny.base_url'), '/') . '/' . ltrim($path, '/');
     }
 
     private function zoneName(Site $site): string
@@ -211,7 +211,7 @@ class BunnyCdnService
         $name = strtolower($prefix . '-' . $site->slug . '-' . $site->id);
         $name = preg_replace('/[^a-z0-9-]+/', '-', $name);
 
-        return trim($name, '-');
+        return trim((string) $name, '-');
     }
 
     private function hostnameFromPayload(array $payload, string $name): string

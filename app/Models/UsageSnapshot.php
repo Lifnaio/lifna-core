@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +17,7 @@ class UsageSnapshot extends Model
         'bandwidth_bytes',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

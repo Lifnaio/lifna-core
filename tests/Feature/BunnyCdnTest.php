@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Services\UsageService;
 use Illuminate\Support\Facades\Http;
 
-test('site owner can enable bunny cdn for a site', function () {
+test('site owner can enable bunny cdn for a site', function (): void {
     config([
         'lifna.bunny.enabled' => true,
         'lifna.bunny.api_key' => 'test-bunny-key',
@@ -49,14 +49,14 @@ test('site owner can enable bunny cdn for a site', function () {
         ->and($site->bunny_cdn_hostname)->toBe('lifna-test-demo-site.b-cdn.net')
         ->and(Action::where('site_id', $site->id)->where('type', 'cdn')->where('status', 'success')->exists())->toBeTrue();
 
-    Http::assertSent(fn ($request) => $request->url() === 'https://api.bunny.net/pullzone'
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone'
         && $request->hasHeader('AccessKey', 'test-bunny-key')
         && $request['Name'] === 'lifna-test-demo-site-' . $site->id
         && $request['OriginUrl'] === 'https://demo-site.lifna.io'
         && $request['OriginHostHeader'] === 'demo-site.lifna.io');
 });
 
-test('site owner must activate billing before enabling bunny cdn', function () {
+test('site owner must activate billing before enabling bunny cdn', function (): void {
     config([
         'lifna.bunny.enabled' => true,
         'lifna.bunny.api_key' => 'test-bunny-key',
@@ -82,7 +82,7 @@ test('site owner must activate billing before enabling bunny cdn', function () {
     Http::assertNothingSent();
 });
 
-test('site owner can purge bunny cdn cache', function () {
+test('site owner can purge bunny cdn cache', function (): void {
     config([
         'lifna.bunny.enabled' => true,
         'lifna.bunny.api_key' => 'test-bunny-key',
@@ -107,11 +107,11 @@ test('site owner can purge bunny cdn cache', function () {
 
     expect(Action::where('site_id', $site->id)->where('type', 'cdn')->where('status', 'success')->exists())->toBeTrue();
 
-    Http::assertSent(fn ($request) => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache'
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache'
         && $request->hasHeader('AccessKey', 'test-bunny-key'));
 });
 
-test('real usage collection uses bunny statistics for visits and bandwidth', function () {
+test('real usage collection uses bunny statistics for visits and bandwidth', function (): void {
     config([
         'lifna.provisioning_driver' => 'real',
         'lifna.bunny.enabled' => true,
@@ -141,7 +141,7 @@ test('real usage collection uses bunny statistics for visits and bandwidth', fun
         ->and($snapshot->bandwidth_bytes)->toBe(10485760);
 });
 
-test('usage page shows the per-site visitor report', function () {
+test('usage page shows the per-site visitor report', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'bunny_cdn_enabled' => true,
@@ -184,7 +184,7 @@ test('usage page shows the per-site visitor report', function () {
         ->assertSee('150');
 });
 
-test('usage page shows cdn billing estimate for bunny sites', function () {
+test('usage page shows cdn billing estimate for bunny sites', function (): void {
     config()->set('lifna.bunny.included_bandwidth_gb', 100);
     config()->set('lifna.bunny.overage_price_pence_per_gb', 5);
 

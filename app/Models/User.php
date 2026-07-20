@@ -26,6 +26,7 @@ class User extends Authenticatable
         'password', 'remember_token', 'github_token',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [
@@ -91,9 +92,14 @@ class User extends Authenticatable
 
     public function isAgency(): bool
     {
-        return $this->account_type === 'agency'
-            || $this->ownedAgency()->exists()
-            || $this->agencies()->exists();
+        if ($this->account_type === 'agency') {
+            return true;
+        }
+        if ($this->ownedAgency()->exists()) {
+            return true;
+        }
+
+        return (bool) $this->agencies()->exists();
     }
 
     public function primaryAgency(): ?Agency
@@ -111,6 +117,7 @@ class User extends Authenticatable
         return (bool) $this->billing_exempt;
     }
 
+    #[\Override]
     public function sendPasswordResetNotification($token): void
     {
         $this->notify(new QueuedResetPasswordNotification($token));

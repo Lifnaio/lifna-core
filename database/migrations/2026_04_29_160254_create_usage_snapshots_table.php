@@ -18,7 +18,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('usage_snapshots', function (Blueprint $table) {
+        Schema::create('usage_snapshots', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('site_id')->constrained()->cascadeOnDelete();
             $table->timestamp('recorded_at');

@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('shell_sessions', function (Blueprint $table) {
+        Schema::create('shell_sessions', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('environment_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();

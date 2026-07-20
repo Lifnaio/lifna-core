@@ -24,7 +24,7 @@ class TenantCertificateService
             ->whereHas('site', fn ($query) => $query->whereNotIn('status', ['deleted', 'deleting']))
             ->with('site')
             ->get()
-            ->each(function (Environment $env) use (&$results) {
+            ->each(function (Environment $env) use (&$results): void {
                 foreach ($this->hostsForEnvironment($env) as $host) {
                     $results[$host] = $this->ensureHost($host);
                 }
@@ -46,7 +46,7 @@ class TenantCertificateService
             ->where('custom_domain_verified', true)
             ->whereNotIn('status', ['deleted', 'deleting'])
             ->get()
-            ->each(function (Site $site) use (&$results) {
+            ->each(function (Site $site) use (&$results): void {
                 $ok = $results[$site->custom_domain] ?? $this->ensureHost($site->custom_domain);
                 $results[$site->custom_domain] = $ok;
                 $site->update(['ssl_status' => $ok ? 'active' : 'failed']);

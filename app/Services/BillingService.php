@@ -134,11 +134,8 @@ class BillingService
         if ($site->custom_domain && ! $site->hasActiveBillingEntitlement()) {
             return true;
         }
-        if (! $site->isInTrialPeriod() && $site->billing_status === 'free') {
-            return true;
-        }
 
-        return false;
+        return ! $site->isInTrialPeriod() && $site->billing_status === 'free';
     }
 
     public function markBillingRequired(Site $site): void

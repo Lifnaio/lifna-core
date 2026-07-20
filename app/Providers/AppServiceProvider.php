@@ -8,11 +8,12 @@ use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
+    #[\Override]
     public function register(): void
     {
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
-            function () {
+            function (): \App\Services\RealSiteProvisioningService|\App\Services\MockSiteProvisioningService {
                 $driver = config('lifna.provisioning_driver', 'mock');
                 if ($driver === 'real') {
                     return new \App\Services\RealSiteProvisioningService;
@@ -31,7 +32,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Gate::define('admin', fn (User $user) => $user->hasRole('admin'));
+        Gate::define('admin', fn (User $user): bool => $user->hasRole('admin'));
 
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);

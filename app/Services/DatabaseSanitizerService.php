@@ -35,7 +35,7 @@ class DatabaseSanitizerService
             // Each statement runs on its own so a missing table (e.g. webform module disabled)
             // skips just that rule rather than aborting the whole sanitize.
             $result = $this->provisioner->runSqlOnDrupalDb($env, $rule['sql'] . ';');
-            $line = "[{$rule['name']}] " . ($result['success'] ? 'ok' : 'skipped: ' . trim($result['output']));
+            $line = "[{$rule['name']}] " . ($result['success'] ? 'ok' : 'skipped: ' . trim((string) $result['output']));
             $log .= $line . "\n";
 
             if ($result['success']) {
@@ -48,7 +48,7 @@ class DatabaseSanitizerService
 
         if (config('lifna.sanitize.rebuild_caches', true)) {
             $cache = $this->provisioner->runDrushCommand($env, 'cache:rebuild');
-            $log .= '[cache:rebuild] ' . ($cache['success'] ? 'ok' : 'failed: ' . trim($cache['output'])) . "\n";
+            $log .= '[cache:rebuild] ' . ($cache['success'] ? 'ok' : 'failed: ' . trim((string) $cache['output'])) . "\n";
         }
 
         return [
@@ -74,7 +74,7 @@ class DatabaseSanitizerService
 
         $rules = array_values(array_filter(
             $defaults,
-            fn (array $rule) => ! in_array($rule['name'], $disabled, true),
+            fn (array $rule): bool => ! in_array($rule['name'], $disabled, true),
         ));
 
         foreach ($overrides['extra'] ?? [] as $extra) {

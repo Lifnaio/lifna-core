@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -10,6 +12,7 @@ class SecurityUpdateApproval extends Model
         'security_update_run_id', 'reviewed_by', 'decision', 'notes', 'decided_at',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

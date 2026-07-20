@@ -5,7 +5,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use Illuminate\Support\Facades\Storage;
 
-test('completed backup archives can be mirrored to the offsite disk', function () {
+test('completed backup archives can be mirrored to the offsite disk', function (): void {
     Storage::fake('s3');
     config()->set('lifna.backup_offsite.disk', 's3');
     config()->set('lifna.backup_offsite.prefix', 'production');
@@ -39,7 +39,7 @@ test('completed backup archives can be mirrored to the offsite disk', function (
     Storage::disk('s3')->assertExists("production/demo/main/{$backup->id}/files/files_20260717010101.tar.gz");
 });
 
-test('offsite sync reports missing local archives as a failure', function () {
+test('offsite sync reports missing local archives as a failure', function (): void {
     Storage::fake('s3');
     config()->set('lifna.backup_offsite.disk', 's3');
 
