@@ -147,6 +147,10 @@ class SiteController extends Controller
         }
 
         $productionEnvironment = $site->productionEnvironment;
+        if (! $productionEnvironment instanceof Environment) {
+            $productionEnvironment = null;
+        }
+
         if ($branches === [] && $productionEnvironment instanceof Environment && $productionEnvironment->status === 'active') {
             try {
                 $branches = app(\App\Services\SiteProvisioningService::class)
@@ -338,7 +342,10 @@ class SiteController extends Controller
         $recorder = app(\App\Services\ActionRecorder::class);
 
         foreach ($site->environments()->get() as $env) {
-            /** @var Environment $env */
+            if (! $env instanceof Environment) {
+                continue;
+            }
+
             $env->update([
                 'php_version' => $validated['php_version'],
             ]);
@@ -493,7 +500,10 @@ class SiteController extends Controller
         $provisioner = app(\App\Services\SiteProvisioningService::class);
         $recorder = app(\App\Services\ActionRecorder::class);
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
-            /** @var Environment $env */
+            if (! $env instanceof Environment) {
+                continue;
+            }
+
             $action = $recorder->start('restart', $site, $env, request()->user(), "Auto-restart {$env->name} ({$reason})");
             try {
                 $ok = $provisioner->createEnvironment($site, $env);

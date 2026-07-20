@@ -85,6 +85,7 @@ server {
     server_name ${DOMAIN} ${MARKETING_DOMAIN};
     root ${LIFNA_DIR}/public;
     index index.php;
+    client_max_body_size 1024M;
     location / { try_files \$uri \$uri/ /index.php?\$query_string; }
     location ~ \.php\$ {
         include snippets/fastcgi-php.conf;
@@ -92,6 +93,12 @@ server {
     }
 }
 NGINX
+
+cat >/etc/php/8.3/fpm/conf.d/99-lifna-uploads.ini <<PHP_UPLOADS
+upload_max_filesize = 1024M
+post_max_size = 1024M
+PHP_UPLOADS
+
 ln -sf /etc/nginx/sites-available/lifna /etc/nginx/sites-enabled/lifna
 rm -f /etc/nginx/sites-enabled/default
 rm -f /etc/nginx/sites-enabled/lifna-root
