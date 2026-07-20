@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ProvisionSiteJob;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\BillingService;
 use App\Services\GitHubService;
@@ -145,10 +146,11 @@ class SiteController extends Controller
             }
         }
 
-        if ($branches === [] && $site->productionEnvironment && $site->productionEnvironment->status === 'active') {
+        $productionEnvironment = $site->productionEnvironment;
+        if ($branches === [] && $productionEnvironment instanceof Environment && $productionEnvironment->status === 'active') {
             try {
                 $branches = app(\App\Services\SiteProvisioningService::class)
-                    ->listBranches($site->productionEnvironment);
+                    ->listBranches($productionEnvironment);
             } catch (\Throwable) {
                 $branches = [];
             }
@@ -336,6 +338,7 @@ class SiteController extends Controller
         $recorder = app(\App\Services\ActionRecorder::class);
 
         foreach ($site->environments()->get() as $env) {
+            /** @var Environment $env */
             $env->update([
                 'php_version' => $validated['php_version'],
             ]);
@@ -346,7 +349,8 @@ class SiteController extends Controller
 
             $action = $recorder->start('restart', $site, $env, $request->user(), "Restart {$env->name} with site runtime");
             try {
-                $ok = $provisioner->createEnvironment($site, $env->fresh());
+                $env->refresh();
+                $ok = $provisioner->createEnvironment($site, $env);
                 $env->refresh();
                 if (! $ok) {
                     $action->fail($env->health_message ?: 'Container restart failed after runtime change.');
@@ -489,6 +493,7 @@ class SiteController extends Controller
         $provisioner = app(\App\Services\SiteProvisioningService::class);
         $recorder = app(\App\Services\ActionRecorder::class);
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
+            /** @var Environment $env */
             $action = $recorder->start('restart', $site, $env, request()->user(), "Auto-restart {$env->name} ({$reason})");
             try {
                 $ok = $provisioner->createEnvironment($site, $env);
