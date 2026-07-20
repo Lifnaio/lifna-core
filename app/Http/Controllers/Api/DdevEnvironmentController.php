@@ -113,6 +113,91 @@ class DdevEnvironmentController extends Controller
         }
     }
 
+    public function pushDatabaseChunk(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+
+        if (! $site->usesMariadb()) {
+            return response()->json([
+                'message' => 'DDEV provider database sync requires a MariaDB-backed Lifna environment.',
+            ], 409);
+        }
+
+        $validated = $request->validate([
+            'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,80}$/'],
+            'chunk_index' => ['required', 'integer', 'min:0'],
+            'chunk_total' => ['required', 'integer', 'min:1', 'max:10000'],
+            'database_chunk' => ['required', 'file', 'max:65536'],
+        ]);
+
+        if ((int) $validated['chunk_index'] >= (int) $validated['chunk_total']) {
+            return response()->json(['message' => 'Invalid database chunk index.'], 422);
+        }
+
+        $directory = $this->databaseChunkDirectory($site, $env, (string) $validated['upload_id']);
+        Storage::makeDirectory($directory);
+
+        $validated['database_chunk']->storeAs(
+            $directory,
+            sprintf('%06d.part', (int) $validated['chunk_index']),
+        );
+
+        return response()->json([
+            'ok' => true,
+            'upload_id' => $validated['upload_id'],
+            'chunk_index' => (int) $validated['chunk_index'],
+            'chunk_total' => (int) $validated['chunk_total'],
+        ]);
+    }
+
+    public function completeDatabasePush(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+
+        if (! $site->usesMariadb()) {
+            return response()->json([
+                'message' => 'DDEV provider database sync requires a MariaDB-backed Lifna environment.',
+            ], 409);
+        }
+
+        $validated = $request->validate([
+            'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,80}$/'],
+            'chunk_total' => ['required', 'integer', 'min:1', 'max:10000'],
+            'size' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $directory = $this->databaseChunkDirectory($site, $env, (string) $validated['upload_id']);
+        $assembledPath = $directory . '/database.sql.gz';
+
+        try {
+            $this->assembleDatabaseChunks($directory, (int) $validated['chunk_total'], $assembledPath);
+            $bytes = Storage::size($assembledPath);
+            $action = $this->recordDdevAccess($request, $site, $env, $token, 'push_database', $bytes, 'sync');
+
+            $result = $this->provisioner->restoreDatabase($env, Storage::path($assembledPath));
+
+            if (! $result['success']) {
+                $action->fail($result['output'] ?: 'Database restore failed.');
+
+                return response()->json([
+                    'message' => 'Database restore failed.',
+                    'output' => $result['output'],
+                ], 422);
+            }
+
+            $env->update(['status' => 'active', 'health_message' => null]);
+            $action->succeed('Database restored from DDEV.');
+
+            return response()->json([
+                'ok' => true,
+                'message' => 'Database restored from DDEV.',
+                'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+            ]);
+        } finally {
+            Storage::deleteDirectory($directory);
+        }
+    }
+
     public function pushFiles(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
@@ -294,6 +379,43 @@ class DdevEnvironmentController extends Controller
         }
 
         return null;
+    }
+
+    private function databaseChunkDirectory(Site $site, Environment $env, string $uploadId): string
+    {
+        return "ddev-uploads/chunks/site-{$site->id}/env-{$env->id}/{$uploadId}";
+    }
+
+    private function assembleDatabaseChunks(string $directory, int $chunkTotal, string $assembledPath): void
+    {
+        Storage::delete($assembledPath);
+
+        $target = fopen(Storage::path($assembledPath), 'wb');
+        if ($target === false) {
+            abort(500, 'Could not prepare database upload.');
+        }
+
+        try {
+            for ($index = 0; $index < $chunkTotal; $index++) {
+                $chunk = $directory . '/' . sprintf('%06d.part', $index);
+                if (! Storage::exists($chunk)) {
+                    abort(422, "Missing database chunk {$index}.");
+                }
+
+                $source = fopen(Storage::path($chunk), 'rb');
+                if ($source === false) {
+                    abort(500, "Could not read database chunk {$index}.");
+                }
+
+                try {
+                    stream_copy_to_stream($source, $target);
+                } finally {
+                    fclose($source);
+                }
+            }
+        } finally {
+            fclose($target);
+        }
     }
 
     private function environmentPayload(Site $site, Environment $env, LocalAccessToken $token): array

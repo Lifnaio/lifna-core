@@ -237,6 +237,51 @@ test('DDEV push endpoints restore uploaded database and files', function (): voi
         ->and($actions[1]->metadata['bytes'])->toBeGreaterThan(0);
 });
 
+test('DDEV database push accepts chunked uploads', function (): void {
+    [$user, $site, $env] = createDdevSite();
+    $plainToken = issueDdevToken($user, $site, $env, ['push']);
+    $spy = new DdevApiProvisioningSpy;
+    app()->instance(SiteProvisioningService::class, $spy);
+
+    $uploadId = 'upload_' . Str::random(24);
+    $chunks = [
+        'first database chunk',
+        'second database chunk',
+        'third database chunk',
+    ];
+
+    foreach ($chunks as $index => $contents) {
+        $chunkPath = storage_path('framework/testing/ddev-db-chunk-' . $index . '.part');
+        file_put_contents($chunkPath, $contents);
+
+        try {
+            $this->withToken($plainToken)
+                ->post("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/database/chunk", [
+                    'upload_id' => $uploadId,
+                    'chunk_index' => $index,
+                    'chunk_total' => count($chunks),
+                    'database_chunk' => new UploadedFile($chunkPath, "{$index}.part", 'application/octet-stream', null, true),
+                ], ['Accept' => 'application/json'])
+                ->assertOk()
+                ->assertJsonPath('chunk_index', $index);
+        } finally {
+            @unlink($chunkPath);
+        }
+    }
+
+    $this->withToken($plainToken)
+        ->post("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/database/complete", [
+            'upload_id' => $uploadId,
+            'chunk_total' => count($chunks),
+            'size' => strlen(implode('', $chunks)),
+        ], ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonPath('ok', true);
+
+    expect($spy->databaseRestores)->toHaveCount(1)
+        ->and($spy->databaseRestoreContents[0])->toBe(implode('', $chunks));
+});
+
 test('DDEV push requires push ability', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['pull']);
@@ -389,6 +434,8 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
 {
     public array $databaseRestores = [];
 
+    public array $databaseRestoreContents = [];
+
     public array $fileRestores = [];
 
     public int $resumes = 0;
@@ -401,6 +448,7 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
     public function restoreDatabase(Environment $env, string $inputPath): array
     {
         $this->databaseRestores[] = [$env->id, $inputPath];
+        $this->databaseRestoreContents[] = file_get_contents($inputPath);
 
         return ['success' => true, 'output' => 'database restored', 'exit_code' => 0];
     }
