@@ -1,6 +1,6 @@
 <?php
 
-test('production upload limits allow DDEV database pushes', function () {
+test('production upload limits allow DDEV database pushes', function (): void {
     $deployScript = file_get_contents(base_path('scripts/deploy-hetzner.sh'));
     $controller = file_get_contents(app_path('Http/Controllers/Api/DdevEnvironmentController.php'));
 

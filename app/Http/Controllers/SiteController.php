@@ -151,7 +151,7 @@ class SiteController extends Controller
             $productionEnvironment = null;
         }
 
-        if ($branches === [] && $productionEnvironment !== null && $productionEnvironment->status === 'active') {
+        if ($branches === [] && $productionEnvironment instanceof Environment && $productionEnvironment->status === 'active') {
             try {
                 $branches = app(\App\Services\SiteProvisioningService::class)
                     ->listBranches($productionEnvironment);
