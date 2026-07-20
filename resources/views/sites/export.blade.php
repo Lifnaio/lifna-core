@@ -59,9 +59,8 @@
                 @csrf
                 <div>
                     <label for="token_environment_id" class="block text-sm font-medium text-slate-700 mb-1">Linked Lifna environment</label>
-                    <select id="token_environment_id" name="environment_id"
+                    <select id="token_environment_id" name="environment_id" required
                         class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                        <option value="" @selected($selectedEnvironmentId === 0)>Account-wide token (all sites you can access)</option>
                         @foreach ($site->environments as $env)
                             <option value="{{ $env->id }}" @selected($selectedEnvironmentId === $env->id)>{{ $env->name }} ({{ $env->slug }})</option>
                         @endforeach

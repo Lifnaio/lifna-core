@@ -327,28 +327,6 @@ test('site owner can create a scoped local access token from the DDEV export pag
         ->and($token->expires_at)->not->toBeNull();
 });
 
-test('site owner can create an account-wide local access token from the DDEV export page', function () {
-    [$user, $site] = createDdevSite();
-
-    $this->actingAs($user)
-        ->post(route('sites.local-access-tokens.store', $site->slug), [
-            'environment_id' => '',
-            'name' => '',
-            'abilities' => ['pull', 'push', 'lifecycle'],
-            'expires_in_days' => 90,
-        ])
-        ->assertRedirect()
-        ->assertSessionHas('local_access_token.plain')
-        ->assertSessionHas('local_access_token.scope', 'Account-wide');
-
-    $token = LocalAccessToken::first();
-
-    expect($token->name)->toBe('DDEV account')
-        ->and($token->site_id)->toBeNull()
-        ->and($token->environment_id)->toBeNull()
-        ->and($token->abilities)->toBe(['pull', 'push', 'lifecycle']);
-});
-
 test('DDEV export page shows one-time token separately from connect command', function () {
     config()->set('app.url', 'https://app.lifna.io');
     [$user, $site, $env] = createDdevSite();
@@ -368,7 +346,7 @@ test('DDEV export page shows one-time token separately from connect command', fu
         ->assertOk()
         ->assertSee('Copy this token now')
         ->assertSee('lft_visible_once')
-        ->assertSee('Account-wide token (all sites you can access)')
+        ->assertDontSee('Account-wide token (all sites you can access)')
         ->assertSee("ddev lifna connect --site={$site->slug} --environment={$env->slug}", false)
         ->assertDontSee('--base-url=https://app.lifna.io', false)
         ->assertDontSee('ddev config --web-environment-add', false)
