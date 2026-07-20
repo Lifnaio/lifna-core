@@ -29,19 +29,22 @@ class RunDrupalCronCommand extends Command
 
         foreach ($sites as $site) {
             $env = $site->productionEnvironment;
-            if (! $env || $env->status !== 'active') {
+            if (! $env) {
+                continue;
+            }
+            if ($env->status !== 'active') {
                 continue;
             }
 
             $action = $recorder->start('cron', $site, $env, null, "Scheduled Drupal cron on {$env->name}");
             $result = $provisioner->runDrushCommand($env, 'cron');
-            $action->update(['log' => ($action->log ?? '') . trim($result['output']) . "\n"]);
+            $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
 
             if ($result['success']) {
                 $action->succeed("Cron ran for {$site->slug}/{$env->slug}.");
                 $ran++;
             } else {
-                $action->fail('drush cron failed: ' . trim($result['output']));
+                $action->fail('drush cron failed: ' . trim((string) $result['output']));
             }
         }
 

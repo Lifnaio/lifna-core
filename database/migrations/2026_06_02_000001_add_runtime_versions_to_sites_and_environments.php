@@ -9,11 +9,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->string('solr_version')->default(config('lifna.solr.default_version', '9'))->after('solr_enabled');
         });
 
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->string('solr_version')->default(config('lifna.solr.default_version', '9'))->after('php_version');
         });
 
@@ -25,11 +25,11 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('environments', function (Blueprint $table) {
+        Schema::table('environments', function (Blueprint $table): void {
             $table->dropColumn('solr_version');
         });
 
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->dropColumn('solr_version');
         });
 

@@ -5,7 +5,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 
-test('owner can run a query and gets an Action recorded', function () {
+test('owner can run a query and gets an Action recorded', function (): void {
     $owner = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $owner->id]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
@@ -21,7 +21,7 @@ test('owner can run a query and gets an Action recorded', function () {
     expect(Action::where('type', 'db_query')->where('site_id', $site->id)->count())->toBe(1);
 });
 
-test('non-owner without site access is forbidden', function () {
+test('non-owner without site access is forbidden', function (): void {
     $other = User::factory()->create();
     $site = Site::factory()->create();   // owned by a different user
     $env = Environment::factory()->create(['site_id' => $site->id]);
@@ -31,7 +31,7 @@ test('non-owner without site access is forbidden', function () {
         ->assertForbidden();
 });
 
-test('console show page is gated on update permission', function () {
+test('console show page is gated on update permission', function (): void {
     $owner = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $owner->id]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
@@ -45,7 +45,7 @@ test('console show page is gated on update permission', function () {
         ->assertForbidden();
 });
 
-test('SQL longer than allowed max is rejected', function () {
+test('SQL longer than allowed max is rejected', function (): void {
     $owner = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $owner->id]);
     $env = Environment::factory()->create(['site_id' => $site->id]);

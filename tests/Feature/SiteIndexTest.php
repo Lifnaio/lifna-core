@@ -4,11 +4,11 @@ use App\Models\Site;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
 });
 
-test('admin sites index shows every site with owner details in a table', function () {
+test('admin sites index shows every site with owner details in a table', function (): void {
     $admin = User::factory()->create(['account_type' => 'admin']);
     $admin->assignRole('admin');
     $firstOwner = User::factory()->create(['name' => 'First Owner', 'email' => 'first-owner@example.com']);
@@ -36,7 +36,7 @@ test('admin sites index shows every site with owner details in a table', functio
         ->assertSee('second-owner@example.com');
 });
 
-test('customer sites index only shows their own sites', function () {
+test('customer sites index only shows their own sites', function (): void {
     $user = User::factory()->create();
     $otherUser = User::factory()->create(['email' => 'other-owner@example.com']);
 

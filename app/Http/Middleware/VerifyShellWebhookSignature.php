@@ -25,7 +25,7 @@ class VerifyShellWebhookSignature
             abort(401);
         }
         $provided = substr($header, 7);
-        $expected = hash_hmac('sha256', $request->getContent(), $secret);
+        $expected = hash_hmac('sha256', $request->getContent(), (string) $secret);
 
         if (! hash_equals($expected, $provided)) {
             abort(401);

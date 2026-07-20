@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'domain' => env('LIFNA_DOMAIN', 'lifna.io'),
     'test_site_domain' => env('LIFNA_TEST_SITE_DOMAIN', 'lifna.site'),

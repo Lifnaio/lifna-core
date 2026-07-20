@@ -42,7 +42,7 @@ class SecurityUpdateService
     {
         $packages = $this->provisioner->availableDrupalUpdates($site, $site->update_policy ?? 'security');
 
-        if (empty($packages)) {
+        if ($packages === []) {
             $run->update(['status' => 'no_updates', 'finished_at' => now()]);
             $run->appendLog('No updates available for the configured policy.');
 
@@ -136,7 +136,7 @@ class SecurityUpdateService
         $run->appendLog("Copying codebase from {$sourceEnv->name}...");
         $codeSync = $this->provisioner->syncCodebase($sourceEnv, $updateEnv);
         if (! $codeSync['success']) {
-            throw new \RuntimeException('Codebase sync failed: ' . trim($codeSync['output']));
+            throw new \RuntimeException('Codebase sync failed: ' . trim((string) $codeSync['output']));
         }
 
         $run->appendLog("Copying database and files from {$sourceEnv->name}...");
@@ -151,11 +151,11 @@ class SecurityUpdateService
         }
         $dbRestore = $this->provisioner->restoreDatabase($updateEnv, $sourceSnapshot->db_path);
         if (! $dbRestore['success']) {
-            throw new \RuntimeException('Database restore failed: ' . trim($dbRestore['output']));
+            throw new \RuntimeException('Database restore failed: ' . trim((string) $dbRestore['output']));
         }
         $filesRestore = $this->provisioner->restoreFiles($updateEnv, $sourceSnapshot->files_path);
         if (! $filesRestore['success']) {
-            throw new \RuntimeException('Files restore failed: ' . trim($filesRestore['output']));
+            throw new \RuntimeException('Files restore failed: ' . trim((string) $filesRestore['output']));
         }
 
         $packages = $run->packages()->where('selected', true)->pluck('package_name')->all();
@@ -163,12 +163,12 @@ class SecurityUpdateService
         $composerResult = $this->provisioner->runComposerUpdate($updateEnv, $packages);
         if (! $composerResult['success']) {
             $run->update(['status' => 'failed', 'finished_at' => now()]);
-            $run->appendLog('composer update failed: ' . trim(substr($composerResult['output'], -4000)));
+            $run->appendLog('composer update failed: ' . trim(substr((string) $composerResult['output'], -4000)));
             $updateEnv->update(['status' => 'failed']);
 
             return;
         }
-        $run->appendLog(trim(substr($composerResult['output'], -2000)) ?: 'composer update completed.');
+        $run->appendLog(trim(substr((string) $composerResult['output'], -2000)) ?: 'composer update completed.');
 
         $this->runDrushOrFail($run, $updateEnv, 'updb -y', 'Database updates');
         $this->clearInstallerMarker($updateEnv);
@@ -177,12 +177,12 @@ class SecurityUpdateService
         if ($usesGit) {
             $this->provisioner->runGitCommand($updateEnv, ['add', 'composer.json', 'composer.lock']);
             $commit = $this->provisioner->runGitCommand($updateEnv, ['commit', '-m', 'Apply Lifna Drupal updates']);
-            if (! $commit['success'] && ! str_contains($commit['output'], 'nothing to commit')) {
-                throw new \RuntimeException('Could not commit update branch: ' . trim($commit['output']));
+            if (! $commit['success'] && ! str_contains((string) $commit['output'], 'nothing to commit')) {
+                throw new \RuntimeException('Could not commit update branch: ' . trim((string) $commit['output']));
             }
             $push = $this->provisioner->runGitCommand($updateEnv, ['push', 'origin', $branchName]);
             if (! $push['success']) {
-                throw new \RuntimeException('Could not push update branch: ' . trim($push['output']));
+                throw new \RuntimeException('Could not push update branch: ' . trim((string) $push['output']));
             }
         }
 
@@ -273,7 +273,7 @@ class SecurityUpdateService
             $sync = $this->provisioner->syncCodebase($updateEnv, $prodEnv);
             if (! $sync['success']) {
                 $run->update(['status' => 'failed']);
-                $run->appendLog('Code sync to production failed: ' . trim($sync['output']));
+                $run->appendLog('Code sync to production failed: ' . trim((string) $sync['output']));
 
                 return;
             }
@@ -317,7 +317,7 @@ class SecurityUpdateService
     {
         $domain = config('lifna.test_site_domain', 'lifna.site');
         $host = $envSlug . '.' . $site->slug . '.' . $domain;
-        $isLocal = str_ends_with($domain, '.test');
+        $isLocal = str_ends_with((string) $domain, '.test');
         $scheme = $isLocal ? 'http' : 'https';
         $port = $isLocal ? ':' . config('lifna.local_port') : '';
 
@@ -330,7 +330,7 @@ class SecurityUpdateService
 
         $result = $this->provisioner->runDrushCommand($env, $command);
         if (! $result['success']) {
-            throw new \RuntimeException("{$label} failed: " . trim(substr($result['output'], -4000)));
+            throw new \RuntimeException("{$label} failed: " . trim(substr((string) $result['output'], -4000)));
         }
     }
 

@@ -117,7 +117,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $result = $this->runProcess($args, timeout: 90);
 
         if (! $result['success']) {
-            $message = "Failed to start Docker container {$container}: " . trim($result['output']);
+            $message = "Failed to start Docker container {$container}: " . trim((string) $result['output']);
             $env->update(['status' => 'failed', 'health_message' => $message]);
             Log::error("[REAL] {$message}");
 
@@ -473,7 +473,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $container, 'composer', 'outdated', 'drupal/*', '--direct', '--format=json',
         ], timeout: 180);
 
-        if (! $outdated['success'] && ! str_contains($outdated['output'], '"installed"')) {
+        if (! $outdated['success'] && ! str_contains((string) $outdated['output'], '"installed"')) {
             Log::warning('[REAL] Composer outdated failed', ['site' => $site->slug, 'output' => $outdated['output']]);
 
             return [];
@@ -497,7 +497,16 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $current = is_scalar($package['version'] ?? null) ? (string) $package['version'] : null;
             $latest = is_scalar($package['latest'] ?? null) ? (string) $package['latest'] : null;
             $latestStatus = is_scalar($package['latest-status'] ?? null) ? (string) $package['latest-status'] : null;
-            if (! str_starts_with($name, 'drupal/') || ! $current || ! $latest || $current === $latest) {
+            if (! str_starts_with($name, 'drupal/')) {
+                continue;
+            }
+            if (! $current) {
+                continue;
+            }
+            if (! $latest) {
+                continue;
+            }
+            if ($current === $latest) {
                 continue;
             }
 
@@ -535,12 +544,12 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'curl', '-sS', '-o', '/dev/null', '-w', '%{http_code}', 'http://localhost/',
         ], timeout: 15);
 
-        $httpStatus = (int) trim($http['output']);
+        $httpStatus = (int) trim((string) $http['output']);
         $httpOk = $httpStatus >= 200 && $httpStatus < 400;
 
         // drush bootstrap is informational — fails until Drupal is installed
         $drush = $this->runDrushCommand($env, 'status --field=bootstrap');
-        $drushOk = $drush['success'] && stripos($drush['output'], 'Successful') !== false;
+        $drushOk = $drush['success'] && stripos((string) $drush['output'], 'Successful') !== false;
 
         $message = $httpOk
             ? ($drushOk
@@ -582,7 +591,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         $entries = [];
-        foreach (preg_split('/\r?\n/', trim($result['output'])) as $line) {
+        foreach (preg_split('/\r?\n/', trim((string) $result['output'])) as $line) {
             $parts = explode("\t", $line);
             if (count($parts) < 4) {
                 continue;
@@ -610,7 +619,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // Best-effort push; on read-only tokens this just no-ops.
         $this->gitExec($env, ['push', '--set-upstream', 'origin', $branch]);
 
-        return $fetch['success'] && ($branchCmd['success'] || str_contains($branchCmd['output'], 'already exists'));
+        return $fetch['success'] && ($branchCmd['success'] || str_contains((string) $branchCmd['output'], 'already exists'));
     }
 
     public function mergeBranch(Site $site, string $from, string $into): bool
@@ -685,7 +694,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // load on import, so a logical dump round-trips poorly.
         $container = $this->containerName($site, $env);
         $dbPath = $this->resolveDatabasePath($env);
-        if (! $dbPath) {
+        if ($dbPath === '' || $dbPath === '0') {
             return ['success' => false, 'output' => 'Could not resolve SQLite path for ' . $env->slug, 'exit_code' => 1];
         }
 
@@ -713,7 +722,16 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $branches = [];
         foreach (preg_split('/\r?\n/', trim($output)) as $line) {
             $line = trim($line);
-            if ($line === '' || $line === 'origin' || $line === 'HEAD' || str_ends_with($line, '/HEAD')) {
+            if ($line === '') {
+                continue;
+            }
+            if ($line === 'origin') {
+                continue;
+            }
+            if ($line === 'HEAD') {
+                continue;
+            }
+            if (str_ends_with($line, '/HEAD')) {
                 continue;
             }
 
@@ -783,7 +801,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // SQLite tier — overwrite the .sqlite file with the gunzipped backup.
         $container = $this->containerName($site, $env);
         $dbPath = $this->resolveDatabasePath($env);
-        if (! $dbPath) {
+        if ($dbPath === '' || $dbPath === '0') {
             return ['success' => false, 'output' => 'Could not resolve SQLite path for ' . $env->slug, 'exit_code' => 1];
         }
 
@@ -858,7 +876,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
      * Resolve the actual SQLite file path inside the env container by asking Drupal.
      * Falls back to common defaults if Drupal isn't bootstrapped yet.
      */
-    private function resolveDatabasePath(Environment $env): ?string
+    private function resolveDatabasePath(Environment $env): string
     {
         $container = $this->containerName($env->site, $env);
 
@@ -869,7 +887,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'echo \Drupal\Core\Database\Database::getConnection()->getConnectionOptions()["database"] ?? "";',
         ], timeout: 15);
 
-        $path = trim($result['output']);
+        $path = trim((string) $result['output']);
         if ($result['success'] && $path !== '' && str_starts_with($path, '/')) {
             return $path;
         }
@@ -989,7 +1007,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $stderr = '';
         try {
-            $process->run(function ($type, $buffer) use ($fp, &$stderr) {
+            $process->run(function ($type, string $buffer) use ($fp, &$stderr): void {
                 if ($type === Process::OUT) {
                     fwrite($fp, $buffer);
                 } else {
@@ -1133,7 +1151,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
                 $container,
             ], timeout: 5);
 
-            $value = trim($status['output']);
+            $value = trim((string) $status['output']);
             if ($value === 'healthy') {
                 Log::info("[REAL] Container {$container} healthy after {$i} attempts.");
 
@@ -1177,7 +1195,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             config('lifna.docker.binary'), 'logs', '--tail', '80', $container,
         ], timeout: 10);
 
-        $output = trim($logs['output']);
+        $output = trim((string) $logs['output']);
         if ($output === '') {
             return 'No container logs were available.';
         }

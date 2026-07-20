@@ -10,7 +10,7 @@ class BillingExemptionService
 {
     public function set(User $user, bool $exempt): void
     {
-        DB::transaction(function () use ($user, $exempt) {
+        DB::transaction(function () use ($user, $exempt): void {
             $user->forceFill(['billing_exempt' => $exempt])->save();
 
             if ($exempt) {
@@ -28,7 +28,7 @@ class BillingExemptionService
             $user->sites()
                 ->where('billing_status', 'exempt')
                 ->get()
-                ->each(function (Site $site) {
+                ->each(function (Site $site): void {
                     $site->update([
                         'billing_status' => 'free',
                         'trial_ends_at' => $site->trial_ends_at ?? now(),

@@ -5,7 +5,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\ActionRecorder;
 
-test('start records a running action with started_at and message', function () {
+test('start records a running action with started_at and message', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
@@ -21,7 +21,7 @@ test('start records a running action with started_at and message', function () {
         ->and($action->log)->toContain('Deploy main');
 });
 
-test('progress updates pct + message and appends to log', function () {
+test('progress updates pct + message and appends to log', function (): void {
     $action = app(ActionRecorder::class)->start('sync', null, null, null, 'Starting');
     $action->progress(45, 'Restoring DB');
 
@@ -31,7 +31,7 @@ test('progress updates pct + message and appends to log', function () {
         ->and($action->log)->toContain('Restoring DB');
 });
 
-test('succeed sets success status, 100%, finished_at, duration', function () {
+test('succeed sets success status, 100%, finished_at, duration', function (): void {
     $action = app(ActionRecorder::class)->start('deploy', null, null, null, 'Deploying');
     sleep(1);
     $action->succeed('Done.');
@@ -44,7 +44,7 @@ test('succeed sets success status, 100%, finished_at, duration', function () {
         ->and($action->log)->toContain('Done.');
 });
 
-test('fail sets failed status and truncates very long messages', function () {
+test('fail sets failed status and truncates very long messages', function (): void {
     $action = app(ActionRecorder::class)->start('sync', null, null, null, 'Starting');
     $action->fail(str_repeat('x', 10000));
 
@@ -54,7 +54,7 @@ test('fail sets failed status and truncates very long messages', function () {
         ->and($action->finished_at)->not->toBeNull();
 });
 
-test('isRunning returns true while pending or running', function () {
+test('isRunning returns true while pending or running', function (): void {
     $action = app(ActionRecorder::class)->start('deploy', null, null, null, 'Working');
     expect($action->isRunning())->toBeTrue();
 
@@ -65,7 +65,7 @@ test('isRunning returns true while pending or running', function () {
     expect($action->fresh()->isRunning())->toBeFalse();
 });
 
-test('typeLabel humanises the type slug', function () {
+test('typeLabel humanises the type slug', function (): void {
     $action = app(ActionRecorder::class)->start('env_var_change', null, null, null, '');
     expect($action->type_label)->toBe('Env var change');
 });

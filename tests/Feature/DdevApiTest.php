@@ -62,7 +62,7 @@ function createDdevSite(array $siteOverrides = [], array $envOverrides = []): ar
     return [$user, $site, $env];
 }
 
-test('DDEV status endpoint accepts a scoped local access token', function () {
+test('DDEV status endpoint accepts a scoped local access token', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['pull']);
 
@@ -87,7 +87,7 @@ test('DDEV status endpoint accepts a scoped local access token', function () {
         ->and($action->metadata['ip'])->not->toBeEmpty();
 });
 
-test('DDEV API rejects anonymous access to every route', function () {
+test('DDEV API rejects anonymous access to every route', function (): void {
     [, $site, $env] = createDdevSite();
 
     foreach ([
@@ -104,7 +104,7 @@ test('DDEV API rejects anonymous access to every route', function () {
     }
 });
 
-test('DDEV API rejects wrong environment scopes and expired tokens', function () {
+test('DDEV API rejects wrong environment scopes and expired tokens', function (): void {
     [$user, $site, $env] = createDdevSite();
     $otherEnv = Environment::factory()->create([
         'site_id' => $site->id,
@@ -130,7 +130,7 @@ test('DDEV API rejects wrong environment scopes and expired tokens', function ()
         ->assertUnauthorized();
 });
 
-test('DDEV status endpoint accepts an account-wide local access token for authorised sites', function () {
+test('DDEV status endpoint accepts an account-wide local access token for authorised sites', function (): void {
     [$user, $site, $env] = createDdevSite();
     $otherEnv = Environment::factory()->create([
         'site_id' => $site->id,
@@ -156,7 +156,7 @@ test('DDEV status endpoint accepts an account-wide local access token for author
         ->and($token->last_used_at)->not->toBeNull();
 });
 
-test('DDEV API rejects account-wide local access tokens for unauthorised sites', function () {
+test('DDEV API rejects account-wide local access tokens for unauthorised sites', function (): void {
     [$user] = createDdevSite();
     [, $otherSite, $otherEnv] = createDdevSite([
         'user_id' => User::factory()->create()->id,
@@ -169,7 +169,7 @@ test('DDEV API rejects account-wide local access tokens for unauthorised sites',
         ->assertForbidden();
 });
 
-test('DDEV pull endpoints stream database and files exports', function () {
+test('DDEV pull endpoints stream database and files exports', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['pull']);
 
@@ -196,7 +196,7 @@ test('DDEV pull endpoints stream database and files exports', function () {
         ->and($actions[1]->metadata['bytes'])->toBeGreaterThan(0);
 });
 
-test('DDEV push endpoints restore uploaded database and files', function () {
+test('DDEV push endpoints restore uploaded database and files', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['push']);
     $spy = new DdevApiProvisioningSpy;
@@ -237,7 +237,7 @@ test('DDEV push endpoints restore uploaded database and files', function () {
         ->and($actions[1]->metadata['bytes'])->toBeGreaterThan(0);
 });
 
-test('DDEV push requires push ability', function () {
+test('DDEV push requires push ability', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['pull']);
 
@@ -248,7 +248,7 @@ test('DDEV push requires push ability', function () {
         ->assertUnauthorized();
 });
 
-test('DDEV files push rejects unsafe tar paths before restore', function () {
+test('DDEV files push rejects unsafe tar paths before restore', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['push']);
     $spy = new DdevApiProvisioningSpy;
@@ -283,7 +283,7 @@ test('DDEV files push rejects unsafe tar paths before restore', function () {
     }
 });
 
-test('DDEV spinup and pause use non-destructive lifecycle provisioning methods', function () {
+test('DDEV spinup and pause use non-destructive lifecycle provisioning methods', function (): void {
     [$user, $site, $env] = createDdevSite([], ['status' => 'paused']);
     $plainToken = issueDdevToken($user, $site, $env, ['lifecycle']);
     $spy = new DdevApiProvisioningSpy;
@@ -304,7 +304,7 @@ test('DDEV spinup and pause use non-destructive lifecycle provisioning methods',
         ->and($spy->deletes)->toBe(0);
 });
 
-test('site owner can create a scoped local access token from the DDEV export page', function () {
+test('site owner can create a scoped local access token from the DDEV export page', function (): void {
     [$user, $site, $env] = createDdevSite();
 
     $this->actingAs($user)
@@ -327,7 +327,7 @@ test('site owner can create a scoped local access token from the DDEV export pag
         ->and($token->expires_at)->not->toBeNull();
 });
 
-test('site owner can create an account-wide local access token from the DDEV export page', function () {
+test('site owner can create an account-wide local access token from the DDEV export page', function (): void {
     [$user, $site] = createDdevSite();
 
     $this->actingAs($user)
@@ -349,7 +349,7 @@ test('site owner can create an account-wide local access token from the DDEV exp
         ->and($token->abilities)->toBe(['pull', 'push', 'lifecycle']);
 });
 
-test('DDEV export page shows one-time token separately from connect command', function () {
+test('DDEV export page shows one-time token separately from connect command', function (): void {
     config()->set('app.url', 'https://app.lifna.io');
     [$user, $site, $env] = createDdevSite();
 
@@ -375,7 +375,7 @@ test('DDEV export page shows one-time token separately from connect command', fu
         ->assertDontSee('LIFNA_TOKEN=lft_visible_once', false);
 });
 
-test('site owner can revoke a scoped local access token', function () {
+test('site owner can revoke a scoped local access token', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['pull']);
     $token = LocalAccessToken::first();
@@ -391,7 +391,7 @@ test('site owner can revoke a scoped local access token', function () {
         ->assertUnauthorized();
 });
 
-test('site owner can revoke their account-wide local access token', function () {
+test('site owner can revoke their account-wide local access token', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueAccountDdevToken($user, ['pull']);
     $token = LocalAccessToken::first();
@@ -419,6 +419,7 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
 
     public int $deletes = 0;
 
+    #[Override]
     public function restoreDatabase(Environment $env, string $inputPath): array
     {
         $this->databaseRestores[] = [$env->id, $inputPath];
@@ -426,6 +427,7 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
         return ['success' => true, 'output' => 'database restored', 'exit_code' => 0];
     }
 
+    #[Override]
     public function restoreFiles(Environment $env, string $inputPath): array
     {
         $this->fileRestores[] = [$env->id, $inputPath];
@@ -433,6 +435,7 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
         return ['success' => true, 'output' => 'files restored', 'exit_code' => 0];
     }
 
+    #[Override]
     public function resumeEnvironment(Site $site, Environment $env): array
     {
         $this->resumes++;
@@ -440,6 +443,7 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
         return ['success' => true, 'output' => 'resumed', 'exit_code' => 0];
     }
 
+    #[Override]
     public function pauseEnvironment(Environment $env): array
     {
         $this->pauses++;
@@ -447,6 +451,7 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
         return ['success' => true, 'output' => 'paused', 'exit_code' => 0];
     }
 
+    #[Override]
     public function deleteEnvironment(Environment $env): bool
     {
         $this->deletes++;

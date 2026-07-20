@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->boolean('bunny_cdn_enabled')->default(false)->after('access_allowed_ips');
             $table->unsignedBigInteger('bunny_pull_zone_id')->nullable()->after('bunny_cdn_enabled');
             $table->string('bunny_pull_zone_name')->nullable()->after('bunny_pull_zone_id');
@@ -20,7 +20,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->dropColumn([
                 'bunny_cdn_enabled',
                 'bunny_pull_zone_id',

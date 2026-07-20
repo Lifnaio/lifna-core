@@ -34,6 +34,7 @@ class Site extends Model
         'db_driver', 'db_root_password',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [
@@ -182,7 +183,7 @@ class Site extends Model
     public function getPreviewUrl(string $branch): string
     {
         $safe = preg_replace('/[^a-z0-9\-]/', '-', strtolower($branch));
-        $safe = trim($safe, '-');
+        $safe = trim((string) $safe, '-');
 
         return $this->buildSiteUrl($safe . '.' . $this->slug);
     }
@@ -190,7 +191,7 @@ class Site extends Model
     private function buildSiteUrl(string $hostPrefix): string
     {
         $domain = config('lifna.domain');
-        $isLocal = str_ends_with($domain, '.test');
+        $isLocal = str_ends_with((string) $domain, '.test');
         $scheme = $isLocal ? 'http' : 'https';
         $port = $isLocal ? ':' . config('lifna.local_port') : '';
 

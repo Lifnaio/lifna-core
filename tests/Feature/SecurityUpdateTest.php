@@ -9,11 +9,11 @@ use App\Services\SecurityUpdateService;
 use App\Services\SiteProvisioningService;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
 });
 
-test('security update check creates package selection run', function () {
+test('security update check creates package selection run', function (): void {
     $site = Site::factory()->create([
         'status' => 'active',
         'auto_security_updates' => true,
@@ -39,7 +39,7 @@ test('security update check creates package selection run', function () {
     expect($run->approval)->toBeNull();
 });
 
-test('security update page exposes safe test site workflow', function () {
+test('security update page exposes safe test site workflow', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -81,7 +81,7 @@ test('security update page exposes safe test site workflow', function () {
         ->assertSee('Push');
 });
 
-test('owner can trigger a Drupal update check from the page', function () {
+test('owner can trigger a Drupal update check from the page', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -97,7 +97,7 @@ test('owner can trigger a Drupal update check from the page', function () {
     expect($site->securityUpdateRuns()->count())->toBe(1);
 });
 
-test('stable update policy excludes major upgrades', function () {
+test('stable update policy excludes major upgrades', function (): void {
     $site = Site::factory()->create([
         'update_policy' => 'stable',
     ]);
@@ -109,7 +109,7 @@ test('stable update policy excludes major upgrades', function () {
         ->not->toContain('drupal/editoria11y');
 });
 
-test('major update policy includes major upgrades', function () {
+test('major update policy includes major upgrades', function (): void {
     $site = Site::factory()->create([
         'update_policy' => 'major',
     ]);
@@ -119,7 +119,7 @@ test('major update policy includes major upgrades', function () {
     expect($run->packages->pluck('package_name')->all())->toContain('drupal/editoria11y');
 });
 
-test('pre-release update policy is no longer accepted', function () {
+test('pre-release update policy is no longer accepted', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -138,7 +138,7 @@ test('pre-release update policy is no longer accepted', function () {
     expect($site->fresh()->update_policy)->toBe('security');
 });
 
-test('non owner cannot trigger a Drupal update check', function () {
+test('non owner cannot trigger a Drupal update check', function (): void {
     $site = Site::factory()->create();
 
     $this->actingAs(User::factory()->create())
@@ -146,7 +146,7 @@ test('non owner cannot trigger a Drupal update check', function () {
         ->assertForbidden();
 });
 
-test('awaiting approval update page links to test site and push to main', function () {
+test('awaiting approval update page links to test site and push to main', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -192,7 +192,7 @@ test('awaiting approval update page links to test site and push to main', functi
         ->assertSee(route('environments.open', [$site->slug, $updateEnv->slug]), false);
 });
 
-test('applying updates logs composer failure output', function () {
+test('applying updates logs composer failure output', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -246,7 +246,7 @@ test('applying updates logs composer failure output', function () {
     expect($run->log)->toContain('not listed in composer.json');
 });
 
-test('applying updates for lifna-created site creates review environment without git remote', function () {
+test('applying updates for lifna-created site creates review environment without git remote', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -295,7 +295,7 @@ test('applying updates for lifna-created site creates review environment without
     expect($run->log)->toContain('Running composer update drupal/core-recommended');
 });
 
-test('approve security update sets approved status', function () {
+test('approve security update sets approved status', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -329,7 +329,7 @@ test('approve security update sets approved status', function () {
     expect($run->approval->decision)->toBe('approved');
 });
 
-test('reject security update sets rejected status and removes update environment', function () {
+test('reject security update sets rejected status and removes update environment', function (): void {
     $user = User::factory()->create();
 
     $site = Site::factory()->create(['billing_status' => 'active']);

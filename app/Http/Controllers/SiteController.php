@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ProvisionSiteJob;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\BillingService;
 use App\Services\GitHubService;
@@ -28,7 +29,7 @@ class SiteController extends Controller
             ->latest()
             ->paginate(12);
 
-        return view('sites.index', compact('sites', 'isAdmin'));
+        return view('sites.index', ['sites' => $sites, 'isAdmin' => $isAdmin]);
     }
 
     public function create(Request $request)
@@ -140,16 +141,17 @@ class SiteController extends Controller
         if ($site->git_provider === 'github') {
             try {
                 $branches = $this->github->branches($site);
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 $branches = [];
             }
         }
 
-        if ($branches === [] && $site->productionEnvironment && $site->productionEnvironment->status === 'active') {
+        $productionEnvironment = $site->productionEnvironment;
+        if ($branches === [] && $productionEnvironment instanceof Environment && $productionEnvironment->status === 'active') {
             try {
                 $branches = app(\App\Services\SiteProvisioningService::class)
-                    ->listBranches($site->productionEnvironment);
-            } catch (\Throwable $e) {
+                    ->listBranches($productionEnvironment);
+            } catch (\Throwable) {
                 $branches = [];
             }
         }
@@ -336,6 +338,7 @@ class SiteController extends Controller
         $recorder = app(\App\Services\ActionRecorder::class);
 
         foreach ($site->environments()->get() as $env) {
+            /** @var Environment $env */
             $env->update([
                 'php_version' => $validated['php_version'],
             ]);
@@ -346,7 +349,8 @@ class SiteController extends Controller
 
             $action = $recorder->start('restart', $site, $env, $request->user(), "Restart {$env->name} with site runtime");
             try {
-                $ok = $provisioner->createEnvironment($site, $env->fresh());
+                $env->refresh();
+                $ok = $provisioner->createEnvironment($site, $env);
                 $env->refresh();
                 if (! $ok) {
                     $action->fail($env->health_message ?: 'Container restart failed after runtime change.');
@@ -384,8 +388,8 @@ class SiteController extends Controller
         $validated = $request->validate([
             'mode' => ['required', 'in:platform,custom'],
             'email_sending_enabled' => ['boolean'],
-            'smtp_host' => [Rule::requiredIf(fn () => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'string', 'max:253'],
-            'smtp_port' => [Rule::requiredIf(fn () => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'integer', 'min:1', 'max:65535'],
+            'smtp_host' => [Rule::requiredIf(fn (): bool => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'string', 'max:253'],
+            'smtp_port' => [Rule::requiredIf(fn (): bool => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'integer', 'min:1', 'max:65535'],
             'smtp_username' => ['nullable', 'string', 'max:255'],
             'smtp_password' => ['nullable', 'string', 'max:1024'],
             'smtp_encryption' => ['nullable', 'in:tls,ssl,none'],
@@ -489,6 +493,7 @@ class SiteController extends Controller
         $provisioner = app(\App\Services\SiteProvisioningService::class);
         $recorder = app(\App\Services\ActionRecorder::class);
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
+            /** @var Environment $env */
             $action = $recorder->start('restart', $site, $env, request()->user(), "Auto-restart {$env->name} ({$reason})");
             try {
                 $ok = $provisioner->createEnvironment($site, $env);

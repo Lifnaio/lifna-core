@@ -10,11 +10,11 @@ use RuntimeException;
 
 class GitHubService
 {
-    private const AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
+    private const string AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 
-    private const TOKEN_URL = 'https://github.com/login/oauth/access_token';
+    private const string TOKEN_URL = 'https://github.com/login/oauth/access_token';
 
-    private const API_URL = 'https://api.github.com';
+    private const string API_URL = 'https://api.github.com';
 
     public function isConfigured(): bool
     {
@@ -73,9 +73,9 @@ class GitHubService
         }
 
         $emails = collect($response->json())
-            ->filter(fn ($email) => is_array($email) && filled($email['email'] ?? null) && ($email['verified'] ?? false));
+            ->filter(fn ($email): bool => is_array($email) && filled($email['email'] ?? null) && ($email['verified'] ?? false));
 
-        $email = ($emails->first(fn ($email) => $email['primary'] ?? false) ?? $emails->first())['email'] ?? null;
+        $email = ($emails->first(fn ($email): mixed => $email['primary'] ?? false) ?? $emails->first())['email'] ?? null;
 
         return $email ?: null;
     }
@@ -95,8 +95,8 @@ class GitHubService
         }
 
         return collect($response->json())
-            ->filter(fn ($repo) => is_array($repo) && filled($repo['full_name'] ?? null))
-            ->map(fn ($repo) => $this->normaliseRepository($repo))
+            ->filter(fn ($repo): bool => is_array($repo) && filled($repo['full_name'] ?? null))
+            ->map(fn (array $repo): array => $this->normaliseRepository($repo))
             ->values()
             ->all();
     }
@@ -137,7 +137,7 @@ class GitHubService
             }
 
             $pageBranches = collect($response->json())
-                ->filter(fn ($branch) => is_array($branch) && filled($branch['name'] ?? null))
+                ->filter(fn ($branch): bool => is_array($branch) && filled($branch['name'] ?? null))
                 ->pluck('name')
                 ->all();
 
@@ -198,7 +198,7 @@ class GitHubService
     private function encodeRepositoryFullName(string $fullName): string
     {
         return collect(explode('/', $fullName))
-            ->map(fn ($part) => rawurlencode($part))
+            ->map(fn ($part): string => rawurlencode($part))
             ->implode('/');
     }
 

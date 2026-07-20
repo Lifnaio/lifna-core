@@ -17,7 +17,7 @@ class BackupController extends Controller
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
         $backups = $env->backups()->with(['createdBy'])->paginate(20);
 
-        return view('backups.index', compact('site', 'env', 'backups'));
+        return view('backups.index', ['site' => $site, 'env' => $env, 'backups' => $backups]);
     }
 
     public function store(Request $request, string $slug, string $envSlug)

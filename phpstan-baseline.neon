@@ -1,28 +1,250 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Relation ''environments'' is not found in App\\Models\\Site model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Parameter \#2 \$environment of job class App\\Jobs\\CreateBackupJob constructor expects App\\Models\\Environment in App\\Jobs\\CreateBackupJob\:\:dispatch\(\), Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
 			count: 1
 			path: app/Console/Commands/BackupSitesCommand.php
 
 		-
-			message: '#^Relation ''user'' is not found in App\\Models\\Site model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Console/Commands/CleanupTenantsCommand.php
+
+		-
+			message: '#^Method App\\Console\\Commands\\CleanupTenantsCommand\:\:activeSidecarVolume\(\) has parameter \$activeSites with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Console/Commands/CleanupTenantsCommand.php
+
+		-
+			message: '#^Method App\\Console\\Commands\\CleanupTenantsCommand\:\:docker\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Console/Commands/CleanupTenantsCommand.php
+
+		-
+			message: '#^Method App\\Console\\Commands\\CleanupTenantsCommand\:\:docker\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Console/Commands/CleanupTenantsCommand.php
+
+		-
+			message: '#^Method App\\Console\\Commands\\CleanupTenantsCommand\:\:runDocker\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Console/Commands/CleanupTenantsCommand.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:notify\(\)\.$#'
+			identifier: method.notFound
 			count: 1
 			path: app/Console/Commands/NotifyTrialEndingCommand.php
 
 		-
-			message: '#^Relation ''site'' is not found in App\\Models\\Environment model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
 			count: 1
 			path: app/Console/Commands/RecreateEnvironmentCommand.php
 
 		-
-			message: '#^Relation ''productionEnvironment'' is not found in App\\Models\\Site model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Cannot call method environments\(\) on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Console/Commands/RecreateEnvironmentCommand.php
+
+		-
+			message: '#^Cannot call method update\(\) on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Console/Commands/RecreateEnvironmentCommand.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\SiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Console/Commands/RecreateEnvironmentCommand.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
 			count: 1
 			path: app/Console/Commands/RunDrupalCronCommand.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$slug\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Console/Commands/RunDrupalCronCommand.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Console/Commands/RunDrupalCronCommand.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:runDrushCommand\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Console/Commands/RunDrupalCronCommand.php
+
+		-
+			message: '#^Parameter \#3 \$env of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Environment\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Console/Commands/RunDrupalCronCommand.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Action\:\:\$environment\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Console/Commands/SweepStaleActionsCommand.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:notify\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Console/Commands/VerifyDomainsCommand.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Console/Commands/VerifyDomainsCommand.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:withTrashed\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Console/Commands/WipeSiteCommand.php
+
+		-
+			message: '#^Cannot access property \$id on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/AccountController.php
+
+		-
+			message: '#^Cannot call method format\(\) on string\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/AccountController.php
+
+		-
+			message: '#^Cannot call method update\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Http/Controllers/AccountController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\AccountController\:\:requestDeletion\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/AccountController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\AccountController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/AccountController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\AccountController\:\:updatePassword\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/AccountController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\AccountController\:\:updateProfile\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/AccountController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\DeletionService\:\:requestAccountDeletion\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/AccountController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Action\:\:\$environment\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Action\:\:\$user\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:cancel\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:retry\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:retryDeploy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:retryDrushCommand\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:retryProvision\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:retrySync\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:retrySync\(\) has parameter \$user with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ActionController\:\:showJson\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ActionController.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 1
+			path: app/Http/Controllers/Admin/AdminDashboardController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Admin\\AdminDashboardController\:\:__invoke\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Admin/AdminDashboardController.php
 
 		-
 			message: '#^Relation ''environment'' is not found in App\\Models\\Action model\.$#'
@@ -49,26 +271,26 @@ parameters:
 			path: app/Http/Controllers/Admin/AdminDashboardController.php
 
 		-
-			message: '#^Relation ''user'' is not found in App\\Models\\Site model\.$#'
-			identifier: larastan.relationExistence
-			count: 1
-			path: app/Http/Controllers/Admin/AdminDashboardController.php
-
-		-
 			message: '#^Relation ''user'' is not found in App\\Models\\SupportTicket model\.$#'
 			identifier: larastan.relationExistence
 			count: 1
 			path: app/Http/Controllers/Admin/AdminDashboardController.php
 
 		-
-			message: '#^Relation ''agency'' is not found in App\\Models\\Site model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Method App\\Http\\Controllers\\Admin\\AdminInterestRegistrationController\:\:index\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Admin/AdminInterestRegistrationController.php
+
+		-
+			message: '#^Cannot access property \$email on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
 			count: 1
 			path: app/Http/Controllers/Admin/AdminSiteController.php
 
 		-
-			message: '#^Relation ''ownedAgency'' is not found in App\\Models\\User model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Parameter \#1 \$user of method App\\Services\\DeletionService\:\:requestSiteDeletion\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
 			count: 1
 			path: app/Http/Controllers/Admin/AdminSiteController.php
 
@@ -79,10 +301,46 @@ parameters:
 			path: app/Http/Controllers/Admin/AdminSiteController.php
 
 		-
-			message: '#^Relation ''user'' is not found in App\\Models\\Site model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Access to an undefined property App\\Models\\AgencyDiscountApplication\:\:\$agency\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Cannot access property \$id on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Admin\\AdminSupportController\:\:discountApplications\(\) has no return type specified\.$#'
+			identifier: missingType.return
 			count: 1
-			path: app/Http/Controllers/Admin/AdminSiteController.php
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Admin\\AdminSupportController\:\:index\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Admin\\AdminSupportController\:\:reply\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Admin\\AdminSupportController\:\:reviewDiscountApplication\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSupportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Admin\\AdminSupportController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Admin/AdminSupportController.php
 
 		-
 			message: '#^Relation ''agency'' is not found in App\\Models\\AgencyDiscountApplication model\.$#'
@@ -109,22 +367,2596 @@ parameters:
 			path: app/Http/Controllers/Admin/AdminSupportController.php
 
 		-
-			message: '#^Relation ''site'' is not found in App\\Models\\Environment model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Cannot access property \$email on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/Admin/AdminUserController.php
+
+		-
+			message: '#^Cannot call method isBillingExempt\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Admin/AdminUserController.php
+
+		-
+			message: '#^Cannot access property \$id on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyDashboardController.php
+
+		-
+			message: '#^Cannot call method agencies\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyDashboardController.php
+
+		-
+			message: '#^Cannot call method ownedAgency\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyDashboardController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Agency\\AgencyDashboardController\:\:__invoke\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyDashboardController.php
+
+		-
+			message: '#^Cannot access property \$id on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyMarkupController.php
+
+		-
+			message: '#^Cannot access property \$ownedAgency on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Http/Controllers/Agency/AgencyMarkupController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Agency\\AgencyMarkupController\:\:applyForDiscount\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyMarkupController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Agency\\AgencyMarkupController\:\:setMarkup\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyMarkupController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\AgencyMembership\:\:\$user\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyTeamController.php
+
+		-
+			message: '#^Binary operation "/" between mixed and 100 results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Http/Controllers/Agency/AgencyTeamController.php
+
+		-
+			message: '#^Cannot access property \$ownedAgency on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Http/Controllers/Agency/AgencyTeamController.php
+
+		-
+			message: '#^Argument of an invalid type list\<string\>\|false supplied for foreach, only iterables are supported\.$#'
+			identifier: foreach.nonIterable
+			count: 1
+			path: app/Http/Controllers/Api/DdevEnvironmentController.php
+
+		-
+			message: '#^Cannot call method toIso8601String\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Api/DdevEnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Api\\DdevEnvironmentController\:\:authorise\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Http/Controllers/Api/DdevEnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Api\\DdevEnvironmentController\:\:environmentPayload\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Http/Controllers/Api/DdevEnvironmentController.php
+
+		-
+			message: '#^Parameter \#3 \$environment of method App\\Services\\LocalAccessTokenService\:\:findValidToken\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/DdevEnvironmentController.php
+
+		-
+			message: '#^Parameter \#4 \$user of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\User\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/DdevEnvironmentController.php
+
+		-
+			message: '#^Parameter \#6 \$bytes of method App\\Http\\Controllers\\Api\\DdevEnvironmentController\:\:recordDdevAccess\(\) expects int\|null, int\<0, max\>\|false\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Http/Controllers/Api/DdevEnvironmentController.php
+
+		-
+			message: '#^Cannot call method isAdmin\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Auth/LoginController.php
+
+		-
+			message: '#^Cannot call method isBlocked\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Auth/LoginController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Auth\\LoginController\:\:login\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Auth/LoginController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Auth\\LoginController\:\:logout\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Auth/LoginController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Auth\\LoginController\:\:showForm\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Auth/LoginController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:backups\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\BackupController\:\:download\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\BackupController\:\:index\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\BackupController\:\:restore\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\BackupController\:\:store\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\BackupService\:\:createManualBackup\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Parameter \#2 \$targetEnv of method App\\Services\\BackupService\:\:restoreBackup\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Parameter \#3 \$env of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Environment\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Parameter \#3 \$user of method App\\Services\\BackupService\:\:createManualBackup\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/BackupController.php
+
+		-
+			message: '#^Cannot call method isAdmin\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/CompromisedPasswordController.php
+
+		-
+			message: '#^Cannot call method update\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/CompromisedPasswordController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\CompromisedPasswordController\:\:edit\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/CompromisedPasswordController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\CompromisedPasswordController\:\:update\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/CompromisedPasswordController.php
+
+		-
+			message: '#^Cannot access property \$id on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Cannot call method agencies\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Cannot call method isAgency\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Cannot call method ownedAgency\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Cannot call method sites\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DashboardController\:\:__invoke\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\DataExportRequest\:\:\$environment\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\DataExportRequest\:\:\$site\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\DataExportRequest\:\:\$user\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Cannot call method isAdmin\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DataExportController\:\:create\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DataExportController\:\:download\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DataExportController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DataExportController\:\:store\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\DataExportService\:\:createExport\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Parameter \#3 \$env of method App\\Services\\DataExportService\:\:createExport\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/DataExportController.php
+
+		-
+			message: '#^Cannot access property \$log on App\\Models\\Action\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/DatabaseConsoleController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DatabaseConsoleController\:\:run\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DatabaseConsoleController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DatabaseConsoleController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DatabaseConsoleController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:runSqlOnDrupalDb\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/DatabaseConsoleController.php
+
+		-
+			message: '#^Parameter \#3 \$env of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Environment\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/DatabaseConsoleController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$branch\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DeploymentController\:\:deploy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DeploymentController\:\:index\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DeploymentController\:\:releaseQueue\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DeploymentController\:\:setDeployMode\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\DeploymentController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\DeploymentService\:\:flushQueue\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Parameter \#2 \$environment of job class App\\Jobs\\DeployEnvironmentJob constructor expects App\\Models\\Environment in App\\Jobs\\DeployEnvironmentJob\:\:dispatch\(\), Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Parameter \#3 \$env of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Environment\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/DeploymentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$env_vars\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$health_message\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 21
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$pending_env_vars\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$slug\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Binary operation "\." between ''Maximum test…'' and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 2
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:envVarPendingDiff\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:envVarsAreStaged\(\)\.$#'
+			identifier: method.notFound
+			count: 2
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:getEnvVarsDecrypted\(\)\.$#'
+			identifier: method.notFound
+			count: 7
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:getPendingEnvVarsDecrypted\(\)\.$#'
+			identifier: method.notFound
+			count: 3
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:isProduction\(\)\.$#'
+			identifier: method.notFound
+			count: 4
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:resolvedEnvVarsWithSource\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Cannot access property \$custom_domain_verified on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:addDomain\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:applyPendingEnvVars\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:clearCache\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:createDevelop\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:createPreview\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:deleteEnvVar\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:destroy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:discardPendingEnvVars\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:drupalLogs\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:envVars\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:open\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:removeDomain\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:revealEnvVar\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:runCron\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:sanitize\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:setEnvVar\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:setParent\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:sync\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\EnvironmentController\:\:verifyDomain\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#1 \$env of job class App\\Jobs\\SanitizeDatabaseJob constructor expects App\\Models\\Environment in App\\Jobs\\SanitizeDatabaseJob\:\:dispatch\(\), Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Http\\Controllers\\EnvironmentController\:\:wouldCreateParentCycle\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\DomainVerifier\:\:verifyEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\EnvironmentService\:\:deleteEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:browserInstallPending\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:runDrushCommand\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\SiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#2 \$source of method App\\Http\\Controllers\\EnvironmentController\:\:wouldCreateParentCycle\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#2 \$source of method App\\Services\\SyncService\:\:sync\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#3 \$env of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Environment\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 6
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#3 \$target of method App\\Services\\SyncService\:\:sync\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Parameter \#4 \$user of method App\\Services\\SyncService\:\:sync\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>slug" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/EnvironmentController.php
+
+		-
+			message: '#^Cannot call method update\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/GitHubController.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 2
+			path: app/Http/Controllers/GitHubController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\GitHubController\:\:callback\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/GitHubController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\GitHubController\:\:connectUser\(\) has parameter \$githubUser with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Http/Controllers/GitHubController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\GitHubController\:\:disconnect\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/GitHubController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\GitHubController\:\:findOrCreateUser\(\) has parameter \$githubUser with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Http/Controllers/GitHubController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\GitHubController\:\:redirect\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/GitHubController.php
+
+		-
+			message: '#^Parameter \#1 \$route of method App\\Http\\Controllers\\GitHubController\:\:returnRoute\(\) expects string\|null, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/GitHubController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\InterestRegistrationController\:\:create\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/InterestRegistrationController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\InterestRegistrationController\:\:store\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/InterestRegistrationController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\InterestRegistrationController\:\:thanks\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/InterestRegistrationController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Database\\Eloquent\\Model\:\:\$slug\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/LocalAccessTokenController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\LocalAccessTokenController\:\:destroy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/LocalAccessTokenController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\LocalAccessTokenController\:\:store\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/LocalAccessTokenController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\LocalAccessTokenService\:\:issue\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/LocalAccessTokenController.php
+
+		-
+			message: '#^Parameter \#3 \$environment of method App\\Services\\LocalAccessTokenService\:\:issue\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/LocalAccessTokenController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SecurityUpdateController\:\:applyUpdates\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SecurityUpdateController\:\:approve\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SecurityUpdateController\:\:checkNow\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SecurityUpdateController\:\:index\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SecurityUpdateController\:\:reject\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SecurityUpdateController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SecurityUpdateController\:\:updateSettings\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Parameter \#2 \$user of method App\\Services\\SecurityUpdateService\:\:approve\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Parameter \#2 \$user of method App\\Services\\SecurityUpdateService\:\:reject\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SecurityUpdateController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/ShellController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/ShellController.php
+
+		-
+			message: '#^Cannot access property \$id on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 3
+			path: app/Http/Controllers/ShellController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ShellController\:\:start\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/ShellController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:containerNameFor\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/ShellController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\ShellTokenService\:\:mint\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/ShellController.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\ShellTokenService\:\:mint\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/ShellController.php
+
+		-
+			message: '#^Parameter \#3 \$env of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Environment\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/ShellController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteCdnController\:\:enable\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteCdnController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteCdnController\:\:purge\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteCdnController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$health_message\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$server_path\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Cannot access property \$custom_domain_verified on App\\Models\\Site\|null\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Cannot access property \$domain_status on App\\Models\\Site\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Cannot call method getGithubTokenDecrypted\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Cannot call method hasDefaultPaymentMethod\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Cannot call method hasGithubConnection\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Cannot call method isAdmin\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Cannot call method isBillingExempt\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 4
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Cannot call method sites\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 3
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:activateBilling\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:addDomain\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:create\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:deleteEnvVar\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:destroy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:emailSettings\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:envVars\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:index\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:parseIpAllowlist\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:promoteDatabase\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:revealEnvVar\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:setAccessSettings\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:setAddons\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:setEmailSettings\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:setEnvVar\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:setRuntime\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:settings\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:store\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteController\:\:verifyDomain\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\RealSiteProvisioningService\:\:listBranches\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Http\\Controllers\\SiteController\:\:finalizeVerifiedDomain\(\) expects App\\Models\\Site, App\\Models\\Site\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\DeletionService\:\:requestSiteDeletion\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\GitHubService\:\:repositories\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\GitHubService\:\:repository\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#1 \$value of method Carbon\\Carbon\:\:addDays\(\) expects float\|int, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#1 \$values of static method Illuminate\\Validation\\Rule\:\:in\(\) expects array\|Illuminate\\Contracts\\Support\\Arrayable\|string\|UnitEnum, mixed given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\RealSiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\RealSiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#2 \$user of method App\\Services\\BillingService\:\:activateBilling\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#3 \$env of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Environment\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Parameter \#3 \$reason of method App\\Services\\DeletionService\:\:requestSiteDeletion\(\) expects string\|null, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Property App\\Models\\Site\:\:\$env_vars \(string\|null\) does not accept array\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Property App\\Models\\Site\:\:\$env_vars \(string\|null\) does not accept array\|null\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Http/Controllers/SiteController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$bandwidth_bytes\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$visits\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Cannot call method format\(\) on Carbon\\Carbon\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Cannot call method format\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 4
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 2
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SiteUsageController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\UsageSnapshot\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,array\<string, mixed\>\>\:\:sortByDesc\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,array\<string, mixed\>\>\:\:sum\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Parameter \#1 \$num of function round expects float\|int, float\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Parameter \#1 \$value of function collect contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Return type of call to function collect contains unresolvable type\.$#'
+			identifier: function.unresolvableReturnType
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\UsageSnapshot\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Support\\Collection\<int,array\<string, mixed\>\>\:\:values\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>bandwidth_bytes" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>visits" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Http/Controllers/SiteUsageController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:subscribed\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/StorageController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:subscription\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/StorageController.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 3
+			path: app/Http/Controllers/StorageController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\StorageController\:\:buy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/StorageController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\StorageController\:\:refresh\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/StorageController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\StorageController\:\:remove\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/StorageController.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Http\\Controllers\\StorageController\:\:syncStripeQuantity\(\) expects App\\Models\\Site, App\\Models\\Site\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Http/Controllers/StorageController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Environment\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Environment\>\:\:\$site\.$#'
+			identifier: property.notFound
 			count: 1
 			path: app/Http/Controllers/SupportTicketController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Environment\:\:\$site\.$#'
+			message: '#^Access to an undefined property App\\Models\\Environment\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Environment\>\:\:\$site_id\.$#'
 			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Cannot access property \$id on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Cannot access property \$user_id on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Cannot call method isAdmin\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Cannot call method sites\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Cannot call method supportTickets\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SupportTicketController\:\:create\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SupportTicketController\:\:index\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SupportTicketController\:\:reply\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SupportTicketController\:\:show\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\SupportTicketController\:\:store\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/SupportTicketController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\ShellSession\:\:\$action\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Webhooks/ShellEventController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Webhooks\\ShellEventController\:\:handle\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Http/Controllers/Webhooks/ShellEventController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Webhooks\\StripeWebhookController\:\:handleInvoicePaymentFailed\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Http/Controllers/Webhooks/StripeWebhookController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Webhooks\\StripeWebhookController\:\:handleInvoicePaymentSucceeded\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Http/Controllers/Webhooks/StripeWebhookController.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Http/Middleware/VerifyShellWebhookSignature.php
+
+		-
+			message: '#^Method App\\Http\\Requests\\StoreInterestRegistrationRequest\:\:rules\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Http/Requests/StoreInterestRegistrationRequest.php
+
+		-
+			message: '#^Cannot access property \$branch on App\\Models\\Environment\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot access property \$git_default_branch on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot access property \$health_message on App\\Models\\Environment\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot access property \$id on App\\Models\\Environment\|null\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot access property \$name on App\\Models\\Environment\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot access property \$productionEnvironment on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 3
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot access property \$site on App\\Models\\Environment\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot access property \$slug on App\\Models\\Environment\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot access property \$user_id on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot call method isDevelopment\(\) on App\\Models\\Environment\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot call method refresh\(\) on App\\Models\\Environment\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Cannot call method update\(\) on App\\Models\\Environment\|null\.$#'
+			identifier: method.nonObject
+			count: 4
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\SiteProvisioningService\:\:createBranch\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\SiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\SiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Environment, App\\Models\\Environment\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Parameter \#2 \$target of job class App\\Jobs\\SyncEnvironmentJob constructor expects App\\Models\\Environment in App\\Jobs\\SyncEnvironmentJob\:\:dispatch\(\), App\\Models\\Environment\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/CreateEnvironmentJob.php
+
+		-
+			message: '#^Parameter \#4 \$user of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\User\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/ProvisionSiteJob.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\BackupService\:\:createPreSyncBackup\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/RestoreBackupJob.php
+
+		-
+			message: '#^Parameter \#2 \$inputPath of method App\\Services\\SiteProvisioningService\:\:restoreDatabase\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/RestoreBackupJob.php
+
+		-
+			message: '#^Parameter \#2 \$inputPath of method App\\Services\\SiteProvisioningService\:\:restoreFiles\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/RestoreBackupJob.php
+
+		-
+			message: '#^Property App\\Jobs\\RestoreBackupJob\:\:\$userId is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: app/Jobs/RestoreBackupJob.php
+
+		-
+			message: '#^Parameter \#1 \$source of method App\\Services\\SyncService\:\:runSync\(\) expects App\\Models\\Environment, App\\Models\\Environment\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/SyncEnvironmentJob.php
+
+		-
+			message: '#^Parameter \#2 \$target of method App\\Services\\SyncService\:\:runSync\(\) expects App\\Models\\Environment, App\\Models\\Environment\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Jobs/SyncEnvironmentJob.php
+
+		-
+			message: '#^Method App\\Models\\Action\:\:environment\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Action.php
+
+		-
+			message: '#^Method App\\Models\\Action\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Action.php
+
+		-
+			message: '#^Method App\\Models\\Action\:\:user\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Action.php
+
+		-
+			message: '#^Class App\\Models\\Agency uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Agency.php
+
+		-
+			message: '#^Method App\\Models\\Agency\:\:activePayingSites\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Agency.php
+
+		-
+			message: '#^Method App\\Models\\Agency\:\:discountApplications\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Agency.php
+
+		-
+			message: '#^Method App\\Models\\Agency\:\:members\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Agency.php
+
+		-
+			message: '#^Method App\\Models\\Agency\:\:memberships\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Agency.php
+
+		-
+			message: '#^Method App\\Models\\Agency\:\:owner\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Agency.php
+
+		-
+			message: '#^Method App\\Models\\Agency\:\:payoutLedger\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Agency.php
+
+		-
+			message: '#^Method App\\Models\\Agency\:\:sites\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Agency.php
+
+		-
+			message: '#^Method App\\Models\\AgencyDiscountApplication\:\:agency\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/AgencyDiscountApplication.php
+
+		-
+			message: '#^Method App\\Models\\AgencyDiscountApplication\:\:reviewedBy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/AgencyDiscountApplication.php
+
+		-
+			message: '#^Method App\\Models\\AgencyDiscountApplication\:\:submittedBy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/AgencyDiscountApplication.php
+
+		-
+			message: '#^Method App\\Models\\AgencyMembership\:\:agency\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/AgencyMembership.php
+
+		-
+			message: '#^Method App\\Models\\AgencyMembership\:\:user\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/AgencyMembership.php
+
+		-
+			message: '#^Method App\\Models\\AgencyPayoutLedger\:\:agency\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/AgencyPayoutLedger.php
+
+		-
+			message: '#^Method App\\Models\\AgencyPayoutLedger\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/AgencyPayoutLedger.php
+
+		-
+			message: '#^Cannot call method isPast\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/Backup.php
+
+		-
+			message: '#^Class App\\Models\\Backup uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Backup.php
+
+		-
+			message: '#^Method App\\Models\\Backup\:\:createdBy\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Backup.php
+
+		-
+			message: '#^Method App\\Models\\Backup\:\:environment\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Backup.php
+
+		-
+			message: '#^Method App\\Models\\Backup\:\:site\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Backup.php
+
+		-
+			message: '#^Method App\\Models\\BuildCommand\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/BuildCommand.php
+
+		-
+			message: '#^Parameter \#2 \$haystack of function in_array expects array, string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Models/BuildCommand.php
+
+		-
+			message: '#^Method App\\Models\\ConsentRecord\:\:user\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/ConsentRecord.php
+
+		-
+			message: '#^Cannot call method isPast\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/DataExportRequest.php
+
+		-
+			message: '#^Method App\\Models\\DataExportRequest\:\:environment\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/DataExportRequest.php
+
+		-
+			message: '#^Method App\\Models\\DataExportRequest\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/DataExportRequest.php
+
+		-
+			message: '#^Method App\\Models\\DataExportRequest\:\:user\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/DataExportRequest.php
+
+		-
+			message: '#^Method App\\Models\\DeletionRequest\:\:deletable\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/DeletionRequest.php
+
+		-
+			message: '#^Method App\\Models\\DeletionRequest\:\:user\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/DeletionRequest.php
+
+		-
+			message: '#^Class App\\Models\\Deployment uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Deployment.php
+
+		-
+			message: '#^Method App\\Models\\Deployment\:\:environment\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Deployment.php
+
+		-
+			message: '#^Method App\\Models\\Deployment\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Deployment.php
+
+		-
+			message: '#^Method App\\Models\\Deployment\:\:triggeredBy\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Deployment.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:getEnvVarsDecrypted\(\)\.$#'
+			identifier: method.notFound
 			count: 2
 			path: app/Models/Environment.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Environment\:\:\$source\.$#'
-			identifier: property.notFound
+			message: '#^Class App\\Models\\Environment uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
 			count: 1
 			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:actions\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:ancestorChain\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:backups\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:children\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:deployments\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:envVarPendingDiff\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:getEnvVarsDecrypted\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:getEnvVarsDecrypted\(\) should return array but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:getPendingEnvVarsDecrypted\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:getPendingEnvVarsDecrypted\(\) should return array\|null but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:latestDeployment\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasOne does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:queuedDeployments\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:resolvedEnvVars\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:resolvedEnvVarsWithSource\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:setEnvVarsAttribute\(\) has parameter \$value with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:setPendingEnvVarsAttribute\(\) has parameter \$value with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:site\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:source\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Method App\\Models\\Environment\:\:usageRecords\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Parameter \#1 \$payload of static method Illuminate\\Support\\Facades\\Crypt\:\:decryptString\(\) expects string, mixed given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Parameter \#1 \$value of static method Illuminate\\Support\\Facades\\Crypt\:\:encryptString\(\) expects string, string\|false given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Models/Environment.php
+
+		-
+			message: '#^Class App\\Models\\InterestRegistration uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/InterestRegistration.php
+
+		-
+			message: '#^Cannot call method isPast\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/LocalAccessToken.php
+
+		-
+			message: '#^Method App\\Models\\LocalAccessToken\:\:environment\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/LocalAccessToken.php
+
+		-
+			message: '#^Method App\\Models\\LocalAccessToken\:\:site\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/LocalAccessToken.php
+
+		-
+			message: '#^Method App\\Models\\LocalAccessToken\:\:user\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/LocalAccessToken.php
+
+		-
+			message: '#^Parameter \#2 \$haystack of function in_array expects array, array\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Models/LocalAccessToken.php
+
+		-
+			message: '#^Method App\\Models\\SecurityUpdateApproval\:\:reviewer\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SecurityUpdateApproval.php
+
+		-
+			message: '#^Method App\\Models\\SecurityUpdateApproval\:\:run\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SecurityUpdateApproval.php
+
+		-
+			message: '#^Method App\\Models\\SecurityUpdatePackage\:\:run\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SecurityUpdatePackage.php
+
+		-
+			message: '#^Class App\\Models\\SecurityUpdateRun uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/SecurityUpdateRun.php
+
+		-
+			message: '#^Method App\\Models\\SecurityUpdateRun\:\:approval\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SecurityUpdateRun.php
+
+		-
+			message: '#^Method App\\Models\\SecurityUpdateRun\:\:packages\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SecurityUpdateRun.php
+
+		-
+			message: '#^Method App\\Models\\SecurityUpdateRun\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SecurityUpdateRun.php
+
+		-
+			message: '#^Method App\\Models\\SecurityUpdateRun\:\:updateEnvironment\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SecurityUpdateRun.php
+
+		-
+			message: '#^Class App\\Models\\ShellSession uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/ShellSession.php
+
+		-
+			message: '#^Method App\\Models\\ShellSession\:\:action\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/ShellSession.php
+
+		-
+			message: '#^Method App\\Models\\ShellSession\:\:environment\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/ShellSession.php
+
+		-
+			message: '#^Method App\\Models\\ShellSession\:\:user\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/ShellSession.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$billing_exempt\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Binary operation "\." between ''\:'' and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Binary operation "\." between non\-falsy\-string and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Call to function property_exists\(\) with \$this\(App\\Models\\Site\) and ''cachedStorageHardBl…'' will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Class App\\Models\\Site uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:accessAllowedIps\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:actions\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:agency\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:backups\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:buildCommands\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:currentUsage\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasOne does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:deletionRequests\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\MorphMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:deployments\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:developEnvironment\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasOne does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:environments\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:getEnvVarsDecrypted\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:getEnvVarsDecrypted\(\) should return array but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:previewEnvironments\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:productionEnvironment\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasOne does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:securityUpdateRuns\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:setEnvVarsAttribute\(\) has parameter \$value with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:usageRecords\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Method App\\Models\\Site\:\:user\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\BelongsTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Parameter \#1 \$array of function array_filter expects array, array\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Parameter \#1 \$payload of static method Illuminate\\Support\\Facades\\Crypt\:\:decryptString\(\) expects string, mixed given\.$#'
+			identifier: argument.type
+			count: 4
+			path: app/Models/Site.php
+
+		-
+			message: '#^Parameter \#1 \$value of static method Illuminate\\Support\\Facades\\Crypt\:\:encryptString\(\) expects string, string\|false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Models/Site.php
+
+		-
+			message: '#^Class App\\Models\\SupportTicket uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/SupportTicket.php
+
+		-
+			message: '#^Method App\\Models\\SupportTicket\:\:assignedTo\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SupportTicket.php
+
+		-
+			message: '#^Method App\\Models\\SupportTicket\:\:environment\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SupportTicket.php
+
+		-
+			message: '#^Method App\\Models\\SupportTicket\:\:replies\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SupportTicket.php
+
+		-
+			message: '#^Method App\\Models\\SupportTicket\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SupportTicket.php
+
+		-
+			message: '#^Method App\\Models\\SupportTicket\:\:user\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SupportTicket.php
+
+		-
+			message: '#^Method App\\Models\\SupportTicketReply\:\:ticket\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SupportTicketReply.php
+
+		-
+			message: '#^Method App\\Models\\SupportTicketReply\:\:user\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/SupportTicketReply.php
+
+		-
+			message: '#^Binary operation "\*" between mixed and 1024 results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 3
+			path: app/Models/UsageRecord.php
+
+		-
+			message: '#^Binary operation "/" between int and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Models/UsageRecord.php
+
+		-
+			message: '#^Method App\\Models\\UsageRecord\:\:environment\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/UsageRecord.php
+
+		-
+			message: '#^Method App\\Models\\UsageRecord\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/UsageRecord.php
+
+		-
+			message: '#^Method App\\Models\\UsageSnapshot\:\:site\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/UsageSnapshot.php
+
+		-
+			message: '#^Class App\\Models\\User uses generic trait Illuminate\\Database\\Eloquent\\Factories\\HasFactory but does not specify its types\: TFactory$#'
+			identifier: missingType.generics
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Method App\\Models\\User\:\:agencies\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Method App\\Models\\User\:\:agencyMemberships\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Method App\\Models\\User\:\:consentRecords\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Method App\\Models\\User\:\:deletionRequests\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Method App\\Models\\User\:\:localAccessTokens\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Method App\\Models\\User\:\:ownedAgency\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Method App\\Models\\User\:\:sites\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Method App\\Models\\User\:\:supportTickets\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Parameter \#1 \$payload of static method Illuminate\\Support\\Facades\\Crypt\:\:decryptString\(\) expects string, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Cannot access property \$name on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 4
+			path: app/Notifications/BackupFailedNotification.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Notifications/BackupFailedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\BackupFailedNotification\:\:toMail\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/BackupFailedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\BackupFailedNotification\:\:via\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/BackupFailedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\BackupFailedNotification\:\:via\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Notifications/BackupFailedNotification.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Deployment\:\:\$environment\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Notifications/DeployFailedNotification.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Deployment\:\:\$site\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Notifications/DeployFailedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\DeployFailedNotification\:\:toMail\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/DeployFailedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\DeployFailedNotification\:\:via\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/DeployFailedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\DeployFailedNotification\:\:via\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Notifications/DeployFailedNotification.php
+
+		-
+			message: '#^Binary operation "\." between non\-falsy\-string and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Notifications/DnsPendingNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\DnsPendingNotification\:\:toMail\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/DnsPendingNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\DnsPendingNotification\:\:via\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/DnsPendingNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\DnsPendingNotification\:\:via\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Notifications/DnsPendingNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\PaymentFailedNotification\:\:toMail\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/PaymentFailedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\PaymentFailedNotification\:\:via\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/PaymentFailedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\PaymentFailedNotification\:\:via\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Notifications/PaymentFailedNotification.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SecurityUpdateRun\:\:\$site\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Notifications/SecurityUpdateReadyNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\SecurityUpdateReadyNotification\:\:toMail\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/SecurityUpdateReadyNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\SecurityUpdateReadyNotification\:\:via\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/SecurityUpdateReadyNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\SecurityUpdateReadyNotification\:\:via\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Notifications/SecurityUpdateReadyNotification.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SupportTicket\:\:\$environment\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Notifications/SupportTicketCreatedNotification.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SupportTicket\:\:\$site\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Notifications/SupportTicketCreatedNotification.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SupportTicket\:\:\$user\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Notifications/SupportTicketCreatedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\SupportTicketCreatedNotification\:\:toMail\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/SupportTicketCreatedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\SupportTicketCreatedNotification\:\:via\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/SupportTicketCreatedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\SupportTicketCreatedNotification\:\:via\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Notifications/SupportTicketCreatedNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\TrialEndingNotification\:\:toMail\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/TrialEndingNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\TrialEndingNotification\:\:via\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/TrialEndingNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\TrialEndingNotification\:\:via\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Notifications/TrialEndingNotification.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\UsageRecord\:\:\$site\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Notifications/UsageOverLimitNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\UsageOverLimitNotification\:\:toMail\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/UsageOverLimitNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\UsageOverLimitNotification\:\:via\(\) has parameter \$notifiable with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: app/Notifications/UsageOverLimitNotification.php
+
+		-
+			message: '#^Method App\\Notifications\\UsageOverLimitNotification\:\:via\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Notifications/UsageOverLimitNotification.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$owner_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Policies/SitePolicy.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/ActionRecorder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Agency\:\:\$sites\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/AgencyPayoutService.php
+
+		-
+			message: '#^Cannot call method increment\(\) on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/AgencyPayoutService.php
 
 		-
 			message: '#^Relation ''sites'' is not found in App\\Models\\Agency model\.$#'
@@ -133,19 +2965,1837 @@ parameters:
 			path: app/Services/AgencyPayoutService.php
 
 		-
-			message: '#^Relation ''productionEnvironment'' is not found in App\\Models\\Site model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Access to an undefined property App\\Models\\Agency\:\:\$owner\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/AgencyTeamService.php
+
+		-
+			message: '#^Method App\\Services\\AgencyTeamService\:\:addSiteManager\(\) has parameter \$attributes with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/AgencyTeamService.php
+
+		-
+			message: '#^Method App\\Services\\AgencyTeamService\:\:addSiteManager\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/AgencyTeamService.php
+
+		-
+			message: '#^Parameter \#1 \$agency of method App\\Services\\AgencyTeamService\:\:syncSeatBilling\(\) expects App\\Models\\Agency, App\\Models\\Agency\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/AgencyTeamService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$slug\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Binary operation "\." between mixed and ''/'' results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:notify\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Cannot access property \$user_id on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:createBackup\(\) should return App\\Models\\Backup but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Parameter \#1 \$backup of class App\\Notifications\\BackupFailedNotification constructor expects App\\Models\\Backup, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Parameter \#1 \$backup of method App\\Services\\BackupService\:\:performBackup\(\) expects App\\Models\\Backup, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Parameter \#1 \$name of static method Illuminate\\Filesystem\\FilesystemManager\:\:disk\(\) expects string\|null, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Parameter \#1 \$value of method Carbon\\Carbon\:\:addDays\(\) expects float\|int, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Parameter \#2 \$contents of method Illuminate\\Filesystem\\FilesystemAdapter\:\:put\(\) expects Illuminate\\Http\\File\|Illuminate\\Http\\UploadedFile\|Psr\\Http\\Message\\StreamInterface\|resource\|string, resource\|false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Parameter \#2 \$site of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Site\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Part \$disk \(mixed\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>slug" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Services/BackupService.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\BillingService\:\:checkBillingRequired\(\) expects App\\Models\\Site, App\\Models\\Site\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/BillingExemptionService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$bandwidth_bytes\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/BillingService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:subscribed\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/BillingService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:subscription\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/BillingService.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 2
+			path: app/Services/BillingService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>bandwidth_bytes" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/BillingService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Binary operation "\." between ''\:'' and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Binary operation "\." between non\-falsy\-string and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 4
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Method App\\Services\\BunnyCdnService\:\:attachPullZone\(\) should return App\\Models\\Site but returns App\\Models\\Site\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Method App\\Services\\BunnyCdnService\:\:errorMessage\(\) should return string but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Method App\\Services\\BunnyCdnService\:\:hostnameFromPayload\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Method App\\Services\\BunnyCdnService\:\:request\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Part \$domain \(mixed\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: app/Services/BunnyCdnService.php
+
+		-
+			message: '#^Argument of an invalid type list\<string\>\|false supplied for foreach, only iterables are supported\.$#'
+			identifier: foreach.nonIterable
+			count: 1
+			path: app/Services/CompromisedPasswordChecker.php
+
+		-
+			message: '#^Binary operation "\." between mixed and ''/'' results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/DataExportService.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 4
+			path: app/Services/DataExportService.php
+
+		-
+			message: '#^Method App\\Services\\DataExportService\:\:createExport\(\) should return App\\Models\\DataExportRequest but returns App\\Models\\DataExportRequest\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/DataExportService.php
+
+		-
+			message: '#^Method App\\Services\\DataExportService\:\:dumpFullSite\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/DataExportService.php
+
+		-
+			message: '#^Method App\\Services\\DataExportService\:\:dumpLocalDevKit\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/DataExportService.php
+
+		-
+			message: '#^Parameter \#1 \$file of method Illuminate\\Contracts\\Routing\\ResponseFactory\:\:download\(\) expects SplFileInfo\|string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DataExportService.php
+
+		-
+			message: '#^Parameter \#1 \$value of method Carbon\\Carbon\:\:addHours\(\) expects float\|int, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DataExportService.php
+
+		-
+			message: '#^Part \$phpVersion \(mixed\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: app/Services/DataExportService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$slug\.$#'
+			identifier: property.notFound
+			count: 5
+			path: app/Services/DatabasePromotionService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\BackupService\:\:createPreSyncBackup\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DatabasePromotionService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\DatabasePromotionService\:\:copySqliteToMariadb\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DatabasePromotionService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\SiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DatabasePromotionService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\SiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/DatabasePromotionService.php
+
+		-
+			message: '#^Parameter \#1 \$array of function array_filter expects array, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DatabaseSanitizerService.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(mixed\)\: bool\)\|null, Closure\(array\)\: bool given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DatabaseSanitizerService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\User\:\:\$sites\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/DeletionService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:withTrashed\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/DeletionService.php
+
+		-
+			message: '#^Parameter \#1 \$value of method Carbon\\Carbon\:\:addDays\(\) expects float\|int, mixed given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/DeletionService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:appliesToEnvironment\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Cannot access property \$user on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Cannot call method diffInSeconds\(\) on string\|null\.$#'
+			identifier: method.nonObject
+			count: 3
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Method App\\Services\\DeploymentService\:\:deploy\(\) should return App\\Models\\Deployment but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Method App\\Services\\DeploymentService\:\:deploy\(\) should return App\\Models\\Deployment but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Parameter \#1 \$deployment of method App\\Services\\DeploymentService\:\:failDeployment\(\) expects App\\Models\\Deployment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Parameter \#1 \$deployment of method App\\Services\\DeploymentService\:\:runDeployment\(\) expects App\\Models\\Deployment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Parameter \#2 \$site of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Site\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Parameter \#3 \$site of method App\\Services\\DeploymentService\:\:runDeployment\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/DeploymentService.php
+
+		-
+			message: '#^Binary operation "\." between non\-falsy\-string and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 2
+			path: app/Services/DomainVerifier.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/DomainVerifier.php
+
+		-
+			message: '#^Method App\\Services\\DomainVerifier\:\:verify\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/DomainVerifier.php
+
+		-
+			message: '#^Method App\\Services\\DomainVerifier\:\:verifyEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/DomainVerifier.php
+
+		-
+			message: '#^Parameter \#1 \$url of function parse_url expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/DomainVerifier.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$health_message\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Binary operation "\." between ''Maximum preview…'' and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Cannot call method decrement\(\) on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Method App\\Services\\EnvironmentService\:\:createDevelopEnvironment\(\) should return App\\Models\\Environment but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Method App\\Services\\EnvironmentService\:\:createPreviewEnvironment\(\) should return App\\Models\\Environment but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Method App\\Services\\EnvironmentService\:\:createProductionEnvironment\(\) should return App\\Models\\Environment but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Method App\\Services\\EnvironmentService\:\:performHealthCheck\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\EnvironmentService\:\:dispatchProvisionJob\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\SiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:getGithubTokenDecrypted\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:branches\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:exchangeCode\(\) should return string but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:fetchUser\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:fetchUser\(\) should return array but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:fetchVerifiedEmail\(\) has parameter \$githubUser with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:fetchVerifiedEmail\(\) should return string\|null but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:normaliseRepository\(\) has parameter \$repo with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:normaliseRepository\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:redirectUrl\(\) should return string but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:repositories\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\GitHubService\:\:repository\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Parameter \#1 \$array of function array_unique expects an array of values castable to string, list\<TValue\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<\(int\|string\),array\<mixed, mixed\>\>\:\:first\(\) expects \(callable\(non\-empty\-array\<mixed, mixed\>, int\|string\)\: bool\)\|null, Closure\(mixed\)\: mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Parameter \#1 \$repo of method App\\Services\\GitHubService\:\:normaliseRepository\(\) expects array, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Parameter \#1 \$value of function collect expects Illuminate\\Contracts\\Support\\Arrayable\<\(int\|string\), mixed\>\|iterable\<\(int\|string\), mixed\>\|null, mixed given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Unable to resolve the template type TKey in call to function collect$#'
+			identifier: argument.templateType
+			count: 3
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Unable to resolve the template type TValue in call to function collect$#'
+			identifier: argument.templateType
+			count: 3
+			path: app/Services/GitHubService.php
+
+		-
+			message: '#^Method App\\Services\\LocalAccessTokenService\:\:issue\(\) has parameter \$abilities with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/LocalAccessTokenService.php
+
+		-
+			message: '#^Method App\\Services\\LocalAccessTokenService\:\:issue\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/LocalAccessTokenService.php
+
+		-
+			message: '#^Method App\\Services\\LocalAccessTokenService\:\:normaliseAbilities\(\) has parameter \$abilities with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/LocalAccessTokenService.php
+
+		-
+			message: '#^Method App\\Services\\LocalAccessTokenService\:\:normaliseAbilities\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/LocalAccessTokenService.php
+
+		-
+			message: '#^Method App\\Services\\LogRedactor\:\:__construct\(\) has parameter \$patterns with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/LogRedactor.php
+
+		-
+			message: '#^Method App\\Services\\LogRedactor\:\:redact\(\) should return string but returns string\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/LogRedactor.php
+
+		-
+			message: '#^Property App\\Services\\LogRedactor\:\:\$patterns \(list\<array\{name\: string, pattern\: string\}\>\) does not accept array\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Services/LogRedactor.php
+
+		-
+			message: '#^Binary operation "\." between mixed and ''/'' results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 2
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 3
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:availableDrupalUpdates\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:dumpCodebase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:dumpDatabase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:dumpFiles\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:fetchGitLog\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:listBranches\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:pauseEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:prepareRuntimeConfig\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:restoreDatabase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:restoreFiles\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:resumeEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:runComposerInstall\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:runComposerUpdate\(\) has parameter \$packages with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:runComposerUpdate\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:runDrushCommand\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:runGitCommand\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:runGitCommand\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:runHealthCheck\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:runSqlOnDrupalDb\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\MockSiteProvisioningService\:\:syncCodebase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/MockSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\PasswordPolicy\:\:rules\(\) has parameter \$extra with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/PasswordPolicy.php
+
+		-
+			message: '#^Method App\\Services\\PasswordPolicy\:\:rules\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/PasswordPolicy.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$php_version\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$server_path\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Argument of an invalid type list\<string\>\|false supplied for foreach, only iterables are supported\.$#'
+			identifier: foreach.nonIterable
+			count: 2
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Binary operation "\." between ''\.'' and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Binary operation "\." between ''\:'' and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Binary operation "\." between non\-falsy\-string and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:withTrashed\(\)\.$#'
+			identifier: method.notFound
+			count: 2
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Cannot access offset string on mixed\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Cannot call method usesMariadb\(\) on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:availableDrupalUpdates\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:composerAuditPackages\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:decodeComposerJson\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:domainFor\(\) should return string but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:domainFromHost\(\) should return string but returns mixed\.$#'
+			identifier: return.type
+			count: 2
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:dumpCodebase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:dumpDatabase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:dumpFiles\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:fetchGitLog\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:gitExec\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:gitExec\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:listBranches\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:parseRemoteBranchRefs\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:pauseEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:phpVersionFor\(\) should return string but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:pipeBetweenContainers\(\) has parameter \$consumerArgs with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:pipeBetweenContainers\(\) has parameter \$producerArgs with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:pipeBetweenContainers\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:prepareRuntimeConfig\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:restoreDatabase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:restoreFiles\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:resumeEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runComposerInstall\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runComposerUpdate\(\) has parameter \$packages with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runComposerUpdate\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runDrushCommand\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runGitCommand\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runGitCommand\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runHealthCheck\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runProcess\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runProcess\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runSqlOnDrupalDb\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:runnerImageFor\(\) should return string but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:streamFromFile\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:streamFromFile\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:streamToFile\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:streamToFile\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:syncCodebase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\RealSiteProvisioningService\:\:gitExec\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 9
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\RealSiteProvisioningService\:\:containerName\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 18
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\RealSiteProvisioningService\:\:legacySolrContainerName\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\RealSiteProvisioningService\:\:volumeName\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Parameter \#1 \$string of function substr expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\RealSiteProvisioningService\:\:containerName\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Parameter \#2 \$haystack of function in_array expects array, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/RealSiteProvisioningService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SecurityUpdateRun\:\:\$site\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\SecurityUpdateRun\:\:\$updateEnvironment\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Binary operation "\." between ''\:'' and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Binary operation "\." between non\-falsy\-string and mixed results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:appendLog\(\)\.$#'
+			identifier: method.notFound
+			count: 2
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Cannot access property \$health_message on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Method App\\Services\\SecurityUpdateService\:\:applyUpdates\(\) has parameter \$selectedPackageIds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Method App\\Services\\SecurityUpdateService\:\:checkAndCreateRun\(\) should return App\\Models\\SecurityUpdateRun but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SecurityUpdateService\:\:clearInstallerMarker\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:restoreDatabase\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:restoreFiles\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:runComposerUpdate\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:runGitCommand\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\SiteProvisioningService\:\:runHealthCheck\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#1 \$run of method App\\Services\\SecurityUpdateService\:\:performUpdateCheck\(\) expects App\\Models\\SecurityUpdateRun, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#1 \$source of method App\\Services\\SiteProvisioningService\:\:syncCodebase\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\BackupService\:\:createManualBackup\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\SecurityUpdateService\:\:runDrushOrFail\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\SiteProvisioningService\:\:createEnvironment\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#2 \$from of method App\\Services\\SiteProvisioningService\:\:mergeBranch\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#2 \$inputPath of method App\\Services\\SiteProvisioningService\:\:restoreDatabase\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#2 \$inputPath of method App\\Services\\SiteProvisioningService\:\:restoreFiles\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#2 \$target of method App\\Services\\SiteProvisioningService\:\:syncCodebase\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Parameter \#3 \$user of method App\\Services\\BackupService\:\:createManualBackup\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SecurityUpdateService.php
+
+		-
+			message: '#^Method App\\Services\\ShellTokenService\:\:mint\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/ShellTokenService.php
+
+		-
+			message: '#^Method App\\Services\\ShellTokenService\:\:secret\(\) should return string but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/ShellTokenService.php
+
+		-
+			message: '#^Method App\\Services\\ShellTokenService\:\:verify\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/ShellTokenService.php
+
+		-
+			message: '#^Parameter \#1 \$bytes of method App\\Services\\ShellTokenService\:\:base64UrlEncode\(\) expects string, string\|false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ShellTokenService.php
+
+		-
+			message: '#^Parameter \#1 \$value of method Carbon\\Carbon\:\:addSeconds\(\) expects float\|int, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ShellTokenService.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:availableDrupalUpdates\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:dumpCodebase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:dumpDatabase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:dumpFiles\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:fetchGitLog\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:listBranches\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:pauseEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:prepareRuntimeConfig\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:restoreDatabase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:restoreFiles\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:resumeEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:runComposerInstall\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:runComposerUpdate\(\) has parameter \$packages with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:runComposerUpdate\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:runDrushCommand\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:runGitCommand\(\) has parameter \$args with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:runGitCommand\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:runHealthCheck\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:runSqlOnDrupalDb\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:sanitiseLogOutput\(\) should return string but returns string\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\SiteProvisioningService\:\:syncCodebase\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SiteProvisioningService.php
+
+		-
+			message: '#^Cannot access property \$redis_enabled on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Cannot call method usesMariadb\(\) on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 5
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\SiteSettingsGenerator\:\:emailBlock\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\SiteSettingsGenerator\:\:mariadbBlock\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\SiteSettingsGenerator\:\:redisBlock\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\SiteSettingsGenerator\:\:siteAccessBlock\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Parameter \#1 \$string of function addslashes expects string, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SiteSettingsGenerator.php
+
+		-
+			message: '#^Cannot access property \$user on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/SyncService.php
+
+		-
+			message: '#^Method App\\Services\\SyncService\:\:sync\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/SyncService.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\BackupService\:\:createManualBackup\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SyncService.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\BackupService\:\:createPreSyncBackup\(\) expects App\\Models\\Site, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SyncService.php
+
+		-
+			message: '#^Parameter \#2 \$inputPath of method App\\Services\\SiteProvisioningService\:\:restoreDatabase\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SyncService.php
+
+		-
+			message: '#^Parameter \#2 \$inputPath of method App\\Services\\SiteProvisioningService\:\:restoreFiles\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SyncService.php
+
+		-
+			message: '#^Parameter \#2 \$site of method App\\Services\\ActionRecorder\:\:start\(\) expects App\\Models\\Site\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/SyncService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$custom_domain\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/TenantCertificateService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$custom_domain_verified\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/TenantCertificateService.php
+
+		-
+			message: '#^Method App\\Services\\TenantCertificateService\:\:ensureAll\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/TenantCertificateService.php
+
+		-
+			message: '#^Method App\\Services\\TenantCertificateService\:\:ensureEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/TenantCertificateService.php
+
+		-
+			message: '#^Method App\\Services\\TenantCertificateService\:\:hostsForEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/TenantCertificateService.php
+
+		-
+			message: '#^Parameter \#1 \$host of method App\\Services\\TenantCertificateService\:\:ensureHost\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/TenantCertificateService.php
+
+		-
+			message: '#^Parameter \#1 \$url of function parse_url expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/TenantCertificateService.php
+
+		-
+			message: '#^Unable to resolve the template type T in call to function array_values$#'
+			identifier: argument.templateType
+			count: 1
+			path: app/Services/TenantCertificateService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$server_path\.$#'
+			identifier: property.notFound
 			count: 1
 			path: app/Services/TraefikRouter.php
 
 		-
-			message: '#^Relation ''site'' is not found in App\\Models\\Environment model\.$#'
-			identifier: larastan.relationExistence
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
 			count: 1
 			path: app/Services/TraefikRouter.php
+
+		-
+			message: '#^Method App\\Services\\TraefikRouter\:\:routerDefinition\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/TraefikRouter.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\TraefikRouter\:\:serviceName\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/TraefikRouter.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\TraefikRouter\:\:usesHttps\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/TraefikRouter.php
+
+		-
+			message: '#^Parameter \#1 \$host of method App\\Services\\TraefikRouter\:\:routerDefinition\(\) expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/TraefikRouter.php
+
+		-
+			message: '#^Parameter \#1 \$url of function parse_url expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/TraefikRouter.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$bandwidth_bytes\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$db_name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$db_size_bytes\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$files_size_bytes\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$recorded_at\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$visits\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:notify\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Cannot cast mixed to float\.$#'
+			identifier: cast.double
+			count: 2
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 4
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Method App\\Services\\UsageService\:\:getMockUsage\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Method App\\Services\\UsageService\:\:measureRealUsage\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Parameter \#1 \$env of method App\\Services\\UsageService\:\:dockerDuBytes\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Parameter \#1 \$site of method App\\Services\\BillingService\:\:syncCdnOverageUsage\(\) expects App\\Models\\Site, App\\Models\\Site\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Parameter \#2 \$env of method App\\Services\\UsageService\:\:mariadbSizeBytes\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Parameter \#3 \$subject of function str_replace expects array\<string\>\|string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Property App\\Services\\UsageService\:\:\$limitThreshold \(float\) does not accept mixed\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Property App\\Services\\UsageService\:\:\$limits \(array\) does not accept mixed\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Property App\\Services\\UsageService\:\:\$limits type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Property App\\Services\\UsageService\:\:\$warnThreshold \(float\) does not accept mixed\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>visits" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/UsageService.php
+
+		-
+			message: '#^Parameter \#1 \$title of static method Illuminate\\Support\\Str\:\:slug\(\) expects string, bool\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: config/database.php
+
+		-
+			message: '#^Parameter \#1 \$title of static method Illuminate\\Support\\Str\:\:slug\(\) expects string, bool\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: config/session.php
+
+		-
+			message: '#^Class Database\\Factories\\AgencyFactory extends generic class Illuminate\\Database\\Eloquent\\Factories\\Factory but does not specify its types\: TModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: database/factories/AgencyFactory.php
+
+		-
+			message: '#^Class Database\\Factories\\EnvironmentFactory extends generic class Illuminate\\Database\\Eloquent\\Factories\\Factory but does not specify its types\: TModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: database/factories/EnvironmentFactory.php
+
+		-
+			message: '#^Class Database\\Factories\\SiteFactory extends generic class Illuminate\\Database\\Eloquent\\Factories\\Factory but does not specify its types\: TModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: database/factories/SiteFactory.php
+
+		-
+			message: '#^Parameter \#1 \$string of function ucwords expects string, array\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: database/factories/SiteFactory.php
+
+		-
+			message: '#^Parameter \#1 \$title of static method Illuminate\\Support\\Str\:\:slug\(\) expects string, array\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: database/factories/SiteFactory.php
+
+		-
+			message: '#^Class Database\\Factories\\UserFactory extends generic class Illuminate\\Database\\Eloquent\\Factories\\Factory but does not specify its types\: TModel$#'
+			identifier: missingType.generics
+			count: 1
+			path: database/factories/UserFactory.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\User\:\:\$ownedAgency\.$#'
+			identifier: property.notFound
+			count: 1
+			path: database/seeders/DatabaseSeeder.php
 
 		-
 			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
 			identifier: larastan.noEnvCallsOutsideOfConfig
 			count: 2
 			path: database/seeders/DatabaseSeeder.php
+
+		-
+			message: '#^Parameter \#1 \$value of static method Illuminate\\Support\\Facades\\Hash\:\:make\(\) expects string, bool\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: database/seeders/DatabaseSeeder.php
+
+		-
+			message: '#^Part \$email \(mixed\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: routes/web.php

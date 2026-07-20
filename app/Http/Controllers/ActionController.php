@@ -66,7 +66,7 @@ class ActionController extends Controller
 
         return match ($action->type) {
             'deploy' => $this->retryDeploy($site, $env, $user, $meta['branch'] ?? $env?->branch),
-            'sync' => $this->retrySync($site, $env, $user, $meta['source_id'] ?? null, $meta['mode'] ?? 'full'),
+            'sync' => $this->retrySync($env, $user, $meta['source_id'] ?? null, $meta['mode'] ?? 'full'),
             'cache_clear' => $this->retryDrushCommand($site, $env, $user, 'cache_clear', 'cache:rebuild', "Clear Drupal cache on {$env->name}"),
             'cron' => $this->retryDrushCommand($site, $env, $user, 'cron', 'cron', "Run Drupal cron on {$env->name}"),
             'provision' => $this->retryProvision($site, $user),
@@ -74,7 +74,7 @@ class ActionController extends Controller
         };
     }
 
-    private function retryProvision(Site $site, $user)
+    private function retryProvision(Site $site, ?\App\Models\User $user)
     {
         $this->authorize('update', $site);
 
@@ -97,7 +97,7 @@ class ActionController extends Controller
         return back()->with('success', 'Provisioning re-queued.');
     }
 
-    private function retryDeploy(Site $site, ?\App\Models\Environment $env, $user, ?string $branch)
+    private function retryDeploy(Site $site, ?\App\Models\Environment $env, ?\App\Models\User $user, ?string $branch)
     {
         if (! $env || ! $branch) {
             return back()->with('error', 'Cannot retry deploy: missing environment or branch.');
@@ -119,7 +119,7 @@ class ActionController extends Controller
         return back()->with('success', 'Deploy re-queued.');
     }
 
-    private function retrySync(Site $site, ?\App\Models\Environment $env, $user, ?int $sourceId, string $mode)
+    private function retrySync(?\App\Models\Environment $env, $user, ?int $sourceId, string $mode)
     {
         if (! $env || ! $sourceId) {
             return back()->with('error', 'Cannot retry sync: missing environment or source.');
@@ -135,9 +135,9 @@ class ActionController extends Controller
         return back()->with('success', 'Sync re-queued.');
     }
 
-    private function retryDrushCommand(Site $site, ?\App\Models\Environment $env, $user, string $type, string $drush, string $message)
+    private function retryDrushCommand(Site $site, ?\App\Models\Environment $env, ?\App\Models\User $user, string $type, string $drush, string $message)
     {
-        if (! $env) {
+        if (! $env instanceof \App\Models\Environment) {
             return back()->with('error', 'Cannot retry: missing environment.');
         }
         $recorder = app(\App\Services\ActionRecorder::class);
@@ -145,12 +145,12 @@ class ActionController extends Controller
 
         $action = $recorder->start($type, $site, $env, $user, "Retry: {$message}");
         $result = $provisioner->runDrushCommand($env, $drush);
-        $action->update(['log' => ($action->log ?? '') . trim($result['output']) . "\n"]);
+        $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
 
         if ($result['success']) {
             $action->succeed('Done.');
         } else {
-            $action->fail("drush {$drush} failed: " . trim($result['output']));
+            $action->fail("drush {$drush} failed: " . trim((string) $result['output']));
         }
 
         return back();

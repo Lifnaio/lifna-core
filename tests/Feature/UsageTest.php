@@ -3,7 +3,7 @@
 use App\Models\Site;
 use App\Models\UsageRecord;
 
-test('usage at 80% shows warning', function () {
+test('usage at 80% shows warning', function (): void {
     $site = Site::factory()->create(['status' => 'active']);
 
     $limits = config('lifna.usage_limits');
@@ -25,7 +25,7 @@ test('usage at 80% shows warning', function () {
     expect($record->hasAnyWarning())->toBeTrue();
 });
 
-test('usage at 100% marks over limit', function () {
+test('usage at 100% marks over limit', function (): void {
     $site = Site::factory()->create(['status' => 'active']);
 
     $limits = config('lifna.usage_limits');
@@ -44,7 +44,7 @@ test('usage at 100% marks over limit', function () {
     expect($record->over_limit)->toBeTrue();
 });
 
-test('visits percent calculation is correct', function () {
+test('visits percent calculation is correct', function (): void {
     $site = Site::factory()->create();
     $limits = config('lifna.usage_limits');
 

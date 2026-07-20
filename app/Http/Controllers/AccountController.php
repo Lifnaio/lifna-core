@@ -14,9 +14,9 @@ class AccountController extends Controller
     public function show(Request $request)
     {
         $user = $request->user();
-        $exports = $user->dataExportRequests ?? collect();
+        $user->dataExportRequests ?? collect();
 
-        return view('account.index', compact('user'));
+        return view('account.index', ['user' => $user]);
     }
 
     public function updateProfile(Request $request)

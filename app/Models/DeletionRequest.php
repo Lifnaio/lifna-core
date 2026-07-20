@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +13,7 @@ class DeletionRequest extends Model
         'status', 'reason', 'scheduled_for', 'processed_at', 'processing_log',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

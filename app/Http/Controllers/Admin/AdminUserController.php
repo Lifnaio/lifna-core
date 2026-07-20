@@ -25,7 +25,7 @@ class AdminUserController extends Controller
             ->latest()
             ->paginate(25);
 
-        return view('admin.users.index', compact('users'));
+        return view('admin.users.index', ['users' => $users]);
     }
 
     public function store(Request $request, PasswordPolicy $passwordPolicy): RedirectResponse
@@ -177,7 +177,7 @@ class AdminUserController extends Controller
         ]);
         $user->loadCount('sites');
 
-        return view('admin.users.confirm-delete', compact('user'));
+        return view('admin.users.confirm-delete', ['user' => $user]);
     }
 
     public function destroy(Request $request, User $user, DeletionService $deletionService): RedirectResponse

@@ -39,7 +39,7 @@ class SiteUsageController extends Controller
             ->orderByDesc('recorded_at')
             ->first(['recorded_at', 'visits']);
 
-        $storageSeries = $snapshots->map(fn ($s) => [
+        $storageSeries = $snapshots->map(fn ($s): array => [
             'date' => $s->recorded_at->format('Y-m-d'),
             'db_mb' => round($s->db_size_bytes / 1024 / 1024, 2),
             'files_mb' => round($s->files_size_bytes / 1024 / 1024, 2),

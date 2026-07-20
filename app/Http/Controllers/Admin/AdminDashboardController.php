@@ -40,6 +40,6 @@ class AdminDashboardController extends Controller
             ->where('created_at', '>=', now()->subDay())
             ->latest('id')->take(10)->get();
 
-        return view('admin.dashboard', compact('stats', 'recentSites', 'openTickets', 'recentUsers', 'failedDeploys'));
+        return view('admin.dashboard', ['stats' => $stats, 'recentSites' => $recentSites, 'openTickets' => $openTickets, 'recentUsers' => $recentUsers, 'failedDeploys' => $failedDeploys]);
     }
 }

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 
-test('user can update their account email and name', function () {
+test('user can update their account email and name', function (): void {
     $user = User::factory()->create([
         'name' => 'Old Name',
         'email' => 'old@example.com',
@@ -26,7 +26,7 @@ test('user can update their account email and name', function () {
     expect($user->email)->toBe('new@example.com');
 });
 
-test('account password form shows a strength indicator', function () {
+test('account password form shows a strength indicator', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -39,7 +39,7 @@ test('account password form shows a strength indicator', function () {
         ->assertSee('Symbol');
 });
 
-test('user email must be unique', function () {
+test('user email must be unique', function (): void {
     User::factory()->create(['email' => 'taken@example.com']);
     $user = User::factory()->create(['email' => 'current@example.com']);
 
@@ -53,7 +53,7 @@ test('user email must be unique', function () {
     expect($user->fresh()->email)->toBe('current@example.com');
 });
 
-test('user can update their password with current password', function () {
+test('user can update their password with current password', function (): void {
     $user = User::factory()->create([
         'password' => Hash::make('current-password'),
     ]);
@@ -70,7 +70,7 @@ test('user can update their password with current password', function () {
     expect(Hash::check('New-secure-password1!', $user->fresh()->password))->toBeTrue();
 });
 
-test('user cannot update password with wrong current password', function () {
+test('user cannot update password with wrong current password', function (): void {
     $user = User::factory()->create([
         'password' => Hash::make('current-password'),
     ]);
@@ -86,7 +86,7 @@ test('user cannot update password with wrong current password', function () {
     expect(Hash::check('current-password', $user->fresh()->password))->toBeTrue();
 });
 
-test('user cannot update password to a weak password', function () {
+test('user cannot update password to a weak password', function (): void {
     $user = User::factory()->create([
         'password' => Hash::make('current-password'),
     ]);
@@ -102,7 +102,7 @@ test('user cannot update password to a weak password', function () {
     expect(Hash::check('current-password', $user->fresh()->password))->toBeTrue();
 });
 
-test('user can start GitHub connection', function () {
+test('user can start GitHub connection', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
     config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
@@ -114,13 +114,13 @@ test('user can start GitHub connection', function () {
     $response->assertRedirect();
 
     $location = $response->headers->get('Location');
-    expect(str_starts_with($location, 'https://github.com/login/oauth/authorize?'))->toBeTrue()
+    expect(str_starts_with((string) $location, 'https://github.com/login/oauth/authorize?'))->toBeTrue()
         ->and($location)->toContain('client_id=client-id')
         ->and($location)->toContain('redirect_uri=https%3A%2F%2Flifna.ddev.site%2Fgithub%2Fcallback')
         ->and(session('github_oauth_state'))->not->toBeEmpty();
 });
 
-test('user can start GitHub connection from site creation', function () {
+test('user can start GitHub connection from site creation', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
     config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
@@ -135,7 +135,7 @@ test('user can start GitHub connection from site creation', function () {
         ->and(session('github_oauth_return_to'))->toBe('sites.create');
 });
 
-test('GitHub callback stores encrypted connection token', function () {
+test('GitHub callback stores encrypted connection token', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
     config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
@@ -162,7 +162,7 @@ test('GitHub callback stores encrypted connection token', function () {
         ->and(DB::table('users')->where('id', $user->id)->value('github_token'))->not->toBe('gho_connected_token');
 });
 
-test('GitHub callback cannot connect a GitHub account already linked to another user', function () {
+test('GitHub callback cannot connect a GitHub account already linked to another user', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
     config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
@@ -196,14 +196,14 @@ test('GitHub callback cannot connect a GitHub account already linked to another 
         ->and($linkedUser->fresh()->getGithubTokenDecrypted())->toBe('gho_existing_token');
 });
 
-test('database enforces one Lifna account per GitHub account', function () {
+test('database enforces one Lifna account per GitHub account', function (): void {
     User::factory()->create(['github_id' => '12345']);
 
     expect(fn () => User::factory()->create(['github_id' => '12345']))
         ->toThrow(QueryException::class);
 });
 
-test('GitHub callback returns to site creation when started there', function () {
+test('GitHub callback returns to site creation when started there', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
     config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
@@ -227,7 +227,7 @@ test('GitHub callback returns to site creation when started there', function () 
     expect($user->fresh()->hasGithubConnection())->toBeTrue();
 });
 
-test('user can disconnect GitHub', function () {
+test('user can disconnect GitHub', function (): void {
     $user = User::factory()->create([
         'github_id' => '12345',
         'github_username' => 'octocat',

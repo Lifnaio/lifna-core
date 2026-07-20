@@ -56,11 +56,17 @@ jobs:
           npm ci
           npm run build
 
-      - name: Run quality checks
-        run: |
-          composer lint
-          composer analyse
-          npm run lint
+      - name: Check PHP coding standards
+        run: composer lint
+
+      - name: Check automated refactors
+        run: composer rector
+
+      - name: Run static analysis
+        run: composer analyse
+
+      - name: Check frontend coding standards
+        run: npm run lint
 
       - name: Run tests
         env:

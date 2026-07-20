@@ -6,7 +6,7 @@ use App\Models\Site;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
 });
 
@@ -18,7 +18,7 @@ function adminSiteManager(): User
     return $admin;
 }
 
-test('admin sites screen shows system health and usage', function () {
+test('admin sites screen shows system health and usage', function (): void {
     $admin = adminSiteManager();
     $owner = User::factory()->create(['name' => 'Ops Customer', 'email' => 'ops@example.com']);
     $site = Site::factory()->create([
@@ -66,7 +66,7 @@ test('admin sites screen shows system health and usage', function () {
         ->assertSee('Warning');
 });
 
-test('admin can delete a site from the system view', function () {
+test('admin can delete a site from the system view', function (): void {
     $admin = adminSiteManager();
     $site = Site::factory()->create([
         'name' => 'Delete Site',
@@ -115,7 +115,7 @@ test('admin can delete a site from the system view', function () {
     expect($request->status)->toBe('completed');
 });
 
-test('non admins cannot access the system sites screen', function () {
+test('non admins cannot access the system sites screen', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)

@@ -17,6 +17,7 @@ class Backup extends Model
         'size_bytes', 'checksum', 'notes', 'expires_at', 'deleted_at_storage',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

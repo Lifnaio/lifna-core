@@ -4,7 +4,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 
-test('owner can attach a domain to a non-prod env', function () {
+test('owner can attach a domain to a non-prod env', function (): void {
     $owner = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $owner->id]);
     $env = Environment::factory()->create([
@@ -23,7 +23,7 @@ test('owner can attach a domain to a non-prod env', function () {
     expect($env->fresh()->domain_status)->toBe('pending');
 });
 
-test('attaching a domain to production is rejected', function () {
+test('attaching a domain to production is rejected', function (): void {
     $owner = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $owner->id]);
     $env = Environment::factory()->create([
@@ -40,7 +40,7 @@ test('attaching a domain to production is rejected', function () {
     expect($env->fresh()->custom_domain)->toBeNull();
 });
 
-test('non-owner cannot attach a domain', function () {
+test('non-owner cannot attach a domain', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview']);
 
@@ -51,7 +51,7 @@ test('non-owner cannot attach a domain', function () {
         ->assertForbidden();
 });
 
-test('removing a domain clears all verification fields', function () {
+test('removing a domain clears all verification fields', function (): void {
     $owner = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $owner->id]);
     $env = Environment::factory()->create([
@@ -74,7 +74,7 @@ test('removing a domain clears all verification fields', function () {
     expect($env->ssl_status)->toBe('none');
 });
 
-test('invalid domain format is rejected', function () {
+test('invalid domain format is rejected', function (): void {
     $owner = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $owner->id]);
     $env = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview']);

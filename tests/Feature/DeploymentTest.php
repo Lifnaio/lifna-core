@@ -7,7 +7,7 @@ use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 
-test('deployment failure marks environment as failed', function () {
+test('deployment failure marks environment as failed', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([
         'site_id' => $site->id,
@@ -27,7 +27,7 @@ test('deployment failure marks environment as failed', function () {
     expect($env->status)->toBe('active');
 });
 
-test('deployment log contains timestamps', function () {
+test('deployment log contains timestamps', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
 
@@ -40,7 +40,7 @@ test('deployment log contains timestamps', function () {
     expect($deployment->log)->toContain('drush cr');
 });
 
-test('deployment prepares runtime config after composer install', function () {
+test('deployment prepares runtime config after composer install', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
     $provisioner = new class extends MockSiteProvisioningService
@@ -80,7 +80,7 @@ test('deployment prepares runtime config after composer install', function () {
     expect($deployment->log)->toContain('runtime prepared');
 });
 
-test('deployment clears stale failed health when Drupal install is pending', function () {
+test('deployment clears stale failed health when Drupal install is pending', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([
         'site_id' => $site->id,
@@ -121,7 +121,7 @@ test('deployment clears stale failed health when Drupal install is pending', fun
     expect($env->fresh()->health_message)->toContain('Drupal not yet installed');
 });
 
-test('deployment log does not contain secrets', function () {
+test('deployment log does not contain secrets', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
 
@@ -133,7 +133,7 @@ test('deployment log does not contain secrets', function () {
     expect($deployment->log)->not->toContain('STRIPE_SECRET=');
 });
 
-test('deployment records start and finish timestamps', function () {
+test('deployment records start and finish timestamps', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
 
@@ -144,7 +144,7 @@ test('deployment records start and finish timestamps', function () {
     expect($deployment->duration_seconds)->toBeGreaterThanOrEqual(0);
 });
 
-test('real deployment fails clearly when environment has no provisioned container', function () {
+test('real deployment fails clearly when environment has no provisioned container', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([
         'site_id' => $site->id,
@@ -161,7 +161,7 @@ test('real deployment fails clearly when environment has no provisioned containe
     expect($env->fresh()->health_message)->toBe('Environment has no provisioned container. Retry site provisioning before deploying.');
 });
 
-test('composer failure output is copied into the action log', function () {
+test('composer failure output is copied into the action log', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([
         'site_id' => $site->id,

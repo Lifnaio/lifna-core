@@ -15,7 +15,7 @@ class LogRedactor
     /**
      * @var list<array{name: string, pattern: string}>
      */
-    private array $patterns;
+    private readonly array $patterns;
 
     public function __construct(?array $patterns = null)
     {
@@ -48,16 +48,16 @@ class LogRedactor
             // Patterns with a captured prefix (inline_password, env_assignment_secret)
             // preserve the key/flag and only blank the value, so reviewers know WHICH
             // setting was being changed without seeing the secret itself.
-            if (str_contains($rule['pattern'], '(') && ! str_starts_with($rule['pattern'], '/(?')) {
-                $out = preg_replace_callback($rule['pattern'], function (array $m) use ($rule) {
+            if (str_contains((string) $rule['pattern'], '(') && ! str_starts_with((string) $rule['pattern'], '/(?')) {
+                $out = preg_replace_callback($rule['pattern'], function (array $m) use ($rule): string {
                     if (count($m) >= 3) {
                         return $m[1] . '[REDACTED:' . $rule['name'] . ']';
                     }
 
                     return '[REDACTED:' . $rule['name'] . ']';
-                }, $out);
+                }, (string) $out);
             } else {
-                $out = preg_replace($rule['pattern'], '[REDACTED:' . $rule['name'] . ']', $out);
+                $out = preg_replace($rule['pattern'], '[REDACTED:' . $rule['name'] . ']', (string) $out);
             }
         }
 

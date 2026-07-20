@@ -6,20 +6,20 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
     Role::firstOrCreate(['name' => 'agency', 'guard_name' => 'web']);
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
 });
 
-test('login remains accessible', function () {
+test('login remains accessible', function (): void {
     $this->get(route('login'))
         ->assertOk()
         ->assertSee('Sign in to Lifna')
         ->assertSee('Register interest');
 });
 
-test('public register route shows github signup', function () {
+test('public register route shows github signup', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
@@ -29,14 +29,14 @@ test('public register route shows github signup', function () {
         ->assertSee('Continue with GitHub');
 });
 
-test('marketing page promotes interest instead of public signup', function () {
+test('marketing page promotes interest instead of public signup', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
         ->assertSee('Register interest')
         ->assertDontSee('Start free');
 });
 
-test('public signup post is disabled and does not create a user', function () {
+test('public signup post is disabled and does not create a user', function (): void {
     $response = $this->post(route('register.post'), [
         'name' => 'Jane Dev',
         'email' => 'jane@example.com',
@@ -52,7 +52,7 @@ test('public signup post is disabled and does not create a user', function () {
     expect(User::where('email', 'jane@example.com')->exists())->toBeFalse();
 });
 
-test('guest can start github registration', function () {
+test('guest can start github registration', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
     config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
@@ -62,14 +62,14 @@ test('guest can start github registration', function () {
     $response->assertRedirect();
 
     $location = $response->headers->get('Location');
-    expect(str_starts_with($location, 'https://github.com/login/oauth/authorize?'))->toBeTrue()
+    expect(str_starts_with((string) $location, 'https://github.com/login/oauth/authorize?'))->toBeTrue()
         ->and($location)->toContain('client_id=client-id')
         ->and($location)->toContain('scope=repo+read%3Auser+user%3Aemail')
         ->and(session('github_oauth_state'))->not->toBeEmpty()
         ->and(session('github_oauth_return_to'))->toBe('dashboard');
 });
 
-test('github callback creates a customer account and signs the user in', function () {
+test('github callback creates a customer account and signs the user in', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
     config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
@@ -107,7 +107,7 @@ test('github callback creates a customer account and signs the user in', functio
     $this->assertAuthenticatedAs($user);
 });
 
-test('github callback signs in an existing user with the same verified email', function () {
+test('github callback signs in an existing user with the same verified email', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
@@ -139,7 +139,7 @@ test('github callback signs in an existing user with the same verified email', f
     $this->assertAuthenticatedAs($user->fresh());
 });
 
-test('github callback uses a verified non primary email when primary email is unavailable', function () {
+test('github callback uses a verified non primary email when primary email is unavailable', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
@@ -169,7 +169,7 @@ test('github callback uses a verified non primary email when primary email is un
     $this->assertAuthenticatedAs($user);
 });
 
-test('github callback signs in an existing github-linked user when emails are unavailable', function () {
+test('github callback signs in an existing github-linked user when emails are unavailable', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
@@ -198,7 +198,7 @@ test('github callback signs in an existing github-linked user when emails are un
     $this->assertAuthenticatedAs($user->fresh());
 });
 
-test('github callback asks existing users to connect github when emails are unavailable', function () {
+test('github callback asks existing users to connect github when emails are unavailable', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
@@ -224,7 +224,7 @@ test('github callback asks existing users to connect github when emails are unav
     expect(User::where('github_id', '12345')->exists())->toBeFalse();
 });
 
-test('github callback does not sign in blocked users', function () {
+test('github callback does not sign in blocked users', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
@@ -250,7 +250,7 @@ test('github callback does not sign in blocked users', function () {
     expect($user->fresh()->github_id)->toBeNull();
 });
 
-test('github registration fails when account identity is incomplete', function () {
+test('github registration fails when account identity is incomplete', function (): void {
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
@@ -269,7 +269,7 @@ test('github registration fails when account identity is incomplete', function (
     expect(User::where('github_id', '12345')->exists())->toBeFalse();
 });
 
-test('interest form saves a lead', function () {
+test('interest form saves a lead', function (): void {
     $response = $this->post(route('interest.store'), [
         'name' => 'Agency Owner',
         'email' => 'owner@example.com',
@@ -287,7 +287,7 @@ test('interest form saves a lead', function () {
     expect($registration->account_type)->toBe('agency');
 });
 
-test('interest form validates required fields', function () {
+test('interest form validates required fields', function (): void {
     $this->post(route('interest.store'), [
         'name' => '',
         'email' => 'not-an-email',
@@ -296,7 +296,7 @@ test('interest form validates required fields', function () {
     ])->assertSessionHasErrors(['name', 'email', 'account_type', 'message']);
 });
 
-test('admin can view interest registrations', function () {
+test('admin can view interest registrations', function (): void {
     $admin = User::factory()->create();
     $admin->assignRole('admin');
 
@@ -316,7 +316,7 @@ test('admin can view interest registrations', function () {
         ->assertSee('Lead Co');
 });
 
-test('non-admin cannot view interest registrations', function () {
+test('non-admin cannot view interest registrations', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)

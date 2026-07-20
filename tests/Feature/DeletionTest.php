@@ -7,11 +7,11 @@ use App\Models\User;
 use App\Services\DeletionService;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
 });
 
-test('account deletion creates a deletion request', function () {
+test('account deletion creates a deletion request', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -26,7 +26,7 @@ test('account deletion creates a deletion request', function () {
     expect($request->scheduled_for->isFuture())->toBeTrue();
 });
 
-test('account deletion is scheduled after retention period', function () {
+test('account deletion is scheduled after retention period', function (): void {
     $user = User::factory()->create();
     $service = app(DeletionService::class);
     $request = $service->requestAccountDeletion($user);
@@ -35,7 +35,7 @@ test('account deletion is scheduled after retention period', function () {
     expect($request->scheduled_for->format('Y-m-d'))->toBe($expectedDate);
 });
 
-test('account deletion request logs the user out', function () {
+test('account deletion request logs the user out', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -47,7 +47,7 @@ test('account deletion request logs the user out', function () {
     $this->assertGuest();
 });
 
-test('site deletion request marks site as deleting', function () {
+test('site deletion request marks site as deleting', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id, 'status' => 'active']);
 
@@ -65,7 +65,7 @@ test('site deletion request marks site as deleting', function () {
     expect($deletionRequest->type)->toBe('site');
 });
 
-test('expired data export files are purged', function () {
+test('expired data export files are purged', function (): void {
     $user = User::factory()->create();
     $path = storage_path('framework/testing/expired-export.sql.gz');
     @mkdir(dirname($path), 0775, true);

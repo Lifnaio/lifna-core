@@ -15,14 +15,14 @@ return new class extends Migration
             DB::statement("ALTER TABLE sites MODIFY billing_status ENUM('free','active','past_due','restricted','suspended','cancelled','billing_required') NOT NULL DEFAULT 'free'");
         }
 
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->timestamp('payment_failed_at')->nullable()->after('billing_started_at');
         });
     }
 
     public function down(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->dropColumn('payment_failed_at');
         });
         if (DB::getDriverName() !== 'sqlite') {

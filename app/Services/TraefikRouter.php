@@ -47,7 +47,7 @@ class TraefikRouter
             ->whereHas('site', fn ($query) => $query->whereNotIn('status', ['deleted', 'deleting']))
             ->with('site')
             ->get()
-            ->each(function (Environment $env) use (&$routers, &$services) {
+            ->each(function (Environment $env) use (&$routers, &$services): void {
                 $host = parse_url($env->url, PHP_URL_HOST);
                 if (! $host) {
                     return;
@@ -76,7 +76,7 @@ class TraefikRouter
             ->whereNotIn('status', ['deleted', 'deleting'])
             ->with('productionEnvironment')
             ->get()
-            ->each(function ($site) use (&$routers) {
+            ->each(function ($site) use (&$routers): void {
                 $env = $site->productionEnvironment;
                 if (! $env || ! $env->server_path) {
                     return;

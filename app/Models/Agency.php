@@ -15,6 +15,7 @@ class Agency extends Model
         'stripe_id', 'payout_balance', 'discount_status', 'discount_percent', 'active',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

@@ -72,12 +72,12 @@ class BackupService
 
         $dbResult = $this->provisioner->dumpDatabase($env, $dbPath);
         if (! $dbResult['success']) {
-            throw new \RuntimeException('Database dump failed: ' . trim($dbResult['output']));
+            throw new \RuntimeException('Database dump failed: ' . trim((string) $dbResult['output']));
         }
 
         $filesResult = $this->provisioner->dumpFiles($env, $filesPath);
         if (! $filesResult['success']) {
-            throw new \RuntimeException('Files dump failed: ' . trim($filesResult['output']));
+            throw new \RuntimeException('Files dump failed: ' . trim((string) $filesResult['output']));
         }
 
         $sizeBytes = (file_exists($dbPath) ? filesize($dbPath) : 0)

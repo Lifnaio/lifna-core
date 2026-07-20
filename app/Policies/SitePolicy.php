@@ -20,11 +20,8 @@ class SitePolicy
         if ($site->user_id === $user->id) {
             return true;
         }
-        if ($site->agency_id && $user->agencies()->where('agencies.id', $site->agency_id)->exists()) {
-            return true;
-        }
 
-        return false;
+        return $site->agency_id && $user->agencies()->where('agencies.id', $site->agency_id)->exists();
     }
 
     public function create(User $user): bool

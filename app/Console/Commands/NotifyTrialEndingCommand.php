@@ -25,7 +25,7 @@ class NotifyTrialEndingCommand extends Command
             Site::with('user')
                 ->whereDate('trial_ends_at', $target->toDateString())
                 ->where('billing_status', 'free')
-                ->each(function (Site $site) use ($daysOut, &$sent) {
+                ->each(function (Site $site) use ($daysOut, &$sent): void {
                     $site->user?->notify(new TrialEndingNotification($site, $daysOut));
                     $sent++;
                 });

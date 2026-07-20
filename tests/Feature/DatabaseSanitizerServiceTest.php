@@ -4,7 +4,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Services\DatabaseSanitizerService;
 
-beforeEach(function () {
+beforeEach(function (): void {
     config()->set('lifna.sanitize.rules', [
         ['name' => 'sanitize_emails', 'sql' => 'UPDATE users SET mail = "x"'],
         ['name' => 'truncate_sessions', 'sql' => 'DELETE FROM sessions'],
@@ -12,7 +12,7 @@ beforeEach(function () {
     ]);
 });
 
-test('resolveRules returns defaults when site has no overrides', function () {
+test('resolveRules returns defaults when site has no overrides', function (): void {
     $env = Environment::factory()->create();
     $svc = app(DatabaseSanitizerService::class);
 
@@ -22,7 +22,7 @@ test('resolveRules returns defaults when site has no overrides', function () {
         ->toBe(['sanitize_emails', 'truncate_sessions', 'truncate_watchdog']);
 });
 
-test('resolveRules removes disabled defaults', function () {
+test('resolveRules removes disabled defaults', function (): void {
     $site = Site::factory()->create([
         'sanitize_overrides' => ['disable' => ['truncate_watchdog']],
     ]);
@@ -32,7 +32,7 @@ test('resolveRules removes disabled defaults', function () {
     expect(array_column($rules, 'name'))->toBe(['sanitize_emails', 'truncate_sessions']);
 });
 
-test('resolveRules appends extra rules from overrides', function () {
+test('resolveRules appends extra rules from overrides', function (): void {
     $site = Site::factory()->create([
         'sanitize_overrides' => [
             'extra' => [
@@ -47,7 +47,7 @@ test('resolveRules appends extra rules from overrides', function () {
     expect(end($rules))->toMatchArray(['name' => 'scrub_payments']);
 });
 
-test('sanitize refuses to run on production', function () {
+test('sanitize refuses to run on production', function (): void {
     $env = Environment::factory()->create(['type' => 'production']);
 
     $result = app(DatabaseSanitizerService::class)->sanitize($env);
@@ -55,7 +55,7 @@ test('sanitize refuses to run on production', function () {
     expect($result['output'])->toContain('Refusing to sanitize a production environment');
 });
 
-test('sanitize on non-prod calls runSqlOnDrupalDb for each rule', function () {
+test('sanitize on non-prod calls runSqlOnDrupalDb for each rule', function (): void {
     $env = Environment::factory()->create(['type' => 'development']);
 
     // The mock provisioner returns success for any SQL — we just verify the

@@ -9,7 +9,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->boolean('billing_exempt')->default(false)->after('blocked_at');
         });
 
@@ -28,7 +28,7 @@ return new class extends Migration
             DB::statement("ALTER TABLE sites MODIFY billing_status ENUM('free','active','past_due','restricted','suspended','cancelled','billing_required') NOT NULL DEFAULT 'free'");
         }
 
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('billing_exempt');
         });
     }

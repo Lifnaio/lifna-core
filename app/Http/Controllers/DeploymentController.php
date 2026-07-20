@@ -16,7 +16,7 @@ class DeploymentController extends Controller
         $site = $this->getSiteForUser($slug);
         $deployments = $site->deployments()->with(['environment', 'triggeredBy'])->paginate(20);
 
-        return view('deployments.index', compact('site', 'deployments'));
+        return view('deployments.index', ['site' => $site, 'deployments' => $deployments]);
     }
 
     public function show(string $slug, Deployment $deployment)
@@ -24,7 +24,7 @@ class DeploymentController extends Controller
         $site = $this->getSiteForUser($slug);
         $deployment->load(['environment', 'triggeredBy']);
 
-        return view('deployments.show', compact('site', 'deployment'));
+        return view('deployments.show', ['site' => $site, 'deployment' => $deployment]);
     }
 
     public function deploy(Request $request, string $slug, string $envSlug, ActionRecorder $recorder)
@@ -63,7 +63,7 @@ class DeploymentController extends Controller
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $deployment = $deployments->flushQueue($env, $request->user());
-        if (! $deployment) {
+        if (! $deployment instanceof Deployment) {
             return back()->withErrors(['error' => 'No queued deployments to release.']);
         }
 

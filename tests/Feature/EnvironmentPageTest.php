@@ -5,7 +5,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 
-test('environment page groups controls and keeps active health copy calm', function () {
+test('environment page groups controls and keeps active health copy calm', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'name' => 'Jane',
@@ -68,7 +68,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertDontSee('MORE');
 });
 
-test('failed environment page surfaces the current issue', function () {
+test('failed environment page surfaces the current issue', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);
     $env = Environment::factory()->for($site)->create([

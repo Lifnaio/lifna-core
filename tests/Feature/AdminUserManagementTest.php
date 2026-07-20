@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
     Role::firstOrCreate(['name' => 'agency', 'guard_name' => 'web']);
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
@@ -24,7 +24,7 @@ function adminUser(): User
     return $admin;
 }
 
-test('admin can create a user from the users screen', function () {
+test('admin can create a user from the users screen', function (): void {
     $admin = adminUser();
 
     $response = $this->actingAs($admin)->post(route('admin.users.store'), [
@@ -46,7 +46,7 @@ test('admin can create a user from the users screen', function () {
     expect($user->hasRole('customer'))->toBeTrue();
 });
 
-test('admin can create a billing exempt user', function () {
+test('admin can create a billing exempt user', function (): void {
     $admin = adminUser();
 
     $this->actingAs($admin)->post(route('admin.users.store'), [
@@ -62,7 +62,7 @@ test('admin can create a billing exempt user', function () {
     expect($user->isBillingExempt())->toBeTrue();
 });
 
-test('admin can mark an existing user no billing and apply it to their sites', function () {
+test('admin can mark an existing user no billing and apply it to their sites', function (): void {
     $admin = adminUser();
     $user = User::factory()->create(['billing_exempt' => false]);
     $site = Site::factory()->create([
@@ -80,7 +80,7 @@ test('admin can mark an existing user no billing and apply it to their sites', f
     expect($site->fresh()->billing_started_at)->toBeNull();
 });
 
-test('admin can return an exempt user to standard billing', function () {
+test('admin can return an exempt user to standard billing', function (): void {
     $admin = adminUser();
     $user = User::factory()->create(['billing_exempt' => true]);
     $site = Site::factory()->create([
@@ -103,7 +103,7 @@ test('admin can return an exempt user to standard billing', function () {
     expect($site->trial_ends_at)->not->toBeNull();
 });
 
-test('admin users screen renders no billing as a toggle', function () {
+test('admin users screen renders no billing as a toggle', function (): void {
     $admin = adminUser();
     $user = User::factory()->create([
         'email' => 'toggle@example.com',
@@ -119,7 +119,7 @@ test('admin users screen renders no billing as a toggle', function () {
         ->assertSee('Set no billing for toggle@example.com', false);
 });
 
-test('admin user creation form shows a strength indicator', function () {
+test('admin user creation form shows a strength indicator', function (): void {
     $admin = adminUser();
 
     $this->actingAs($admin)
@@ -132,7 +132,7 @@ test('admin user creation form shows a strength indicator', function () {
         ->assertSee('Symbol');
 });
 
-test('admin supplied user password must be strong', function () {
+test('admin supplied user password must be strong', function (): void {
     $admin = adminUser();
 
     $this->actingAs($admin)->post(route('admin.users.store'), [
@@ -147,7 +147,7 @@ test('admin supplied user password must be strong', function () {
     expect(User::where('email', 'weak@example.com')->exists())->toBeFalse();
 });
 
-test('admin can create an account from an interest registration', function () {
+test('admin can create an account from an interest registration', function (): void {
     $admin = adminUser();
     $registration = InterestRegistration::create([
         'name' => 'Agency Lead',
@@ -172,7 +172,7 @@ test('admin can create an account from an interest registration', function () {
     expect($user->hasRole('agency'))->toBeTrue();
 });
 
-test('admin can reset a user password', function () {
+test('admin can reset a user password', function (): void {
     $admin = adminUser();
     $user = User::factory()->create(['password' => Hash::make('old-password')]);
 
@@ -189,7 +189,7 @@ test('admin can reset a user password', function () {
     expect(Hash::check($temporaryPassword, $user->password))->toBeTrue();
 });
 
-test('admin can send a one-time password reset link to a user', function () {
+test('admin can send a one-time password reset link to a user', function (): void {
     Notification::fake();
 
     $admin = adminUser();
@@ -203,7 +203,7 @@ test('admin can send a one-time password reset link to a user', function () {
     Notification::assertSentTo($user, QueuedResetPasswordNotification::class);
 });
 
-test('admin can block and unblock a user', function () {
+test('admin can block and unblock a user', function (): void {
     $admin = adminUser();
     $user = User::factory()->create();
 
@@ -220,7 +220,7 @@ test('admin can block and unblock a user', function () {
     expect($user->refresh()->isBlocked())->toBeFalse();
 });
 
-test('blocked users cannot log in or continue using authenticated pages', function () {
+test('blocked users cannot log in or continue using authenticated pages', function (): void {
     $user = User::factory()->create([
         'email' => 'blocked@example.com',
         'password' => Hash::make('password'),
@@ -237,7 +237,7 @@ test('blocked users cannot log in or continue using authenticated pages', functi
         ->assertRedirect(route('login'));
 });
 
-test('admin cannot block their own account', function () {
+test('admin cannot block their own account', function (): void {
     $admin = adminUser();
 
     $this->actingAs($admin)
@@ -247,7 +247,7 @@ test('admin cannot block their own account', function () {
     expect($admin->refresh()->isBlocked())->toBeFalse();
 });
 
-test('admin user deletion requires a confirmation step for associated sites', function () {
+test('admin user deletion requires a confirmation step for associated sites', function (): void {
     $admin = adminUser();
     $user = User::factory()->create(['email' => 'confirm-delete@example.com']);
     $site = Site::factory()->create(['user_id' => $user->id, 'name' => 'Confirm Site', 'slug' => 'confirm-site']);
@@ -277,7 +277,7 @@ test('admin user deletion requires a confirmation step for associated sites', fu
     expect(Site::whereKey($site->id)->exists())->toBeTrue();
 });
 
-test('admin can delete a user account and associated sites', function () {
+test('admin can delete a user account and associated sites', function (): void {
     $admin = adminUser();
     $user = User::factory()->create(['email' => 'delete-me@example.com']);
     $site = Site::factory()->create(['user_id' => $user->id, 'slug' => 'delete-me']);
@@ -304,7 +304,7 @@ test('admin can delete a user account and associated sites', function () {
     expect($request->status)->toBe('completed');
 });
 
-test('admin cannot delete their own account', function () {
+test('admin cannot delete their own account', function (): void {
     $admin = adminUser();
 
     $this->actingAs($admin)
