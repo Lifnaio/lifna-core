@@ -44,6 +44,7 @@ class LocalAccessTokenController extends Controller
             $abilities,
             $expiresAt,
         );
+
         return back()->with('local_access_token', [
             'plain' => $plainToken,
             'name' => $token->name,
