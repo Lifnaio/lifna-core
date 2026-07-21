@@ -79,6 +79,7 @@ test('local dev kit export bundles DDEV and agent setup files', function (): voi
             ->toContain('--base-url should be the Lifna app URL')
             ->and($client)
             ->toContain('/api/ddev/v1/sites/${lifna_site}/environments/${lifna_environment}')
+            ->toContain('database_chunk_size="${LIFNA_DATABASE_CHUNK_SIZE:-768k}"')
             ->toContain('local trusted_url="https://app.lifna.io"')
             ->toContain('pull-db')
             ->toContain('push-files')

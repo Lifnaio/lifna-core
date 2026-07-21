@@ -449,7 +449,7 @@ set -euo pipefail
 
 manifest=".lifna/environment.json"
 downloads=".ddev/.downloads"
-database_chunk_size="${LIFNA_DATABASE_CHUNK_SIZE:-24m}"
+database_chunk_size="${LIFNA_DATABASE_CHUNK_SIZE:-768k}"
 
 json_value() {
   python3 - "$1" "$manifest" <<'PY'
