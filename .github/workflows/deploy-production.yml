@@ -216,6 +216,24 @@ jobs:
               return 1
             }
 
+            ensure_docker_access() {
+              local deploy_user php_fpm_user docker_group docker_sock
+              deploy_user="$(id -un)"
+              php_fpm_user="${PHP_FPM_USER:-www-data}"
+              docker_sock="${DOCKER_SOCK:-/var/run/docker.sock}"
+              docker_group="$(stat -c '%G' "$docker_sock" 2>/dev/null || printf docker)"
+
+              if ! command -v docker >/dev/null; then
+                echo "Docker is not installed on the production host." >&2
+                exit 1
+              fi
+
+              echo "==> Ensuring ${deploy_user} and ${php_fpm_user} can access ${docker_sock} via group ${docker_group}"
+              sudo -n /usr/sbin/usermod -aG "$docker_group" "$deploy_user"
+              sudo -n /usr/sbin/usermod -aG "$docker_group" "$php_fpm_user"
+              sudo -n /usr/bin/systemctl restart php8.3-fpm
+            }
+
             refresh_app() {
               composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
               php artisan optimize:clear
@@ -384,6 +402,8 @@ jobs:
             echo "==> Rebuilding Drupal runner"
             cd "$APP_DIR/docker/drupal-runner"
             ./build.sh
+
+            ensure_docker_access
 
             echo "==> Refreshing Laravel caches"
             cd "$APP_DIR"
