@@ -928,10 +928,61 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'sh', '-c', 'rm -rf /var/www/html/web/sites/default/files/* /var/www/html/web/sites/default/files/.[!.]* 2>/dev/null || true',
         ], timeout: 60);
 
-        return $this->streamFromFile($inputPath, [
+        $result = $this->streamFromFile($inputPath, [
             config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', $container,
             'tar', '-xzf', '-', '-C', '/var/www/html/web/sites/default',
         ], timeout: 1800);
+
+        if ($result['success']) {
+            $fresh = $env->fresh(['site']);
+            if ($fresh instanceof Environment) {
+                $env = $fresh;
+            }
+            $this->writeLifnaSettings($env);
+            $this->ensureLifnaSettingsInclude($env);
+            $this->clearCompiledDrupalCaches($env);
+        }
+
+        return $result;
+    }
+
+    private function ensureLifnaSettingsInclude(Environment $env): void
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return;
+        }
+
+        $container = $this->containerName($site, $env);
+        $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
+            'sh', '-c', <<<'SH'
+cd /var/www/html
+if [ -f web/sites/default/settings.php ] && ! grep -q "LIFNA_SETTINGS_INCLUDE" web/sites/default/settings.php; then
+    cat >> web/sites/default/settings.php <<'EOF'
+
+// LIFNA_SETTINGS_INCLUDE
+if (file_exists(__DIR__ . "/lifna.settings.php")) {
+    include __DIR__ . "/lifna.settings.php";
+}
+EOF
+fi
+SH,
+        ], timeout: 15);
+    }
+
+    private function clearCompiledDrupalCaches(Environment $env): void
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return;
+        }
+
+        $container = $this->containerName($site, $env);
+        $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
+            'sh', '-c', 'rm -rf /var/www/html/web/sites/default/files/php /tmp/drupal* 2>/dev/null || true',
+        ], timeout: 30);
     }
 
     public function runSqlOnDrupalDb(Environment $env, string $sql): array

@@ -101,6 +101,7 @@ class DdevEnvironmentController extends Controller
             }
 
             $env->update(['status' => 'active', 'health_message' => null]);
+            $this->finalizeDatabaseRestore($env);
             $action->succeed('Database restored from DDEV.');
 
             return response()->json([
@@ -186,6 +187,7 @@ class DdevEnvironmentController extends Controller
             }
 
             $env->update(['status' => 'active', 'health_message' => null]);
+            $this->finalizeDatabaseRestore($env);
             $action->succeed('Database restored from DDEV.');
 
             return response()->json([
@@ -506,6 +508,12 @@ class DdevEnvironmentController extends Controller
         } finally {
             fclose($target);
         }
+    }
+
+    private function finalizeDatabaseRestore(Environment $env): void
+    {
+        $this->provisioner->runDrushCommand($env, 'php:eval "@unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\');"');
+        $this->provisioner->runDrushCommand($env, 'cr');
     }
 
     private function environmentPayload(Site $site, Environment $env, LocalAccessToken $token): array

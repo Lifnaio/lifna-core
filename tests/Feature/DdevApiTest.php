@@ -236,7 +236,9 @@ test('DDEV push endpoints restore uploaded database and files', function (): voi
         ->and($actions[0]->metadata['ddev_action'])->toBe('push_database')
         ->and($actions[0]->metadata['bytes'])->toBeGreaterThan(0)
         ->and($actions[1]->metadata['ddev_action'])->toBe('push_files')
-        ->and($actions[1]->metadata['bytes'])->toBeGreaterThan(0);
+        ->and($actions[1]->metadata['bytes'])->toBeGreaterThan(0)
+        ->and($spy->drushCommands)->toContain('php:eval "@unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\');"')
+        ->and($spy->drushCommands)->toContain('cr');
 });
 
 test('DDEV database push accepts chunked uploads', function (): void {
@@ -281,7 +283,9 @@ test('DDEV database push accepts chunked uploads', function (): void {
         ->assertJsonPath('ok', true);
 
     expect($spy->databaseRestores)->toHaveCount(1)
-        ->and($spy->databaseRestoreContents[0])->toBe(implode('', $chunks));
+        ->and($spy->databaseRestoreContents[0])->toBe(implode('', $chunks))
+        ->and($spy->drushCommands)->toContain('php:eval "@unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\');"')
+        ->and($spy->drushCommands)->toContain('cr');
 });
 
 test('DDEV files push accepts chunked uploads', function (): void {
@@ -496,6 +500,8 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
 
     public int $deletes = 0;
 
+    public array $drushCommands = [];
+
     #[Override]
     public function restoreDatabase(Environment $env, string $inputPath): array
     {
@@ -512,6 +518,14 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
         $this->fileRestoreContents[] = file_get_contents($inputPath);
 
         return ['success' => true, 'output' => 'files restored', 'exit_code' => 0];
+    }
+
+    #[Override]
+    public function runDrushCommand(Environment $env, string $command): array
+    {
+        $this->drushCommands[] = $command;
+
+        return ['success' => true, 'output' => 'drush ok', 'exit_code' => 0];
     }
 
     #[Override]
