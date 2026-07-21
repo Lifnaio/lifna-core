@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BuildCommand extends Model
 {
@@ -17,7 +18,10 @@ class BuildCommand extends Model
         ];
     }
 
-    public function site()
+    /**
+     * @return BelongsTo<Site, $this>
+     */
+    public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
     }
@@ -28,6 +32,6 @@ class BuildCommand extends Model
             return true;
         }
 
-        return in_array($envType, $this->environments);
+        return in_array($envType, $this->environments, true);
     }
 }

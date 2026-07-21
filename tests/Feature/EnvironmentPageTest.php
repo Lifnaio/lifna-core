@@ -68,6 +68,43 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertDontSee('MORE');
 });
 
+test('environment page can manage deploy build commands', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'status' => 'active',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('Build commands')
+        ->assertSee('cd web/themes/custom/settle &amp;&amp; npm install &amp;&amp; npm run css', false);
+
+    $this->actingAs($user)
+        ->post(route('environments.build-commands.store', [$site->slug, $env->slug]), [
+            'name' => 'Compile theme assets',
+            'command' => 'cd web/themes/custom/settle && npm run css',
+            'order' => 10,
+            'enabled' => '1',
+            'environments' => ['production'],
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $command = $site->buildCommands()->first();
+
+    expect($command)->not->toBeNull()
+        ->and($command->name)->toBe('Compile theme assets')
+        ->and($command->command)->toBe('cd web/themes/custom/settle && npm run css')
+        ->and($command->enabled)->toBeTrue()
+        ->and($command->environments)->toBe(['production']);
+});
+
 test('failed environment page surfaces the current issue', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);

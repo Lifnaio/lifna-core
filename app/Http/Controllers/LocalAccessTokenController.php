@@ -23,16 +23,14 @@ class LocalAccessTokenController extends Controller
         abort_unless($user instanceof User, 403);
 
         $validated = $request->validate([
-            'environment_id' => ['nullable', 'exists:environments,id'],
+            'environment_id' => ['required', 'exists:environments,id'],
             'name' => ['nullable', 'string', 'max:120'],
             'abilities' => ['required', 'array', 'min:1'],
             'abilities.*' => ['in:pull,push,lifecycle'],
             'expires_in_days' => ['nullable', 'integer', 'min:1', 'max:365'],
         ]);
 
-        $env = empty($validated['environment_id'])
-            ? null
-            : Environment::where('site_id', $site->id)->findOrFail((int) $validated['environment_id']);
+        $env = Environment::where('site_id', $site->id)->findOrFail((int) $validated['environment_id']);
         $expiresAt = now()->addDays((int) ($validated['expires_in_days'] ?? 90));
 
         /** @var array<int, string> $abilities */
@@ -40,25 +38,19 @@ class LocalAccessTokenController extends Controller
 
         [$token, $plainToken] = $this->tokens->issue(
             $user,
-            $env ? $site : null,
+            $site,
             $env,
-            $validated['name'] ?: ($env ? "DDEV {$env->slug}" : 'DDEV account'),
+            $validated['name'] ?: "DDEV {$env->slug}",
             $abilities,
             $expiresAt,
         );
-
-        $targetEnvironmentSlug = $env
-            ? $env->slug
-            : ($site->environments()->where('slug', 'main')->value('slug')
-                ?? $site->environments()->value('slug')
-                ?? 'main');
 
         return back()->with('local_access_token', [
             'plain' => $plainToken,
             'name' => $token->name,
             'site_slug' => $site->slug,
-            'environment_slug' => $targetEnvironmentSlug,
-            'scope' => $env ? "{$site->slug}/{$env->slug}" : 'Account-wide',
+            'environment_slug' => $env->slug,
+            'scope' => "{$site->slug}/{$env->slug}",
             'abilities' => $token->abilities,
             'expires_at' => $token->expires_at?->toDayDateTimeString(),
         ])->with('success', 'Local access token created. Copy it now; Lifna only shows it once.');
