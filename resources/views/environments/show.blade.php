@@ -398,7 +398,8 @@
                                         </label>
                                         <label class="block">
                                             <span class="text-xs font-medium text-slate-600">Order</span>
-                                            <input type="number" name="order" min="0" max="999" value="{{ old('order', $buildCommand->order) }}"
+                                            <input type="number" name="order" min="0" max="999"
+                                                value="{{ old('order', $buildCommand->order) }}"
                                                 class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
                                         </label>
                                     </div>
@@ -421,7 +422,8 @@
                                         <x-button variant="secondary" size="sm" icon="lucide:save">Save</x-button>
                                     </div>
                                 </form>
-                                <form method="POST" action="{{ route('environments.build-commands.destroy', [$site->slug, $env->slug, $buildCommand->id]) }}"
+                                <form method="POST"
+                                    action="{{ route('environments.build-commands.destroy', [$site->slug, $env->slug, $buildCommand->id]) }}"
                                     class="-mt-2 flex justify-end" onsubmit="return confirm('Remove this build command?')">
                                     @csrf
                                     @method('DELETE')
@@ -442,7 +444,8 @@
                             </label>
                             <label class="block">
                                 <span class="text-xs font-medium text-slate-600">Command</span>
-                                <input type="text" name="command" value="{{ old('command', 'cd web/themes/custom/settle && npm install && npm run css') }}"
+                                <input type="text" name="command"
+                                    value="{{ old('command', 'cd web/themes/custom/settle && npm install && npm run css') }}"
                                     class="mt-1 w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
                             </label>
                             <label class="block">
@@ -454,7 +457,8 @@
                         <div class="mt-3 flex flex-wrap items-center gap-3">
                             <input type="hidden" name="enabled" value="0">
                             <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                                <input type="checkbox" name="enabled" value="1" checked class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <input type="checkbox" name="enabled" value="1" checked
+                                    class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                                 Enabled
                             </label>
                             @foreach ($environmentTypeOptions as $type => $label)
