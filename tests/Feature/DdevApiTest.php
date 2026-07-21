@@ -96,6 +96,8 @@ test('DDEV API rejects anonymous access to every route', function (): void {
         ['GET', "/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/pull/files"],
         ['POST', "/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/database"],
         ['POST', "/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/files"],
+        ['POST', "/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/files/chunk"],
+        ['POST', "/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/files/complete"],
         ['POST', "/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/spinup"],
         ['POST', "/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/pause"],
         ['GET', '/api/ddev/v1/sites/not-real/environments/main'],
@@ -282,6 +284,54 @@ test('DDEV database push accepts chunked uploads', function (): void {
         ->and($spy->databaseRestoreContents[0])->toBe(implode('', $chunks));
 });
 
+test('DDEV files push accepts chunked uploads', function (): void {
+    [$user, $site, $env] = createDdevSite();
+    $plainToken = issueDdevToken($user, $site, $env, ['push']);
+    $spy = new DdevApiProvisioningSpy;
+    app()->instance(SiteProvisioningService::class, $spy);
+
+    $tmp = storage_path('framework/testing/ddev-files-chunk-' . Str::random(8));
+    File::makeDirectory($tmp . '/files', 0755, true);
+    file_put_contents($tmp . '/files/example.txt', 'safe');
+    $archive = $tmp . '/files.tar.gz';
+    (new Process(['tar', '-czf', $archive, '-C', $tmp, 'files']))->mustRun();
+
+    $uploadId = 'upload_' . Str::random(24);
+    $contents = file_get_contents($archive);
+    $chunks = str_split($contents, 12);
+
+    try {
+        foreach ($chunks as $index => $chunkContents) {
+            $chunkPath = $tmp . "/{$index}.part";
+            file_put_contents($chunkPath, $chunkContents);
+
+            $this->withToken($plainToken)
+                ->post("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/files/chunk", [
+                    'upload_id' => $uploadId,
+                    'chunk_index' => $index,
+                    'chunk_total' => count($chunks),
+                    'files_chunk' => new UploadedFile($chunkPath, "{$index}.part", 'application/octet-stream', null, true),
+                ], ['Accept' => 'application/json'])
+                ->assertOk()
+                ->assertJsonPath('chunk_index', $index);
+        }
+
+        $this->withToken($plainToken)
+            ->post("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/files/complete", [
+                'upload_id' => $uploadId,
+                'chunk_total' => count($chunks),
+                'size' => strlen($contents),
+            ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+    } finally {
+        File::deleteDirectory($tmp);
+    }
+
+    expect($spy->fileRestores)->toHaveCount(1)
+        ->and($spy->fileRestoreContents[0])->toBe($contents);
+});
+
 test('DDEV push requires push ability', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['pull']);
@@ -438,6 +488,8 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
 
     public array $fileRestores = [];
 
+    public array $fileRestoreContents = [];
+
     public int $resumes = 0;
 
     public int $pauses = 0;
@@ -457,6 +509,7 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
     public function restoreFiles(Environment $env, string $inputPath): array
     {
         $this->fileRestores[] = [$env->id, $inputPath];
+        $this->fileRestoreContents[] = file_get_contents($inputPath);
 
         return ['success' => true, 'output' => 'files restored', 'exit_code' => 0];
     }

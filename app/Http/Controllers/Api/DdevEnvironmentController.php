@@ -241,6 +241,86 @@ class DdevEnvironmentController extends Controller
         }
     }
 
+    public function pushFilesChunk(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+
+        $validated = $request->validate([
+            'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,80}$/'],
+            'chunk_index' => ['required', 'integer', 'min:0'],
+            'chunk_total' => ['required', 'integer', 'min:1', 'max:10000'],
+            'files_chunk' => ['required', 'file', 'max:65536'],
+        ]);
+
+        if ((int) $validated['chunk_index'] >= (int) $validated['chunk_total']) {
+            return response()->json(['message' => 'Invalid files chunk index.'], 422);
+        }
+
+        $directory = $this->filesChunkDirectory($site, $env, (string) $validated['upload_id']);
+        Storage::makeDirectory($directory);
+
+        $validated['files_chunk']->storeAs(
+            $directory,
+            sprintf('%06d.part', (int) $validated['chunk_index']),
+        );
+
+        return response()->json([
+            'ok' => true,
+            'upload_id' => $validated['upload_id'],
+            'chunk_index' => (int) $validated['chunk_index'],
+            'chunk_total' => (int) $validated['chunk_total'],
+        ]);
+    }
+
+    public function completeFilesPush(Request $request, string $siteSlug, string $envSlug): JsonResponse
+    {
+        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+
+        $validated = $request->validate([
+            'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,80}$/'],
+            'chunk_total' => ['required', 'integer', 'min:1', 'max:10000'],
+            'size' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $directory = $this->filesChunkDirectory($site, $env, (string) $validated['upload_id']);
+        $assembledPath = $directory . '/files.tar.gz';
+
+        try {
+            $this->assembleChunks($directory, (int) $validated['chunk_total'], $assembledPath, 'files');
+            $bytes = Storage::size($assembledPath);
+            $action = $this->recordDdevAccess($request, $site, $env, $token, 'push_files', $bytes, 'sync');
+
+            $tarError = $this->unsafeTarPathMessage(Storage::path($assembledPath));
+            if ($tarError !== null) {
+                $action->fail($tarError);
+
+                return response()->json(['message' => $tarError], 422);
+            }
+
+            $result = $this->provisioner->restoreFiles($env, Storage::path($assembledPath));
+
+            if (! $result['success']) {
+                $action->fail($result['output'] ?: 'Files restore failed.');
+
+                return response()->json([
+                    'message' => 'Files restore failed.',
+                    'output' => $result['output'],
+                ], 422);
+            }
+
+            $env->update(['status' => 'active', 'health_message' => null]);
+            $action->succeed('Files restored from DDEV.');
+
+            return response()->json([
+                'ok' => true,
+                'message' => 'Files restored from DDEV.',
+                'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+            ]);
+        } finally {
+            Storage::deleteDirectory($directory);
+        }
+    }
+
     public function spinup(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_LIFECYCLE);
@@ -386,25 +466,35 @@ class DdevEnvironmentController extends Controller
         return "ddev-uploads/chunks/site-{$site->id}/env-{$env->id}/{$uploadId}";
     }
 
+    private function filesChunkDirectory(Site $site, Environment $env, string $uploadId): string
+    {
+        return "ddev-uploads/file-chunks/site-{$site->id}/env-{$env->id}/{$uploadId}";
+    }
+
     private function assembleDatabaseChunks(string $directory, int $chunkTotal, string $assembledPath): void
+    {
+        $this->assembleChunks($directory, $chunkTotal, $assembledPath, 'database');
+    }
+
+    private function assembleChunks(string $directory, int $chunkTotal, string $assembledPath, string $label): void
     {
         Storage::delete($assembledPath);
 
         $target = fopen(Storage::path($assembledPath), 'wb');
         if ($target === false) {
-            abort(500, 'Could not prepare database upload.');
+            abort(500, "Could not prepare {$label} upload.");
         }
 
         try {
             for ($index = 0; $index < $chunkTotal; $index++) {
                 $chunk = $directory . '/' . sprintf('%06d.part', $index);
                 if (! Storage::exists($chunk)) {
-                    abort(422, "Missing database chunk {$index}.");
+                    abort(422, "Missing {$label} chunk {$index}.");
                 }
 
                 $source = fopen(Storage::path($chunk), 'rb');
                 if ($source === false) {
-                    abort(500, "Could not read database chunk {$index}.");
+                    abort(500, "Could not read {$label} chunk {$index}.");
                 }
 
                 try {
