@@ -27,6 +27,29 @@ test('omits redis block when disabled', function (): void {
     expect($out)->not->toContain('redis.connection');
 });
 
+test('emits runtime essentials for restored settings files', function (): void {
+    config()->set('app.key', 'base64:test-key');
+
+    $site = Site::factory()->create([
+        'slug' => 'acme',
+        'custom_domain' => 'example.com',
+        'redis_enabled' => false,
+        'email_use_platform_relay' => false,
+    ]);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'url' => 'https://acme.lifna.site',
+    ]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain("\$settings['hash_salt']")
+        ->and($out)->toContain("\$settings['trusted_host_patterns']")
+        ->and($out)->toContain('^acme\\\\.lifna\\\\.site$')
+        ->and($out)->toContain('^example\\\\.com$')
+        ->and($out)->toContain('^localhost$');
+});
+
 test('does not emit managed solr config', function (): void {
     $site = Site::factory()->create(['email_use_platform_relay' => false]);
     $env = Environment::factory()->create(['site_id' => $site->id]);

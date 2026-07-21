@@ -26,6 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libonig-dev \
         libicu-dev \
         libxml2-dev \
+        $PHPIZE_DEPS \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp --with-avif \
     && docker-php-ext-install \
         pdo_sqlite \
@@ -38,6 +39,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         mbstring \
         opcache \
         xml \
+    && yes '' | pecl install redis \
+    && docker-php-ext-enable redis \
     && a2enmod rewrite headers remoteip \
     && rm -rf /var/lib/apt/lists/*
 

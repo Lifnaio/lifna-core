@@ -115,6 +115,38 @@ class MockSiteProvisioningService extends SiteProvisioningService
     /**
      * @return array{success: bool, output: string, exit_code: int}
      */
+    public function repairRuntimeConfig(Environment $env): array
+    {
+        Log::info("[MOCK] repair runtime config on {$env->name}");
+
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return [
+                'success' => false,
+                'output' => "Environment has no site.\n",
+                'exit_code' => 1,
+            ];
+        }
+
+        $basePath = config('lifna.sites_path');
+        $path = (is_string($basePath) ? $basePath : '') . '/' . $site->slug . '/' . $env->slug;
+        $settingsDir = $path . '/web/sites/default';
+        @mkdir($settingsDir, 0755, true);
+        @file_put_contents(
+            $settingsDir . '/lifna.settings.php',
+            app(SiteSettingsGenerator::class)->generate($env),
+        );
+
+        return [
+            'success' => true,
+            'output' => "[MOCK] runtime config repaired.\n",
+            'exit_code' => 0,
+        ];
+    }
+
+    /**
+     * @return array{success: bool, output: string, exit_code: int}
+     */
     public function runBuildCommand(Environment $env, string $command): array
     {
         Log::info("[MOCK] build command on {$env->name}: {$command}");
@@ -279,7 +311,8 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function dumpCodebase(Environment $env, string $outputPath): array
     {
         @mkdir(dirname($outputPath), 0755, true);
-        file_put_contents($outputPath, "[MOCK CODE EXPORT] {$env->site->slug}/{$env->slug}");
+        $siteSlug = $env->site instanceof Site ? $env->site->slug : 'unknown-site';
+        file_put_contents($outputPath, "[MOCK CODE EXPORT] {$siteSlug}/{$env->slug}");
 
         return ['success' => true, 'output' => '', 'exit_code' => 0];
     }

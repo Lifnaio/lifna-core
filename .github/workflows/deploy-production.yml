@@ -216,7 +216,37 @@ jobs:
               return 1
             }
 
+            ensure_docker_access() {
+              local deploy_user php_fpm_user docker_group docker_sock
+              deploy_user="$(id -un)"
+              php_fpm_user="${PHP_FPM_USER:-www-data}"
+              docker_sock="${DOCKER_SOCK:-/var/run/docker.sock}"
+              docker_group="$(stat -c '%G' "$docker_sock" 2>/dev/null || printf docker)"
+
+              if ! command -v docker >/dev/null; then
+                echo "Docker is not installed on the production host." >&2
+                exit 1
+              fi
+
+              echo "==> Ensuring ${deploy_user} and ${php_fpm_user} can access ${docker_sock} via group ${docker_group}"
+              if sudo -n /usr/sbin/usermod -aG "$docker_group" "$deploy_user" \
+                && sudo -n /usr/sbin/usermod -aG "$docker_group" "$php_fpm_user" \
+                && sudo -n /usr/bin/systemctl restart php8.3-fpm; then
+                return 0
+              fi
+
+              {
+                printf '%s\n' 'Production deploy user cannot apply Docker socket permissions automatically.'
+                printf '%s\n' 'Run once on the server as root:'
+                printf '  usermod -aG %s %s\n' "$docker_group" "$deploy_user"
+                printf '  usermod -aG %s %s\n' "$docker_group" "$php_fpm_user"
+                printf '%s\n' '  systemctl restart php8.3-fpm'
+                printf '%s\n' "  supervisorctl restart 'lifna-queue:*'"
+              } >&2
+            }
+
             refresh_app() {
+              cd "$APP_DIR"
               composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
               php artisan optimize:clear
               php artisan config:cache
@@ -385,8 +415,13 @@ jobs:
             cd "$APP_DIR/docker/drupal-runner"
             ./build.sh
 
-            echo "==> Refreshing Laravel caches"
+            ensure_docker_access
+
+            echo "==> Repairing active tenant runtime config"
             cd "$APP_DIR"
+            php artisan lifna:repair-tenant-runtime
+
+            echo "==> Refreshing Laravel caches"
             php artisan optimize:clear
             php artisan config:cache
             php artisan route:cache

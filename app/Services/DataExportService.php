@@ -449,6 +449,8 @@ set -euo pipefail
 
 manifest=".lifna/environment.json"
 downloads=".ddev/.downloads"
+database_chunk_size="${LIFNA_DATABASE_CHUNK_SIZE:-768k}"
+files_chunk_size="${LIFNA_FILES_CHUNK_SIZE:-${database_chunk_size}}"
 
 json_value() {
   python3 - "$1" "$manifest" <<'PY'
@@ -538,6 +540,105 @@ curl_lifna() {
 
 post_lifna() {
   curl_lifna -X POST "${lifna_base_url}${api_path}/$1"
+}
+
+upload_id() {
+  python3 - <<'PY'
+import secrets
+print(secrets.token_hex(16))
+PY
+}
+
+file_size() {
+  wc -c < "$1" | tr -d '[:space:]'
+}
+
+push_database_chunks() {
+  local database_file="$1"
+  local id
+  local chunk_dir
+  local chunk_total
+  local index
+  local size
+  local chunk
+
+  id="$(upload_id)"
+  chunk_dir="${downloads}/db-push-chunks-${id}"
+  rm -rf "${chunk_dir}"
+  mkdir -p "${chunk_dir}"
+
+  split -b "${database_chunk_size}" -d -a 6 "${database_file}" "${chunk_dir}/"
+  chunk_total="$(find "${chunk_dir}" -type f | wc -l | tr -d '[:space:]')"
+  size="$(file_size "${database_file}")"
+
+  if [ "${chunk_total}" -lt 1 ]; then
+    echo "Database dump is empty; nothing to push." >&2
+    exit 66
+  fi
+
+  index=0
+  for chunk in "${chunk_dir}"/*; do
+    echo "Uploading database chunk $((index + 1))/${chunk_total}..."
+    curl_lifna -X POST \
+      -F "upload_id=${id}" \
+      -F "chunk_index=${index}" \
+      -F "chunk_total=${chunk_total}" \
+      -F "database_chunk=@${chunk}" \
+      "${lifna_base_url}${api_path}/push/database/chunk" >/dev/null
+    index=$((index + 1))
+  done
+
+  curl_lifna -X POST \
+    -F "upload_id=${id}" \
+    -F "chunk_total=${chunk_total}" \
+    -F "size=${size}" \
+    "${lifna_base_url}${api_path}/push/database/complete"
+
+  rm -rf "${chunk_dir}"
+}
+
+push_file_chunks() {
+  local files_archive="$1"
+  local id
+  local chunk_dir
+  local chunk_total
+  local index
+  local size
+  local chunk
+
+  id="$(upload_id)"
+  chunk_dir="${downloads}/files-push-chunks-${id}"
+  rm -rf "${chunk_dir}"
+  mkdir -p "${chunk_dir}"
+
+  split -b "${files_chunk_size}" -d -a 6 "${files_archive}" "${chunk_dir}/"
+  chunk_total="$(find "${chunk_dir}" -type f | wc -l | tr -d '[:space:]')"
+  size="$(file_size "${files_archive}")"
+
+  if [ "${chunk_total}" -lt 1 ]; then
+    echo "Files archive is empty; nothing to push." >&2
+    exit 66
+  fi
+
+  index=0
+  for chunk in "${chunk_dir}"/*; do
+    echo "Uploading files chunk $((index + 1))/${chunk_total}..."
+    curl_lifna -X POST \
+      -F "upload_id=${id}" \
+      -F "chunk_index=${index}" \
+      -F "chunk_total=${chunk_total}" \
+      -F "files_chunk=@${chunk}" \
+      "${lifna_base_url}${api_path}/push/files/chunk" >/dev/null
+    index=$((index + 1))
+  done
+
+  curl_lifna -X POST \
+    -F "upload_id=${id}" \
+    -F "chunk_total=${chunk_total}" \
+    -F "size=${size}" \
+    "${lifna_base_url}${api_path}/push/files/complete"
+
+  rm -rf "${chunk_dir}"
 }
 
 is_protected_environment() {
@@ -640,7 +741,7 @@ case "${1:-status}" in
       exit 66
     fi
     confirm_protected_push
-    curl_lifna -X POST -F "database=@${downloads}/db.sql.gz" "${lifna_base_url}${api_path}/push/database"
+    push_database_chunks "${downloads}/db.sql.gz"
     ;;
   push-files)
     mkdir -p "${downloads}"
@@ -654,7 +755,7 @@ case "${1:-status}" in
     fi
     validate_tar_paths "${downloads}/files-push.tar.gz"
     confirm_protected_push
-    curl_lifna -X POST -F "files=@${downloads}/files-push.tar.gz" "${lifna_base_url}${api_path}/push/files"
+    push_file_chunks "${downloads}/files-push.tar.gz"
     ;;
   *)
     echo "Unknown Lifna command: $1" >&2
