@@ -435,6 +435,29 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ], timeout: 180);
     }
 
+    /**
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function repairRuntimeConfig(Environment $env): array
+    {
+        $fresh = $env->fresh(['site']);
+        if ($fresh instanceof Environment) {
+            $env = $fresh;
+        }
+
+        $this->writeLifnaSettings($env);
+        $this->ensureLifnaSettingsInclude($env);
+        $this->clearCompiledDrupalCaches($env);
+
+        $result = $this->prepareRuntimeConfig($env);
+
+        return [
+            'success' => (bool) ($result['success'] ?? false),
+            'output' => (string) ($result['output'] ?? ''),
+            'exit_code' => (int) ($result['exit_code'] ?? 1),
+        ];
+    }
+
     public function runComposerUpdate(Environment $env, array $packages): array
     {
         $packages = array_values(array_filter(array_unique($packages)));

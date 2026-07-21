@@ -417,8 +417,11 @@ jobs:
 
             ensure_docker_access
 
-            echo "==> Refreshing Laravel caches"
+            echo "==> Repairing active tenant runtime config"
             cd "$APP_DIR"
+            php artisan lifna:repair-tenant-runtime
+
+            echo "==> Refreshing Laravel caches"
             php artisan optimize:clear
             php artisan config:cache
             php artisan route:cache
