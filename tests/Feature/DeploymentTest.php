@@ -80,6 +80,88 @@ test('deployment prepares runtime config after composer install', function (): v
     expect($deployment->log)->toContain('runtime prepared');
 });
 
+test('deployment runs matching build commands before drush maintenance', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'type' => 'production',
+        'branch' => 'main',
+    ]);
+    $site->buildCommands()->create([
+        'name' => 'Compile theme assets',
+        'command' => 'cd web/themes/custom/settle && npm run css',
+        'order' => 10,
+        'enabled' => true,
+        'environments' => ['production'],
+    ]);
+    $site->buildCommands()->create([
+        'name' => 'Preview only',
+        'command' => 'npm run preview',
+        'order' => 20,
+        'enabled' => true,
+        'environments' => ['preview'],
+    ]);
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $commands = [];
+
+        public function runBuildCommand(Environment $env, string $command): array
+        {
+            $this->commands[] = $command;
+
+            return [
+                'success' => true,
+                'output' => "compiled css\n",
+                'exit_code' => 0,
+            ];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success')
+        ->and($provisioner->commands)->toBe(['cd web/themes/custom/settle && npm run css'])
+        ->and($deployment->log)->toContain('Running build command: Compile theme assets')
+        ->and($deployment->log)->toContain('compiled css')
+        ->and($deployment->log)->toContain('Running drush updb');
+});
+
+test('deployment fails when a build command fails', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'type' => 'production',
+        'branch' => 'main',
+    ]);
+    $site->buildCommands()->create([
+        'name' => 'Compile Sass',
+        'command' => 'npm run css',
+        'enabled' => true,
+        'environments' => ['production'],
+    ]);
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runBuildCommand(Environment $env, string $command): array
+        {
+            return [
+                'success' => false,
+                'output' => 'sass failed',
+                'exit_code' => 1,
+            ];
+        }
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+    $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
+
+    expect($deployment->status)->toBe('failed')
+        ->and($deployment->log)->toContain('sass failed')
+        ->and($deployment->log)->toContain('DEPLOYMENT FAILED: build command failed: Compile Sass')
+        ->and($env->fresh()->health_message)->toBe('build command failed: Compile Sass')
+        ->and($action->log)->toContain('sass failed');
+});
+
 test('deployment clears stale failed health when Drupal install is pending', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([

@@ -11,6 +11,12 @@
     $envDiff = $env->envVarPendingDiff();
     $hasPendingEnv = $env->getPendingEnvVarsDecrypted() !== null;
     $queued = $env->queuedDeployments()->with('triggeredBy')->get();
+    $buildCommands = $site->buildCommands()->get();
+    $environmentTypeOptions = [
+        'production' => 'Production',
+        'development' => 'Development',
+        'preview' => 'Preview',
+    ];
     $actions = $env
         ->actions()
         ->with(['user', 'environment'])
@@ -366,6 +372,109 @@
                     </div>
                 </x-card>
             @endif
+
+            <x-card title="Build commands" subtitle="Run project-specific asset or build steps during deploy.">
+                <div class="space-y-5">
+                    @if ($buildCommands->isNotEmpty())
+                        <div class="space-y-3">
+                            @foreach ($buildCommands as $buildCommand)
+                                @php
+                                    $selectedEnvironmentTypes = $buildCommand->environments ?: array_keys($environmentTypeOptions);
+                                @endphp
+                                <form method="POST" action="{{ route('environments.build-commands.update', [$site->slug, $env->slug, $buildCommand->id]) }}"
+                                    class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                                    @csrf
+                                    @method('PATCH')
+                                    <div class="grid gap-3 lg:grid-cols-[1fr,2fr,88px]">
+                                        <label class="block">
+                                            <span class="text-xs font-medium text-slate-600">Name</span>
+                                            <input type="text" name="name" value="{{ old('name', $buildCommand->name) }}"
+                                                class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                        </label>
+                                        <label class="block">
+                                            <span class="text-xs font-medium text-slate-600">Command</span>
+                                            <input type="text" name="command" value="{{ old('command', $buildCommand->command) }}"
+                                                class="mt-1 w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                        </label>
+                                        <label class="block">
+                                            <span class="text-xs font-medium text-slate-600">Order</span>
+                                            <input type="number" name="order" min="0" max="999"
+                                                value="{{ old('order', $buildCommand->order) }}"
+                                                class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                        </label>
+                                    </div>
+                                    <div class="mt-3 flex flex-wrap items-center gap-3">
+                                        <input type="hidden" name="enabled" value="0">
+                                        <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                                            <input type="checkbox" name="enabled" value="1" @checked($buildCommand->enabled)
+                                                class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                            Enabled
+                                        </label>
+                                        @foreach ($environmentTypeOptions as $type => $label)
+                                            <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                                                <input type="checkbox" name="environments[]" value="{{ $type }}" @checked(in_array($type, $selectedEnvironmentTypes, true))
+                                                    class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                                {{ $label }}
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                    <div class="mt-3 flex flex-wrap justify-end gap-2">
+                                        <x-button variant="secondary" size="sm" icon="lucide:save">Save</x-button>
+                                    </div>
+                                </form>
+                                <form method="POST"
+                                    action="{{ route('environments.build-commands.destroy', [$site->slug, $env->slug, $buildCommand->id]) }}"
+                                    class="-mt-2 flex justify-end" onsubmit="return confirm('Remove this build command?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-button variant="ghost" size="sm" icon="lucide:trash-2">Remove</x-button>
+                                </form>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <form method="POST" action="{{ route('environments.build-commands.store', [$site->slug, $env->slug]) }}"
+                        class="rounded-xl border border-dashed border-slate-300 p-4">
+                        @csrf
+                        <div class="grid gap-3 lg:grid-cols-[1fr,2fr,88px]">
+                            <label class="block">
+                                <span class="text-xs font-medium text-slate-600">Name</span>
+                                <input type="text" name="name" value="{{ old('name', 'Compile theme assets') }}"
+                                    class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                            </label>
+                            <label class="block">
+                                <span class="text-xs font-medium text-slate-600">Command</span>
+                                <input type="text" name="command"
+                                    value="{{ old('command', 'cd web/themes/custom/settle && npm install && npm run css') }}"
+                                    class="mt-1 w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                            </label>
+                            <label class="block">
+                                <span class="text-xs font-medium text-slate-600">Order</span>
+                                <input type="number" name="order" min="0" max="999" value="{{ old('order', 10) }}"
+                                    class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                            </label>
+                        </div>
+                        <div class="mt-3 flex flex-wrap items-center gap-3">
+                            <input type="hidden" name="enabled" value="0">
+                            <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                                <input type="checkbox" name="enabled" value="1" checked
+                                    class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                Enabled
+                            </label>
+                            @foreach ($environmentTypeOptions as $type => $label)
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                                    <input type="checkbox" name="environments[]" value="{{ $type }}" @checked($type === $env->type)
+                                        class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                    {{ $label }}
+                                </label>
+                            @endforeach
+                        </div>
+                        <div class="mt-3 flex justify-end">
+                            <x-button variant="primary" size="sm" icon="lucide:plus">Add build command</x-button>
+                        </div>
+                    </form>
+                </div>
+            </x-card>
 
             {{-- Sync card --}}
             <div class="{{ $syncCardClass }}">

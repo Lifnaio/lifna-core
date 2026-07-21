@@ -187,14 +187,26 @@ class DeploymentService
         }
 
         // Step 2: custom build commands
+        /** @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\BuildCommand> $buildCommands */
         $buildCommands = $site->buildCommands()->where('enabled', true)->get();
         foreach ($buildCommands as $cmd) {
             if (! $cmd->appliesToEnvironment($env->type)) {
                 continue;
             }
             $deployment->appendLog("Running build command: {$cmd->name}");
-            // In mock mode this is simulated; real implementation runs shell
-            $steps[] = ['step' => "build:{$cmd->name}", 'status' => 'ok'];
+            $action->progress(50, "build: {$cmd->name}");
+            $result = $this->provisioner->runBuildCommand($env, $cmd->command);
+            $steps[] = ['step' => "build:{$cmd->name}", 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
+            if (trim((string) $result['output']) !== '') {
+                $deployment->appendLog($result['output']);
+            }
+            if (! $result['success']) {
+                $this->failDeployment($deployment, $env, "build command failed: {$cmd->name}");
+                $action->update(['log' => $deployment->log]);
+                $action->fail("build command failed: {$cmd->name}");
+
+                return;
+            }
         }
 
         // Drupal bootstrap check — drush updb/cim/cr all need a working DB connection.

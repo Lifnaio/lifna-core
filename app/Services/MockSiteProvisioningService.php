@@ -144,6 +144,20 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    /**
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function runBuildCommand(Environment $env, string $command): array
+    {
+        Log::info("[MOCK] build command on {$env->name}: {$command}");
+
+        return [
+            'success' => true,
+            'output' => "[MOCK] build command completed: {$command}\n",
+            'exit_code' => 0,
+        ];
+    }
+
     public function runComposerUpdate(Environment $env, array $packages): array
     {
         Log::info('[MOCK] composer update ' . implode(' ', $packages) . " on {$env->name}");

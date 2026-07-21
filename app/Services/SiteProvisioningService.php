@@ -34,6 +34,11 @@ abstract class SiteProvisioningService
      */
     abstract public function repairRuntimeConfig(Environment $env): array;
 
+    /**
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function runBuildCommand(Environment $env, string $command): array;
+
     abstract public function runComposerUpdate(Environment $env, array $packages): array;
 
     abstract public function runHealthCheck(Environment $env): array;

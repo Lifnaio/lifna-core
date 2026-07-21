@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 test('production upload limits allow DDEV database pushes', function (): void {
     $deployScript = file_get_contents(base_path('scripts/deploy-hetzner.sh'));
     $deployWorkflow = file_get_contents(base_path('.github/workflows/deploy-production.yml'));
