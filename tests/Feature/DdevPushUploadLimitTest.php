@@ -17,5 +17,8 @@ test('production upload limits allow DDEV database pushes', function (): void {
     expect($deployWorkflow)
         ->toContain('ensure_docker_access()')
         ->toContain('usermod -aG "$docker_group" "$php_fpm_user"')
-        ->toContain('systemctl restart php8.3-fpm');
+        ->toContain('Production deploy user cannot apply Docker socket permissions automatically.')
+        ->toContain("supervisorctl restart 'lifna-queue:*'")
+        ->toContain('systemctl restart php8.3-fpm')
+        ->toContain("refresh_app() {\n              cd \"\$APP_DIR\"");
 });
