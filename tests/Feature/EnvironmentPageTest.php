@@ -4,6 +4,8 @@ use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\MockSiteProvisioningService;
+use App\Services\SiteProvisioningService;
 
 test('environment page groups controls and keeps active health copy calm', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -103,6 +105,51 @@ test('environment page can manage deploy build commands', function (): void {
         ->and($command->command)->toBe('cd web/themes/custom/settle && npm run css')
         ->and($command->enabled)->toBeTrue()
         ->and($command->environments)->toBe(['production']);
+});
+
+test('drupal logs page groups matching watchdog errors in a table', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            return [
+                'success' => true,
+                'output' => <<<'LOG'
+-------- ------------- ---------- -------- --------------------------------
+ ID       Date          Type       Severity Message
+-------- ------------- ---------- -------- --------------------------------
+ 11498   22/Jul 09:43  language   Error    The
+                                           "settle-helper-editor-interface"
+                                           plugin does not exist.
+ 11497   22/Jul 09:42  language   Error    The
+                                           "settle-helper-editor-interface"
+                                           plugin does not exist.
+ 11496   22/Jul 09:41  php        Warning  Missing optional image style.
+-------- ------------- ---------- -------- --------------------------------
+LOG,
+                'exit_code' => 0,
+            ];
+        }
+    });
+
+    $this->actingAs($user)
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'modal' => 1]))
+        ->assertOk()
+        ->assertSee('<table', false)
+        ->assertSee('grouped by matching type, severity, and message')
+        ->assertSee('>2</span>', false)
+        ->assertSee('#11498')
+        ->assertSee('first #11497')
+        ->assertSee('settle-helper-editor-interface')
+        ->assertSee('Missing optional image style.');
 });
 
 test('failed environment page surfaces the current issue', function (): void {

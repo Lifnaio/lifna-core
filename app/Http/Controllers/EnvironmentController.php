@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvironmentService;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
@@ -78,7 +79,7 @@ class EnvironmentController extends Controller
         return back();
     }
 
-    public function drupalLogs(string $slug, string $envSlug)
+    public function drupalLogs(string $slug, string $envSlug, DrupalWatchdogLogParser $logs)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -86,8 +87,16 @@ class EnvironmentController extends Controller
 
         // Pull recent watchdog entries; --extended includes the variables/message
         $result = $this->provisioner->runDrushCommand($env, 'watchdog:show --count=50 --extended');
+        $entries = $result['success'] ? $logs->entries($result['output'] ?? '') : [];
+        $groups = $result['success'] ? $logs->grouped($result['output'] ?? '') : [];
 
-        return view('environments.drupal-logs', ['site' => $site, 'env' => $env, 'result' => $result]);
+        return view('environments.drupal-logs', [
+            'site' => $site,
+            'env' => $env,
+            'result' => $result,
+            'entries' => $entries,
+            'groups' => $groups,
+        ]);
     }
 
     public function revealEnvVar(string $slug, string $envSlug, string $key)
