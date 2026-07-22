@@ -208,8 +208,7 @@
                             Run cron
                         </button>
                         <button form="admin-login-{{ $env->slug }}" type="submit"
-                            class="{{ $menuItem }} {{ $hasActiveAction || ! $env->server_path ? $disabledMenuItem : '' }}"
-                            @disabled($hasActiveAction || ! $env->server_path)>
+                            class="{{ $menuItem }} {{ $hasActiveAction || !$env->server_path ? $disabledMenuItem : '' }}" @disabled($hasActiveAction || !$env->server_path)>
                             <iconify-icon icon="lucide:user-round-check" class="text-base text-slate-500"></iconify-icon>
                             Log in as admin
                         </button>
