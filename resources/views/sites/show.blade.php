@@ -308,16 +308,16 @@
                         </button>
                     </div>
                 </x-card>
-            @else
+            @elseif (!$site->isBillingExempt())
                 <x-card title="Plan">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <p class="text-sm font-semibold text-slate-900">{{ $site->isBillingExempt() ? 'No billing plan' : 'Live site plan' }}</p>
+                            <p class="text-sm font-semibold text-slate-900">Live site plan</p>
                             <p class="mt-1 text-sm text-slate-500">
-                                {{ $site->isBillingExempt() ? 'Billing is disabled for this account.' : $monthlyPriceLabel . ' · billing active' }}
+                                {{ $monthlyPriceLabel }} · billing active
                             </p>
                         </div>
-                        <x-badge tone="success" icon="lucide:check">{{ $site->isBillingExempt() ? 'No billing' : 'Active' }}</x-badge>
+                        <x-badge tone="success" icon="lucide:check">Active</x-badge>
                     </div>
                 </x-card>
             @endif

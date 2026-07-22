@@ -38,6 +38,25 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertDontSee('Upgrade to MariaDB');
 });
 
+test('site overview hides plan card when billing is disabled', function (): void {
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'billing_exempt' => true,
+    ]);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'exempt']);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertDontSee('No billing plan')
+        ->assertDontSee('Billing is disabled for this account.')
+        ->assertDontSee('No billing')
+        ->assertDontSee('Live site plan')
+        ->assertDontSee('billing active')
+        ->assertDontSee('Activate Live plan')
+        ->assertSee('Essentials');
+});
+
 test('site overview renders environments as a parent tree', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
