@@ -130,6 +130,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/env-vars', [SiteController::class, 'setEnvVar'])->name('sites.set-env-var');
     Route::get('/sites/{slug}/env-vars/{key}/reveal', [SiteController::class, 'revealEnvVar'])->name('sites.reveal-env-var');
     Route::delete('/sites/{slug}/env-vars/{key}', [SiteController::class, 'deleteEnvVar'])->name('sites.delete-env-var');
+    Route::post('/sites/{slug}/build-commands', [SiteController::class, 'storeBuildCommand'])->name('sites.build-commands.store');
+    Route::patch('/sites/{slug}/build-commands/{command}', [SiteController::class, 'updateBuildCommand'])->name('sites.build-commands.update');
+    Route::delete('/sites/{slug}/build-commands/{command}', [SiteController::class, 'destroyBuildCommand'])->name('sites.build-commands.destroy');
     Route::delete('/sites/{slug}', [SiteController::class, 'destroy'])->name('sites.destroy');
 
     // Environments
@@ -152,9 +155,6 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::delete('/sites/{slug}/environments/{envSlug}/env-vars/{key}', [EnvironmentController::class, 'deleteEnvVar'])->name('environments.delete-env-var');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars/apply-pending', [EnvironmentController::class, 'applyPendingEnvVars'])->name('environments.apply-pending-env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars/discard-pending', [EnvironmentController::class, 'discardPendingEnvVars'])->name('environments.discard-pending-env-vars');
-    Route::post('/sites/{slug}/environments/{envSlug}/build-commands', [EnvironmentController::class, 'storeBuildCommand'])->name('environments.build-commands.store');
-    Route::patch('/sites/{slug}/environments/{envSlug}/build-commands/{command}', [EnvironmentController::class, 'updateBuildCommand'])->name('environments.build-commands.update');
-    Route::delete('/sites/{slug}/environments/{envSlug}/build-commands/{command}', [EnvironmentController::class, 'destroyBuildCommand'])->name('environments.build-commands.destroy');
     Route::post('/sites/{slug}/environments/{envSlug}/domain', [EnvironmentController::class, 'addDomain'])->name('environments.domain');
     Route::post('/sites/{slug}/environments/{envSlug}/domain/verify', [EnvironmentController::class, 'verifyDomain'])->name('environments.domain.verify');
     Route::delete('/sites/{slug}/environments/{envSlug}/domain', [EnvironmentController::class, 'removeDomain'])->name('environments.domain.remove');

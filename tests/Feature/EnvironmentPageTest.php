@@ -70,7 +70,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertDontSee('MORE');
 });
 
-test('environment page can manage deploy build commands', function (): void {
+test('site settings can manage deploy build commands', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);
     $env = Environment::factory()->for($site)->create([
@@ -84,11 +84,17 @@ test('environment page can manage deploy build commands', function (): void {
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
+        ->assertDontSee('Build commands');
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
         ->assertSee('Build commands')
+        ->assertSee('Add build command')
         ->assertSee('cd web/themes/custom/settle &amp;&amp; npm install &amp;&amp; npm run css', false);
 
     $this->actingAs($user)
-        ->post(route('environments.build-commands.store', [$site->slug, $env->slug]), [
+        ->post(route('sites.build-commands.store', $site->slug), [
             'name' => 'Compile theme assets',
             'command' => 'cd web/themes/custom/settle && npm run css',
             'order' => 10,
@@ -105,6 +111,36 @@ test('environment page can manage deploy build commands', function (): void {
         ->and($command->command)->toBe('cd web/themes/custom/settle && npm run css')
         ->and($command->enabled)->toBeTrue()
         ->and($command->environments)->toBe(['production']);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Edit current')
+        ->assertSee('Compile theme assets');
+
+    $this->actingAs($user)
+        ->patch(route('sites.build-commands.update', [$site->slug, $command->id]), [
+            'name' => 'Compile production theme assets',
+            'command' => 'cd web/themes/custom/settle && npm ci && npm run css',
+            'order' => 20,
+            'enabled' => '1',
+            'environments' => ['production', 'preview'],
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($command->fresh())
+        ->name->toBe('Compile production theme assets')
+        ->command->toBe('cd web/themes/custom/settle && npm ci && npm run css')
+        ->order->toBe(20)
+        ->environments->toBe(['production', 'preview']);
+
+    $this->actingAs($user)
+        ->delete(route('sites.build-commands.destroy', [$site->slug, $command->id]))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($site->buildCommands()->count())->toBe(0);
 });
 
 test('drupal logs page groups matching watchdog errors in a table', function (): void {

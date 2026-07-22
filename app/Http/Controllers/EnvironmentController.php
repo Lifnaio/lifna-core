@@ -8,7 +8,6 @@ use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvironmentService;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class EnvironmentController extends Controller
@@ -282,72 +281,6 @@ class EnvironmentController extends Controller
         $env->save();
 
         return back()->with('success', 'Discarded pending env var changes.');
-    }
-
-    public function storeBuildCommand(Request $request, string $slug, string $envSlug): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        /** @var Environment $env */
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
-
-        $validated = $this->validateBuildCommand($request);
-        $maxOrder = $site->buildCommands()->max('order');
-
-        $site->buildCommands()->create([
-            'name' => $validated['name'],
-            'command' => $validated['command'],
-            'order' => $validated['order'] ?? ((is_numeric($maxOrder) ? (int) $maxOrder : 0) + 10),
-            'enabled' => $request->boolean('enabled', true),
-            'environments' => $validated['environments'] ?? [$env->type],
-        ]);
-
-        return back()->with('success', 'Build command added. It will run on the next deploy.');
-    }
-
-    public function updateBuildCommand(Request $request, string $slug, string $envSlug, int $command): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $site->environments()->where('slug', $envSlug)->firstOrFail();
-        $buildCommand = $site->buildCommands()->whereKey($command)->firstOrFail();
-
-        $validated = $this->validateBuildCommand($request);
-
-        $buildCommand->update([
-            'name' => $validated['name'],
-            'command' => $validated['command'],
-            'order' => $validated['order'] ?? 0,
-            'enabled' => $request->boolean('enabled'),
-            'environments' => $validated['environments'] ?? null,
-        ]);
-
-        return back()->with('success', 'Build command saved.');
-    }
-
-    public function destroyBuildCommand(string $slug, string $envSlug, int $command): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $site->environments()->where('slug', $envSlug)->firstOrFail();
-        $site->buildCommands()->whereKey($command)->firstOrFail()->delete();
-
-        return back()->with('success', 'Build command removed.');
-    }
-
-    /**
-     * @return array{name: string, command: string, order?: int, enabled?: bool, environments?: array<int, string>}
-     */
-    private function validateBuildCommand(Request $request): array
-    {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'command' => ['required', 'string', 'max:1000'],
-            'order' => ['nullable', 'integer', 'min:0', 'max:999'],
-            'enabled' => ['nullable', 'boolean'],
-            'environments' => ['nullable', 'array'],
-            'environments.*' => ['string', 'in:production,development,preview'],
-        ]);
     }
 
     public function show(string $slug, string $envSlug)

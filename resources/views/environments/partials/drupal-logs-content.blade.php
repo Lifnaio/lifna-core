@@ -21,7 +21,14 @@
         @else
             <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <table class="w-full table-fixed divide-y divide-slate-200 text-left text-sm">
+                        <colgroup>
+                            <col class="w-20">
+                            <col class="w-28">
+                            <col class="w-24">
+                            <col class="w-24">
+                            <col>
+                        </colgroup>
                         <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                             <tr>
                                 <th scope="col" class="px-4 py-3">Count</th>
@@ -43,24 +50,25 @@
                                     };
                                 @endphp
                                 <tr class="align-top hover:bg-slate-50">
-                                    <td class="whitespace-nowrap px-4 py-3">
+                                    <td class="px-4 py-3 align-top">
                                         <span
                                             class="inline-flex min-w-8 items-center justify-center rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">{{ $group['count'] }}</span>
                                     </td>
-                                    <td class="whitespace-nowrap px-4 py-3 text-slate-600">
+                                    <td class="px-4 py-3 align-top text-slate-600">
                                         <div class="font-medium text-slate-900">#{{ $group['latest_id'] }}</div>
                                         <div class="text-xs text-slate-500">{{ $group['latest_date'] }}</div>
                                         @if ($group['first_id'] !== $group['latest_id'])
                                             <div class="mt-1 text-[11px] text-slate-400">first #{{ $group['first_id'] }}</div>
                                         @endif
                                     </td>
-                                    <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">{{ $group['type'] }}</td>
-                                    <td class="whitespace-nowrap px-4 py-3">
+                                    <td class="px-4 py-3 align-top font-mono text-xs text-slate-700">{{ $group['type'] }}</td>
+                                    <td class="px-4 py-3 align-top">
                                         <x-badge :tone="$severityTone">{{ $group['severity'] }}</x-badge>
                                     </td>
-                                    <td class="min-w-[28rem] px-4 py-3 text-slate-700">
-                                        <div class="max-h-32 overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs leading-5">
-                                            {{ $group['message'] }}</div>
+                                    <td class="px-4 py-3 align-top text-left text-slate-700">
+                                        <div class="max-w-none whitespace-normal break-words text-left text-sm leading-6 [overflow-wrap:anywhere]">
+                                            {{ $group['message'] }}
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach

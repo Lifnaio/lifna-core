@@ -7,6 +7,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Services\BillingService;
 use App\Services\GitHubService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use RuntimeException;
@@ -377,6 +378,68 @@ class SiteController extends Controller
         }
 
         return back()->with('success', 'Site runtime saved and provisioned environments restarted where possible.');
+    }
+
+    public function storeBuildCommand(Request $request, string $slug): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $validated = $this->validateBuildCommand($request);
+        $maxOrder = $site->buildCommands()->max('order');
+
+        $site->buildCommands()->create([
+            'name' => $validated['name'],
+            'command' => $validated['command'],
+            'order' => $validated['order'] ?? ((is_numeric($maxOrder) ? (int) $maxOrder : 0) + 10),
+            'enabled' => $request->boolean('enabled', true),
+            'environments' => $validated['environments'],
+        ]);
+
+        return back()->with('success', 'Build command added. It will run on matching deploys.');
+    }
+
+    public function updateBuildCommand(Request $request, string $slug, int $command): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $buildCommand = $site->buildCommands()->whereKey($command)->firstOrFail();
+
+        $validated = $this->validateBuildCommand($request);
+
+        $buildCommand->update([
+            'name' => $validated['name'],
+            'command' => $validated['command'],
+            'order' => $validated['order'] ?? 0,
+            'enabled' => $request->boolean('enabled'),
+            'environments' => $validated['environments'],
+        ]);
+
+        return back()->with('success', 'Build command saved.');
+    }
+
+    public function destroyBuildCommand(string $slug, int $command): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $site->buildCommands()->whereKey($command)->firstOrFail()->delete();
+
+        return back()->with('success', 'Build command removed.');
+    }
+
+    /**
+     * @return array{name: string, command: string, order?: int, environments: array<int, string>}
+     */
+    private function validateBuildCommand(Request $request): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'command' => ['required', 'string', 'max:1000'],
+            'order' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'enabled' => ['nullable', 'boolean'],
+            'environments' => ['required', 'array', 'min:1'],
+            'environments.*' => ['string', 'in:production,development,preview'],
+        ]);
     }
 
     public function emailSettings(string $slug)
