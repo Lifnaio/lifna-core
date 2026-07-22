@@ -732,7 +732,16 @@ class RealSiteProvisioningService extends SiteProvisioningService
             }
             $sidecar = 'lifna-' . $site->slug . '-db';
             $shellCmd = sprintf(
-                'export MYSQL_PWD=%s; mysqldump --single-transaction --quick --no-tablespaces --routines --triggers -u%s %s | gzip -c',
+                <<<'SH'
+export MYSQL_PWD=%s
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+dump_client="$(command -v mariadb-dump || command -v mysqldump || true)"
+test -n "$dump_client" || { echo "No MariaDB dump client found" >&2; exit 1; }
+"$dump_client" --single-transaction --quick --no-tablespaces --routines --triggers -u%s %s > "$tmp" || exit $?
+test -s "$tmp" || { echo "database dump produced an empty file" >&2; exit 1; }
+gzip -c "$tmp"
+SH,
                 escapeshellarg($envPwd),
                 escapeshellarg($env->db_user),
                 escapeshellarg($env->db_name),
@@ -841,7 +850,14 @@ class RealSiteProvisioningService extends SiteProvisioningService
             }
             $sidecar = 'lifna-' . $site->slug . '-db';
             $shellCmd = sprintf(
-                'export MYSQL_PWD=%s; gunzip -c | mariadb -u%s %s',
+                <<<'SH'
+export MYSQL_PWD=%s
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+gunzip -c > "$tmp" || exit $?
+test -s "$tmp" || { echo "database backup is empty after decompression" >&2; exit 1; }
+mariadb -u%s %s < "$tmp"
+SH,
                 escapeshellarg($envPwd),
                 escapeshellarg($env->db_user),
                 escapeshellarg($env->db_name),
