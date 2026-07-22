@@ -469,6 +469,8 @@ class RealSiteProvisioningService extends SiteProvisioningService
             config('lifna.docker.binary'), 'exec',
             '-u', 'www-data',
             '-w', '/var/www/html',
+            '-e', 'HOME=/tmp',
+            '-e', 'NPM_CONFIG_CACHE=/tmp/.npm',
             $container,
             'sh', '-lc', $command,
         ], timeout: 900);
@@ -1029,7 +1031,7 @@ SH,
             config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
             'sh', '-c', <<<'SH'
 cd /var/www/html
-if [ -f web/sites/default/settings.php ] && ! grep -q "LIFNA_SETTINGS_INCLUDE" web/sites/default/settings.php; then
+if [ -f web/sites/default/settings.php ] && ! grep -Fq 'include __DIR__ . "/lifna.settings.php"' web/sites/default/settings.php; then
     cat >> web/sites/default/settings.php <<'EOF'
 
 // LIFNA_SETTINGS_INCLUDE

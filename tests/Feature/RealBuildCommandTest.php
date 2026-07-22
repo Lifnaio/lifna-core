@@ -1,0 +1,70 @@
+<?php
+
+use App\Models\Environment;
+use App\Models\Site;
+use App\Services\RealSiteProvisioningService;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+
+test('real build commands use writable npm cache environment', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n' "\$@" > {$escapedCapturePath}
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->runBuildCommand($env, 'npm install && npm run css');
+
+    expect($result['success'])->toBeTrue()
+        ->and(file_get_contents($capturePath))->toContain('HOME=/tmp')
+        ->and(file_get_contents($capturePath))->toContain('NPM_CONFIG_CACHE=/tmp/.npm')
+        ->and(file_get_contents($capturePath))->toContain('npm install && npm run css');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+});
+
+test('real runtime repair checks for the managed settings include statement', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create([
+        'slug' => 'demo',
+        'db_driver' => 'mariadb',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'db_name' => 'drupal_main',
+        'db_user' => 'drupal_main',
+        'db_password' => 'secret',
+    ]);
+
+    $result = (new RealSiteProvisioningService)->repairRuntimeConfig($env);
+
+    expect($result['success'])->toBeTrue()
+        ->and(file_get_contents($capturePath))->toContain('grep -Fq')
+        ->and(file_get_contents($capturePath))->toContain('include __DIR__ . "/lifna.settings.php"');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+});
