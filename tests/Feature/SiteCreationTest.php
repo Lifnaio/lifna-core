@@ -282,9 +282,21 @@ test('runner heal disables Drupal asset aggregation for predictable CSS serving'
         ->toContain('Disabled CSS/JS aggregation');
 });
 
+test('runner enables compression and static asset browser caching', function (): void {
+    $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
+
+    expect($dockerfile)
+        ->toContain('a2enmod rewrite headers remoteip deflate expires')
+        ->toContain('lifna-performance.conf')
+        ->toContain('AddOutputFilterByType DEFLATE')
+        ->toContain('ExpiresByType text/css "access plus 1 month"')
+        ->toContain('ExpiresByType application/javascript "access plus 1 month"');
+});
+
 test('runner redirects pending installs to Drupal installer', function (): void {
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
     $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
+    $provisioner = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 
     expect($entrypoint)
         ->toContain('.lifna-install-pending')
@@ -296,6 +308,10 @@ test('runner redirects pending installs to Drupal installer', function (): void 
     expect($heal)
         ->toContain('placeholder-for-uid-1')
         ->toContain('removed installer redirect marker');
+
+    expect($provisioner)
+        ->toContain('clearInstallPendingMarker')
+        ->toContain("rm', '-f', '/var/www/html/.lifna-install-pending'");
 });
 
 test('real provisioner removes stale volumes before first scaffold', function (): void {

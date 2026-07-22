@@ -590,6 +590,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $drush = $this->runDrushCommand($env, 'status --field=bootstrap');
         $drushOk = $drush['success'] && stripos((string) $drush['output'], 'Successful') !== false;
 
+        if ($drushOk) {
+            $this->clearInstallPendingMarker($env);
+        }
+
         $message = $httpOk
             ? ($drushOk
                 ? "Health checks passed (HTTP {$httpStatus}, Drupal bootstrap ok)."
@@ -614,7 +618,19 @@ class RealSiteProvisioningService extends SiteProvisioningService
             config('lifna.docker.binary'), 'exec', $this->containerNameFor($env), 'test', '-f', '/var/www/html/.lifna-install-pending',
         ], timeout: 5);
 
-        return $check['success'];
+        if (! $check['success']) {
+            return false;
+        }
+
+        $drush = $this->runDrushCommand($env, 'status --field=bootstrap');
+        $drushOk = $drush['success'] && stripos((string) $drush['output'], 'Successful') !== false;
+        if ($drushOk) {
+            $this->clearInstallPendingMarker($env);
+
+            return false;
+        }
+
+        return true;
     }
 
     public function fetchGitLog(Site $site, string $branch): array
@@ -1141,6 +1157,13 @@ SH,
     private function legacySolrContainerName(Site $site, Environment $env): string
     {
         return 'lifna-' . $site->slug . '-' . $env->slug . '-solr';
+    }
+
+    private function clearInstallPendingMarker(Environment $env): void
+    {
+        $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $this->containerNameFor($env), 'rm', '-f', '/var/www/html/.lifna-install-pending',
+        ], timeout: 5);
     }
 
     private function volumeName(Site $site, Environment $env): string

@@ -31,6 +31,9 @@ Schedule::command('lifna:expire-exports')->dailyAt('04:30')->withoutOverlapping(
 // Auto-clean actions left running by killed workers (every 5 minutes)
 Schedule::command('lifna:sweep-stale-actions --minutes=15')->everyFiveMinutes()->withoutOverlapping();
 
+// Refresh tenant health so installed sites stop showing stale installer state.
+Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping();
+
 // Run Drupal cron on every production environment every 15 minutes
 Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping();
 

@@ -27,7 +27,7 @@
     $lastError = $env->actions()->where('status', 'failed')->latest('id')->first();
     $currentErrorMessage = $env->status === 'failed' ? ($env->health_message ?: ($lastError?->message ?: $lastError?->activity_title)) : null;
     $healthMessage = $env->status !== 'failed' ? $env->health_message : null;
-    $lastBackup = $env->actions()->where('type', 'backup')->where('status', 'success')->latest('id')->first();
+    $lastBackup = $env->backups()->where('status', 'complete')->latest('id')->first();
     $failedDeploysIn24h = $env
         ->actions()
         ->where('type', 'deploy')

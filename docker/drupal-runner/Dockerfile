@@ -41,7 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         xml \
     && yes '' | pecl install redis \
     && docker-php-ext-enable redis \
-    && a2enmod rewrite headers remoteip \
+    && a2enmod rewrite headers remoteip deflate expires \
     && rm -rf /var/lib/apt/lists/*
 
 # sqlite3-to-mysql — proper SQLite → MySQL/MariaDB converter used by the
@@ -80,7 +80,24 @@ RUN echo 'export PATH="/var/www/html/vendor/bin:$PATH"' > /etc/profile.d/lifna-p
 RUN sed -ri -e 's!/var/www/html!/var/www/html/web!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf \
     && sed -ri -e 's!AllowOverride None!AllowOverride All!g' /etc/apache2/apache2.conf \
     && echo "Timeout 600" > /etc/apache2/conf-available/lifna-timeout.conf \
-    && a2enconf lifna-timeout
+    && { \
+        echo '<IfModule mod_deflate.c>'; \
+        echo '  AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json application/xml image/svg+xml'; \
+        echo '</IfModule>'; \
+        echo '<IfModule mod_expires.c>'; \
+        echo '  ExpiresActive On'; \
+        echo '  ExpiresByType text/css "access plus 1 month"'; \
+        echo '  ExpiresByType application/javascript "access plus 1 month"'; \
+        echo '  ExpiresByType text/javascript "access plus 1 month"'; \
+        echo '  ExpiresByType image/svg+xml "access plus 1 month"'; \
+        echo '  ExpiresByType image/webp "access plus 1 month"'; \
+        echo '  ExpiresByType image/avif "access plus 1 month"'; \
+        echo '  ExpiresByType image/png "access plus 1 month"'; \
+        echo '  ExpiresByType image/jpeg "access plus 1 month"'; \
+        echo '  ExpiresByType font/woff2 "access plus 1 month"'; \
+        echo '</IfModule>'; \
+    } > /etc/apache2/conf-available/lifna-performance.conf \
+    && a2enconf lifna-timeout lifna-performance
 
 # Drupal CMS recommends 512M minimum; first install can exceed that when
 # composer-stager scans the full codebase, so Lifna gives tenant PHP 1G.

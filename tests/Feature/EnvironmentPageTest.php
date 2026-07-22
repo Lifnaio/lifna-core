@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Action;
+use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -38,6 +39,18 @@ test('environment page groups controls and keeps active health copy calm', funct
         'updated_at' => now()->subMinutes(2),
     ]);
 
+    Backup::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'pre_deploy',
+        'status' => 'complete',
+        'storage_disk' => 'local',
+        'size_bytes' => 1024,
+        'expires_at' => now()->addDays(30),
+        'created_at' => now()->subHours(2),
+        'updated_at' => now()->subHours(2),
+    ]);
+
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
@@ -67,7 +80,9 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertDontSee('Runtime')
         ->assertDontSee('Deploy mode')
         ->assertDontSee('Drupal maintenance')
-        ->assertDontSee('MORE');
+        ->assertDontSee('MORE')
+        ->assertSee('Recent backup completed')
+        ->assertDontSee('No recent backup');
 });
 
 test('site settings can manage deploy build commands', function (): void {
