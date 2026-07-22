@@ -14,7 +14,11 @@ test('production upload limits allow DDEV database pushes', function (): void {
         ->toContain('client_max_body_size 1024M;')
         ->toContain('cat >/etc/php/8.3/fpm/conf.d/99-lifna-uploads.ini')
         ->toContain('upload_max_filesize = 1024M')
-        ->toContain('post_max_size = 1024M');
+        ->toContain('post_max_size = 1024M')
+        ->toContain('Laravel writable directories')
+        ->toContain('storage/framework"/{cache,sessions,views}')
+        ->toContain('chown -R ${LIFNA_USER}:${PHP_FPM_USER} "${LIFNA_DIR}/storage" "${LIFNA_DIR}/bootstrap/cache"')
+        ->toContain('chmod -R ug+rwX "${LIFNA_DIR}/storage" "${LIFNA_DIR}/bootstrap/cache"');
 
     expect($deployWorkflow)
         ->toContain('ensure_docker_access()')

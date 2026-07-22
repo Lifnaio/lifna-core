@@ -76,6 +76,11 @@ fi
 echo "==> composer install (no dev)"
 sudo -u ${LIFNA_USER} bash -c "cd ${LIFNA_DIR} && composer install --no-dev --optimize-autoloader"
 
+echo "==> Laravel writable directories"
+mkdir -p "${LIFNA_DIR}/storage/framework"/{cache,sessions,views} "${LIFNA_DIR}/storage/logs" "${LIFNA_DIR}/bootstrap/cache"
+chown -R ${LIFNA_USER}:${PHP_FPM_USER} "${LIFNA_DIR}/storage" "${LIFNA_DIR}/bootstrap/cache"
+chmod -R ug+rwX "${LIFNA_DIR}/storage" "${LIFNA_DIR}/bootstrap/cache"
+
 echo "==> Configuring nginx"
 # nginx listens on host port 8080 only — Traefik owns :80/:443 and proxies
 # inbound HTTPS traffic to nginx via host.docker.internal:8080.
