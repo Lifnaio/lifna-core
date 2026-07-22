@@ -144,6 +144,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/environments/{envSlug}/sync', [EnvironmentController::class, 'sync'])->name('environments.sync');
     Route::post('/sites/{slug}/environments/{envSlug}/clear-cache', [EnvironmentController::class, 'clearCache'])->name('environments.clear-cache');
     Route::post('/sites/{slug}/environments/{envSlug}/sanitize', [EnvironmentController::class, 'sanitize'])->name('environments.sanitize');
+    Route::post('/sites/{slug}/environments/{envSlug}/admin-login', [EnvironmentController::class, 'adminLogin'])->name('environments.admin-login');
     Route::post('/sites/{slug}/environments/{envSlug}/shell', [App\Http\Controllers\ShellController::class, 'start'])->name('environments.shell-start');
     Route::get('/sites/{slug}/environments/{envSlug}/db-console', [App\Http\Controllers\DatabaseConsoleController::class, 'show'])->name('environments.db-console');
     Route::post('/sites/{slug}/environments/{envSlug}/db-console/run', [App\Http\Controllers\DatabaseConsoleController::class, 'run'])->name('environments.db-console.run');

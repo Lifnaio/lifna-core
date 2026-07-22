@@ -157,6 +157,9 @@
     </form>
     <form id="run-cron-{{ $env->slug }}" method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}" class="hidden">@csrf
     </form>
+    <form id="admin-login-{{ $env->slug }}" method="POST" action="{{ route('environments.admin-login', [$site->slug, $env->slug]) }}" target="_blank"
+        class="hidden">@csrf
+    </form>
 
     <nav data-env-controls-nav
         class="sticky top-3 z-30 mb-6 rounded-2xl border border-slate-200 bg-white/95 px-3 py-3 shadow-sm shadow-slate-200/80 backdrop-blur"
@@ -203,6 +206,12 @@
                             class="{{ $menuItem }} {{ $hasActiveAction ? $disabledMenuItem : '' }}" @disabled($hasActiveAction)>
                             <iconify-icon icon="lucide:clock" class="text-base text-slate-500"></iconify-icon>
                             Run cron
+                        </button>
+                        <button form="admin-login-{{ $env->slug }}" type="submit"
+                            class="{{ $menuItem }} {{ $hasActiveAction || ! $env->server_path ? $disabledMenuItem : '' }}"
+                            @disabled($hasActiveAction || ! $env->server_path)>
+                            <iconify-icon icon="lucide:user-round-check" class="text-base text-slate-500"></iconify-icon>
+                            Log in as admin
                         </button>
                         <button type="button" data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
                             data-feature-modal-title="Drupal logs — {{ $env->name }}" class="{{ $menuItem }}">

@@ -8,7 +8,9 @@ use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvironmentService;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 
 class EnvironmentController extends Controller
 {
@@ -312,6 +314,55 @@ class EnvironmentController extends Controller
         return redirect()->away($target);
     }
 
+    public function adminLogin(Request $request, string $slug, string $envSlug): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        if (! $env instanceof Environment) {
+            abort(404);
+        }
+
+        $user = $request->user();
+        if (! $user instanceof \App\Models\User) {
+            abort(403);
+        }
+
+        if (blank($env->server_path)) {
+            return back()->withErrors(['error' => "{$env->name} is not provisioned yet."]);
+        }
+
+        $key = 'drupal-admin-login:' . $user->id;
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            return back()->withErrors([
+                'error' => 'Too many admin login links requested recently. Try again in '
+                    . RateLimiter::availableIn($key) . 's.',
+            ]);
+        }
+        RateLimiter::hit($key, 60);
+
+        $action = app(\App\Services\ActionRecorder::class)
+            ->start('drupal_admin_login', $site, $env, $user, "Admin login link requested for {$env->name}");
+
+        $result = $this->provisioner->runDrushCommand($env, 'user:login --uid=1');
+        if (! $result['success']) {
+            $action->fail('drush user:login failed: ' . trim((string) $result['output']));
+
+            return back()->withErrors(['error' => 'Could not create a Drupal admin login link. Check the environment health and try again.']);
+        }
+
+        $loginUrl = $this->firstUrlFromOutput((string) $result['output']);
+        if ($loginUrl === null) {
+            $action->fail('drush user:login did not return a login URL.');
+
+            return back()->withErrors(['error' => 'Drush did not return a Drupal admin login link.']);
+        }
+
+        $action->succeed("Admin login link opened for {$env->name}.");
+
+        return redirect()->away($loginUrl);
+    }
+
     public function createDevelop(string $slug)
     {
         $site = $this->getSiteForUser($slug);
@@ -512,6 +563,15 @@ class EnvironmentController extends Controller
         $this->authorize('view', $site);
 
         return $site;
+    }
+
+    private function firstUrlFromOutput(string $output): ?string
+    {
+        if (! preg_match('/https?:\/\/[^\s<>"\']+/i', $output, $matches)) {
+            return null;
+        }
+
+        return rtrim($matches[0], '.,;)');
     }
 
     private function wouldCreateParentCycle(Environment $env, Environment $source): bool
