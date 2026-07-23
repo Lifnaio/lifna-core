@@ -24,7 +24,7 @@ class Site extends Model
         'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'update_policy',
         'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
-        'env_vars', 'sanitize_overrides', 'storage_addon_blocks',
+        'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'storage_alert_level',
         'redis_enabled',
         'email_use_platform_relay', 'email_sending_enabled', 'smtp_host', 'smtp_port', 'smtp_username',
         'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
@@ -56,6 +56,7 @@ class Site extends Model
             'bunny_last_synced_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',
             'payment_failed_at' => 'datetime',
+            'storage_alert_level' => 'integer',
         ];
     }
 

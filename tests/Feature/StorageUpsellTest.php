@@ -3,7 +3,73 @@
 use App\Models\Site;
 use App\Models\UsageRecord;
 use App\Models\User;
+use App\Notifications\StorageUsageThresholdNotification;
 use App\Services\UsageService;
+use Illuminate\Support\Facades\Notification;
+
+test('default included storage allowance is 5gb', function (): void {
+    $site = Site::factory()->create(['storage_addon_blocks' => 0]);
+
+    expect(app(UsageService::class)->storageQuotaMb($site))->toBe(5120);
+});
+
+test('storage threshold emails are sent at 80 90 and 100 percent', function (): void {
+    Notification::fake();
+    config()->set('lifna.storage.included_mb', 1000);
+
+    $owner = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $owner->id, 'storage_alert_level' => 0]);
+    $service = app(UsageService::class);
+
+    $service->notifyStorageThresholds($site, storageRecord($site, 800));
+    Notification::assertSentTo(
+        $owner,
+        StorageUsageThresholdNotification::class,
+        fn (StorageUsageThresholdNotification $notification): bool => $notification->threshold === 80,
+    );
+    expect($site->fresh()->storage_alert_level)->toBe(80);
+
+    $service->notifyStorageThresholds($site->fresh(), storageRecord($site, 900));
+    Notification::assertSentTo(
+        $owner,
+        StorageUsageThresholdNotification::class,
+        fn (StorageUsageThresholdNotification $notification): bool => $notification->threshold === 90,
+    );
+    expect($site->fresh()->storage_alert_level)->toBe(90);
+
+    $service->notifyStorageThresholds($site->fresh(), storageRecord($site, 1000));
+    Notification::assertSentTo(
+        $owner,
+        StorageUsageThresholdNotification::class,
+        fn (StorageUsageThresholdNotification $notification): bool => $notification->threshold === 100,
+    );
+    expect($site->fresh()->storage_alert_level)->toBe(100)
+        ->and(Notification::sent($owner, StorageUsageThresholdNotification::class))->toHaveCount(3);
+});
+
+test('storage threshold emails are not repeated until usage drops below the sent level', function (): void {
+    Notification::fake();
+    config()->set('lifna.storage.included_mb', 1000);
+
+    $owner = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $owner->id, 'storage_alert_level' => 90]);
+    $service = app(UsageService::class);
+
+    $service->notifyStorageThresholds($site, storageRecord($site, 950));
+    expect(Notification::sent($owner, StorageUsageThresholdNotification::class))->toHaveCount(0)
+        ->and($site->fresh()->storage_alert_level)->toBe(90);
+
+    $service->notifyStorageThresholds($site->fresh(), storageRecord($site, 750));
+    expect(Notification::sent($owner, StorageUsageThresholdNotification::class))->toHaveCount(0)
+        ->and($site->fresh()->storage_alert_level)->toBe(0);
+
+    $service->notifyStorageThresholds($site->fresh(), storageRecord($site, 800));
+    Notification::assertSentTo(
+        $owner,
+        StorageUsageThresholdNotification::class,
+        fn (StorageUsageThresholdNotification $notification): bool => $notification->threshold === 80,
+    );
+});
 
 test('storageQuotaMb returns base plus addon blocks', function (): void {
     config()->set('lifna.storage.included_mb', 1024);
@@ -91,3 +157,15 @@ test('non-owner cannot buy storage', function (): void {
         ->post(route('sites.storage.buy', $site->slug), ['blocks' => 1])
         ->assertForbidden();
 });
+
+function storageRecord(Site $site, int $storageMb): UsageRecord
+{
+    return new UsageRecord([
+        'site_id' => $site->id,
+        'period' => now()->format('Y-m'),
+        'db_size_bytes' => 0,
+        'files_size_bytes' => $storageMb * 1024 * 1024,
+        'bandwidth_bytes' => 0,
+        'recorded_at' => now(),
+    ]);
+}

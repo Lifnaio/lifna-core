@@ -530,8 +530,8 @@
                                 Custom domain + SSL</li>
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
                                 20,000 visits/month</li>
-                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon> 1 GB
-                                database + 10 GB files</li>
+                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                                5 GB storage</li>
                         </ul>
                     </x-slot:extra>
                 </x-confirm-modal>

@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
+use App\Models\User;
+use App\Notifications\StorageUsageThresholdNotification;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Process;
 
@@ -70,12 +72,15 @@ class UsageService
         }
 
         // Email the owner once on entering warning OR over-limit (idempotent: track on the record)
-        if ($site->user && ($record->wasChanged('over_limit') || $record->wasRecentlyCreated)) {
+        $user = $site->user;
+        if ($user instanceof User && ($record->wasChanged('over_limit') || $record->wasRecentlyCreated)) {
             $anyWarning = $record->visits_warning || $record->db_warning || $record->files_warning || $record->bandwidth_warning;
             if ($overLimit || $anyWarning) {
-                $site->user->notify(new \App\Notifications\UsageOverLimitNotification($record, isWarning: ! $overLimit));
+                $user->notify(new \App\Notifications\UsageOverLimitNotification($record, isWarning: ! $overLimit));
             }
         }
+
+        $this->notifyStorageThresholds($site, $record);
 
         // Append a time-series snapshot for the usage page charts. One row
         // per site per day: an existing snapshot for today gets overwritten
@@ -104,6 +109,39 @@ class UsageService
         }
 
         return $used / $limit;
+    }
+
+    public function notifyStorageThresholds(Site $site, UsageRecord $record): void
+    {
+        $site->loadMissing('user');
+
+        $quotaMb = $this->storageQuotaMb($site);
+        if ($quotaMb <= 0) {
+            return;
+        }
+
+        $usedMb = ($record->db_size_bytes + $record->files_size_bytes) / 1024 / 1024;
+        $level = $this->storageAlertLevel($usedMb / $quotaMb);
+        $previousLevel = (int) ($site->storage_alert_level ?? 0);
+
+        $user = $site->user;
+        if ($level > $previousLevel && $user instanceof User) {
+            $user->notify(new StorageUsageThresholdNotification($site, $level, $usedMb, $quotaMb));
+        }
+
+        if ($level !== $previousLevel) {
+            $site->forceFill(['storage_alert_level' => $level])->save();
+        }
+    }
+
+    private function storageAlertLevel(float $percent): int
+    {
+        return match (true) {
+            $percent >= 1.0 => 100,
+            $percent >= 0.9 => 90,
+            $percent >= 0.8 => 80,
+            default => 0,
+        };
     }
 
     private function getMockUsage(Site $site): array

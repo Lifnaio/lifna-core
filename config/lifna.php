@@ -79,7 +79,7 @@ return [
     // Storage upsell. Each block = 10 GB extra disk (db + files combined).
     // The Stripe price ID below is a metered/recurring item Cashier swaps quantities on.
     'storage' => [
-        'included_mb' => (int) env('LIFNA_STORAGE_INCLUDED_MB', 1024 + 10240),  // base db + files allowance
+        'included_mb' => (int) env('LIFNA_STORAGE_INCLUDED_MB', 5120),          // base db + files allowance
         'block_mb' => (int) env('LIFNA_STORAGE_BLOCK_MB', 10240),               // 10 GB per addon block
         'block_price_pence' => (int) env('LIFNA_STORAGE_BLOCK_PRICE', 500),     // £5 per block
         'stripe_price_id' => env('LIFNA_STORAGE_STRIPE_PRICE_ID'),              // TODO: create in Stripe dashboard
