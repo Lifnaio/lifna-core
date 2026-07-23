@@ -431,9 +431,8 @@
                 </div>
             </x-card>
 
-            {{-- Storage — auto-refreshes on page load via AJAX so the user
-                 never sees a stale "Measured 6 minutes ago". Manual Refresh
-                 button stays as a no-reload override. --}}
+            {{-- Storage — measured lazily by UsageService; manual Refresh stays
+                 as a no-reload override for users who want an immediate recheck. --}}
             <x-card data-storage-card data-refresh-url="{{ route('sites.storage.refresh', $site->slug) }}">
                 <x-slot:title>Storage</x-slot:title>
                 <x-slot:actions>
@@ -464,8 +463,8 @@
             @once
                 <script>
                     (function() {
-                        // Auto-refresh the storage card on page load + when the Refresh
-                        // button is clicked. Server-renders the inner HTML so colour
+                        // Refresh the storage card when the button is clicked.
+                        // Server-renders the inner HTML so colour
                         // thresholds, segment widths, and warning blocks stay owned by
                         // Blade — JS just swaps innerHTML.
                         const card = document.querySelector('[data-storage-card]');
@@ -506,10 +505,6 @@
                                 }
                             }
                         }
-
-                        // Auto-fire on page load (silent, so the card just updates in
-                        // place once the measurement returns — usually under a second).
-                        refresh(true);
 
                         if (button) button.addEventListener('click', () => refresh(false));
                     })

@@ -150,6 +150,17 @@ test('storage card shows updated addon allowance after purchase', function (): v
         ->assertSee('1 × 10 GB');
 });
 
+test('storage card refresh is manual instead of auto fired on page load', function (): void {
+    $owner = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $owner->id]);
+
+    $this->actingAs($owner)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('data-storage-refresh', false)
+        ->assertDontSee('refresh(true)', false);
+});
+
 test('non-owner cannot buy storage', function (): void {
     $site = Site::factory()->create();   // someone else's site
 

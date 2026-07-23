@@ -187,8 +187,7 @@ class ActionController extends Controller
             return back()->with('success', "Cancelled queued action #{$action->id}.");
         }
 
-        // Running = worker is mid-job. Restart the worker to kill it.
-        // (queue:listen reboots the framework per job, so a graceful kill works.)
+        // Running = worker is mid-job. Restart the local daemon to kill it.
         $process = new Process(['supervisorctl', 'restart', 'webextradaemons:queue']);
         $process->setTimeout(15);
         $process->run();

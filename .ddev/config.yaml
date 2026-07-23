@@ -22,10 +22,10 @@ webimage_extra_packages:
 # host docker socket mounted (which it needs to `docker exec` into tenant containers).
 web_extra_daemons:
   - name: queue
-    # `queue:listen` reboots the framework per job so code/config changes are picked up
-    # without restarting the worker. Slower per-job than `queue:work` but ideal for local dev.
-    # Switch to `queue:work` in production (with a deploy hook that runs `queue:restart`).
-    command: "bash /var/www/html/.ddev/scripts/ensure-docker-access.sh && php /var/www/html/artisan queue:listen --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800"
+    # `queue:work` keeps one framework process warm instead of respawning a
+    # `queue:work --once` child every few seconds. Restart DDEV after queue/job
+    # code changes so the worker picks them up.
+    command: "bash /var/www/html/.ddev/scripts/ensure-docker-access.sh && php /var/www/html/artisan queue:work --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --memory=128"
     directory: /var/www/html
   - name: shell-broker
     # Runs in-place from services/shell-broker. install-shell-broker.sh runs `npm install`

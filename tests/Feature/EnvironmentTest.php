@@ -138,6 +138,9 @@ test('site settings page exposes runtime email and access controls', function ()
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
+        ->assertSee('Site details')
+        ->assertSee('Save site name')
+        ->assertSee(route('sites.name.update', $site->slug), false)
         ->assertSee('Change runtime')
         ->assertSee('Database')
         ->assertSee('Add-ons')
@@ -148,6 +151,30 @@ test('site settings page exposes runtime email and access controls', function ()
         ->assertSee('Hide this site from search engines')
         ->assertSee('Allowed viewer IPs')
         ->assertDontSee('Solr');
+});
+
+test('site settings can update the site display name', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Old project name',
+        'slug' => 'old-project-name',
+    ]);
+
+    $this->actingAs($user)
+        ->patch(route('sites.name.update', $site->slug), [
+            'site_name' => 'New project name',
+        ])
+        ->assertRedirect();
+
+    $site->refresh();
+    expect($site->name)->toBe('New project name')
+        ->and($site->slug)->toBe('old-project-name');
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('New project name settings');
 });
 
 test('site settings page shows custom smtp details when custom smtp is selected', function (): void {

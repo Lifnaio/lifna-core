@@ -178,6 +178,22 @@ class SiteController extends Controller
         ]);
     }
 
+    public function updateName(Request $request, string $slug): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $validated = $request->validate([
+            'site_name' => ['required', 'string', 'max:80'],
+        ]);
+
+        $site->update([
+            'name' => $validated['site_name'],
+        ]);
+
+        return back()->with('success', 'Site name saved.');
+    }
+
     public function addDomain(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);

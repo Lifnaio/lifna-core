@@ -109,6 +109,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
+    Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');

@@ -7,6 +7,19 @@ if command -v docker >/dev/null 2>&1; then
     exit 0
 fi
 
+LOCK_DIR=/tmp/lifna-docker-cli-install.lock
+while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+    sleep 1
+    if command -v docker >/dev/null 2>&1; then
+        exit 0
+    fi
+done
+trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+
+if command -v docker >/dev/null 2>&1; then
+    exit 0
+fi
+
 ARCH=$(uname -m)
 case "$ARCH" in
     x86_64)  DOCKER_ARCH=x86_64 ;;
@@ -19,10 +32,11 @@ VERSION=27.3.1
 URL="https://download.docker.com/linux/static/stable/${DOCKER_ARCH}/docker-${VERSION}.tgz"
 
 echo "Installing Docker CLI ${VERSION} (${DOCKER_ARCH})..."
-sudo curl -fsSL "$URL" -o /tmp/docker.tgz
-sudo tar -xzf /tmp/docker.tgz -C /tmp
-sudo mv /tmp/docker/docker /usr/local/bin/docker
+WORK_DIR=$(mktemp -d /tmp/lifna-docker-cli.XXXXXX)
+sudo curl -fsSL "$URL" -o "$WORK_DIR/docker.tgz"
+sudo tar -xzf "$WORK_DIR/docker.tgz" -C "$WORK_DIR"
+sudo mv "$WORK_DIR/docker/docker" /usr/local/bin/docker
 sudo chmod +x /usr/local/bin/docker
-sudo rm -rf /tmp/docker /tmp/docker.tgz
+sudo rm -rf "$WORK_DIR"
 
 echo "Docker CLI installed: $(docker --version)"

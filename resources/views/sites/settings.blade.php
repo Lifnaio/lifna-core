@@ -27,6 +27,22 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr),340px] gap-6">
         <div class="space-y-5 min-w-0">
+            <x-card title="Site details" subtitle="Change the display name shown in Lifna. The site URL stays the same.">
+                <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="space-y-4">
+                    @csrf
+                    @method('PATCH')
+                    <label class="block">
+                        <span class="block text-xs font-medium text-slate-600 mb-1">Site name</span>
+                        <input type="text" name="site_name" value="{{ old('site_name', $site->name) }}" required maxlength="80"
+                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        @error('site_name')
+                            <span class="mt-1 block text-xs text-red-600">{{ $message }}</span>
+                        @enderror
+                    </label>
+                    <x-button variant="primary" size="sm" icon="lucide:save">Save site name</x-button>
+                </form>
+            </x-card>
+
             <x-card title="Runtime" subtitle="The PHP version is site-wide and restarts provisioned environments when changed.">
                 <div class="flex flex-wrap gap-2">
                     <x-badge tone="purple">PHP {{ $site->php_version }}</x-badge>
@@ -124,7 +140,8 @@
                                                 </label>
                                                 @foreach ($environmentTypeOptions as $type => $label)
                                                     <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                                                        <input type="checkbox" name="environments[]" value="{{ $type }}" @checked(in_array($type, $selectedEnvironmentTypes, true))
+                                                        <input type="checkbox" name="environments[]" value="{{ $type }}"
+                                                            @checked(in_array($type, $selectedEnvironmentTypes, true))
                                                             class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                                                         {{ $label }}
                                                     </label>
