@@ -108,11 +108,18 @@ fi
 # Re-assert ownership on every boot in case files were touched as root
 chown -R www-data:www-data /var/www/html 2>/dev/null || true
 
+DRUPAL_DOCROOT="/var/www/html/web"
+if [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/index.php ] && [ -d /var/www/html/core ]; then
+    DRUPAL_DOCROOT="/var/www/html"
+    sed -ri 's!/var/www/html/web!/var/www/html!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
+    echo "[lifna] Detected legacy root Drupal docroot; Apache will serve /var/www/html."
+fi
+
 # Docker health checks should only prove Apache can serve this tenant. Drupal
 # install/bootstrap state is tracked separately by Lifna's app-level checks.
-mkdir -p /var/www/html/web
-printf 'ok\n' > /var/www/html/web/lifna-healthz
-chown www-data:www-data /var/www/html/web/lifna-healthz 2>/dev/null || true
+mkdir -p "${DRUPAL_DOCROOT}"
+printf 'ok\n' > "${DRUPAL_DOCROOT}/lifna-healthz"
+chown www-data:www-data "${DRUPAL_DOCROOT}/lifna-healthz" 2>/dev/null || true
 
 # Configure drush with the env's real URL so `drush uli` and friends print
 # the live URL instead of "default". Idempotent — refresh on every boot.
@@ -148,7 +155,7 @@ ACCESS_CONF="/etc/apache2/conf-available/lifna-site-controls.conf"
     fi
 
     if [ -n "${ALLOW_IPS}" ]; then
-        echo '<Directory "/var/www/html/web">'
+        echo "<Directory \"${DRUPAL_DOCROOT}\">"
         echo '  <RequireAny>'
         echo '    Require local'
         echo "    Require ip${ALLOW_IPS}"

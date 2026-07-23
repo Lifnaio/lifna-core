@@ -133,8 +133,17 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // Done after the main container is up so we can `docker exec` the file in.
         $this->ensureSidecars($site, $env);
         $this->ensureMariadbDatabaseAndUser($site, $env);
-        $this->waitForContainerPath($container, '/var/www/html/web/sites/default', attempts: 120, sleepSeconds: 5);
-        $this->writeLifnaSettings($env);
+        $docroot = $this->waitForDrupalDocroot($container, attempts: 120, sleepSeconds: 5);
+        if ($docroot === null) {
+            $logs = $this->containerLogs($container);
+            $message = "Container {$container} did not create a Drupal document root. " . $logs;
+            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+            Log::error("[REAL] {$message}");
+
+            return false;
+        }
+        $this->waitForContainerPath($container, "{$docroot}/sites/default", attempts: 30, sleepSeconds: 2);
+        $this->writeLifnaSettings($env, $docroot);
 
         // Regenerate Traefik routes (file provider) so this env is reachable.
         app(TraefikRouter::class)->regenerate();
@@ -177,8 +186,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
             return $start;
         }
 
-        $this->waitForContainerPath($container, '/var/www/html/web/sites/default', attempts: 60, sleepSeconds: 2);
-        $this->writeLifnaSettings($env);
+        $docroot = $this->waitForDrupalDocroot($container, attempts: 60, sleepSeconds: 2) ?? '/var/www/html/web';
+        $this->waitForContainerPath($container, "{$docroot}/sites/default", attempts: 30, sleepSeconds: 2);
+        $this->writeLifnaSettings($env, $docroot);
         app(TraefikRouter::class)->regenerate();
 
         $healthy = $this->waitForHealthy($container, attempts: 90, sleepSeconds: 2);
@@ -330,7 +340,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
      * the OPcache so Drupal sees the new config. The runner image's settings.php
      * is expected to `include __DIR__ . '/lifna.settings.php';` at the very end.
      */
-    private function writeLifnaSettings(Environment $env): void
+    private function writeLifnaSettings(Environment $env, string $docroot = '/var/www/html/web'): void
     {
         $contents = app(SiteSettingsGenerator::class)->generate($env);
         if (trim($contents) === '<?php') {
@@ -340,7 +350,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $process = new Process([
             config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', $container,
-            'tee', '/var/www/html/web/sites/default/lifna.settings.php',
+            'tee', "{$docroot}/sites/default/lifna.settings.php",
         ]);
         $process->setTimeout(15);
         $process->setInput($contents);
@@ -1318,6 +1328,37 @@ SH,
         Log::warning("[REAL] Container {$container} did not create {$path} in time.");
 
         return false;
+    }
+
+    private function waitForDrupalDocroot(string $container, int $attempts, int $sleepSeconds): ?string
+    {
+        for ($i = 1; $i <= $attempts; $i++) {
+            $check = $this->runProcess([
+                config('lifna.docker.binary'), 'exec', $container,
+                'sh', '-c', <<<'SH'
+for docroot in /var/www/html/web /var/www/html; do
+    if [ -f "${docroot}/index.php" ] && [ -d "${docroot}/core" ]; then
+        printf '%s' "${docroot}"
+        exit 0
+    fi
+done
+exit 1
+SH,
+            ], timeout: 5);
+
+            if ($check['success']) {
+                $docroot = trim((string) $check['output']);
+                if (in_array($docroot, ['/var/www/html/web', '/var/www/html'], true)) {
+                    return $docroot;
+                }
+            }
+
+            sleep($sleepSeconds);
+        }
+
+        Log::warning("[REAL] Container {$container} did not create a Drupal document root in time.");
+
+        return null;
     }
 
     private function containerLogs(string $container): string

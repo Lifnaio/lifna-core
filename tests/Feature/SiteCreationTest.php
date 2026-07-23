@@ -301,9 +301,25 @@ test('runner healthcheck does not depend on Drupal bootstrap', function (): void
         ->toContain('http://localhost/lifna-healthz')
         ->not->toContain('http://localhost/ > /dev/null')
         ->and($entrypoint)
-        ->toContain('/var/www/html/web/lifna-healthz')
+        ->toContain('"${DRUPAL_DOCROOT}/lifna-healthz"')
         ->toContain("printf 'ok\\n'")
         ->toContain('install/bootstrap state');
+});
+
+test('runner supports legacy root Drupal docroots without masking missing Drupal', function (): void {
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+    $provisioner = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+
+    expect($entrypoint)
+        ->toContain('DRUPAL_DOCROOT="/var/www/html/web"')
+        ->toContain('[ -f /var/www/html/index.php ] && [ -d /var/www/html/core ]')
+        ->toContain('Apache will serve /var/www/html')
+        ->toContain('"${DRUPAL_DOCROOT}/lifna-healthz"')
+        ->toContain('<Directory \"${DRUPAL_DOCROOT}\">')
+        ->and($provisioner)
+        ->toContain('waitForDrupalDocroot')
+        ->toContain('/var/www/html/web /var/www/html')
+        ->toContain('did not create a Drupal document root');
 });
 
 test('runner redirects pending installs to Drupal installer', function (): void {
