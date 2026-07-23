@@ -37,6 +37,7 @@ class BackupService
     {
         $expiresAt = now()->addDays(config('lifna.backup_retention_days', 30));
 
+        /** @var Backup $backup */
         $backup = $site->backups()->create([
             'environment_id' => $env->id,
             'created_by' => $user?->id,
@@ -49,15 +50,20 @@ class BackupService
         try {
             $this->performBackup($backup, $site, $env);
         } catch (\Throwable $e) {
-            $backup->update(['status' => 'failed']);
+            $backup->update([
+                'status' => 'failed',
+                'notes' => trim($e->getMessage()),
+            ]);
             Log::error('Backup failed', ['backup_id' => $backup->id, 'error' => $e->getMessage()]);
 
-            if ($owner = $site->user) {
+            if ($this->shouldNotifyBackupFailure($backup->type) && $owner = $site->user) {
                 $owner->notify(new \App\Notifications\BackupFailedNotification($backup));
             }
         }
 
-        return $backup->fresh();
+        $backup->refresh();
+
+        return $backup;
     }
 
     private function performBackup(Backup $backup, Site $site, Environment $env): void
@@ -93,6 +99,11 @@ class BackupService
         ]);
 
         $site->update(['last_backup_at' => now()]);
+    }
+
+    private function shouldNotifyBackupFailure(string $type): bool
+    {
+        return ! in_array($type, ['pre_deploy', 'pre_sync'], true);
     }
 
     public function restoreBackup(Backup $backup, Environment $targetEnv, ?User $user = null): \App\Models\Action

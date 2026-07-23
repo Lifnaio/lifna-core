@@ -135,7 +135,11 @@ class DeploymentService
             $deployment->appendLog('Creating pre-deploy backup...');
             $backup = $this->backupService->createPreDeployBackup($site, $env);
             $deployment->update(['pre_deploy_backup_id' => $backup->id]);
-            $steps[] = ['step' => 'pre_deploy_backup', 'status' => 'ok', 'backup_id' => $backup->id];
+            $backupStatus = $backup->status === 'complete' ? 'ok' : 'warning';
+            $steps[] = ['step' => 'pre_deploy_backup', 'status' => $backupStatus, 'backup_id' => $backup->id];
+            if ($backupStatus === 'warning') {
+                $deployment->appendLog('Pre-deploy backup failed: ' . ($backup->notes ?: 'Unknown backup error.'));
+            }
         }
 
         // Step 0: git fetch + reset for git-sourced sites

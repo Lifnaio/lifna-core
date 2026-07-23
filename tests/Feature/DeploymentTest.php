@@ -203,6 +203,37 @@ test('deployment clears stale failed health when Drupal install is pending', fun
     expect($env->fresh()->health_message)->toContain('Drupal not yet installed');
 });
 
+test('paid deployment records failed pre deploy backup as a warning', function (): void {
+    $site = Site::factory()->create(['billing_status' => 'active']);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'type' => 'production',
+        'branch' => 'main',
+    ]);
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function dumpDatabase(Environment $env, string $outputPath): array
+        {
+            return [
+                'success' => false,
+                'output' => 'Drupal database is unavailable',
+                'exit_code' => 1,
+            ];
+        }
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success');
+    expect($deployment->pre_deploy_backup_id)->not->toBeNull();
+    expect($deployment->steps[0])->toMatchArray([
+        'step' => 'pre_deploy_backup',
+        'status' => 'warning',
+    ]);
+    expect($deployment->log)->toContain('Pre-deploy backup failed');
+    expect($deployment->log)->toContain('Drupal database is unavailable');
+});
+
 test('deployment log does not contain secrets', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
