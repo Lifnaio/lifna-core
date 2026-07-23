@@ -57,6 +57,40 @@ test('site overview hides plan card when billing is disabled', function (): void
         ->assertSee('Essentials');
 });
 
+test('site overview explains dns setup before adding a custom domain', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Use a CNAME for www or another subdomain')
+        ->assertSee('www.example.com')
+        ->assertSee('atlas.' . config('lifna.domain'))
+        ->assertSee('For a root domain like example.com, use ALIAS, ANAME, or CNAME flattening');
+});
+
+test('site overview explains pending custom domain dns target', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+        'custom_domain' => 'www.customer.test',
+        'domain_status' => 'pending',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Create this DNS record with your domain provider')
+        ->assertSee('www.customer.test')
+        ->assertSee('atlas.' . config('lifna.domain'))
+        ->assertSee('For a root domain like example.com, use ALIAS, ANAME, or CNAME');
+});
+
 test('site overview renders environments as a parent tree', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();

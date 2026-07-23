@@ -48,6 +48,7 @@
     $planFeatureCopy = $isFreeTrial
         ? 'Keeps custom domains, SSL, MariaDB, and production limits available on this site.'
         : 'Adds custom domains, SSL, MariaDB, and production limits to this site.';
+    $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
 @endphp
 <x-app-layout :title="$site->name" :currentSite="$site">
     {{-- The live-action-strip below polls actions.json directly. Only fall
@@ -372,9 +373,12 @@
                         </summary>
                         @if ($site->domain_status !== 'verified')
                             <div class="mt-3 space-y-2">
-                                <p class="text-xs text-slate-600">Add this CNAME at your registrar:</p>
+                                <p class="text-xs text-slate-600">
+                                    Create this DNS record with your domain provider. For a root domain like example.com, use ALIAS, ANAME, or CNAME
+                                    flattening to the same target if your provider offers it.
+                                </p>
                                 <code class="block rounded border border-slate-200 bg-white p-2 text-[11px] font-mono text-slate-700 break-all">CNAME
-                                    {{ $site->custom_domain }} -> {{ $site->slug }}.{{ config('lifna.domain') }}</code>
+                                    {{ $site->custom_domain }} -> {{ $customDomainTarget }}</code>
                                 @if ($site->domain_check_error)
                                     <p class="text-xs text-red-600">{{ $site->domain_check_error }}</p>
                                 @endif
@@ -395,6 +399,12 @@
                         <summary class="cursor-pointer text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded">
                             Add custom domain
                         </summary>
+                        <div class="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">
+                            <p>Use a CNAME for www or another subdomain, then verify it here once DNS has propagated.</p>
+                            <code class="mt-2 block rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700 break-all">www.example.com ->
+                                {{ $customDomainTarget }}</code>
+                            <p class="mt-2">For a root domain like example.com, use ALIAS, ANAME, or CNAME flattening to the same target.</p>
+                        </div>
                         <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="mt-3 space-y-2">
                             @csrf
                             <input type="text" name="custom_domain" placeholder="www.example.com" required
