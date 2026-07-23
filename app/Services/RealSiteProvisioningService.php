@@ -1336,7 +1336,7 @@ SH,
             $check = $this->runProcess([
                 config('lifna.docker.binary'), 'exec', $container,
                 'sh', '-c', <<<'SH'
-for docroot in /var/www/html/web /var/www/html; do
+for docroot in /var/www/html/web /var/www/html/public_html /var/www/html; do
     if [ -f "${docroot}/index.php" ] && [ -d "${docroot}/core" ]; then
         printf '%s' "${docroot}"
         exit 0
@@ -1348,7 +1348,7 @@ SH,
 
             if ($check['success']) {
                 $docroot = trim((string) $check['output']);
-                if (in_array($docroot, ['/var/www/html/web', '/var/www/html'], true)) {
+                if (in_array($docroot, ['/var/www/html/web', '/var/www/html/public_html', '/var/www/html'], true)) {
                     return $docroot;
                 }
             }

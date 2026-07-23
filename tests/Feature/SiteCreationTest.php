@@ -312,13 +312,15 @@ test('runner supports legacy root Drupal docroots without masking missing Drupal
 
     expect($entrypoint)
         ->toContain('DRUPAL_DOCROOT="/var/www/html/web"')
+        ->toContain('[ -f /var/www/html/public_html/index.php ] && [ -d /var/www/html/public_html/core ]')
+        ->toContain('Apache will serve /var/www/html/public_html')
         ->toContain('[ -f /var/www/html/index.php ] && [ -d /var/www/html/core ]')
         ->toContain('Apache will serve /var/www/html')
         ->toContain('"${DRUPAL_DOCROOT}/lifna-healthz"')
         ->toContain('<Directory \"${DRUPAL_DOCROOT}\">')
         ->and($provisioner)
         ->toContain('waitForDrupalDocroot')
-        ->toContain('/var/www/html/web /var/www/html')
+        ->toContain('/var/www/html/web /var/www/html/public_html /var/www/html')
         ->toContain('did not create a Drupal document root');
 });
 

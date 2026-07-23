@@ -109,7 +109,11 @@ fi
 chown -R www-data:www-data /var/www/html 2>/dev/null || true
 
 DRUPAL_DOCROOT="/var/www/html/web"
-if [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/index.php ] && [ -d /var/www/html/core ]; then
+if [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/public_html/index.php ] && [ -d /var/www/html/public_html/core ]; then
+    DRUPAL_DOCROOT="/var/www/html/public_html"
+    sed -ri 's!/var/www/html/web!/var/www/html/public_html!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
+    echo "[lifna] Detected public_html Drupal docroot; Apache will serve /var/www/html/public_html."
+elif [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/index.php ] && [ -d /var/www/html/core ]; then
     DRUPAL_DOCROOT="/var/www/html"
     sed -ri 's!/var/www/html/web!/var/www/html!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
     echo "[lifna] Detected legacy root Drupal docroot; Apache will serve /var/www/html."
