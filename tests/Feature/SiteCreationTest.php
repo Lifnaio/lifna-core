@@ -293,6 +293,19 @@ test('runner enables compression and static asset browser caching', function ():
         ->toContain('ExpiresByType application/javascript "access plus 1 month"');
 });
 
+test('runner healthcheck does not depend on Drupal bootstrap', function (): void {
+    $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+
+    expect($dockerfile)
+        ->toContain('http://localhost/lifna-healthz')
+        ->not->toContain('http://localhost/ > /dev/null')
+        ->and($entrypoint)
+        ->toContain('/var/www/html/web/lifna-healthz')
+        ->toContain("printf 'ok\\n'")
+        ->toContain('install/bootstrap state');
+});
+
 test('runner redirects pending installs to Drupal installer', function (): void {
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
     $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));

@@ -112,10 +112,12 @@ RUN echo "memory_limit = 1024M" > /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "post_max_size = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini
 
 # Healthcheck endpoint (cheap: HTTP 200 from Apache). First boot blocks in
-# composer create-project + drush site:install before Apache starts, so the
-# start period must cover a slow Drupal CMS install on a small VPS.
+# composer create-project before Apache starts, so the start period must cover
+# a slow Drupal CMS scaffold on a small VPS. Check a Lifna-owned static file
+# instead of Drupal's front controller so pending browser installs, redirects,
+# or a half-finished Drupal bootstrap do not mark the container unhealthy.
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15m --retries=10 \
-    CMD curl -fsS http://localhost/ > /dev/null || exit 1
+    CMD curl -fsS http://localhost/lifna-healthz > /dev/null || exit 1
 
 # Bootstrap: install Drupal on first run if /var/www/html is empty, then start Apache
 COPY entrypoint.sh /usr/local/bin/lifna-entrypoint

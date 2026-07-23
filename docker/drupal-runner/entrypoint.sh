@@ -108,6 +108,12 @@ fi
 # Re-assert ownership on every boot in case files were touched as root
 chown -R www-data:www-data /var/www/html 2>/dev/null || true
 
+# Docker health checks should only prove Apache can serve this tenant. Drupal
+# install/bootstrap state is tracked separately by Lifna's app-level checks.
+mkdir -p /var/www/html/web
+printf 'ok\n' > /var/www/html/web/lifna-healthz
+chown www-data:www-data /var/www/html/web/lifna-healthz 2>/dev/null || true
+
 # Configure drush with the env's real URL so `drush uli` and friends print
 # the live URL instead of "default". Idempotent — refresh on every boot.
 if [ -n "${LIFNA_SITE_URL:-}" ] && [ -d /var/www/html ]; then
