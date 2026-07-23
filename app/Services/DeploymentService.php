@@ -169,10 +169,11 @@ class DeploymentService
         $result = $this->provisioner->runComposerInstall($env);
         $steps[] = ['step' => 'composer_install', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
         if (! $result['success']) {
+            $reason = $this->composerFailureReason($env, (string) $result['output']);
             $deployment->appendLog('composer install FAILED: ' . $result['output']);
-            $this->failDeployment($deployment, $env, 'composer install failed');
+            $this->failDeployment($deployment, $env, $reason);
             $action->update(['log' => $deployment->log]);
-            $action->fail('composer install failed: ' . trim(substr((string) $result['output'], 0, 350)));
+            $action->fail($reason . ': ' . trim(substr((string) $result['output'], 0, 350)));
 
             return;
         }
@@ -336,5 +337,21 @@ class DeploymentService
         if ($owner = $env->site->user) {
             $owner->notify(new \App\Notifications\DeployFailedNotification($deployment));
         }
+    }
+
+    private function composerFailureReason(Environment $env, string $output): string
+    {
+        if (
+            str_contains($output, 'requires php')
+            && (
+                str_contains($output, 'your php version')
+                || str_contains($output, 'does not satisfy that requirement')
+                || str_contains($output, 'does not match your PHP version')
+            )
+        ) {
+            return "composer install failed: project dependencies are not compatible with PHP {$env->php_version}";
+        }
+
+        return 'composer install failed';
     }
 }

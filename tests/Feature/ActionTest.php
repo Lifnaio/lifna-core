@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -68,4 +69,29 @@ test('isRunning returns true while pending or running', function (): void {
 test('typeLabel humanises the type slug', function (): void {
     $action = app(ActionRecorder::class)->start('env_var_change', null, null, null, '');
     expect($action->type_label)->toBe('Env var change');
+});
+
+test('running action detail page polls the json endpoint', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $action = Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'provision',
+        'status' => 'running',
+        'progress' => 35,
+        'message' => 'Creating production environment...',
+        'log' => 'Starting provisioning...',
+        'started_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('actions.show', [$site->slug, $action->id]))
+        ->assertOk()
+        ->assertSee('data-action-detail', false)
+        ->assertSee(route('actions.json', [$site->slug, $action->id]), false)
+        ->assertSee('fetch(pollUrl', false)
+        ->assertDontSee('http-equiv="refresh"', false);
 });

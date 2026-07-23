@@ -271,3 +271,33 @@ test('composer failure output is copied into the action log', function (): void 
     expect($action->log)->toContain('No such container: lifna-missing-main');
     expect($action->message)->toContain('composer install failed');
 });
+
+test('composer php platform failures explain the selected runtime mismatch', function (): void {
+    $site = Site::factory()->create(['php_version' => '8.4']);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'status' => 'active',
+        'branch' => 'main',
+        'php_version' => '8.4',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runComposerInstall(Environment $env): array
+        {
+            return [
+                'success' => false,
+                'output' => 'doctrine/collections v1.4.0 requires php ^5.6 || ^7.0 -> your php version (8.4.23) does not satisfy that requirement.',
+                'exit_code' => 2,
+            ];
+        }
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+    $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
+
+    expect($deployment->status)->toBe('failed');
+    expect($env->fresh()->health_message)->toBe('composer install failed: project dependencies are not compatible with PHP 8.4');
+    expect($action->message)->toContain('not compatible with PHP 8.4');
+    expect($action->log)->toContain('doctrine/collections v1.4.0 requires php');
+});
