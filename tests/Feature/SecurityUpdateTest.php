@@ -138,7 +138,11 @@ case "$*" in
     exit 0
     ;;
   *"vendor/bin/drush pm:security"*)
-    printf '%s\n' '{"drupal":{"project":"drupal","name":"Drupal core","existing_version":"11.4.3","recommended":"11.4.4"}}'
+    printf '%s\n' 'The pm:security command is unavailable.'
+    exit 1
+    ;;
+  *"vendor/bin/drush php:eval"*)
+    printf '%s\n' '[{"project":"drupal","name":"Drupal core","existing_version":"11.4.3","recommended":"11.4.4"}]'
     exit 0
     ;;
 esac

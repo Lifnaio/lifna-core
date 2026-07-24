@@ -539,6 +539,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $securityPackages = array_values(array_unique(array_merge(
             $this->composerAuditPackages($container),
             $this->drupalSecurityUpdatePackages($container),
+            $this->drupalUpdateStatusSecurityPackages($container),
         )));
 
         $updates = [];
@@ -1407,6 +1408,51 @@ SH,
         }
 
         return $this->drupalProjectsToComposerPackages($projects);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function drupalUpdateStatusSecurityPackages(string $container): array
+    {
+        $code = <<<'PHP'
+if (!\Drupal::moduleHandler()->moduleExists('update')) {
+    echo json_encode([]);
+    return;
+}
+
+\Drupal::moduleHandler()->loadInclude('update', 'inc', 'update.compare');
+if (!function_exists('update_get_available') || !function_exists('update_calculate_project_data')) {
+    echo json_encode([]);
+    return;
+}
+
+$projects = [];
+foreach (update_calculate_project_data(update_get_available(TRUE)) as $project => $info) {
+    $status = (int) ($info['status'] ?? 0);
+    $securityUpdates = $info['security updates'] ?? [];
+
+    if ((defined('UPDATE_NOT_SECURE') && $status === UPDATE_NOT_SECURE) || !empty($securityUpdates)) {
+        $projects[] = [
+            'project' => $project,
+            'name' => $info['name'] ?? $project,
+            'existing_version' => $info['existing_version'] ?? null,
+            'recommended' => $info['recommended'] ?? null,
+        ];
+    }
+}
+
+echo json_encode($projects);
+PHP;
+
+        $security = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            $container, 'vendor/bin/drush', 'php:eval', $code,
+        ], timeout: 180);
+
+        return $this->drupalProjectsToComposerPackages(
+            $this->drupalSecurityProjectsFromJson($security['output']),
+        );
     }
 
     /**
