@@ -29,6 +29,10 @@ return [
     'support' => [
         'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),
     ],
+    'admin' => [
+        'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
+        'password' => env('ADMIN_PASSWORD'),
+    ],
     // Empty env value falls back to storage/app/* — only override in production
     'sites_path' => env('LIFNA_SITES_PATH') ?: storage_path('app/sites'),
     'backups_path' => env('LIFNA_BACKUPS_PATH') ?: storage_path('app/backups'),

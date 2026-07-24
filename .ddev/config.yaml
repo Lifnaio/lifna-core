@@ -102,6 +102,8 @@ web_environment:
   - LIFNA_SECURITY_EMAIL=security@lifna.test
   - LIFNA_SUPPORT_EMAIL=support@lifna.test
   - LIFNA_SUPPORT_NOTIFICATION_EMAIL=admin@lifna.test
+  - ADMIN_EMAIL=admin@lifna.io
+  - ADMIN_PASSWORD=Local-admin-password1!
   - LIFNA_ICO_REGISTRATION=Local development
   - LIFNA_TERMS_VERSION=2026-05-13
   - LIFNA_PRIVACY_VERSION=2026-05-13

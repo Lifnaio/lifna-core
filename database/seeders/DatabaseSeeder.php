@@ -21,11 +21,12 @@ class DatabaseSeeder extends Seeder
         }
 
         // Admin user
+        $adminPassword = $this->adminPassword();
         $admin = User::firstOrCreate(
-            ['email' => env('ADMIN_EMAIL', 'admin@lifna.io')],
+            ['email' => config('lifna.admin.email')],
             [
                 'name' => 'Platform Admin',
-                'password' => Hash::make(env('ADMIN_PASSWORD', 'password')),
+                'password' => Hash::make($adminPassword),
                 'account_type' => 'admin',
                 'terms_accepted_at' => now(),
                 'privacy_accepted_at' => now(),
@@ -118,5 +119,20 @@ class DatabaseSeeder extends Seeder
                 'joined_at' => now(),
             ]);
         }
+    }
+
+    private function adminPassword(): string
+    {
+        $password = config('lifna.admin.password');
+
+        if (is_string($password) && filled($password) && $password !== 'password') {
+            return $password;
+        }
+
+        if (app()->environment('production')) {
+            throw new \RuntimeException('Set ADMIN_PASSWORD to a strong value before seeding production.');
+        }
+
+        return 'Local-admin-password1!';
     }
 }
