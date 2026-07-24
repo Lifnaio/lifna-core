@@ -419,7 +419,7 @@ test('applying core recommended updates adjusts composer constraint without dire
     app(SecurityUpdateService::class)->applyUpdates($run, [$core->id, $recommended->id], 'main');
 
     expect($provisioner->constraintVersions)->toBe(['drupal/core-recommended' => '11.4.4']);
-    expect($provisioner->updatedPackages)->toBe(['drupal/core-recommended']);
+    expect($provisioner->updatedPackages)->toBe(['drupal/*']);
 });
 
 test('applying updates for lifna-created site creates review environment without git remote', function (): void {
@@ -468,7 +468,7 @@ test('applying updates for lifna-created site creates review environment without
     expect($run->updateEnvironment->url)->not->toContain('lifna.io');
     expect($run->approval->decision)->toBe('pending');
     expect($run->log)->toContain('not connected to a Git remote');
-    expect($run->log)->toContain('Running composer update drupal/core-recommended');
+    expect($run->log)->toContain('Running composer update drupal/*');
 });
 
 test('approve security update sets approved status', function (): void {

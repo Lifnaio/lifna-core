@@ -278,7 +278,7 @@ class SecurityUpdateService
         $packages = array_values(array_filter(array_unique($packages)));
 
         if (in_array('drupal/core-recommended', $packages, true)) {
-            return array_values(array_diff($packages, ['drupal/core']));
+            return ['drupal/*'];
         }
 
         return $packages;
