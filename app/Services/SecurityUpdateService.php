@@ -19,9 +19,16 @@ class SecurityUpdateService
 
     public function checkAndCreateRun(Site $site): SecurityUpdateRun
     {
-        $run = $site->securityUpdateRuns()->create([
+        $run = $this->prepareCheckRun($site);
+
+        $run->update([
             'status' => 'checking',
             'started_at' => now(),
+            'finished_at' => null,
+            'branch_name' => null,
+            'source_branch' => null,
+            'update_environment_id' => null,
+            'log' => null,
         ]);
 
         $run->appendLog("Update check started for {$site->slug}");
@@ -34,7 +41,32 @@ class SecurityUpdateService
             Log::error('Site update check failed', ['run_id' => $run->id, 'error' => $e->getMessage()]);
         }
 
-        return $run->fresh();
+        return $run->refresh();
+    }
+
+    private function prepareCheckRun(Site $site): SecurityUpdateRun
+    {
+        $selectionRuns = $site->securityUpdateRuns()
+            ->where('status', 'packages_found')
+            ->latest()
+            ->get();
+
+        /** @var SecurityUpdateRun|null $run */
+        $run = $selectionRuns->shift();
+        $selectionRuns->each->delete();
+
+        if ($run instanceof SecurityUpdateRun) {
+            $run->packages()->delete();
+
+            return $run;
+        }
+
+        $run = $site->securityUpdateRuns()->create();
+        if (! $run instanceof SecurityUpdateRun) {
+            throw new \RuntimeException('Could not create update check run.');
+        }
+
+        return $run;
     }
 
     // Discovery phase: find available packages and pause for user selection.

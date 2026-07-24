@@ -98,6 +98,43 @@ test('owner can trigger a Drupal update check from the page', function (): void 
     expect($site->securityUpdateRuns()->count())->toBe(1);
 });
 
+test('repeated update checks reuse the open package selection run', function (): void {
+    $site = Site::factory()->create([
+        'status' => 'active',
+        'auto_security_updates' => true,
+        'billing_status' => 'active',
+    ]);
+
+    $service = app(SecurityUpdateService::class);
+
+    $firstRun = $service->checkAndCreateRun($site);
+    $firstPackageId = $firstRun->packages()->firstOrFail()->id;
+
+    SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now()->subMinute(),
+        'created_at' => now()->subMinute(),
+        'updated_at' => now()->subMinute(),
+    ])->packages()->create([
+        'package_name' => 'drupal/stale',
+        'current_version' => '1.0.0',
+        'new_version' => '1.0.1',
+        'package_type' => 'module',
+        'is_security_update' => false,
+        'selected' => true,
+    ]);
+
+    $secondRun = $service->checkAndCreateRun($site);
+
+    expect($secondRun->id)->toBe($firstRun->id);
+    expect($site->securityUpdateRuns()->where('status', 'packages_found')->count())->toBe(1);
+    expect($secondRun->packages()->pluck('package_name')->all())
+        ->toContain('drupal/core-recommended')
+        ->not->toContain('drupal/stale');
+    expect($secondRun->packages()->whereKey($firstPackageId)->exists())->toBeFalse();
+});
+
 test('stable update policy excludes major upgrades', function (): void {
     $site = Site::factory()->create([
         'update_policy' => 'stable',
