@@ -47,6 +47,36 @@
                 @endif
             @endforeach
         </nav>
+        <script>
+            if (!window.lifnaBreadcrumbMenuReady) {
+                window.lifnaBreadcrumbMenuReady = true;
+
+                document.addEventListener('DOMContentLoaded', () => {
+                    const menus = Array.from(document.querySelectorAll('[data-breadcrumb-menu]'));
+                    if (menus.length === 0) return;
+
+                    const closeAll = except => {
+                        menus.forEach(menu => {
+                            if (menu !== except) menu.open = false;
+                        });
+                    };
+
+                    menus.forEach(menu => {
+                        menu.addEventListener('toggle', () => {
+                            if (menu.open) closeAll(menu);
+                        });
+                    });
+
+                    document.addEventListener('click', event => {
+                        if (!menus.some(menu => menu.contains(event.target))) closeAll();
+                    });
+
+                    document.addEventListener('keydown', event => {
+                        if (event.key === 'Escape') closeAll();
+                    });
+                });
+            }
+        </script>
     @endif
     <div
         class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-sm shadow-slate-200/70 sm:flex-row sm:items-start sm:justify-between sm:px-6">

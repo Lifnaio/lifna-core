@@ -65,6 +65,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('data-env-controls-nav', false)
         ->assertSee('aria-label="Environment controls"', false)
         ->assertSee('data-breadcrumb-menu', false)
+        ->assertSee('lifnaBreadcrumbMenuReady', false)
         ->assertSee('sticky top-3', false)
         ->assertSee('<details', false)
         ->assertSee('feature/translations')
