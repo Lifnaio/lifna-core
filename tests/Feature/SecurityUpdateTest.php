@@ -351,6 +351,77 @@ test('applying updates logs composer failure output', function (): void {
     expect($run->log)->toContain('not listed in composer.json');
 });
 
+test('applying core recommended updates adjusts composer constraint without direct core update', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'type' => 'new',
+        'git_remote_url' => null,
+        'git_default_branch' => 'main',
+    ]);
+
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'server_path' => 'main-data',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now(),
+    ]);
+
+    $core = $run->packages()->create([
+        'package_name' => 'drupal/core',
+        'current_version' => '11.4.3',
+        'new_version' => '11.4.4',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+    $recommended = $run->packages()->create([
+        'package_name' => 'drupal/core-recommended',
+        'current_version' => '11.4.3',
+        'new_version' => '11.4.4',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $constraintVersions = [];
+
+        public array $updatedPackages = [];
+
+        public function updateComposerConstraints(Environment $env, array $packageVersions): array
+        {
+            $this->constraintVersions = $packageVersions;
+
+            return parent::updateComposerConstraints($env, $packageVersions);
+        }
+
+        public function runComposerUpdate(Environment $env, array $packages): array
+        {
+            $this->updatedPackages = $packages;
+
+            return parent::runComposerUpdate($env, $packages);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    app(SecurityUpdateService::class)->applyUpdates($run, [$core->id, $recommended->id], 'main');
+
+    expect($provisioner->constraintVersions)->toBe(['drupal/core-recommended' => '11.4.4']);
+    expect($provisioner->updatedPackages)->toBe(['drupal/core-recommended']);
+});
+
 test('applying updates for lifna-created site creates review environment without git remote', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');

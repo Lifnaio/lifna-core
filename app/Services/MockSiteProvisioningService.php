@@ -158,6 +158,26 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    /**
+     * @param  array<string, string>  $packageVersions
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function updateComposerConstraints(Environment $env, array $packageVersions): array
+    {
+        $constraints = [];
+        foreach ($packageVersions as $package => $version) {
+            $constraints[] = "{$package}:{$version}";
+        }
+
+        Log::info('[MOCK] composer require --no-update ' . implode(' ', $constraints) . " on {$env->name}");
+
+        return [
+            'success' => true,
+            'output' => '[MOCK] composer constraints updated: ' . implode(' ', $constraints) . "\n",
+            'exit_code' => 0,
+        ];
+    }
+
     public function runComposerUpdate(Environment $env, array $packages): array
     {
         Log::info('[MOCK] composer update ' . implode(' ', $packages) . " on {$env->name}");

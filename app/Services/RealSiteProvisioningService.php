@@ -511,6 +511,49 @@ class RealSiteProvisioningService extends SiteProvisioningService
         return $this->runProcess($args, timeout: 1800);
     }
 
+    /**
+     * @param  array<string, string>  $packageVersions
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function updateComposerConstraints(Environment $env, array $packageVersions): array
+    {
+        $constraints = [];
+        foreach ($packageVersions as $package => $version) {
+            if ($package === '') {
+                continue;
+            }
+            if ($version === '') {
+                continue;
+            }
+
+            $constraints[] = "{$package}:{$version}";
+        }
+
+        if ($constraints === []) {
+            return ['success' => true, 'output' => 'No Composer constraints needed updates.', 'exit_code' => 0];
+        }
+
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'output' => 'Environment has no site.', 'exit_code' => 1];
+        }
+
+        $container = $this->containerName($site, $env);
+        $args = [
+            config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
+            '-w', '/var/www/html',
+            '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
+            $container,
+            'composer', 'require',
+            ...$constraints,
+            '--no-update',
+            '--no-interaction',
+        ];
+
+        return $this->runProcess($args, timeout: 180);
+    }
+
     public function availableDrupalUpdates(Site $site, string $policy): array
     {
         $env = $site->productionEnvironment ?? $site->environments()->whereNotNull('server_path')->first();

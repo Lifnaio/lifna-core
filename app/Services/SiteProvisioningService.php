@@ -39,6 +39,12 @@ abstract class SiteProvisioningService
      */
     abstract public function runBuildCommand(Environment $env, string $command): array;
 
+    /**
+     * @param  array<string, string>  $packageVersions
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function updateComposerConstraints(Environment $env, array $packageVersions): array;
+
     abstract public function runComposerUpdate(Environment $env, array $packages): array;
 
     abstract public function runHealthCheck(Environment $env): array;

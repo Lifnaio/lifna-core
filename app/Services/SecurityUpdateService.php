@@ -158,9 +158,12 @@ class SecurityUpdateService
             'url' => $this->testEnvironmentUrl($site, $envSlug),
             'status' => 'provisioning',
         ]);
+        if (! $updateEnv instanceof Environment) {
+            throw new \RuntimeException('Could not create update environment record.');
+        }
 
         if (! $this->provisioner->createEnvironment($site, $updateEnv)) {
-            $message = $updateEnv->fresh()->health_message ?: 'Container creation failed.';
+            $message = $updateEnv->fresh()?->health_message ?: 'Container creation failed.';
             throw new \RuntimeException("Could not create test environment: {$message}");
         }
         $run->update(['update_environment_id' => $updateEnv->id]);
@@ -190,7 +193,35 @@ class SecurityUpdateService
             throw new \RuntimeException('Files restore failed: ' . trim((string) $filesRestore['output']));
         }
 
-        $packages = $run->packages()->where('selected', true)->pluck('package_name')->all();
+        /** @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\SecurityUpdatePackage> $selectedPackages */
+        $selectedPackages = $run->packages()
+            ->where('selected', true)
+            ->get(['package_name', 'new_version']);
+        $constraintVersions = $this->composerConstraintVersions($selectedPackages
+            ->filter(fn ($package): bool => filled($package->new_version))
+            ->mapWithKeys(fn ($package): array => [$package->package_name => $package->new_version])
+            ->all());
+        /** @var array<int, string> $packageNames */
+        $packageNames = $selectedPackages->pluck('package_name')
+            ->filter(fn ($package): bool => is_string($package))
+            ->values()
+            ->all();
+        $packages = $this->composerUpdatePackages($packageNames);
+
+        $constraintResult = $this->provisioner->updateComposerConstraints($updateEnv, $constraintVersions);
+        if (! $constraintResult['success']) {
+            $run->update(['status' => 'failed', 'finished_at' => now()]);
+            $run->appendLog('composer constraint update failed: ' . trim(substr((string) $constraintResult['output'], -4000)));
+            $updateEnv->update(['status' => 'failed']);
+
+            return;
+        }
+
+        $constraintOutput = trim(substr((string) $constraintResult['output'], -2000));
+        if ($constraintOutput !== '') {
+            $run->appendLog($constraintOutput);
+        }
+
         $run->appendLog('Running composer update ' . implode(' ', $packages) . '...');
         $composerResult = $this->provisioner->runComposerUpdate($updateEnv, $packages);
         if (! $composerResult['success']) {
@@ -236,6 +267,34 @@ class SecurityUpdateService
         if ($owner = $run->site->user) {
             $owner->notify(new \App\Notifications\SecurityUpdateReadyNotification($run));
         }
+    }
+
+    /**
+     * @param  array<int, string>  $packages
+     * @return array<int, string>
+     */
+    private function composerUpdatePackages(array $packages): array
+    {
+        $packages = array_values(array_filter(array_unique($packages)));
+
+        if (in_array('drupal/core-recommended', $packages, true)) {
+            return array_values(array_diff($packages, ['drupal/core']));
+        }
+
+        return $packages;
+    }
+
+    /**
+     * @param  array<string, string>  $packageVersions
+     * @return array<string, string>
+     */
+    private function composerConstraintVersions(array $packageVersions): array
+    {
+        if (array_key_exists('drupal/core-recommended', $packageVersions)) {
+            unset($packageVersions['drupal/core']);
+        }
+
+        return $packageVersions;
     }
 
     public function approve(SecurityUpdateRun $run, User $user, ?string $notes = null): void
