@@ -102,6 +102,11 @@
                             <iconify-icon icon="{{ $item['icon'] }}" class="text-lg"></iconify-icon>
                         </span>
                         <span class="truncate">{{ $item['label'] }}</span>
+                        @if (($item['badge'] ?? 0) > 0)
+                            <span
+                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-500 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white ring-1 ring-white/15"
+                                aria-label="{{ $item['badge'] }} update{{ $item['badge'] === 1 ? '' : 's' }} found">{{ $item['badge'] }}</span>
+                        @endif
                     </a>
                 @endforeach
             </div>

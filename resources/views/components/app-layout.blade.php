@@ -56,6 +56,14 @@
             ->get(['id', 'slug', 'name']);
         $isSitePage = $currentSite || request()->route('slug');
         $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
+        $securityUpdateCount = $contextSite
+            ? $contextSite
+                ->securityUpdateRuns()
+                ->whereIn('status', ['packages_found', 'building', 'deploying', 'awaiting_approval'])
+                ->withCount(['packages as selected_packages_count' => fn($query) => $query->where('selected', true)])
+                ->get()
+                ->sum('selected_packages_count')
+            : 0;
 
         $primaryNav = [
             ['label' => 'Overview', 'icon' => 'lucide:layout-dashboard', 'route' => 'dashboard', 'matches' => ['dashboard']],
@@ -91,6 +99,7 @@
                     'icon' => 'lucide:shield-check',
                     'href' => route('security-updates.index', $contextSite->slug),
                     'active' => request()->routeIs('security-updates.*'),
+                    'badge' => $securityUpdateCount,
                 ],
                 [
                     'label' => 'Env variables',

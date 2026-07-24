@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\SecurityUpdateRun;
 use App\Models\Site;
 use App\Models\User;
 
@@ -45,4 +46,36 @@ test('project variables page is active under env variables, not settings', funct
         ->and(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBe(0)
         ->and($html)->toContain('Env variables')
         ->and($html)->toContain('Project variables');
+});
+
+test('site sidebar shows update package count when updates are found', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Jane',
+        'slug' => 'jane',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now(),
+    ]);
+
+    foreach (['drupal/core', 'drupal/core-recommended'] as $package) {
+        $run->packages()->create([
+            'package_name' => $package,
+            'current_version' => '11.4.3',
+            'new_version' => '11.4.4',
+            'package_type' => 'core',
+            'is_security_update' => true,
+            'selected' => true,
+        ]);
+    }
+
+    $html = $this->actingAs($user)
+        ->get(route('security-updates.index', $site->slug))
+        ->assertOk()
+        ->getContent();
+
+    expect(substr_count((string) $html, 'aria-label="2 updates found"'))->toBe(2);
 });
