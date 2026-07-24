@@ -290,8 +290,11 @@ class SecurityUpdateService
      */
     private function composerConstraintVersions(array $packageVersions): array
     {
-        if (array_key_exists('drupal/core-recommended', $packageVersions)) {
+        $coreRecommendedVersion = $packageVersions['drupal/core-recommended'] ?? null;
+        if ($coreRecommendedVersion !== null) {
             unset($packageVersions['drupal/core']);
+            $packageVersions['drupal/core-composer-scaffold'] = $coreRecommendedVersion;
+            $packageVersions['drupal/core-project-message'] = $coreRecommendedVersion;
         }
 
         return $packageVersions;

@@ -418,7 +418,11 @@ test('applying core recommended updates adjusts composer constraint without dire
 
     app(SecurityUpdateService::class)->applyUpdates($run, [$core->id, $recommended->id], 'main');
 
-    expect($provisioner->constraintVersions)->toBe(['drupal/core-recommended' => '11.4.4']);
+    expect($provisioner->constraintVersions)->toBe([
+        'drupal/core-recommended' => '11.4.4',
+        'drupal/core-composer-scaffold' => '11.4.4',
+        'drupal/core-project-message' => '11.4.4',
+    ]);
     expect($provisioner->updatedPackages)->toBe(['drupal/*']);
 });
 
