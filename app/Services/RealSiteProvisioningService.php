@@ -536,7 +536,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
             return [];
         }
 
-        $securityPackages = $this->composerAuditPackages($container);
+        $securityPackages = array_values(array_unique(array_merge(
+            $this->composerAuditPackages($container),
+            $this->drupalSecurityUpdatePackages($container),
+        )));
 
         $updates = [];
         foreach ($installed as $package) {
@@ -1388,17 +1391,119 @@ SH,
         return is_array($advisories) ? array_keys($advisories) : [];
     }
 
-    private function decodeComposerJson(string $output): array
+    /**
+     * @return array<int, string>
+     */
+    private function drupalSecurityUpdatePackages(string $container): array
     {
-        $start = strpos($output, '{');
-        if ($start === false) {
+        $security = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            $container, 'vendor/bin/drush', 'pm:security', '--format=json',
+        ], timeout: 180);
+
+        $projects = $this->drupalSecurityProjectsFromJson($security['output']);
+        if ($projects === []) {
+            $projects = $this->drupalSecurityProjectsFromText($security['output']);
+        }
+
+        return $this->drupalProjectsToComposerPackages($projects);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function drupalSecurityProjectsFromJson(string $output): array
+    {
+        $payload = $this->decodeComposerJson($output);
+        if ($payload === []) {
             return [];
         }
 
-        $json = substr($output, $start);
-        $payload = json_decode($json, true);
+        $projects = [];
+        foreach ($payload as $key => $row) {
+            if (is_string($key) && ! is_numeric($key)) {
+                $projects[] = $key;
+            }
 
-        return is_array($payload) ? $payload : [];
+            if (! is_array($row)) {
+                continue;
+            }
+
+            foreach (['project', 'project_name', 'name', 'machine_name'] as $field) {
+                if (isset($row[$field]) && is_scalar($row[$field])) {
+                    $projects[] = (string) $row[$field];
+                }
+            }
+        }
+
+        return array_values(array_unique(array_filter($projects)));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function drupalSecurityProjectsFromText(string $output): array
+    {
+        $projects = [];
+        foreach (preg_split('/\R/', $output) ?: [] as $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+            if (str_starts_with($line, '[')) {
+                continue;
+            }
+
+            if (preg_match('/^([a-z0-9_]+)\s+/', $line, $matches) === 1) {
+                $projects[] = $matches[1];
+            }
+        }
+
+        return array_values(array_unique($projects));
+    }
+
+    /**
+     * @param  array<int, string>  $projects
+     * @return array<int, string>
+     */
+    private function drupalProjectsToComposerPackages(array $projects): array
+    {
+        $packages = [];
+        foreach ($projects as $project) {
+            $project = strtolower(trim((string) $project));
+            if ($project === '') {
+                continue;
+            }
+
+            if (in_array($project, ['drupal', 'core', 'drupal core'], true)) {
+                $packages[] = 'drupal/core';
+                $packages[] = 'drupal/core-recommended';
+
+                continue;
+            }
+
+            $project = str_replace(' ', '_', $project);
+            $packages[] = str_starts_with($project, 'drupal/') ? $project : 'drupal/' . $project;
+        }
+
+        return array_values(array_unique($packages));
+    }
+
+    private function decodeComposerJson(string $output): array
+    {
+        $objectStart = strpos($output, '{');
+        $arrayStart = strpos($output, '[');
+        $starts = array_filter([$objectStart, $arrayStart], static fn (int|false $position): bool => $position !== false);
+        sort($starts);
+
+        foreach ($starts as $start) {
+            $payload = json_decode(substr($output, $start), true);
+            if (is_array($payload)) {
+                return $payload;
+            }
+        }
+
+        return [];
     }
 
     /**

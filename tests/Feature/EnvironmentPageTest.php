@@ -27,6 +27,14 @@ test('environment page groups controls and keeps active health copy calm', funct
     ]);
     $env->env_vars = ['STRIPE_SECRET_KEY' => 'sk_test_value'];
     $env->save();
+    $featureEnv = Environment::factory()->for($site)->create([
+        'name' => 'feature/translations',
+        'slug' => 'feature-translations',
+        'type' => 'preview',
+        'branch' => 'feature/translations',
+        'status' => 'active',
+        'source_environment_id' => $env->id,
+    ]);
 
     Action::create([
         'site_id' => $site->id,
@@ -56,8 +64,12 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertOk()
         ->assertSee('data-env-controls-nav', false)
         ->assertSee('aria-label="Environment controls"', false)
+        ->assertSee('data-breadcrumb-menu', false)
         ->assertSee('sticky top-3', false)
         ->assertSee('<details', false)
+        ->assertSee('feature/translations')
+        ->assertSee(route('environments.show', [$site->slug, $featureEnv->slug]), false)
+        ->assertSee('aria-current="page"', false)
         ->assertSee('Quick links')
         ->assertSee('Drupal')
         ->assertSee('Data and access')

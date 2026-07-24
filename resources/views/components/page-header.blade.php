@@ -13,6 +13,35 @@
                 @endif
                 @if (!empty($crumb['url']))
                     <a href="{{ $crumb['url'] }}" class="hover:text-slate-900 transition-colors">{{ $crumb['label'] }}</a>
+                @elseif (!empty($crumb['items']))
+                    <details data-breadcrumb-menu class="group relative">
+                        <summary
+                            class="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-1 py-0.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 [&::-webkit-details-marker]:hidden">
+                            {{ $crumb['label'] }}
+                            <iconify-icon icon="lucide:chevron-down" class="text-xs transition-transform group-open:rotate-180"></iconify-icon>
+                        </summary>
+                        <div class="absolute left-0 top-full z-50 mt-1.5 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg shadow-slate-200/80">
+                            @foreach ($crumb['items'] as $item)
+                                <a href="{{ $item['url'] }}" @if (!empty($item['active'])) aria-current="page" @endif
+                                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30 {{ !empty($item['active']) ? 'bg-purple-50 text-purple-900 hover:bg-purple-50' : 'text-slate-700' }}">
+                                    @if (!empty($item['icon']))
+                                        <iconify-icon icon="{{ $item['icon'] }}"
+                                            class="text-base {{ !empty($item['active']) ? 'text-purple-700' : 'text-slate-500' }}"></iconify-icon>
+                                    @endif
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block truncate">{{ $item['label'] }}</span>
+                                        @if (!empty($item['meta']))
+                                            <span
+                                                class="block truncate text-xs font-normal {{ !empty($item['active']) ? 'text-purple-700' : 'text-slate-500' }}">{{ $item['meta'] }}</span>
+                                        @endif
+                                    </span>
+                                    @if (!empty($item['active']))
+                                        <iconify-icon icon="lucide:check" class="text-base text-purple-700"></iconify-icon>
+                                    @endif
+                                </a>
+                            @endforeach
+                        </div>
+                    </details>
                 @else
                     <span class="text-slate-700">{{ $crumb['label'] }}</span>
                 @endif

@@ -73,6 +73,26 @@
     $syncFormClass = filled($syncWarning) ? 'hidden' : 'space-y-3';
     $syncSource = session('sync_source');
     $syncMode = session('sync_mode', 'full');
+    $environmentSwitcherOptions = $site->environments
+        ->sortBy(
+            fn($switchEnv) => match ($switchEnv->type) {
+                'production' => 0,
+                'development' => 1,
+                default => 2,
+            },
+        )
+        ->values();
+    $environmentBreadcrumbItems = $environmentSwitcherOptions
+        ->map(
+            fn($switchEnv) => [
+                'label' => $switchEnv->name,
+                'url' => route('environments.show', [$site->slug, $switchEnv->slug]),
+                'active' => $switchEnv->is($env),
+                'icon' => $switchEnv->isProduction() ? 'lucide:server' : 'lucide:git-branch',
+                'meta' => ucfirst($switchEnv->type) . ' · ' . $switchEnv->branch,
+            ],
+        )
+        ->all();
     $syncSourceOptions = $site->environments
         ->where('slug', '!=', $env->slug)
         ->map(fn($otherEnv) => '<option value="' . e($otherEnv->slug) . '">' . e($otherEnv->name) . '</option>')
@@ -115,7 +135,7 @@
         </script>
     @endif
 
-    <x-page-header :title="$env->name" icon="lucide:git-branch" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => $env->name]]">
+    <x-page-header :title="$env->name" icon="lucide:git-branch" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => $env->name, 'items' => $environmentBreadcrumbItems]]">
         <x-slot:meta>
             <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
             @if ($env->server_path)

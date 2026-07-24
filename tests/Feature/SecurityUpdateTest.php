@@ -5,6 +5,7 @@ use App\Models\SecurityUpdateRun;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\MockSiteProvisioningService;
+use App\Services\RealSiteProvisioningService;
 use App\Services\SecurityUpdateService;
 use App\Services\SiteProvisioningService;
 use Spatie\Permission\Models\Role;
@@ -117,6 +118,55 @@ test('major update policy includes major upgrades', function (): void {
     $run = app(SecurityUpdateService::class)->checkAndCreateRun($site);
 
     expect($run->packages->pluck('package_name')->all())->toContain('drupal/editoria11y');
+});
+
+test('security only policy includes core updates reported by Drupal update status', function (): void {
+    $script = tempnam(sys_get_temp_dir(), 'lifna-docker-');
+    file_put_contents($script, <<<'SH'
+#!/bin/sh
+case "$*" in
+  *"composer outdated"*)
+    printf '%s\n' '{"installed":[{"name":"drupal/core-recommended","version":"11.4.3","latest":"11.4.4","latest-status":"semver-safe-update"}]}'
+    exit 0
+    ;;
+  *"composer audit"*)
+    printf '%s\n' '{"advisories":[]}'
+    exit 0
+    ;;
+  *"vendor/bin/drush pm:security"*)
+    printf '%s\n' '{"drupal":{"project":"drupal","name":"Drupal core","existing_version":"11.4.3","recommended":"11.4.4"}}'
+    exit 0
+    ;;
+esac
+
+exit 1
+SH);
+    chmod($script, 0755);
+
+    try {
+        config(['lifna.docker.binary' => $script]);
+
+        $site = Site::factory()->create([
+            'update_policy' => 'security',
+        ]);
+
+        Environment::factory()->create([
+            'site_id' => $site->id,
+            'type' => 'production',
+            'server_path' => 'main-data',
+        ]);
+
+        $packages = (new RealSiteProvisioningService)->availableDrupalUpdates($site, 'security');
+
+        expect($packages)->toHaveCount(1);
+        expect($packages[0])
+            ->package_name->toBe('drupal/core-recommended')
+            ->current_version->toBe('11.4.3')
+            ->new_version->toBe('11.4.4')
+            ->is_security_update->toBeTrue();
+    } finally {
+        @unlink($script);
+    }
 });
 
 test('pre-release update policy is no longer accepted', function (): void {
