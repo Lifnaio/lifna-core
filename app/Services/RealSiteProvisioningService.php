@@ -1431,8 +1431,17 @@ $projects = [];
 foreach (update_calculate_project_data(update_get_available(TRUE)) as $project => $info) {
     $status = (int) ($info['status'] ?? 0);
     $securityUpdates = $info['security updates'] ?? [];
+    $notSecureStatuses = [];
 
-    if ((defined('UPDATE_NOT_SECURE') && $status === UPDATE_NOT_SECURE) || !empty($securityUpdates)) {
+    if (defined('UPDATE_NOT_SECURE')) {
+        $notSecureStatuses[] = (int) constant('UPDATE_NOT_SECURE');
+    }
+
+    if (class_exists('\Drupal\update\UpdateManagerInterface')) {
+        $notSecureStatuses[] = (int) \Drupal\update\UpdateManagerInterface::NOT_SECURE;
+    }
+
+    if (in_array($status, $notSecureStatuses, true) || !empty($securityUpdates)) {
         $projects[] = [
             'project' => $project,
             'name' => $info['name'] ?? $project,
