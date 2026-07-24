@@ -125,6 +125,10 @@ test('security only policy includes core updates reported by Drupal update statu
     file_put_contents($script, <<<'SH'
 #!/bin/sh
 case "$*" in
+  *"composer outdated"*"--direct"*)
+    printf '%s\n' '{"installed":[]}'
+    exit 0
+    ;;
   *"composer outdated"*)
     printf '%s\n' '{"installed":[{"name":"drupal/core-recommended","version":"11.4.3","latest":"11.4.4","latest-status":"semver-safe-update"}]}'
     exit 0

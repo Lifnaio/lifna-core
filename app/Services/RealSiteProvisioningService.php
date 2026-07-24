@@ -521,7 +521,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $container = $this->containerName($site, $env);
         $outdated = $this->runProcess([
             config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
-            $container, 'composer', 'outdated', 'drupal/*', '--direct', '--format=json',
+            $container, 'composer', 'outdated', 'drupal/*', '--format=json',
         ], timeout: 180);
 
         if (! $outdated['success'] && ! str_contains((string) $outdated['output'], '"installed"')) {
