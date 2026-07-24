@@ -78,6 +78,9 @@ test('security update page exposes safe test site workflow', function (): void {
         ->assertSee('Production waits for approval')
         ->assertSee('Updates found')
         ->assertSee('Current settings')
+        ->assertSee('Security only')
+        ->assertSee('Stable releases')
+        ->assertDontSee('Major updates')
         ->assertSee('Create test site')
         ->assertSee('Push');
 });
@@ -218,7 +221,7 @@ SH);
     }
 });
 
-test('pre-release update policy is no longer accepted', function (): void {
+test('unsupported update policies are no longer accepted', function (string $policy): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
@@ -230,12 +233,12 @@ test('pre-release update policy is no longer accepted', function (): void {
     $this->actingAs($user)
         ->post(route('security-updates.settings', $site->slug), [
             'auto_security_updates' => '1',
-            'update_policy' => 'rc',
+            'update_policy' => $policy,
         ])
         ->assertSessionHasErrors(['update_policy']);
 
     expect($site->fresh()->update_policy)->toBe('security');
-});
+})->with(['rc', 'major']);
 
 test('non owner cannot trigger a Drupal update check', function (): void {
     $site = Site::factory()->create();

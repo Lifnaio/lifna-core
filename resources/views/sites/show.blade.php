@@ -26,7 +26,6 @@
         [
             'security' => 'Security only',
             'stable' => 'Stable releases',
-            'major' => 'Major updates',
             'rc' => 'Stable releases',
         ][$site->update_policy ?? 'security'] ?? 'Security only';
     $statusTone = match ($site->status) {

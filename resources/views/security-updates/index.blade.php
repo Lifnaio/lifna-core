@@ -4,7 +4,6 @@
     $policyLabels = [
         'security' => 'Security only',
         'stable' => 'Stable releases',
-        'major' => 'Major updates',
     ];
     $activeWorkflowStep = match ($latestActionable?->status) {
         'packages_found' => 1,
@@ -373,7 +372,7 @@
                         <div>
                             <p class="mb-2 text-sm font-medium text-slate-900">Update policy</p>
                             <div class="space-y-2">
-                                @foreach ([['security', 'Security only', 'Known CVEs or Drupal security advisories. Lowest risk.', 'danger', 'Recommended'], ['stable', 'Stable releases', 'Security fixes plus stable patch and minor updates.', null, null], ['major', 'Major updates', 'Include major version upgrades. Higher risk; test carefully before approval.', 'warning', 'Opt-in']] as [$value, $label, $desc, $badgeTone, $badgeLabel])
+                                @foreach ([['security', 'Security only', 'Known CVEs or Drupal security advisories. Lowest risk.', 'danger', 'Recommended'], ['stable', 'Stable releases', 'Security fixes plus stable patch and minor updates.', null, null]] as [$value, $label, $desc, $badgeTone, $badgeLabel])
                                     <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 px-3 py-3 hover:bg-slate-50">
                                         <input type="radio" name="update_policy" value="{{ $value }}" @checked($currentUpdatePolicy === $value)
                                             class="mt-0.5 border-slate-300 text-purple-700 focus:ring-purple-700">
