@@ -33,6 +33,8 @@
         ['Review', 'Open the test site and verify it works', 'lucide:clipboard-check'],
         ['Push', 'Merge to main and deploy live', 'lucide:git-merge'],
     ];
+    $sourceBranches = $environments->filter(fn($env) => filled($env->branch))->mapWithKeys(fn($env) => [$env->branch => "{$env->name} ({$env->branch})"]);
+    $sourceBranches[$site->git_default_branch] ??= "{$site->git_default_branch} (default)";
 @endphp
 
 <x-app-layout title="Drupal Updates" :currentSite="$site">
@@ -212,12 +214,11 @@
                                                 <label class="mb-1 block text-xs font-medium text-slate-700">Base branch</label>
                                                 <select name="source_branch"
                                                     class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                                                    @foreach ($environments as $env)
-                                                        <option value="{{ $env->branch }}" @selected($env->branch === $site->git_default_branch)>
-                                                            {{ $env->name }} ({{ $env->branch }})
+                                                    @foreach ($sourceBranches as $branch => $label)
+                                                        <option value="{{ $branch }}" @selected($branch === $site->git_default_branch)>
+                                                            {{ $label }}
                                                         </option>
                                                     @endforeach
-                                                    <option value="{{ $site->git_default_branch }}">{{ $site->git_default_branch }} (default)</option>
                                                 </select>
                                             </div>
                                             <x-button icon="lucide:flask-conical">Create test site</x-button>

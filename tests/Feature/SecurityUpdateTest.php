@@ -71,7 +71,7 @@ test('security update page exposes safe test site workflow', function (): void {
         'selected' => true,
     ]);
 
-    $this->actingAs($user)
+    $html = $this->actingAs($user)
         ->get(route('security-updates.index', $site->slug))
         ->assertOk()
         ->assertSee('Safe Drupal update workflow')
@@ -82,7 +82,10 @@ test('security update page exposes safe test site workflow', function (): void {
         ->assertSee('Stable releases')
         ->assertDontSee('Major updates')
         ->assertSee('Create test site')
-        ->assertSee('Push');
+        ->assertSee('Push')
+        ->getContent();
+
+    expect(substr_count((string) $html, 'value="main"'))->toBe(1);
 });
 
 test('owner can trigger a Drupal update check from the page', function (): void {
