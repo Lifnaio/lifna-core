@@ -8,6 +8,7 @@ use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvironmentService;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -314,7 +315,7 @@ class EnvironmentController extends Controller
         return redirect()->away($target);
     }
 
-    public function adminLogin(Request $request, string $slug, string $envSlug): RedirectResponse
+    public function adminLogin(Request $request, string $slug, string $envSlug): RedirectResponse|JsonResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -329,14 +330,24 @@ class EnvironmentController extends Controller
         }
 
         if (blank($env->server_path)) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => "{$env->name} is not provisioned yet."], 422);
+            }
+
             return back()->withErrors(['error' => "{$env->name} is not provisioned yet."]);
         }
 
         $key = 'drupal-admin-login:' . $user->id;
         if (RateLimiter::tooManyAttempts($key, 10)) {
+            $message = 'Too many admin login links requested recently. Try again in '
+                . RateLimiter::availableIn($key) . 's.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 429);
+            }
+
             return back()->withErrors([
-                'error' => 'Too many admin login links requested recently. Try again in '
-                    . RateLimiter::availableIn($key) . 's.',
+                'error' => $message,
             ]);
         }
         RateLimiter::hit($key, 60);
@@ -348,6 +359,10 @@ class EnvironmentController extends Controller
         if (! $result['success']) {
             $action->fail('drush user:login failed: ' . trim((string) $result['output']));
 
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Could not create a Drupal admin login link. Check the environment health and try again.'], 422);
+            }
+
             return back()->withErrors(['error' => 'Could not create a Drupal admin login link. Check the environment health and try again.']);
         }
 
@@ -355,10 +370,18 @@ class EnvironmentController extends Controller
         if ($loginUrl === null) {
             $action->fail('drush user:login did not return a login URL.');
 
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Drush did not return a Drupal admin login link.'], 422);
+            }
+
             return back()->withErrors(['error' => 'Drush did not return a Drupal admin login link.']);
         }
 
         $action->succeed("Admin login link opened for {$env->name}.");
+
+        if ($request->expectsJson()) {
+            return response()->json(['url' => $loginUrl]);
+        }
 
         return redirect()->away($loginUrl);
     }

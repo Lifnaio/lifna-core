@@ -157,8 +157,9 @@
     </form>
     <form id="run-cron-{{ $env->slug }}" method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}" class="hidden">@csrf
     </form>
-    <form id="admin-login-{{ $env->slug }}" method="POST" action="{{ route('environments.admin-login', [$site->slug, $env->slug]) }}" target="_blank"
-        class="hidden">@csrf
+    <form id="admin-login-{{ $env->slug }}" method="POST" action="{{ route('environments.admin-login', [$site->slug, $env->slug]) }}" class="hidden"
+        data-admin-login-form>
+        @csrf
     </form>
 
     <nav data-env-controls-nav
@@ -292,6 +293,49 @@
 
             document.addEventListener('keydown', event => {
                 if (event.key === 'Escape') closeAll();
+            });
+
+            const adminLoginForm = document.querySelector('[data-admin-login-form]');
+            adminLoginForm?.addEventListener('submit', async event => {
+                event.preventDefault();
+
+                const targetTab = window.open('', '_blank');
+                if (targetTab) {
+                    targetTab.opener = null;
+                }
+                const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+                try {
+                    const response = await fetch(adminLoginForm.action, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': token,
+                        },
+                    });
+                    const payload = await response.json();
+
+                    if (!response.ok || !payload.url) {
+                        throw new Error(payload.message || 'Could not create a Drupal admin login link.');
+                    }
+
+                    if (targetTab) {
+                        targetTab.location.replace(payload.url);
+                    } else {
+                        window.location.href = payload.url;
+                    }
+                } catch (error) {
+                    const message = error instanceof Error ? error.message : 'Could not create a Drupal admin login link.';
+                    if (targetTab) {
+                        const paragraph = targetTab.document.createElement('p');
+                        paragraph.style.cssText = 'font-family: system-ui, sans-serif; padding: 2rem;';
+                        paragraph.textContent = message;
+                        targetTab.document.body.replaceChildren(paragraph);
+                    } else {
+                        window.alert(message);
+                    }
+                }
             });
         });
     </script>

@@ -64,6 +64,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Clear cache')
         ->assertSee('Run cron')
         ->assertSee('Log in as admin')
+        ->assertSee('data-admin-login-form', false)
         ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
         ->assertSee('DB console')
         ->assertSee('Shell')
@@ -125,6 +126,38 @@ test('control panel can open a drupal admin one-time login link', function (): v
         ->and($action->log)->not->toContain('/user/reset/1/abc/login');
 });
 
+test('control panel can request a drupal admin login url over ajax', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'server_path' => 'runtime-main-data',
+        'url' => 'https://main.jane.lifna.test',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            return [
+                'success' => true,
+                'output' => "https://main.jane.lifna.test/user/reset/1/abc/login\n",
+                'exit_code' => 0,
+            ];
+        }
+    });
+
+    $this->actingAs($user)
+        ->withHeaders(['Accept' => 'application/json'])
+        ->post(route('environments.admin-login', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertJson([
+            'url' => 'https://main.jane.lifna.test/user/reset/1/abc/login',
+        ]);
+});
+
 test('drupal admin login fails cleanly when drush does not return a url', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);
@@ -153,6 +186,35 @@ test('drupal admin login fails cleanly when drush does not return a url', functi
 
     expect($site->actions()->where('type', 'drupal_admin_login')->first())
         ->status->toBe('failed');
+});
+
+test('drupal admin login ajax reports when drush does not return a url', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'server_path' => 'runtime-main-data',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            return [
+                'success' => true,
+                'output' => 'No user found.',
+                'exit_code' => 0,
+            ];
+        }
+    });
+
+    $this->actingAs($user)
+        ->withHeaders(['Accept' => 'application/json'])
+        ->post(route('environments.admin-login', [$site->slug, $env->slug]))
+        ->assertUnprocessable()
+        ->assertJson([
+            'message' => 'Drush did not return a Drupal admin login link.',
+        ]);
 });
 
 test('site settings can manage deploy build commands', function (): void {
