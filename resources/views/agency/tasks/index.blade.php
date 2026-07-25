@@ -1,7 +1,14 @@
+@php
+    $siteContext = $siteContext ?? null;
+    $taskRoute = fn(string $name, array $parameters = []) => $siteContext
+        ? route('sites.tasks.' . $name, array_merge([$siteContext->slug], $parameters))
+        : route('agency.tasks.' . $name, $parameters);
+@endphp
+
 <x-app-layout title="Client Tasks">
-    <x-page-header title="Client tasks" subtitle="Draft, test, approve, and archive client work." icon="lucide:list-checks">
+    <x-page-header title="Client tasks" :subtitle="$siteContext ? 'Draft, test, approve, and archive work for ' . $siteContext->name . '.' : 'Draft, test, approve, and archive client work.'" icon="lucide:list-checks">
         <x-slot:actions>
-            <x-button :href="route('agency.tasks.index', ['tab' => 'new']) . '#new-task'" icon="lucide:plus">New task</x-button>
+            <x-button :href="$taskRoute('index', ['tab' => 'new']) . '#new-task'" icon="lucide:plus">New task</x-button>
         </x-slot:actions>
     </x-page-header>
 
@@ -10,7 +17,7 @@
             @php
                 $active = $activeTab === $tab;
             @endphp
-            <a href="{{ route('agency.tasks.index', ['tab' => $tab]) }}{{ $tab === 'new' ? '#new-task' : '' }}"
+            <a href="{{ $taskRoute('index', ['tab' => $tab]) }}{{ $tab === 'new' ? '#new-task' : '' }}"
                 class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ring-1 transition {{ $active ? 'bg-slate-950 text-white ring-slate-950' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50' }}">
                 <span>{{ $label }}</span>
                 @if ($count !== null)
@@ -76,7 +83,7 @@
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2 lg:justify-end">
                                     @if ($site && $env && $env->status === 'draft' && !$task->isArchived())
-                                        <form method="POST" action="{{ route('agency.tasks.spin-up', $task) }}">
+                                        <form method="POST" action="{{ $taskRoute('spin-up', [$task]) }}">
                                             @csrf
                                             <x-button size="sm" icon="lucide:play">Spin up</x-button>
                                         </form>
@@ -85,14 +92,14 @@
                                     @endif
 
                                     @if ($site && $env && !$task->isApproved() && !$task->isArchived())
-                                        <form method="POST" action="{{ route('agency.tasks.approve', $task) }}">
+                                        <form method="POST" action="{{ $taskRoute('approve', [$task]) }}">
                                             @csrf
                                             <x-button size="sm" variant="primary" icon="lucide:git-merge">Approve</x-button>
                                         </form>
                                     @endif
 
                                     @if (!$task->isArchived())
-                                        <form method="POST" action="{{ route('agency.tasks.archive', $task) }}">
+                                        <form method="POST" action="{{ $taskRoute('archive', [$task]) }}">
                                             @csrf
                                             <x-button size="sm" variant="secondary" icon="lucide:archive">Archive</x-button>
                                         </form>
@@ -107,21 +114,26 @@
     @endif
 
     <x-card id="new-task" title="Create task" subtitle="Paste the client prompt and Lifna will reserve a draft environment for review.">
-        @if ($sites->isEmpty())
+        @if ($siteContext && !$agency)
+            <x-empty-state icon="lucide:building-2" title="Link an agency first"
+                description="Client task automation needs this site to be attached to an agency before draft environments can be reserved." />
+        @elseif ($sites->isEmpty())
             <x-empty-state icon="lucide:globe" title="No client sites yet" description="Create a client site before opening task work." />
         @else
-            <form method="POST" action="{{ route('agency.tasks.store') }}" class="space-y-4">
+            <form method="POST" action="{{ $taskRoute('store') }}" class="space-y-4">
                 @csrf
                 <div class="grid gap-4 lg:grid-cols-2">
-                    <div>
-                        <label for="site_id" class="block text-sm font-semibold text-slate-800">Client site</label>
-                        <select id="site_id" name="site_id" required
-                            class="mt-1 block w-full rounded-lg border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
-                            @foreach ($sites as $site)
-                                <option value="{{ $site->id }}" @selected((int) old('site_id') === $site->id)>{{ $site->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                    @unless ($siteContext)
+                        <div>
+                            <label for="site_id" class="block text-sm font-semibold text-slate-800">Client site</label>
+                            <select id="site_id" name="site_id" required
+                                class="mt-1 block w-full rounded-lg border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
+                                @foreach ($sites as $site)
+                                    <option value="{{ $site->id }}" @selected((int) old('site_id') === $site->id)>{{ $site->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endunless
                     <div>
                         <label for="title" class="block text-sm font-semibold text-slate-800">Task title</label>
                         <input id="title" name="title" type="text" value="{{ old('title') }}" required maxlength="160"

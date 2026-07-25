@@ -82,6 +82,50 @@ test('agency tasks page shows current and archived task tabs', function (): void
         ->assertSee('Archived footer task');
 });
 
+test('site owner sees tasks in the project navigation', function (): void {
+    $owner = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->create(['user_id' => $owner->id, 'slug' => 'settle-railway']);
+
+    $this->actingAs($owner)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Tasks');
+});
+
+test('site owner can create a client task from the project tasks page', function (): void {
+    $agencyOwner = User::factory()->create(['account_type' => 'agency']);
+    $client = User::factory()->create(['account_type' => 'customer']);
+    $agency = Agency::factory()->create(['owner_id' => $agencyOwner->id]);
+    $site = Site::factory()->create([
+        'user_id' => $client->id,
+        'agency_id' => $agency->id,
+        'slug' => 'settle-railway',
+        'git_default_branch' => 'main',
+    ]);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'is_primary' => true,
+    ]);
+
+    $this->actingAs($client)
+        ->post(route('sites.tasks.store', $site->slug), [
+            'title' => 'Fix slow checkout',
+            'prompt' => 'We found a bottleneck in custom code causing checkout to be slow.',
+            'client_can_approve' => '1',
+        ])
+        ->assertRedirect(route('sites.tasks.index', $site->slug))
+        ->assertSessionHas('success');
+
+    $task = ClientTask::first();
+
+    expect($task->agency_id)->toBe($agency->id);
+    expect($task->site_id)->toBe($site->id);
+    expect($task->created_by)->toBe($client->id);
+    expect($task->environment->status)->toBe('draft');
+});
+
 test('spinning up a task draft environment queues provisioning', function (): void {
     Queue::fake();
 
