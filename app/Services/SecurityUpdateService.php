@@ -125,6 +125,43 @@ class SecurityUpdateService
         }
     }
 
+    public function retry(SecurityUpdateRun $run): void
+    {
+        if ($run->status !== 'failed') {
+            throw new \RuntimeException('Only failed update runs can be retried.');
+        }
+
+        /** @var array<int, int> $selectedPackageIds */
+        $selectedPackageIds = $run->packages()
+            ->where('selected', true)
+            ->pluck('id')
+            ->all();
+        if ($selectedPackageIds === []) {
+            throw new \RuntimeException('This failed run has no selected packages to retry.');
+        }
+
+        /** @var Site $site */
+        $site = $run->site()->firstOrFail();
+        $sourceBranch = $run->source_branch ?: $site->git_default_branch;
+
+        /** @var Environment|null $updateEnvironment */
+        $updateEnvironment = $run->updateEnvironment()->first();
+        if ($updateEnvironment instanceof Environment) {
+            $this->environmentService->deleteEnvironment($updateEnvironment);
+        }
+
+        $run->update([
+            'status' => 'packages_found',
+            'branch_name' => null,
+            'source_branch' => $sourceBranch,
+            'update_environment_id' => null,
+            'finished_at' => null,
+        ]);
+        $run->appendLog("Retrying failed update run from {$sourceBranch}.");
+
+        $this->applyUpdates($run->refresh(), $selectedPackageIds, $sourceBranch);
+    }
+
     private function buildAndDeploy(SecurityUpdateRun $run, Site $site, string $branchName, string $sourceBranch): void
     {
         $sourceEnv = $site->environments()
@@ -245,6 +282,7 @@ class SecurityUpdateService
         $this->runDrushOrFail($run, $updateEnv, 'cache:rebuild', 'Cache rebuild');
 
         if ($usesGit) {
+            $this->configureGitAuthor($updateEnv);
             $this->provisioner->runGitCommand($updateEnv, ['add', 'composer.json', 'composer.lock']);
             $commit = $this->provisioner->runGitCommand($updateEnv, ['commit', '-m', 'Apply Lifna Drupal updates']);
             if (! $commit['success'] && ! str_contains((string) $commit['output'], 'nothing to commit')) {
@@ -366,6 +404,21 @@ class SecurityUpdateService
         return $packageVersions;
     }
 
+    private function configureGitAuthor(Environment $env): void
+    {
+        $configuredName = config('lifna.platform_smtp.from_name', 'Lifna');
+        $configuredEmail = config('lifna.platform_smtp.from_address', 'noreply@lifna.io');
+        $name = is_string($configuredName) && $configuredName !== '' ? $configuredName : 'Lifna';
+        $email = is_string($configuredEmail) && $configuredEmail !== '' ? $configuredEmail : 'noreply@lifna.io';
+
+        foreach ([['user.name', $name], ['user.email', $email]] as [$key, $value]) {
+            $result = $this->provisioner->runGitCommand($env, ['config', $key, $value]);
+            if (! $result['success']) {
+                throw new \RuntimeException('Could not configure git author: ' . trim((string) $result['output']));
+            }
+        }
+    }
+
     public function approve(SecurityUpdateRun $run, User $user, ?string $notes = null): void
     {
         if (! $run->isPendingApproval()) {
@@ -475,9 +528,10 @@ class SecurityUpdateService
 
     private function testEnvironmentUrl(Site $site, string $envSlug): string
     {
-        $domain = config('lifna.test_site_domain', 'lifna.site');
+        $configuredDomain = config('lifna.test_site_domain', 'lifna.site');
+        $domain = is_string($configuredDomain) && $configuredDomain !== '' ? $configuredDomain : 'lifna.site';
         $host = $envSlug . '.' . $site->slug . '.' . $domain;
-        $isLocal = str_ends_with((string) $domain, '.test');
+        $isLocal = str_ends_with($domain, '.test');
         $scheme = $isLocal ? 'http' : 'https';
         $port = $isLocal ? ':' . config('lifna.local_port') : '';
 

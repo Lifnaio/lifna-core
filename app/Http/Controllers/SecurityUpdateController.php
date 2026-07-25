@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\SecurityUpdateRun;
 use App\Models\Site;
 use App\Services\SecurityUpdateService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class SecurityUpdateController extends Controller
@@ -81,6 +82,20 @@ class SecurityUpdateController extends Controller
         }
 
         return back()->with('success', 'Test site is being prepared. Review it before applying the updates to main.');
+    }
+
+    public function retry(Request $request, string $slug, SecurityUpdateRun $run): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('deploy', $site);
+
+        try {
+            $this->updateService->retry($run);
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Retry started. Lifna is preparing a fresh test site.');
     }
 
     public function updateSettings(Request $request, string $slug)

@@ -16,6 +16,14 @@
         <x-slot:meta>
             <x-badge :tone="$tone">{{ ucfirst(str_replace('_', ' ', $run->status)) }}</x-badge>
         </x-slot:meta>
+        @if ($run->status === 'failed' && $run->packages->where('selected', true)->isNotEmpty())
+            <x-slot:actions>
+                <form method="POST" action="{{ route('security-updates.retry', [$site->slug, $run->id]) }}">
+                    @csrf
+                    <x-button icon="lucide:rotate-cw">Retry</x-button>
+                </form>
+            </x-slot:actions>
+        @endif
     </x-page-header>
 
     <div class="max-w-4xl space-y-5">
@@ -102,7 +110,7 @@
         {{-- Log --}}
         @if ($run->log)
             <x-card title="Log">
-                <pre class="bg-slate-950 text-emerald-400 text-xs rounded-lg p-4 overflow-x-auto whitespace-pre-wrap font-mono leading-5 max-h-80 overflow-y-auto">{{ $run->log }}</pre>
+                <x-code-log-viewer :log="$run->log" :filename="'site-update-run-' . $run->id . '.log'" maxHeight="max-h-96" showShare />
             </x-card>
         @endif
     </div>

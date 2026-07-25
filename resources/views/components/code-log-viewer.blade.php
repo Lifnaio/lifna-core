@@ -5,6 +5,7 @@
     'highlightFirstError' => true, // dim everything else, highlight first /error|fail|fatal/i match
     'showCopy' => true,
     'showDownload' => true,
+    'showShare' => false,
     'emptyMessage' => 'No log output yet.',
 ])
 @php
@@ -22,7 +23,7 @@
     $id = 'codelog-' . substr(md5($log . $filename . uniqid()), 0, 8);
 @endphp
 <div {{ $attributes->merge(['class' => 'rounded-xl border border-slate-200 bg-slate-950 overflow-hidden']) }}>
-    @if ($showCopy || $showDownload)
+    @if ($showCopy || $showDownload || $showShare)
         <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900 border-b border-slate-800">
             <div class="flex items-center gap-2 text-xs text-slate-400 font-mono">
                 <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon>
@@ -43,6 +44,14 @@
                         aria-label="Download log">
                         <iconify-icon icon="lucide:download" class="text-sm"></iconify-icon>
                         Download
+                    </button>
+                @endif
+                @if ($showShare)
+                    <button type="button" data-codelog-share="{{ $id }}" data-codelog-filename="{{ $filename }}"
+                        class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-slate-300 hover:bg-slate-800 transition-colors"
+                        aria-label="Share log">
+                        <iconify-icon icon="lucide:share-2" class="text-sm"></iconify-icon>
+                        <span data-codelog-share-label>Share</span>
                     </button>
                 @endif
             </div>
@@ -93,6 +102,36 @@
                     a.click();
                     a.remove();
                     URL.revokeObjectURL(url);
+                    return;
+                }
+                const shareBtn = e.target.closest('[data-codelog-share]');
+                if (shareBtn) {
+                    const target = document.getElementById(shareBtn.dataset.codelogShare);
+                    if (!target) return;
+
+                    const filename = shareBtn.dataset.codelogFilename || 'log.txt';
+                    const text = target.innerText;
+                    const file = new File([text], filename, {
+                        type: 'text/plain'
+                    });
+                    const label = shareBtn.querySelector('[data-codelog-share-label]');
+                    const old = label?.textContent || 'Share';
+
+                    if (navigator.canShare?.({
+                            files: [file]
+                        })) {
+                        navigator.share({
+                            title: filename,
+                            files: [file],
+                        });
+                        return;
+                    }
+
+                    navigator.clipboard.writeText(text).then(() => {
+                        if (!label) return;
+                        label.textContent = 'Copied';
+                        setTimeout(() => label.textContent = old, 1500);
+                    });
                 }
             });
         })

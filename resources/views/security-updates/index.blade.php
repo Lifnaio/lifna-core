@@ -313,7 +313,15 @@
                                                 @endforeach
                                             </div>
                                         </div>
-                                        <x-button variant="ghost" size="sm" :href="route('security-updates.show', [$site->slug, $run->id])" iconRight="lucide:arrow-right">View</x-button>
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            @if ($run->status === 'failed' && $run->packages->where('selected', true)->isNotEmpty())
+                                                <form method="POST" action="{{ route('security-updates.retry', [$site->slug, $run->id]) }}">
+                                                    @csrf
+                                                    <x-button variant="secondary" size="sm" icon="lucide:rotate-cw">Retry</x-button>
+                                                </form>
+                                            @endif
+                                            <x-button variant="ghost" size="sm" :href="route('security-updates.show', [$site->slug, $run->id])" iconRight="lucide:arrow-right">View</x-button>
+                                        </div>
                                     </div>
                                 </x-card>
                             @endif

@@ -90,6 +90,50 @@ test('security update page exposes safe test site workflow', function (): void {
     expect(substr_count((string) $html, 'value="main"'))->toBe(1);
 });
 
+test('failed update runs expose retry action and shareable logs', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'git_default_branch' => 'main',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'failed',
+        'source_branch' => 'main',
+        'log' => "[11:21:15] Error: Could not commit update branch\n",
+        'started_at' => now(),
+        'finished_at' => now(),
+    ]);
+
+    $run->packages()->create([
+        'package_name' => 'drupal/core-recommended',
+        'current_version' => '11.4.3',
+        'new_version' => '11.4.4',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('security-updates.index', $site->slug))
+        ->assertOk()
+        ->assertSee('Retry')
+        ->assertSee(route('security-updates.retry', [$site->slug, $run->id]), false);
+
+    $this->actingAs($user)
+        ->get(route('security-updates.show', [$site->slug, $run->id]))
+        ->assertOk()
+        ->assertSee('Retry')
+        ->assertSee('Copy')
+        ->assertSee('Download')
+        ->assertSee('Share')
+        ->assertSee('data-codelog-share', false)
+        ->assertSee("site-update-run-{$run->id}.log");
+});
+
 test('owner can trigger a Drupal update check from the page', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
@@ -579,6 +623,129 @@ test('applying core updates retries locked Drupal packages without broad contrib
         ],
     ]);
     expect($run->log)->toContain('Composer needs locked package(s) allowed to move: drupal/xmlsitemap. Retrying...');
+});
+
+test('git backed update runs configure author before committing update branch', function (): void {
+    config([
+        'lifna.platform_smtp.from_name' => 'Lifna',
+        'lifna.platform_smtp.from_address' => 'noreply@lifna.io',
+    ]);
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'type' => 'github',
+        'git_remote_url' => 'https://github.com/example/site.git',
+        'git_default_branch' => 'main',
+    ]);
+
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'server_path' => 'main-data',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now(),
+    ]);
+
+    $package = $run->packages()->create([
+        'package_name' => 'drupal/core-recommended',
+        'current_version' => '11.4.3',
+        'new_version' => '11.4.4',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $gitCommands = [];
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            $this->gitCommands[] = $args;
+
+            return parent::runGitCommand($env, $args);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    app(SecurityUpdateService::class)->applyUpdates($run, [$package->id], 'main');
+
+    expect($run->fresh()->status)->toBe('awaiting_approval');
+    expect($provisioner->gitCommands)->toContain(['config', 'user.name', 'Lifna']);
+    expect($provisioner->gitCommands)->toContain(['config', 'user.email', 'noreply@lifna.io']);
+    expect($provisioner->gitCommands)->toContain(['commit', '-m', 'Apply Lifna Drupal updates']);
+});
+
+test('failed update runs can be retried with their selected packages', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'type' => 'new',
+        'git_remote_url' => null,
+        'git_default_branch' => 'main',
+    ]);
+
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'server_path' => 'main-data',
+    ]);
+
+    $failedEnv = Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'site-update-old',
+        'slug' => 'site-upd-old',
+        'type' => 'update',
+        'branch' => 'lifna-site-updates/old',
+        'status' => 'failed',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'branch_name' => 'lifna-site-updates/old',
+        'source_branch' => 'main',
+        'status' => 'failed',
+        'update_environment_id' => $failedEnv->id,
+        'log' => "[11:21:15] Error: Could not commit update branch\n",
+        'started_at' => now(),
+        'finished_at' => now(),
+    ]);
+
+    $package = $run->packages()->create([
+        'package_name' => 'drupal/core-recommended',
+        'current_version' => '11.4.3',
+        'new_version' => '11.4.4',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('security-updates.retry', [$site->slug, $run->id]))
+        ->assertRedirect();
+
+    $run->refresh();
+
+    expect($run->status)->toBe('awaiting_approval');
+    expect($run->packages()->whereKey($package->id)->where('selected', true)->exists())->toBeTrue();
+    expect($run->log)->toContain('Retrying failed update run from main.');
+    expect($run->log)->toContain('Applying 1 update(s) from main');
+    expect(Environment::withTrashed()->find($failedEnv->id)?->deleted_at)->not->toBeNull();
 });
 
 test('applying updates for lifna-created site creates review environment without git remote', function (): void {
