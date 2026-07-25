@@ -29,6 +29,11 @@ return [
     'support' => [
         'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),
     ],
+    'ai' => [
+        'openai_api_key' => env('LIFNA_OPENAI_API_KEY'),
+        'openai_base_url' => env('LIFNA_OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+        'client_task_model' => env('LIFNA_CLIENT_TASK_AI_MODEL', 'gpt-5.6-terra'),
+    ],
     'admin' => [
         'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
         'password' => env('ADMIN_PASSWORD'),

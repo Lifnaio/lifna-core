@@ -127,6 +127,16 @@
                     </span>
                     <span class="truncate">Clients</span>
                 </a>
+                @php($agencyTasksActive = request()->routeIs('agency.tasks.*'))
+                <a href="{{ route('agency.tasks.index') }}" @if ($agencyTasksActive) aria-current="page" @endif
+                    class="{{ $navLinkBase }} {{ $agencyTasksActive ? $navLinkActive : $navLinkInactive }}">
+                    <span aria-hidden="true"
+                        class="{{ $navMarkerBase }} {{ $agencyTasksActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                    <span class="{{ $navIconBase }} {{ $agencyTasksActive ? $navIconActive : $navIconInactive }}">
+                        <iconify-icon icon="lucide:list-checks" class="text-lg"></iconify-icon>
+                    </span>
+                    <span class="truncate">Tasks</span>
+                </a>
                 <a href="{{ route('agency.dashboard') }}#markup" class="{{ $navLinkBase }} {{ $navLinkInactive }}">
                     <span aria-hidden="true" class="{{ $navMarkerBase }} opacity-0 group-hover:opacity-50"></span>
                     <span class="{{ $navIconBase }} {{ $navIconInactive }}">

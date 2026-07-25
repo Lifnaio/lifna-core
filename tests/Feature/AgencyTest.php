@@ -3,9 +3,11 @@
 use App\Models\Agency;
 use App\Models\AgencyMembership;
 use App\Models\AgencyPayoutLedger;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\AgencyPayoutService;
+use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function (): void {
@@ -164,6 +166,97 @@ test('agency site manager can manage sites but not team members', function (): v
             'email' => 'another-manager@example.com',
         ])
         ->assertForbidden();
+});
+
+test('agency dashboard shows an ai prompt for client task creation', function (): void {
+    $owner = User::factory()->create(['account_type' => 'agency']);
+    $agency = Agency::factory()->create(['owner_id' => $owner->id, 'name' => 'Bright Sites']);
+    $site = Site::factory()->create([
+        'user_id' => $owner->id,
+        'agency_id' => $agency->id,
+        'name' => 'Acme Drupal',
+        'slug' => 'acme-drupal',
+        'status' => 'active',
+        'billing_status' => 'active',
+    ]);
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'Production',
+        'type' => 'production',
+        'url' => 'https://acme.example.com',
+        'status' => 'active',
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('agency.dashboard'))
+        ->assertOk()
+        ->assertSee('AI client tasks')
+        ->assertSee('You are helping Bright Sites turn client Drupal website work into clear tasks.')
+        ->assertSee('Acme Drupal')
+        ->assertSee('https://acme.example.com')
+        ->assertSee('Return the result as a Markdown table followed by a short client email summary.');
+});
+
+test('agency owner can generate client tasks with openai', function (): void {
+    config()->set('lifna.ai.openai_api_key', 'test-openai-key');
+    config()->set('lifna.ai.openai_base_url', 'https://api.openai.test/v1');
+    config()->set('lifna.ai.client_task_model', 'gpt-5.6-terra');
+    Http::fake([
+        'api.openai.test/v1/responses' => Http::response([
+            'output_text' => "| Title | Owner |\n|---|---|\n| Review Drupal updates | Agency |",
+        ]),
+    ]);
+
+    $owner = User::factory()->create(['account_type' => 'agency']);
+    $agency = Agency::factory()->create(['owner_id' => $owner->id, 'name' => 'Bright Sites']);
+    $site = Site::factory()->create([
+        'user_id' => $owner->id,
+        'agency_id' => $agency->id,
+        'name' => 'Acme Drupal',
+    ]);
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'Production',
+        'url' => 'https://acme.example.com',
+    ]);
+
+    $this->actingAs($owner)
+        ->postJson(route('agency.client-task-suggestions.store'))
+        ->assertOk()
+        ->assertJson([
+            'tasks' => "| Title | Owner |\n|---|---|\n| Review Drupal updates | Agency |",
+        ]);
+
+    Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Bearer test-openai-key')
+        && $request['model'] === 'gpt-5.6-terra'
+        && str_contains((string) $request['input'][1]['content'][0]['text'], 'Acme Drupal')
+        && str_contains((string) $request['input'][1]['content'][0]['text'], 'https://acme.example.com'));
+});
+
+test('agency client task generation requires openai configuration', function (): void {
+    config(['lifna.ai.openai_api_key' => null]);
+    Http::fake();
+
+    $owner = User::factory()->create(['account_type' => 'agency']);
+    Agency::factory()->create(['owner_id' => $owner->id]);
+
+    $this->actingAs($owner)
+        ->postJson(route('agency.client-task-suggestions.store'))
+        ->assertStatus(503)
+        ->assertJson(['message' => 'OpenAI is not configured.']);
+
+    Http::assertNothingSent();
+});
+
+test('agency dashboard task prompt asks for details when no client sites exist', function (): void {
+    $owner = User::factory()->create(['account_type' => 'agency']);
+    Agency::factory()->create(['owner_id' => $owner->id]);
+
+    $this->actingAs($owner)
+        ->get(route('agency.dashboard'))
+        ->assertOk()
+        ->assertSee('No client sites have been added yet')
+        ->assertSee('Ask me for the client name, site URL, current goal, deadline, and known issues before creating tasks.');
 });
 
 test('agency owner can remove a billable site manager', function (): void {

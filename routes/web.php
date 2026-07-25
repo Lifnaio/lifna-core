@@ -10,11 +10,14 @@ use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
 use App\Http\Controllers\Agency\AgencyTeamController;
+use App\Http\Controllers\Agency\ClientTaskController;
+use App\Http\Controllers\Agency\ClientTaskSuggestionController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BackupController;
+use App\Http\Controllers\ClientTaskApprovalController;
 use App\Http\Controllers\CompromisedPasswordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataExportController;
@@ -200,10 +203,19 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/support', [SupportTicketController::class, 'store'])->name('support.store');
     Route::get('/support/{ticket}', [SupportTicketController::class, 'show'])->name('support.show');
     Route::post('/support/{ticket}/reply', [SupportTicketController::class, 'reply'])->name('support.reply');
+    Route::post('/client-tasks/{task}/approve', ClientTaskApprovalController::class)->name('client-tasks.approve');
 
     // Agency routes
     Route::middleware('agency')->prefix('agency')->name('agency.')->group(function (): void {
         Route::get('/dashboard', AgencyDashboardController::class)->name('dashboard');
+        Route::get('/tasks', [ClientTaskController::class, 'index'])->name('tasks.index');
+        Route::post('/tasks', [ClientTaskController::class, 'store'])->name('tasks.store');
+        Route::post('/tasks/{task}/spin-up', [ClientTaskController::class, 'spinUp'])->name('tasks.spin-up');
+        Route::post('/tasks/{task}/approve', [ClientTaskController::class, 'approve'])->name('tasks.approve');
+        Route::post('/tasks/{task}/archive', [ClientTaskController::class, 'archive'])->name('tasks.archive');
+        Route::post('/client-task-suggestions', ClientTaskSuggestionController::class)
+            ->middleware('throttle:10,1')
+            ->name('client-task-suggestions.store');
         Route::post('/team', [AgencyTeamController::class, 'store'])->name('team.store');
         Route::delete('/team/{membership}', [AgencyTeamController::class, 'destroy'])->name('team.destroy');
         Route::post('/sites/{slug}/markup', [AgencyMarkupController::class, 'setMarkup'])->name('markup');

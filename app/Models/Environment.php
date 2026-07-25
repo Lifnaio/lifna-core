@@ -84,6 +84,12 @@ class Environment extends Model
         return $this->hasMany(Backup::class)->latest();
     }
 
+    /** @return HasOne<ClientTask, $this> */
+    public function clientTask(): HasOne
+    {
+        return $this->hasOne(ClientTask::class);
+    }
+
     public function usageRecords(): HasMany
     {
         return $this->hasMany(UsageRecord::class);

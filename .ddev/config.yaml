@@ -102,6 +102,9 @@ web_environment:
   - LIFNA_SECURITY_EMAIL=security@lifna.test
   - LIFNA_SUPPORT_EMAIL=support@lifna.test
   - LIFNA_SUPPORT_NOTIFICATION_EMAIL=admin@lifna.test
+  - LIFNA_OPENAI_API_KEY=
+  - LIFNA_OPENAI_BASE_URL=https://api.openai.com/v1
+  - LIFNA_CLIENT_TASK_AI_MODEL=gpt-5.6-terra
   - ADMIN_EMAIL=admin@lifna.io
   - ADMIN_PASSWORD=Local-admin-password1!
   - LIFNA_ICO_REGISTRATION=Local development

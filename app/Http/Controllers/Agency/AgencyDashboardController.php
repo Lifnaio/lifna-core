@@ -3,16 +3,18 @@
 namespace App\Http\Controllers\Agency;
 
 use App\Http\Controllers\Controller;
+use App\Services\ClientTaskAiService;
 use Illuminate\Http\Request;
 
 class AgencyDashboardController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, ClientTaskAiService $clientTaskAi)
     {
         $user = $request->user();
         $agency = $user->ownedAgency()->first() ?? $user->agencies()->firstOrFail();
         $agency->load([
             'sites.currentUsage',
+            'sites.environments:id,site_id,name,slug,type,branch,url,status',
             'memberships.user',
             'payoutLedger' => fn ($q) => $q->latest()->take(10),
             'discountApplications',
@@ -29,6 +31,12 @@ class AgencyDashboardController extends Controller
             'payout_balance' => $agency->payout_balance,
         ];
 
-        return view('agency.dashboard', ['agency' => $agency, 'stats' => $stats, 'canManageTeam' => $canManageTeam]);
+        return view('agency.dashboard', [
+            'agency' => $agency,
+            'stats' => $stats,
+            'canManageTeam' => $canManageTeam,
+            'clientTaskPrompt' => $clientTaskAi->buildPrompt($agency),
+            'clientTaskAiConfigured' => $clientTaskAi->configured(),
+        ]);
     }
 }

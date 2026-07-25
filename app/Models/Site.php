@@ -151,6 +151,12 @@ class Site extends Model
         return $this->hasMany(SecurityUpdateRun::class)->latest();
     }
 
+    /** @return HasMany<ClientTask, $this> */
+    public function clientTasks(): HasMany
+    {
+        return $this->hasMany(ClientTask::class)->latest();
+    }
+
     public function usageRecords(): HasMany
     {
         return $this->hasMany(UsageRecord::class);

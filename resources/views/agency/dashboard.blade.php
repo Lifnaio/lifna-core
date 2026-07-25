@@ -73,6 +73,41 @@
         </x-card>
     @endif
 
+    <x-card title="AI client tasks" subtitle="Generate a task list for your client sites, or copy the prompt into GPT." class="mb-5">
+        <div class="space-y-3">
+            <textarea id="client-task-prompt" rows="11" readonly
+                class="block w-full resize-y rounded-lg border-slate-200 bg-slate-50 font-mono text-xs leading-5 text-slate-700 shadow-sm focus:border-purple-500 focus:ring-purple-500">{{ $clientTaskPrompt }}</textarea>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p class="text-xs text-slate-500">
+                    @if ($clientTaskAiConfigured)
+                        Generated tasks are not saved. Review before sharing if site names or URLs are client-sensitive.
+                    @else
+                        Add <code class="font-mono">LIFNA_OPENAI_API_KEY</code> to generate in-app.
+                    @endif
+                </p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <x-button type="button" variant="primary" size="sm" icon="lucide:sparkles" data-client-task-generate
+                        data-url="{{ route('agency.client-task-suggestions.store') }}" :disabled="!$clientTaskAiConfigured">
+                        <span data-generate-label>{{ $clientTaskAiConfigured ? 'Generate tasks' : 'AI not configured' }}</span>
+                    </x-button>
+                    <x-button type="button" variant="secondary" size="sm" icon="lucide:copy" data-copy-target="client-task-prompt">
+                        <span data-copy-label>Copy prompt</span>
+                    </x-button>
+                </div>
+            </div>
+            <div id="client-task-output" class="hidden rounded-lg border border-slate-200 bg-white">
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+                    <p class="text-sm font-semibold text-slate-900">Generated client tasks</p>
+                    <x-button type="button" variant="ghost" size="sm" icon="lucide:copy" data-copy-target="client-task-result">
+                        <span data-copy-label>Copy result</span>
+                    </x-button>
+                </div>
+                <pre id="client-task-result" class="max-h-96 overflow-auto whitespace-pre-wrap px-4 py-3 text-sm leading-6 text-slate-700"></pre>
+            </div>
+            <div id="client-task-error" class="hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"></div>
+        </div>
+    </x-card>
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <x-card title="Team members" :subtitle="$billableSeatLabel">
             @if ($canManageTeam)
@@ -168,4 +203,60 @@
             @endif
         </x-card>
     </div>
+
+    <script>
+        document.querySelectorAll('[data-copy-target]').forEach(button => {
+            button.addEventListener('click', async () => {
+                const target = document.getElementById(button.dataset.copyTarget);
+                if (!target) return;
+
+                await navigator.clipboard.writeText(target.value ?? target.innerText);
+                const label = button.querySelector('[data-copy-label]');
+                if (!label) return;
+
+                const original = label.textContent;
+                label.textContent = 'Copied';
+                setTimeout(() => label.textContent = original, 2000);
+            });
+        });
+
+        document.querySelector('[data-client-task-generate]')?.addEventListener('click', async event => {
+            const button = event.currentTarget;
+            const label = button.querySelector('[data-generate-label]');
+            const output = document.getElementById('client-task-output');
+            const result = document.getElementById('client-task-result');
+            const error = document.getElementById('client-task-error');
+            const original = label?.textContent ?? 'Generate tasks';
+
+            button.disabled = true;
+            if (label) label.textContent = 'Generating...';
+            error?.classList.add('hidden');
+
+            try {
+                const response = await fetch(button.dataset.url, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({}),
+                });
+                const data = await response.json();
+
+                if (!response.ok) throw new Error(data.message || 'Unable to generate tasks.');
+
+                result.textContent = data.tasks;
+                output?.classList.remove('hidden');
+            } catch (e) {
+                if (error) {
+                    error.textContent = e.message || 'Unable to generate tasks.';
+                    error.classList.remove('hidden');
+                }
+            } finally {
+                button.disabled = false;
+                if (label) label.textContent = original;
+            }
+        });
+    </script>
 </x-app-layout>
