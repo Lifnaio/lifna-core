@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\SecurityUpdateRun;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\BackupService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\SecurityUpdateService;
@@ -349,6 +351,70 @@ test('applying updates logs composer failure output', function (): void {
     expect($run->status)->toBe('failed');
     expect($run->log)->toContain('composer update failed');
     expect($run->log)->toContain('not listed in composer.json');
+});
+
+test('applying updates logs source snapshot failure details', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'git_default_branch' => 'main',
+    ]);
+
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'server_path' => 'main-data',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now(),
+    ]);
+
+    $package = $run->packages()->create([
+        'package_name' => 'drupal/core-recommended',
+        'current_version' => '11.4.3',
+        'new_version' => '11.4.4',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    app()->instance(BackupService::class, new class extends BackupService
+    {
+        public function __construct() {}
+
+        public function createManualBackup(Site $site, Environment $env, User $user): Backup
+        {
+            /** @var Backup $backup */
+            $backup = $site->backups()->create([
+                'environment_id' => $env->id,
+                'created_by' => $user->id,
+                'type' => 'manual',
+                'status' => 'failed',
+                'storage_disk' => 'local',
+                'notes' => 'Files dump failed: tar: files: Cannot stat: No such file or directory',
+                'expires_at' => now()->addDay(),
+            ]);
+
+            return $backup;
+        }
+    });
+
+    app(SecurityUpdateService::class)->applyUpdates($run, [$package->id], 'main');
+
+    $run->refresh();
+
+    expect($run->status)->toBe('failed');
+    expect($run->updateEnvironment->status)->toBe('failed');
+    expect($run->log)->toContain('Source snapshot failed (failed).');
+    expect($run->log)->toContain('Files dump failed: tar: files');
 });
 
 test('applying core recommended updates adjusts composer constraint without direct core update', function (): void {

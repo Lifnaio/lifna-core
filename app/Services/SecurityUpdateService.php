@@ -182,7 +182,15 @@ class SecurityUpdateService
 
         $sourceSnapshot = $this->backupService->createManualBackup($site, $sourceEnv, $owner);
         if ($sourceSnapshot->status !== 'complete') {
-            throw new \RuntimeException("Source snapshot failed ({$sourceSnapshot->status}).");
+            $updateEnv->update(['status' => 'failed']);
+
+            $message = "Source snapshot failed ({$sourceSnapshot->status}).";
+            $notes = trim((string) $sourceSnapshot->notes);
+            if ($notes !== '') {
+                $message .= ' ' . trim(substr($notes, -4000));
+            }
+
+            throw new \RuntimeException($message);
         }
         $dbRestore = $this->provisioner->restoreDatabase($updateEnv, $sourceSnapshot->db_path);
         if (! $dbRestore['success']) {
