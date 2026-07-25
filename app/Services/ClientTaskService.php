@@ -22,9 +22,9 @@ class ClientTaskService
     /**
      * @param  array{title: string, prompt: string, generated_tasks?: string|null, client_can_approve?: bool|int|string|null}  $data
      */
-    public function createFromPrompt(Agency $agency, User $user, Site $site, array $data): ClientTask
+    public function createFromPrompt(?Agency $agency, User $user, Site $site, array $data): ClientTask
     {
-        if (! $site->agency()->is($agency)) {
+        if ($agency && ! $site->agency()->is($agency)) {
             throw new \InvalidArgumentException('The selected site does not belong to this agency.');
         }
 
@@ -38,7 +38,8 @@ class ClientTaskService
         /** @var ClientTask $task */
         $task = DB::transaction(function () use ($agency, $data, $site, $user): ClientTask {
             /** @var ClientTask $task */
-            $task = $agency->clientTasks()->create([
+            $task = ClientTask::create([
+                'agency_id' => $agency?->id,
                 'site_id' => $site->id,
                 'created_by' => $user->id,
                 'title' => $data['title'],

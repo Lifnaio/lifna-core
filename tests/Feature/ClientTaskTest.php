@@ -85,20 +85,31 @@ test('agency tasks page shows current and archived task tabs', function (): void
 test('site owner sees tasks in the project navigation', function (): void {
     $owner = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->create(['user_id' => $owner->id, 'slug' => 'settle-railway']);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'is_primary' => true,
+    ]);
 
     $this->actingAs($owner)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('Tasks');
+
+    $this->actingAs($owner)
+        ->get(route('sites.tasks.index', $site->slug))
+        ->assertOk()
+        ->assertSee('Task title')
+        ->assertSee('Client prompt')
+        ->assertDontSee('Link an agency first');
 });
 
 test('site owner can create a client task from the project tasks page', function (): void {
-    $agencyOwner = User::factory()->create(['account_type' => 'agency']);
     $client = User::factory()->create(['account_type' => 'customer']);
-    $agency = Agency::factory()->create(['owner_id' => $agencyOwner->id]);
     $site = Site::factory()->create([
         'user_id' => $client->id,
-        'agency_id' => $agency->id,
+        'agency_id' => null,
         'slug' => 'settle-railway',
         'git_default_branch' => 'main',
     ]);
@@ -120,7 +131,7 @@ test('site owner can create a client task from the project tasks page', function
 
     $task = ClientTask::first();
 
-    expect($task->agency_id)->toBe($agency->id);
+    expect($task->agency_id)->toBeNull();
     expect($task->site_id)->toBe($site->id);
     expect($task->created_by)->toBe($client->id);
     expect($task->environment->status)->toBe('draft');

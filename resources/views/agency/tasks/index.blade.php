@@ -114,10 +114,7 @@
     @endif
 
     <x-card id="new-task" title="Create task" subtitle="Paste the client prompt and Lifna will reserve a draft environment for review.">
-        @if ($siteContext && !$agency)
-            <x-empty-state icon="lucide:building-2" title="Link an agency first"
-                description="Client task automation needs this site to be attached to an agency before draft environments can be reserved." />
-        @elseif ($sites->isEmpty())
+        @if ($sites->isEmpty())
             <x-empty-state icon="lucide:globe" title="No client sites yet" description="Create a client site before opening task work." />
         @else
             <form method="POST" action="{{ $taskRoute('store') }}" class="space-y-4">

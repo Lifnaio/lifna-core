@@ -54,9 +54,6 @@ class SiteClientTaskController extends Controller
 
         /** @var Agency|null $agency */
         $agency = $site->agency;
-        if (! $agency) {
-            return back()->withInput()->withErrors(['site' => 'Client task automation needs this site to be linked to an agency first.']);
-        }
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:160'],
