@@ -230,8 +230,7 @@ class SecurityUpdateService
             $run->appendLog($constraintOutput);
         }
 
-        $run->appendLog('Running composer update ' . implode(' ', $packages) . '...');
-        $composerResult = $this->provisioner->runComposerUpdate($updateEnv, $packages);
+        $composerResult = $this->runComposerUpdate($run, $updateEnv, $packages);
         if (! $composerResult['success']) {
             $run->update(['status' => 'failed', 'finished_at' => now()]);
             $run->appendLog('composer update failed: ' . trim(substr((string) $composerResult['output'], -4000)));
@@ -286,10 +285,69 @@ class SecurityUpdateService
         $packages = array_values(array_filter(array_unique($packages)));
 
         if (in_array('drupal/core-recommended', $packages, true)) {
-            return ['drupal/*'];
+            return array_values(array_unique(array_diff([
+                ...$packages,
+                'drupal/core-composer-scaffold',
+                'drupal/core-project-message',
+            ], ['drupal/core'])));
         }
 
         return $packages;
+    }
+
+    /**
+     * @param  array<int, string>  $packages
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    private function runComposerUpdate(SecurityUpdateRun $run, Environment $updateEnv, array $packages): array
+    {
+        $run->appendLog('Running composer update ' . implode(' ', $packages) . '...');
+        $result = $this->composerResult($this->provisioner->runComposerUpdate($updateEnv, $packages));
+        if ($result['success']) {
+            return $result;
+        }
+
+        $lockedPackages = $this->lockedDrupalPackagesRequestedByComposer((string) $result['output']);
+        $retryPackages = array_values(array_unique([...$packages, ...$lockedPackages]));
+        if ($lockedPackages === [] || $retryPackages === $packages) {
+            return $result;
+        }
+
+        $run->appendLog('Composer needs locked package(s) allowed to move: ' . implode(', ', $lockedPackages) . '. Retrying...');
+        $run->appendLog('Running composer update ' . implode(' ', $retryPackages) . '...');
+
+        return $this->composerResult($this->provisioner->runComposerUpdate($updateEnv, $retryPackages));
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    private function composerResult(array $result): array
+    {
+        $success = $result['success'] ?? false;
+        $output = $result['output'] ?? '';
+        $exitCode = $result['exit_code'] ?? 1;
+
+        return [
+            'success' => $success === true,
+            'output' => is_string($output) ? $output : '',
+            'exit_code' => is_int($exitCode) ? $exitCode : 1,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function lockedDrupalPackagesRequestedByComposer(string $output): array
+    {
+        preg_match_all(
+            '/\\b(drupal\\/[a-z0-9_.-]+) is locked to version [^\\n]+ update of this package was not requested/i',
+            $output,
+            $matches,
+        );
+
+        return array_values(array_unique($matches[1]));
     }
 
     /**

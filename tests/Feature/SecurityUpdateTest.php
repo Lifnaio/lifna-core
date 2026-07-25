@@ -489,7 +489,96 @@ test('applying core recommended updates adjusts composer constraint without dire
         'drupal/core-composer-scaffold' => '11.4.4',
         'drupal/core-project-message' => '11.4.4',
     ]);
-    expect($provisioner->updatedPackages)->toBe(['drupal/*']);
+    expect($provisioner->updatedPackages)->toBe([
+        'drupal/core-recommended',
+        'drupal/core-composer-scaffold',
+        'drupal/core-project-message',
+    ]);
+});
+
+test('applying core updates retries locked Drupal packages without broad contrib updates', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'type' => 'new',
+        'git_remote_url' => null,
+        'git_default_branch' => 'main',
+    ]);
+
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'server_path' => 'main-data',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now(),
+    ]);
+
+    $core = $run->packages()->create([
+        'package_name' => 'drupal/core',
+        'current_version' => '11.4.3',
+        'new_version' => '11.4.4',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+    $recommended = $run->packages()->create([
+        'package_name' => 'drupal/core-recommended',
+        'current_version' => '11.4.3',
+        'new_version' => '11.4.4',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $updatedPackageRuns = [];
+
+        public function runComposerUpdate(Environment $env, array $packages): array
+        {
+            $this->updatedPackageRuns[] = $packages;
+
+            if (count($this->updatedPackageRuns) === 1) {
+                return [
+                    'success' => false,
+                    'output' => 'drupal/xmlsitemap is locked to version 2.0.0 and an update of this package was not requested.',
+                    'exit_code' => 1,
+                ];
+            }
+
+            return parent::runComposerUpdate($env, $packages);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    app(SecurityUpdateService::class)->applyUpdates($run, [$core->id, $recommended->id], 'main');
+
+    $run->refresh();
+
+    expect($run->status)->toBe('awaiting_approval');
+    expect($provisioner->updatedPackageRuns)->toBe([
+        [
+            'drupal/core-recommended',
+            'drupal/core-composer-scaffold',
+            'drupal/core-project-message',
+        ],
+        [
+            'drupal/core-recommended',
+            'drupal/core-composer-scaffold',
+            'drupal/core-project-message',
+            'drupal/xmlsitemap',
+        ],
+    ]);
+    expect($run->log)->toContain('Composer needs locked package(s) allowed to move: drupal/xmlsitemap. Retrying...');
 });
 
 test('applying updates for lifna-created site creates review environment without git remote', function (): void {
@@ -538,7 +627,7 @@ test('applying updates for lifna-created site creates review environment without
     expect($run->updateEnvironment->url)->not->toContain('lifna.io');
     expect($run->approval->decision)->toBe('pending');
     expect($run->log)->toContain('not connected to a Git remote');
-    expect($run->log)->toContain('Running composer update drupal/*');
+    expect($run->log)->toContain('Running composer update drupal/core-recommended drupal/core-composer-scaffold drupal/core-project-message');
 });
 
 test('approve security update sets approved status', function (): void {
