@@ -98,7 +98,7 @@ class SecurityUpdateService
         }
 
         $site = $run->site;
-        $branchName = 'lifna-site-updates/' . now()->format('Y-m-d-Hi');
+        $branchName = 'lifna-site-updates/' . now()->format('Y-m-d-His') . '-' . $run->id;
 
         // Mark selected packages
         $run->packages()->whereIn('id', $selectedPackageIds)->update(['selected' => true]);
@@ -147,7 +147,16 @@ class SecurityUpdateService
         /** @var Environment|null $updateEnvironment */
         $updateEnvironment = $run->updateEnvironment()->first();
         if ($updateEnvironment instanceof Environment) {
-            $this->environmentService->deleteEnvironment($updateEnvironment);
+            try {
+                $this->environmentService->deleteEnvironment($updateEnvironment);
+            } catch (\Throwable $e) {
+                $run->appendLog('Previous test environment cleanup failed; continuing with a fresh retry. ' . $e->getMessage());
+                Log::warning('Site update retry cleanup failed', [
+                    'run_id' => $run->id,
+                    'environment_id' => $updateEnvironment->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
         $run->update([
@@ -186,9 +195,9 @@ class SecurityUpdateService
 
         // Create ephemeral update environment
         $run->update(['status' => 'building']);
-        $envSlug = 'site-upd-' . now()->format('YmdHi');
+        $envSlug = 'site-upd-' . now()->format('YmdHis') . '-' . $run->id;
         $updateEnv = $site->environments()->create([
-            'name' => 'site-update-' . now()->format('YmdHi'),
+            'name' => 'site-update-' . now()->format('YmdHis') . '-' . $run->id,
             'slug' => $envSlug,
             'type' => 'update',
             'branch' => $branchName,

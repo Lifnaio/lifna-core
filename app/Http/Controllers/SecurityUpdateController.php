@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Services\SecurityUpdateService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class SecurityUpdateController extends Controller
 {
@@ -91,7 +92,9 @@ class SecurityUpdateController extends Controller
 
         try {
             $this->updateService->retry($run);
-        } catch (\RuntimeException $e) {
+        } catch (\Throwable $e) {
+            Log::error('Site update retry failed', ['run_id' => $run->id, 'error' => $e->getMessage()]);
+
             return back()->withErrors(['error' => $e->getMessage()]);
         }
 
