@@ -14,6 +14,7 @@ class DeploymentService
         private readonly SiteProvisioningService $provisioner,
         private readonly BackupService $backupService,
         private readonly ActionRecorder $recorder,
+        private readonly BuildCommandRunner $buildCommandRunner,
     ) {}
 
     /**
@@ -191,27 +192,23 @@ class DeploymentService
             $deployment->appendLog($result['output']);
         }
 
-        // Step 2: custom build commands
-        /** @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\BuildCommand> $buildCommands */
-        $buildCommands = $site->buildCommands()->where('enabled', true)->get();
-        foreach ($buildCommands as $cmd) {
-            if (! $cmd->appliesToEnvironment($env->type)) {
-                continue;
-            }
-            $deployment->appendLog("Running build command: {$cmd->name}");
-            $action->progress(50, "build: {$cmd->name}");
-            $result = $this->provisioner->runBuildCommand($env, $cmd->command);
-            $steps[] = ['step' => "build:{$cmd->name}", 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
-            if (trim((string) $result['output']) !== '') {
-                $deployment->appendLog($result['output']);
-            }
-            if (! $result['success']) {
-                $this->failDeployment($deployment, $env, "build command failed: {$cmd->name}");
-                $action->update(['log' => $deployment->log]);
-                $action->fail("build command failed: {$cmd->name}");
+        $buildResult = $this->buildCommandRunner->runForEnvironment(
+            $env,
+            function (string $line) use ($deployment): void {
+                $deployment->appendLog($line);
+            },
+            function (string $message) use ($action): void {
+                $action->progress(50, $message);
+            },
+        );
+        $steps = array_merge($steps, $buildResult['steps']);
+        if (! $buildResult['success']) {
+            $reason = (string) $buildResult['reason'];
+            $this->failDeployment($deployment, $env, $reason);
+            $action->update(['log' => $deployment->log]);
+            $action->fail($reason);
 
-                return;
-            }
+            return;
         }
 
         // Drupal bootstrap check — drush updb/cim/cr all need a working DB connection.

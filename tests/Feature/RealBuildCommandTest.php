@@ -68,3 +68,32 @@ SH);
     @unlink($fakeDocker);
     @unlink($capturePath);
 });
+
+test('real git hard reset loosens Drupal settings permissions first', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->runGitCommand($env, ['reset', '--hard', 'origin/main']);
+    $captured = file_get_contents($capturePath);
+
+    expect($result['success'])->toBeTrue()
+        ->and($captured)->toContain('chmod u+w /var/www/html/web/sites/default')
+        ->and($captured)->toContain('-name settings.php')
+        ->and($captured)->toContain('git reset --hard origin/main');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+});

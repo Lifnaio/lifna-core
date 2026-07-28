@@ -14,6 +14,7 @@ class SyncService
         private readonly BackupService $backupService,
         private readonly SiteProvisioningService $provisioner,
         private readonly ActionRecorder $recorder,
+        private readonly BuildCommandRunner $buildCommandRunner,
     ) {}
 
     /**
@@ -94,6 +95,24 @@ class SyncService
             $codeResult = $this->provisioner->syncCodebase($source, $target);
             if (! $codeResult['success']) {
                 $msg = 'Sync failed during codebase copy: ' . substr(trim((string) $codeResult['output']), -2000);
+                $target->update(['status' => 'active', 'health_message' => $msg]);
+                $action->fail($msg);
+
+                return;
+            }
+
+            $buildResult = $this->buildCommandRunner->runForEnvironment(
+                $target,
+                function (string $line) use ($action): void {
+                    $action->appendLog($line);
+                },
+                function (string $message) use ($progress): void {
+                    $progress(30, $message);
+                },
+            );
+
+            if (! $buildResult['success']) {
+                $msg = (string) $buildResult['reason'];
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 

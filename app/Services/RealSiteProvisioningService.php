@@ -773,6 +773,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
      */
     public function runGitCommand(Environment $env, array $args): array
     {
+        if (($args[0] ?? null) === 'reset' && in_array('--hard', $args, true)) {
+            $this->prepareForGitHardReset($env);
+        }
+
         return $this->gitExec($env, $args);
     }
 
@@ -1218,6 +1222,27 @@ SH,
         );
 
         return $this->runProcess($cmd, timeout: 120);
+    }
+
+    private function prepareForGitHardReset(Environment $env): void
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return;
+        }
+
+        $container = $this->containerName($site, $env);
+
+        $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $container,
+            'sh', '-lc',
+            'if [ -d /var/www/html/web/sites/default ]; then '
+                . 'chmod u+w /var/www/html/web/sites/default 2>/dev/null || true; '
+                . 'find /var/www/html/web/sites/default -maxdepth 1 -type f '
+                . '\( -name settings.php -o -name services.yml \) '
+                . '-exec chmod u+w {} + 2>/dev/null || true; '
+                . 'fi',
+        ], timeout: 15);
     }
 
     // ---------------------------------------------------------------------
