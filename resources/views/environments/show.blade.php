@@ -409,8 +409,7 @@
                 </x-card>
             @endif
 
-            <div data-deployment-queue
-                data-poll-url="{{ route('deployments.queue-status', [$site->slug, $env->slug]) }}">
+            <div data-deployment-queue data-poll-url="{{ route('deployments.queue-status', [$site->slug, $env->slug]) }}">
                 @include('environments.partials.deployment-queue', ['queued' => $queued])
             </div>
 
