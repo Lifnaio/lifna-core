@@ -141,7 +141,7 @@ test('bunny cdn purge settings are emitted for tenant integration', function ():
     expect($out)->toContain("\$settings['lifna_cdn']['enabled'] = true")
         ->and($out)->toContain("\$settings['lifna_cdn']['provider'] = 'bunny'")
         ->and($out)->toContain('demo.b-cdn.net')
-        ->and($out)->toContain(route('api.lifna.cdn.purge', ['site' => $site->id], true))
+        ->and($out)->toContain("https://app.lifna.test/api/lifna/v1/sites/{$site->id}/cdn/purge")
         ->and($out)->toContain($site->cdnPurgeToken())
         ->and($out)->toContain("\$settings['trusted_host_patterns']");
 });
