@@ -206,20 +206,17 @@ if [ -f /var/www/html/web/sites/default/default.settings.php ]; then
 EOF
             echo "[lifna] SQLite settings appended to settings.php."
         fi
-        # Append the lifna.settings.php loader so platform-managed config (Redis,
-        # SMTP) takes effect on every request. The file itself is written
-        # by Lifna on container create/restart via SiteSettingsGenerator. The
-        # include is guarded so a fresh container without addons just no-ops.
-        if ! grep -q "LIFNA_SETTINGS_INCLUDE" web/sites/default/settings.php; then
-            cat >> web/sites/default/settings.php <<'EOF'
+        # Keep the managed loader last so imported or bootstrap database settings
+        # cannot override the Lifna-managed MariaDB connection on restart.
+        sed -i "/^\/\/ LIFNA_SETTINGS_INCLUDE$/,/^}$/d" web/sites/default/settings.php
+        cat >> web/sites/default/settings.php <<'EOF'
 
 // LIFNA_SETTINGS_INCLUDE
 if (file_exists(__DIR__ . "/lifna.settings.php")) {
     include __DIR__ . "/lifna.settings.php";
 }
 EOF
-            echo "[lifna] lifna.settings.php loader appended."
-        fi
+        echo "[lifna] lifna.settings.php loader placed last."
     '
 fi
 
