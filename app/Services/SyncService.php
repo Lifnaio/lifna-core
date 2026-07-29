@@ -15,6 +15,7 @@ class SyncService
         private readonly SiteProvisioningService $provisioner,
         private readonly ActionRecorder $recorder,
         private readonly BuildCommandRunner $buildCommandRunner,
+        private readonly CdnPurgeService $cdnPurge,
     ) {}
 
     /**
@@ -155,7 +156,13 @@ class SyncService
 
         $progress(95, 'Rebuilding caches & running database updates...');
         $this->provisioner->runDrushCommand($target, 'updb -y');
-        $this->provisioner->runDrushCommand($target, 'cache:rebuild');
+        $cache = $this->provisioner->runDrushCommand($target, 'cache:rebuild');
+        if ($cache['success']) {
+            $purge = $this->cdnPurge->purgeAfterProductionChange($target);
+            if ($purge['attempted']) {
+                $action->appendLog($purge['message']);
+            }
+        }
 
         // Auto-sanitize PII when copying data INTO a non-prod env from prod.
         // Skipped for code-only syncs and for prod targets (sanitizer refuses prod anyway).

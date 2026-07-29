@@ -124,6 +124,28 @@ test('site access control settings are emitted', function (): void {
         ->and($out)->toContain('198.51.100.0/24');
 });
 
+test('bunny cdn purge settings are emitted for tenant integration', function (): void {
+    config()->set('app.url', 'https://app.lifna.test');
+    config()->set('app.key', 'base64:test-key');
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+        'email_use_platform_relay' => false,
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain("\$settings['lifna_cdn']['enabled'] = true")
+        ->and($out)->toContain("\$settings['lifna_cdn']['provider'] = 'bunny'")
+        ->and($out)->toContain('demo.b-cdn.net')
+        ->and($out)->toContain(route('api.lifna.cdn.purge', ['site' => $site->id], true))
+        ->and($out)->toContain($site->cdnPurgeToken())
+        ->and($out)->toContain("\$settings['trusted_host_patterns']");
+});
+
 test('mariadb block emitted only when site uses mariadb AND env has db creds', function (): void {
     $site = Site::factory()->create([
         'slug' => 'acme',

@@ -5,6 +5,8 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageSnapshot;
 use App\Models\User;
+use App\Services\MockSiteProvisioningService;
+use App\Services\SiteProvisioningService;
 use App\Services\UsageService;
 use Illuminate\Support\Facades\Http;
 
@@ -109,6 +111,123 @@ test('site owner can purge bunny cdn cache', function (): void {
 
     Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache'
         && $request->hasHeader('AccessKey', 'test-bunny-key'));
+});
+
+test('tenant purge webhook clears bunny cdn without exposing bunny key to drupal', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/pullzone/12345/purgeCache' => Http::response([], 204),
+    ]);
+
+    $this->postJson(route('api.lifna.cdn.purge', ['site' => $site->id]), [], [
+        'Authorization' => 'Bearer ' . $site->cdnPurgeToken(),
+    ])->assertOk()
+        ->assertJson(['attempted' => true]);
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache'
+        && $request->hasHeader('AccessKey', 'test-bunny-key'));
+});
+
+test('tenant purge webhook rejects invalid tokens', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+    ]);
+
+    Http::fake();
+
+    $this->postJson(route('api.lifna.cdn.purge', ['site' => $site->id]), [], [
+        'Authorization' => 'Bearer wrong-token',
+    ])->assertForbidden();
+
+    Http::assertNothingSent();
+});
+
+test('tenant purge webhook rejects another site token', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+    ]);
+    $otherSite = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 67890,
+    ]);
+
+    Http::fake();
+
+    $this->postJson(route('api.lifna.cdn.purge', ['site' => $site->id]), [], [
+        'Authorization' => 'Bearer ' . $otherSite->cdnPurgeToken(),
+    ])->assertForbidden();
+
+    Http::assertNothingSent();
+});
+
+test('production cache clear also purges bunny cdn cache', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'type' => 'production',
+        'slug' => 'main',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            return [
+                'success' => $command === 'cache:rebuild',
+                'output' => 'cache rebuilt',
+                'exit_code' => $command === 'cache:rebuild' ? 0 : 1,
+            ];
+        }
+    });
+
+    Http::fake([
+        'https://api.bunny.net/pullzone/12345/purgeCache' => Http::response([], 204),
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('environments.clear-cache', [$site->slug, $env->slug]))
+        ->assertRedirect();
+
+    $action = Action::where('site_id', $site->id)->where('type', 'cache_clear')->first();
+
+    expect($action)->not->toBeNull()
+        ->and($action->status)->toBe('success')
+        ->and($action->log)->toContain('Bunny CDN cache purged.');
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
 });
 
 test('real usage collection uses bunny statistics for visits and bandwidth', function (): void {

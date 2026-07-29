@@ -38,6 +38,7 @@ class SiteSettingsGenerator
         }
 
         $php .= $this->runtimeEssentialsBlock($site, $env);
+        $php .= $this->cdnBlock($site);
         $php .= $this->siteAccessBlock($site);
 
         return $php . $this->emailBlock($site);
@@ -79,7 +80,7 @@ PHP;
 
         $domain = config('lifna.domain');
         $defaultHost = $site->slug . '.' . (is_string($domain) ? $domain : 'lifna.site');
-        foreach ([$env->url, $site->custom_domain, $defaultHost] as $urlOrHost) {
+        foreach ([$env->url, $site->custom_domain, $site->bunny_cdn_hostname, $defaultHost] as $urlOrHost) {
             $host = $this->hostFromUrlOrHost($urlOrHost);
             if ($host !== null) {
                 $patterns[] = '^' . preg_quote($host, '/') . '$';
@@ -124,6 +125,37 @@ PHP;
 \$settings['redis.connection']['port'] = 6379;
 \$settings['cache']['default'] = 'cache.backend.redis';
 \$settings['cache_prefix'] = 'lifna_{$site->slug}';
+
+
+PHP;
+    }
+
+    private function cdnBlock(Site $site): string
+    {
+        if (! $site->hasBunnyCdn()) {
+            return <<<'PHP'
+
+// --- CDN purge integration (managed by Lifna) ---
+$settings['lifna_cdn']['enabled'] = false;
+
+
+PHP;
+        }
+
+        $hostname = addslashes((string) $site->bunny_cdn_hostname);
+        $purgeUrl = addslashes(route('api.lifna.cdn.purge', ['site' => $site->id], true));
+        $token = $site->cdnPurgeToken();
+
+        return <<<PHP
+
+// --- CDN purge integration (managed by Lifna) ---
+\$settings['lifna_cdn']['enabled'] = true;
+\$settings['lifna_cdn']['provider'] = 'bunny';
+\$settings['lifna_cdn']['hostname'] = '{$hostname}';
+\$settings['lifna_cdn']['purge_url'] = '{$purgeUrl}';
+\$settings['lifna_cdn']['purge_token'] = '{$token}';
+\$config['lifna_cdn.settings']['enabled'] = true;
+\$config['lifna_cdn.settings']['provider'] = 'bunny';
 
 
 PHP;

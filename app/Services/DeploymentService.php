@@ -15,6 +15,7 @@ class DeploymentService
         private readonly BackupService $backupService,
         private readonly ActionRecorder $recorder,
         private readonly BuildCommandRunner $buildCommandRunner,
+        private readonly CdnPurgeService $cdnPurge,
     ) {}
 
     /**
@@ -288,6 +289,12 @@ class DeploymentService
         $result = $this->provisioner->runDrushCommand($env, 'cr');
         $steps[] = ['step' => 'drush_cr', 'status' => $result['success'] ? 'ok' : 'failed'];
         $deployment->appendLog($result['output']);
+        if ($result['success']) {
+            $purge = $this->cdnPurge->purgeAfterProductionChange($env);
+            if ($purge['attempted']) {
+                $deployment->appendLog($purge['message']);
+            }
+        }
 
         // Step 6: Health check
         $action->progress(95, 'Health checks');
