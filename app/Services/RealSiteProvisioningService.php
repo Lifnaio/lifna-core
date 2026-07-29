@@ -48,13 +48,6 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->ensureNetwork();
         $this->dockerRm($container);
 
-        if (blank($env->server_path)) {
-            // A newly-created env row can still collide with an old Docker volume
-            // when a user deletes and recreates the same slug. Start clean so the
-            // browser installer is shown instead of an old Drupal database.
-            $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
-        }
-
         $this->ensureVolume($volume);
 
         $traefikRule = "Host(`{$host}`)";

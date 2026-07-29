@@ -345,13 +345,12 @@ test('runner redirects pending installs to Drupal installer', function (): void 
         ->toContain("rm', '-f', '/var/www/html/.lifna-install-pending'");
 });
 
-test('real provisioner removes stale volumes before first scaffold', function (): void {
+test('real provisioner never removes an environment volume during create or retry', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $createSection = explode('public function deleteEnvironment', $source, 2)[0];
 
-    expect($source)
-        ->toContain('blank($env->server_path)')
-        ->toContain("'volume', 'rm', '-f', \$volume")
-        ->toContain('old Docker volume');
+    expect($createSection)
+        ->not->toContain("'volume', 'rm', '-f', \$volume");
 });
 
 test('real provisioner requires github token only before first clone', function (): void {
