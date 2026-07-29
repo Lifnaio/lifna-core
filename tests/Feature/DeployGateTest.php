@@ -1,10 +1,14 @@
 <?php
 
+use App\Jobs\ReleaseDeploymentQueueJob;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\DeploymentService;
+use App\Services\MockSiteProvisioningService;
+use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\Queue;
 
 test('auto-triggered deploy on a manual env queues instead of running', function (): void {
     $site = Site::factory()->create();
@@ -82,4 +86,51 @@ test('flushQueue runs the newest queued deployment and cancels older ones', func
 test('flushQueue returns null when there is nothing to release', function (): void {
     $env = Environment::factory()->create();
     expect(app(DeploymentService::class)->flushQueue($env))->toBeNull();
+});
+
+test('flushQueue records an unexpected deploy error instead of throwing', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'deploy_mode' => 'manual',
+        'status' => 'active',
+    ]);
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runComposerInstall(Environment $env): array
+        {
+            throw new RuntimeException('Provisioner stopped unexpectedly');
+        }
+    });
+
+    $queued = app(DeploymentService::class)->deploy($site, $env, 'main', null, 'auto');
+    $released = app(DeploymentService::class)->flushQueue($env);
+    $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
+
+    expect($released->id)->toBe($queued->id)
+        ->and($released->status)->toBe('failed')
+        ->and($released->log)->toContain('Provisioner stopped unexpectedly')
+        ->and($env->fresh()->status)->toBe('failed')
+        ->and($action->status)->toBe('failed');
+});
+
+test('release queue endpoint dispatches the deployment outside the web request', function (): void {
+    Queue::fake();
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'deploy_mode' => 'manual',
+    ]);
+    app(DeploymentService::class)->deploy($site, $env, 'main', null, 'auto');
+
+    $response = $this->actingAs($user)->post(route('deployments.release-queue', [
+        $site->slug,
+        $env->slug,
+    ]));
+
+    $response->assertRedirect();
+    $response->assertSessionHas('success', "Queued deployment release for {$env->name}.");
+    Queue::assertPushedOn('deployments', ReleaseDeploymentQueueJob::class);
+    expect($env->queuedDeployments()->count())->toBe(1);
 });

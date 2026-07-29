@@ -40,6 +40,40 @@ test('deployment log contains timestamps', function (): void {
     expect($deployment->log)->toContain('drush cr');
 });
 
+test('deployment log stores config import output larger than a text column', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            if (str_starts_with($command, 'php:eval')) {
+                return [
+                    'success' => true,
+                    'output' => '1',
+                    'exit_code' => 0,
+                ];
+            }
+
+            if ($command === 'cim -y') {
+                return [
+                    'success' => true,
+                    'output' => str_repeat('config import output ', 4000),
+                    'exit_code' => 0,
+                ];
+            }
+
+            return parent::runDrushCommand($env, $command);
+        }
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success')
+        ->and(strlen($deployment->log))->toBeGreaterThan(65535)
+        ->and($deployment->log)->toContain('Deployment completed successfully.');
+});
+
 test('deployment prepares runtime config after composer install', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
