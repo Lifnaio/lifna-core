@@ -143,7 +143,8 @@ PHP;
         }
 
         $hostname = addslashes((string) $site->bunny_cdn_hostname);
-        $purgeUrl = addslashes(route('api.lifna.cdn.purge', ['site' => $site->id], true));
+        $appUrl = rtrim((string) config('app.url'), '/');
+        $purgeUrl = addslashes("{$appUrl}/api/lifna/v1/sites/{$site->id}/cdn/purge");
         $token = $site->cdnPurgeToken();
 
         return <<<PHP
