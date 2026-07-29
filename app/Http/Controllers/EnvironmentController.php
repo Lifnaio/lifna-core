@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Services\CdnPurgeService;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvironmentService;
 use App\Services\SiteProvisioningService;
@@ -19,6 +20,7 @@ class EnvironmentController extends Controller
         private readonly EnvironmentService $environmentService,
         private readonly SyncService $syncService,
         private readonly SiteProvisioningService $provisioner,
+        private readonly CdnPurgeService $cdnPurge,
     ) {}
 
     public function sanitize(Request $request, string $slug, string $envSlug)
@@ -44,6 +46,9 @@ class EnvironmentController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        if (! $env instanceof Environment) {
+            abort(404);
+        }
 
         $action = app(\App\Services\ActionRecorder::class)
             ->start('cache_clear', $site, $env, $request->user(), "Clear Drupal cache on {$env->name}");
@@ -52,6 +57,10 @@ class EnvironmentController extends Controller
         $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
 
         if ($result['success']) {
+            $purge = $this->cdnPurge->purgeAfterProductionChange($env);
+            if ($purge['attempted']) {
+                $action->appendLog($purge['message']);
+            }
             $action->succeed("Cache cleared for {$env->name}.");
         } else {
             $action->fail('drush cache:rebuild failed: ' . trim((string) $result['output']));

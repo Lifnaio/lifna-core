@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\CdnPurgeController;
 use App\Http\Controllers\Api\DdevEnvironmentController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('lifna/v1/sites/{site}/cdn/purge', [CdnPurgeController::class, 'store'])
+    ->middleware('throttle:60,1')
+    ->name('api.lifna.cdn.purge');
 
 Route::prefix('ddev/v1/sites/{siteSlug}/environments/{envSlug}')
     ->name('api.ddev.environments.')

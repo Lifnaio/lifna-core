@@ -268,6 +268,19 @@ class Site extends Model
         return $this->bunny_cdn_enabled && filled($this->bunny_pull_zone_id);
     }
 
+    public function cdnPurgeToken(): string
+    {
+        $key = config('app.key');
+        $key = is_string($key) ? $key : 'lifna';
+
+        return hash_hmac('sha256', 'lifna-cdn-purge:site:' . $this->id, $key);
+    }
+
+    public function validCdnPurgeToken(?string $token): bool
+    {
+        return filled($token) && hash_equals($this->cdnPurgeToken(), $token);
+    }
+
     public function bunnyDnsTarget(): ?string
     {
         return $this->bunny_cdn_hostname;

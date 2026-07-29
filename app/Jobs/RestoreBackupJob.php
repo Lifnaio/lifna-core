@@ -57,7 +57,13 @@ class RestoreBackupJob implements ShouldQueue
             }
 
             $action?->progress(90, 'Rebuilding caches...');
-            $provisioner->runDrushCommand($this->target, 'cache:rebuild');
+            $cache = $provisioner->runDrushCommand($this->target, 'cache:rebuild');
+            if ($cache['success']) {
+                $purge = app(\App\Services\CdnPurgeService::class)->purgeAfterProductionChange($this->target);
+                if ($purge['attempted']) {
+                    $action?->appendLog($purge['message']);
+                }
+            }
 
             // Auto-sanitize when restoring INTO a non-prod env. The backup may originate
             // from production, and sanitizer refuses prod targets anyway as a safety belt.
