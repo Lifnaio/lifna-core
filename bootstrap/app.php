@@ -31,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'agency' => App\Http\Middleware\AgencyMiddleware::class,
             'not_blocked' => App\Http\Middleware\EnsureUserIsNotBlocked::class,
             'password.safe' => App\Http\Middleware\EnsureCompromisedPasswordIsChanged::class,
+            'github.webhook' => App\Http\Middleware\VerifyGitHubWebhookSignature::class,
             'shell.webhook' => App\Http\Middleware\VerifyShellWebhookSignature::class,
         ]);
         // The shell-broker webhook posts JSON from outside the browser session, so

@@ -29,6 +29,8 @@ class DeployEnvironmentJob implements ShouldQueue
         private readonly ?User $triggeredBy = null,
         private readonly string $trigger = 'manual',
         private readonly ?int $actionId = null,
+        private readonly ?string $commitHash = null,
+        private readonly ?string $commitMessage = null,
     ) {}
 
     public function handle(DeploymentService $deploymentService): void
@@ -40,6 +42,8 @@ class DeployEnvironmentJob implements ShouldQueue
             $this->triggeredBy,
             $this->trigger,
             $this->actionId,
+            $this->commitHash,
+            $this->commitMessage,
         );
     }
 }
