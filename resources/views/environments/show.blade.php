@@ -409,35 +409,60 @@
                 </x-card>
             @endif
 
-            {{-- Queued deploys banner --}}
-            @if ($queued->isNotEmpty())
-                <x-card tone="warning" padding="px-6 pb-5">
-                    <div class="flex items-start gap-4">
-                        <div class="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
-                            <iconify-icon icon="lucide:hourglass" class="text-amber-700 text-xl"></iconify-icon>
-                        </div>
-                        <div class="flex-1">
-                            <p class="font-semibold text-slate-900">{{ $queued->count() }} change{{ $queued->count() === 1 ? '' : 's' }} ready to deploy</p>
-                            <ul class="mt-2 space-y-0.5 text-slate-600 text-xs">
-                                @foreach ($queued->take(5) as $d)
-                                    <li>
-                                        <code class="font-mono text-slate-500">{{ substr($d->commit_hash ?? '', 0, 7) ?: 'no hash' }}</code>
-                                        {{ \Illuminate\Support\Str::limit($d->commit_message ?? $d->branch, 80) }}
-                                        <span class="text-slate-400">· {{ $d->created_at->diffForHumans() }}</span>
-                                    </li>
-                                @endforeach
-                                @if ($queued->count() > 5)
-                                    <li class="text-slate-400">…and {{ $queued->count() - 5 }} more.</li>
-                                @endif
-                            </ul>
-                        </div>
-                        <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $env->slug]) }}">
-                            @csrf
-                            <x-button variant="warning">Deploy {{ $queued->count() === 1 ? 'now' : $queued->count() . ' changes' }}</x-button>
-                        </form>
-                    </div>
-                </x-card>
-            @endif
+            <div data-deployment-queue
+                data-poll-url="{{ route('deployments.queue-status', [$site->slug, $env->slug]) }}">
+                @include('environments.partials.deployment-queue', ['queued' => $queued])
+            </div>
+
+            <script>
+                document.addEventListener('DOMContentLoaded', () => {
+                    const queue = document.querySelector('[data-deployment-queue]');
+                    if (!queue) return;
+
+                    let pollTimer;
+
+                    const scheduleQueueRefresh = () => {
+                        window.clearTimeout(pollTimer);
+                        if (!document.hidden) {
+                            pollTimer = window.setTimeout(refreshQueue, 5000);
+                        }
+                    };
+
+                    const refreshQueue = async () => {
+                        try {
+                            const response = await fetch(queue.dataset.pollUrl, {
+                                credentials: 'same-origin',
+                                cache: 'no-store',
+                                headers: {
+                                    'Accept': 'text/html',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                },
+                            });
+
+                            if (response.ok) {
+                                const html = await response.text();
+                                if (queue.innerHTML.trim() !== html.trim()) {
+                                    queue.innerHTML = html;
+                                }
+                            }
+                        } catch (error) {
+                            // Keep the current queue visible and try again on the next interval.
+                        }
+
+                        scheduleQueueRefresh();
+                    };
+
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.hidden) {
+                            window.clearTimeout(pollTimer);
+                        } else {
+                            refreshQueue();
+                        }
+                    });
+
+                    refreshQueue();
+                });
+            </script>
 
             {{-- Sync card --}}
             <div class="{{ $syncCardClass }}">

@@ -8,6 +8,7 @@ use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\ActionRecorder;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class DeploymentController extends Controller
@@ -71,6 +72,16 @@ class DeploymentController extends Controller
         ReleaseDeploymentQueueJob::dispatch($env, $request->user())->onQueue('deployments');
 
         return back()->with('success', "Queued deployment release for {$env->name}.");
+    }
+
+    public function queueStatus(string $slug, string $envSlug): View
+    {
+        $site = $this->getSiteForUser($slug);
+        /** @var Environment $env */
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $queued = $env->queuedDeployments()->with('triggeredBy')->get();
+
+        return view('environments.partials.deployment-queue', ['site' => $site, 'env' => $env, 'queued' => $queued]);
     }
 
     public function setDeployMode(Request $request, string $slug, string $envSlug)

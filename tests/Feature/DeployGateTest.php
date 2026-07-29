@@ -134,3 +134,47 @@ test('release queue endpoint dispatches the deployment outside the web request',
     Queue::assertPushedOn('deployments', ReleaseDeploymentQueueJob::class);
     expect($env->queuedDeployments()->count())->toBe(1);
 });
+
+test('environment page polls and renders newly queued deployments', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'deploy_mode' => 'manual',
+    ]);
+
+    $page = $this->actingAs($user)->get(route('environments.show', [$site->slug, $env->slug]));
+
+    $page->assertOk()
+        ->assertSee('data-deployment-queue', false)
+        ->assertSee(route('deployments.queue-status', [$site->slug, $env->slug]), false)
+        ->assertSee('window.setTimeout(refreshQueue, 5000)', false)
+        ->assertDontSee('ready to deploy');
+
+    app(DeploymentService::class)->deploy(
+        $site,
+        $env,
+        'main',
+        null,
+        'auto',
+        commitHash: 'abc1234',
+        commitMessage: 'feat: translate the timetable',
+    );
+
+    $this->get(route('deployments.queue-status', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('1 change ready to deploy')
+        ->assertSee('abc1234')
+        ->assertSee('feat: translate the timetable');
+});
+
+test('queue status endpoint is restricted to users who can view the site', function (): void {
+    $owner = User::factory()->create();
+    $otherUser = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $owner->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $this->actingAs($otherUser)
+        ->get(route('deployments.queue-status', [$site->slug, $env->slug]))
+        ->assertForbidden();
+});
