@@ -431,6 +431,8 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
     public function prepareRuntimeConfig(Environment $env): array
     {
+        $this->restoreManagedRuntimeSettings($env);
+
         return $this->runProcess([
             config('lifna.docker.binary'), 'exec',
             $this->containerName($env->site, $env),
@@ -443,15 +445,6 @@ class RealSiteProvisioningService extends SiteProvisioningService
      */
     public function repairRuntimeConfig(Environment $env): array
     {
-        $fresh = $env->fresh(['site']);
-        if ($fresh instanceof Environment) {
-            $env = $fresh;
-        }
-
-        $this->writeLifnaSettings($env);
-        $this->ensureLifnaSettingsInclude($env);
-        $this->clearCompiledDrupalCaches($env);
-
         $result = $this->prepareRuntimeConfig($env);
 
         return [
@@ -766,11 +759,19 @@ class RealSiteProvisioningService extends SiteProvisioningService
      */
     public function runGitCommand(Environment $env, array $args): array
     {
-        if (($args[0] ?? null) === 'reset' && in_array('--hard', $args, true)) {
+        $isHardReset = ($args[0] ?? null) === 'reset' && in_array('--hard', $args, true);
+
+        if ($isHardReset) {
             $this->prepareForGitHardReset($env);
         }
 
-        return $this->gitExec($env, $args);
+        $result = $this->gitExec($env, $args);
+
+        if ($isHardReset && $result['success']) {
+            $this->restoreManagedRuntimeSettings($env);
+        }
+
+        return $result;
     }
 
     public function dumpDatabase(Environment $env, string $outputPath): array
@@ -1243,6 +1244,19 @@ SH,
                 . '-exec chmod u+w {} + 2>/dev/null || true; '
                 . 'fi',
         ], timeout: 15);
+    }
+
+    private function restoreManagedRuntimeSettings(Environment $env): void
+    {
+        $fresh = $env->fresh(['site']);
+        if ($fresh instanceof Environment) {
+            $env = $fresh;
+        }
+
+        $this->prepareForGitHardReset($env);
+        $this->writeLifnaSettings($env);
+        $this->ensureLifnaSettingsInclude($env);
+        $this->clearCompiledDrupalCaches($env);
     }
 
     // ---------------------------------------------------------------------

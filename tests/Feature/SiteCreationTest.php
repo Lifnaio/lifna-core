@@ -345,6 +345,14 @@ test('runner redirects pending installs to Drupal installer', function (): void 
         ->toContain("rm', '-f', '/var/www/html/.lifna-install-pending'");
 });
 
+test('runner keeps managed database settings after imported settings', function (): void {
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+
+    expect($entrypoint)
+        ->toContain('sed -i "/^\\/\\/ LIFNA_SETTINGS_INCLUDE$/,/^}$/d"')
+        ->toContain('lifna.settings.php loader placed last.');
+});
+
 test('real provisioner never removes an environment volume during create or retry', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
     $createSection = explode('public function deleteEnvironment', $source, 2)[0];
