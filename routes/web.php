@@ -180,6 +180,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/actions/{action}/retry', [ActionController::class, 'retry'])->name('actions.retry');
     Route::post('/sites/{slug}/environments/{envSlug}/deploy', [DeploymentController::class, 'deploy'])->name('deployments.deploy');
     Route::post('/sites/{slug}/environments/{envSlug}/deploy/release-queue', [DeploymentController::class, 'releaseQueue'])->name('deployments.release-queue');
+    Route::get('/sites/{slug}/environments/{envSlug}/deploy/queue-status', [DeploymentController::class, 'queueStatus'])->name('deployments.queue-status');
     Route::post('/sites/{slug}/environments/{envSlug}/deploy-mode', [DeploymentController::class, 'setDeployMode'])->name('deployments.deploy-mode');
 
     // Backups

@@ -6,6 +6,7 @@ use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class DeploymentService
@@ -25,30 +26,51 @@ class DeploymentService
      */
     public function flushQueue(Environment $env, ?User $user = null): ?Deployment
     {
-        $queued = $env->queuedDeployments()->get();
-        if ($queued->isEmpty()) {
+        $latest = DB::transaction(function () use ($env, $user): ?Deployment {
+            $queued = $env->queuedDeployments()->lockForUpdate()->get();
+            if ($queued->isEmpty()) {
+                return null;
+            }
+
+            $latest = $queued->last(); // oldest() ordering → last is newest
+            foreach ($queued as $deployment) {
+                if ($deployment->id === $latest->id) {
+                    continue;
+                }
+                $deployment->update(['status' => 'cancelled', 'finished_at' => now()]);
+                $deployment->appendLog('Superseded by deployment #' . $latest->id);
+            }
+
+            // Claim the newest row before the worker starts the deploy.
+            $latest->update([
+                'status' => 'pending',
+                'started_at' => now(),
+                'triggered_by' => $user?->id ?? $latest->triggered_by,
+                'trigger' => 'manual',
+            ]);
+            $env->update(['status' => 'deploying']);
+
+            return $latest;
+        });
+
+        if (! $latest instanceof Deployment) {
             return null;
         }
 
-        $latest = $queued->last(); // oldest() ordering → last is newest
-        foreach ($queued as $d) {
-            if ($d->id === $latest->id) {
-                continue;
-            }
-            $d->update(['status' => 'cancelled', 'finished_at' => now()]);
-            $d->appendLog('Superseded by deployment #' . $latest->id);
-        }
-
-        // Convert the newest queued row into a normal pending deploy and run it.
-        $latest->update([
-            'status' => 'pending',
-            'started_at' => now(),
-            'triggered_by' => $user?->id ?? $latest->triggered_by,
-            'trigger' => 'manual',
-        ]);
-
         $action = $this->recorder->start('deploy', $env->site, $env, $user, "Deploy {$latest->branch} to {$env->name} (queue release)");
-        $this->runDeployment($latest, $env, $env->site, $action);
+        $action->update(['metadata' => ['branch' => $latest->branch]]);
+
+        try {
+            $this->runDeployment($latest, $env, $env->site, $action);
+        } catch (\Throwable $e) {
+            $reason = 'Unexpected error: ' . $e->getMessage();
+            $this->failDeployment($latest, $env, $reason);
+            $action->fail($reason);
+            Log::error('Queued deployment failed', [
+                'deployment_id' => $latest->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
 
         return $latest->fresh();
     }

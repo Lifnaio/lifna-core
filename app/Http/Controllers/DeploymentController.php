@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\DeployEnvironmentJob;
+use App\Jobs\ReleaseDeploymentQueueJob;
 use App\Models\Deployment;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\ActionRecorder;
-use App\Services\DeploymentService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class DeploymentController extends Controller
@@ -56,18 +58,30 @@ class DeploymentController extends Controller
      * Manual-deploy envs accumulate queued Deployment rows on each git push.
      * This route releases the queue: newest queued row runs, older ones get cancelled.
      */
-    public function releaseQueue(Request $request, string $slug, string $envSlug, DeploymentService $deployments)
+    public function releaseQueue(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('deploy', $site);
+        /** @var Environment $env */
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        $deployment = $deployments->flushQueue($env, $request->user());
-        if (! $deployment instanceof Deployment) {
+        if (! $env->queuedDeployments()->exists()) {
             return back()->withErrors(['error' => 'No queued deployments to release.']);
         }
 
-        return back()->with('success', "Released queued deployment #{$deployment->id} for {$env->name}.");
+        ReleaseDeploymentQueueJob::dispatch($env, $request->user())->onQueue('deployments');
+
+        return back()->with('success', "Queued deployment release for {$env->name}.");
+    }
+
+    public function queueStatus(string $slug, string $envSlug): View
+    {
+        $site = $this->getSiteForUser($slug);
+        /** @var Environment $env */
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $queued = $env->queuedDeployments()->with('triggeredBy')->get();
+
+        return view('environments.partials.deployment-queue', ['site' => $site, 'env' => $env, 'queued' => $queued]);
     }
 
     public function setDeployMode(Request $request, string $slug, string $envSlug)
