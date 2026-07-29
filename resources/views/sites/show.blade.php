@@ -48,6 +48,9 @@
         ? 'Keeps custom domains, SSL, MariaDB, and production limits available on this site.'
         : 'Adds custom domains, SSL, MariaDB, and production limits to this site.';
     $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
+    $currentUsage = $site->currentUsage;
+    $usageLimitDetails = $currentUsage?->activeLimitDetails() ?? [];
+    $usageLimitSummary = collect($usageLimitDetails)->pluck('summary')->join(', ', ' and ');
 @endphp
 <x-app-layout :title="$site->name" :currentSite="$site">
     {{-- The live-action-strip below polls actions.json directly. Only fall
@@ -128,21 +131,39 @@
     @endif
 
     {{-- Usage warnings --}}
-    @if ($site->currentUsage?->over_limit)
+    @if ($currentUsage?->over_limit)
         <x-card tone="danger" padding="px-5 py-4" class="mb-5">
-            <p class="text-sm text-red-900 flex items-center gap-2">
-                <iconify-icon icon="lucide:alert-triangle"></iconify-icon>
-                This site has exceeded its usage limits.
-                <a href="{{ route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id]) }}" class="underline font-medium ml-1">Contact
-                    support</a>
-            </p>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div class="flex items-start gap-3">
+                    <iconify-icon icon="lucide:alert-triangle" class="mt-0.5 text-lg text-red-700 flex-shrink-0"></iconify-icon>
+                    <div>
+                        <p class="text-sm font-medium text-red-950">This site has exceeded its usage limits.</p>
+                        <p class="mt-1 text-sm text-red-900">
+                            {{ $usageLimitSummary !== '' ? $usageLimitSummary . '.' : 'Open the usage page to review the current monthly usage.' }}
+                        </p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-3 text-sm sm:justify-end">
+                    <a href="{{ route('sites.usage', $site->slug) }}" class="font-medium text-red-900 underline whitespace-nowrap">View usage</a>
+                    <a href="{{ route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id]) }}"
+                        class="font-medium text-red-900 underline whitespace-nowrap">Contact support</a>
+                </div>
+            </div>
         </x-card>
-    @elseif($site->currentUsage?->hasAnyWarning())
+    @elseif($currentUsage?->hasAnyWarning())
         <x-card tone="warning" padding="px-5 py-4" class="mb-5">
-            <p class="text-sm text-amber-900 flex items-center gap-2">
-                <iconify-icon icon="lucide:alert-circle"></iconify-icon>
-                This site is approaching its usage limits.
-            </p>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div class="flex items-start gap-3">
+                    <iconify-icon icon="lucide:alert-circle" class="mt-0.5 text-lg text-amber-700 flex-shrink-0"></iconify-icon>
+                    <div>
+                        <p class="text-sm font-medium text-amber-950">This site is approaching its usage limits.</p>
+                        <p class="mt-1 text-sm text-amber-900">
+                            {{ $usageLimitSummary !== '' ? $usageLimitSummary . '.' : 'Open the usage page to review the current monthly usage.' }}
+                        </p>
+                    </div>
+                </div>
+                <a href="{{ route('sites.usage', $site->slug) }}" class="text-sm font-medium text-amber-900 underline whitespace-nowrap">View usage</a>
+            </div>
         </x-card>
     @endif
 

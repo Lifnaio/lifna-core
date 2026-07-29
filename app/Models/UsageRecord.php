@@ -69,4 +69,70 @@ class UsageRecord extends Model
         return $this->visits_warning || $this->db_warning
             || $this->files_warning || $this->bandwidth_warning;
     }
+
+    /** @return array<int, array{label: string, percent: float, used_label: string, limit_label: string, summary: string}> */
+    public function activeLimitDetails(): array
+    {
+        return array_values(array_filter([
+            $this->limitDetail('Visits', (float) $this->visits, $this->configFloat('lifna.usage_limits.visits'), $this->visits_warning),
+            $this->limitDetail(
+                'Database',
+                (float) $this->db_size_bytes,
+                $this->configFloat('lifna.usage_limits.db_mb') * 1024 * 1024,
+                $this->db_warning,
+                'bytes',
+            ),
+            $this->limitDetail(
+                'File storage',
+                (float) $this->files_size_bytes,
+                $this->configFloat('lifna.usage_limits.files_mb') * 1024 * 1024,
+                $this->files_warning,
+                'bytes',
+            ),
+            $this->limitDetail(
+                'Bandwidth',
+                (float) $this->bandwidth_bytes,
+                $this->configFloat('lifna.usage_limits.bandwidth_mb') * 1024 * 1024,
+                $this->bandwidth_warning,
+                'bytes',
+            ),
+        ]));
+    }
+
+    /** @return array{label: string, percent: float, used_label: string, limit_label: string, summary: string}|null */
+    private function limitDetail(string $label, float $used, float $limit, bool $warning, string $format = 'number'): ?array
+    {
+        $percent = $limit > 0 ? ($used / $limit) * 100 : 0;
+
+        if (! $warning && $percent < 100) {
+            return null;
+        }
+
+        $usedLabel = $format === 'bytes' ? $this->formatBytes($used) : number_format($used);
+        $limitLabel = $format === 'bytes' ? $this->formatBytes($limit) : number_format($limit);
+
+        return [
+            'label' => $label,
+            'percent' => min($percent, 999),
+            'used_label' => $usedLabel,
+            'limit_label' => $limitLabel,
+            'summary' => sprintf('%s %s%% (%s / %s)', $label, number_format(min($percent, 999), 0), $usedLabel, $limitLabel),
+        ];
+    }
+
+    private function formatBytes(float $bytes): string
+    {
+        if ($bytes >= 1024 * 1024 * 1024) {
+            return number_format($bytes / 1024 / 1024 / 1024, 1) . ' GB';
+        }
+
+        return number_format($bytes / 1024 / 1024, 1) . ' MB';
+    }
+
+    private function configFloat(string $key): float
+    {
+        $value = config($key);
+
+        return is_numeric($value) ? (float) $value : 0.0;
+    }
 }

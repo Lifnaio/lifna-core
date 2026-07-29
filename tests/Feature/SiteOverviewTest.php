@@ -2,6 +2,7 @@
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\UsageRecord;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -55,6 +56,31 @@ test('site overview hides plan card when billing is disabled', function (): void
         ->assertDontSee('billing active')
         ->assertDontSee('Activate Live plan')
         ->assertSee('Essentials');
+});
+
+test('site overview usage warning names the affected limit', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $limits = config('lifna.usage_limits');
+
+    UsageRecord::create([
+        'site_id' => $site->id,
+        'period' => now()->format('Y-m'),
+        'visits' => (int) ($limits['visits'] * 0.80),
+        'db_size_bytes' => 0,
+        'files_size_bytes' => 0,
+        'bandwidth_bytes' => 0,
+        'visits_warning' => true,
+        'over_limit' => false,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('This site is approaching its usage limits.')
+        ->assertSee('Visits 80% (16,000 / 20,000)')
+        ->assertSee('View usage')
+        ->assertSee(route('sites.usage', $site->slug), false);
 });
 
 test('site overview explains dns setup before adding a custom domain', function (): void {
