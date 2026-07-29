@@ -1,0 +1,125 @@
+<?php
+
+use App\Jobs\DeployEnvironmentJob;
+use App\Models\Deployment;
+use App\Models\Environment;
+use App\Models\Site;
+use Illuminate\Support\Facades\Queue;
+
+function githubWebhookPayload(string $branch = 'feature-translations', string $repository = 'acme/settle-railway', string $sha = 'abc123'): array
+{
+    return [
+        'ref' => "refs/heads/{$branch}",
+        'after' => $sha,
+        'repository' => ['full_name' => $repository],
+        'head_commit' => ['message' => 'feat: update translations'],
+    ];
+}
+
+function githubWebhookHeaders(array $payload, ?string $secret = 'test-github-secret'): array
+{
+    $body = json_encode($payload);
+
+    return [
+        'X-GitHub-Event' => 'push',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) $body, (string) $secret),
+    ];
+}
+
+test('github push to manual environment creates a queued deployment', function (): void {
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'feature-translations',
+        'branch' => 'feature-translations',
+        'deploy_mode' => 'manual',
+    ]);
+    $payload = githubWebhookPayload();
+
+    $this->postJson(route('api.github.webhook'), $payload, githubWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ok' => true, 'matched' => 1]);
+
+    $deployment = Deployment::where('environment_id', $env->id)->first();
+
+    expect($deployment)->not->toBeNull()
+        ->and($deployment->status)->toBe('queued')
+        ->and($deployment->trigger)->toBe('auto')
+        ->and($deployment->commit_hash)->toBe('abc123')
+        ->and($deployment->commit_message)->toBe('feat: update translations');
+});
+
+test('github push webhook is idempotent per commit and environment', function (): void {
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'git@github.com:acme/settle-railway.git',
+    ]);
+    Environment::factory()->for($site)->create([
+        'branch' => 'feature-translations',
+        'deploy_mode' => 'manual',
+    ]);
+    $payload = githubWebhookPayload();
+    $headers = githubWebhookHeaders($payload);
+
+    $this->postJson(route('api.github.webhook'), $payload, $headers)->assertOk();
+    $this->postJson(route('api.github.webhook'), $payload, $headers)->assertOk();
+
+    expect(Deployment::where('commit_hash', 'abc123')->count())->toBe(1);
+});
+
+test('github push to unrelated branch does not queue deployment', function (): void {
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+    Environment::factory()->for($site)->create([
+        'branch' => 'feature-translations',
+        'deploy_mode' => 'manual',
+    ]);
+    $payload = githubWebhookPayload(branch: 'other-branch');
+
+    $this->postJson(route('api.github.webhook'), $payload, githubWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ok' => true, 'matched' => 0]);
+
+    expect(Deployment::count())->toBe(0);
+});
+
+test('github webhook rejects invalid signatures', function (): void {
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+    $payload = githubWebhookPayload();
+
+    $this->postJson(route('api.github.webhook'), $payload, [
+        'X-GitHub-Event' => 'push',
+        'X-Hub-Signature-256' => 'sha256=bad',
+    ])->assertUnauthorized();
+});
+
+test('github push to automatic environment dispatches a deploy job', function (): void {
+    Queue::fake();
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+    Environment::factory()->for($site)->create([
+        'branch' => 'develop',
+        'deploy_mode' => 'auto',
+    ]);
+    $payload = githubWebhookPayload(branch: 'develop', sha: 'def456');
+
+    $this->postJson(route('api.github.webhook'), $payload, githubWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ok' => true, 'matched' => 1]);
+
+    Queue::assertPushed(DeployEnvironmentJob::class);
+});

@@ -62,7 +62,8 @@ SH);
     $result = (new RealSiteProvisioningService)->repairRuntimeConfig($env);
 
     expect($result['success'])->toBeTrue()
-        ->and(file_get_contents($capturePath))->toContain('grep -Fq')
+        ->and(file_get_contents($capturePath))->toContain('mktemp')
+        ->and(file_get_contents($capturePath))->toContain('awk')
         ->and(file_get_contents($capturePath))->toContain('include __DIR__ . "/lifna.settings.php"');
 
     @unlink($fakeDocker);

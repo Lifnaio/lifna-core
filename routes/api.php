@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\CdnPurgeController;
 use App\Http\Controllers\Api\DdevEnvironmentController;
+use App\Http\Controllers\Webhooks\GitHubWebhookController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('github/webhook', [GitHubWebhookController::class, 'handle'])
+    ->middleware('github.webhook')
+    ->name('api.github.webhook');
 
 Route::post('lifna/v1/sites/{site}/cdn/purge', [CdnPurgeController::class, 'store'])
     ->middleware('throttle:60,1')

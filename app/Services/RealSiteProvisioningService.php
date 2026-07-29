@@ -48,13 +48,6 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->ensureNetwork();
         $this->dockerRm($container);
 
-        if (blank($env->server_path)) {
-            // A newly-created env row can still collide with an old Docker volume
-            // when a user deletes and recreates the same slug. Start clean so the
-            // browser installer is shown instead of an old Drupal database.
-            $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
-        }
-
         $this->ensureVolume($volume);
 
         $traefikRule = "Host(`{$host}`)";
@@ -1092,7 +1085,14 @@ SH,
             config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
             'sh', '-c', <<<'SH'
 cd /var/www/html
-if [ -f web/sites/default/settings.php ] && ! grep -Fq 'include __DIR__ . "/lifna.settings.php"' web/sites/default/settings.php; then
+if [ -f web/sites/default/settings.php ]; then
+    tmp="$(mktemp)"
+    awk '
+        /^\/\/ LIFNA_SETTINGS_INCLUDE$/ { skip = 1; next }
+        skip && /^}$/ { skip = 0; next }
+        ! skip { print }
+    ' web/sites/default/settings.php > "$tmp"
+    mv "$tmp" web/sites/default/settings.php
     cat >> web/sites/default/settings.php <<'EOF'
 
 // LIFNA_SETTINGS_INCLUDE
