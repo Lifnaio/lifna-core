@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Backup;
+use App\Models\Environment;
 use App\Models\Site;
+use App\Models\User;
 use App\Services\BackupService;
 use Illuminate\Http\Request;
 
@@ -26,7 +28,10 @@ class BackupController extends Controller
         $this->authorize('deploy', $site);
 
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
-        $backup = $this->backupService->createManualBackup($site, $env, $request->user());
+        $user = $request->user();
+        abort_unless($env instanceof Environment && $user instanceof User, 403);
+
+        $backup = $this->backupService->queueManualBackup($site, $env, $user);
 
         return back()->with('success', "Backup queued (ID: {$backup->id}).");
     }

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\Action;
+use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\User;
 use App\Services\BackupService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -24,10 +27,32 @@ class CreateBackupJob implements ShouldQueue
     public function __construct(
         private readonly Site $site,
         private readonly Environment $environment,
+        private readonly string $type = 'automated',
+        private readonly ?int $userId = null,
+        private readonly ?Backup $backup = null,
+        private readonly ?int $actionId = null,
     ) {}
 
     public function handle(BackupService $backupService): void
     {
+        $action = $this->actionId ? Action::find($this->actionId) : null;
+
+        if ($this->backup instanceof Backup) {
+            $backupService->runBackup($this->backup, $action);
+
+            return;
+        }
+
+        if ($this->type === 'manual') {
+            $user = $this->userId ? User::find($this->userId) : null;
+
+            if ($user) {
+                $backupService->createManualBackup($this->site, $this->environment, $user);
+            }
+
+            return;
+        }
+
         $backupService->createAutomatedBackup($this->site, $this->environment);
     }
 }

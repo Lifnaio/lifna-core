@@ -1,5 +1,7 @@
 <?php
 
+use App\Jobs\CreateBackupJob;
+use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -57,4 +59,34 @@ test('pre deploy backup failures are recorded without sending standalone email',
     expect($backup->status)->toBe('failed');
     expect($backup->notes)->toContain('database is not installed yet');
     Notification::assertNotSentTo($user, BackupFailedNotification::class);
+});
+
+test('queued manual backup job completes an existing pending backup', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $basePath = storage_path('framework/testing/backups');
+
+    config()->set('lifna.backups_path', $basePath);
+    app()->instance(SiteProvisioningService::class, new MockSiteProvisioningService);
+
+    $backup = Backup::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'created_by' => $user->id,
+        'type' => 'manual',
+        'status' => 'pending',
+        'storage_disk' => 'local',
+        'expires_at' => now()->addDays(30),
+    ]);
+
+    (new CreateBackupJob($site, $env, 'manual', $user->id, $backup))
+        ->handle(app(BackupService::class));
+
+    $backup->refresh();
+
+    expect($backup->status)->toBe('complete')
+        ->and($backup->db_path)->not->toBeNull()
+        ->and($backup->files_path)->not->toBeNull()
+        ->and($site->fresh()->last_backup_at)->not->toBeNull();
 });
