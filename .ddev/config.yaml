@@ -21,6 +21,9 @@ webimage_extra_packages:
 # The broker reuses the web container because it already has Node 20 and the
 # host docker socket mounted (which it needs to `docker exec` into tenant containers).
 web_extra_daemons:
+  - name: scheduler
+    command: "while true; do php /var/www/html/artisan schedule:run --verbose --no-interaction; sleep 60; done"
+    directory: /var/www/html
   - name: queue
     # `queue:work` keeps one framework process warm instead of respawning a
     # `queue:work --once` child every few seconds. Restart DDEV after queue/job

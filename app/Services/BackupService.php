@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Jobs\CreateBackupJob;
+use App\Models\Action;
 use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\Site;
@@ -16,6 +18,22 @@ class BackupService
     public function createManualBackup(Site $site, Environment $env, User $user): Backup
     {
         return $this->createBackup($site, $env, 'manual', $user);
+    }
+
+    public function queueManualBackup(Site $site, Environment $env, User $user): Backup
+    {
+        $backup = $this->createBackupRecord($site, $env, 'manual', $user, 'pending');
+        $action = app(ActionRecorder::class)
+            ->start('backup', $site, $env, $user, "Backup #{$backup->id} queued for {$env->name}.");
+        $action->update([
+            'status' => 'pending',
+            'message' => "Backup #{$backup->id} queued.",
+            'metadata' => ['backup_id' => $backup->id],
+        ]);
+
+        CreateBackupJob::dispatch($site, $env, 'manual', $user->id, $backup, $action->id)->onQueue('backups');
+
+        return $backup;
     }
 
     public function createAutomatedBackup(Site $site, Environment $env): Backup
@@ -35,25 +53,32 @@ class BackupService
 
     private function createBackup(Site $site, Environment $env, string $type, ?User $user = null): Backup
     {
-        $expiresAt = now()->addDays(config('lifna.backup_retention_days', 30));
+        $backup = $this->createBackupRecord($site, $env, $type, $user, 'running');
 
-        /** @var Backup $backup */
-        $backup = $site->backups()->create([
-            'environment_id' => $env->id,
-            'created_by' => $user?->id,
-            'type' => $type,
-            'status' => 'running',
-            'storage_disk' => 'local',
-            'expires_at' => $expiresAt,
-        ]);
+        return $this->runBackup($backup);
+    }
+
+    public function runBackup(Backup $backup, ?Action $action = null): Backup
+    {
+        $backup->loadMissing(['site.user', 'environment']);
+        $site = $backup->site;
+        $env = $backup->environment;
+        if (! $site instanceof Site || ! $env instanceof Environment) {
+            throw new \RuntimeException("Backup #{$backup->id} is missing its site or environment.");
+        }
+
+        $backup->update(['status' => 'running']);
+        $action?->progress(10, "Creating {$backup->type} backup for {$env->name}...");
 
         try {
             $this->performBackup($backup, $site, $env);
+            $action?->succeed("Backup #{$backup->id} completed.");
         } catch (\Throwable $e) {
             $backup->update([
                 'status' => 'failed',
                 'notes' => trim($e->getMessage()),
             ]);
+            $action?->fail('Backup failed: ' . $e->getMessage());
             Log::error('Backup failed', ['backup_id' => $backup->id, 'error' => $e->getMessage()]);
 
             if ($this->shouldNotifyBackupFailure($backup->type) && $owner = $site->user) {
@@ -62,6 +87,23 @@ class BackupService
         }
 
         $backup->refresh();
+
+        return $backup;
+    }
+
+    private function createBackupRecord(Site $site, Environment $env, string $type, ?User $user, string $status): Backup
+    {
+        $expiresAt = now()->addDays(config('lifna.backup_retention_days', 30));
+
+        /** @var Backup $backup */
+        $backup = $site->backups()->create([
+            'environment_id' => $env->id,
+            'created_by' => $user?->id,
+            'type' => $type,
+            'status' => $status,
+            'storage_disk' => 'local',
+            'expires_at' => $expiresAt,
+        ]);
 
         return $backup;
     }
@@ -106,7 +148,7 @@ class BackupService
         return ! in_array($type, ['pre_deploy', 'pre_sync'], true);
     }
 
-    public function restoreBackup(Backup $backup, Environment $targetEnv, ?User $user = null): \App\Models\Action
+    public function restoreBackup(Backup $backup, Environment $targetEnv, ?User $user = null): Action
     {
         Log::info("Restoring backup {$backup->id} to environment {$targetEnv->name}");
 
