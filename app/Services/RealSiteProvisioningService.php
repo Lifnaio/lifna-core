@@ -870,7 +870,8 @@ SH,
 
         return $this->streamToFile([
             config('lifna.docker.binary'), 'exec', $container,
-            'tar', '-czf', '-', '-C', '/var/www/html/web/sites/default', 'files',
+            'sh', '-lc',
+            'mkdir -p /var/www/html/web/sites/default/files && tar -czf - -C /var/www/html/web/sites/default files',
         ], $outputPath, timeout: 1200);
     }
 

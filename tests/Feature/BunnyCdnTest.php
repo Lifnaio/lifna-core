@@ -261,6 +261,8 @@ test('real usage collection uses bunny statistics for visits and bandwidth', fun
 });
 
 test('usage page shows the per-site visitor report', function (): void {
+    $this->travelTo(now()->startOfMonth()->addDays(15)->setTime(12, 0));
+
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'bunny_cdn_enabled' => true,

@@ -90,3 +90,77 @@ test('queued manual backup job completes an existing pending backup', function (
         ->and($backup->files_path)->not->toBeNull()
         ->and($site->fresh()->last_backup_at)->not->toBeNull();
 });
+
+test('new backups expire after the configured five day retention window', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    config()->set('lifna.backup_retention_days', 5);
+    app()->instance(SiteProvisioningService::class, new MockSiteProvisioningService);
+
+    $backup = app(BackupService::class)->createManualBackup($site, $env, $user);
+
+    expect($backup->expires_at?->toDateString())->toBe(now()->addDays(5)->toDateString());
+});
+
+test('backup cleanup keeps only the configured retention window', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $basePath = storage_path('framework/testing/backups');
+    @mkdir($basePath, 0755, true);
+    $dbPath = $basePath . '/old.sql.gz';
+    file_put_contents($dbPath, 'old dump');
+
+    config()->set('lifna.backup_retention_days', 5);
+
+    $oldComplete = Backup::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'automated',
+        'status' => 'complete',
+        'storage_disk' => 'local',
+        'db_path' => $dbPath,
+        'expires_at' => now()->addDays(25),
+    ]);
+    $oldComplete->timestamps = false;
+    $oldComplete->forceFill([
+        'created_at' => now()->subDays(6),
+        'updated_at' => now()->subDays(6),
+    ])->save();
+
+    $oldFailed = Backup::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'automated',
+        'status' => 'failed',
+        'storage_disk' => 'local',
+        'expires_at' => now()->addDays(25),
+    ]);
+    $oldFailed->timestamps = false;
+    $oldFailed->forceFill([
+        'created_at' => now()->subDays(6),
+        'updated_at' => now()->subDays(6),
+    ])->save();
+
+    $recentFailed = Backup::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'automated',
+        'status' => 'failed',
+        'storage_disk' => 'local',
+    ]);
+    $recentFailed->timestamps = false;
+    $recentFailed->forceFill([
+        'created_at' => now()->subDays(4),
+        'updated_at' => now()->subDays(4),
+    ])->save();
+
+    $deleted = app(BackupService::class)->deleteExpiredBackups();
+
+    expect($deleted)->toBe(2)
+        ->and(file_exists($dbPath))->toBeFalse()
+        ->and(Backup::find($oldComplete->id))->toBeNull()
+        ->and(Backup::find($oldFailed->id))->toBeNull()
+        ->and(Backup::find($recentFailed->id))->not->toBeNull();
+});
