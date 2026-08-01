@@ -93,7 +93,7 @@ class BackupService
 
     private function createBackupRecord(Site $site, Environment $env, string $type, ?User $user, string $status): Backup
     {
-        $expiresAt = now()->addDays(config('lifna.backup_retention_days', 30));
+        $expiresAt = now()->addDays(config('lifna.backup_retention_days', 5));
 
         /** @var Backup $backup */
         $backup = $site->backups()->create([
@@ -167,9 +167,16 @@ class BackupService
     public function deleteExpiredBackups(): int
     {
         $count = 0;
-        $expired = Backup::where('status', 'complete')
-            ->where('expires_at', '<', now())
+        $configuredRetention = config('lifna.backup_retention_days', 5);
+        $retentionDays = is_numeric($configuredRetention) ? (int) $configuredRetention : 5;
+        $retentionCutoff = now()->subDays($retentionDays);
+        $expired = Backup::where('status', '!=', 'deleted')
             ->whereNull('deleted_at')
+            ->where(function ($query) use ($retentionCutoff): void {
+                $query
+                    ->where('expires_at', '<', now())
+                    ->orWhere('created_at', '<', $retentionCutoff);
+            })
             ->get();
 
         foreach ($expired as $backup) {
