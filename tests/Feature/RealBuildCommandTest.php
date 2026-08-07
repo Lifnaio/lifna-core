@@ -177,3 +177,37 @@ SH);
 
     @unlink($fakeDocker);
 });
+
+test('real SQLite resolver uses the live Drupal database path', function (): void {
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    file_put_contents($fakeDocker, <<<'SH'
+#!/usr/bin/env sh
+case "$*" in
+  *" vendor/bin/drush php:eval "*)
+    printf '%s\n' '/var/www/html/web/sites/default/files/.ht.sqlite'
+    exit 0
+    ;;
+  *" test -f /var/www/html/web/sites/default/files/.ht.sqlite"*)
+    exit 0
+    ;;
+esac
+exit 1
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->resolveSqliteDatabasePath($env);
+
+    expect($result)->toMatchArray([
+        'success' => true,
+        'path' => '/var/www/html/web/sites/default/files/.ht.sqlite',
+        'exit_code' => 0,
+    ]);
+
+    @unlink($fakeDocker);
+});

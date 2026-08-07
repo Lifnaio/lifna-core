@@ -71,11 +71,24 @@ test('promoteToMariadb flips db_driver and runs the copy when backup + copy succ
     $backups = Mockery::mock(BackupService::class);
     $backups->shouldReceive('createPreSyncBackup')->andReturn(new App\Models\Backup);
 
+    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner->shouldReceive('resolveSqliteDatabasePath')->once()->andReturn([
+        'success' => true,
+        'path' => '/var/www/html/web/sites/default/files/.ht.sqlite',
+        'output' => '',
+        'exit_code' => 0,
+    ]);
+    $provisioner->shouldReceive('createEnvironment')->twice()->andReturn(true);
+
     $svc = Mockery::mock(DatabasePromotionService::class, [
-        app(SiteProvisioningService::class),
+        $provisioner,
         $backups,
     ])->makePartial()->shouldAllowMockingProtectedMethods();
-    $svc->shouldReceive('copySqliteToMariadb')->andReturn(['success' => true, 'output' => '[main] OK']);
+    $svc->shouldReceive('copySqliteToMariadb')
+        ->withArgs(fn (Site $copySite, Environment $copyEnv, string $sqlitePath): bool => $copySite->is($site)
+            && $copyEnv->slug === 'main'
+            && $sqlitePath === '/var/www/html/web/sites/default/files/.ht.sqlite')
+        ->andReturn(['success' => true, 'output' => '[main] OK']);
 
     $result = $svc->promoteToMariadb($site);
 
@@ -94,8 +107,17 @@ test('promoteToMariadb auto-reverts to SQLite when the copy fails', function ():
     $backups = Mockery::mock(BackupService::class);
     $backups->shouldReceive('createPreSyncBackup')->andReturn(new App\Models\Backup);
 
+    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner->shouldReceive('resolveSqliteDatabasePath')->once()->andReturn([
+        'success' => true,
+        'path' => '/var/www/html/db/drupal.sqlite',
+        'output' => '',
+        'exit_code' => 0,
+    ]);
+    $provisioner->shouldReceive('createEnvironment')->twice()->andReturn(true);
+
     $svc = Mockery::mock(DatabasePromotionService::class, [
-        app(SiteProvisioningService::class),
+        $provisioner,
         $backups,
     ])->makePartial()->shouldAllowMockingProtectedMethods();
     $svc->shouldReceive('copySqliteToMariadb')->andReturn(['success' => false, 'output' => '[main] sqlite3mysql exploded']);
@@ -118,8 +140,17 @@ test('promoteToMariadb skips envs without server_path (seeded demo data)', funct
     $backups = Mockery::mock(BackupService::class);
     $backups->shouldReceive('createPreSyncBackup')->once()->andReturn(new App\Models\Backup);
 
+    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner->shouldReceive('resolveSqliteDatabasePath')->once()->andReturn([
+        'success' => true,
+        'path' => '/var/www/html/db/drupal.sqlite',
+        'output' => '',
+        'exit_code' => 0,
+    ]);
+    $provisioner->shouldReceive('createEnvironment')->twice()->andReturn(true);
+
     $svc = Mockery::mock(DatabasePromotionService::class, [
-        app(SiteProvisioningService::class),
+        $provisioner,
         $backups,
     ])->makePartial()->shouldAllowMockingProtectedMethods();
     $svc->shouldReceive('copySqliteToMariadb')->once()->andReturn(['success' => true, 'output' => 'ok']);
@@ -129,4 +160,29 @@ test('promoteToMariadb skips envs without server_path (seeded demo data)', funct
     expect($result['success'])->toBeTrue();
     // Mockery's ->once() expectations on createPreSyncBackup + copySqliteToMariadb
     // assert that only the server_path-bearing env was touched.
+});
+
+test('promoteToMariadb leaves the site on SQLite when no live database file can be found', function (): void {
+    $site = Site::factory()->create(['db_driver' => 'sqlite']);
+    Environment::factory()->create([
+        'site_id' => $site->id,
+        'slug' => 'main',
+        'server_path' => '/fake/path',
+    ]);
+
+    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner->shouldReceive('resolveSqliteDatabasePath')->once()->andReturn([
+        'success' => false,
+        'output' => 'No SQLite database file was found for main.',
+        'exit_code' => 1,
+    ]);
+
+    $backups = Mockery::mock(BackupService::class);
+    $backups->shouldNotReceive('createPreSyncBackup');
+
+    $result = (new DatabasePromotionService($provisioner, $backups))->promoteToMariadb($site);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('SQLite database not found')
+        ->and($site->fresh()->db_driver)->toBe('sqlite');
 });

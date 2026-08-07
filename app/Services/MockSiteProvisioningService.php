@@ -286,6 +286,16 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return ['success' => true, 'output' => '', 'exit_code' => 0];
     }
 
+    public function resolveSqliteDatabasePath(Environment $env): array
+    {
+        return [
+            'success' => true,
+            'path' => '/var/www/html/db/drupal.sqlite',
+            'output' => '',
+            'exit_code' => 0,
+        ];
+    }
+
     public function dumpFiles(Environment $env, string $outputPath): array
     {
         @mkdir(dirname($outputPath), 0755, true);

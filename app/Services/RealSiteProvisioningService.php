@@ -1005,10 +1005,12 @@ SH,
     }
 
     /**
-     * Resolve the actual SQLite file path inside the env container by asking Drupal.
-     * Falls back to common defaults if Drupal isn't bootstrapped yet.
+     * Resolve and verify the active SQLite file path inside the environment container.
+     * Imported Drupal sites commonly use a different path from Lifna's default.
+     *
+     * @return array{success: bool, path?: string, output: string, exit_code: int}
      */
-    private function resolveDatabasePath(Environment $env): string
+    public function resolveSqliteDatabasePath(Environment $env): array
     {
         $container = $this->containerName($env->site, $env);
 
@@ -1020,28 +1022,55 @@ SH,
         ], timeout: 15);
 
         $path = trim((string) $result['output']);
-        if ($result['success'] && $path !== '' && str_starts_with($path, '/')) {
-            return $path;
+        $candidates = [];
+        if ($result['success'] && str_starts_with($path, '/var/www/html/')) {
+            $candidates[] = $path;
         }
 
-        // Fresh containers: Drupal can't bootstrap yet (no DB), so check for any
-        // existing SQLite file in the well-known locations. If none exists, the env
-        // hasn't been written to yet — default to the path our entrypoint scaffolds.
-        $defaultPath = '/var/www/html/db/drupal.sqlite';
-        foreach ([
-            $defaultPath,
+        // A fresh container cannot always bootstrap Drupal, so include the known
+        // Lifna and Drupal defaults as a fallback.
+        $candidates = array_unique(array_merge($candidates, [
+            '/var/www/html/db/drupal.sqlite',
             '/var/www/html/web/sites/default/files/.ht.sqlite',
-        ] as $candidate) {
+        ]));
+
+        foreach ($candidates as $candidate) {
             $check = $this->runProcess([
                 config('lifna.docker.binary'), 'exec', $container,
                 'test', '-f', $candidate,
             ], timeout: 5);
             if ($check['success']) {
-                return $candidate;
+                return [
+                    'success' => true,
+                    'path' => $candidate,
+                    'output' => '',
+                    'exit_code' => 0,
+                ];
             }
         }
 
-        // Nothing yet — assume the entrypoint default. Restore will create the file.
+        $details = trim((string) $result['output']);
+
+        return [
+            'success' => false,
+            'output' => "No SQLite database file was found for {$env->slug}."
+                . ($details !== '' ? " Drupal lookup: {$details}" : ''),
+            'exit_code' => $result['exit_code'] ?? 1,
+        ];
+    }
+
+    /**
+     * Backups/restores can initialize a fresh environment, where the entrypoint
+     * creates Lifna's default SQLite file after this lookup.
+     */
+    private function resolveDatabasePath(Environment $env): string
+    {
+        $resolved = $this->resolveSqliteDatabasePath($env);
+        if ($resolved['success'] && isset($resolved['path'])) {
+            return $resolved['path'];
+        }
+
+        $defaultPath = '/var/www/html/db/drupal.sqlite';
         Log::info("[REAL] Defaulting SQLite path to {$defaultPath} for fresh env {$env->slug}");
 
         return $defaultPath;

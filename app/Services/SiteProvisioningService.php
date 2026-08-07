@@ -64,6 +64,13 @@ abstract class SiteProvisioningService
     /** Stream a gzipped SQL dump to $outputPath. Returns success/failure. */
     abstract public function dumpDatabase(Environment $env, string $outputPath): array;
 
+    /**
+     * Locate and verify the active SQLite database file in an environment.
+     *
+     * @return array{success: bool, path?: string, output: string, exit_code: int}
+     */
+    abstract public function resolveSqliteDatabasePath(Environment $env): array;
+
     /** Stream a tar.gz of the public files directory to $outputPath. */
     abstract public function dumpFiles(Environment $env, string $outputPath): array;
 

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Environment;
 use App\Models\Site;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Process;
@@ -41,7 +42,32 @@ class DatabasePromotionService
         }
 
         $log = '';
-        $envs = $site->environments()->whereNotNull('server_path')->get();
+        /** @var array<int, Environment> $envs */
+        $envs = [];
+        foreach ($site->environments()->whereNotNull('server_path')->get() as $environment) {
+            if ($environment instanceof Environment) {
+                $envs[] = $environment;
+            }
+        }
+        /** @var array<int, string> $sqlitePaths */
+        $sqlitePaths = [];
+
+        // Resolve before changing db_driver or starting a sidecar. Imported Drupal
+        // sites may keep SQLite outside Lifna's default db/ directory.
+        foreach ($envs as $env) {
+            $log .= "[{$env->slug}] locating active SQLite database...\n";
+            $resolved = $this->provisioner->resolveSqliteDatabasePath($env);
+            $sqlitePath = $resolved['path'] ?? null;
+            if (! $resolved['success'] || ! is_string($sqlitePath) || $sqlitePath === '') {
+                $details = trim((string) ($resolved['output'] ?? ''));
+                $log .= "[{$env->slug}] SQLite database not found"
+                    . ($details !== '' ? ": {$details}" : '.') . "\n";
+
+                return ['success' => false, 'output' => $log];
+            }
+
+            $sqlitePaths[(int) $env->id] = $sqlitePath;
+        }
 
         foreach ($envs as $env) {
             $log .= "[{$env->slug}] pre-promote backup...\n";
@@ -65,20 +91,32 @@ class DatabasePromotionService
             $this->provisioner->createEnvironment($site, $env);
 
             $log .= "[{$env->slug}] copying SQLite → MariaDB...\n";
-            $copy = $this->copySqliteToMariadb($site, $env->fresh());
+            $sqlitePath = $sqlitePaths[(int) $env->id] ?? null;
+            if ($sqlitePath === null) {
+                $log .= "[{$env->slug}] SQLite database path was lost before copy.\n";
+                $site->update(['db_driver' => 'sqlite']);
+
+                foreach ($envs as $revertEnv) {
+                    $this->provisioner->createEnvironment($site, $revertEnv);
+                }
+
+                return ['success' => false, 'output' => $log];
+            }
+
+            $copy = $this->copySqliteToMariadb($site, $env, $sqlitePath);
             $log .= $copy['output'];
             if (! $copy['success']) {
                 $log .= "[{$env->slug}] copy FAILED — reverting site to SQLite.\n";
                 $site->update(['db_driver' => 'sqlite']);
                 foreach ($envs as $revertEnv) {
-                    $this->provisioner->createEnvironment($site, $revertEnv->fresh());
+                    $this->provisioner->createEnvironment($site, $revertEnv);
                 }
 
                 return ['success' => false, 'output' => $log];
             }
 
             // Bounce the runner so settings.php is read fresh against the new DB.
-            $this->provisioner->createEnvironment($site, $env->fresh());
+            $this->provisioner->createEnvironment($site, $env);
         }
 
         return ['success' => true, 'output' => $log . 'Promotion complete.'];
@@ -91,12 +129,11 @@ class DatabasePromotionService
      *
      * @return array{success: bool, output: string}
      */
-    protected function copySqliteToMariadb(Site $site, \App\Models\Environment $env): array
+    protected function copySqliteToMariadb(Site $site, Environment $env, string $sqlitePath): array
     {
         $runner = 'lifna-' . $site->slug . '-' . $env->slug;
         $sidecar = 'lifna-' . $site->slug . '-db';
         $rootPwd = $site->getDbRootPasswordDecrypted();
-        $sqlitePath = '/var/www/html/db/drupal.sqlite';
 
         // 1. Wipe the env's database so a previously-failed attempt can't leave
         //    partial schema/data behind. DROP also drops the user's grants, so
