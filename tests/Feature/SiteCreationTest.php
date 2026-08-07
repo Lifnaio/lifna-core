@@ -171,6 +171,27 @@ test('provision job uses fresh github token from the database', function (): voi
 
             return parent::createEnvironment($site, $env);
         }
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            if ($args === ['show', 'origin/main:composer.lock']) {
+                return [
+                    'success' => true,
+                    'output' => json_encode([
+                        'packages' => [
+                            [
+                                'name' => 'drupal/core',
+                                'version' => '10.4.0',
+                                'require' => ['php' => '^8.3'],
+                            ],
+                        ],
+                    ], JSON_THROW_ON_ERROR),
+                    'exit_code' => 0,
+                ];
+            }
+
+            return parent::runGitCommand($env, $args);
+        }
     };
     app()->instance(SiteProvisioningService::class, $provisioner);
 

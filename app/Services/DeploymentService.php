@@ -188,7 +188,11 @@ class DeploymentService
             }
 
             $lockResult = $this->provisioner->runGitCommand($env, ['show', "origin/{$branch}:composer.lock"]);
-            $platformFailure = $this->composerPlatformFailureFromLock($env, $lockResult['success'] ? (string) $lockResult['output'] : null);
+            $platformFailure = $this->composerPlatformFailureFromLock(
+                $env,
+                $lockResult['success'] ? (string) $lockResult['output'] : null,
+                $lockResult['success'] ? null : (string) $lockResult['output'],
+            );
             if ($platformFailure !== null) {
                 $reason = $this->composerPlatformFailureReason($env);
                 $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'failed', 'message' => $platformFailure];
@@ -199,9 +203,8 @@ class DeploymentService
 
                 return;
             }
-            if ($lockResult['success']) {
-                $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'ok'];
-            }
+            $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'ok'];
+            $deployment->appendLog('Composer platform preflight passed.');
 
             $gitResetArgs = ['reset', '--hard', "origin/{$branch}"];
         }
@@ -478,17 +481,20 @@ class DeploymentService
         return str_starts_with($left, $right) || str_starts_with($right, $left);
     }
 
-    private function composerPlatformFailureFromLock(Environment $env, ?string $composerLock): ?string
+    private function composerPlatformFailureFromLock(Environment $env, ?string $composerLock, ?string $readFailure = null): ?string
     {
         if (blank($composerLock) || ! str_starts_with(ltrim($composerLock), '{')) {
-            return null;
+            $details = trim((string) $readFailure);
+            $suffix = $details !== '' ? " Git output: {$details}" : '';
+
+            return "Unable to inspect target composer.lock before checkout.{$suffix}";
         }
 
         try {
             /** @var array<string, mixed> $lock */
             $lock = json_decode($composerLock, true, flags: JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            return null;
+            return 'Target composer.lock is not valid JSON.';
         }
 
         $phpVersion = $this->normalisePhpVersionForComposer($env->php_version);
@@ -544,7 +550,19 @@ class DeploymentService
 
     private function phpVersionSatisfiesAll(string $phpVersion, string $constraint): bool
     {
-        $tokens = preg_split('/[\s,]+/', trim($constraint)) ?: [];
+        $constraint = trim($constraint);
+        if ($constraint === '') {
+            return true;
+        }
+
+        if (preg_match('/^(.+?)\s+-\s+(.+)$/', $constraint, $matches) === 1) {
+            $version = $this->normalisePhpVersionForComposer($phpVersion);
+
+            return version_compare($version, $this->normalisePhpVersionForComposer($matches[1]), '>=')
+                && version_compare($version, $this->normalisePhpVersionForComposer($matches[2]), '<=');
+        }
+
+        $tokens = preg_split('/[\s,]+/', $constraint) ?: [];
 
         foreach ($tokens as $token) {
             if ($token === '') {
@@ -564,6 +582,8 @@ class DeploymentService
 
     private function phpVersionSatisfiesToken(string $phpVersion, string $token): bool
     {
+        $token = (string) preg_replace('/@[A-Za-z0-9_.-]+$/', '', $token);
+
         if (str_starts_with($token, '^')) {
             return $this->phpVersionInCaretRange($phpVersion, substr($token, 1));
         }
@@ -572,7 +592,7 @@ class DeploymentService
             return $this->phpVersionInTildeRange($phpVersion, substr($token, 1));
         }
 
-        if (str_contains($token, '*')) {
+        if (preg_match('/(?:^|\.)(?:\*|x|X)(?:$|\.)/', $token) === 1) {
             return $this->phpVersionInWildcardRange($phpVersion, $token);
         }
 
@@ -586,7 +606,7 @@ class DeploymentService
             return version_compare($this->normalisePhpVersionForComposer($phpVersion), $this->normalisePhpVersionForComposer($token), '=');
         }
 
-        return true;
+        return false;
     }
 
     private function phpVersionInCaretRange(string $phpVersion, string $constraintVersion): bool
