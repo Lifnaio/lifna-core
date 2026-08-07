@@ -153,27 +153,16 @@ class DeploymentService
             return;
         }
 
-        // Pre-deploy backup for paid/production environments
-        if ($env->isProduction() && $site->hasActiveBillingEntitlement()) {
-            $action->progress(10, 'Creating pre-deploy backup...');
-            $deployment->appendLog('Creating pre-deploy backup...');
-            $backup = $this->backupService->createPreDeployBackup($site, $env);
-            $deployment->update(['pre_deploy_backup_id' => $backup->id]);
-            $backupStatus = $backup->status === 'complete' ? 'ok' : 'warning';
-            $steps[] = ['step' => 'pre_deploy_backup', 'status' => $backupStatus, 'backup_id' => $backup->id];
-            if ($backupStatus === 'warning') {
-                $deployment->appendLog('Pre-deploy backup failed: ' . ($backup->notes ?: 'Unknown backup error.'));
-            }
-        }
-
         $previousGitHead = null;
         $targetGitHead = $deployment->commit_hash;
+        $gitResetArgs = null;
 
-        // Step 0: git fetch + reset for git-sourced sites
+        // Step 0: git fetch + target preflight for git-sourced sites. Keep this before
+        // backup/reset so an impossible Composer platform never mutates production code.
         if (in_array($site->type, ['github', 'gitlab'], true) && $site->git_remote_url) {
             $branch = $deployment->branch ?: $env->branch;
-            $action->progress(20, "Fetching git origin and resetting to {$branch}");
-            $deployment->appendLog("Fetching git origin and resetting to {$branch}...");
+            $action->progress(15, "Fetching git origin and preflighting {$branch}");
+            $deployment->appendLog("Fetching git origin and preflighting {$branch}...");
 
             $headResult = $this->provisioner->runGitCommand($env, ['rev-parse', 'HEAD']);
             if ($headResult['success']) {
@@ -190,6 +179,7 @@ class DeploymentService
 
                 return;
             }
+            $steps[] = ['step' => 'git_fetch', 'status' => 'ok'];
 
             $targetResult = $this->provisioner->runGitCommand($env, ['rev-parse', "origin/{$branch}"]);
             if ($targetResult['success']) {
@@ -197,7 +187,43 @@ class DeploymentService
                 $targetGitHead = $target !== '' ? $target : $targetGitHead;
             }
 
-            $resetResult = $this->provisioner->runGitCommand($env, ['reset', '--hard', "origin/{$branch}"]);
+            $lockResult = $this->provisioner->runGitCommand($env, ['show', "origin/{$branch}:composer.lock"]);
+            $platformFailure = $this->composerPlatformFailureFromLock($env, $lockResult['success'] ? (string) $lockResult['output'] : null);
+            if ($platformFailure !== null) {
+                $reason = $this->composerPlatformFailureReason($env);
+                $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'failed', 'message' => $platformFailure];
+                $deployment->appendLog('Composer platform preflight FAILED before checkout: ' . $platformFailure);
+                $this->failDeployment($deployment, $env, $reason);
+                $action->update(['log' => $deployment->log]);
+                $action->fail($reason . ': ' . $platformFailure);
+
+                return;
+            }
+            if ($lockResult['success']) {
+                $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'ok'];
+            }
+
+            $gitResetArgs = ['reset', '--hard', "origin/{$branch}"];
+        }
+
+        // Pre-deploy backup for paid/production environments
+        if ($env->isProduction() && $site->hasActiveBillingEntitlement()) {
+            $action->progress(10, 'Creating pre-deploy backup...');
+            $deployment->appendLog('Creating pre-deploy backup...');
+            $backup = $this->backupService->createPreDeployBackup($site, $env);
+            $deployment->update(['pre_deploy_backup_id' => $backup->id]);
+            $backupStatus = $backup->status === 'complete' ? 'ok' : 'warning';
+            $steps[] = ['step' => 'pre_deploy_backup', 'status' => $backupStatus, 'backup_id' => $backup->id];
+            if ($backupStatus === 'warning') {
+                $deployment->appendLog('Pre-deploy backup failed: ' . ($backup->notes ?: 'Unknown backup error.'));
+            }
+        }
+
+        if ($gitResetArgs !== null) {
+            $branch = $deployment->branch ?: $env->branch;
+            $action->progress(20, "Resetting git checkout to {$branch}");
+            $deployment->appendLog("Resetting git checkout to {$branch}...");
+            $resetResult = $this->provisioner->runGitCommand($env, $gitResetArgs);
             $steps[] = ['step' => 'git_reset', 'status' => $resetResult['success'] ? 'ok' : 'failed', 'output' => $resetResult['output']];
             $deployment->appendLog($resetResult['output']);
             if (! $resetResult['success']) {
@@ -452,6 +478,203 @@ class DeploymentService
         return str_starts_with($left, $right) || str_starts_with($right, $left);
     }
 
+    private function composerPlatformFailureFromLock(Environment $env, ?string $composerLock): ?string
+    {
+        if (blank($composerLock) || ! str_starts_with(ltrim($composerLock), '{')) {
+            return null;
+        }
+
+        try {
+            /** @var array<string, mixed> $lock */
+            $lock = json_decode($composerLock, true, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+
+        $phpVersion = $this->normalisePhpVersionForComposer($env->php_version);
+        $platformPhp = data_get($lock, 'platform.php');
+        if (is_string($platformPhp) && $platformPhp !== '' && ! $this->phpVersionSatisfies($phpVersion, $platformPhp)) {
+            return "Root composer platform requires php {$platformPhp}, but {$env->name} is using PHP {$env->php_version}.";
+        }
+
+        foreach (['packages', 'packages-dev'] as $section) {
+            $packages = $lock[$section] ?? [];
+            if (! is_array($packages)) {
+                continue;
+            }
+
+            foreach ($packages as $package) {
+                if (! is_array($package)) {
+                    continue;
+                }
+
+                $constraint = data_get($package, 'require.php');
+                if (! is_string($constraint)) {
+                    continue;
+                }
+                if ($constraint === '') {
+                    continue;
+                }
+                if ($this->phpVersionSatisfies($phpVersion, $constraint)) {
+                    continue;
+                }
+
+                $name = is_string($package['name'] ?? null) ? $package['name'] : 'A locked package';
+                $version = is_string($package['version'] ?? null) ? ' ' . $package['version'] : '';
+
+                return "{$name}{$version} requires php {$constraint}, but {$env->name} is using PHP {$env->php_version}.";
+            }
+        }
+
+        return null;
+    }
+
+    private function phpVersionSatisfies(string $phpVersion, string $constraint): bool
+    {
+        $alternatives = preg_split('/\s*\|\|?\s*/', trim($constraint)) ?: [];
+
+        foreach ($alternatives as $alternative) {
+            if ($alternative === '' || $this->phpVersionSatisfiesAll($phpVersion, $alternative)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function phpVersionSatisfiesAll(string $phpVersion, string $constraint): bool
+    {
+        $tokens = preg_split('/[\s,]+/', trim($constraint)) ?: [];
+
+        foreach ($tokens as $token) {
+            if ($token === '') {
+                continue;
+            }
+            if ($token === '*') {
+                continue;
+            }
+
+            if (! $this->phpVersionSatisfiesToken($phpVersion, $token)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function phpVersionSatisfiesToken(string $phpVersion, string $token): bool
+    {
+        if (str_starts_with($token, '^')) {
+            return $this->phpVersionInCaretRange($phpVersion, substr($token, 1));
+        }
+
+        if (str_starts_with($token, '~')) {
+            return $this->phpVersionInTildeRange($phpVersion, substr($token, 1));
+        }
+
+        if (str_contains($token, '*')) {
+            return $this->phpVersionInWildcardRange($phpVersion, $token);
+        }
+
+        if (preg_match('/^(>=|<=|>|<|={1,2}|!=)\s*(.+)$/', $token, $matches) === 1) {
+            $operator = $matches[1] === '==' ? '=' : $matches[1];
+
+            return version_compare($this->normalisePhpVersionForComposer($phpVersion), $this->normalisePhpVersionForComposer($matches[2]), $operator);
+        }
+
+        if (preg_match('/^\d+(?:\.\d+){0,2}$/', $token) === 1) {
+            return version_compare($this->normalisePhpVersionForComposer($phpVersion), $this->normalisePhpVersionForComposer($token), '=');
+        }
+
+        return true;
+    }
+
+    private function phpVersionInCaretRange(string $phpVersion, string $constraintVersion): bool
+    {
+        $lower = $this->normalisePhpVersionForComposer($constraintVersion);
+        $parts = $this->phpVersionParts($lower);
+        $upper = ($parts[0] + 1) . '.0.0';
+
+        if ($parts[0] === 0 && $parts[1] > 0) {
+            $upper = '0.' . ($parts[1] + 1) . '.0';
+        } elseif ($parts[0] === 0 && $parts[1] === 0) {
+            $upper = '0.0.' . ($parts[2] + 1);
+        }
+
+        $version = $this->normalisePhpVersionForComposer($phpVersion);
+
+        return version_compare($version, $lower, '>=') && version_compare($version, $upper, '<');
+    }
+
+    private function phpVersionInTildeRange(string $phpVersion, string $constraintVersion): bool
+    {
+        $lower = $this->normalisePhpVersionForComposer($constraintVersion);
+        $parts = $this->phpVersionParts($lower);
+        $specifiedParts = substr_count($constraintVersion, '.') + 1;
+        $upper = $specifiedParts >= 3
+            ? $parts[0] . '.' . ($parts[1] + 1) . '.0'
+            : ($parts[0] + 1) . '.0.0';
+
+        $version = $this->normalisePhpVersionForComposer($phpVersion);
+
+        return version_compare($version, $lower, '>=') && version_compare($version, $upper, '<');
+    }
+
+    private function phpVersionInWildcardRange(string $phpVersion, string $constraint): bool
+    {
+        $segments = explode('.', str_replace(['x', 'X'], '*', $constraint));
+        $stable = [];
+
+        foreach ($segments as $segment) {
+            if ($segment === '*') {
+                break;
+            }
+
+            $stable[] = (int) $segment;
+        }
+
+        if ($stable === []) {
+            return true;
+        }
+
+        $lower = $this->normalisePhpVersionForComposer(implode('.', $stable));
+        $upperParts = $this->phpVersionParts($lower);
+        $bumpIndex = count($stable) - 1;
+        $upperParts[$bumpIndex]++;
+        for ($index = $bumpIndex + 1; $index < 3; $index++) {
+            $upperParts[$index] = 0;
+        }
+
+        $upper = implode('.', $upperParts);
+        $version = $this->normalisePhpVersionForComposer($phpVersion);
+
+        return version_compare($version, $lower, '>=') && version_compare($version, $upper, '<');
+    }
+
+    private function normalisePhpVersionForComposer(string $phpVersion): string
+    {
+        if (preg_match('/\d+(?:\.\d+){0,2}/', $phpVersion, $matches) !== 1) {
+            return $phpVersion;
+        }
+
+        $parts = explode('.', $matches[0]);
+        while (count($parts) < 3) {
+            $parts[] = '0';
+        }
+
+        return implode('.', array_slice($parts, 0, 3));
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function phpVersionParts(string $phpVersion): array
+    {
+        $parts = array_map(intval(...), explode('.', $this->normalisePhpVersionForComposer($phpVersion)));
+
+        return [$parts[0] ?? 0, $parts[1] ?? 0, $parts[2] ?? 0];
+    }
+
     private function composerFailureReason(Environment $env, string $output): string
     {
         if (
@@ -466,5 +689,10 @@ class DeploymentService
         }
 
         return 'composer install failed';
+    }
+
+    private function composerPlatformFailureReason(Environment $env): string
+    {
+        return "composer install failed: project dependencies are not compatible with PHP {$env->php_version}";
     }
 }

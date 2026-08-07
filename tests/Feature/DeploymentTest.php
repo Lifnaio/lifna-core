@@ -425,6 +425,22 @@ test('git deployment stores deployed commit hash on success', function (): void 
                 ];
             }
 
+            if ($args === ['show', 'origin/main:composer.lock']) {
+                return [
+                    'success' => true,
+                    'output' => json_encode([
+                        'packages' => [
+                            [
+                                'name' => 'drupal/core',
+                                'version' => '10.4.0',
+                                'require' => ['php' => '^8.3'],
+                            ],
+                        ],
+                    ], JSON_THROW_ON_ERROR),
+                    'exit_code' => 0,
+                ];
+            }
+
             return parent::runGitCommand($env, $args);
         }
     });
@@ -433,6 +449,85 @@ test('git deployment stores deployed commit hash on success', function (): void 
 
     expect($deployment->status)->toBe('success')
         ->and($deployment->commit_hash)->toBe('target-sha');
+});
+
+test('git deployment blocks php incompatible target before checkout reset', function (): void {
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_remote_url' => 'git@github.com:example/site.git',
+        'php_version' => '8.4',
+    ]);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'status' => 'active',
+        'branch' => 'main',
+        'php_version' => '8.4',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $gitCommands = [];
+
+        public bool $composerInstallCalled = false;
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            $this->gitCommands[] = $args;
+
+            if ($args === ['rev-parse', 'HEAD']) {
+                return [
+                    'success' => true,
+                    'output' => "known-good-sha\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            if ($args === ['rev-parse', 'origin/main']) {
+                return [
+                    'success' => true,
+                    'output' => "target-sha\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            if ($args === ['show', 'origin/main:composer.lock']) {
+                return [
+                    'success' => true,
+                    'output' => json_encode([
+                        'packages' => [
+                            [
+                                'name' => 'drupal/core',
+                                'version' => '8.9.19',
+                                'require' => ['php' => '^7.0.8'],
+                            ],
+                        ],
+                    ], JSON_THROW_ON_ERROR),
+                    'exit_code' => 0,
+                ];
+            }
+
+            return parent::runGitCommand($env, $args);
+        }
+
+        public function runComposerInstall(Environment $env): array
+        {
+            $this->composerInstallCalled = true;
+
+            return parent::runComposerInstall($env);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+    $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
+
+    expect($deployment->status)->toBe('failed')
+        ->and($deployment->log)->toContain('Composer platform preflight FAILED before checkout')
+        ->and($deployment->log)->toContain('drupal/core 8.9.19 requires php ^7.0.8')
+        ->and($env->fresh()->health_message)->toBe('composer install failed: project dependencies are not compatible with PHP 8.4')
+        ->and($action->log)->toContain('Composer platform preflight FAILED before checkout')
+        ->and($provisioner->composerInstallCalled)->toBeFalse()
+        ->and($provisioner->gitCommands)->not->toContain(['reset', '--hard', 'origin/main']);
 });
 
 test('git deployment rolls back code when composer fails before drupal maintenance', function (): void {
