@@ -211,3 +211,77 @@ SH);
 
     @unlink($fakeDocker);
 });
+
+test('real SQLite resolver scans a legacy site when Drush is unavailable', function (): void {
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    file_put_contents($fakeDocker, <<<'SH'
+#!/usr/bin/env sh
+case "$*" in
+  *" vendor/bin/drush php:eval "*)
+    printf '%s\n' 'vendor/bin/drush is unavailable' >&2
+    exit 127
+    ;;
+  *" test -f "*)
+    exit 1
+    ;;
+  *"find /var/www/html -xdev"*)
+    printf '%s\n' '/var/www/html/sites/default/files/eden.db'
+    exit 0
+    ;;
+esac
+exit 1
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->resolveSqliteDatabasePath($env);
+
+    expect($result)->toMatchArray([
+        'success' => true,
+        'path' => '/var/www/html/sites/default/files/eden.db',
+        'exit_code' => 0,
+    ]);
+
+    @unlink($fakeDocker);
+});
+
+test('real SQLite resolver rejects ambiguous legacy database paths', function (): void {
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    file_put_contents($fakeDocker, <<<'SH'
+#!/usr/bin/env sh
+case "$*" in
+  *" vendor/bin/drush php:eval "*)
+    exit 127
+    ;;
+  *" test -f "*)
+    exit 1
+    ;;
+  *"find /var/www/html -xdev"*)
+    printf '%s\n' '/var/www/html/sites/default/files/eden.db'
+    printf '%s\n' '/var/www/html/backups/eden.sqlite'
+    exit 0
+    ;;
+esac
+exit 1
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->resolveSqliteDatabasePath($env);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('Multiple SQLite database files were found')
+        ->and($result['output'])->toContain('/var/www/html/backups/eden.sqlite');
+
+    @unlink($fakeDocker);
+});

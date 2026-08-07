@@ -1027,11 +1027,13 @@ SH,
             $candidates[] = $path;
         }
 
-        // A fresh container cannot always bootstrap Drupal, so include the known
-        // Lifna and Drupal defaults as a fallback.
+        // A fresh container or a legacy Drupal site may not have Drush available,
+        // so include the known Lifna defaults across every supported docroot.
         $candidates = array_unique(array_merge($candidates, [
             '/var/www/html/db/drupal.sqlite',
             '/var/www/html/web/sites/default/files/.ht.sqlite',
+            '/var/www/html/public_html/sites/default/files/.ht.sqlite',
+            '/var/www/html/sites/default/files/.ht.sqlite',
         ]));
 
         foreach ($candidates as $candidate) {
@@ -1049,7 +1051,39 @@ SH,
             }
         }
 
+        // Imported sites can use arbitrary SQLite filenames. Accept a fallback
+        // only when the volume contains exactly one actual SQLite file; multiple
+        // candidates are ambiguous and must not be promoted blindly.
+        $scan = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $container,
+            'sh', '-c', <<<'SH'
+find /var/www/html -xdev -type f \( -name '*.sqlite' -o -name '*.sqlite3' -o -name '*.db' \) -size +0c -exec sh -c '
+    for file do
+        if [ "$(head -c 15 "$file" 2>/dev/null)" = "SQLite format 3" ]; then
+            printf "%s\n" "$file"
+        fi
+    done
+' sh {} + 2>/dev/null
+SH,
+        ], timeout: 15);
+        $sqliteFiles = array_values(array_unique(array_filter(
+            array_map(trim(...), preg_split('/\R/', (string) $scan['output']) ?: []),
+            fn (string $candidate): bool => str_starts_with($candidate, '/var/www/html/'),
+        )));
+
+        if (count($sqliteFiles) === 1) {
+            return [
+                'success' => true,
+                'path' => $sqliteFiles[0],
+                'output' => '',
+                'exit_code' => 0,
+            ];
+        }
+
         $details = trim((string) $result['output']);
+        if (count($sqliteFiles) > 1) {
+            $details = 'Multiple SQLite database files were found: ' . implode(', ', $sqliteFiles) . '.';
+        }
 
         return [
             'success' => false,
