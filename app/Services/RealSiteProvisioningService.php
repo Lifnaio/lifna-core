@@ -760,12 +760,15 @@ class RealSiteProvisioningService extends SiteProvisioningService
     public function runGitCommand(Environment $env, array $args): array
     {
         $isHardReset = ($args[0] ?? null) === 'reset' && in_array('--hard', $args, true);
+        $isComposerLockBlobRead = ($args[0] ?? null) === 'show'
+            && isset($args[1])
+            && str_ends_with((string) $args[1], ':composer.lock');
 
         if ($isHardReset) {
             $this->prepareForGitHardReset($env);
         }
 
-        $result = $this->gitExec($env, $args);
+        $result = $this->gitExec($env, $args, stdoutOnlyOnSuccess: $isComposerLockBlobRead);
 
         if ($isHardReset && $result['success']) {
             $this->restoreManagedRuntimeSettings($env);
@@ -1215,7 +1218,7 @@ SH,
         ];
     }
 
-    private function gitExec(Environment $env, array $args): array
+    private function gitExec(Environment $env, array $args, bool $stdoutOnlyOnSuccess = false): array
     {
         $container = $this->containerName($env->site, $env);
         $cmd = array_merge(
@@ -1223,7 +1226,7 @@ SH,
             $args,
         );
 
-        return $this->runProcess($cmd, timeout: 120);
+        return $this->runProcess($cmd, timeout: 120, stdoutOnlyOnSuccess: $stdoutOnlyOnSuccess);
     }
 
     private function prepareForGitHardReset(Environment $env): void
@@ -1647,7 +1650,7 @@ PHP;
     /**
      * @return array{success: bool, output: string, exit_code: int}
      */
-    private function runProcess(array $args, int $timeout = 60): array
+    private function runProcess(array $args, int $timeout = 60, bool $stdoutOnlyOnSuccess = false): array
     {
         $process = new Process($args);
         $process->setTimeout($timeout);
@@ -1662,7 +1665,9 @@ PHP;
             ];
         }
 
-        $output = $process->getOutput() . $process->getErrorOutput();
+        $output = $stdoutOnlyOnSuccess && $process->isSuccessful()
+            ? $process->getOutput()
+            : $process->getOutput() . $process->getErrorOutput();
 
         return [
             'success' => $process->isSuccessful(),

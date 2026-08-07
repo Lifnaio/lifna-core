@@ -146,3 +146,33 @@ SH);
     @unlink($fakeDocker);
     @unlink($capturePath);
 });
+
+test('real git composer lock reads ignore stderr noise on success', function (): void {
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    file_put_contents($fakeDocker, <<<'SH'
+#!/usr/bin/env sh
+case "$*" in
+  *" git show origin/main:composer.lock"*)
+    printf '%s\n' '{"packages":[{"name":"drupal/core","version":"10.4.0","require":{"php":"^8.3"}}]}'
+    printf '%s\n' 'warning: harmless git stderr noise' >&2
+    exit 0
+    ;;
+esac
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->runGitCommand($env, ['show', 'origin/main:composer.lock']);
+
+    expect($result['success'])->toBeTrue()
+        ->and(json_decode((string) $result['output'], true, flags: JSON_THROW_ON_ERROR))->toHaveKey('packages')
+        ->and($result['output'])->not->toContain('stderr noise');
+
+    @unlink($fakeDocker);
+});
