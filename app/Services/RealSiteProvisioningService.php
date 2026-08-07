@@ -1671,7 +1671,9 @@ PHP;
 
         return [
             'success' => $process->isSuccessful(),
-            'output' => $this->sanitiseLogOutput($output),
+            'output' => $stdoutOnlyOnSuccess && $process->isSuccessful()
+                ? $output
+                : $this->sanitiseLogOutput($output),
             'exit_code' => $process->getExitCode() ?? 1,
         ];
     }

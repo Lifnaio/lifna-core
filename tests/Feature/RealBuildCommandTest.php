@@ -154,7 +154,7 @@ test('real git composer lock reads ignore stderr noise on success', function ():
 #!/usr/bin/env sh
 case "$*" in
   *" git show origin/main:composer.lock"*)
-    printf '%s\n' '{"packages":[{"name":"drupal/core","version":"10.4.0","require":{"php":"^8.3"}}]}'
+    printf '%s\n' '{"packages":[{"name":"drupal/core","version":"10.4.0","require":{"php":"^8.3"}}],"plugin-api-version":"2.6.0","metadata":{"token":"fixture-token"}}'
     printf '%s\n' 'warning: harmless git stderr noise' >&2
     exit 0
     ;;
@@ -172,6 +172,7 @@ SH);
 
     expect($result['success'])->toBeTrue()
         ->and(json_decode((string) $result['output'], true, flags: JSON_THROW_ON_ERROR))->toHaveKey('packages')
+        ->and($result['output'])->toContain('"token":"fixture-token"')
         ->and($result['output'])->not->toContain('stderr noise');
 
     @unlink($fakeDocker);
