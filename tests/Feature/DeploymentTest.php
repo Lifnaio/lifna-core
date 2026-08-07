@@ -196,6 +196,41 @@ test('deployment fails when a build command fails', function (): void {
         ->and($action->log)->toContain('sass failed');
 });
 
+test('deployment fails and records action output when cache rebuild fails', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'type' => 'production',
+        'branch' => 'main',
+    ]);
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            if ($command === 'cr') {
+                return [
+                    'success' => false,
+                    'output' => 'Cache backend is unavailable',
+                    'exit_code' => 1,
+                ];
+            }
+
+            return parent::runDrushCommand($env, $command);
+        }
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+    $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
+
+    expect($deployment->status)->toBe('failed')
+        ->and($deployment->log)->toContain('Running drush updb')
+        ->and($deployment->log)->toContain('Cache backend is unavailable')
+        ->and($deployment->log)->toContain('DEPLOYMENT FAILED: drush cr failed')
+        ->and($env->fresh()->health_message)->toBe('drush cr failed')
+        ->and($action->status)->toBe('failed')
+        ->and($action->log)->toContain('Cache backend is unavailable');
+});
+
 test('deployment clears stale failed health when Drupal install is pending', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create([

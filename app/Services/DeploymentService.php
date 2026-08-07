@@ -176,6 +176,7 @@ class DeploymentService
             if (! $fetchResult['success']) {
                 $steps[] = ['step' => 'git_fetch', 'status' => 'failed', 'output' => $fetchResult['output']];
                 $this->failDeployment($deployment, $env, 'git fetch failed: ' . $fetchResult['output']);
+                $action->update(['log' => $deployment->log]);
                 $action->fail('git fetch failed');
 
                 return;
@@ -185,6 +186,7 @@ class DeploymentService
             $deployment->appendLog($resetResult['output']);
             if (! $resetResult['success']) {
                 $this->failDeployment($deployment, $env, 'git reset failed');
+                $action->update(['log' => $deployment->log]);
                 $action->fail('git reset failed');
 
                 return;
@@ -277,6 +279,7 @@ class DeploymentService
         if (! $result['success']) {
             $deployment->appendLog('drush updb FAILED: ' . $result['output']);
             $this->failDeployment($deployment, $env, 'drush updb failed');
+            $action->update(['log' => $deployment->log]);
             $action->fail('drush updb failed');
 
             return;
@@ -295,6 +298,7 @@ class DeploymentService
             if (! $result['success']) {
                 $deployment->appendLog('drush cim FAILED: ' . $result['output']);
                 $this->failDeployment($deployment, $env, 'drush cim failed');
+                $action->update(['log' => $deployment->log]);
                 $action->fail('drush cim failed');
 
                 return;
@@ -311,11 +315,17 @@ class DeploymentService
         $result = $this->provisioner->runDrushCommand($env, 'cr');
         $steps[] = ['step' => 'drush_cr', 'status' => $result['success'] ? 'ok' : 'failed'];
         $deployment->appendLog($result['output']);
-        if ($result['success']) {
-            $purge = $this->cdnPurge->purgeAfterProductionChange($env);
-            if ($purge['attempted']) {
-                $deployment->appendLog($purge['message']);
-            }
+        if (! $result['success']) {
+            $deployment->appendLog('drush cr FAILED: ' . $result['output']);
+            $this->failDeployment($deployment, $env, 'drush cr failed');
+            $action->update(['log' => $deployment->log]);
+            $action->fail('drush cr failed');
+
+            return;
+        }
+        $purge = $this->cdnPurge->purgeAfterProductionChange($env);
+        if ($purge['attempted']) {
+            $deployment->appendLog($purge['message']);
         }
 
         // Step 6: Health check
