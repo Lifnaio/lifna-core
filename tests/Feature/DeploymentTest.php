@@ -402,6 +402,39 @@ test('composer php platform failures explain the selected runtime mismatch', fun
     expect($action->log)->toContain('doctrine/collections v1.4.0 requires php');
 });
 
+test('git deployment stores deployed commit hash on success', function (): void {
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_remote_url' => 'git@github.com:example/site.git',
+    ]);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'status' => 'active',
+        'branch' => 'main',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            if ($args === ['rev-parse', 'origin/main']) {
+                return [
+                    'success' => true,
+                    'output' => "target-sha\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            return parent::runGitCommand($env, $args);
+        }
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success')
+        ->and($deployment->commit_hash)->toBe('target-sha');
+});
+
 test('git deployment rolls back code when composer fails before drupal maintenance', function (): void {
     $site = Site::factory()->create([
         'type' => 'github',
@@ -427,6 +460,14 @@ test('git deployment rolls back code when composer fails before drupal maintenan
                 return [
                     'success' => true,
                     'output' => "previous-sha\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            if ($args === ['rev-parse', 'origin/main']) {
+                return [
+                    'success' => true,
+                    'output' => "target-sha\n",
                     'exit_code' => 0,
                 ];
             }
@@ -465,9 +506,84 @@ test('git deployment rolls back code when composer fails before drupal maintenan
     $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
 
     expect($deployment->status)->toBe('failed')
-        ->and($deployment->log)->toContain('Rolling code back to previous commit previous-sha')
+        ->and($deployment->log)->toContain('Rolling code back to commit previous-sha')
         ->and($deployment->log)->toContain('HEAD is now at previous-sha Previous deploy')
         ->and($env->fresh()->health_message)->toBe('composer install failed: project dependencies are not compatible with PHP 8.4')
-        ->and($action->log)->toContain('Rolling code back to previous commit previous-sha')
+        ->and($action->log)->toContain('Rolling code back to commit previous-sha')
         ->and($provisioner->gitCommands)->toContain(['reset', '--hard', 'previous-sha']);
+});
+
+test('git deployment rolls back to last successful commit when current head is already the failed target', function (): void {
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_remote_url' => 'git@github.com:example/site.git',
+        'php_version' => '8.4',
+    ]);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'status' => 'active',
+        'branch' => 'main',
+        'php_version' => '8.4',
+    ]);
+    $site->deployments()->create([
+        'environment_id' => $env->id,
+        'branch' => 'main',
+        'commit_hash' => 'known-good-sha',
+        'status' => 'success',
+        'trigger' => 'auto',
+        'steps' => [],
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $gitCommands = [];
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            $this->gitCommands[] = $args;
+
+            if ($args === ['rev-parse', 'HEAD'] || $args === ['rev-parse', 'origin/main']) {
+                return [
+                    'success' => true,
+                    'output' => "target-sha\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            if ($args === ['reset', '--hard', 'origin/main']) {
+                return [
+                    'success' => true,
+                    'output' => "HEAD is now at target-sha Update\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            if ($args === ['reset', '--hard', 'known-good-sha']) {
+                return [
+                    'success' => true,
+                    'output' => "HEAD is now at known-good-sha Previous deploy\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            return parent::runGitCommand($env, $args);
+        }
+
+        public function runComposerInstall(Environment $env): array
+        {
+            return [
+                'success' => false,
+                'output' => 'drupal/core 8.9.19 requires php ^7.0.8 -> your php version (8.4.23) does not satisfy that requirement.',
+                'exit_code' => 2,
+            ];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('failed')
+        ->and($deployment->log)->toContain('Rolling code back to commit known-good-sha')
+        ->and($deployment->log)->toContain('HEAD is now at known-good-sha Previous deploy')
+        ->and($provisioner->gitCommands)->toContain(['reset', '--hard', 'known-good-sha']);
 });

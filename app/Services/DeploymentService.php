@@ -167,6 +167,7 @@ class DeploymentService
         }
 
         $previousGitHead = null;
+        $targetGitHead = $deployment->commit_hash;
 
         // Step 0: git fetch + reset for git-sourced sites
         if (in_array($site->type, ['github', 'gitlab'], true) && $site->git_remote_url) {
@@ -189,6 +190,13 @@ class DeploymentService
 
                 return;
             }
+
+            $targetResult = $this->provisioner->runGitCommand($env, ['rev-parse', "origin/{$branch}"]);
+            if ($targetResult['success']) {
+                $target = trim((string) $targetResult['output']);
+                $targetGitHead = $target !== '' ? $target : $targetGitHead;
+            }
+
             $resetResult = $this->provisioner->runGitCommand($env, ['reset', '--hard', "origin/{$branch}"]);
             $steps[] = ['step' => 'git_reset', 'status' => $resetResult['success'] ? 'ok' : 'failed', 'output' => $resetResult['output']];
             $deployment->appendLog($resetResult['output']);
@@ -209,7 +217,7 @@ class DeploymentService
         if (! $result['success']) {
             $reason = $this->composerFailureReason($env, (string) $result['output']);
             $deployment->appendLog('composer install FAILED: ' . $result['output']);
-            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead);
+            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
             $this->failDeployment($deployment, $env, $reason);
             $action->update(['log' => $deployment->log]);
             $action->fail($reason . ': ' . trim(substr((string) $result['output'], 0, 350)));
@@ -238,7 +246,7 @@ class DeploymentService
         $steps = array_merge($steps, $buildResult['steps']);
         if (! $buildResult['success']) {
             $reason = (string) $buildResult['reason'];
-            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead);
+            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
             $this->failDeployment($deployment, $env, $reason);
             $action->update(['log' => $deployment->log]);
             $action->fail($reason);
@@ -262,6 +270,7 @@ class DeploymentService
             $finished = now();
             $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
             $deployment->update([
+                'commit_hash' => $deployment->commit_hash ?: $targetGitHead,
                 'status' => 'success',
                 'finished_at' => $finished,
                 'duration_seconds' => $duration,
@@ -349,6 +358,7 @@ class DeploymentService
         $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
 
         $deployment->update([
+            'commit_hash' => $deployment->commit_hash ?: $targetGitHead,
             'status' => 'success',
             'finished_at' => $finished,
             'duration_seconds' => $duration,
@@ -389,14 +399,18 @@ class DeploymentService
         }
     }
 
-    private function rollbackCodeBeforeMaintenance(Deployment $deployment, Environment $env, ?string $previousGitHead): void
+    private function rollbackCodeBeforeMaintenance(Deployment $deployment, Environment $env, ?string $previousGitHead, ?string $targetGitHead): void
     {
-        if ($previousGitHead === null) {
+        $rollbackGitHead = $this->rollbackGitHeadBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
+
+        if ($rollbackGitHead === null) {
+            $deployment->appendLog('No earlier successful commit is known for rollback.');
+
             return;
         }
 
-        $deployment->appendLog("Rolling code back to previous commit {$previousGitHead} because deploy failed before Drupal maintenance.");
-        $rollback = $this->provisioner->runGitCommand($env, ['reset', '--hard', $previousGitHead]);
+        $deployment->appendLog("Rolling code back to commit {$rollbackGitHead} because deploy failed before Drupal maintenance.");
+        $rollback = $this->provisioner->runGitCommand($env, ['reset', '--hard', $rollbackGitHead]);
         if ($rollback['success']) {
             $deployment->appendLog(trim((string) $rollback['output']) ?: 'Code rollback completed.');
 
@@ -404,6 +418,38 @@ class DeploymentService
         }
 
         $deployment->appendLog('Code rollback failed: ' . trim((string) $rollback['output']));
+    }
+
+    private function rollbackGitHeadBeforeMaintenance(Deployment $deployment, Environment $env, ?string $previousGitHead, ?string $targetGitHead): ?string
+    {
+        if ($previousGitHead !== null && ! $this->gitHashesMatch($previousGitHead, $targetGitHead)) {
+            return $previousGitHead;
+        }
+
+        /** @var string|null $lastSuccessfulGitHead */
+        $lastSuccessfulGitHead = Deployment::query()
+            ->where('environment_id', $env->id)
+            ->where('id', '<', $deployment->id)
+            ->where('branch', $deployment->branch)
+            ->where('status', 'success')
+            ->whereNotNull('commit_hash')
+            ->latest('id')
+            ->value('commit_hash');
+
+        if ($lastSuccessfulGitHead && ! $this->gitHashesMatch($lastSuccessfulGitHead, $targetGitHead)) {
+            return $lastSuccessfulGitHead;
+        }
+
+        return null;
+    }
+
+    private function gitHashesMatch(?string $left, ?string $right): bool
+    {
+        if ($left === null || $right === null) {
+            return false;
+        }
+
+        return str_starts_with($left, $right) || str_starts_with($right, $left);
     }
 
     private function composerFailureReason(Environment $env, string $output): string
