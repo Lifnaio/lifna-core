@@ -401,3 +401,73 @@ test('composer php platform failures explain the selected runtime mismatch', fun
     expect($action->message)->toContain('not compatible with PHP 8.4');
     expect($action->log)->toContain('doctrine/collections v1.4.0 requires php');
 });
+
+test('git deployment rolls back code when composer fails before drupal maintenance', function (): void {
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_remote_url' => 'git@github.com:example/site.git',
+        'php_version' => '8.4',
+    ]);
+    $env = Environment::factory()->create([
+        'site_id' => $site->id,
+        'status' => 'active',
+        'branch' => 'main',
+        'php_version' => '8.4',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $gitCommands = [];
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            $this->gitCommands[] = $args;
+
+            if ($args === ['rev-parse', 'HEAD']) {
+                return [
+                    'success' => true,
+                    'output' => "previous-sha\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            if ($args === ['reset', '--hard', 'origin/main']) {
+                return [
+                    'success' => true,
+                    'output' => "HEAD is now at target-sha Update\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            if ($args === ['reset', '--hard', 'previous-sha']) {
+                return [
+                    'success' => true,
+                    'output' => "HEAD is now at previous-sha Previous deploy\n",
+                    'exit_code' => 0,
+                ];
+            }
+
+            return parent::runGitCommand($env, $args);
+        }
+
+        public function runComposerInstall(Environment $env): array
+        {
+            return [
+                'success' => false,
+                'output' => 'drupal/core 8.9.19 requires php ^7.0.8 -> your php version (8.4.23) does not satisfy that requirement.',
+                'exit_code' => 2,
+            ];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+    $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
+
+    expect($deployment->status)->toBe('failed')
+        ->and($deployment->log)->toContain('Rolling code back to previous commit previous-sha')
+        ->and($deployment->log)->toContain('HEAD is now at previous-sha Previous deploy')
+        ->and($env->fresh()->health_message)->toBe('composer install failed: project dependencies are not compatible with PHP 8.4')
+        ->and($action->log)->toContain('Rolling code back to previous commit previous-sha')
+        ->and($provisioner->gitCommands)->toContain(['reset', '--hard', 'previous-sha']);
+});
