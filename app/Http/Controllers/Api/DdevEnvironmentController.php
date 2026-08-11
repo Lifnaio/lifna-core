@@ -524,7 +524,7 @@ class DdevEnvironmentController extends Controller
                 'name' => $site->name,
                 'slug' => $site->slug,
                 'status' => $site->status,
-                'db_driver' => $site->usesMariadb() ? 'mariadb' : 'sqlite',
+                'db_driver' => 'mariadb',
             ],
             'environment' => [
                 'id' => $env->id,

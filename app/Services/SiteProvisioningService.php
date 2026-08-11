@@ -93,7 +93,7 @@ abstract class SiteProvisioningService
         return 'lifna-' . $env->site->slug . '-' . $env->slug;
     }
 
-    /** Stream a tar.gz of the codebase (excluding the SQLite DB + uploaded files) to $outputPath. */
+    /** Stream a tar.gz of the codebase (excluding generated DB/files state) to $outputPath. */
     abstract public function dumpCodebase(Environment $env, string $outputPath): array;
 
     /** List remote git branches available in the env's repo. Returns array of branch names. */

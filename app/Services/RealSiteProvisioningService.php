@@ -12,7 +12,7 @@ use Symfony\Component\Process\Process;
  *
  * Each environment becomes one container running the lifna/drupal-runner image.
  * Traefik labels make it routable at <env-host>.<site-slug>.<domain>.
- * Drupal codebase + SQLite DB live in a named volume per environment.
+ * Drupal codebases live in named volumes, with tenant databases in per-site MariaDB sidecars.
  */
 class RealSiteProvisioningService extends SiteProvisioningService
 {

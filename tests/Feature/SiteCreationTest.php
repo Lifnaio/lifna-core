@@ -38,6 +38,7 @@ test('customer can create new Drupal CMS site', function (): void {
     expect($site->status)->toBe('provisioning');
     expect($site->billing_status)->toBe('free');
     expect($site->php_version)->toBe('8.4');
+    expect($site->db_driver)->toBe('mariadb');
 
     Queue::assertPushed(ProvisionSiteJob::class);
 });

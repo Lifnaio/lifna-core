@@ -90,14 +90,8 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Default database</td>
-                                <td class="px-4 py-3 text-slate-600">SQLite</td>
-                                <td class="px-4 py-3 text-slate-600">Good for initial setup and development; stored inside the environment volume.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-3 font-medium text-slate-900">Managed database</td>
                                 <td class="px-4 py-3 text-slate-600">MariaDB 11</td>
-                                <td class="px-4 py-3 text-slate-600">Available as the managed database tier with a per-site sidecar and per-environment
-                                    database/user.</td>
+                                <td class="px-4 py-3 text-slate-600">Managed per site with isolated database credentials for each environment.</td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Cache</td>

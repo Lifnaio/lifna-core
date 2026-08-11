@@ -537,7 +537,7 @@
                     </div>
                     <div>
                         <dt class="text-xs text-slate-500">Database</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd>
+                        <dd class="mt-0.5 font-medium text-slate-900">MariaDB</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-slate-500">Last deploy</dt>

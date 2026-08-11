@@ -19,7 +19,6 @@
             'sanitize' => 'Sanitising database',
             'provision' => 'Provisioning',
             'restart' => 'Restarting',
-            'promote_db' => 'Promoting database',
             'env_var_change' => 'Applying env vars',
             default => 'Working',
         };

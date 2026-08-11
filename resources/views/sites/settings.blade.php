@@ -218,29 +218,12 @@
                 </div>
             </x-card>
 
-            <x-card id="database" title="Database" subtitle="Choose the backing database tier for every environment on this site.">
+            <x-card id="database" title="Database" subtitle="Every environment uses Lifna-managed MariaDB storage.">
                 <div class="flex flex-wrap gap-2">
-                    <x-badge :tone="$site->usesMariadb() ? 'success' : 'neutral'">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</x-badge>
+                    <x-badge tone="success">MariaDB</x-badge>
                 </div>
 
-                @if ($site->usesMariadb())
-                    <p class="mt-3 text-sm text-slate-600">This site is already using MariaDB for tenant database storage.</p>
-                @else
-                    <p class="mt-3 text-sm text-slate-600">SQLite is free, fast, and a good fit for previews or lower-traffic sites.</p>
-                    @if ($site->isFree())
-                        <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
-                            class="mt-4 inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">
-                            <iconify-icon icon="lucide:lock" class="text-slate-400"></iconify-icon>
-                            Requires paid plan — view options
-                        </button>
-                    @else
-                        <form method="POST" action="{{ route('sites.database.promote', $site->slug) }}" class="mt-4"
-                            onsubmit="return confirm('Promote this site to MariaDB? Each env is backed up first; data is migrated and the runner restarts. If anything fails the site auto-reverts to SQLite.')">
-                            @csrf
-                            <x-button variant="primary" size="sm" icon="lucide:arrow-up-circle">Upgrade to MariaDB</x-button>
-                        </form>
-                    @endif
-                @endif
+                <p class="mt-3 text-sm text-slate-600">This site uses a per-site MariaDB sidecar with isolated database credentials for each environment.</p>
             </x-card>
 
             <x-card id="add-ons" title="Add-ons" subtitle="Site-wide services are applied by restarting provisioned environments.">
@@ -448,7 +431,7 @@
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-slate-500">Database</dt>
-                        <dd class="font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd>
+                        <dd class="font-medium text-slate-900">MariaDB</dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-slate-500">Redis</dt>
