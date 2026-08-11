@@ -119,7 +119,7 @@ class DataExportService
         $assetsPath = $tmp . '/lifna-export';
         @mkdir($assetsPath, 0700, true);
 
-        $dbFile = $site->usesMariadb() ? 'database.sql.gz' : 'database.sqlite.gz';
+        $dbFile = 'database.sql.gz';
         $exports = [
             'database' => fn (): array => $this->provisioner->dumpDatabase($env, $assetsPath . '/' . $dbFile),
             'files' => fn (): array => $this->provisioner->dumpFiles($env, $assetsPath . '/files.tar.gz'),
@@ -234,7 +234,7 @@ class DataExportService
                 'drupal_package' => $site->drupal_package,
             ],
             'database' => [
-                'driver' => $site->usesMariadb() ? 'mariadb' : 'sqlite',
+                'driver' => 'mariadb',
                 'export' => 'lifna-export/' . $dbFile,
             ],
             'exports' => [
@@ -767,7 +767,6 @@ SH;
 
     private function generateLocalSetupScript(Site $site, string $dbFile): string
     {
-        $dbDriver = $site->usesMariadb() ? 'mariadb' : 'sqlite';
         $siteName = $this->shellQuote($site->name);
 
         return <<<SH
@@ -775,7 +774,7 @@ SH;
 set -euo pipefail
 
 SITE_NAME={$siteName}
-DB_DRIVER={$this->shellQuote($dbDriver)}
+DB_DRIVER='mariadb'
 DB_FILE={$this->shellQuote($dbFile)}
 EXPORT_DIR="lifna-export"
 LIFNA_ENV_FILE=".lifna/environment.json"
@@ -796,17 +795,9 @@ tar -xzf "\${EXPORT_DIR}/code.tar.gz" -C .
 mkdir -p web/sites/default
 tar -xzf "\${EXPORT_DIR}/files.tar.gz" -C web/sites/default
 
-if [ "\${DB_DRIVER}" = "sqlite" ]; then
-    mkdir -p db
-    gunzip -c "\${EXPORT_DIR}/\${DB_FILE}" > db/drupal.sqlite
-fi
-
 ddev start
 ddev composer install
-
-if [ "\${DB_DRIVER}" = "mariadb" ]; then
-    ddev import-db --file="\${EXPORT_DIR}/\${DB_FILE}"
-fi
+ddev import-db --file="\${EXPORT_DIR}/\${DB_FILE}"
 
 ddev drush updb -y
 ddev drush cr
@@ -817,7 +808,7 @@ SH;
 
     private function generateLocalDevReadme(Site $site, Environment $env, string $dbFile): string
     {
-        $dbDriver = $site->usesMariadb() ? 'MariaDB' : 'SQLite';
+        $dbDriver = 'MariaDB';
         $repo = $site->git_remote_url ?: 'Not connected to an external Git remote';
 
         return <<<MD

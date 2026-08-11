@@ -21,6 +21,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertSee('Activate — £25/mo')
         ->assertSee(route('sites.billing.activate', $site->slug), false)
         ->assertSee('Essentials')
+        ->assertSee('MariaDB')
         ->assertSee('Redis')
         ->assertSee('Custom domain')
         ->assertSee('Available on Live')
@@ -35,8 +36,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertDontSee('Launch')
         ->assertDontSee('Custom domains are included on Live')
         ->assertDontSee('Manage runtime')
-        ->assertDontSee('Save add-ons')
-        ->assertDontSee('Upgrade to MariaDB');
+        ->assertDontSee('Save add-ons');
 });
 
 test('site overview hides plan card when billing is disabled', function (): void {

@@ -109,6 +109,7 @@ class SiteController extends Controller
             'git_develop_branch' => ($validated['git_develop_branch'] ?? null) ?: 'develop',
             'drupal_package' => $validated['type'] === 'new' ? ($validated['drupal_package'] ?? 'drupal/cms') : 'drupal/cms',
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
+            'db_driver' => 'mariadb',
             'status' => 'provisioning',
             'billing_status' => $request->user()->isBillingExempt() ? 'exempt' : 'free',
             'trial_ends_at' => $request->user()->isBillingExempt() ? null : now()->addDays(config('lifna.free_trial_days')),
@@ -282,24 +283,6 @@ class SiteController extends Controller
 
         return redirect()->route('sites.index')
             ->with('success', "Site '{$site->name}' has been deleted.");
-    }
-
-    public function promoteDatabase(Request $request, string $slug)
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-
-        if ($site->usesMariadb()) {
-            return back()->withErrors(['error' => 'This site is already on MariaDB.']);
-        }
-
-        $action = app(\App\Services\ActionRecorder::class)->start(
-            'promote_db', $site, null, $request->user(),
-            "Promote {$site->name} from SQLite to MariaDB",
-        );
-        \App\Jobs\PromoteDatabaseJob::dispatch($site, $action->id)->onQueue('provisioning');
-
-        return back()->with('success', 'Database promotion queued — your envs stay on SQLite until the migration completes successfully.');
     }
 
     public function activateBilling(Request $request, string $slug)

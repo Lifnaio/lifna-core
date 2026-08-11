@@ -26,8 +26,7 @@
                 <label for="sql-template" class="text-xs text-slate-500 font-medium">Common queries:</label>
                 <select id="sql-template" class="rounded-md border-slate-300 text-xs focus:border-purple-700 focus:ring-purple-700">
                     <option value="">— pick a template —</option>
-                    <option value="SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;">List tables (SQLite)</option>
-                    <option value="SHOW TABLES;">List tables (MySQL)</option>
+                    <option value="SHOW TABLES;">List tables</option>
                     <option value="SELECT COUNT(*) AS users FROM users_field_data WHERE uid > 0;">Count active users</option>
                     <option value="SELECT nid, type, title, FROM_UNIXTIME(created) AS created FROM node_field_data ORDER BY created DESC LIMIT 20;">Recent 20
                         nodes</option>

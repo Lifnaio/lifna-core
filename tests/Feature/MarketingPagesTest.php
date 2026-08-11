@@ -99,7 +99,6 @@ test('public php reference explains supported versions and runtime details', fun
         ->assertSee('Site settings')
         ->assertSee('Runtime')
         ->assertSee('pdo_mysql')
-        ->assertSee('pdo_sqlite')
         ->assertSee('Composer 2')
         ->assertSee('memory_limit')
         ->assertSee('1024M')
