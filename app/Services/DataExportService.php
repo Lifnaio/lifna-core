@@ -451,6 +451,9 @@ manifest=".lifna/environment.json"
 downloads=".ddev/.downloads"
 database_chunk_size="${LIFNA_DATABASE_CHUNK_SIZE:-768k}"
 files_chunk_size="${LIFNA_FILES_CHUNK_SIZE:-${database_chunk_size}}"
+upload_retry_count="${LIFNA_UPLOAD_RETRIES:-5}"
+upload_retry_delay="${LIFNA_UPLOAD_RETRY_DELAY:-2}"
+upload_retry_max_time="${LIFNA_UPLOAD_RETRY_MAX_TIME:-300}"
 
 json_value() {
   python3 - "$1" "$manifest" <<'PY'
@@ -542,6 +545,16 @@ post_lifna() {
   curl_lifna -X POST "${lifna_base_url}${api_path}/$1"
 }
 
+upload_lifna() {
+  curl_lifna \
+    --connect-timeout 30 \
+    --retry "${upload_retry_count}" \
+    --retry-delay "${upload_retry_delay}" \
+    --retry-max-time "${upload_retry_max_time}" \
+    --retry-all-errors \
+    "$@"
+}
+
 upload_id() {
   python3 - <<'PY'
 import secrets
@@ -566,6 +579,7 @@ push_database_chunks() {
   chunk_dir="${downloads}/db-push-chunks-${id}"
   rm -rf "${chunk_dir}"
   mkdir -p "${chunk_dir}"
+  trap 'rm -rf "${chunk_dir}"' RETURN
 
   split -b "${database_chunk_size}" -d -a 6 "${database_file}" "${chunk_dir}/"
   chunk_total="$(find "${chunk_dir}" -type f | wc -l | tr -d '[:space:]')"
@@ -579,7 +593,7 @@ push_database_chunks() {
   index=0
   for chunk in "${chunk_dir}"/*; do
     echo "Uploading database chunk $((index + 1))/${chunk_total}..."
-    curl_lifna -X POST \
+    upload_lifna -X POST \
       -F "upload_id=${id}" \
       -F "chunk_index=${index}" \
       -F "chunk_total=${chunk_total}" \
@@ -595,6 +609,7 @@ push_database_chunks() {
     "${lifna_base_url}${api_path}/push/database/complete"
 
   rm -rf "${chunk_dir}"
+  trap - RETURN
 }
 
 push_file_chunks() {
@@ -610,6 +625,7 @@ push_file_chunks() {
   chunk_dir="${downloads}/files-push-chunks-${id}"
   rm -rf "${chunk_dir}"
   mkdir -p "${chunk_dir}"
+  trap 'rm -rf "${chunk_dir}"' RETURN
 
   split -b "${files_chunk_size}" -d -a 6 "${files_archive}" "${chunk_dir}/"
   chunk_total="$(find "${chunk_dir}" -type f | wc -l | tr -d '[:space:]')"
@@ -623,7 +639,7 @@ push_file_chunks() {
   index=0
   for chunk in "${chunk_dir}"/*; do
     echo "Uploading files chunk $((index + 1))/${chunk_total}..."
-    curl_lifna -X POST \
+    upload_lifna -X POST \
       -F "upload_id=${id}" \
       -F "chunk_index=${index}" \
       -F "chunk_total=${chunk_total}" \
@@ -639,6 +655,7 @@ push_file_chunks() {
     "${lifna_base_url}${api_path}/push/files/complete"
 
   rm -rf "${chunk_dir}"
+  trap - RETURN
 }
 
 is_protected_environment() {
