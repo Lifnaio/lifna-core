@@ -101,6 +101,7 @@ class Action extends Model
             'promote' => 'Branch merge',
             'cron' => 'Cron',
             'cdn' => 'CDN',
+            'code_push' => 'Code push',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -108,6 +109,13 @@ class Action extends Model
     /** Tone token used by x-activity-item to pick colours/icons. */
     public function getToneAttribute(): string
     {
+        if ($this->type === 'code_push') {
+            return match ($this->metadata['deployment_status'] ?? null) {
+                'queued', 'deploying', 'failed', 'superseded' => 'warning',
+                default => 'success',
+            };
+        }
+
         return match ($this->status) {
             'success' => 'success',
             'failed' => 'failed',
@@ -119,6 +127,10 @@ class Action extends Model
 
     public function getStatusIconAttribute(): string
     {
+        if ($this->type === 'code_push') {
+            return 'lucide:github';
+        }
+
         return match ($this->status) {
             'success' => 'lucide:check-circle-2',
             'failed' => 'lucide:x-circle',
@@ -135,6 +147,10 @@ class Action extends Model
      */
     public function getActivityTitleAttribute(): string
     {
+        if ($this->type === 'code_push') {
+            return 'Code pushed';
+        }
+
         $verbs = [
             'deploy' => 'Deploy',
             'sync' => 'Sync',
@@ -151,6 +167,7 @@ class Action extends Model
             'promote' => 'Branch merge',
             'cron' => 'Cron run',
             'cdn' => 'CDN update',
+            'code_push' => 'Code push',
         ];
         $verb = $verbs[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type));
         $outcome = match ($this->status) {

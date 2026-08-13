@@ -187,6 +187,44 @@ class Site extends Model
         return $this->buildSiteUrl('develop.' . $this->slug);
     }
 
+    public function getGitRepositoryUrlAttribute(): ?string
+    {
+        if ($this->git_provider !== 'github' || blank($this->git_remote_url)) {
+            return null;
+        }
+
+        $remote = trim((string) $this->git_remote_url);
+
+        if (preg_match('/^git@github\.com:([^\/:]+\/[^\/:]+?)(?:\.git)?$/', $remote, $matches)) {
+            return 'https://github.com/' . preg_replace('/\.git$/', '', $matches[1]);
+        }
+
+        if (preg_match('/^ssh:\/\/git@github\.com\/([^\/:]+\/[^\/:]+?)(?:\.git)?$/', $remote, $matches)) {
+            return 'https://github.com/' . preg_replace('/\.git$/', '', $matches[1]);
+        }
+
+        $parts = parse_url($remote);
+        if (($parts['host'] ?? null) !== 'github.com') {
+            return null;
+        }
+
+        $path = trim($parts['path'] ?? '', '/');
+        if (! preg_match('/^[^\/:]+\/[^\/:]+(?:\.git)?$/', $path)) {
+            return null;
+        }
+
+        return 'https://github.com/' . preg_replace('/\.git$/', '', $path);
+    }
+
+    public function gitCommitUrl(?string $commitHash): ?string
+    {
+        if (blank($commitHash) || ! $this->git_repository_url) {
+            return null;
+        }
+
+        return $this->git_repository_url . '/commit/' . $commitHash;
+    }
+
     public function getPreviewUrl(string $branch): string
     {
         $safe = preg_replace('/[^a-z0-9\-]/', '-', strtolower($branch));

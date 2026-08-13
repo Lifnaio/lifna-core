@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\DeployEnvironmentJob;
+use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
@@ -62,7 +63,7 @@ class GitHubWebhookController extends Controller
 
                 $matched++;
                 if ($env->isManualDeploy()) {
-                    $deployments->deploy(
+                    $deployment = $deployments->deploy(
                         site: $site,
                         env: $env,
                         branch: $branch,
@@ -70,9 +71,12 @@ class GitHubWebhookController extends Controller
                         commitHash: $commitHash,
                         commitMessage: $commitMessage,
                     );
+                    $this->recordCodePush($site, $env, $repository, $branch, $commitHash, $commitMessage, 'queued', $deployment->id);
 
                     continue;
                 }
+
+                $this->recordCodePush($site, $env, $repository, $branch, $commitHash, $commitMessage, 'deploying');
 
                 DeployEnvironmentJob::dispatch(
                     $site,
@@ -122,6 +126,52 @@ class GitHubWebhookController extends Controller
             ->where('environment_id', $env->id)
             ->where('commit_hash', $commitHash)
             ->where('trigger', 'auto')
+            ->exists();
+    }
+
+    private function recordCodePush(
+        Site $site,
+        Environment $env,
+        string $repository,
+        string $branch,
+        ?string $commitHash,
+        ?string $commitMessage,
+        string $deploymentStatus,
+        ?int $deploymentId = null,
+    ): void {
+        if ($commitHash && $this->codePushActionExists($env, $commitHash)) {
+            return;
+        }
+
+        Action::create([
+            'site_id' => $site->id,
+            'environment_id' => $env->id,
+            'type' => 'code_push',
+            'status' => 'success',
+            'progress' => 100,
+            'message' => $commitMessage ? substr($commitMessage, 0, 255) : 'Push received from GitHub.',
+            'log' => '[' . now()->toTimeString() . '] Push received from GitHub.' . "\n",
+            'metadata' => [
+                'provider' => 'github',
+                'repository' => $repository,
+                'branch' => $branch,
+                'commit_hash' => $commitHash,
+                'commit_url' => $site->gitCommitUrl($commitHash),
+                'deployment_status' => $deploymentStatus,
+                'deployment_id' => $deploymentId,
+            ],
+            'started_at' => now(),
+            'finished_at' => now(),
+            'duration_seconds' => 0,
+        ]);
+    }
+
+    private function codePushActionExists(Environment $env, string $commitHash): bool
+    {
+        return Action::query()
+            ->where('environment_id', $env->id)
+            ->where('type', 'code_push')
+            ->where('metadata->commit_hash', $commitHash)
             ->exists();
     }
 }

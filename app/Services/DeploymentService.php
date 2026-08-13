@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
@@ -39,6 +40,7 @@ class DeploymentService
                 }
                 $deployment->update(['status' => 'cancelled', 'finished_at' => now()]);
                 $deployment->appendLog('Superseded by deployment #' . $latest->id);
+                $this->updateCodePushAction($deployment, 'superseded');
             }
 
             // Claim the newest row before the worker starts the deploy.
@@ -48,6 +50,7 @@ class DeploymentService
                 'triggered_by' => $user?->id ?? $latest->triggered_by,
                 'trigger' => 'manual',
             ]);
+            $this->updateCodePushAction($latest, 'deploying');
             $env->update(['status' => 'deploying']);
 
             return $latest;
@@ -102,6 +105,7 @@ class DeploymentService
             ]);
         }
 
+        /** @var Deployment $deployment */
         $deployment = $site->deployments()->create([
             'environment_id' => $env->id,
             'triggered_by' => $triggeredBy?->id,
@@ -114,11 +118,12 @@ class DeploymentService
             'steps' => [],
         ]);
 
+        $this->updateCodePushAction($deployment, 'deploying');
         $env->update(['status' => 'deploying']);
 
         // Re-use the Action created at dispatch (so the queue → run transition is visible),
         // otherwise start a fresh one for direct/synchronous calls.
-        $action = $actionId ? \App\Models\Action::find($actionId) : null;
+        $action = $actionId ? Action::find($actionId) : null;
         if ($action) {
             $action->update(['status' => 'running', 'started_at' => $action->started_at ?? now(), 'message' => "Deploy {$branch} to {$env->name}"]);
             $action->appendLog('Picked up by worker.');
@@ -134,10 +139,10 @@ class DeploymentService
             Log::error('Deployment failed', ['deployment_id' => $deployment->id, 'error' => $e->getMessage()]);
         }
 
-        return $deployment->fresh();
+        return $deployment->refresh();
     }
 
-    private function runDeployment(Deployment $deployment, Environment $env, Site $site, \App\Models\Action $action): void
+    private function runDeployment(Deployment $deployment, Environment $env, Site $site, Action $action): void
     {
         $steps = [];
 
@@ -307,6 +312,7 @@ class DeploymentService
             ]);
             $deployment->appendLog('Deployment completed (Drupal install still pending).');
             $action->succeed("Code deployed to {$env->name}. Complete the Drupal installer at {$env->url}.");
+            $this->updateCodePushAction($deployment, 'deployed');
 
             $env->update([
                 'status' => 'active',
@@ -396,6 +402,7 @@ class DeploymentService
         $deployment->appendLog('Deployment completed successfully.');
         $action->update(['log' => $deployment->log]);
         $action->succeed("Deploy {$deployment->branch} to {$env->name} completed in {$duration}s.");
+        $this->updateCodePushAction($deployment, 'deployed');
 
         $env->update([
             'status' => 'active',
@@ -416,6 +423,7 @@ class DeploymentService
             'duration_seconds' => (int) abs($deployment->started_at->diffInSeconds($finished)),
         ]);
         $deployment->appendLog("DEPLOYMENT FAILED: {$reason}");
+        $this->updateCodePushAction($deployment, 'failed');
         $env->update([
             'status' => 'failed',
             'health_ok' => false,
@@ -479,6 +487,35 @@ class DeploymentService
         }
 
         return str_starts_with($left, $right) || str_starts_with($right, $left);
+    }
+
+    private function updateCodePushAction(Deployment $deployment, string $deploymentStatus): void
+    {
+        $query = Action::query()
+            ->where('environment_id', $deployment->environment_id)
+            ->where('type', 'code_push');
+
+        if ($deployment->commit_hash) {
+            $query->where('metadata->commit_hash', $deployment->commit_hash);
+        } else {
+            $query->where('metadata->deployment_id', $deployment->id);
+        }
+
+        $action = $query->latest('id')->first();
+        if (! $action instanceof Action) {
+            return;
+        }
+
+        $metadata = $action->metadata ?? [];
+        $metadata['deployment_status'] = $deploymentStatus;
+        $metadata['deployment_id'] = $deployment->id;
+
+        if ($deployment->commit_hash) {
+            $metadata['commit_hash'] = $deployment->commit_hash;
+            $metadata['commit_url'] = Site::find($deployment->site_id)?->gitCommitUrl($deployment->commit_hash);
+        }
+
+        $action->update(['metadata' => $metadata]);
     }
 
     private function composerPlatformFailureFromLock(Environment $env, ?string $composerLock, ?string $readFailure = null): ?string
