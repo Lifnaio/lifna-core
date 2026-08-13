@@ -1,11 +1,21 @@
 <?php
 
+use App\Jobs\DeployEnvironmentJob;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\DeploymentService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+
+test('deploy job allows long production deploy steps without queue retry', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
+    $job = new DeployEnvironmentJob($site, $env, 'main');
+
+    expect($job->tries)->toBe(1)
+        ->and($job->timeout)->toBe(1800);
+});
 
 test('deployment failure marks environment as failed', function (): void {
     $site = Site::factory()->create();

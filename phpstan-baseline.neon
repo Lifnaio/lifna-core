@@ -7,12 +7,6 @@ parameters:
 			path: app/Console/Commands/BackupSitesCommand.php
 
 		-
-			message: '#^Cannot access property \$slug on Illuminate\\Database\\Eloquent\\Model\|null\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: app/Console/Commands/CleanupTenantsCommand.php
-
-		-
 			message: '#^Method App\\Console\\Commands\\CleanupTenantsCommand\:\:activeSidecarVolume\(\) has parameter \$activeSites with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1

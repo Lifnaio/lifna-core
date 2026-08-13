@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Jobs\ProvisionSiteJob;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use App\Services\BillingService;
+use App\Services\DomainVerifier;
 use App\Services\GitHubService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -132,6 +134,8 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
 
         $site->load([
+            'domains',
+            'primaryDomain',
             'environments',
             'deployments' => fn ($q) => $q->latest()->take(5),
             'backups' => fn ($q) => $q->latest()->take(3),
@@ -201,7 +205,14 @@ class SiteController extends Controller
         $this->authorize('update', $site);
 
         $validated = $request->validate([
-            'custom_domain' => ['required', 'string', 'max:255', 'unique:sites,custom_domain,' . $site->id],
+            'custom_domain' => [
+                'required',
+                'string',
+                'max:253',
+                'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i',
+                Rule::unique('site_domains', 'domain'),
+                Rule::unique('sites', 'custom_domain')->ignore($site->id),
+            ],
         ]);
 
         // Require billing before activating custom domain
@@ -210,21 +221,34 @@ class SiteController extends Controller
             return back()->withErrors(['billing' => 'Please add a payment method before adding a custom domain.']);
         }
 
-        $previous = $site->custom_domain;
-        $site->update([
-            'custom_domain' => $validated['custom_domain'],
+        $domainName = strtolower((string) $validated['custom_domain']);
+        $domain = $site->domains()->create([
+            'domain' => $domainName,
+            'is_primary' => ! $site->domains()->exists(),
+            'verified' => false,
             'domain_status' => 'pending',
             'ssl_status' => 'none',
-            'domain_check_error' => null,
+            'check_error' => null,
         ]);
+        if (! $domain instanceof SiteDomain) {
+            abort(500);
+        }
+
+        $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
         $this->billingService->activateBilling($site, $user);
 
-        app(\App\Services\DomainVerifier::class)->verify($site);
-        $this->finalizeVerifiedDomain($site->fresh());
+        app(DomainVerifier::class)->verifySiteDomain($domain);
+        $domain->refresh();
+        if ($domain->is_primary) {
+            $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
+        }
+        if ($domain->verified) {
+            $this->finalizeVerifiedDomain($this->refreshSiteWithPrimary($site), $domain);
+        }
 
         // Audit
         app(\App\Services\ActionRecorder::class)
-            ->start('audit', $site, null, $user, 'Custom domain ' . ($previous ? "changed from {$previous} to" : 'set to') . " {$validated['custom_domain']}")
+            ->start('audit', $site, null, $user, "Custom domain added {$domainName}")
             ->succeed('Done.');
 
         return back()->with('success', 'Custom domain added. Follow the DNS instructions to activate.');
@@ -237,7 +261,7 @@ class SiteController extends Controller
         if (! $site->custom_domain) {
             return back()->with('error', 'No custom domain configured.');
         }
-        app(\App\Services\DomainVerifier::class)->verify($site);
+        app(DomainVerifier::class)->verify($site);
         $site = $site->fresh();
         if ($site->custom_domain_verified) {
             $this->finalizeVerifiedDomain($site);
@@ -246,15 +270,90 @@ class SiteController extends Controller
         return back()->with('success', "DNS check complete: {$site->domain_status}.");
     }
 
-    private function finalizeVerifiedDomain(Site $site): void
+    public function verifySiteDomain(string $slug, SiteDomain $domain): RedirectResponse
     {
-        if (! $site->custom_domain_verified) {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        $result = app(DomainVerifier::class)->verifySiteDomain($domain);
+        $domain->refresh();
+        if ($domain->is_primary) {
+            $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
+        }
+        if ($domain->verified) {
+            $this->finalizeVerifiedDomain($this->refreshSiteWithPrimary($site), $domain);
+        }
+
+        return back()->with('success', "DNS check complete for {$domain->domain}: {$result['status']}.");
+    }
+
+    public function setPrimaryDomain(string $slug, SiteDomain $domain): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        if (! $domain->verified) {
+            return back()->withErrors(['custom_domain' => 'Verify this domain before making it the default.']);
+        }
+
+        $site->domains()->update(['is_primary' => false]);
+        $domain->update(['is_primary' => true]);
+        $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
+
+        app(\App\Services\TraefikRouter::class)->regenerate();
+        if ($site->hasBunnyCdn()) {
+            try {
+                app(\App\Services\BunnyCdnService::class)->activateCustomHostnameFor($site, $domain->domain);
+            } catch (\Throwable $e) {
+                $site->update(['bunny_last_error' => $e->getMessage()]);
+            }
+        }
+        $productionEnvironment = $site->productionEnvironment;
+        if ($productionEnvironment instanceof Environment) {
+            \App\Jobs\EnsureTenantCertificatesJob::dispatch($productionEnvironment->id)->onQueue('default');
+        }
+
+        return back()->with('success', "{$domain->domain} is now the default domain.");
+    }
+
+    public function removeSiteDomain(string $slug, SiteDomain $domain): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        $wasPrimary = $domain->is_primary;
+        $label = $domain->domain;
+        $domain->delete();
+
+        if ($wasPrimary) {
+            $replacement = $site->domains()->where('verified', true)->orderBy('domain')->first()
+                ?? $site->domains()->orderBy('domain')->first();
+            if ($replacement instanceof SiteDomain) {
+                $replacement->update(['is_primary' => true]);
+            }
+        }
+
+        $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
+        app(\App\Services\TraefikRouter::class)->regenerate();
+
+        return back()->with('success', "Removed {$label}.");
+    }
+
+    private function finalizeVerifiedDomain(Site $site, ?SiteDomain $domain = null): void
+    {
+        if (! $site->domains()->where('verified', true)->exists() && ! $site->custom_domain_verified) {
             return;
         }
 
         if ($site->hasBunnyCdn()) {
             try {
-                app(\App\Services\BunnyCdnService::class)->activateCustomHostname($site);
+                $hostname = $domain?->domain ?: $site->custom_domain;
+                if ($hostname) {
+                    app(\App\Services\BunnyCdnService::class)->activateCustomHostnameFor($site, $hostname);
+                }
             } catch (\Throwable $e) {
                 $site->update(['bunny_last_error' => $e->getMessage()]);
             }
@@ -262,12 +361,39 @@ class SiteController extends Controller
             return;
         }
 
-        if ($site->fresh()->custom_domain_verified) {
-            app(\App\Services\TraefikRouter::class)->regenerate();
-            if ($site->productionEnvironment) {
-                \App\Jobs\EnsureTenantCertificatesJob::dispatch($site->productionEnvironment->id)->onQueue('default');
-            }
+        app(\App\Services\TraefikRouter::class)->regenerate();
+        $productionEnvironment = $site->productionEnvironment;
+        if ($productionEnvironment instanceof Environment) {
+            \App\Jobs\EnsureTenantCertificatesJob::dispatch($productionEnvironment->id)->onQueue('default');
         }
+    }
+
+    private function ensureDomainBelongsToSite(Site $site, SiteDomain $domain): void
+    {
+        abort_unless($domain->site_id === $site->id, 404);
+    }
+
+    private function syncPrimaryDomainMirror(Site $site): void
+    {
+        /** @var SiteDomain|null $primary */
+        $primary = $site->primaryDomain;
+
+        $site->forceFill([
+            'custom_domain' => $primary?->domain,
+            'custom_domain_verified' => (bool) $primary?->verified,
+            'domain_status' => $primary ? $primary->domain_status : 'none',
+            'ssl_status' => $primary ? $primary->ssl_status : 'none',
+            'domain_last_checked_at' => $primary?->last_checked_at,
+            'domain_check_error' => $primary?->check_error,
+        ])->save();
+    }
+
+    private function refreshSiteWithPrimary(Site $site): Site
+    {
+        $site->refresh();
+        $site->load('primaryDomain');
+
+        return $site;
     }
 
     public function destroy(Request $request, string $slug)

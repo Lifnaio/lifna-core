@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
 
 /**
  * Verifies a custom domain points at Lifna by resolving CNAME / A records.
@@ -14,6 +15,13 @@ class DomainVerifier
 {
     public function verify(Site $site): array
     {
+        $primaryDomain = $site->relationLoaded('primaryDomain')
+            ? $site->primaryDomain
+            : $site->primaryDomain()->first();
+        if ($primaryDomain instanceof SiteDomain) {
+            return $this->verifySiteDomain($primaryDomain);
+        }
+
         if (! $site->custom_domain) {
             return ['status' => 'none', 'message' => 'No custom domain set.'];
         }
@@ -63,6 +71,67 @@ class DomainVerifier
         ]);
 
         return ['status' => $site->domain_status, 'message' => $error ?? 'Verified.'];
+    }
+
+    /** @return array{status: string, message: string} */
+    public function verifySiteDomain(SiteDomain $domain): array
+    {
+        $site = $domain->site;
+        if (! $site instanceof Site) {
+            return ['status' => 'none', 'message' => 'No site found for this domain.'];
+        }
+
+        $expected = $this->expectedSiteTarget($site);
+        $expectsBunny = $site->hasBunnyCdn() && filled($site->bunnyDnsTarget());
+        $error = null;
+        $status = 'failed';
+
+        try {
+            $records = @dns_get_record($domain->domain, DNS_CNAME) ?: [];
+            foreach ($records as $record) {
+                $target = rtrim($record['target'] ?? '', '.');
+                if (strcasecmp($target, $expected) === 0) {
+                    $status = 'verified';
+                    break;
+                }
+            }
+
+            if (! $expectsBunny && $status !== 'verified' && $platformIp = config('lifna.platform_ip')) {
+                $records = @dns_get_record($domain->domain, DNS_A) ?: [];
+                foreach ($records as $record) {
+                    if (($record['ip'] ?? null) === $platformIp) {
+                        $status = 'verified';
+                        break;
+                    }
+                }
+            }
+
+            if ($status !== 'verified') {
+                $error = "Could not resolve {$domain->domain} to {$expected}. Add a CNAME record pointing at {$expected}.";
+            }
+        } catch (\Throwable $e) {
+            $error = 'DNS lookup failed: ' . $e->getMessage();
+        }
+
+        $domain->update([
+            'domain_status' => $status === 'verified' ? 'verified' : 'pending',
+            'verified' => $status === 'verified',
+            'last_checked_at' => now(),
+            'check_error' => $error,
+            'ssl_status' => $status === 'verified' ? 'pending' : 'none',
+        ]);
+
+        if ($domain->is_primary) {
+            $site->update([
+                'domain_status' => $domain->domain_status,
+                'custom_domain_verified' => $domain->verified,
+                'domain_last_checked_at' => $domain->last_checked_at,
+                'domain_check_error' => $domain->check_error,
+                'ssl_status' => $domain->ssl_status,
+            ]);
+        }
+
+        return ['status' => $domain->domain_status, 'message' => $error ?? 'Verified.'];
     }
 
     private function expectedSiteTarget(Site $site): string

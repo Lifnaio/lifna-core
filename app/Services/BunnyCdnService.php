@@ -78,15 +78,24 @@ class BunnyCdnService
 
     public function addCustomHostname(Site $site): void
     {
-        $this->assertConfigured();
-        $this->assertPullZone($site);
-
         if (! $site->custom_domain) {
             return;
         }
 
+        $this->addCustomHostnameFor($site, $site->custom_domain);
+    }
+
+    public function addCustomHostnameFor(Site $site, string $hostname): void
+    {
+        $this->assertConfigured();
+        $this->assertPullZone($site);
+
+        if (blank($hostname)) {
+            return;
+        }
+
         $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}/addHostname"), [
-            'Hostname' => $site->custom_domain,
+            'Hostname' => $hostname,
         ]);
 
         if (! $response->successful() && ! str_contains(strtolower((string) $response->body()), 'already')) {
@@ -101,14 +110,23 @@ class BunnyCdnService
 
     public function activateCustomHostname(Site $site): void
     {
-        $this->addCustomHostname($site);
-
         if (! $site->custom_domain) {
             return;
         }
 
+        $this->activateCustomHostnameFor($site, $site->custom_domain);
+    }
+
+    public function activateCustomHostnameFor(Site $site, string $hostname): void
+    {
+        $this->addCustomHostnameFor($site, $hostname);
+
+        if (blank($hostname)) {
+            return;
+        }
+
         $certificate = $this->request()->get($this->url('/pullzone/loadFreeCertificate'), [
-            'hostname' => $site->custom_domain,
+            'hostname' => $hostname,
         ]);
 
         if (! $certificate->successful()) {
@@ -116,7 +134,7 @@ class BunnyCdnService
         }
 
         $forceSsl = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}/setForceSSL"), [
-            'Hostname' => $site->custom_domain,
+            'Hostname' => $hostname,
             'ForceSSL' => true,
         ]);
 

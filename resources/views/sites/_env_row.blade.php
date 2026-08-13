@@ -26,6 +26,8 @@
     $parentOptions = collect($sourceOptions ?? [])
         ->reject(fn($sourceEnv) => $sourceEnv->id === $env->id)
         ->values();
+    $hasVerifiedProductionDomain = $env->isProduction() && ($site->custom_domain_verified || $site->primaryDomain?->verified);
+    $displayUrl = $hasVerifiedProductionDomain ? $site->main_url : $env->url;
 @endphp
 <div class="relative flex flex-col gap-3 {{ $rowCls }} group">
     {{-- Whole-card link to the environment page --}}
@@ -45,10 +47,10 @@
             @if ($env->server_path)
                 <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener"
                     class="relative z-10 text-xs text-purple-700 hover:underline inline-flex items-center gap-1 mt-1 truncate max-w-full">
-                    <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon> {{ $env->url }}
+                    <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon> {{ $displayUrl }}
                 </a>
             @else
-                <p class="text-xs text-slate-500 mt-1 truncate">{{ $env->url }} <span class="text-slate-400">(not provisioned)</span></p>
+                <p class="text-xs text-slate-500 mt-1 truncate">{{ $displayUrl }} <span class="text-slate-400">(not provisioned)</span></p>
             @endif
             <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
                 <span class="inline-flex items-center gap-1"><iconify-icon icon="lucide:git-branch" class="text-xs"></iconify-icon>branch <code

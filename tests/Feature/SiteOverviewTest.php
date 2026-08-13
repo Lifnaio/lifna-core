@@ -24,7 +24,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertSee('Essentials')
         ->assertSee('MariaDB')
         ->assertSee('Redis')
-        ->assertSee('Custom domain')
+        ->assertSee('Custom domains')
         ->assertSee('Available on Live')
         ->assertSee('Settings')
         ->assertSee('Variables')

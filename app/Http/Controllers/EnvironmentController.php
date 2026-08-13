@@ -316,7 +316,9 @@ class EnvironmentController extends Controller
         $site = $this->getSiteForUser($slug);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        $target = rtrim($env->url, '/');
+        $hasVerifiedProductionDomain = $env->isProduction()
+            && ($site->custom_domain_verified || $site->domains()->where('is_primary', true)->where('verified', true)->exists());
+        $target = rtrim($hasVerifiedProductionDomain ? $site->main_url : $env->url, '/');
         if ($this->provisioner->browserInstallPending($env)) {
             $target .= '/core/install.php';
         }
@@ -578,6 +580,9 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        if (! $env instanceof Environment) {
+            abort(404);
+        }
 
         if ($env->isProduction()) {
             return back()->withErrors(['error' => 'Cannot delete the production environment.']);

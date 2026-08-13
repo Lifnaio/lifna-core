@@ -1,0 +1,174 @@
+<?php
+
+use App\Models\Environment;
+use App\Models\Site;
+use App\Models\SiteDomain;
+use App\Models\User;
+use App\Services\SiteSettingsGenerator;
+use App\Services\TenantCertificateService;
+use App\Services\TraefikRouter;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+test('owner can add more than one production custom domain', function (): void {
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'billing_exempt' => true,
+    ]);
+
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'exempt',
+        'custom_domain' => null,
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('sites.domain', $site->slug), ['custom_domain' => 'www.example.com'])
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($user)
+        ->post(route('sites.domain', $site->slug), ['custom_domain' => 'example.com'])
+        ->assertSessionHasNoErrors();
+
+    $site->refresh();
+
+    expect($site->domains()->pluck('domain')->all())->toBe(['www.example.com', 'example.com'])
+        ->and($site->domains()->where('is_primary', true)->value('domain'))->toBe('www.example.com')
+        ->and($site->custom_domain)->toBe('www.example.com');
+});
+
+test('verified domain can be made the default production domain', function (): void {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'default-site']);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'url' => 'https://default-site.lifna.io',
+        'server_path' => 'default-site-main-data',
+    ]);
+
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.example.com',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+        'ssl_status' => 'active',
+    ]);
+    $domain = SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+        'ssl_status' => 'active',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('sites.domains.primary', [$site->slug, $domain->id]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $site->refresh();
+
+    expect($site->domains()->where('is_primary', true)->value('domain'))->toBe('example.com')
+        ->and($site->custom_domain)->toBe('example.com')
+        ->and($site->main_url)->toBe('https://example.com');
+});
+
+test('traefik redirects verified secondary production domains to the default', function (): void {
+    $site = Site::factory()->create(['slug' => 'redirect-site']);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'url' => 'https://redirect-site.lifna.io',
+        'server_path' => 'redirect-site-main-data',
+    ]);
+
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.example.com',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    $path = tempnam(sys_get_temp_dir(), 'lifna-traefik-');
+
+    (new TraefikRouter($path))->regenerate();
+
+    $yaml = file_get_contents($path);
+
+    expect($yaml)
+        ->toContain('Host(`www.example.com`)')
+        ->toContain('Host(`example.com`)')
+        ->toContain('redirectRegex')
+        ->toContain('https://www.example.com/${1}');
+});
+
+test('certificate service warms all verified production custom domains', function (): void {
+    Http::fake([
+        'https://certs.lifna.io/*' => Http::response('ok'),
+        'https://www.example.com/*' => Http::response('ok'),
+        'https://example.com/*' => Http::response('ok'),
+        '*' => Http::response('missing', 404),
+    ]);
+
+    $site = Site::factory()->create(['slug' => 'certs']);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'url' => 'https://certs.lifna.io',
+        'server_path' => 'certs-main-data',
+    ]);
+
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.example.com',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    $service = new TenantCertificateService(new TraefikRouter(tempnam(sys_get_temp_dir(), 'lifna-traefik-')));
+    $results = $service->ensureAll();
+
+    expect($results)
+        ->toHaveKey('www.example.com', true)
+        ->toHaveKey('example.com', true);
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://www.example.com/');
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://example.com/');
+});
+
+test('site settings trust all verified production custom domains', function (): void {
+    $site = Site::factory()->create(['slug' => 'trusted']);
+    $env = Environment::factory()->for($site)->create([
+        'url' => 'https://trusted.lifna.site',
+    ]);
+
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.example.com',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    $env->setRelation('site', $site->fresh(['domains']));
+    $settings = app(SiteSettingsGenerator::class)->generate($env);
+
+    expect($settings)
+        ->toContain('^www\\\\.example\\\\.com$')
+        ->toContain('^example\\\\.com$');
+});

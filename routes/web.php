@@ -122,6 +122,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
+    Route::post('/sites/{slug}/domains/{domain}/verify', [SiteController::class, 'verifySiteDomain'])->name('sites.domains.verify');
+    Route::post('/sites/{slug}/domains/{domain}/primary', [SiteController::class, 'setPrimaryDomain'])->name('sites.domains.primary');
+    Route::delete('/sites/{slug}/domains/{domain}', [SiteController::class, 'removeSiteDomain'])->name('sites.domains.remove');
     Route::post('/sites/{slug}/storage/buy', [App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');
     Route::post('/sites/{slug}/storage/remove', [App\Http\Controllers\StorageController::class, 'remove'])->name('sites.storage.remove');
     Route::post('/sites/{slug}/storage/refresh', [App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');

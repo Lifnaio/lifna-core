@@ -111,6 +111,18 @@ class Site extends Model
         return $this->hasMany(Environment::class);
     }
 
+    /** @return HasMany<SiteDomain, $this> */
+    public function domains(): HasMany
+    {
+        return $this->hasMany(SiteDomain::class)->orderByDesc('is_primary')->orderBy('domain');
+    }
+
+    /** @return HasOne<SiteDomain, $this> */
+    public function primaryDomain(): HasOne
+    {
+        return $this->hasOne(SiteDomain::class)->where('is_primary', true);
+    }
+
     public function productionEnvironment(): HasOne
     {
         return $this->hasOne(Environment::class)->where('type', 'production');
@@ -175,11 +187,37 @@ class Site extends Model
 
     public function getMainUrlAttribute(): string
     {
+        /** @var SiteDomain|null $primaryDomain */
+        $primaryDomain = $this->relationLoaded('primaryDomain') ? $this->primaryDomain : null;
+        if ($primaryDomain?->verified) {
+            return 'https://' . $primaryDomain->domain;
+        }
+
         if ($this->custom_domain && $this->custom_domain_verified) {
             return 'https://' . $this->custom_domain;
         }
 
         return $this->buildSiteUrl($this->slug);
+    }
+
+    /** @return array<int, string> */
+    public function verifiedCustomDomains(): array
+    {
+        if ($this->relationLoaded('domains')) {
+            return $this->domains
+                ->where('verified', true)
+                ->pluck('domain')
+                ->filter(fn (mixed $domain): bool => is_string($domain))
+                ->values()
+                ->all();
+        }
+
+        return $this->domains()
+            ->where('verified', true)
+            ->pluck('domain')
+            ->filter(fn (mixed $domain): bool => is_string($domain))
+            ->values()
+            ->all();
     }
 
     public function getDevelopUrlAttribute(): string
@@ -274,7 +312,7 @@ class Site extends Model
     public function isBillingRequired(): bool
     {
         return ! $this->isBillingExempt()
-            && $this->custom_domain !== null
+            && ($this->custom_domain !== null || $this->domains()->exists())
             && $this->billing_status === 'free';
     }
 

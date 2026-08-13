@@ -79,7 +79,12 @@ PHP;
 
         $domain = config('lifna.domain');
         $defaultHost = $site->slug . '.' . (is_string($domain) ? $domain : 'lifna.site');
-        foreach ([$env->url, $site->custom_domain, $site->bunny_cdn_hostname, $defaultHost] as $urlOrHost) {
+        $customHosts = $site->verifiedCustomDomains();
+        if ($customHosts === [] && $site->custom_domain) {
+            $customHosts[] = $site->custom_domain;
+        }
+
+        foreach (array_merge([$env->url, $site->bunny_cdn_hostname, $defaultHost], $customHosts) as $urlOrHost) {
             $host = $this->hostFromUrlOrHost($urlOrHost);
             if ($host !== null) {
                 $patterns[] = '^' . preg_quote($host, '/') . '$';

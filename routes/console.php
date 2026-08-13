@@ -28,8 +28,10 @@ Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlappi
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->dailyAt('04:30')->withoutOverlapping();
 
-// Auto-clean actions left running by killed workers (every 5 minutes)
-Schedule::command('lifna:sweep-stale-actions --minutes=15')->everyFiveMinutes()->withoutOverlapping();
+// Auto-clean actions left running by killed workers (every 5 minutes). Keep the
+// window longer than queue job timeouts so legitimate long deploy/sync steps
+// are not marked failed just because a child process is quiet.
+Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyFiveMinutes()->withoutOverlapping();
 
 // Refresh tenant health so installed sites stop showing stale installer state.
 Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping();
