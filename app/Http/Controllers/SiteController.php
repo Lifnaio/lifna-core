@@ -6,11 +6,13 @@ use App\Jobs\ProvisionSiteJob;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\SiteDomain;
+use App\Models\User;
 use App\Services\BillingService;
 use App\Services\DomainVerifier;
 use App\Services\GitHubService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 
@@ -59,6 +61,8 @@ class SiteController extends Controller
 
     public function store(Request $request)
     {
+        /** @var User $user */
+        $user = $request->user();
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'slug' => ['required', 'string', 'max:63', 'unique:sites', 'regex:/^[a-z0-9\-]+$/'],
@@ -75,7 +79,7 @@ class SiteController extends Controller
         $gitDefaultBranch = ($validated['git_default_branch'] ?? null) ?: 'main';
 
         if ($validated['type'] === 'github') {
-            if (! $request->user()->hasGithubConnection()) {
+            if (! $user->hasGithubConnection()) {
                 return back()->withInput()->withErrors([
                     'github_repository' => 'Connect GitHub before choosing a repository.',
                 ]);
@@ -88,7 +92,7 @@ class SiteController extends Controller
             }
 
             try {
-                $repository = $this->github->repository($request->user(), $validated['github_repository']);
+                $repository = $this->github->repository($user, $validated['github_repository']);
             } catch (RuntimeException $e) {
                 return back()->withInput()->withErrors([
                     'github_repository' => $e->getMessage(),
@@ -96,11 +100,20 @@ class SiteController extends Controller
             }
 
             $gitRemoteUrl = $repository['clone_url'];
-            $gitToken = $request->user()->getGithubTokenDecrypted();
+            $gitToken = $user->getGithubTokenDecrypted();
             $gitDefaultBranch = ($validated['git_default_branch'] ?? null) ?: $repository['default_branch'];
+
+            try {
+                $this->github->ensurePushWebhook($user, $repository['full_name']);
+            } catch (RuntimeException $e) {
+                Log::warning('Could not configure GitHub push webhook during site import', [
+                    'repository' => $repository['full_name'],
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
-        $site = $request->user()->sites()->create([
+        $site = $user->sites()->create([
             'name' => $validated['name'],
             'slug' => $validated['slug'],
             'type' => $validated['type'],
@@ -113,14 +126,14 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
             'db_driver' => 'mariadb',
             'status' => 'provisioning',
-            'billing_status' => $request->user()->isBillingExempt() ? 'exempt' : 'free',
-            'trial_ends_at' => $request->user()->isBillingExempt() ? null : now()->addDays(config('lifna.free_trial_days')),
+            'billing_status' => $user->isBillingExempt() ? 'exempt' : 'free',
+            'trial_ends_at' => $user->isBillingExempt() ? null : now()->addDays(config('lifna.free_trial_days')),
         ]);
 
         // Open a pending Action up-front so the site page shows progress immediately,
         // before the queue worker picks up ProvisionSiteJob.
         $action = app(\App\Services\ActionRecorder::class)
-            ->start('provision', $site, null, $request->user(), "Provisioning site {$site->name}");
+            ->start('provision', $site, null, $user, "Provisioning site {$site->name}");
         $action->update(['status' => 'pending', 'message' => 'Provisioning queued.']);
 
         ProvisionSiteJob::dispatch($site, $action->id)->onQueue('provisioning');
@@ -145,6 +158,20 @@ class SiteController extends Controller
 
         $branches = [];
         if ($site->git_provider === 'github') {
+            $githubWebhookCheckedAt = $site->github_webhook_checked_at;
+            if (! $githubWebhookCheckedAt instanceof \Illuminate\Support\Carbon || $githubWebhookCheckedAt->lt(now()->subDay())) {
+                try {
+                    $this->github->ensurePushWebhookForSite($site);
+                } catch (\Throwable $e) {
+                    Log::warning('Could not configure GitHub push webhook for existing site', [
+                        'site_id' => $site->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                } finally {
+                    $site->forceFill(['github_webhook_checked_at' => now()])->save();
+                }
+            }
+
             try {
                 $branches = $this->github->branches($site);
             } catch (\Throwable) {

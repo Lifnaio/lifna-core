@@ -139,6 +139,59 @@ test('site overview shows pushed github commits that are waiting for manual depl
         ->assertSee('abc1234');
 });
 
+test('github site overview configures missing push webhook for existing sites', function (): void {
+    config()->set('lifna.github.webhook_secret', 'github-webhook-secret');
+
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->github_token = 'gho_user_token';
+    $user->save();
+
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Settle Railway',
+        'slug' => 'settle-railway',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+        'git_token' => null,
+        'github_webhook_checked_at' => null,
+    ]);
+
+    Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'branch' => 'main',
+    ]);
+
+    Http::fake([
+        'https://api.github.com/repos/acme/settle-railway/hooks*' => Http::sequence()
+            ->push([], 200)
+            ->push(['id' => 123], 201),
+        'https://api.github.com/repos/acme/settle-railway/branches*' => Http::response([
+            ['name' => 'main'],
+            ['name' => 'develop'],
+        ]),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('develop');
+
+    expect($site->fresh()->github_webhook_checked_at)->not->toBeNull();
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.github.com/repos/acme/settle-railway/hooks'
+        && $request['events'] === ['push']
+        && $request['config']['url'] === route('api.github.webhook')
+        && $request['config']['secret'] === 'github-webhook-secret'
+        && $request->hasHeader('Authorization', 'Bearer gho_user_token'));
+});
+
 test('site overview usage warning names the affected limit', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
