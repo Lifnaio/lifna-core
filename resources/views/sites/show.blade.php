@@ -77,6 +77,9 @@
             @endif
         </x-slot:meta>
         <x-slot:actions>
+            @if ($site->git_repository_url)
+                <x-button variant="secondary" icon="lucide:github" :href="$site->git_repository_url" target="_blank" rel="noopener">Repository</x-button>
+            @endif
             @if ($site->status === 'active' && $site->productionEnvironment)
                 <x-button variant="primary" icon="lucide:external-link" :href="route('environments.open', [$site->slug, $site->productionEnvironment->slug])" target="_blank" rel="noopener">Open
                     site</x-button>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
@@ -56,6 +57,86 @@ test('site overview hides plan card when billing is disabled', function (): void
         ->assertDontSee('billing active')
         ->assertDontSee('Activate Live plan')
         ->assertSee('Essentials');
+});
+
+test('github site overview links to the source repository', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Settle Railway',
+        'slug' => 'settle-railway',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Repository')
+        ->assertSee('href="https://github.com/acme/settle-railway"', false);
+});
+
+test('site repository url normalises github clone remotes', function (string $remoteUrl, ?string $repositoryUrl): void {
+    $site = Site::factory()->make([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => $remoteUrl,
+    ]);
+
+    expect($site->git_repository_url)->toBe($repositoryUrl);
+})->with([
+    'https clone url' => ['https://github.com/acme/settle-railway.git', 'https://github.com/acme/settle-railway'],
+    'https browser url' => ['https://github.com/acme/settle-railway', 'https://github.com/acme/settle-railway'],
+    'https token clone url' => ['https://gho_token@github.com/acme/settle-railway.git', 'https://github.com/acme/settle-railway'],
+    'ssh shorthand url' => ['git@github.com:acme/settle-railway.git', 'https://github.com/acme/settle-railway'],
+    'ssh url' => ['ssh://git@github.com/acme/settle-railway.git', 'https://github.com/acme/settle-railway'],
+    'non github url' => ['https://gitlab.com/acme/settle-railway.git', null],
+]);
+
+test('site overview shows pushed github commits that are waiting for manual deploy', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Settle Railway',
+        'slug' => 'settle-railway',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'branch' => 'main',
+        'deploy_mode' => 'manual',
+    ]);
+
+    Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'code_push',
+        'status' => 'success',
+        'progress' => 100,
+        'message' => 'feat: update homepage',
+        'metadata' => [
+            'provider' => 'github',
+            'commit_hash' => 'abc123456789',
+            'commit_url' => 'https://github.com/acme/settle-railway/commit/abc123456789',
+            'deployment_status' => 'queued',
+        ],
+        'started_at' => now(),
+        'finished_at' => now(),
+        'duration_seconds' => 0,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Code pushed')
+        ->assertSee('Code push')
+        ->assertSee('Not deployed')
+        ->assertSee('feat: update homepage')
+        ->assertSee('lucide:github', false)
+        ->assertSee('href="https://github.com/acme/settle-railway/commit/abc123456789"', false)
+        ->assertSee('abc1234');
 });
 
 test('site overview usage warning names the affected limit', function (): void {
