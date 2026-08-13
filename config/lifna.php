@@ -49,7 +49,7 @@ return [
         'client_id' => env('LIFNA_GITHUB_CLIENT_ID'),
         'client_secret' => env('LIFNA_GITHUB_CLIENT_SECRET'),
         'redirect_url' => env('LIFNA_GITHUB_REDIRECT_URL'),
-        'scope' => env('LIFNA_GITHUB_SCOPE', 'repo read:user user:email'),
+        'scope' => env('LIFNA_GITHUB_SCOPE', 'repo admin:repo_hook read:user user:email'),
         'webhook_secret' => env('LIFNA_GITHUB_WEBHOOK_SECRET'),
     ],
 

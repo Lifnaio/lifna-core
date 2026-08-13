@@ -18,7 +18,7 @@ class Site extends Model
     protected $fillable = [
         'user_id', 'agency_id', 'name', 'slug', 'type',
         'git_repo_path', 'git_remote_url', 'git_provider', 'git_token',
-        'git_default_branch', 'git_develop_branch', 'status', 'custom_domain',
+        'git_default_branch', 'git_develop_branch', 'github_webhook_checked_at', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
         'billing_status', 'stripe_subscription_id', 'payment_failed_at',
         'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'update_policy',
@@ -42,6 +42,7 @@ class Site extends Model
             'trial_ends_at' => 'datetime',
             'last_deploy_at' => 'datetime',
             'last_backup_at' => 'datetime',
+            'github_webhook_checked_at' => 'datetime',
             'custom_domain_verified' => 'boolean',
             'auto_security_updates' => 'boolean',
             'auto_deploy_updates' => 'boolean',

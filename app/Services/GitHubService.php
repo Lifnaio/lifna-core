@@ -150,6 +150,23 @@ class GitHubService
         return array_values(array_unique($branches));
     }
 
+    public function ensurePushWebhook(User $user, string $fullName): bool
+    {
+        return $this->ensurePushWebhookWithToken($this->connectedToken($user), $fullName);
+    }
+
+    public function ensurePushWebhookForSite(Site $site): bool
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->branchToken($site);
+
+        if (! $fullName || ! $token) {
+            return false;
+        }
+
+        return $this->ensurePushWebhookWithToken($token, $fullName);
+    }
+
     private function redirectUrl(): string
     {
         return config('lifna.github.redirect_url') ?: route('github.callback');
@@ -213,5 +230,50 @@ class GitHubService
         }
 
         return null;
+    }
+
+    private function ensurePushWebhookWithToken(string $token, string $fullName): bool
+    {
+        $secret = config('lifna.github.webhook_secret');
+        if (blank($secret)) {
+            return false;
+        }
+
+        $url = route('api.github.webhook');
+        $endpoint = self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/hooks';
+        $hooks = $this->api($token)->get($endpoint, ['per_page' => 100]);
+
+        if (! $hooks->successful()) {
+            throw new RuntimeException('Could not inspect GitHub repository webhooks.');
+        }
+
+        $hookPayload = $hooks->json();
+        $hookList = is_array($hookPayload) ? $hookPayload : [];
+        $exists = collect($hookList)
+            ->contains(fn (mixed $hook): bool => is_array($hook)
+                && ($hook['name'] ?? null) === 'web'
+                && data_get($hook, 'config.url') === $url);
+
+        if ($exists) {
+            return false;
+        }
+
+        $created = $this->api($token)->post($endpoint, [
+            'name' => 'web',
+            'active' => true,
+            'events' => ['push'],
+            'config' => [
+                'url' => $url,
+                'content_type' => 'json',
+                'secret' => $secret,
+                'insecure_ssl' => '0',
+            ],
+        ]);
+
+        if (! $created->successful()) {
+            throw new RuntimeException('Could not configure the GitHub push webhook.');
+        }
+
+        return true;
     }
 }

@@ -149,6 +149,48 @@ test('customer can import connected GitHub repository', function (): void {
     Queue::assertPushed(ProvisionSiteJob::class);
 });
 
+test('github import configures the push webhook when a webhook secret is set', function (): void {
+    Queue::fake();
+    config()->set('lifna.github.webhook_secret', 'github-webhook-secret');
+
+    Http::fake([
+        'https://api.github.com/repos/example/private-drupal' => Http::response([
+            'full_name' => 'example/private-drupal',
+            'clone_url' => 'https://github.com/example/private-drupal.git',
+            'default_branch' => 'main',
+            'private' => true,
+        ], 200),
+        'https://api.github.com/repos/example/private-drupal/hooks?per_page=100' => Http::response([], 200),
+        'https://api.github.com/repos/example/private-drupal/hooks' => Http::response(['id' => 123], 201),
+    ]);
+
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->assignRole('customer');
+    $user->github_token = 'gho_connected_token';
+    $user->save();
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Private Drupal',
+        'slug' => 'private-drupal-hooks',
+        'type' => 'github',
+        'github_repository' => 'example/private-drupal',
+    ])->assertRedirect();
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.github.com/repos/example/private-drupal/hooks'
+        && $request['name'] === 'web'
+        && $request['active'] === true
+        && $request['events'] === ['push']
+        && $request['config']['url'] === route('api.github.webhook')
+        && $request['config']['secret'] === 'github-webhook-secret'
+        && $request->hasHeader('Authorization', 'Bearer gho_connected_token'));
+});
+
 test('provision job uses fresh github token from the database', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
