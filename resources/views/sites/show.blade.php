@@ -387,8 +387,9 @@
                                 @foreach ($siteDomains->take(3) as $domain)
                                     @php
                                         $dnsTone =
-                                            ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$domain->domain_status] ??
-                                            'neutral';
+                                            ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][
+                                                $domain->domain_status
+                                            ] ?? 'neutral';
                                         $sslTone =
                                             ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$domain->ssl_status] ??
                                             'neutral';
@@ -422,7 +423,8 @@
                             Domain setup
                         </summary>
                         <div class="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">
-                            <p>Create this DNS record with your domain provider for each domain. For a root domain like example.com, use ALIAS, ANAME, or CNAME flattening to the same target.</p>
+                            <p>Create this DNS record with your domain provider for each domain. For a root domain like example.com, use ALIAS, ANAME, or CNAME
+                                flattening to the same target.</p>
                             <code class="mt-2 block rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700 break-all">CNAME your-domain.com ->
                                 {{ $customDomainTarget }}</code>
                         </div>
@@ -433,7 +435,8 @@
                                         ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$domain->domain_status] ??
                                         'neutral';
                                     $sslTone =
-                                        ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$domain->ssl_status] ?? 'neutral';
+                                        ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$domain->ssl_status] ??
+                                        'neutral';
                                 @endphp
                                 <div class="rounded-lg border border-slate-200 bg-white p-3">
                                     <div class="flex flex-wrap items-center gap-1.5">
