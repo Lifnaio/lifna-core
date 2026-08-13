@@ -65,7 +65,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '--label', "traefik.http.routers.{$serviceName}.tls.certresolver=letsencrypt",
             '--label', "traefik.http.services.{$serviceName}.loadbalancer.server.port=80",
             '--label', "lifna.site={$site->slug}",
+            '--label', "lifna.site_id={$site->id}",
             '--label', "lifna.environment={$env->slug}",
+            '--label', "lifna.environment_id={$env->id}",
             '-v', "{$volume}:/var/www/html",
             '-e', 'LIFNA_SITE_NAME=' . $site->name,
             '-e', 'LIFNA_SITE_URL=' . $this->urlFor($host),
@@ -222,7 +224,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
                 $this->runProcess([
                     config('lifna.docker.binary'), 'run', '-d',
                     '--name', $name, '--restart', 'unless-stopped', '--network', $network,
-                    '--label', "lifna.site={$site->slug}", '--label', 'lifna.role=redis',
+                    '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=redis',
                     config('lifna.redis.image', 'redis:7-alpine'),
                 ], timeout: 30);
             }
@@ -240,17 +242,27 @@ class RealSiteProvisioningService extends SiteProvisioningService
     }
 
     /**
-     * Bring up the per-site MariaDB sidecar (lifna-{slug}-db). Persistent volume
-     * lifna-{slug}-db-data so the data survives container recreates. Root pwd
-     * is generated lazily and stored encrypted on the Site.
+     * Bring up the per-site MariaDB sidecar (lifna-{slug}-db). The persistent
+     * volume includes sites.id so same-slug recreated sites never inherit data.
+     * Root pwd is generated lazily and stored encrypted on the Site.
      */
     private function ensureMariadbSidecar(Site $site): void
     {
         $name = 'lifna-' . $site->slug . '-db';
-        $volume = $name . '-data';
-        $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $name], timeout: 5);
+        $volume = $this->mariadbVolumeName($site);
+        $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{ with index .Config.Labels "lifna.site_id" }}{{ . }}{{ end }}', $name], timeout: 5);
         if ($check['success']) {
-            return;
+            $containerSiteId = trim((string) $check['output']);
+            if ($containerSiteId === (string) $site->id) {
+                return;
+            }
+
+            $usesLegacyVolume = $this->siteUsesLegacyEnvironmentVolumes($site);
+            if ($containerSiteId === '' && $usesLegacyVolume && $site->getDbRootPasswordDecrypted()) {
+                return;
+            }
+
+            $this->dockerRm($name);
         }
         if (! $site->getDbRootPasswordDecrypted()) {
             $site->db_root_password = bin2hex(random_bytes(24));
@@ -260,7 +272,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->runProcess([
             config('lifna.docker.binary'), 'run', '-d',
             '--name', $name, '--restart', 'unless-stopped', '--network', $network = config('lifna.docker.network'),
-            '--label', "lifna.site={$site->slug}", '--label', 'lifna.role=mariadb',
+            '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=mariadb',
             '-v', "{$volume}:/var/lib/mysql",
             '-e', 'MARIADB_ROOT_PASSWORD=' . $site->getDbRootPasswordDecrypted(),
             '-e', 'MARIADB_AUTO_UPGRADE=1',
@@ -396,6 +408,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $this->dockerRm('lifna-' . $site->slug . '-' . $role);
         }
         $this->dockerRm('lifna-' . $site->slug . '-solr');
+        $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $this->mariadbVolumeName($site)], timeout: 30);
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', 'lifna-' . $site->slug . '-db-data'], timeout: 30);
         app(TraefikRouter::class)->regenerate();
 
@@ -1283,7 +1296,27 @@ SH,
 
     private function volumeName(Site $site, Environment $env): string
     {
-        return 'lifna-' . $site->slug . '-' . $env->slug . '-data';
+        if (is_string($env->server_path) && str_starts_with($env->server_path, 'lifna-') && str_ends_with($env->server_path, '-data')) {
+            return $env->server_path;
+        }
+
+        return 'lifna-' . $site->slug . '-' . $env->slug . '-' . $site->id . '-data';
+    }
+
+    private function mariadbVolumeName(Site $site): string
+    {
+        return 'lifna-' . $site->slug . '-db-' . $site->id . '-data';
+    }
+
+    private function siteUsesLegacyEnvironmentVolumes(Site $site): bool
+    {
+        foreach (Environment::withTrashed()->where('site_id', $site->id)->get(['server_path']) as $env) {
+            if (is_string($env->server_path) && ! str_contains($env->server_path, '-' . $site->id . '-data')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function phpVersionFor(Environment $env): string

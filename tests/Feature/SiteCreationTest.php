@@ -9,6 +9,7 @@ use App\Services\ActionRecorder;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentService;
 use App\Services\MockSiteProvisioningService;
+use App\Services\RealSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -359,6 +360,55 @@ test('real provisioner never removes an environment volume during create or retr
 
     expect($createSection)
         ->not->toContain("'volume', 'rm', '-f', \$volume");
+});
+
+test('real provisioner scopes persistent volumes to site id', function (): void {
+    $site = Site::factory()->make(['slug' => 'same-project']);
+    $site->id = 42;
+    $env = Environment::factory()->make(['slug' => 'main']);
+
+    $provisioner = new RealSiteProvisioningService;
+    $volumeName = new ReflectionMethod($provisioner, 'volumeName');
+    $mariadbVolumeName = new ReflectionMethod($provisioner, 'mariadbVolumeName');
+
+    expect($volumeName->invoke($provisioner, $site, $env))
+        ->toBe('lifna-same-project-main-42-data')
+        ->and($mariadbVolumeName->invoke($provisioner, $site))
+        ->toBe('lifna-same-project-db-42-data');
+});
+
+test('real provisioner keeps an existing recorded legacy environment volume', function (): void {
+    $site = Site::factory()->make(['slug' => 'existing-project']);
+    $site->id = 42;
+    $env = Environment::factory()->make([
+        'slug' => 'main',
+        'server_path' => 'lifna-existing-project-main-data',
+    ]);
+
+    $provisioner = new RealSiteProvisioningService;
+    $volumeName = new ReflectionMethod($provisioner, 'volumeName');
+
+    expect($volumeName->invoke($provisioner, $site, $env))
+        ->toBe('lifna-existing-project-main-data');
+});
+
+test('real provisioner labels runtime resources with database ids', function (): void {
+    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+
+    expect($source)
+        ->toContain('"lifna.site_id={$site->id}"')
+        ->toContain('"lifna.environment_id={$env->id}"')
+        ->toContain('{{ with index .Config.Labels "lifna.site_id" }}{{ . }}{{ end }}');
+});
+
+test('tenant cleanup only preserves legacy volumes still recorded by active sites', function (): void {
+    $source = file_get_contents(app_path('Console/Commands/CleanupTenantsCommand.php'));
+
+    expect($source)
+        ->toContain('$expectedVolumes[] = $serverPath')
+        ->toContain('! str_contains($env->server_path, \'-\' . $site->id . \'-data\')')
+        ->toContain("'lifna-' . \$site['slug'] . '-db-' . \$site['id'] . '-data'")
+        ->toContain('$site[\'uses_legacy_volume\'] && $volume === \'lifna-\' . $site[\'slug\'] . \'-db-data\'');
 });
 
 test('real provisioner requires github token only before first clone', function (): void {
