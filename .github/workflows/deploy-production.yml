@@ -139,7 +139,18 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/lifna_deploy
           chmod 600 ~/.ssh/lifna_deploy
-          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          for attempt in 1 2 3 4 5; do
+            if ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts; then
+              break
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "ssh-keyscan failed after ${attempt} attempts." >&2
+              exit 1
+            fi
+
+            sleep 3
+          done
 
       - name: Deploy
         env:
@@ -440,6 +451,9 @@ jobs:
             php artisan route:cache
             php artisan view:cache
             sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
+
+            echo "==> Verifying custom domains"
+            php artisan lifna:verify-domains
 
             echo "==> Restarting queues"
             restart_queues
