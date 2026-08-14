@@ -70,10 +70,11 @@
                             <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                                 <div class="min-w-0">
                                     <p class="font-semibold text-slate-900">DNS target</p>
-                                    <p class="mt-1 text-xs text-slate-500">Use CNAME for subdomains. For an apex/root domain, use ALIAS, ANAME, or CNAME flattening.</p>
+                                    <p class="mt-1 text-xs text-slate-500">Use CNAME for subdomains. For an apex/root domain, use ALIAS, ANAME, or CNAME
+                                        flattening.</p>
                                 </div>
-                                <code
-                                    class="block min-w-0 break-all rounded-lg bg-white px-3 py-2 font-mono text-xs text-slate-800 ring-1 ring-slate-200">CNAME your-domain.com -> {{ $customDomainTarget }}</code>
+                                <code class="block min-w-0 break-all rounded-lg bg-white px-3 py-2 font-mono text-xs text-slate-800 ring-1 ring-slate-200">CNAME
+                                    your-domain.com -> {{ $customDomainTarget }}</code>
                             </div>
                         </div>
 
@@ -87,8 +88,9 @@
                                                     $domain->domain_status
                                                 ] ?? 'neutral';
                                             $sslTone =
-                                                ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$domain->ssl_status] ??
-                                                'neutral';
+                                                ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][
+                                                    $domain->ssl_status
+                                                ] ?? 'neutral';
                                         @endphp
                                         <div class="bg-white p-4">
                                             <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
