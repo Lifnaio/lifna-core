@@ -34,9 +34,9 @@ class DomainVerifier
 
         try {
             // Look up CNAME first (preferred), fall back to A records that match Lifna's IP set
-            $records = @dns_get_record($domain, DNS_CNAME) ?: [];
+            $records = $this->dnsRecords($domain, DNS_CNAME);
             foreach ($records as $r) {
-                $target = rtrim($r['target'] ?? '', '.');
+                $target = is_string($r['target'] ?? null) ? rtrim($r['target'], '.') : '';
                 if (strcasecmp($target, $expected) === 0) {
                     $status = 'verified';
                     break;
@@ -45,13 +45,17 @@ class DomainVerifier
 
             // Allow A record matches against the platform IP if configured
             if (! $expectsBunny && $status !== 'verified' && $platformIp = config('lifna.platform_ip')) {
-                $a = @dns_get_record($domain, DNS_A) ?: [];
+                $a = $this->dnsRecords($domain, DNS_A);
                 foreach ($a as $r) {
                     if (($r['ip'] ?? null) === $platformIp) {
                         $status = 'verified';
                         break;
                     }
                 }
+            }
+
+            if ($expectsBunny && $status !== 'verified' && $this->hasBunnyEdgeAddress($domain)) {
+                $status = 'verified';
             }
 
             if ($status !== 'verified') {
@@ -87,9 +91,9 @@ class DomainVerifier
         $status = 'failed';
 
         try {
-            $records = @dns_get_record($domain->domain, DNS_CNAME) ?: [];
+            $records = $this->dnsRecords($domain->domain, DNS_CNAME);
             foreach ($records as $record) {
-                $target = rtrim($record['target'] ?? '', '.');
+                $target = is_string($record['target'] ?? null) ? rtrim($record['target'], '.') : '';
                 if (strcasecmp($target, $expected) === 0) {
                     $status = 'verified';
                     break;
@@ -97,13 +101,17 @@ class DomainVerifier
             }
 
             if (! $expectsBunny && $status !== 'verified' && $platformIp = config('lifna.platform_ip')) {
-                $records = @dns_get_record($domain->domain, DNS_A) ?: [];
+                $records = $this->dnsRecords($domain->domain, DNS_A);
                 foreach ($records as $record) {
                     if (($record['ip'] ?? null) === $platformIp) {
                         $status = 'verified';
                         break;
                     }
                 }
+            }
+
+            if ($expectsBunny && $status !== 'verified' && $this->hasBunnyEdgeAddress($domain->domain)) {
+                $status = 'verified';
             }
 
             if ($status !== 'verified') {
@@ -143,6 +151,39 @@ class DomainVerifier
         return $site->slug . '.' . config('lifna.domain');
     }
 
+    private function hasBunnyEdgeAddress(string $domain): bool
+    {
+        foreach (array_merge($this->dnsRecords($domain, DNS_A), $this->dnsRecords($domain, DNS_AAAA)) as $record) {
+            $ip = $record['ip'] ?? $record['ipv6'] ?? null;
+            if (! is_string($ip)) {
+                continue;
+            }
+            if ($ip === '') {
+                continue;
+            }
+
+            $host = $this->reverseDns($ip);
+            if (is_string($host) && str_ends_with(strtolower(rtrim($host, '.')), '.bunnyinfra.net')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    protected function dnsRecords(string $domain, int $type): array
+    {
+        return @dns_get_record($domain, $type) ?: [];
+    }
+
+    protected function reverseDns(string $ip): ?string
+    {
+        $host = @gethostbyaddr($ip);
+
+        return $host && $host !== $ip ? $host : null;
+    }
+
     /**
      * Verify a per-branch custom domain on a non-prod environment. The expected
      * CNAME target is the env's own *.lifna.io subdomain (e.g. develop.<slug>.lifna.io).
@@ -160,16 +201,16 @@ class DomainVerifier
         $status = 'failed';
 
         try {
-            $records = @dns_get_record($domain, DNS_CNAME) ?: [];
+            $records = $this->dnsRecords($domain, DNS_CNAME);
             foreach ($records as $r) {
-                $target = rtrim($r['target'] ?? '', '.');
+                $target = is_string($r['target'] ?? null) ? rtrim($r['target'], '.') : '';
                 if (strcasecmp($target, $expected) === 0) {
                     $status = 'verified';
                     break;
                 }
             }
             if ($status !== 'verified' && $platformIp = config('lifna.platform_ip')) {
-                $a = @dns_get_record($domain, DNS_A) ?: [];
+                $a = $this->dnsRecords($domain, DNS_A);
                 foreach ($a as $r) {
                     if (($r['ip'] ?? null) === $platformIp) {
                         $status = 'verified';

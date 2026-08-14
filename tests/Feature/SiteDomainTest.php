@@ -4,6 +4,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\User;
+use App\Services\DomainVerifier;
 use App\Services\SiteSettingsGenerator;
 use App\Services\TenantCertificateService;
 use App\Services\TraefikRouter;
@@ -171,4 +172,50 @@ test('site settings trust all verified production custom domains', function (): 
     expect($settings)
         ->toContain('^www\\\\.example\\\\.com$')
         ->toContain('^example\\\\.com$');
+});
+
+test('bunny apex domains verify when dns is flattened to bunny edge addresses', function (): void {
+    $site = Site::factory()->create([
+        'slug' => 'bunny-site',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => '12345',
+        'bunny_cdn_hostname' => 'lifna-bunny-site.b-cdn.net',
+    ]);
+    $domain = SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'is_primary' => true,
+        'verified' => false,
+        'domain_status' => 'pending',
+    ]);
+
+    $verifier = new class extends DomainVerifier
+    {
+        protected function dnsRecords(string $domain, int $type): array
+        {
+            if ($domain !== 'example.com') {
+                return [];
+            }
+
+            return match ($type) {
+                DNS_A => [['ip' => '143.244.38.134']],
+                DNS_AAAA => [['ipv6' => '2400:52e0:1e03::1312:1']],
+                default => [],
+            };
+        }
+
+        protected function reverseDns(string $ip): ?string
+        {
+            return match ($ip) {
+                '143.244.38.134' => '143-244-38-134.bunnyinfra.net',
+                '2400:52e0:1e03::1312:1' => '2400-52e0-1e03--1312-1.bunnyinfra.net',
+                default => null,
+            };
+        }
+    };
+
+    $result = $verifier->verifySiteDomain($domain);
+
+    expect($result['status'])->toBe('verified')
+        ->and($domain->fresh()->verified)->toBeTrue()
+        ->and($site->fresh()->custom_domain_verified)->toBeTrue();
 });
