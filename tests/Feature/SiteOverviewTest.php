@@ -3,6 +3,7 @@
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use App\Models\UsageRecord;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
@@ -217,7 +218,7 @@ test('site overview usage warning names the affected limit', function (): void {
         ->assertSee(route('sites.usage', $site->slug), false);
 });
 
-test('site overview explains dns setup before adding a custom domain', function (): void {
+test('site overview links domain management to settings', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
@@ -227,28 +228,58 @@ test('site overview explains dns setup before adding a custom domain', function 
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('Use a CNAME for www or another subdomain')
-        ->assertSee('www.example.com')
-        ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For a root domain like example.com, use ALIAS, ANAME, or CNAME flattening');
+        ->assertSee('Domains')
+        ->assertSee('Not configured')
+        ->assertSee('Manage')
+        ->assertSee(route('sites.settings', $site->slug) . '#domains', false)
+        ->assertDontSee('Use a CNAME for www or another subdomain')
+        ->assertDontSee('Add domain');
 });
 
-test('site overview explains pending custom domain dns target', function (): void {
+test('site settings explains dns setup before adding a custom domain', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
         'slug' => 'atlas',
-        'custom_domain' => 'www.customer.test',
-        'domain_status' => 'pending',
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee('Create this DNS record with your domain provider')
+        ->assertSee('Domains')
+        ->assertSee('Use CNAME for subdomains')
+        ->assertSee('your-domain.com')
+        ->assertSee('atlas.' . config('lifna.domain'))
+        ->assertSee('For an apex/root domain, use ALIAS, ANAME, or CNAME flattening')
+        ->assertSee('Add domain');
+});
+
+test('site settings shows pending custom domain dns target', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.customer.test',
+        'is_primary' => true,
+        'domain_status' => 'pending',
+        'ssl_status' => 'none',
+        'check_error' => 'Could not resolve www.customer.test to atlas.' . config('lifna.domain'),
+        'last_checked_at' => now()->subMinutes(9),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
         ->assertSee('www.customer.test')
         ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For a root domain like example.com, use ALIAS, ANAME, or CNAME');
+        ->assertSee('DNS Pending')
+        ->assertSee('SSL None')
+        ->assertSee('Could not resolve www.customer.test')
+        ->assertSee('Last checked')
+        ->assertSee('Verify')
+        ->assertSee('Remove');
 });
 
 test('site overview renders environments as a parent tree', function (): void {

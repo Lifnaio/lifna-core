@@ -203,6 +203,7 @@ class SiteController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
+        $site->load(['domains', 'primaryDomain']);
 
         return view('sites.settings', [
             'site' => $site,
