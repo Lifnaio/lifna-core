@@ -283,6 +283,56 @@ test('bunny activation marks the matching site domain ssl active', function (): 
         ->and(Action::where('type', 'ssl')->where('site_id', $site->id)->where('status', 'success')->exists())->toBeTrue();
 });
 
+test('bunny canonical redirects send secondary domains to the default domain', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'lifna-eden.b-cdn.net',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'edenarchitecture.co.uk',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.edenarchitecture.co.uk',
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/pullzone/12345' => Http::response([
+            'EdgeRules' => [
+                [
+                    'Guid' => 'stale-rule',
+                    'Description' => 'Lifna canonical redirect: edenarchitecture.co.uk -> www.edenarchitecture.co.uk',
+                ],
+            ],
+        ]),
+        'https://api.bunny.net/pullzone/12345/edgerules/stale-rule' => Http::response([], 204),
+        'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate' => Http::response([], 201),
+    ]);
+
+    app(App\Services\BunnyCdnService::class)->syncCanonicalRedirects($site);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'DELETE'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/stale-rule');
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && $request['ActionType'] === 1
+        && $request['ActionParameter1'] === 'https://edenarchitecture.co.uk{{path}}'
+        && $request['ActionParameter2'] === '301'
+        && $request['Triggers'][0]['Type'] === 0
+        && $request['Triggers'][0]['PatternMatches'] === ['*://www.edenarchitecture.co.uk/*']);
+});
+
 test('domain verification preserves active ssl status', function (): void {
     config(['lifna.bunny.enabled' => true]);
 

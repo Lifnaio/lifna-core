@@ -9,6 +9,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 class BunnyCdnService
 {
@@ -185,6 +186,89 @@ class BunnyCdnService
         }
     }
 
+    public function syncCanonicalRedirects(Site $site): void
+    {
+        $this->assertConfigured();
+        $this->assertPullZone($site);
+
+        $freshSite = $site->fresh(['domains']);
+        if ($freshSite instanceof Site) {
+            $site = $freshSite;
+        }
+        $domains = $site->domains
+            ->where('verified', true)
+            ->values();
+        /** @var SiteDomain|null $primary */
+        $primary = $domains->firstWhere('is_primary', true);
+
+        if (! $primary instanceof SiteDomain || blank($primary->domain)) {
+            return;
+        }
+
+        $canonicalHost = strtolower($primary->domain);
+        $desiredRules = [];
+        foreach ($domains as $domain) {
+            if ($domain->id === $primary->id) {
+                continue;
+            }
+
+            if (blank($domain->domain)) {
+                continue;
+            }
+
+            $fromHost = strtolower((string) $domain->domain);
+            if ($fromHost === $canonicalHost) {
+                continue;
+            }
+
+            $description = $this->canonicalRedirectDescription($fromHost, $canonicalHost);
+            $desiredRules[$description] = [
+                'Guid' => $this->canonicalRedirectGuid($site, $fromHost, $canonicalHost),
+                'ActionType' => 1,
+                'ActionParameter1' => "https://{$canonicalHost}{{path}}",
+                'ActionParameter2' => '301',
+                'ActionParameter3' => null,
+                'Triggers' => [
+                    [
+                        'Type' => 0,
+                        'PatternMatches' => ["*://{$fromHost}/*"],
+                        'PatternMatchingType' => 0,
+                        'Parameter1' => null,
+                    ],
+                ],
+                'TriggerMatchingType' => 0,
+                'Description' => $description,
+                'Enabled' => true,
+                'OrderIndex' => 10,
+                'ReadOnly' => false,
+            ];
+        }
+
+        $existingRules = $this->pullZoneEdgeRules($site);
+        foreach ($existingRules as $rule) {
+            $description = is_string($rule['Description'] ?? null) ? $rule['Description'] : '';
+            if (! str_starts_with($description, 'Lifna canonical redirect: ')) {
+                continue;
+            }
+
+            if (array_key_exists($description, $desiredRules)) {
+                continue;
+            }
+
+            $guid = $rule['Guid'] ?? null;
+            if (is_string($guid) && $guid !== '') {
+                $this->deleteEdgeRule($site, $guid);
+            }
+        }
+
+        foreach ($desiredRules as $rule) {
+            $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}/edgerules/addOrUpdate"), $rule);
+            if (! $response->successful()) {
+                throw new RuntimeException($this->errorMessage($response, 'Bunny canonical redirect setup failed.'));
+            }
+        }
+    }
+
     /**
      * @return array{visits: int, bandwidth_bytes: int}
      */
@@ -278,6 +362,63 @@ class BunnyCdnService
         }
 
         return $name . '.' . config('lifna.bunny.hostname_suffix', 'b-cdn.net');
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function pullZoneEdgeRules(Site $site): array
+    {
+        $response = $this->request()->get($this->url("/pullzone/{$site->bunny_pull_zone_id}"));
+        if (! $response->successful()) {
+            throw new RuntimeException($this->errorMessage($response, 'Bunny pull zone lookup failed.'));
+        }
+
+        $payload = $response->json() ?? [];
+        $rules = $payload['EdgeRules'] ?? $payload['edgeRules'] ?? [];
+
+        if (! is_array($rules)) {
+            return [];
+        }
+
+        $typedRules = [];
+        foreach ($rules as $rule) {
+            if (is_array($rule)) {
+                /** @var array<string, mixed> $rule */
+                $typedRules[] = $rule;
+            }
+        }
+
+        return $typedRules;
+    }
+
+    private function deleteEdgeRule(Site $site, string $guid): void
+    {
+        try {
+            $response = $this->request()->delete($this->url("/pullzone/{$site->bunny_pull_zone_id}/edgerules/{$guid}"));
+            if (! $response->successful() && $response->status() !== 404) {
+                throw new RuntimeException($this->errorMessage($response, 'Bunny stale redirect removal failed.'));
+            }
+        } catch (Throwable $e) {
+            $site->update(['bunny_last_error' => $e->getMessage()]);
+        }
+    }
+
+    private function canonicalRedirectDescription(string $fromHost, string $toHost): string
+    {
+        return "Lifna canonical redirect: {$fromHost} -> {$toHost}";
+    }
+
+    private function canonicalRedirectGuid(Site $site, string $fromHost, string $toHost): string
+    {
+        $hash = substr(hash('sha256', "{$site->id}:{$fromHost}:{$toHost}"), 0, 32);
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            substr($hash, 0, 8),
+            substr($hash, 8, 4),
+            substr($hash, 12, 4),
+            substr($hash, 16, 4),
+            substr($hash, 20, 12),
+        );
     }
 
     private function errorMessage(Response $response, string $fallback): string

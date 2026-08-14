@@ -334,7 +334,9 @@ class SiteController extends Controller
         app(\App\Services\TraefikRouter::class)->regenerate();
         if ($site->hasBunnyCdn()) {
             try {
-                app(\App\Services\BunnyCdnService::class)->activateCustomHostnameFor($site, $domain->domain);
+                $bunny = app(\App\Services\BunnyCdnService::class);
+                $bunny->activateCustomHostnameFor($site, $domain->domain);
+                $bunny->syncCanonicalRedirects($this->refreshSiteWithPrimary($site));
             } catch (\Throwable $e) {
                 $site->update(['bunny_last_error' => $e->getMessage()]);
             }
@@ -379,10 +381,12 @@ class SiteController extends Controller
 
         if ($site->hasBunnyCdn()) {
             try {
+                $bunny = app(\App\Services\BunnyCdnService::class);
                 $hostname = $domain?->domain ?: $site->custom_domain;
                 if ($hostname) {
-                    app(\App\Services\BunnyCdnService::class)->activateCustomHostnameFor($site, $hostname);
+                    $bunny->activateCustomHostnameFor($site, $hostname);
                 }
+                $bunny->syncCanonicalRedirects($this->refreshSiteWithPrimary($site));
             } catch (\Throwable $e) {
                 $site->update(['bunny_last_error' => $e->getMessage()]);
             }

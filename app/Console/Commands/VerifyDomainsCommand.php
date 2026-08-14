@@ -66,6 +66,20 @@ class VerifyDomainsCommand extends Command
                 $this->activateBunnyHostname($site, $domain->domain, $bunny);
             });
 
+        Site::query()
+            ->where('bunny_cdn_enabled', true)
+            ->whereNotNull('bunny_pull_zone_id')
+            ->whereHas('domains', fn ($domainQuery) => $domainQuery->where('verified', true))
+            ->with('domains')
+            ->each(function (Site $site) use ($bunny): void {
+                try {
+                    $bunny->syncCanonicalRedirects($site);
+                } catch (\Throwable $e) {
+                    $site->update(['bunny_last_error' => $e->getMessage()]);
+                    $this->warn("  Bunny canonical redirect sync pending for {$site->slug}: {$e->getMessage()}");
+                }
+            });
+
         Environment::whereNotNull('custom_domain')
             ->whereIn('domain_status', ['none', 'pending', 'failed'])
             ->with('site')
@@ -100,6 +114,7 @@ class VerifyDomainsCommand extends Command
 
         try {
             $bunny->activateCustomHostnameFor($site, $hostname);
+            $bunny->syncCanonicalRedirects($site);
             $this->line("  Bunny hostname active: {$hostname}");
         } catch (\Throwable $e) {
             $site->update(['bunny_last_error' => $e->getMessage()]);
