@@ -147,6 +147,13 @@ class BunnyCdnService
             'bunny_last_synced_at' => now(),
             'bunny_last_error' => null,
         ]);
+
+        $site->domains()
+            ->where('domain', $hostname)
+            ->update([
+                'ssl_status' => 'active',
+                'check_error' => null,
+            ]);
     }
 
     /**

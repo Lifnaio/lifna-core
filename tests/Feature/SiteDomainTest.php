@@ -8,6 +8,7 @@ use App\Services\DomainVerifier;
 use App\Services\SiteSettingsGenerator;
 use App\Services\TenantCertificateService;
 use App\Services\TraefikRouter;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -218,4 +219,68 @@ test('bunny apex domains verify when dns is flattened to bunny edge addresses', 
     expect($result['status'])->toBe('verified')
         ->and($domain->fresh()->verified)->toBeTrue()
         ->and($site->fresh()->custom_domain_verified)->toBeTrue();
+});
+
+test('bunny activation marks the matching site domain ssl active', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'lifna-bunny-site.b-cdn.net',
+        'ssl_status' => 'pending',
+    ]);
+    $domain = SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+        'ssl_status' => 'pending',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/pullzone/12345/addHostname' => Http::response([], 204),
+        'https://api.bunny.net/pullzone/loadFreeCertificate*' => Http::response([], 200),
+        'https://api.bunny.net/pullzone/12345/setForceSSL' => Http::response([], 204),
+    ]);
+
+    app(App\Services\BunnyCdnService::class)->activateCustomHostnameFor($site, 'example.com');
+
+    expect($site->fresh()->ssl_status)->toBe('active')
+        ->and($domain->fresh()->ssl_status)->toBe('active');
+});
+
+test('scheduled domain verification retries bunny activation for verified pending domains', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'lifna-bunny-site.b-cdn.net',
+        'ssl_status' => 'pending',
+    ]);
+    $domain = SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+        'ssl_status' => 'pending',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/pullzone/12345/addHostname' => Http::response([], 204),
+        'https://api.bunny.net/pullzone/loadFreeCertificate*' => Http::response([], 200),
+        'https://api.bunny.net/pullzone/12345/setForceSSL' => Http::response([], 204),
+    ]);
+
+    Artisan::call('lifna:verify-domains');
+
+    expect($domain->fresh()->ssl_status)->toBe('active')
+        ->and($site->fresh()->ssl_status)->toBe('active');
 });

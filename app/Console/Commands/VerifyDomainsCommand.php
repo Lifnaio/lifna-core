@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Jobs\EnsureTenantCertificatesJob;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use App\Notifications\DnsPendingNotification;
 use App\Services\BunnyCdnService;
 use App\Services\DomainVerifier;
@@ -32,15 +33,14 @@ class VerifyDomainsCommand extends Command
                 if ($site->domain_status === 'verified' && $before !== 'verified') {
                     $verified++;
                     $this->line("  verified: {$site->slug} → {$site->custom_domain}");
+                }
 
-                    if ($site->hasBunnyCdn()) {
-                        try {
-                            $bunny->activateCustomHostname($site);
-                        } catch (\Throwable $e) {
-                            $site->update(['bunny_last_error' => $e->getMessage()]);
-                            $this->warn("  Bunny activation pending: {$e->getMessage()}");
-                        }
-                    } else {
+                if ($site->domain_status === 'verified') {
+                    if ($site->hasBunnyCdn() && $site->ssl_status !== 'active') {
+                        $this->activateBunnyHostname($site, $site->custom_domain, $bunny);
+                    }
+
+                    if (! $site->hasBunnyCdn() && $before !== 'verified') {
                         $traefikVerified = true;
                     }
                 }
@@ -52,6 +52,18 @@ class VerifyDomainsCommand extends Command
                     && $site->updated_at?->lt(now()->subDay())) {
                     $site->user->notify(new DnsPendingNotification($site));
                 }
+            });
+
+        SiteDomain::with('site')
+            ->where('verified', true)
+            ->whereIn('ssl_status', ['none', 'pending', 'failed'])
+            ->each(function (SiteDomain $domain) use ($bunny): void {
+                $site = $domain->site;
+                if (! $site instanceof Site || ! $site->hasBunnyCdn()) {
+                    return;
+                }
+
+                $this->activateBunnyHostname($site, $domain->domain, $bunny);
             });
 
         Environment::whereNotNull('custom_domain')
@@ -78,5 +90,20 @@ class VerifyDomainsCommand extends Command
         $this->info("Checked {$checked} domain(s); {$verified} newly verified.");
 
         return self::SUCCESS;
+    }
+
+    private function activateBunnyHostname(Site $site, ?string $hostname, BunnyCdnService $bunny): void
+    {
+        if (! $hostname) {
+            return;
+        }
+
+        try {
+            $bunny->activateCustomHostnameFor($site, $hostname);
+            $this->line("  Bunny hostname active: {$hostname}");
+        } catch (\Throwable $e) {
+            $site->update(['bunny_last_error' => $e->getMessage()]);
+            $this->warn("  Bunny activation pending for {$hostname}: {$e->getMessage()}");
+        }
     }
 }
