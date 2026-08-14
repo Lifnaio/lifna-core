@@ -141,6 +141,53 @@ class Action extends Model
         };
     }
 
+    public function getActivityIconAttribute(): string
+    {
+        if (in_array($this->status, ['failed', 'cancelled', 'pending', 'running'], true)) {
+            return $this->getStatusIconAttribute();
+        }
+
+        return match ($this->type) {
+            'deploy' => 'lucide:rocket',
+            'sync' => 'lucide:refresh-cw',
+            'cache_clear' => 'lucide:eraser',
+            'backup' => 'lucide:archive',
+            'restore' => 'lucide:history',
+            'env_var_change' => 'lucide:key-round',
+            'provision' => 'lucide:server-cog',
+            'sanitize' => 'lucide:database',
+            'shell' => 'lucide:terminal',
+            'drupal_admin_login' => 'lucide:log-in',
+            'db_query' => 'lucide:database-zap',
+            'restart' => 'lucide:rotate-cw',
+            'promote' => 'lucide:git-merge',
+            'cron' => 'lucide:clock-3',
+            'cdn' => 'lucide:cloud',
+            'ssl' => 'lucide:shield-check',
+            'code_push' => 'lucide:github',
+            default => $this->getStatusIconAttribute(),
+        };
+    }
+
+    public function getIconToneAttribute(): string
+    {
+        if (in_array($this->status, ['failed', 'cancelled', 'pending', 'running'], true)) {
+            return $this->getToneAttribute();
+        }
+
+        return match ($this->type) {
+            'deploy', 'provision', 'restart' => 'purple',
+            'sync', 'promote', 'code_push' => 'blue',
+            'cache_clear', 'cron' => 'amber',
+            'backup', 'restore' => 'slate',
+            'env_var_change', 'shell', 'drupal_admin_login' => 'violet',
+            'db_query', 'sanitize' => 'cyan',
+            'cdn' => 'orange',
+            'ssl' => 'emerald',
+            default => $this->getToneAttribute(),
+        };
+    }
+
     /**
      * Human-friendly title — stronger than the raw `message`. We try to make a
      * verb phrase out of the type ("Cache rebuild", "Deploy") and append the
