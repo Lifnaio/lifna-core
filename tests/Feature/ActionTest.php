@@ -71,6 +71,34 @@ test('typeLabel humanises the type slug', function (): void {
     expect($action->type_label)->toBe('Env var change');
 });
 
+test('successful activity icons use type-specific colour cues', function (): void {
+    $deploy = Action::create([
+        'type' => 'deploy',
+        'status' => 'success',
+        'progress' => 100,
+        'started_at' => now(),
+    ]);
+    $ssl = Action::create([
+        'type' => 'ssl',
+        'status' => 'success',
+        'progress' => 100,
+        'started_at' => now(),
+    ]);
+    $failed = Action::create([
+        'type' => 'deploy',
+        'status' => 'failed',
+        'progress' => 100,
+        'started_at' => now(),
+    ]);
+
+    expect($deploy->activity_icon)->toBe('lucide:rocket')
+        ->and($deploy->icon_tone)->toBe('purple')
+        ->and($ssl->activity_icon)->toBe('lucide:shield-check')
+        ->and($ssl->icon_tone)->toBe('emerald')
+        ->and($failed->activity_icon)->toBe('lucide:x-circle')
+        ->and($failed->icon_tone)->toBe('failed');
+});
+
 test('running action detail page polls the json endpoint', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id]);
