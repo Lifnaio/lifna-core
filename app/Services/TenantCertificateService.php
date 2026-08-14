@@ -46,7 +46,8 @@ class TenantCertificateService
                 }
 
                 $env->save();
-                $this->recordSslActivity($env->site, $env, $checkedHost, $previousSslStatus, $env->ssl_status);
+                $site = $env->site instanceof Site ? $env->site : null;
+                $this->recordSslActivity($site, $env, $checkedHost, $previousSslStatus, $env->ssl_status);
             });
 
         Site::query()
@@ -68,7 +69,8 @@ class TenantCertificateService
                     if ($domain instanceof SiteDomain) {
                         $previousSslStatus = $domain->ssl_status;
                         $domain->update(['ssl_status' => $ok ? 'active' : 'failed']);
-                        $this->recordSslActivity($site, null, $host, $previousSslStatus, $domain->fresh()->ssl_status);
+                        $domain->refresh();
+                        $this->recordSslActivity($site, null, $host, $previousSslStatus, $domain->ssl_status);
                     }
                 }
 
@@ -79,7 +81,8 @@ class TenantCertificateService
                 } elseif ($site->custom_domain) {
                     $previousSslStatus = $site->ssl_status;
                     $site->update(['ssl_status' => ($results[$site->custom_domain] ?? false) ? 'active' : 'failed']);
-                    $this->recordSslActivity($site->fresh(), null, $site->custom_domain, $previousSslStatus, $site->fresh()->ssl_status);
+                    $site->refresh();
+                    $this->recordSslActivity($site, null, $site->custom_domain, $previousSslStatus, $site->ssl_status);
                 }
             });
 
@@ -99,7 +102,9 @@ class TenantCertificateService
         $primaryHost = parse_url($env->url, PHP_URL_HOST);
         if ($primaryHost && isset($results[$primaryHost])) {
             $env->update(['ssl_status' => $results[$primaryHost] ? 'active' : 'failed']);
-            $this->recordSslActivity($env->site, $env, $primaryHost, $previousSslStatus, $env->fresh()->ssl_status);
+            $env->refresh();
+            $site = $env->site instanceof Site ? $env->site : null;
+            $this->recordSslActivity($site, $env, $primaryHost, $previousSslStatus, $env->ssl_status);
         }
 
         return $results;
@@ -177,7 +182,7 @@ class TenantCertificateService
             : "SSL certificate check failed for {$host}.";
 
         Action::create([
-            'site_id' => $site?->id ?? $env?->site_id,
+            'site_id' => $site ? $site->id : $env?->site_id,
             'environment_id' => $env?->id,
             'user_id' => null,
             'type' => 'ssl',
