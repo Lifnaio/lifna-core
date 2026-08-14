@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\SiteDomain;
@@ -26,20 +27,26 @@ class TenantCertificateService
             ->with('site')
             ->get()
             ->each(function (Environment $env) use (&$results): void {
+                $previousSslStatus = $env->ssl_status;
+
                 foreach ($this->hostsForEnvironment($env) as $host) {
                     $results[$host] = $this->ensureHost($host);
                 }
 
+                $checkedHost = null;
                 $primaryHost = parse_url($env->url, PHP_URL_HOST);
                 if ($primaryHost && isset($results[$primaryHost])) {
                     $env->ssl_status = $results[$primaryHost] ? 'active' : 'failed';
+                    $checkedHost = $primaryHost;
                 }
 
                 if ($env->custom_domain && $env->custom_domain_verified) {
                     $env->ssl_status = $results[$env->custom_domain] ? 'active' : 'failed';
+                    $checkedHost = $env->custom_domain;
                 }
 
                 $env->save();
+                $this->recordSslActivity($env->site, $env, $checkedHost, $previousSslStatus, $env->ssl_status);
             });
 
         Site::query()
@@ -59,7 +66,9 @@ class TenantCertificateService
 
                     $domain = $site->domains->firstWhere('domain', $host);
                     if ($domain instanceof SiteDomain) {
+                        $previousSslStatus = $domain->ssl_status;
                         $domain->update(['ssl_status' => $ok ? 'active' : 'failed']);
+                        $this->recordSslActivity($site, null, $host, $previousSslStatus, $domain->fresh()->ssl_status);
                     }
                 }
 
@@ -68,7 +77,9 @@ class TenantCertificateService
                 if ($primary) {
                     $site->update(['ssl_status' => $primary->ssl_status]);
                 } elseif ($site->custom_domain) {
+                    $previousSslStatus = $site->ssl_status;
                     $site->update(['ssl_status' => ($results[$site->custom_domain] ?? false) ? 'active' : 'failed']);
+                    $this->recordSslActivity($site->fresh(), null, $site->custom_domain, $previousSslStatus, $site->fresh()->ssl_status);
                 }
             });
 
@@ -79,6 +90,7 @@ class TenantCertificateService
     {
         $this->router->regenerate();
 
+        $previousSslStatus = $env->ssl_status;
         $results = [];
         foreach ($this->hostsForEnvironment($env) as $host) {
             $results[$host] = $this->ensureHost($host);
@@ -87,6 +99,7 @@ class TenantCertificateService
         $primaryHost = parse_url($env->url, PHP_URL_HOST);
         if ($primaryHost && isset($results[$primaryHost])) {
             $env->update(['ssl_status' => $results[$primaryHost] ? 'active' : 'failed']);
+            $this->recordSslActivity($env->site, $env, $primaryHost, $previousSslStatus, $env->fresh()->ssl_status);
         }
 
         return $results;
@@ -151,5 +164,35 @@ class TenantCertificateService
 
             return false;
         }
+    }
+
+    private function recordSslActivity(?Site $site, ?Environment $env, ?string $host, ?string $before, ?string $after): void
+    {
+        if (! $host || $before === $after || ! in_array($after, ['active', 'failed'], true)) {
+            return;
+        }
+
+        $message = $after === 'active'
+            ? "SSL certificate active for {$host}."
+            : "SSL certificate check failed for {$host}.";
+
+        Action::create([
+            'site_id' => $site?->id ?? $env?->site_id,
+            'environment_id' => $env?->id,
+            'user_id' => null,
+            'type' => 'ssl',
+            'status' => $after === 'active' ? 'success' : 'failed',
+            'progress' => 100,
+            'message' => $message,
+            'log' => '[' . now()->toTimeString() . '] ' . $message . "\n",
+            'metadata' => [
+                'host' => $host,
+                'previous_ssl_status' => $before,
+                'ssl_status' => $after,
+            ],
+            'started_at' => now(),
+            'finished_at' => now(),
+            'duration_seconds' => 0,
+        ]);
     }
 }
