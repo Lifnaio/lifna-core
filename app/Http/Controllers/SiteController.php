@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\BillingService;
 use App\Services\DomainVerifier;
 use App\Services\GitHubService;
+use App\Services\SiteProvisioningService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -186,7 +187,7 @@ class SiteController extends Controller
 
         if ($branches === [] && $productionEnvironment instanceof Environment && $productionEnvironment->status === 'active') {
             try {
-                $branches = app(\App\Services\SiteProvisioningService::class)
+                $branches = app(SiteProvisioningService::class)
                     ->listBranches($productionEnvironment);
             } catch (\Throwable) {
                 $branches = [];
@@ -338,7 +339,7 @@ class SiteController extends Controller
                 $site->update(['bunny_last_error' => $e->getMessage()]);
             }
         }
-        $productionEnvironment = $site->productionEnvironment;
+        $productionEnvironment = $this->refreshProductionRuntimeConfig($this->refreshSiteWithPrimary($site));
         if ($productionEnvironment instanceof Environment) {
             \App\Jobs\EnsureTenantCertificatesJob::dispatch($productionEnvironment->id)->onQueue('default');
         }
@@ -386,14 +387,51 @@ class SiteController extends Controller
                 $site->update(['bunny_last_error' => $e->getMessage()]);
             }
 
+            $this->refreshProductionRuntimeConfig($this->refreshSiteWithPrimary($site));
+
             return;
         }
 
         app(\App\Services\TraefikRouter::class)->regenerate();
-        $productionEnvironment = $site->productionEnvironment;
+        $productionEnvironment = $this->refreshProductionRuntimeConfig($this->refreshSiteWithPrimary($site));
         if ($productionEnvironment instanceof Environment) {
             \App\Jobs\EnsureTenantCertificatesJob::dispatch($productionEnvironment->id)->onQueue('default');
         }
+    }
+
+    private function refreshProductionRuntimeConfig(Site $site): ?Environment
+    {
+        $productionEnvironment = $site->relationLoaded('productionEnvironment')
+            ? $site->productionEnvironment
+            : $site->productionEnvironment()->first();
+
+        if (! $productionEnvironment instanceof Environment || blank($productionEnvironment->server_path)) {
+            return $productionEnvironment instanceof Environment ? $productionEnvironment : null;
+        }
+
+        $freshEnvironment = $productionEnvironment->fresh(['site.domains']);
+        if ($freshEnvironment instanceof Environment) {
+            $productionEnvironment = $freshEnvironment;
+        }
+
+        try {
+            $result = app(SiteProvisioningService::class)->prepareRuntimeConfig($productionEnvironment);
+            if (! ($result['success'] ?? false)) {
+                Log::warning('Failed to refresh production runtime config after domain change', [
+                    'site' => $site->slug,
+                    'environment' => $productionEnvironment->slug,
+                    'output' => $result['output'] ?? '',
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Failed to refresh production runtime config after domain change', [
+                'site' => $site->slug,
+                'environment' => $productionEnvironment->slug,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $productionEnvironment;
     }
 
     private function ensureDomainBelongsToSite(Site $site, SiteDomain $domain): void
@@ -492,7 +530,7 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'],
         ]);
 
-        $provisioner = app(\App\Services\SiteProvisioningService::class);
+        $provisioner = app(SiteProvisioningService::class);
         $recorder = app(\App\Services\ActionRecorder::class);
 
         foreach ($site->environments()->get() as $env) {
@@ -713,7 +751,7 @@ class SiteController extends Controller
      */
     private function restartAllEnvs(Site $site, string $reason): void
     {
-        $provisioner = app(\App\Services\SiteProvisioningService::class);
+        $provisioner = app(SiteProvisioningService::class);
         $recorder = app(\App\Services\ActionRecorder::class);
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
             if (! $env instanceof Environment) {

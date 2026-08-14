@@ -37,6 +37,7 @@ class SiteSettingsGenerator
         }
 
         $php .= $this->runtimeEssentialsBlock($site, $env);
+        $php .= $this->canonicalDomainRedirectBlock($site);
         $php .= $this->cdnBlock($site);
         $php .= $this->siteAccessBlock($site);
 
@@ -115,6 +116,51 @@ PHP;
         $host = trim($host);
 
         return $host === '' ? null : $host;
+    }
+
+    private function canonicalDomainRedirectBlock(Site $site): string
+    {
+        $primary = $site->relationLoaded('domains')
+            ? $site->domains->first(fn ($domain): bool => $domain->is_primary && $domain->verified)
+            : $site->domains()->where('is_primary', true)->where('verified', true)->first();
+
+        if (! $primary || blank($primary->domain)) {
+            return '';
+        }
+
+        $canonicalHost = strtolower((string) $primary->domain);
+        $redirectHosts = collect($site->verifiedCustomDomains())
+            ->map(fn (string $domain): string => strtolower($domain))
+            ->reject(fn (string $domain): bool => $domain === $canonicalHost)
+            ->values()
+            ->all();
+
+        if ($redirectHosts === []) {
+            return '';
+        }
+
+        $encodedCanonicalHost = var_export($canonicalHost, true);
+        $encodedRedirectHosts = var_export(array_fill_keys($redirectHosts, true), true);
+
+        return <<<PHP
+
+// --- Canonical domain redirects (managed by Lifna) ---
+\$lifnaCanonicalHost = {$encodedCanonicalHost};
+\$lifnaRedirectHosts = {$encodedRedirectHosts};
+\$lifnaForwardedHost = \$_SERVER['HTTP_X_FORWARDED_HOST'] ?? \$_SERVER['HTTP_HOST'] ?? '';
+if (is_string(\$lifnaForwardedHost) && \$lifnaForwardedHost !== '') {
+    \$lifnaRequestHost = trim(explode(',', \$lifnaForwardedHost)[0]);
+    \$lifnaRequestHost = strtolower(preg_replace('/:\\d+$/', '', \$lifnaRequestHost) ?: \$lifnaRequestHost);
+
+    if (isset(\$lifnaRedirectHosts[\$lifnaRequestHost]) && \$lifnaRequestHost !== \$lifnaCanonicalHost) {
+        \$lifnaRequestUri = \$_SERVER['REQUEST_URI'] ?? '/';
+        header('Location: https://' . \$lifnaCanonicalHost . \$lifnaRequestUri, true, 301);
+        exit;
+    }
+}
+
+
+PHP;
     }
 
     private function redisBlock(Site $site): string

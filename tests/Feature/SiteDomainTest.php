@@ -176,6 +176,34 @@ test('site settings trust all verified production custom domains', function (): 
         ->toContain('^example\\\\.com$');
 });
 
+test('site settings redirect verified secondary domains to the default domain', function (): void {
+    $site = Site::factory()->create(['slug' => 'canonical']);
+    $env = Environment::factory()->for($site)->create([
+        'url' => 'https://canonical.lifna.site',
+    ]);
+
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'edenarchitecture.co.uk',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.edenarchitecture.co.uk',
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    $env->setRelation('site', $site->fresh(['domains']));
+    $settings = app(SiteSettingsGenerator::class)->generate($env);
+
+    expect($settings)
+        ->toContain('$lifnaCanonicalHost = \'edenarchitecture.co.uk\';')
+        ->toContain('\'www.edenarchitecture.co.uk\' => true')
+        ->toContain('HTTP_X_FORWARDED_HOST')
+        ->toContain('Location: https://');
+});
+
 test('bunny apex domains verify when dns is flattened to bunny edge addresses', function (): void {
     $site = Site::factory()->create([
         'slug' => 'bunny-site',
