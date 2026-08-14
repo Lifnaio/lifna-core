@@ -182,7 +182,7 @@ class TenantCertificateService
             : "SSL certificate check failed for {$host}.";
 
         Action::create([
-            'site_id' => $site ? $site->id : $env?->site_id,
+            'site_id' => $site instanceof Site ? $site->id : $env?->site_id,
             'environment_id' => $env?->id,
             'user_id' => null,
             'type' => 'ssl',
