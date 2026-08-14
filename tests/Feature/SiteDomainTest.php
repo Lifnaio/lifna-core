@@ -326,6 +326,7 @@ test('bunny canonical redirects send secondary domains to the default domain', f
         && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/stale-rule');
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && ! array_key_exists('Guid', $request->data())
         && $request['ActionType'] === 1
         && $request['ActionParameter1'] === 'https://edenarchitecture.co.uk{{path}}'
         && $request['ActionParameter2'] === '301'

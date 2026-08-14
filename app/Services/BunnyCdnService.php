@@ -223,7 +223,6 @@ class BunnyCdnService
 
             $description = $this->canonicalRedirectDescription($fromHost, $canonicalHost);
             $desiredRules[$description] = [
-                'Guid' => $this->canonicalRedirectGuid($site, $fromHost, $canonicalHost),
                 'ActionType' => 1,
                 'ActionParameter1' => "https://{$canonicalHost}{{path}}",
                 'ActionParameter2' => '301',
@@ -252,6 +251,11 @@ class BunnyCdnService
             }
 
             if (array_key_exists($description, $desiredRules)) {
+                $guid = $rule['Guid'] ?? null;
+                if (is_string($guid) && $guid !== '') {
+                    $desiredRules[$description]['Guid'] = $guid;
+                }
+
                 continue;
             }
 
@@ -405,20 +409,6 @@ class BunnyCdnService
     private function canonicalRedirectDescription(string $fromHost, string $toHost): string
     {
         return "Lifna canonical redirect: {$fromHost} -> {$toHost}";
-    }
-
-    private function canonicalRedirectGuid(Site $site, string $fromHost, string $toHost): string
-    {
-        $hash = substr(hash('sha256', "{$site->id}:{$fromHost}:{$toHost}"), 0, 32);
-
-        return sprintf(
-            '%s-%s-%s-%s-%s',
-            substr($hash, 0, 8),
-            substr($hash, 8, 4),
-            substr($hash, 12, 4),
-            substr($hash, 16, 4),
-            substr($hash, 20, 12),
-        );
     }
 
     private function errorMessage(Response $response, string $fallback): string
