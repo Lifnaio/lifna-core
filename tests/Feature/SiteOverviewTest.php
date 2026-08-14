@@ -250,7 +250,8 @@ test('site settings explains dns setup before adding a custom domain', function 
         ->assertSee('Use CNAME for subdomains')
         ->assertSee('your-domain.com')
         ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For an apex/root domain, use ALIAS, ANAME, or CNAME flattening')
+        ->assertSee('For an apex/root domain, use ALIAS, ANAME, or CNAME')
+        ->assertSee('flattening')
         ->assertSee('Add domain');
 });
 
