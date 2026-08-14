@@ -71,7 +71,7 @@ class DomainVerifier
             'domain_last_checked_at' => now(),
             'domain_check_error' => $error,
             // SSL is auto-issued by Traefik/Let's Encrypt once DNS verifies. Reflect that here:
-            'ssl_status' => $status === 'verified' ? 'pending' : 'none',
+            'ssl_status' => $this->sslStatusAfterVerification($status, $site->ssl_status),
         ]);
 
         return ['status' => $site->domain_status, 'message' => $error ?? 'Verified.'];
@@ -126,7 +126,7 @@ class DomainVerifier
             'verified' => $status === 'verified',
             'last_checked_at' => now(),
             'check_error' => $error,
-            'ssl_status' => $status === 'verified' ? 'pending' : 'none',
+            'ssl_status' => $this->sslStatusAfterVerification($status, $domain->ssl_status),
         ]);
 
         if ($domain->is_primary) {
@@ -230,9 +230,18 @@ class DomainVerifier
             'custom_domain_verified' => $status === 'verified',
             'domain_last_checked_at' => now(),
             'domain_check_error' => $error,
-            'ssl_status' => $status === 'verified' ? 'pending' : 'none',
+            'ssl_status' => $this->sslStatusAfterVerification($status, $env->ssl_status),
         ]);
 
         return ['status' => $env->domain_status, 'message' => $error ?? 'Verified.'];
+    }
+
+    private function sslStatusAfterVerification(string $domainStatus, ?string $currentSslStatus): string
+    {
+        if ($domainStatus !== 'verified') {
+            return 'none';
+        }
+
+        return $currentSslStatus === 'active' ? 'active' : 'pending';
     }
 }

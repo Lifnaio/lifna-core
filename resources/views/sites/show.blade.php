@@ -47,7 +47,6 @@
     $planFeatureCopy = $isFreeTrial
         ? 'Keeps custom domains, SSL, MariaDB, and production limits available on this site.'
         : 'Adds custom domains, SSL, MariaDB, and production limits to this site.';
-    $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
     $siteDomains = $site->domains;
     if ($siteDomains->isEmpty() && $site->custom_domain) {
         $siteDomains = collect([
@@ -417,95 +416,30 @@
                     </div>
                 </dl>
 
-                @if ($siteDomains->isNotEmpty())
-                    <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                        <summary class="cursor-pointer text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded">
-                            Domain setup
-                        </summary>
-                        <div class="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">
-                            <p>Create this DNS record with your domain provider for each domain. For a root domain like example.com, use ALIAS, ANAME, or CNAME
-                                flattening to the same target.</p>
-                            <code class="mt-2 block rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700 break-all">CNAME your-domain.com ->
-                                {{ $customDomainTarget }}</code>
+                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="min-w-0">
+                            <p class="text-xs font-semibold text-slate-700">Domains</p>
+                            @if ($siteDomains->isNotEmpty())
+                                <p class="mt-1 text-xs text-slate-500">
+                                    {{ $siteDomains->where('verified', true)->count() }} verified of {{ $siteDomains->count() }}
+                                </p>
+                            @else
+                                <p class="mt-1 text-xs text-slate-500">{{ $site->isFree() ? 'Available on Live' : 'Not configured' }}</p>
+                            @endif
                         </div>
-                        <div class="mt-3 space-y-2">
-                            @foreach ($siteDomains as $domain)
-                                @php
-                                    $dnsTone =
-                                        ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$domain->domain_status] ??
-                                        'neutral';
-                                    $sslTone =
-                                        ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$domain->ssl_status] ??
-                                        'neutral';
-                                @endphp
-                                <div class="rounded-lg border border-slate-200 bg-white p-3">
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <code class="max-w-full truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{{ $domain->domain }}</code>
-                                        @if ($domain->is_primary)
-                                            <x-badge tone="info">Default</x-badge>
-                                        @endif
-                                        <x-badge :tone="$dnsTone">DNS {{ ucfirst($domain->domain_status) }}</x-badge>
-                                        <x-badge :tone="$sslTone">SSL {{ ucfirst($domain->ssl_status) }}</x-badge>
-                                    </div>
-                                    @if ($domain->check_error)
-                                        <p class="mt-2 text-xs text-red-600">{{ $domain->check_error }}</p>
-                                    @endif
-                                    @if ($domain->last_checked_at)
-                                        <p class="mt-2 text-xs text-slate-400">Last checked {{ $domain->last_checked_at->diffForHumans() }}</p>
-                                    @endif
-                                    @if ($domain->id)
-                                        <div class="mt-2 flex flex-wrap gap-2">
-                                            <form method="POST" action="{{ route('sites.domains.verify', [$site->slug, $domain->id]) }}">
-                                                @csrf
-                                                <x-button variant="ghost" size="sm">Verify now</x-button>
-                                            </form>
-                                            @if ($domain->verified && !$domain->is_primary)
-                                                <form method="POST" action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
-                                                    @csrf
-                                                    <x-button variant="ghost" size="sm">Make default</x-button>
-                                                </form>
-                                            @endif
-                                            <form method="POST" action="{{ route('sites.domains.remove', [$site->slug, $domain->id]) }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <x-button variant="ghost" size="sm">Remove</x-button>
-                                            </form>
-                                        </div>
-                                    @else
-                                        <form method="POST" action="{{ route('sites.domain.verify', $site->slug) }}" class="mt-2">
-                                            @csrf
-                                            <x-button variant="ghost" size="sm">Verify now</x-button>
-                                        </form>
-                                    @endif
-                                </div>
-                            @endforeach
-                        </div>
-                        <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="mt-3 space-y-2">
-                            @csrf
-                            <input type="text" name="custom_domain" placeholder="another.example.com" required
-                                class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                            <x-button variant="primary" size="sm" class="w-full">Add another domain</x-button>
-                        </form>
-                    </details>
-                @elseif (!$site->isFree())
-                    <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                        <summary class="cursor-pointer text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded">
-                            Add custom domain
-                        </summary>
-                        <div class="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">
-                            <p>Use a CNAME for www or another subdomain, then verify it here once DNS has propagated.</p>
-                            <code class="mt-2 block rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700 break-all">www.example.com ->
-                                {{ $customDomainTarget }}</code>
-                            <p class="mt-2">For a root domain like example.com, use ALIAS, ANAME, or CNAME flattening to the same target.</p>
-                        </div>
-                        <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="mt-3 space-y-2">
-                            @csrf
-                            <input type="text" name="custom_domain" placeholder="www.example.com" required
-                                class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                            <x-button variant="primary" size="sm" class="w-full">Add domain</x-button>
-                        </form>
-                    </details>
-                @endif
+                        <a href="{{ route('sites.settings', $site->slug) }}#domains"
+                            class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                            <iconify-icon icon="lucide:globe"></iconify-icon>
+                            Manage
+                        </a>
+                    </div>
+                    @if ($primaryDomain?->check_error)
+                        <p class="mt-2 text-xs text-red-600">{{ $primaryDomain->check_error }}</p>
+                    @elseif ($primaryDomain?->last_checked_at)
+                        <p class="mt-2 text-xs text-slate-400">Last checked {{ $primaryDomain->last_checked_at->diffForHumans() }}</p>
+                    @endif
+                </div>
 
                 <div class="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
                     <a href="{{ route('sites.settings', $site->slug) }}"

@@ -4,6 +4,22 @@
     $bunnyConfigured = $bunnyService->configured();
     $bunnyOrigin = $bunnyService->originUrl($site);
     $buildCommands = $site->buildCommands()->get();
+    $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
+    $siteDomains = $site->domains;
+    if ($siteDomains->isEmpty() && $site->custom_domain) {
+        $siteDomains = collect([
+            (object) [
+                'id' => null,
+                'domain' => $site->custom_domain,
+                'is_primary' => true,
+                'verified' => $site->custom_domain_verified,
+                'domain_status' => $site->domain_status,
+                'ssl_status' => $site->ssl_status,
+                'check_error' => $site->domain_check_error,
+                'last_checked_at' => $site->domain_last_checked_at,
+            ],
+        ]);
+    }
     $environmentTypeOptions = [
         'production' => 'Production',
         'development' => 'Development',
@@ -41,6 +57,106 @@
                     </label>
                     <x-button variant="primary" size="sm" icon="lucide:save">Save site name</x-button>
                 </form>
+            </x-card>
+
+            <x-card id="domains" title="Domains" subtitle="Production hostnames, DNS verification, and the default public URL.">
+                <div class="space-y-4">
+                    @if ($site->isFree())
+                        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                            Activate Live before adding production domains.
+                        </div>
+                    @else
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                            <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-slate-900">DNS target</p>
+                                    <p class="mt-1 text-xs text-slate-500">Use CNAME for subdomains. For an apex/root domain, use ALIAS, ANAME, or CNAME flattening.</p>
+                                </div>
+                                <code
+                                    class="block min-w-0 break-all rounded-lg bg-white px-3 py-2 font-mono text-xs text-slate-800 ring-1 ring-slate-200">CNAME your-domain.com -> {{ $customDomainTarget }}</code>
+                            </div>
+                        </div>
+
+                        @if ($siteDomains->isNotEmpty())
+                            <div class="overflow-hidden rounded-xl border border-slate-200">
+                                <div class="divide-y divide-slate-200">
+                                    @foreach ($siteDomains as $domain)
+                                        @php
+                                            $dnsTone =
+                                                ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][
+                                                    $domain->domain_status
+                                                ] ?? 'neutral';
+                                            $sslTone =
+                                                ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$domain->ssl_status] ??
+                                                'neutral';
+                                        @endphp
+                                        <div class="bg-white p-4">
+                                            <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                                                <div class="min-w-0 space-y-2">
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        <code
+                                                            class="max-w-full truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{{ $domain->domain }}</code>
+                                                        @if ($domain->is_primary)
+                                                            <x-badge tone="info">Default</x-badge>
+                                                        @endif
+                                                        <x-badge :tone="$dnsTone">DNS {{ ucfirst($domain->domain_status) }}</x-badge>
+                                                        <x-badge :tone="$sslTone">SSL {{ ucfirst($domain->ssl_status) }}</x-badge>
+                                                    </div>
+                                                    @if ($domain->check_error)
+                                                        <p class="text-xs text-red-600">{{ $domain->check_error }}</p>
+                                                    @endif
+                                                    @if ($domain->last_checked_at)
+                                                        <p class="text-xs text-slate-400">Last checked {{ $domain->last_checked_at->diffForHumans() }}</p>
+                                                    @endif
+                                                </div>
+
+                                                <div class="flex shrink-0 flex-wrap gap-2">
+                                                    @if ($domain->id)
+                                                        <form method="POST" action="{{ route('sites.domains.verify', [$site->slug, $domain->id]) }}">
+                                                            @csrf
+                                                            <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
+                                                        </form>
+                                                        @if ($domain->verified && !$domain->is_primary)
+                                                            <form method="POST" action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
+                                                                @csrf
+                                                                <x-button variant="secondary" size="sm" icon="lucide:star">Set default</x-button>
+                                                            </form>
+                                                        @endif
+                                                        <form method="POST" action="{{ route('sites.domains.remove', [$site->slug, $domain->id]) }}"
+                                                            onsubmit="return confirm('Remove this domain?')">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <x-button variant="ghost" size="sm" icon="lucide:trash-2">Remove</x-button>
+                                                        </form>
+                                                    @else
+                                                        <form method="POST" action="{{ route('sites.domain.verify', $site->slug) }}">
+                                                            @csrf
+                                                            <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
+                                                        </form>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @else
+                            <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                                No production domains configured.
+                            </div>
+                        @endif
+
+                        <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="grid gap-3 sm:grid-cols-[minmax(0,1fr),auto]">
+                            @csrf
+                            <label class="block">
+                                <span class="sr-only">Domain</span>
+                                <input type="text" name="custom_domain" placeholder="www.example.com" required
+                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            </label>
+                            <x-button variant="primary" size="sm" icon="lucide:plus">Add domain</x-button>
+                        </form>
+                    @endif
+                </div>
             </x-card>
 
             <x-card title="Runtime" subtitle="The PHP version is site-wide and restarts provisioned environments when changed.">

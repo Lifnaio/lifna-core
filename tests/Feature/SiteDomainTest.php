@@ -253,6 +253,41 @@ test('bunny activation marks the matching site domain ssl active', function (): 
         ->and($domain->fresh()->ssl_status)->toBe('active');
 });
 
+test('domain verification preserves active ssl status', function (): void {
+    config(['lifna.bunny.enabled' => true]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'lifna-bunny-site.b-cdn.net',
+        'ssl_status' => 'active',
+    ]);
+    $domain = SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+        'ssl_status' => 'active',
+    ]);
+
+    $verifier = new class extends DomainVerifier
+    {
+        protected function dnsRecords(string $domain, int $type): array
+        {
+            if ($domain === 'example.com' && $type === DNS_CNAME) {
+                return [['target' => 'lifna-bunny-site.b-cdn.net']];
+            }
+
+            return [];
+        }
+    };
+
+    $verifier->verifySiteDomain($domain);
+
+    expect($domain->fresh()->ssl_status)->toBe('active')
+        ->and($site->fresh()->ssl_status)->toBe('active');
+});
+
 test('scheduled domain verification retries bunny activation for verified pending domains', function (): void {
     config([
         'lifna.bunny.enabled' => true,
