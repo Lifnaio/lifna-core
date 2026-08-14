@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\SiteDomain;
@@ -250,7 +251,8 @@ test('bunny activation marks the matching site domain ssl active', function (): 
     app(App\Services\BunnyCdnService::class)->activateCustomHostnameFor($site, 'example.com');
 
     expect($site->fresh()->ssl_status)->toBe('active')
-        ->and($domain->fresh()->ssl_status)->toBe('active');
+        ->and($domain->fresh()->ssl_status)->toBe('active')
+        ->and(Action::where('type', 'ssl')->where('site_id', $site->id)->where('status', 'success')->exists())->toBeTrue();
 });
 
 test('domain verification preserves active ssl status', function (): void {

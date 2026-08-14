@@ -101,6 +101,7 @@ class Action extends Model
             'promote' => 'Branch merge',
             'cron' => 'Cron',
             'cdn' => 'CDN',
+            'ssl' => 'SSL',
             'code_push' => 'Code push',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
@@ -167,6 +168,7 @@ class Action extends Model
             'promote' => 'Branch merge',
             'cron' => 'Cron run',
             'cdn' => 'CDN update',
+            'ssl' => 'SSL certificate',
             'code_push' => 'Code push',
         ];
         $verb = $verbs[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type));

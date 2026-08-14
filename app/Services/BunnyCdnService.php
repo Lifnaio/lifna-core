@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Action;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -142,6 +144,9 @@ class BunnyCdnService
             throw new RuntimeException($this->errorMessage($forceSsl, 'Bunny HTTPS enforcement failed.'));
         }
 
+        $domain = $site->domains()->where('domain', $hostname)->first();
+        $previousSslStatus = $domain instanceof SiteDomain ? $domain->ssl_status : $site->ssl_status;
+
         $site->update([
             'ssl_status' => 'active',
             'bunny_last_synced_at' => now(),
@@ -154,6 +159,30 @@ class BunnyCdnService
                 'ssl_status' => 'active',
                 'check_error' => null,
             ]);
+
+        if ($previousSslStatus !== 'active') {
+            $message = "SSL certificate active for {$hostname}.";
+
+            Action::create([
+                'site_id' => $site->id,
+                'environment_id' => null,
+                'user_id' => null,
+                'type' => 'ssl',
+                'status' => 'success',
+                'progress' => 100,
+                'message' => $message,
+                'log' => '[' . now()->toTimeString() . '] ' . $message . "\n",
+                'metadata' => [
+                    'host' => $hostname,
+                    'provider' => 'bunny',
+                    'previous_ssl_status' => $previousSslStatus,
+                    'ssl_status' => 'active',
+                ],
+                'started_at' => now(),
+                'finished_at' => now(),
+                'duration_seconds' => 0,
+            ]);
+        }
     }
 
     /**
