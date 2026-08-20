@@ -100,7 +100,8 @@ class TraefikRouter
                 }
                 $service = $this->serviceName($env);
                 /** @var SiteDomain|null $primary */
-                $primary = $site->domains->firstWhere('is_primary', true) ?: $site->domains->firstWhere('verified', true);
+                $primary = $site->domains->first(fn (SiteDomain $domain): bool => $domain->is_primary && $domain->verified)
+                    ?: $site->domains->firstWhere('verified', true);
                 if (! $primary && $site->custom_domain && $site->custom_domain_verified) {
                     $custom = $service . '-site-custom';
                     $routers[$custom] = $this->routerDefinition($site->custom_domain, $service, $this->usesHttps($env));

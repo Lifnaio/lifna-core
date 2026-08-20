@@ -112,6 +112,39 @@ test('traefik redirects verified secondary production domains to the default', f
         ->toContain('https://www.example.com/${1}');
 });
 
+test('traefik ignores an unverified primary domain when routing live domains', function (): void {
+    $site = Site::factory()->create(['slug' => 'pending-default']);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'url' => 'https://pending-default.lifna.io',
+        'server_path' => 'pending-default-main-data',
+    ]);
+
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.example.com',
+        'is_primary' => true,
+        'verified' => false,
+        'domain_status' => 'pending',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    $path = tempnam(sys_get_temp_dir(), 'lifna-traefik-');
+
+    (new TraefikRouter($path))->regenerate();
+
+    $yaml = file_get_contents($path);
+
+    expect($yaml)
+        ->toContain('Host(`example.com`)')
+        ->not->toContain('Host(`www.example.com`)')
+        ->not->toContain('https://www.example.com/${1}');
+});
+
 test('adding a verified live domain redirects the production platform domain to the default', function (): void {
     Queue::fake();
 
