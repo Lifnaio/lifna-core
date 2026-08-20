@@ -83,11 +83,11 @@
             @if ($prodEnv)
                 <a href="{{ route('environments.open', [$site->slug, $prodEnv->slug]) }}" target="_blank"
                     class="text-purple-700 hover:underline inline-flex items-center gap-1">
-                    {{ $site->main_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                    {{ $site->default_domain_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
                 </a>
             @else
-                <a href="{{ $site->main_url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
-                    {{ $site->main_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                <a href="{{ $site->default_domain_url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                    {{ $site->default_domain_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
                 </a>
             @endif
         </x-slot:meta>

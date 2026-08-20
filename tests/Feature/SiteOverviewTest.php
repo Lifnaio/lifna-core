@@ -236,6 +236,38 @@ test('site overview links domain management to settings', function (): void {
         ->assertDontSee('Add domain');
 });
 
+test('site overview shows configured default domain while dns is pending', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'james-pittam',
+        'custom_domain' => 'www.james-pittam.co.uk',
+        'custom_domain_verified' => false,
+        'domain_status' => 'pending',
+    ]);
+    Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'master',
+        'url' => 'https://james-pittam.lifna.site',
+        'server_path' => 'james-pittam-main-data',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.james-pittam.co.uk',
+        'is_primary' => true,
+        'verified' => false,
+        'domain_status' => 'pending',
+        'ssl_status' => 'none',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('https://www.james-pittam.co.uk')
+        ->assertDontSee('https://james-pittam.lifna.site');
+});
+
 test('site settings explains dns setup before adding a custom domain', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
