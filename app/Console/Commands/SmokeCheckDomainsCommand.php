@@ -73,7 +73,33 @@ class SmokeCheckDomainsCommand extends Command
      */
     private function checkDomain(string $domain, int $maxRedirects): array
     {
-        $url = 'https://' . strtolower($domain) . '/';
+        $finalUrl = '';
+        $status = null;
+
+        foreach (['/', '/user'] as $path) {
+            $result = $this->checkUrl('https://' . strtolower($domain) . $path, $maxRedirects);
+
+            if (! $result['ok']) {
+                return $result;
+            }
+
+            $finalUrl = $result['final_url'];
+            $status = $result['status'];
+        }
+
+        return [
+            'ok' => true,
+            'status' => $status,
+            'final_url' => $finalUrl,
+            'message' => 'OK',
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, status: int|null, final_url: string, message: string}
+     */
+    private function checkUrl(string $url, int $maxRedirects): array
+    {
         $seen = [];
 
         for ($redirects = 0; $redirects <= $maxRedirects; $redirects++) {
@@ -105,6 +131,10 @@ class SmokeCheckDomainsCommand extends Command
 
                 $nextUrl = $this->resolveRedirect($url, $location);
                 $normalizedNextUrl = $this->normalizeUrl($nextUrl);
+
+                if (parse_url($url, PHP_URL_SCHEME) === 'https' && parse_url($nextUrl, PHP_URL_SCHEME) === 'http') {
+                    return $this->failure($status, $url, "HTTPS URL redirected to insecure URL {$nextUrl}.");
+                }
 
                 if ($normalizedNextUrl === $normalizedUrl) {
                     return $this->failure($status, $url, "Self-redirect detected to {$nextUrl}.");

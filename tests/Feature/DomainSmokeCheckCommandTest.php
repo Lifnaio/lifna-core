@@ -50,12 +50,43 @@ test('domain smoke check follows healthy canonical redirects', function (): void
             'Location' => 'https://example.com/',
         ]),
         'https://example.com/' => Http::response('', 200),
+        'https://www.example.com/user' => Http::response('', 301, [
+            'Location' => 'https://example.com/user/login',
+        ]),
+        'https://example.com/user/login' => Http::response('', 200),
     ]);
 
     $this->artisan('lifna:smoke-check-domains', ['--site' => 'healthy-site'])
-        ->expectsOutputToContain('ok: healthy-site: www.example.com -> https://example.com/ (200)')
+        ->expectsOutputToContain('ok: healthy-site: www.example.com -> https://example.com/user/login (200)')
         ->expectsOutput('Checked 1 live domain(s); all healthy.')
         ->assertSuccessful();
+});
+
+test('domain smoke check fails when login redirects to http', function (): void {
+    $site = Site::factory()->create(['slug' => 'login-site']);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'status' => 'active',
+        'server_path' => 'login-site-main-data',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'example.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    Http::fake([
+        'https://example.com/' => Http::response('', 200),
+        'https://example.com/user' => Http::response('', 302, [
+            'Location' => 'http://example.com/user/login',
+        ]),
+    ]);
+
+    $this->artisan('lifna:smoke-check-domains', ['--site' => 'login-site'])
+        ->expectsOutputToContain('HTTPS URL redirected to insecure URL http://example.com/user/login.')
+        ->expectsOutput('Checked 1 live domain(s); 1 failed.')
+        ->assertFailed();
 });
 
 test('domain smoke check is scheduled', function (): void {

@@ -99,6 +99,17 @@ PHP;
 
 // --- Runtime essentials (managed by Lifna) ---
 \$settings['hash_salt'] = \$settings['hash_salt'] ?? '{$hashSalt}';
+\$settings['reverse_proxy'] = true;
+\$settings['reverse_proxy_addresses'] = [\$_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'];
+\$settings['reverse_proxy_trusted_headers'] =
+    \Symfony\Component\HttpFoundation\Request::HEADER_X_FORWARDED_FOR |
+    \Symfony\Component\HttpFoundation\Request::HEADER_X_FORWARDED_HOST |
+    \Symfony\Component\HttpFoundation\Request::HEADER_X_FORWARDED_PORT |
+    \Symfony\Component\HttpFoundation\Request::HEADER_X_FORWARDED_PROTO;
+if (isset(\$_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) \$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') {
+    \$_SERVER['HTTPS'] = 'on';
+    \$_SERVER['SERVER_PORT'] = '443';
+}
 \$settings['trusted_host_patterns'] = {$encodedPatterns};
 
 
