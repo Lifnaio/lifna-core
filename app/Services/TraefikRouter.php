@@ -48,15 +48,25 @@ class TraefikRouter
             ->whereNotNull('url')
             ->whereNotNull('server_path')
             ->whereHas('site', fn ($query) => $query->whereNotIn('status', ['deleted', 'deleting']))
-            ->with('site')
+            ->with('site.domains')
             ->get()
-            ->each(function (Environment $env) use (&$routers, &$services): void {
+            ->each(function (Environment $env) use (&$routers, &$services, &$middlewares): void {
                 $host = parse_url($env->url, PHP_URL_HOST);
                 if (! $host) {
                     return;
                 }
                 $service = $this->serviceName($env);
-                $routers[$service] = $this->routerDefinition($host, $service, $this->usesHttps($env));
+                $routerMiddlewares = [];
+                if ($env->isProduction() && $env->site instanceof Site) {
+                    $canonicalHost = $this->canonicalHostFor($env->site);
+                    if ($canonicalHost && strcasecmp($host, $canonicalHost) !== 0) {
+                        $middleware = $service . '-platform-redirect';
+                        $middlewares[$middleware] = $this->redirectDefinition($host, $canonicalHost);
+                        $routerMiddlewares[] = $middleware;
+                    }
+                }
+
+                $routers[$service] = $this->routerDefinition($host, $service, $this->usesHttps($env), $routerMiddlewares);
                 $services[$service] = [
                     'loadBalancer' => [
                         'servers' => [
@@ -153,6 +163,24 @@ class TraefikRouter
     private function usesHttps(Environment $env): bool
     {
         return parse_url($env->url, PHP_URL_SCHEME) === 'https';
+    }
+
+    private function canonicalHostFor(Site $site): ?string
+    {
+        $domains = $site->relationLoaded('domains') ? $site->domains : $site->domains()->get();
+        /** @var SiteDomain|null $primary */
+        $primary = $domains->first(fn (SiteDomain $domain): bool => $domain->is_primary && $domain->verified)
+            ?: $domains->first(fn (SiteDomain $domain): bool => $domain->verified);
+
+        if ($primary instanceof SiteDomain && filled($primary->domain)) {
+            return strtolower($primary->domain);
+        }
+
+        if ($site->custom_domain && $site->custom_domain_verified) {
+            return strtolower($site->custom_domain);
+        }
+
+        return null;
     }
 
     /**

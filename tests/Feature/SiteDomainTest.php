@@ -12,6 +12,7 @@ use App\Services\TraefikRouter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Symfony\Component\Yaml\Yaml;
 
 test('owner can add more than one production custom domain', function (): void {
     $user = User::factory()->create([
@@ -111,6 +112,68 @@ test('traefik redirects verified secondary production domains to the default', f
         ->toContain('https://www.example.com/${1}');
 });
 
+test('adding a verified live domain redirects the production platform domain to the default', function (): void {
+    Queue::fake();
+
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'billing_exempt' => true,
+    ]);
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'canonical',
+        'billing_status' => 'free',
+        'custom_domain' => null,
+    ]);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'url' => 'https://canonical.lifna.site',
+        'server_path' => 'canonical-main-data',
+    ]);
+
+    app()->instance(DomainVerifier::class, new class extends DomainVerifier
+    {
+        public function verifySiteDomain(SiteDomain $domain): array
+        {
+            $domain->update([
+                'domain_status' => 'verified',
+                'verified' => true,
+                'last_checked_at' => now(),
+                'check_error' => null,
+                'ssl_status' => 'pending',
+            ]);
+
+            if ($domain->is_primary) {
+                $domain->site?->update([
+                    'custom_domain_verified' => true,
+                    'domain_status' => 'verified',
+                    'ssl_status' => 'pending',
+                ]);
+            }
+
+            return ['status' => 'verified', 'message' => 'Verified.'];
+        }
+    });
+
+    $path = tempnam(sys_get_temp_dir(), 'lifna-traefik-');
+    app()->instance(TraefikRouter::class, new TraefikRouter($path));
+
+    $this->actingAs($user)
+        ->post(route('sites.domain', $site->slug), ['custom_domain' => 'www.example.com'])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $config = Yaml::parseFile($path);
+    $router = $config['http']['routers']['lifna-canonical-main'];
+    $middleware = $config['http']['middlewares']['lifna-canonical-main-platform-redirect']['redirectRegex'];
+
+    expect($router['rule'])->toBe('Host(`canonical.lifna.site`)')
+        ->and($router['middlewares'])->toBe(['lifna-canonical-main-platform-redirect'])
+        ->and($middleware['regex'])->toBe('^https?://canonical\\.lifna\\.site/?(.*)')
+        ->and($middleware['replacement'])->toBe('https://www.example.com/${1}')
+        ->and($middleware['permanent'])->toBeTrue();
+});
+
 test('certificate service warms all verified production custom domains', function (): void {
     Http::fake([
         'https://certs.lifna.io/*' => Http::response('ok'),
@@ -199,6 +262,7 @@ test('site settings redirect verified secondary domains to the default domain', 
 
     expect($settings)
         ->toContain('$lifnaCanonicalHost = \'edenarchitecture.co.uk\';')
+        ->toContain('\'canonical.lifna.site\' => true')
         ->toContain('\'www.edenarchitecture.co.uk\' => true')
         ->toContain('HTTP_X_FORWARDED_HOST')
         ->toContain('Location: https://');
