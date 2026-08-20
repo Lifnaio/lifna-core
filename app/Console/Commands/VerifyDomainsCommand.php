@@ -40,7 +40,7 @@ class VerifyDomainsCommand extends Command
                         $this->activateBunnyHostname($site, $site->custom_domain, $bunny);
                     }
 
-                    if (! $site->hasBunnyCdn() && $before !== 'verified') {
+                    if ($before !== 'verified') {
                         $traefikVerified = true;
                     }
                 }

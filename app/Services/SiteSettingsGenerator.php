@@ -37,7 +37,7 @@ class SiteSettingsGenerator
         }
 
         $php .= $this->runtimeEssentialsBlock($site, $env);
-        $php .= $this->canonicalDomainRedirectBlock($site);
+        $php .= $this->canonicalDomainRedirectBlock($site, $env);
         $php .= $this->cdnBlock($site);
         $php .= $this->siteAccessBlock($site);
 
@@ -118,7 +118,7 @@ PHP;
         return $host === '' ? null : $host;
     }
 
-    private function canonicalDomainRedirectBlock(Site $site): string
+    private function canonicalDomainRedirectBlock(Site $site, Environment $env): string
     {
         $primary = $site->relationLoaded('domains')
             ? $site->domains->first(fn ($domain): bool => $domain->is_primary && $domain->verified)
@@ -129,9 +129,10 @@ PHP;
         }
 
         $canonicalHost = strtolower((string) $primary->domain);
-        $redirectHosts = collect($site->verifiedCustomDomains())
+        $redirectHosts = collect(array_merge($this->productionPlatformHosts($site, $env), $site->verifiedCustomDomains()))
             ->map(fn (string $domain): string => strtolower($domain))
             ->reject(fn (string $domain): bool => $domain === $canonicalHost)
+            ->unique()
             ->values()
             ->all();
 
@@ -161,6 +162,26 @@ if (is_string(\$lifnaForwardedHost) && \$lifnaForwardedHost !== '') {
 
 
 PHP;
+    }
+
+    /** @return array<int, string> */
+    private function productionPlatformHosts(Site $site, Environment $env): array
+    {
+        $hosts = [];
+
+        if ($env->isProduction()) {
+            $host = $this->hostFromUrlOrHost($env->url);
+            if ($host !== null) {
+                $hosts[] = $host;
+            }
+        }
+
+        $domain = config('lifna.domain');
+        if (is_string($domain) && $domain !== '') {
+            $hosts[] = $site->slug . '.' . $domain;
+        }
+
+        return array_values(array_unique($hosts));
     }
 
     private function redisBlock(Site $site): string

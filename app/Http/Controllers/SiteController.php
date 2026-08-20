@@ -391,6 +391,7 @@ class SiteController extends Controller
                 $site->update(['bunny_last_error' => $e->getMessage()]);
             }
 
+            app(\App\Services\TraefikRouter::class)->regenerate();
             $this->refreshProductionRuntimeConfig($this->refreshSiteWithPrimary($site));
 
             return;
