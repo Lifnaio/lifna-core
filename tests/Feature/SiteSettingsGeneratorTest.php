@@ -50,6 +50,19 @@ test('emits runtime essentials for restored settings files', function (): void {
         ->and($out)->toContain('^localhost$');
 });
 
+test('runtime essentials trust forwarded HTTPS for tenant proxies', function (): void {
+    $site = Site::factory()->create(['email_use_platform_relay' => false]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)
+        ->toContain("\$settings['reverse_proxy'] = true")
+        ->toContain('HEADER_X_FORWARDED_PROTO')
+        ->toContain("\$_SERVER['HTTPS'] = 'on'")
+        ->toContain("\$_SERVER['SERVER_PORT'] = '443'");
+});
+
 test('does not emit managed solr config', function (): void {
     $site = Site::factory()->create(['email_use_platform_relay' => false]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
