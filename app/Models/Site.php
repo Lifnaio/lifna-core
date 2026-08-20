@@ -201,6 +201,36 @@ class Site extends Model
         return $this->buildSiteUrl($this->slug);
     }
 
+    public function getDefaultDomainUrlAttribute(): string
+    {
+        $host = $this->defaultDomainHost();
+
+        return $host ? 'https://' . $host : $this->buildSiteUrl($this->slug);
+    }
+
+    private function defaultDomainHost(): ?string
+    {
+        /** @var SiteDomain|null $primaryDomain */
+        $primaryDomain = $this->relationLoaded('primaryDomain') ? $this->primaryDomain : null;
+        if ($primaryDomain instanceof SiteDomain && filled($primaryDomain->domain)) {
+            return $primaryDomain->domain;
+        }
+
+        /** @var SiteDomain|null $domain */
+        $domain = null;
+        if ($this->relationLoaded('domains')) {
+            $domain = $this->domains->firstWhere('is_primary', true) ?? $this->domains->first();
+        } else {
+            $domain = $this->domains()->where('is_primary', true)->first() ?? $this->domains()->first();
+        }
+
+        if ($domain instanceof SiteDomain && filled($domain->domain)) {
+            return $domain->domain;
+        }
+
+        return $this->custom_domain ?: null;
+    }
+
     /** @return array<int, string> */
     public function verifiedCustomDomains(): array
     {

@@ -26,8 +26,9 @@
     $parentOptions = collect($sourceOptions ?? [])
         ->reject(fn($sourceEnv) => $sourceEnv->id === $env->id)
         ->values();
-    $hasVerifiedProductionDomain = $env->isProduction() && ($site->custom_domain_verified || $site->primaryDomain?->verified);
-    $displayUrl = $hasVerifiedProductionDomain ? $site->main_url : $env->url;
+    $hasConfiguredProductionDomain =
+        $env->isProduction() && ($site->custom_domain || $site->primaryDomain || ($site->relationLoaded('domains') && $site->domains->isNotEmpty()));
+    $displayUrl = $hasConfiguredProductionDomain ? $site->default_domain_url : $env->url;
 @endphp
 <div class="relative flex flex-col gap-3 {{ $rowCls }} group">
     {{-- Whole-card link to the environment page --}}
