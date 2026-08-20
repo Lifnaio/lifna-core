@@ -251,7 +251,7 @@ test('site settings can manage deploy build commands', function (): void {
         ->assertOk()
         ->assertSee('Build commands')
         ->assertSee('Add build command')
-        ->assertSee('cd web/themes/custom/settle &amp;&amp; npm install &amp;&amp; npm run css', false);
+        ->assertSee('cd web/themes/custom/custom_theme &amp;&amp; npm install &amp;&amp; npm run css', false);
 
     $this->actingAs($user)
         ->post(route('sites.build-commands.store', $site->slug), [

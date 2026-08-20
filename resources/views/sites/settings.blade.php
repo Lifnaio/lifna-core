@@ -304,7 +304,7 @@
                                 <label class="block">
                                     <span class="text-xs font-medium text-slate-600">Command</span>
                                     <input type="text" name="command"
-                                        value="{{ old('command', 'cd web/themes/custom/settle && npm install && npm run css') }}"
+                                        value="{{ old('command', 'cd web/themes/custom/custom_theme && npm install && npm run css') }}"
                                         class="mt-1 w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
                                 </label>
                                 <label class="block">
