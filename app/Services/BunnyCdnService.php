@@ -243,7 +243,10 @@ class BunnyCdnService
             ];
         }
 
-        $existingRules = $this->pullZoneEdgeRules($site);
+        $pullZone = $this->pullZone($site);
+        $changed = $this->syncOriginHostHeader($site, $pullZone, $canonicalHost);
+
+        $existingRules = $this->edgeRulesFromPayload($pullZone);
         foreach ($existingRules as $rule) {
             $description = is_string($rule['Description'] ?? null) ? $rule['Description'] : '';
             if (! str_starts_with($description, 'Lifna canonical redirect: ')) {
@@ -262,6 +265,7 @@ class BunnyCdnService
             $guid = $rule['Guid'] ?? null;
             if (is_string($guid) && $guid !== '') {
                 $this->deleteEdgeRule($site, $guid);
+                $changed = true;
             }
         }
 
@@ -270,6 +274,12 @@ class BunnyCdnService
             if (! $response->successful()) {
                 throw new RuntimeException($this->errorMessage($response, 'Bunny canonical redirect setup failed.'));
             }
+
+            $changed = true;
+        }
+
+        if ($changed) {
+            $this->purge($site);
         }
     }
 
@@ -368,8 +378,8 @@ class BunnyCdnService
         return $name . '.' . config('lifna.bunny.hostname_suffix', 'b-cdn.net');
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function pullZoneEdgeRules(Site $site): array
+    /** @return array<string, mixed> */
+    private function pullZone(Site $site): array
     {
         $response = $this->request()->get($this->url("/pullzone/{$site->bunny_pull_zone_id}"));
         if (! $response->successful()) {
@@ -377,6 +387,26 @@ class BunnyCdnService
         }
 
         $payload = $response->json() ?? [];
+        if (! is_array($payload)) {
+            return [];
+        }
+
+        $typedPayload = [];
+        foreach ($payload as $key => $value) {
+            if (is_string($key)) {
+                $typedPayload[$key] = $value;
+            }
+        }
+
+        return $typedPayload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<int, array<string, mixed>>
+     */
+    private function edgeRulesFromPayload(array $payload): array
+    {
         $rules = $payload['EdgeRules'] ?? $payload['edgeRules'] ?? [];
 
         if (! is_array($rules)) {
@@ -392,6 +422,32 @@ class BunnyCdnService
         }
 
         return $typedRules;
+    }
+
+    /** @param array<string, mixed> $pullZone */
+    private function syncOriginHostHeader(Site $site, array $pullZone, string $canonicalHost): bool
+    {
+        $current = $pullZone['OriginHostHeader'] ?? $pullZone['originHostHeader'] ?? null;
+        $current = is_string($current) ? strtolower($current) : '';
+
+        if ($current === $canonicalHost) {
+            return false;
+        }
+
+        $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}"), [
+            'OriginHostHeader' => $canonicalHost,
+        ]);
+
+        if (! $response->successful()) {
+            throw new RuntimeException($this->errorMessage($response, 'Bunny origin host header update failed.'));
+        }
+
+        $site->update([
+            'bunny_last_synced_at' => now(),
+            'bunny_last_error' => null,
+        ]);
+
+        return true;
     }
 
     private function deleteEdgeRule(Site $site, string $guid): void
