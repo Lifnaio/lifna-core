@@ -404,21 +404,43 @@ test('bunny canonical redirects send secondary domains to the default domain', f
         'domain_status' => 'verified',
     ]);
 
-    Http::fake([
-        'https://api.bunny.net/pullzone/12345' => Http::response([
-            'EdgeRules' => [
-                [
-                    'Guid' => 'stale-rule',
-                    'Description' => 'Lifna canonical redirect: edenarchitecture.co.uk -> www.edenarchitecture.co.uk',
+    Http::fake(function ($request) {
+        if ($request->method() === 'GET' && $request->url() === 'https://api.bunny.net/pullzone/12345') {
+            return Http::response([
+                'OriginHostHeader' => 'edenarchitecture.lifna.site',
+                'EdgeRules' => [
+                    [
+                        'Guid' => 'stale-rule',
+                        'Description' => 'Lifna canonical redirect: edenarchitecture.co.uk -> www.edenarchitecture.co.uk',
+                    ],
                 ],
-            ],
-        ]),
-        'https://api.bunny.net/pullzone/12345/edgerules/stale-rule' => Http::response([], 204),
-        'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate' => Http::response([], 201),
-    ]);
+            ]);
+        }
+
+        if ($request->method() === 'POST' && $request->url() === 'https://api.bunny.net/pullzone/12345') {
+            return Http::response([], 204);
+        }
+
+        if ($request->method() === 'DELETE' && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/stale-rule') {
+            return Http::response([], 204);
+        }
+
+        if ($request->method() === 'POST' && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate') {
+            return Http::response([], 201);
+        }
+
+        if ($request->method() === 'POST' && $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache') {
+            return Http::response([], 204);
+        }
+
+        return Http::response([], 404);
+    });
 
     app(App\Services\BunnyCdnService::class)->syncCanonicalRedirects($site);
 
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345'
+        && $request['OriginHostHeader'] === 'edenarchitecture.co.uk');
     Http::assertSent(fn ($request): bool => $request->method() === 'DELETE'
         && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/stale-rule');
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
@@ -429,6 +451,42 @@ test('bunny canonical redirects send secondary domains to the default domain', f
         && $request['ActionParameter2'] === '301'
         && $request['Triggers'][0]['Type'] === 0
         && $request['Triggers'][0]['PatternMatches'] === ['*://www.edenarchitecture.co.uk/*']);
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
+});
+
+test('bunny canonical sync leaves origin host alone when already canonical', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'lifna-eden.b-cdn.net',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'edenarchitecture.co.uk',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/pullzone/12345' => Http::response([
+            'OriginHostHeader' => 'edenarchitecture.co.uk',
+            'EdgeRules' => [],
+        ]),
+    ]);
+
+    app(App\Services\BunnyCdnService::class)->syncCanonicalRedirects($site);
+
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345');
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
 });
 
 test('domain verification preserves active ssl status', function (): void {
