@@ -455,6 +455,9 @@ jobs:
             echo "==> Verifying custom domains"
             php artisan lifna:verify-domains
 
+            echo "==> Smoke checking live domains"
+            php artisan lifna:smoke-check-domains
+
             echo "==> Restarting queues"
             restart_queues
 
