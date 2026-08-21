@@ -325,6 +325,7 @@ test('real usage collection uses bunny statistics for visits bandwidth and cache
     Http::fake([
         'https://api.bunny.net/statistics*' => Http::response([
             'TotalRequestsServed' => 4321,
+            'UniqueVisitors' => 987,
             'TotalBandwidthUsed' => 10485760,
             'CacheHitRate' => 84.35,
         ]),
@@ -334,8 +335,10 @@ test('real usage collection uses bunny statistics for visits bandwidth and cache
     $snapshot = UsageSnapshot::where('site_id', $site->id)->first();
 
     expect($record->visits)->toBe(4321)
+        ->and($record->unique_visitors)->toBe(987)
         ->and($record->bandwidth_bytes)->toBe(10485760)
         ->and($snapshot->visits)->toBe(4321)
+        ->and($snapshot->unique_visitors)->toBe(987)
         ->and($snapshot->bandwidth_bytes)->toBe(10485760)
         ->and($snapshot->cache_hit_ratio)->toBe(84.35);
 });
@@ -356,6 +359,7 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
         'db_size_bytes' => 0,
         'files_size_bytes' => 0,
         'visits' => 100,
+        'unique_visitors' => 40,
         'bandwidth_bytes' => 5 * 1024 * 1024,
         'cache_hit_ratio' => 71.2,
     ]);
@@ -365,12 +369,14 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
         'db_size_bytes' => 0,
         'files_size_bytes' => 0,
         'visits' => 250,
+        'unique_visitors' => 95,
         'bandwidth_bytes' => 12 * 1024 * 1024,
         'cache_hit_ratio' => 82.4,
     ]);
     $site->usageRecords()->create([
         'period' => now()->format('Y-m'),
         'visits' => 250,
+        'unique_visitors' => 95,
         'db_size_bytes' => 0,
         'files_size_bytes' => 0,
         'bandwidth_bytes' => 12 * 1024 * 1024,
@@ -385,6 +391,10 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
         ->assertSee('250')
         ->assertSee('Requests in range')
         ->assertSee('150')
+        ->assertSee('Visitors this month')
+        ->assertSee('95')
+        ->assertSee('Visitors in range')
+        ->assertSee('55')
         ->assertSee('Cache hit ratio')
         ->assertSee('82.4%')
         ->assertSee('lifna-cache-hit-chart', false);

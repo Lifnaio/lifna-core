@@ -349,7 +349,7 @@ class BunnyCdnService
     }
 
     /**
-     * @return array{visits: int, bandwidth_bytes: int, cache_hit_ratio: float|null}
+     * @return array{visits: int, unique_visitors: int|null, bandwidth_bytes: int, cache_hit_ratio: float|null}
      */
     public function usage(Site $site, CarbonInterface $from, CarbonInterface $to): array
     {
@@ -374,6 +374,7 @@ class BunnyCdnService
 
         return [
             'visits' => (int) ($payload['TotalRequestsServed'] ?? $payload['totalRequestsServed'] ?? 0),
+            'unique_visitors' => $this->intFromPayload($payload, 'UniqueVisitors', 'uniqueVisitors', 'TotalVisitors', 'totalVisitors'),
             'bandwidth_bytes' => (int) ($payload['TotalBandwidthUsed'] ?? $payload['totalBandwidthUsed'] ?? 0),
             'cache_hit_ratio' => $this->ratioFromPayload($payload, 'CacheHitRate', 'cacheHitRate'),
         ];
@@ -391,6 +392,22 @@ class BunnyCdnService
         }
 
         return max(0.0, min(100.0, round((float) $value, 2)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function intFromPayload(array $payload, string ...$keys): ?int
+    {
+        foreach ($keys as $key) {
+            $value = $payload[$key] ?? null;
+
+            if (is_numeric($value)) {
+                return max(0, (int) $value);
+            }
+        }
+
+        return null;
     }
 
     public function originUrl(Site $site): string
