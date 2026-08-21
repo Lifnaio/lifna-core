@@ -15,6 +15,7 @@ class UsageSnapshot extends Model
         'files_size_bytes',
         'visits',
         'bandwidth_bytes',
+        'cache_hit_ratio',
     ];
 
     #[\Override]
@@ -26,6 +27,7 @@ class UsageSnapshot extends Model
             'files_size_bytes' => 'integer',
             'visits' => 'integer',
             'bandwidth_bytes' => 'integer',
+            'cache_hit_ratio' => 'float',
         ];
     }
 
