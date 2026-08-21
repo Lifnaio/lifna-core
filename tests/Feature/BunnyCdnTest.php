@@ -244,8 +244,8 @@ test('production cache clear also purges bunny cdn cache', function (): void {
 
     Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
-        && str_starts_with($request->url(), 'https://api.bunny.net/purge?')
-        && str_contains($request->url(), rawurlencode('https://demo.b-cdn.net/user/login')));
+        && str_starts_with((string) $request->url(), 'https://api.bunny.net/purge?')
+        && str_contains((string) $request->url(), rawurlencode('https://demo.b-cdn.net/user/login')));
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.bunny.net/pullzone/12345'
         && $request['DisableCookies'] === false);
