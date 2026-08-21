@@ -12,6 +12,7 @@ use App\Services\TraefikRouter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 test('owner can add more than one production custom domain', function (): void {
@@ -298,7 +299,43 @@ test('site settings redirect verified secondary domains to the default domain', 
         ->toContain('\'canonical.lifna.site\' => true')
         ->toContain('\'www.edenarchitecture.co.uk\' => true')
         ->toContain('HTTP_X_FORWARDED_HOST')
+        ->toContain("PHP_SAPI !== 'cli'")
         ->toContain('Location: https://');
+});
+
+test('site settings do not redirect or exit during cli bootstrap', function (): void {
+    $site = Site::factory()->create(['slug' => 'canonical-cli']);
+    $env = Environment::factory()->for($site)->create([
+        'url' => 'https://canonical-cli.lifna.site',
+    ]);
+
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.example.com',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    $env->setRelation('site', $site->fresh(['domains']));
+    $settings = app(SiteSettingsGenerator::class)->generate($env);
+    $settings = (string) preg_replace(
+        '/^<\?php\n/',
+        "<?php\n\$_SERVER['HTTP_HOST'] = 'canonical-cli.lifna.site';\n\$_SERVER['REQUEST_URI'] = '/cron';\n",
+        $settings,
+        1,
+    );
+    $path = tempnam(sys_get_temp_dir(), 'lifna-cli-settings-');
+
+    try {
+        file_put_contents($path, $settings . "\necho 'cli-bootstrap-continued';\n");
+        $process = new Process([PHP_BINARY, $path]);
+        $process->run();
+
+        expect($process->isSuccessful())->toBeTrue()
+            ->and($process->getOutput())->toContain('cli-bootstrap-continued');
+    } finally {
+        @unlink($path);
+    }
 });
 
 test('bunny apex domains verify when dns is flattened to bunny edge addresses', function (): void {
