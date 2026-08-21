@@ -19,7 +19,6 @@ test('site navigation exposes the active page in the customer top chrome', funct
 
     expect(substr_count((string) $html, 'aria-current="page"'))->toBe(1)
         ->and($html)->toContain('Security updates')
-        ->and($html)->toContain('Search sites, environments, deploys')
         ->and($html)->toContain('Project navigation')
         ->and($html)->not->toContain('Close navigation');
 });

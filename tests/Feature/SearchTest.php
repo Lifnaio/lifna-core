@@ -5,15 +5,15 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 
-test('top chrome search submits to real search results', function (): void {
+test('top chrome no longer shows global search', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('action="' . route('search') . '"', false)
-        ->assertSee('name="q"', false)
-        ->assertSee('Search sites, environments, deploys');
+        ->assertDontSee('action="' . route('search') . '"', false)
+        ->assertDontSee('name="q"', false)
+        ->assertDontSee('Search sites, environments, deploys');
 });
 
 test('search returns scoped sites environments and activity', function (): void {
