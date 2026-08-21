@@ -36,7 +36,7 @@ class BunnyCdnService
             'OriginHostHeader' => $originHost,
             'EnableLogging' => true,
             'LoggingIPAnonymizationEnabled' => true,
-            'DisableCookies' => true,
+            'DisableCookies' => false,
             'VerifyOriginSSL' => parse_url($origin, PHP_URL_SCHEME) === 'https',
         ]);
 
@@ -59,7 +59,12 @@ class BunnyCdnService
             'bunny_last_error' => null,
         ]);
 
-        return $site->fresh();
+        $site = $site->fresh();
+        if ($site instanceof Site) {
+            $this->syncDrupalDynamicPaths($site);
+        }
+
+        return $site;
     }
 
     public function purge(Site $site): void
@@ -77,6 +82,65 @@ class BunnyCdnService
             'bunny_last_synced_at' => now(),
             'bunny_last_error' => null,
         ]);
+    }
+
+    /**
+     * @param  array<int, string>  $urls
+     */
+    public function purgeUrls(Site $site, array $urls): void
+    {
+        $this->assertConfigured();
+        $this->assertPullZone($site);
+
+        foreach (array_unique($urls) as $url) {
+            if (! filter_var($url, FILTER_VALIDATE_URL)) {
+                continue;
+            }
+
+            $response = $this->request()->post($this->url('/purge') . '?' . http_build_query([
+                'url' => $url,
+                'exactPath' => str_ends_with(parse_url($url, PHP_URL_PATH) ?: '', '/'),
+            ]), []);
+
+            if (! $response->successful()) {
+                throw new RuntimeException($this->errorMessage($response, "Bunny URL purge failed for {$url}."));
+            }
+        }
+    }
+
+    public function syncDrupalDynamicPaths(Site $site): void
+    {
+        $this->assertConfigured();
+        $this->assertPullZone($site);
+
+        $pullZone = $this->pullZone($site);
+        $changed = $this->syncCookieForwarding($site, $pullZone);
+        $existingRules = $this->edgeRulesFromPayload($pullZone);
+
+        foreach ($this->drupalDynamicBypassRules() as $description => $rule) {
+            $existing = $this->findEdgeRule($existingRules, $description);
+            if ($this->edgeRuleMatches($existing, $rule)) {
+                continue;
+            }
+
+            if (is_array($existing) && is_string($existing['Guid'] ?? null) && $existing['Guid'] !== '') {
+                $rule['Guid'] = $existing['Guid'];
+            }
+
+            $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}/edgerules/addOrUpdate"), $rule);
+            if (! $response->successful()) {
+                throw new RuntimeException($this->errorMessage($response, 'Bunny Drupal dynamic path cache bypass setup failed.'));
+            }
+
+            $changed = true;
+        }
+
+        if ($changed) {
+            $site->update([
+                'bunny_last_synced_at' => now(),
+                'bunny_last_error' => null,
+            ]);
+        }
     }
 
     public function addCustomHostname(Site $site): void
@@ -244,7 +308,8 @@ class BunnyCdnService
         }
 
         $pullZone = $this->pullZone($site);
-        $changed = $this->syncOriginHostHeader($site, $pullZone, $canonicalHost);
+        $changed = $this->syncCookieForwarding($site, $pullZone);
+        $changed = $this->syncOriginHostHeader($site, $pullZone, $canonicalHost) || $changed;
 
         $existingRules = $this->edgeRulesFromPayload($pullZone);
         foreach ($existingRules as $rule) {
@@ -448,6 +513,128 @@ class BunnyCdnService
         ]);
 
         return true;
+    }
+
+    /** @param array<string, mixed> $pullZone */
+    private function syncCookieForwarding(Site $site, array $pullZone): bool
+    {
+        $current = $pullZone['DisableCookies'] ?? $pullZone['disableCookies'] ?? null;
+        if ($current === false) {
+            return false;
+        }
+
+        $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}"), [
+            'DisableCookies' => false,
+        ]);
+
+        if (! $response->successful()) {
+            throw new RuntimeException($this->errorMessage($response, 'Bunny cookie forwarding update failed.'));
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function drupalDynamicBypassRules(): array
+    {
+        $patterns = [
+            '*://*/user*',
+            '*://*/admin*',
+            '*://*/system/ajax*',
+            '*://*/cart*',
+            '*://*/checkout*',
+        ];
+
+        return [
+            'Lifna Drupal dynamic path cache bypass' => [
+                'ActionType' => 3,
+                'ActionParameter1' => '0',
+                'ActionParameter2' => null,
+                'ActionParameter3' => null,
+                'Triggers' => [
+                    [
+                        'Type' => 0,
+                        'PatternMatches' => $patterns,
+                        'PatternMatchingType' => 0,
+                        'Parameter1' => null,
+                    ],
+                ],
+                'TriggerMatchingType' => 0,
+                'Description' => 'Lifna Drupal dynamic path cache bypass',
+                'Enabled' => true,
+                'OrderIndex' => 1,
+                'ReadOnly' => false,
+                'ExtraActions' => [
+                    [
+                        'ActionType' => 16,
+                        'ActionParameter1' => '0',
+                        'ActionParameter2' => null,
+                        'ActionParameter3' => null,
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rules
+     * @return array<string, mixed>|null
+     */
+    private function findEdgeRule(array $rules, string $description): ?array
+    {
+        foreach ($rules as $rule) {
+            if (($rule['Description'] ?? null) === $description) {
+                return $rule;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $existing
+     * @param  array<string, mixed>  $desired
+     */
+    private function edgeRuleMatches(?array $existing, array $desired): bool
+    {
+        if (! is_array($existing)) {
+            return false;
+        }
+
+        foreach (['ActionType', 'ActionParameter1', 'TriggerMatchingType', 'Description', 'Enabled', 'OrderIndex'] as $key) {
+            if (($existing[$key] ?? null) !== ($desired[$key] ?? null)) {
+                return false;
+            }
+        }
+
+        $existingPatterns = $this->firstNestedValue($existing, 'Triggers', 'PatternMatches');
+        $desiredPatterns = $this->firstNestedValue($desired, 'Triggers', 'PatternMatches');
+        $extraActionType = $this->firstNestedValue($existing, 'ExtraActions', 'ActionType');
+        $extraActionParameter = $this->firstNestedValue($existing, 'ExtraActions', 'ActionParameter1');
+
+        return $existingPatterns === $desiredPatterns
+            && $extraActionType === 16
+            && $extraActionParameter === '0';
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function firstNestedValue(array $values, string $listKey, string $valueKey): mixed
+    {
+        $items = $values[$listKey] ?? null;
+        if (! is_array($items)) {
+            return null;
+        }
+
+        $first = $items[0] ?? null;
+        if (! is_array($first)) {
+            return null;
+        }
+
+        return $first[$valueKey] ?? null;
     }
 
     private function deleteEdgeRule(Site $site, string $guid): void

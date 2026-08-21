@@ -1,4 +1,4 @@
-@props(['title' => 'Dashboard', 'currentSite' => null])
+@props(['title' => 'Dashboard', 'currentSite' => null, 'topChrome' => false])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
 
@@ -123,7 +123,89 @@
             : [];
     @endphp
 
-    <div class="min-h-full flex">
+    @if ($topChrome)
+        <div class="min-h-full">
+            <header class="border-b border-slate-200 bg-white">
+                <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                    <div class="flex flex-col gap-6">
+                        <div class="flex flex-wrap items-center justify-between gap-4">
+                            <a href="{{ route('dashboard') }}"
+                                class="flex items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-500">
+                                <x-application-logo markClass="w-14 h-14 rounded-2xl" textClass="text-4xl font-extrabold tracking-tight text-slate-950" />
+                            </a>
+                            <div class="flex items-center gap-4 text-sm font-bold text-slate-500">
+                                <a href="{{ route('docs.index') }}" class="hover:text-slate-950">Docs</a>
+                                <a href="{{ route('support.index') }}" class="hover:text-slate-950">Support</a>
+                                <a href="{{ route('account.show') }}"
+                                    class="flex h-11 w-11 items-center justify-center rounded-full bg-purple-700 text-base font-extrabold text-white shadow-sm shadow-purple-900/20"
+                                    aria-label="Account">
+                                    {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                                </a>
+                            </div>
+                        </div>
+
+                        <label class="relative block max-w-4xl">
+                            <span class="sr-only">Search sites, environments, deploys</span>
+                            <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-500">
+                                <iconify-icon icon="lucide:search" class="text-lg"></iconify-icon>
+                            </span>
+                            <input type="search" placeholder="Search sites, environments, deploys"
+                                class="block w-full rounded-2xl border-slate-200 bg-slate-50 py-4 pl-12 pr-4 text-lg font-medium text-slate-900 shadow-sm placeholder:text-slate-500 focus:border-purple-700 focus:ring-purple-700">
+                        </label>
+
+                        @if ($siteNav !== [])
+                            <nav class="flex gap-2 overflow-x-auto pb-1" aria-label="Project navigation">
+                                @foreach ($siteNav as $item)
+                                    <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
+                                        class="inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold transition-colors {{ $item['active'] ? 'bg-purple-700 text-white shadow-sm shadow-purple-900/15' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950' }}">
+                                        <iconify-icon icon="{{ $item['icon'] }}" class="text-base"></iconify-icon>
+                                        <span>{{ $item['label'] }}</span>
+                                        @if (($item['badge'] ?? 0) > 0)
+                                            <span
+                                                class="rounded-full {{ $item['active'] ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800' }} px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
+                                                {{ $item['badge'] }}
+                                            </span>
+                                        @endif
+                                    </a>
+                                @endforeach
+                            </nav>
+                        @endif
+                    </div>
+                </div>
+            </header>
+
+            <main>
+                <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+                    <div class="space-y-3 mb-4">
+                        @if (session('success'))
+                            <x-toast tone="success">{{ session('success') }}</x-toast>
+                        @endif
+                        @if (session('error'))
+                            <x-toast tone="error">{{ session('error') }}</x-toast>
+                        @endif
+                        @if (session('warning'))
+                            <x-toast tone="warning">{{ session('warning') }}</x-toast>
+                        @endif
+                        @if (session('info'))
+                            <x-toast tone="info">{{ session('info') }}</x-toast>
+                        @endif
+                        @if ($errors->any())
+                            <x-toast tone="error" :autoDismissMs="0">
+                                <ul class="list-disc list-inside space-y-1">
+                                    @foreach ($errors->all() as $error)
+                                        <li>{{ $error }}</li>
+                                    @endforeach
+                                </ul>
+                            </x-toast>
+                        @endif
+                    </div>
+
+                    {{ $slot }}
+                </div>
+            </main>
+        </div>
+    @else
+        <div class="min-h-full flex">
         {{-- Mobile sidebar overlay --}}
         <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
             <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
@@ -182,7 +264,8 @@
                 </div>
             </main>
         </div>
-    </div>
+        </div>
+    @endif
 
     <script>
         (function() {

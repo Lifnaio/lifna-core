@@ -67,7 +67,7 @@
     $usageLimitDetails = $currentUsage?->activeLimitDetails() ?? [];
     $usageLimitSummary = collect($usageLimitDetails)->pluck('summary')->join(', ', ' and ');
 @endphp
-<x-app-layout :title="$site->name" :currentSite="$site">
+<x-app-layout :title="$site->name" :currentSite="$site" :topChrome="true">
     {{-- The live-action-strip below polls actions.json directly. Only fall
          back to a full reload when the site is provisioning but has no
          active action row to poll. --}}

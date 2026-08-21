@@ -20,6 +20,7 @@ use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ClientTaskApprovalController;
 use App\Http\Controllers\CompromisedPasswordController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
@@ -97,6 +98,8 @@ Route::middleware(['auth', 'not_blocked'])->group(function (): void {
 Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): void {
     // Dashboard
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/dashboard/failed-deploys', [DashboardOverviewController::class, 'failedDeploys'])->name('dashboard.failed-deploys');
+    Route::get('/dashboard/security-updates', [DashboardOverviewController::class, 'securityUpdates'])->name('dashboard.security-updates');
 
     // Account
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
