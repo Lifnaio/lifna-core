@@ -206,18 +206,21 @@
                 @else
                     <span class="{{ $tabBase }} {{ $tabInactive }}">Code</span>
                 @endif
-                <button type="button" data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
+                <a href="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
+                    data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
                     data-feature-modal-title="Database console — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
                     Database &amp; files
-                </button>
-                <button type="button" data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
+                </a>
+                <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
+                    data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
                     data-feature-modal-title="Drupal logs — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
                     Logs
-                </button>
-                <button type="button" data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
-                    data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
+                </a>
+                <a href="{{ route('backups.index', [$site->slug, $env->slug]) }}"
+                    data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}" data-feature-modal-title="Backups — {{ $env->name }}"
+                    class="{{ $tabBase }} {{ $tabInactive }}">
                     Backups
-                </button>
+                </a>
                 <a href="{{ route('security-updates.index', $site->slug) }}" class="{{ $tabBase }} {{ $tabInactive }}">Security</a>
             </nav>
         </div>
