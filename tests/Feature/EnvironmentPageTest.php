@@ -110,6 +110,26 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertDontSee('No recent backup');
 });
 
+test('environment code tab shows that it opens an external repository', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'jane',
+        'git_provider' => 'github',
+        'git_remote_url' => 'git@github.com:example/jane.git',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('aria-label="Open code repository in a new tab"', false)
+        ->assertSee('target="_blank"', false)
+        ->assertSee('icon="lucide:external-link"', false);
+});
+
 test('control panel can open a drupal admin one-time login link', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);
