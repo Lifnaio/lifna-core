@@ -205,14 +205,18 @@
                     const series = JSON.parse(visitorsCanvas.dataset.series);
                     const label = visitorsCanvas.dataset.label || 'Visits';
                     new Chart(visitorsCanvas, {
-                        type: 'bar',
+                        type: 'line',
                         data: {
                             labels: series.map(s => s.date),
                             datasets: [{
                                 label,
                                 data: series.map(s => s.visits),
-                                backgroundColor: '#0F766E',
-                                borderRadius: 4,
+                                borderColor: '#0F766E',
+                                backgroundColor: 'rgba(15, 118, 110, 0.12)',
+                                pointBackgroundColor: '#0F766E',
+                                pointBorderColor: '#0F766E',
+                                fill: true,
+                                tension: 0.3,
                             }],
                         },
                         options: {
@@ -423,20 +427,28 @@
                 if (deployCanvas) {
                     const series = JSON.parse(deployCanvas.dataset.series);
                     new Chart(deployCanvas, {
-                        type: 'bar',
+                        type: 'line',
                         data: {
                             labels: series.map(s => s.date),
                             datasets: [{
                                     label: 'Successful',
                                     data: series.map(s => s.success),
-                                    backgroundColor: '#10B981',
-                                    stack: 'deploys',
+                                    borderColor: '#10B981',
+                                    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                                    pointBackgroundColor: '#10B981',
+                                    pointBorderColor: '#10B981',
+                                    fill: true,
+                                    tension: 0.3,
                                 },
                                 {
                                     label: 'Failed',
                                     data: series.map(s => s.failed),
-                                    backgroundColor: '#EF4444',
-                                    stack: 'deploys',
+                                    borderColor: '#EF4444',
+                                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                                    pointBackgroundColor: '#EF4444',
+                                    pointBorderColor: '#EF4444',
+                                    fill: true,
+                                    tension: 0.3,
                                 },
                             ],
                         },
@@ -462,7 +474,6 @@
                             },
                             scales: {
                                 y: {
-                                    stacked: true,
                                     beginAtZero: true,
                                     ticks: {
                                         precision: 0,
@@ -475,7 +486,6 @@
                                     }
                                 },
                                 x: {
-                                    stacked: true,
                                     ticks: {
                                         font: {
                                             size: 10
