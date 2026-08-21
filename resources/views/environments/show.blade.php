@@ -303,16 +303,40 @@
                                     $commitHash = is_string($metadata['commit_hash'] ?? null) ? substr($metadata['commit_hash'], 0, 10) : null;
                                     $bodyText = $action->message && $action->message !== $action->activity_title ? $action->message : null;
                                 @endphp
-                                <div class="grid gap-3 py-4 sm:grid-cols-[44px,minmax(0,1fr),auto] sm:items-start">
+                                <div class="grid gap-3 py-4 sm:grid-cols-[44px,minmax(0,1fr)] sm:items-start">
                                     <div class="hidden pt-2 sm:flex sm:justify-center">
                                         <span class="h-3 w-3 rounded-full ring-8 {{ $dotClass }}"></span>
                                     </div>
                                     <div class="min-w-0">
-                                        <div class="flex items-center gap-2 sm:hidden">
-                                            <span class="h-3 w-3 rounded-full ring-8 {{ $dotClass }}"></span>
-                                            <p class="font-semibold text-slate-950">{{ $action->activity_title }}</p>
+                                        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                            <div class="flex min-w-0 items-center gap-2">
+                                                <span class="h-3 w-3 flex-shrink-0 rounded-full ring-8 sm:hidden {{ $dotClass }}"></span>
+                                                <p class="font-semibold text-slate-950">{{ $action->activity_title }}</p>
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-2 sm:justify-end">
+                                                <a href="{{ route('actions.show', [$site->slug, $action->id]) }}"
+                                                    class="inline-flex items-center gap-1 text-sm font-semibold {{ $actionTone === 'failed' ? 'text-red-700 hover:text-red-900' : 'text-slate-700 hover:text-slate-950' }}">
+                                                    <iconify-icon icon="lucide:file-text" class="text-sm"></iconify-icon>
+                                                    {{ $actionTone === 'failed' ? 'View logs' : 'Build logs' }}
+                                                </a>
+                                                @if ($actionTone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true))
+                                                    <form method="POST" action="{{ route('actions.retry', [$site->slug, $action->id]) }}">
+                                                        @csrf
+                                                        <button type="submit"
+                                                            class="inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:text-purple-900">
+                                                            <iconify-icon icon="lucide:rotate-cw" class="text-sm"></iconify-icon>
+                                                            Retry
+                                                        </button>
+                                                    </form>
+                                                @elseif ($commitHash)
+                                                    <span class="text-slate-300">|</span>
+                                                    <span class="inline-flex items-center gap-1 text-sm font-semibold text-slate-700">
+                                                        <iconify-icon icon="lucide:file-diff" class="text-sm"></iconify-icon>
+                                                        Diff
+                                                    </span>
+                                                @endif
+                                            </div>
                                         </div>
-                                        <p class="hidden font-semibold text-slate-950 sm:block">{{ $action->activity_title }}</p>
                                         <p class="mt-1 text-sm text-slate-500">
                                             @if ($commitHash)
                                                 <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600">{{ $commitHash }}</code>
@@ -322,21 +346,6 @@
                                             @endif
                                             {{ $action->created_at->diffForHumans() }}
                                         </p>
-                                    </div>
-                                    <div class="flex flex-wrap gap-2 sm:justify-end">
-                                        <a href="{{ route('actions.show', [$site->slug, $action->id]) }}"
-                                            class="text-sm font-semibold {{ $actionTone === 'failed' ? 'text-red-700 hover:text-red-900' : 'text-slate-700 hover:text-slate-950' }}">
-                                            {{ $actionTone === 'failed' ? 'View logs' : 'Build logs' }}
-                                        </a>
-                                        @if ($actionTone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true))
-                                            <form method="POST" action="{{ route('actions.retry', [$site->slug, $action->id]) }}">
-                                                @csrf
-                                                <button type="submit" class="text-sm font-semibold text-purple-700 hover:text-purple-900">Retry</button>
-                                            </form>
-                                        @elseif ($commitHash)
-                                            <span class="text-slate-300">|</span>
-                                            <span class="text-sm font-semibold text-slate-700">Diff</span>
-                                        @endif
                                     </div>
                                 </div>
                             @empty

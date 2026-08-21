@@ -40,9 +40,9 @@ test('environment page groups controls and keeps active health copy calm', funct
         'site_id' => $site->id,
         'environment_id' => $env->id,
         'user_id' => $user->id,
-        'type' => 'db_query',
+        'type' => 'cron',
         'status' => 'failed',
-        'message' => 'A historical query failed.',
+        'message' => 'Drush command terminated abnormally.',
         'created_at' => now()->subMinutes(2),
         'updated_at' => now()->subMinutes(2),
     ]);
@@ -84,6 +84,10 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('data-feature-modal-title="Drupal updates — ' . $site->name . '"', false)
         ->assertSee('Deploy status')
         ->assertSee('Manual production deploys wait here until approved.')
+        ->assertSee('icon="lucide:file-text"', false)
+        ->assertSee('icon="lucide:rotate-cw"', false)
+        ->assertSee('View logs')
+        ->assertSee('Retry')
         ->assertSee('Connection info')
         ->assertSee('Copyable')
         ->assertSee('Environment health')
