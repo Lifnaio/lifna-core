@@ -1,5 +1,5 @@
 {{--
-    Generic AJAX-loaded modal shell. Any button with data-feature-modal-url="..."
+    Generic AJAX-loaded modal shell. Any link or button with data-feature-modal-url="..."
     opens this modal and fetches that URL (with ?modal=1) into #feature-modal-body.
     The fetched view is expected to be the same partial the full page uses, so deep
     links still render the full page when the URL is opened directly.
@@ -59,11 +59,12 @@
             }
         }
 
-        document.querySelectorAll('[data-feature-modal-url]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                e.preventDefault();
-                openFeatureModal(btn.dataset.featureModalUrl, btn.dataset.featureModalTitle);
-            });
+        document.addEventListener('click', (e) => {
+            const trigger = e.target.closest('[data-feature-modal-url]');
+            if (!trigger) return;
+
+            e.preventDefault();
+            openFeatureModal(trigger.dataset.featureModalUrl, trigger.dataset.featureModalTitle);
         });
 
         function closeModal() {
