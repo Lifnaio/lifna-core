@@ -198,7 +198,11 @@
                 <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" aria-current="page"
                     class="{{ $tabBase }} {{ $tabActive }}">Overview</a>
                 @if ($site->git_repository_url)
-                    <a href="{{ $site->git_repository_url }}" target="_blank" rel="noopener" class="{{ $tabBase }} {{ $tabInactive }}">Code</a>
+                    <a href="{{ $site->git_repository_url }}" target="_blank" rel="noopener" aria-label="Open code repository in a new tab"
+                        class="{{ $tabBase }} {{ $tabInactive }}">
+                        Code
+                        <iconify-icon icon="lucide:external-link" class="text-sm"></iconify-icon>
+                    </a>
                 @else
                     <span class="{{ $tabBase }} {{ $tabInactive }}">Code</span>
                 @endif
