@@ -123,3 +123,50 @@ test('running action detail page polls the json endpoint', function (): void {
         ->assertSee('fetch(pollUrl', false)
         ->assertDontSee('http-equiv="refresh"', false);
 });
+
+test('activity index shows all site activity and filters server side', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id, 'name' => 'main']);
+    $otherSite = Site::factory()->create();
+
+    Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'deploy',
+        'status' => 'success',
+        'message' => 'Deploy completed successfully.',
+        'started_at' => now()->subHour(),
+    ]);
+    Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'cron',
+        'status' => 'failed',
+        'message' => 'drush cron failed.',
+        'started_at' => now()->subMinutes(10),
+    ]);
+    Action::create([
+        'site_id' => $otherSite->id,
+        'type' => 'cron',
+        'status' => 'failed',
+        'message' => 'Other site activity.',
+        'started_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('actions.index', $site->slug))
+        ->assertOk()
+        ->assertSee('Activity')
+        ->assertSee('Deploy completed successfully.')
+        ->assertSee('drush cron failed.')
+        ->assertDontSee('Other site activity.');
+
+    $this->actingAs($user)
+        ->get(route('actions.index', [$site->slug, 'activity_filter' => 'cron']))
+        ->assertOk()
+        ->assertSee('drush cron failed.')
+        ->assertDontSee('Deploy completed successfully.');
+});

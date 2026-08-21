@@ -516,7 +516,7 @@
                 </x-card>
             </div>
 
-            <x-activity-feed :actions="$actions" title="Recent activity" :viewAllUrl="route('deployments.index', $site->slug)" :showFilters="false" :group="false" :excludeActionId="$activeActionId" />
+            <x-activity-feed :actions="$actions" title="Recent activity" :viewAllUrl="route('actions.index', $site->slug)" :showFilters="false" :group="false" :excludeActionId="$activeActionId" />
         </div>
 
         {{-- Right context sidebar --}}

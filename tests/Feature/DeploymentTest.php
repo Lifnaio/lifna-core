@@ -3,6 +3,7 @@
 use App\Jobs\DeployEnvironmentJob;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\User;
 use App\Services\DeploymentService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
@@ -15,6 +16,38 @@ test('deploy job allows long production deploy steps without queue retry', funct
 
     expect($job->tries)->toBe(1)
         ->and($job->timeout)->toBe(1800);
+});
+
+test('deployment index labels environment branch and trigger details clearly', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'branch' => 'main',
+    ]);
+
+    $site->deployments()->create([
+        'environment_id' => $env->id,
+        'branch' => 'main',
+        'status' => 'success',
+        'trigger' => 'auto',
+        'duration_seconds' => 8,
+        'started_at' => now()->subMinutes(10),
+        'finished_at' => now()->subMinutes(9),
+        'steps' => [],
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('deployments.index', $site->slug))
+        ->assertOk()
+        ->assertSee('Deployment')
+        ->assertSee('Environment')
+        ->assertSee('Branch')
+        ->assertSee('Started')
+        ->assertSee('System')
+        ->assertSee('Auto trigger')
+        ->assertSee('8s');
 });
 
 test('deployment failure marks environment as failed', function (): void {
