@@ -453,6 +453,23 @@
                         </label>
                     </div>
 
+                    <div data-email-platform-details class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
+                        <h3 class="text-sm font-semibold text-slate-900">Lifna relay sender</h3>
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">From address</span>
+                                <input type="email" name="relay_from_address" value="{{ old('relay_from_address', $site->relay_from_address) }}"
+                                    placeholder="{{ config('lifna.platform_smtp.from_address') }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                <span class="block text-xs text-slate-500 mt-1">Use a verified domain on this site, or leave blank for the default Lifna sender.</span>
+                            </label>
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">From name</span>
+                                <input type="text" name="relay_from_name" value="{{ old('relay_from_name', $site->relay_from_name) }}"
+                                    placeholder="{{ $site->name }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                            </label>
+                        </div>
+                    </div>
+
                     <div data-email-custom-details class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
                         <h3 class="text-sm font-semibold text-slate-900">Custom SMTP details</h3>
                         <div class="grid sm:grid-cols-2 gap-3">
@@ -502,10 +519,12 @@
                 </form>
                 <script>
                     document.addEventListener('DOMContentLoaded', () => {
+                        const platformDetails = document.querySelector('[data-email-platform-details]');
                         const details = document.querySelector('[data-email-custom-details]');
                         const radios = document.querySelectorAll('input[name="mode"]');
                         const syncEmailMode = () => {
                             const selected = document.querySelector('input[name="mode"]:checked')?.value;
+                            platformDetails?.classList.toggle('hidden', selected !== 'platform');
                             details?.classList.toggle('hidden', selected !== 'custom');
                         };
 
