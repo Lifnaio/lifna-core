@@ -80,6 +80,8 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Backups')
         ->assertSee('href="' . route('backups.index', [$site->slug, $env->slug]) . '"', false)
         ->assertSee('Security')
+        ->assertSee('data-feature-modal-url="' . route('security-updates.index', $site->slug) . '"', false)
+        ->assertSee('data-feature-modal-title="Drupal updates — ' . $site->name . '"', false)
         ->assertSee('Deploy status')
         ->assertSee('Manual production deploys wait here until approved.')
         ->assertSee('Connection info')

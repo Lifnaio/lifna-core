@@ -221,7 +221,8 @@
                     class="{{ $tabBase }} {{ $tabInactive }}">
                     Backups
                 </a>
-                <a href="{{ route('security-updates.index', $site->slug) }}" class="{{ $tabBase }} {{ $tabInactive }}">Security</a>
+                <a href="{{ route('security-updates.index', $site->slug) }}" data-feature-modal-url="{{ route('security-updates.index', $site->slug) }}"
+                    data-feature-modal-title="Drupal updates — {{ $site->name }}" class="{{ $tabBase }} {{ $tabInactive }}">Security</a>
             </nav>
         </div>
 

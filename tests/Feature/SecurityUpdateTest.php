@@ -92,6 +92,40 @@ test('security update page exposes safe test site workflow', function (): void {
     expect(substr_count((string) $html, 'value="main"'))->toBe(1);
 });
 
+test('security update modal omits project navigation chrome', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'git_default_branch' => 'main',
+    ]);
+
+    $run = SecurityUpdateRun::create([
+        'site_id' => $site->id,
+        'status' => 'packages_found',
+        'started_at' => now(),
+    ]);
+
+    $run->packages()->create([
+        'package_name' => 'drupal/core',
+        'current_version' => '11.3.8',
+        'new_version' => '11.3.9',
+        'package_type' => 'core',
+        'is_security_update' => true,
+        'selected' => true,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('security-updates.index', [$site->slug, 'modal' => 1]))
+        ->assertOk()
+        ->assertSee('Safe Drupal update workflow')
+        ->assertSee('Updates found')
+        ->assertSee('Open full page')
+        ->assertDontSee('Project navigation')
+        ->assertDontSee('Search sites, environments, deploys');
+});
+
 test('failed update runs expose retry action and shareable logs', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
