@@ -349,6 +349,133 @@ LOG,
         ->assertSee('Missing optional image style.');
 });
 
+test('cron tells users to complete the installer before running drush', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'status' => 'active',
+        'server_path' => 'runtime-main-data',
+        'url' => 'https://main.jane.lifna.test',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $drushRuns = 0;
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return true;
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->drushRuns++;
+
+            return parent::runDrushCommand($env, $command);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)
+        ->from(route('environments.show', [$site->slug, $env->slug]))
+        ->post(route('environments.run-cron', [$site->slug, $env->slug]))
+        ->assertRedirect(route('environments.show', [$site->slug, $env->slug]))
+        ->assertSessionHasErrors(['error']);
+
+    $action = $site->actions()->where('type', 'cron')->first();
+
+    expect($provisioner->drushRuns)->toBe(0)
+        ->and($action)->not->toBeNull()
+        ->and($action->status)->toBe('failed')
+        ->and($action->message)->toContain('Complete the browser installer')
+        ->and($action->log)->toContain('Complete the browser installer');
+});
+
+test('drupal logs explain installer pending state without running watchdog', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'status' => 'active',
+        'server_path' => 'runtime-main-data',
+        'url' => 'https://main.jane.lifna.test',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $drushRuns = 0;
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return true;
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->drushRuns++;
+
+            return parent::runDrushCommand($env, $command);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'modal' => 1]))
+        ->assertOk()
+        ->assertSee('Drupal installer is pending')
+        ->assertSee('Open installer')
+        ->assertDontSee('Could not read logs');
+
+    expect($provisioner->drushRuns)->toBe(0);
+});
+
+test('scheduled cron skips environments waiting for the browser installer', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'jane',
+        'status' => 'active',
+    ]);
+    Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'status' => 'active',
+        'server_path' => 'runtime-main-data',
+        'url' => 'https://main.jane.lifna.test',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $drushRuns = 0;
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return true;
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->drushRuns++;
+
+            return parent::runDrushCommand($env, $command);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:run-drupal-cron')
+        ->expectsOutput('Skipping jane/main: Drupal installer is pending.')
+        ->expectsOutput('Drupal cron ran on 0 site(s).')
+        ->assertExitCode(0);
+
+    expect($provisioner->drushRuns)->toBe(0)
+        ->and(Action::where('type', 'cron')->count())->toBe(0);
+});
+
 test('failed environment page surfaces the current issue', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);
