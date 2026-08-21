@@ -1,7 +1,7 @@
 @if (request()->boolean('modal'))
     @include('environments.partials.drupal-logs-content', compact('site', 'env', 'result', 'entries', 'groups', 'installPending'))
 @else
-    <x-app-layout :title="$env->name . ' — Drupal logs'">
+    <x-app-layout :title="$env->name . ' — Drupal logs'" :currentSite="$site">
         <div class="max-w-5xl mx-auto space-y-6">
             <div class="flex items-center gap-3 text-sm text-gray-500">
                 <a href="{{ route('sites.show', $site->slug) }}" class="hover:text-gray-900">{{ $site->name }}</a>

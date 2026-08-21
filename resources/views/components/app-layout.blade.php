@@ -121,6 +121,44 @@
                 ],
             ]
             : [];
+        $contextEnvironment = null;
+        if ($contextSite && request()->route('envSlug')) {
+            $contextEnvironment = $contextSite
+                ->environments()
+                ->where('slug', request()->route('envSlug'))
+                ->first();
+        }
+        $contextEnvironment ??= $contextSite?->productionEnvironment;
+        $siteViewNav = $contextSite
+            ? [
+                [
+                    'label' => 'Dashboard',
+                    'href' => route('sites.show', $contextSite->slug),
+                    'active' => request()->routeIs('sites.show'),
+                    'disabled' => false,
+                ],
+                [
+                    'label' => 'Site',
+                    'href' => route('sites.settings', $contextSite->slug),
+                    'active' =>
+                        request()->routeIs('sites.settings') ||
+                        request()->routeIs('sites.email') ||
+                        request()->routeIs('sites.usage') ||
+                        request()->routeIs('sites.env-vars') ||
+                        request()->routeIs('sites.tasks.*') ||
+                        request()->routeIs('security-updates.*') ||
+                        request()->routeIs('deployments.*') ||
+                        request()->routeIs('actions.*'),
+                    'disabled' => false,
+                ],
+                [
+                    'label' => 'Environment',
+                    'href' => $contextEnvironment ? route('environments.show', [$contextSite->slug, $contextEnvironment->slug]) : null,
+                    'active' => request()->routeIs('environments.*') || request()->routeIs('backups.*'),
+                    'disabled' => !$contextEnvironment,
+                ],
+            ]
+            : [];
         $useTopChrome = $topChrome ?? !request()->routeIs('admin.*') && !request()->routeIs('agency.*') && !request()->routeIs('account.password.required');
     @endphp
 
@@ -168,6 +206,23 @@
 
             <main>
                 <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+                    @if ($siteViewNav !== [])
+                        <nav class="mb-6 inline-flex max-w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-sm shadow-slate-200/60"
+                            aria-label="Site view">
+                            @foreach ($siteViewNav as $item)
+                                @if ($item['disabled'])
+                                    <span class="shrink-0 cursor-not-allowed rounded-xl px-4 py-2 text-sm font-bold text-slate-300 sm:px-5"
+                                        aria-disabled="true">{{ $item['label'] }}</span>
+                                @else
+                                    <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
+                                        class="shrink-0 rounded-xl px-4 py-2 text-sm font-bold transition-colors sm:px-5 {{ $item['active'] ? 'bg-purple-700 text-white shadow-sm shadow-purple-900/15' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                                        {{ $item['label'] }}
+                                    </a>
+                                @endif
+                            @endforeach
+                        </nav>
+                    @endif
+
                     <div class="space-y-3 mb-4">
                         @if (session('success'))
                             <x-toast tone="success">{{ session('success') }}</x-toast>
