@@ -459,8 +459,10 @@
                             <label class="block">
                                 <span class="block text-xs font-medium text-slate-600 mb-1">From address</span>
                                 <input type="email" name="relay_from_address" value="{{ old('relay_from_address', $site->relay_from_address) }}"
-                                    placeholder="{{ config('lifna.platform_smtp.from_address') }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
-                                <span class="block text-xs text-slate-500 mt-1">Use a verified domain on this site, or leave blank for the default Lifna sender.</span>
+                                    placeholder="{{ config('lifna.platform_smtp.from_address') }}"
+                                    class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                <span class="block text-xs text-slate-500 mt-1">Use a verified domain on this site, or leave blank for the default Lifna
+                                    sender.</span>
                             </label>
                             <label class="block">
                                 <span class="block text-xs font-medium text-slate-600 mb-1">From name</span>
