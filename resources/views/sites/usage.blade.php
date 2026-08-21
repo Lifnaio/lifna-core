@@ -26,6 +26,7 @@
         $cdnPriceLabel = '£' . number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) . '/GB';
         $cdnOverageLabel = '£' . number_format($cdnEstimate['overage_pence'] / 100, 2);
         $peakVisitorDay = $stats['peak_visitor_day'] ?? null;
+        $peakUniqueVisitorDay = $stats['peak_unique_visitor_day'] ?? null;
         $trafficNoun = $site->hasBunnyCdn() ? 'requests' : 'visits';
         $trafficNounTitle = $site->hasBunnyCdn() ? 'Requests' : 'Visits';
         $trafficSourceLabel = $site->hasBunnyCdn() ? 'from Bunny CDN' : 'tracked usage';
@@ -100,7 +101,26 @@
         ];
 
         if ($site->hasBunnyCdn()) {
-            array_splice($statCards, 3, 0, [
+            array_splice($statCards, 2, 0, [
+                [
+                    'label' => 'Visitors this month',
+                    'value' => $stats['current_unique_visitors'] === null ? '—' : number_format($stats['current_unique_visitors']),
+                    'sub' => $stats['current_unique_visitors'] === null ? 'not reported by CDN' : 'unique visitors',
+                    'icon' => 'lucide:user-round-check',
+                    'tone' => 'info',
+                ],
+                [
+                    'label' => 'Visitors in range',
+                    'value' => $stats['period_unique_visitors'] === null ? '—' : number_format($stats['period_unique_visitors']),
+                    'sub' => $peakUniqueVisitorDay
+                        ? 'peak ' . number_format($peakUniqueVisitorDay['unique_visitors']) . ' visitors on ' . $peakUniqueVisitorDay['date']
+                        : 'no visitor data yet',
+                    'icon' => 'lucide:users-round',
+                    'tone' => 'success',
+                ],
+            ]);
+
+            array_splice($statCards, 5, 0, [
                 [
                     'label' => 'Cache hit ratio',
                     'value' => $cacheHitRatioLabel,
@@ -204,6 +224,7 @@
                 if (visitorsCanvas) {
                     const series = JSON.parse(visitorsCanvas.dataset.series);
                     const label = visitorsCanvas.dataset.label || 'Visits';
+                    const hasVisitors = series.some(s => s.unique_visitors !== null && s.unique_visitors !== undefined);
                     new Chart(visitorsCanvas, {
                         type: 'line',
                         data: {
@@ -217,7 +238,16 @@
                                 pointBorderColor: '#0F766E',
                                 fill: true,
                                 tension: 0.3,
-                            }],
+                            }, ...(hasVisitors ? [{
+                                label: 'Visitors',
+                                data: series.map(s => s.unique_visitors),
+                                borderColor: '#2563EB',
+                                backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                                pointBackgroundColor: '#2563EB',
+                                pointBorderColor: '#2563EB',
+                                fill: false,
+                                tension: 0.3,
+                            }] : [])],
                         },
                         options: {
                             responsive: true,

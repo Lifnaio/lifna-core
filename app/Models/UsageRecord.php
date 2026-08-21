@@ -8,7 +8,7 @@ class UsageRecord extends Model
 {
     protected $fillable = [
         'site_id', 'environment_id', 'period',
-        'visits', 'db_size_bytes', 'files_size_bytes', 'bandwidth_bytes',
+        'visits', 'unique_visitors', 'db_size_bytes', 'files_size_bytes', 'bandwidth_bytes',
         'visits_warning', 'db_warning', 'files_warning', 'bandwidth_warning',
         'over_limit', 'recorded_at',
     ];
@@ -18,6 +18,7 @@ class UsageRecord extends Model
     {
         return [
             'visits_warning' => 'boolean',
+            'unique_visitors' => 'integer',
             'db_warning' => 'boolean',
             'files_warning' => 'boolean',
             'bandwidth_warning' => 'boolean',

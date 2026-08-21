@@ -51,6 +51,7 @@ class UsageService
             ['site_id' => $site->id, 'period' => $period],
             [
                 'visits' => $usage['visits'],
+                'unique_visitors' => $usage['unique_visitors'],
                 'db_size_bytes' => (int) ($usage['db_mb'] * 1024 * 1024),
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
@@ -95,6 +96,7 @@ class UsageService
                 'db_size_bytes' => (int) ($usage['db_mb'] * 1024 * 1024),
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
                 'visits' => $usage['visits'],
+                'unique_visitors' => $usage['unique_visitors'],
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
                 'cache_hit_ratio' => $usage['cache_hit_ratio'],
             ],
@@ -152,6 +154,7 @@ class UsageService
 
         return [
             'visits' => random_int(1000, 22000),
+            'unique_visitors' => null,
             'db_mb' => random_int(50, 1100) / 10,
             'files_mb' => random_int(100, 11000) / 10,
             'bandwidth_mb' => random_int(1000, 110000) / 10,
@@ -183,6 +186,7 @@ class UsageService
 
         return [
             'visits' => $traffic['visits'],
+            'unique_visitors' => $traffic['unique_visitors'],
             'db_mb' => $dbBytes / 1024 / 1024,
             'files_mb' => $filesBytes / 1024 / 1024,
             'bandwidth_mb' => $traffic['bandwidth_mb'],
@@ -191,7 +195,7 @@ class UsageService
     }
 
     /**
-     * @return array{visits: int, bandwidth_mb: float, cache_hit_ratio: float|null}
+     * @return array{visits: int, unique_visitors: int|null, bandwidth_mb: float, cache_hit_ratio: float|null}
      */
     private function measureTrafficUsage(Site $site): array
     {
@@ -205,6 +209,7 @@ class UsageService
 
                 return [
                     'visits' => $usage['visits'],
+                    'unique_visitors' => $usage['unique_visitors'],
                     'bandwidth_mb' => $usage['bandwidth_bytes'] / 1024 / 1024,
                     'cache_hit_ratio' => $usage['cache_hit_ratio'],
                 ];
@@ -214,12 +219,15 @@ class UsageService
             }
         }
 
+        /** @var UsageRecord|null $current */
         $current = $site->usageRecords()
             ->where('period', now()->format('Y-m'))
             ->first();
+        $visits = (int) ($current?->visits ?? 0);
 
         return [
-            'visits' => (int) ($current?->visits ?? 0),
+            'visits' => $visits,
+            'unique_visitors' => $current ? (int) ($current->unique_visitors ?? $visits) : 0,
             'bandwidth_mb' => $current ? $current->bandwidth_bytes / 1024 / 1024 : 0.0,
             'cache_hit_ratio' => null,
         ];
