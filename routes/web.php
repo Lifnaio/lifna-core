@@ -27,6 +27,7 @@ use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\LocalAccessTokenController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SecurityUpdateController;
 use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
@@ -98,6 +99,7 @@ Route::middleware(['auth', 'not_blocked'])->group(function (): void {
 Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): void {
     // Dashboard
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/search', SearchController::class)->name('search');
     Route::get('/dashboard/failed-deploys', [DashboardOverviewController::class, 'failedDeploys'])->name('dashboard.failed-deploys');
     Route::get('/dashboard/security-updates', [DashboardOverviewController::class, 'securityUpdates'])->name('dashboard.security-updates');
 
