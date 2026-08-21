@@ -348,7 +348,7 @@ class EnvironmentController extends Controller
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $hasVerifiedProductionDomain = $env->isProduction()
-            && ($site->custom_domain_verified || $site->domains()->where('is_primary', true)->where('verified', true)->exists());
+            && ($site->custom_domain_verified || $site->domains()->where('verified', true)->exists());
         $target = rtrim($hasVerifiedProductionDomain ? $site->main_url : $env->url, '/');
         if ($this->provisioner->browserInstallPending($env)) {
             $target .= '/core/install.php';

@@ -188,10 +188,9 @@ class Site extends Model
 
     public function getMainUrlAttribute(): string
     {
-        /** @var SiteDomain|null $primaryDomain */
-        $primaryDomain = $this->relationLoaded('primaryDomain') ? $this->primaryDomain : null;
-        if ($primaryDomain?->verified) {
-            return 'https://' . $primaryDomain->domain;
+        $host = $this->verifiedLiveDomainHost();
+        if ($host !== null) {
+            return 'https://' . $host;
         }
 
         if ($this->custom_domain && $this->custom_domain_verified) {
@@ -199,6 +198,27 @@ class Site extends Model
         }
 
         return $this->buildSiteUrl($this->slug);
+    }
+
+    private function verifiedLiveDomainHost(): ?string
+    {
+        /** @var SiteDomain|null $primaryDomain */
+        $primaryDomain = $this->relationLoaded('primaryDomain') ? $this->primaryDomain : null;
+        if ($primaryDomain?->verified && filled($primaryDomain->domain)) {
+            return $primaryDomain->domain;
+        }
+
+        /** @var SiteDomain|null $domain */
+        $domain = null;
+        if ($this->relationLoaded('domains')) {
+            $domain = $this->domains->first(fn (SiteDomain $domain): bool => $domain->is_primary && $domain->verified)
+                ?: $this->domains->firstWhere('verified', true);
+        } else {
+            $domain = $this->domains()->where('is_primary', true)->where('verified', true)->first()
+                ?? $this->domains()->where('verified', true)->first();
+        }
+
+        return $domain instanceof SiteDomain && filled($domain->domain) ? $domain->domain : null;
     }
 
     public function getDefaultDomainUrlAttribute(): string
