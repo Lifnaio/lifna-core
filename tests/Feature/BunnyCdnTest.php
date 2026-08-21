@@ -29,15 +29,26 @@ test('site owner can enable bunny cdn for a site', function (): void {
         'url' => 'https://demo-site.lifna.io',
     ]);
 
-    Http::fake([
-        'https://api.bunny.net/pullzone' => Http::response([
-            'Id' => 98765,
-            'Name' => 'lifna-test-demo-site-' . $site->id,
-            'Hostnames' => [
-                ['Value' => 'lifna-test-demo-site.b-cdn.net'],
-            ],
-        ], 201),
-    ]);
+    Http::fake(function ($request) use ($site) {
+        if ($request->method() === 'POST' && $request->url() === 'https://api.bunny.net/pullzone') {
+            return Http::response([
+                'Id' => 98765,
+                'Name' => 'lifna-test-demo-site-' . $site->id,
+                'Hostnames' => [
+                    ['Value' => 'lifna-test-demo-site.b-cdn.net'],
+                ],
+            ], 201);
+        }
+
+        if ($request->method() === 'GET' && $request->url() === 'https://api.bunny.net/pullzone/98765') {
+            return Http::response([
+                'DisableCookies' => false,
+                'EdgeRules' => [],
+            ]);
+        }
+
+        return Http::response([], 204);
+    });
 
     $this->actingAs($user)
         ->post(route('sites.cdn.enable', $site->slug))
@@ -55,7 +66,8 @@ test('site owner can enable bunny cdn for a site', function (): void {
         && $request->hasHeader('AccessKey', 'test-bunny-key')
         && $request['Name'] === 'lifna-test-demo-site-' . $site->id
         && $request['OriginUrl'] === 'https://demo-site.lifna.io'
-        && $request['OriginHostHeader'] === 'demo-site.lifna.io');
+        && $request['OriginHostHeader'] === 'demo-site.lifna.io'
+        && $request['DisableCookies'] === false);
 });
 
 test('site owner must activate billing before enabling bunny cdn', function (): void {
@@ -98,9 +110,7 @@ test('site owner can purge bunny cdn cache', function (): void {
         'bunny_cdn_hostname' => 'demo.b-cdn.net',
     ]);
 
-    Http::fake([
-        'https://api.bunny.net/pullzone/12345/purgeCache' => Http::response([], 204),
-    ]);
+    Http::fake(fn () => Http::response([], 204));
 
     $this->actingAs($user)
         ->post(route('sites.cdn.purge', $site->slug))
@@ -126,9 +136,7 @@ test('tenant purge webhook clears bunny cdn without exposing bunny key to drupal
         'bunny_cdn_hostname' => 'demo.b-cdn.net',
     ]);
 
-    Http::fake([
-        'https://api.bunny.net/pullzone/12345/purgeCache' => Http::response([], 204),
-    ]);
+    Http::fake(fn () => Http::response([], 204));
 
     $this->postJson(route('api.lifna.cdn.purge', ['site' => $site->id]), [], [
         'Authorization' => 'Bearer ' . $site->cdnPurgeToken(),
@@ -213,9 +221,16 @@ test('production cache clear also purges bunny cdn cache', function (): void {
         }
     });
 
-    Http::fake([
-        'https://api.bunny.net/pullzone/12345/purgeCache' => Http::response([], 204),
-    ]);
+    Http::fake(function ($request) {
+        if ($request->method() === 'GET' && $request->url() === 'https://api.bunny.net/pullzone/12345') {
+            return Http::response([
+                'DisableCookies' => true,
+                'EdgeRules' => [],
+            ]);
+        }
+
+        return Http::response([], 204);
+    });
 
     $this->actingAs($user)
         ->post(route('environments.clear-cache', [$site->slug, $env->slug]))
@@ -225,9 +240,72 @@ test('production cache clear also purges bunny cdn cache', function (): void {
 
     expect($action)->not->toBeNull()
         ->and($action->status)->toBe('success')
-        ->and($action->log)->toContain('Bunny CDN cache purged.');
+        ->and($action->log)->toContain('Bunny CDN cache purged, including Drupal session paths.');
 
     Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && str_starts_with($request->url(), 'https://api.bunny.net/purge?')
+        && str_contains($request->url(), rawurlencode('https://demo.b-cdn.net/user/login')));
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345'
+        && $request['DisableCookies'] === false);
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && $request['ActionType'] === 3
+        && $request['ActionParameter1'] === '0'
+        && $request['OrderIndex'] === 1
+        && $request['Triggers'][0]['PatternMatches'] === [
+            '*://*/user*',
+            '*://*/admin*',
+            '*://*/system/ajax*',
+            '*://*/cart*',
+            '*://*/checkout*',
+        ]
+        && $request['ExtraActions'][0]['ActionType'] === 16
+        && $request['ExtraActions'][0]['ActionParameter1'] === '0');
+});
+
+test('bunny cdn sync keeps cookies and bypasses drupal dynamic paths', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake(function ($request) {
+        if ($request->method() === 'GET' && $request->url() === 'https://api.bunny.net/pullzone/12345') {
+            return Http::response([
+                'DisableCookies' => true,
+                'EdgeRules' => [],
+            ]);
+        }
+
+        return Http::response([], 204);
+    });
+
+    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345'
+        && $request['DisableCookies'] === false);
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && $request['Description'] === 'Lifna Drupal dynamic path cache bypass'
+        && $request['ActionType'] === 3
+        && $request['ActionParameter1'] === '0'
+        && $request['Triggers'][0]['PatternMatches'] === [
+            '*://*/user*',
+            '*://*/admin*',
+            '*://*/system/ajax*',
+            '*://*/cart*',
+            '*://*/checkout*',
+        ]);
 });
 
 test('real usage collection uses bunny statistics for visits and bandwidth', function (): void {

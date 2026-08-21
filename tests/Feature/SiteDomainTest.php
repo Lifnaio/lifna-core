@@ -407,6 +407,7 @@ test('bunny canonical redirects send secondary domains to the default domain', f
     Http::fake(function ($request) {
         if ($request->method() === 'GET' && $request->url() === 'https://api.bunny.net/pullzone/12345') {
             return Http::response([
+                'DisableCookies' => false,
                 'OriginHostHeader' => 'edenarchitecture.lifna.site',
                 'EdgeRules' => [
                     [
@@ -476,6 +477,7 @@ test('bunny canonical sync leaves origin host alone when already canonical', fun
 
     Http::fake([
         'https://api.bunny.net/pullzone/12345' => Http::response([
+            'DisableCookies' => false,
             'OriginHostHeader' => 'edenarchitecture.co.uk',
             'EdgeRules' => [],
         ]),
