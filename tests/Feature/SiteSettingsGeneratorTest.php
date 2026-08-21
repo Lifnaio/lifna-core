@@ -58,9 +58,10 @@ test('runtime essentials trust forwarded HTTPS for tenant proxies', function ():
 
     expect($out)
         ->toContain("\$settings['reverse_proxy'] = true")
-        ->toContain('HEADER_X_FORWARDED_PROTO')
+        ->toContain("\$settings['reverse_proxy_trusted_headers'] = 30")
         ->toContain("\$_SERVER['HTTPS'] = 'on'")
-        ->toContain("\$_SERVER['SERVER_PORT'] = '443'");
+        ->toContain("\$_SERVER['SERVER_PORT'] = '443'")
+        ->not->toContain(Symfony\Component\HttpFoundation\Request::class);
 });
 
 test('does not emit managed solr config', function (): void {
