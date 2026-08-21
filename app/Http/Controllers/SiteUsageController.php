@@ -9,8 +9,8 @@ use App\Services\BillingService;
 use Illuminate\Http\Request;
 
 /**
- * Site usage page — time-series storage growth, visits, deploy frequency, and
- * a header stat row. Reads from usage_snapshots and Actions.
+ * Site usage page — time-series storage growth, traffic, CDN cache health,
+ * deploy frequency, and a header stat row. Reads from usage_snapshots and Actions.
  */
 class SiteUsageController extends Controller
 {
@@ -32,7 +32,7 @@ class SiteUsageController extends Controller
         $snapshots = UsageSnapshot::where('site_id', $site->id)
             ->where('recorded_at', '>=', $since)
             ->orderBy('recorded_at')
-            ->get(['recorded_at', 'db_size_bytes', 'files_size_bytes', 'visits', 'bandwidth_bytes']);
+            ->get(['recorded_at', 'db_size_bytes', 'files_size_bytes', 'visits', 'bandwidth_bytes', 'cache_hit_ratio']);
 
         $previousSnapshot = UsageSnapshot::where('site_id', $site->id)
             ->where('recorded_at', '<', $since)
@@ -62,6 +62,24 @@ class SiteUsageController extends Controller
             $previous = $snapshot;
         }
         $visitorSeries = collect($visitorSeries);
+
+        $cacheHitSeries = [];
+        $latestCacheHitRatio = null;
+        foreach ($snapshots as $snapshot) {
+            if ($snapshot->cache_hit_ratio === null) {
+                continue;
+            }
+
+            $recordedAt = $snapshot->recorded_at instanceof \Carbon\CarbonInterface
+                ? $snapshot->recorded_at
+                : \Carbon\CarbonImmutable::parse((string) $snapshot->recorded_at);
+            $ratio = round((float) $snapshot->cache_hit_ratio, 2);
+            $cacheHitSeries[] = [
+                'date' => $recordedAt->format('Y-m-d'),
+                'ratio' => $ratio,
+            ];
+            $latestCacheHitRatio = $ratio;
+        }
 
         // Deploy frequency — count successful + failed deploy actions per day.
         // Bucketed in PHP rather than SQL because date functions diverge across
@@ -120,12 +138,14 @@ class SiteUsageController extends Controller
             'days' => $days,
             'storageSeries' => $storageSeries,
             'visitorSeries' => $visitorSeries->values(),
+            'cacheHitSeries' => $cacheHitSeries,
             'deploySeries' => $deploySeries,
             'cdnBillingEstimate' => $this->billing->getCdnBillingEstimate($site),
             'stats' => [
                 'current_visits' => $currentVisits,
                 'period_visits' => $periodVisits,
                 'current_bandwidth_mb' => $currentBandwidthMb,
+                'latest_cache_hit_ratio' => $latestCacheHitRatio,
                 'peak_visitor_day' => $peakVisitorDay,
                 'deploys_successful' => $deploysSuccessful,
                 'deploys_failed' => $deploysFailed,

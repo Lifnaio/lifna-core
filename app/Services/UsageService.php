@@ -96,6 +96,7 @@ class UsageService
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
                 'visits' => $usage['visits'],
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
+                'cache_hit_ratio' => $usage['cache_hit_ratio'],
             ],
         );
 
@@ -154,6 +155,7 @@ class UsageService
             'db_mb' => random_int(50, 1100) / 10,
             'files_mb' => random_int(100, 11000) / 10,
             'bandwidth_mb' => random_int(1000, 110000) / 10,
+            'cache_hit_ratio' => null,
         ];
     }
 
@@ -184,11 +186,12 @@ class UsageService
             'db_mb' => $dbBytes / 1024 / 1024,
             'files_mb' => $filesBytes / 1024 / 1024,
             'bandwidth_mb' => $traffic['bandwidth_mb'],
+            'cache_hit_ratio' => $traffic['cache_hit_ratio'],
         ];
     }
 
     /**
-     * @return array{visits: int, bandwidth_mb: float}
+     * @return array{visits: int, bandwidth_mb: float, cache_hit_ratio: float|null}
      */
     private function measureTrafficUsage(Site $site): array
     {
@@ -203,6 +206,7 @@ class UsageService
                 return [
                     'visits' => $usage['visits'],
                     'bandwidth_mb' => $usage['bandwidth_bytes'] / 1024 / 1024,
+                    'cache_hit_ratio' => $usage['cache_hit_ratio'],
                 ];
             } catch (\Throwable $e) {
                 $site->update(['bunny_last_error' => $e->getMessage()]);
@@ -217,6 +221,7 @@ class UsageService
         return [
             'visits' => (int) ($current?->visits ?? 0),
             'bandwidth_mb' => $current ? $current->bandwidth_bytes / 1024 / 1024 : 0.0,
+            'cache_hit_ratio' => null,
         ];
     }
 

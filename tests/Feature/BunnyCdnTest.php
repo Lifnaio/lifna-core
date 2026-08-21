@@ -308,7 +308,7 @@ test('bunny cdn sync keeps cookies and bypasses drupal dynamic paths', function 
         ]);
 });
 
-test('real usage collection uses bunny statistics for visits and bandwidth', function (): void {
+test('real usage collection uses bunny statistics for visits bandwidth and cache hit ratio', function (): void {
     config([
         'lifna.provisioning_driver' => 'real',
         'lifna.bunny.enabled' => true,
@@ -326,6 +326,7 @@ test('real usage collection uses bunny statistics for visits and bandwidth', fun
         'https://api.bunny.net/statistics*' => Http::response([
             'TotalRequestsServed' => 4321,
             'TotalBandwidthUsed' => 10485760,
+            'CacheHitRate' => 84.35,
         ]),
     ]);
 
@@ -335,7 +336,8 @@ test('real usage collection uses bunny statistics for visits and bandwidth', fun
     expect($record->visits)->toBe(4321)
         ->and($record->bandwidth_bytes)->toBe(10485760)
         ->and($snapshot->visits)->toBe(4321)
-        ->and($snapshot->bandwidth_bytes)->toBe(10485760);
+        ->and($snapshot->bandwidth_bytes)->toBe(10485760)
+        ->and($snapshot->cache_hit_ratio)->toBe(84.35);
 });
 
 test('usage page labels bunny traffic as cdn requests', function (): void {
@@ -355,6 +357,7 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
         'files_size_bytes' => 0,
         'visits' => 100,
         'bandwidth_bytes' => 5 * 1024 * 1024,
+        'cache_hit_ratio' => 71.2,
     ]);
     UsageSnapshot::create([
         'site_id' => $site->id,
@@ -363,6 +366,7 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
         'files_size_bytes' => 0,
         'visits' => 250,
         'bandwidth_bytes' => 12 * 1024 * 1024,
+        'cache_hit_ratio' => 82.4,
     ]);
     $site->usageRecords()->create([
         'period' => now()->format('Y-m'),
@@ -380,7 +384,10 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
         ->assertSee('Requests this month')
         ->assertSee('250')
         ->assertSee('Requests in range')
-        ->assertSee('150');
+        ->assertSee('150')
+        ->assertSee('Cache hit ratio')
+        ->assertSee('82.4%')
+        ->assertSee('lifna-cache-hit-chart', false);
 });
 
 test('usage page shows cdn billing estimate for bunny sites', function (): void {

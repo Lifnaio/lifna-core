@@ -349,7 +349,7 @@ class BunnyCdnService
     }
 
     /**
-     * @return array{visits: int, bandwidth_bytes: int}
+     * @return array{visits: int, bandwidth_bytes: int, cache_hit_ratio: float|null}
      */
     public function usage(Site $site, CarbonInterface $from, CarbonInterface $to): array
     {
@@ -375,7 +375,22 @@ class BunnyCdnService
         return [
             'visits' => (int) ($payload['TotalRequestsServed'] ?? $payload['totalRequestsServed'] ?? 0),
             'bandwidth_bytes' => (int) ($payload['TotalBandwidthUsed'] ?? $payload['totalBandwidthUsed'] ?? 0),
+            'cache_hit_ratio' => $this->ratioFromPayload($payload, 'CacheHitRate', 'cacheHitRate'),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function ratioFromPayload(array $payload, string $upperKey, string $lowerKey): ?float
+    {
+        $value = $payload[$upperKey] ?? $payload[$lowerKey] ?? null;
+
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        return max(0.0, min(100.0, round((float) $value, 2)));
     }
 
     public function originUrl(Site $site): string
