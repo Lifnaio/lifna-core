@@ -71,7 +71,7 @@
                 'label' => 'Sites',
                 'icon' => 'lucide:globe',
                 'route' => 'sites.index',
-                'matches' => ['sites.*', 'environments.*', 'deployments.*', 'backups.*', 'security-updates.*'],
+                'matches' => ['sites.*', 'environments.*', 'deployments.*', 'actions.*', 'backups.*', 'security-updates.*'],
             ],
         ];
         $siteNav = $contextSite

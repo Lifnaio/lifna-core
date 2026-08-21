@@ -4,11 +4,32 @@ namespace App\Http\Controllers;
 
 use App\Models\Action;
 use App\Models\Site;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 
 class ActionController extends Controller
 {
+    public function index(string $slug): View
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+
+        $filter = request('activity_filter', 'all');
+        $actions = $site->actions()
+            ->with(['environment', 'user', 'site'])
+            ->when($filter === 'failed', fn ($query) => $query->where('status', 'failed'))
+            ->when(in_array($filter, ['deploy', 'sync', 'cron'], true), fn ($query) => $query->where('type', $filter))
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('actions.index', [
+            'site' => $site,
+            'actions' => $actions,
+            'filter' => $filter,
+        ]);
+    }
+
     public function show(string $slug, Action $action)
     {
         $site = Site::where('slug', $slug)->firstOrFail();

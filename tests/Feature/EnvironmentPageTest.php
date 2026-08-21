@@ -90,6 +90,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Health')
         ->assertSee('Last health check')
         ->assertSee('Recent activity')
+        ->assertSee('href="' . route('actions.index', $site->slug) . '"', false)
         ->assertDontSee('Current issue')
         ->assertDontSee('Current error')
         ->assertDontSee('Activity filters')

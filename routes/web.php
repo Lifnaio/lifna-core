@@ -176,6 +176,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     // Deployments
     Route::get('/sites/{slug}/deployments', [DeploymentController::class, 'index'])->name('deployments.index');
     Route::get('/sites/{slug}/deployments/{deployment}', [DeploymentController::class, 'show'])->name('deployments.show');
+    Route::get('/sites/{slug}/actions', [ActionController::class, 'index'])->name('actions.index');
     Route::get('/sites/{slug}/actions/{action}', [ActionController::class, 'show'])->name('actions.show');
     Route::get('/sites/{slug}/actions/{action}/json', [ActionController::class, 'showJson'])->name('actions.json');
     Route::post('/sites/{slug}/actions/{action}/cancel', [ActionController::class, 'cancel'])->name('actions.cancel');
