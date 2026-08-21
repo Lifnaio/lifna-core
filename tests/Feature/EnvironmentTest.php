@@ -2,6 +2,7 @@
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use App\Models\User;
 use App\Services\EnvironmentService;
 use App\Services\MockSiteProvisioningService;
@@ -268,6 +269,70 @@ test('site email settings can disable outgoing delivery', function (): void {
 
     expect($site->fresh()->email_sending_enabled)->toBeFalse();
     expect($provisioner->restarted)->toBe(['main']);
+});
+
+test('site email settings allow verified domain sender on Lifna relay', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create([
+        'email_use_platform_relay' => true,
+        'email_sending_enabled' => true,
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'jamespittam.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'server_path' => 'email-main-data',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $restarted = [];
+
+        public function createEnvironment(Site $site, Environment $env): bool
+        {
+            $this->restarted[] = $env->slug;
+
+            return true;
+        }
+    };
+
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)->post(route('sites.email.save', $site->slug), [
+        'email_sending_enabled' => '1',
+        'mode' => 'platform',
+        'relay_from_address' => 'info@jamespittam.com',
+        'relay_from_name' => 'James Pittam',
+    ])->assertRedirect();
+
+    expect($site->fresh())
+        ->email_use_platform_relay->toBeTrue()
+        ->relay_from_address->toBe('info@jamespittam.com')
+        ->relay_from_name->toBe('James Pittam')
+        ->smtp_host->toBeNull()
+        ->and($provisioner->restarted)->toBe(['main']);
+});
+
+test('site email settings reject unverified domain sender on Lifna relay', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create([
+        'email_use_platform_relay' => true,
+        'email_sending_enabled' => true,
+    ]);
+
+    $this->actingAs($user)->post(route('sites.email.save', $site->slug), [
+        'email_sending_enabled' => '1',
+        'mode' => 'platform',
+        'relay_from_address' => 'info@unverified.example',
+        'relay_from_name' => 'Unverified',
+    ])->assertSessionHasErrors(['relay_from_address']);
+
+    expect($site->fresh()->relay_from_address)->toBeNull();
 });
 
 test('production environment urls use lifna domain without local port in production config', function (): void {

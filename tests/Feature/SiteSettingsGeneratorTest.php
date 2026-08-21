@@ -87,6 +87,26 @@ test('platform email block uses config values', function (): void {
         ->and($out)->toContain('noreply@test');
 });
 
+test('platform email block can use a verified site sender with Lifna relay', function (): void {
+    config()->set('lifna.platform_smtp.host', 'smtp.resend.com');
+    config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.io');
+
+    $site = Site::factory()->create([
+        'email_use_platform_relay' => true,
+        'relay_from_address' => 'info@jamespittam.com',
+        'relay_from_name' => 'James Pittam',
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain('Platform-managed relay')
+        ->and($out)->toContain("'smtp.resend.com'")
+        ->and($out)->toContain('info@jamespittam.com')
+        ->and($out)->toContain('James Pittam')
+        ->and($out)->not->toContain('Customer-supplied SMTP');
+});
+
 test('custom SMTP block uses encrypted password from site', function (): void {
     $site = Site::factory()->create([
         'email_use_platform_relay' => false,

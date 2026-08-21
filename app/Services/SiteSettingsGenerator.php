@@ -259,8 +259,8 @@ PHP;
             $user = config('lifna.platform_smtp.username');
             $pass = config('lifna.platform_smtp.password');
             $encryption = config('lifna.platform_smtp.encryption');
-            $from = config('lifna.platform_smtp.from_address');
-            $fromName = config('lifna.platform_smtp.from_name');
+            $from = $site->relay_from_address ?: config('lifna.platform_smtp.from_address');
+            $fromName = $site->relay_from_name ?: config('lifna.platform_smtp.from_name');
             $note = '// Platform-managed relay (Lifna).';
         } else {
             $host = $site->smtp_host;

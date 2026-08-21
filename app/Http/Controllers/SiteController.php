@@ -659,13 +659,24 @@ class SiteController extends Controller
             'smtp_username' => ['nullable', 'string', 'max:255'],
             'smtp_password' => ['nullable', 'string', 'max:1024'],
             'smtp_encryption' => ['nullable', 'in:tls,ssl,none'],
+            'relay_from_address' => ['nullable', 'email'],
+            'relay_from_name' => ['nullable', 'string', 'max:120'],
             'smtp_from_address' => ['nullable', 'email'],
             'smtp_from_name' => ['nullable', 'string', 'max:120'],
         ]);
 
+        $relayFromAddress = $validated['relay_from_address'] ?? null;
+        if (($validated['mode'] === 'platform') && filled($relayFromAddress) && ! $site->relaySenderDomainIsVerified($relayFromAddress)) {
+            return back()->withInput()->withErrors([
+                'relay_from_address' => 'Use an address on a verified domain for this site, or leave it blank to use the default Lifna sender.',
+            ]);
+        }
+
         $update = [
             'email_sending_enabled' => $request->boolean('email_sending_enabled'),
             'email_use_platform_relay' => $validated['mode'] === 'platform',
+            'relay_from_address' => $validated['mode'] === 'platform' ? $relayFromAddress : null,
+            'relay_from_name' => $validated['mode'] === 'platform' ? ($validated['relay_from_name'] ?? null) : null,
             'smtp_host' => $validated['smtp_host'] ?? null,
             'smtp_port' => $validated['smtp_port'] ?? null,
             'smtp_username' => $validated['smtp_username'] ?? null,

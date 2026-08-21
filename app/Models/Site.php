@@ -26,8 +26,8 @@ class Site extends Model
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'storage_alert_level',
         'redis_enabled',
-        'email_use_platform_relay', 'email_sending_enabled', 'smtp_host', 'smtp_port', 'smtp_username',
-        'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
+        'email_use_platform_relay', 'email_sending_enabled', 'relay_from_address', 'relay_from_name',
+        'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
         'hide_from_search_engines', 'access_allowed_ips',
         'bunny_cdn_enabled', 'bunny_pull_zone_id', 'bunny_pull_zone_name', 'bunny_cdn_hostname',
         'bunny_last_synced_at', 'bunny_last_error',
@@ -269,6 +269,20 @@ class Site extends Model
             ->filter(fn (mixed $domain): bool => is_string($domain))
             ->values()
             ->all();
+    }
+
+    public function relaySenderDomainIsVerified(?string $email): bool
+    {
+        if (! is_string($email) || ! str_contains($email, '@')) {
+            return false;
+        }
+
+        $domain = strtolower(substr(strrchr($email, '@') ?: '', 1));
+        if ($domain === '') {
+            return false;
+        }
+
+        return in_array($domain, array_map(strtolower(...), $this->verifiedCustomDomains()), true);
     }
 
     public function getDevelopUrlAttribute(): string
