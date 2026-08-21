@@ -338,7 +338,7 @@ test('real usage collection uses bunny statistics for visits and bandwidth', fun
         ->and($snapshot->bandwidth_bytes)->toBe(10485760);
 });
 
-test('usage page shows the per-site visitor report', function (): void {
+test('usage page labels bunny traffic as cdn requests', function (): void {
     $this->travelTo(now()->startOfMonth()->addDays(15)->setTime(12, 0));
 
     $user = User::factory()->create();
@@ -376,10 +376,10 @@ test('usage page shows the per-site visitor report', function (): void {
     $this->actingAs($user)
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('Visitor report')
-        ->assertSee('Visits this month')
+        ->assertSee('CDN request report')
+        ->assertSee('Requests this month')
         ->assertSee('250')
-        ->assertSee('Visits in range')
+        ->assertSee('Requests in range')
         ->assertSee('150');
 });
 

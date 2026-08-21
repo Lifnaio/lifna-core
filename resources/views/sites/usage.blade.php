@@ -26,6 +26,11 @@
         $cdnPriceLabel = '£' . number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) . '/GB';
         $cdnOverageLabel = '£' . number_format($cdnEstimate['overage_pence'] / 100, 2);
         $peakVisitorDay = $stats['peak_visitor_day'] ?? null;
+        $trafficNoun = $site->hasBunnyCdn() ? 'requests' : 'visits';
+        $trafficNounTitle = $site->hasBunnyCdn() ? 'Requests' : 'Visits';
+        $trafficSourceLabel = $site->hasBunnyCdn() ? 'from Bunny CDN' : 'tracked usage';
+        $trafficReportTitle = $site->hasBunnyCdn() ? 'CDN request report' : 'Visitor report';
+        $trafficReportSubtitle = $site->hasBunnyCdn() ? 'Daily edge requests from Bunny snapshots.' : 'Daily visits from usage snapshots.';
         $successTone =
             $stats['success_rate'] === null ? 'neutral' : ($stats['success_rate'] >= 95 ? 'success' : ($stats['success_rate'] >= 80 ? 'warning' : 'danger'));
         $toneRing = [
@@ -38,16 +43,18 @@
         ];
         $statCards = [
             [
-                'label' => 'Visits this month',
+                'label' => $trafficNounTitle . ' this month',
                 'value' => number_format($stats['current_visits']),
-                'sub' => $site->hasBunnyCdn() ? 'from Bunny CDN' : 'tracked usage',
+                'sub' => $trafficSourceLabel,
                 'icon' => 'lucide:users',
                 'tone' => 'info',
             ],
             [
-                'label' => 'Visits in range',
+                'label' => $trafficNounTitle . ' in range',
                 'value' => number_format($stats['period_visits']),
-                'sub' => $peakVisitorDay ? 'peak ' . number_format($peakVisitorDay['visits']) . ' on ' . $peakVisitorDay['date'] : 'no traffic yet',
+                'sub' => $peakVisitorDay
+                    ? 'peak ' . number_format($peakVisitorDay['visits']) . ' ' . $trafficNoun . ' on ' . $peakVisitorDay['date']
+                    : 'no traffic yet',
                 'icon' => 'lucide:activity',
                 'tone' => 'success',
             ],
@@ -124,12 +131,12 @@
     @endif
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <x-card title="Visitor report" subtitle="Daily visits from usage snapshots.">
+        <x-card :title="$trafficReportTitle" :subtitle="$trafficReportSubtitle">
             @if ($visitorSeries->isEmpty())
-                <x-empty-state icon="lucide:users" title="No visitor data yet" description="Traffic data will appear after the next usage collection." />
+                <x-empty-state icon="lucide:users" :title="'No ' . $trafficNoun . ' data yet'" description="Traffic data will appear after the next usage collection." />
             @else
                 <div class="relative h-72">
-                    <canvas id="lifna-visitors-chart" data-series='@json($visitorSeries)'></canvas>
+                    <canvas id="lifna-visitors-chart" data-series='@json($visitorSeries)' data-label="{{ $trafficNounTitle }}"></canvas>
                 </div>
             @endif
         </x-card>
@@ -168,12 +175,13 @@
                 const visitorsCanvas = document.getElementById('lifna-visitors-chart');
                 if (visitorsCanvas) {
                     const series = JSON.parse(visitorsCanvas.dataset.series);
+                    const label = visitorsCanvas.dataset.label || 'Visits';
                     new Chart(visitorsCanvas, {
                         type: 'bar',
                         data: {
                             labels: series.map(s => s.date),
                             datasets: [{
-                                label: 'Visits',
+                                label,
                                 data: series.map(s => s.visits),
                                 backgroundColor: '#0F766E',
                                 borderRadius: 4,
