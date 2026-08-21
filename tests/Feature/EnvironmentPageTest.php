@@ -66,6 +66,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Dashboard')
         ->assertSee('Site')
         ->assertSee('Environment')
+        ->assertSee('href="' . route('sites.show', $site->slug) . '"', false)
         ->assertSee('aria-current="page"', false)
         ->assertSee('Production environment')
         ->assertSee('last checked')

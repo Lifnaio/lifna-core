@@ -129,21 +129,6 @@
     @include('environments.partials.feature-modal')
 
     <div class="space-y-6">
-        <nav class="inline-flex rounded-2xl border border-slate-200 bg-white p-1 shadow-sm shadow-slate-200/60" aria-label="Site view">
-            <a href="{{ route('dashboard') }}"
-                class="rounded-xl px-4 py-2 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
-                Dashboard
-            </a>
-            <a href="{{ route('sites.show', $site->slug) }}"
-                class="rounded-xl px-4 py-2 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
-                Site
-            </a>
-            <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}"
-                class="rounded-xl bg-purple-700 px-4 py-2 text-sm font-bold text-white shadow-sm shadow-purple-900/15" aria-current="page">
-                Environment
-            </a>
-        </nav>
-
         <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70">
             <div class="grid gap-6 lg:grid-cols-[1fr,auto] lg:items-end">
                 <div class="min-w-0">
