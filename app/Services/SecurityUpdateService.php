@@ -48,7 +48,8 @@ class SecurityUpdateService
     {
         $selectionRuns = $site->securityUpdateRuns()
             ->where('status', 'packages_found')
-            ->latest()
+            ->latest('started_at')
+            ->latest('id')
             ->get();
 
         /** @var SecurityUpdateRun|null $run */
