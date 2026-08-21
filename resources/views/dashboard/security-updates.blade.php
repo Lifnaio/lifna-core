@@ -11,6 +11,10 @@
         @else
             <ul class="divide-y divide-slate-100">
                 @foreach ($runs as $run)
+                    @php
+                        $securityPackageCount = $run->packages->where('is_security_update', true)->count();
+                        $securityPackageLabel = $securityPackageCount . ' security package' . ($securityPackageCount === 1 ? '' : 's');
+                    @endphp
                     <li class="px-5 py-4">
                         <div class="flex items-start justify-between gap-4">
                             <div class="min-w-0">
@@ -22,7 +26,7 @@
                                     </a>
                                 </div>
                                 <p class="text-xs text-slate-600 mt-1 ml-6">
-                                    {{ $run->packages->where('is_security_update', true)->count() }} security package{{ $run->packages->where('is_security_update', true)->count() === 1 ? '' : 's' }}
+                                    {{ $securityPackageLabel }}
                                     awaiting approval{{ $run->updateEnvironment ? ' on ' . $run->updateEnvironment->name : '' }}.
                                 </p>
                                 <p class="text-xs text-slate-500 mt-1 ml-6">{{ $run->created_at->diffForHumans() }}</p>

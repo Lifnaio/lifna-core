@@ -206,64 +206,72 @@
         </div>
     @else
         <div class="min-h-full flex">
-        {{-- Mobile sidebar overlay --}}
-        <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
-            <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-            <aside class="fixed inset-y-0 left-0 w-72 bg-[#080F24] shadow-2xl flex flex-col">
-                @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
-            </aside>
-        </div>
-
-        {{-- Desktop sidebar --}}
-        <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-[#080F24]">
-            <div class="flex flex-col w-full">
-                @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
-            </div>
-        </aside>
-
-        {{-- Main content --}}
-        <div class="flex-1 flex flex-col min-w-0">
-            <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-                <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
-                    <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
-                </a>
-                <button id="mobile-menu-toggle" type="button"
-                    class="p-2 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
-                    aria-label="Open navigation" aria-controls="mobile-sidebar" aria-expanded="false">
-                    <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
-                </button>
+            {{-- Mobile sidebar overlay --}}
+            <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
+                <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
+                <aside class="fixed inset-y-0 left-0 w-72 bg-[#080F24] shadow-2xl flex flex-col">
+                    @include('components.partials.sidebar-content', [
+                        'userSites' => $userSites,
+                        'contextSite' => $contextSite,
+                        'siteNav' => $siteNav,
+                    ])
+                </aside>
             </div>
 
-            <main class="flex-1 overflow-y-auto">
-                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                    <div class="space-y-3 mb-4">
-                        @if (session('success'))
-                            <x-toast tone="success">{{ session('success') }}</x-toast>
-                        @endif
-                        @if (session('error'))
-                            <x-toast tone="error">{{ session('error') }}</x-toast>
-                        @endif
-                        @if (session('warning'))
-                            <x-toast tone="warning">{{ session('warning') }}</x-toast>
-                        @endif
-                        @if (session('info'))
-                            <x-toast tone="info">{{ session('info') }}</x-toast>
-                        @endif
-                        @if ($errors->any())
-                            <x-toast tone="error" :autoDismissMs="0">
-                                <ul class="list-disc list-inside space-y-1">
-                                    @foreach ($errors->all() as $error)
-                                        <li>{{ $error }}</li>
-                                    @endforeach
-                                </ul>
-                            </x-toast>
-                        @endif
-                    </div>
-
-                    {{ $slot }}
+            {{-- Desktop sidebar --}}
+            <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-[#080F24]">
+                <div class="flex flex-col w-full">
+                    @include('components.partials.sidebar-content', [
+                        'userSites' => $userSites,
+                        'contextSite' => $contextSite,
+                        'siteNav' => $siteNav,
+                    ])
                 </div>
-            </main>
-        </div>
+            </aside>
+
+            {{-- Main content --}}
+            <div class="flex-1 flex flex-col min-w-0">
+                <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                    <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
+                        <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
+                    </a>
+                    <button id="mobile-menu-toggle" type="button"
+                        class="p-2 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
+                        aria-label="Open navigation" aria-controls="mobile-sidebar" aria-expanded="false">
+                        <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
+                    </button>
+                </div>
+
+                <main class="flex-1 overflow-y-auto">
+                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                        <div class="space-y-3 mb-4">
+                            @if (session('success'))
+                                <x-toast tone="success">{{ session('success') }}</x-toast>
+                            @endif
+                            @if (session('error'))
+                                <x-toast tone="error">{{ session('error') }}</x-toast>
+                            @endif
+                            @if (session('warning'))
+                                <x-toast tone="warning">{{ session('warning') }}</x-toast>
+                            @endif
+                            @if (session('info'))
+                                <x-toast tone="info">{{ session('info') }}</x-toast>
+                            @endif
+                            @if ($errors->any())
+                                <x-toast tone="error" :autoDismissMs="0">
+                                    <ul class="list-disc list-inside space-y-1">
+                                        @foreach ($errors->all() as $error)
+                                            <li>{{ $error }}</li>
+                                        @endforeach
+                                    </ul>
+                                </x-toast>
+                            @endif
+                        </div>
+
+                        {{ $slot }}
+                    </div>
+                </main>
+            </div>
         </div>
     @endif
 

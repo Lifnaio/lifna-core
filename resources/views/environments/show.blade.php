@@ -97,11 +97,14 @@
         default => 'Working',
     };
 
-    $tabBase = 'inline-flex min-h-12 items-center border-b-[3px] px-3 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 sm:text-base';
+    $tabBase =
+        'inline-flex min-h-12 items-center border-b-[3px] px-3 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 sm:text-base';
     $tabActive = 'border-purple-700 text-purple-700';
     $tabInactive = 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900';
-    $quickButton = 'inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-900 shadow-sm shadow-slate-200/50 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
-    $quickPrimary = 'inline-flex items-center justify-center gap-2 rounded-2xl bg-purple-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-purple-900/15 transition-colors hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
+    $quickButton =
+        'inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-900 shadow-sm shadow-slate-200/50 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
+    $quickPrimary =
+        'inline-flex items-center justify-center gap-2 rounded-2xl bg-purple-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-purple-900/15 transition-colors hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
 @endphp
 
 <x-app-layout :title="$env->name . ' environment'" :currentSite="$site" :topChrome="true">
@@ -127,7 +130,8 @@
 
     <div class="space-y-6">
         <nav class="inline-flex rounded-2xl border border-slate-200 bg-white p-1 shadow-sm shadow-slate-200/60" aria-label="Site view">
-            <a href="{{ route('dashboard') }}" class="rounded-xl px-4 py-2 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
+            <a href="{{ route('dashboard') }}"
+                class="rounded-xl px-4 py-2 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
                 Dashboard
             </a>
             <a href="{{ route('sites.show', $site->slug) }}"
@@ -191,7 +195,8 @@
 
         <div class="overflow-x-auto border-b border-slate-200">
             <nav class="flex min-w-max gap-4" aria-label="Environment sections">
-                <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" aria-current="page" class="{{ $tabBase }} {{ $tabActive }}">Overview</a>
+                <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" aria-current="page"
+                    class="{{ $tabBase }} {{ $tabActive }}">Overview</a>
                 @if ($site->git_repository_url)
                     <a href="{{ $site->git_repository_url }}" target="_blank" rel="noopener" class="{{ $tabBase }} {{ $tabInactive }}">Code</a>
                 @else
@@ -327,7 +332,8 @@
                                     </div>
                                 </div>
                             @empty
-                                <x-empty-state icon="lucide:activity" title="No activity yet" description="Deploys, syncs, and cron runs will appear here." />
+                                <x-empty-state icon="lucide:activity" title="No activity yet"
+                                    description="Deploys, syncs, and cron runs will appear here." />
                             @endforelse
                         </div>
                     </div>
@@ -343,8 +349,8 @@
                     </div>
                     <div class="bg-slate-50 p-6">
                         <pre class="whitespace-pre-wrap break-words font-mono text-sm leading-7 text-slate-600">git clone {{ $site->git_remote_url ?: 'ssh://git@lifna/' . $site->slug . '.git' }}
-ssh lifna@{{ $env->slug }}.{{ $site->slug }}
-drush @{{ $env->slug }} status
+ssh lifna{{ '@' }}{{ $env->slug }}.{{ $site->slug }}
+drush {{ '@' }}{{ $env->slug }} status
 
 Database: MariaDB
 PHP: {{ $env->php_version ?: $site->php_version }}
@@ -373,18 +379,21 @@ Email: Lifna relay</pre>
                             </form>
                         </div>
                     @endif
-                    <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" class="{{ filled($syncWarning) ? 'hidden' : 'space-y-4' }}">
+                    <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}"
+                        class="{{ filled($syncWarning) ? 'hidden' : 'space-y-4' }}">
                         @csrf
                         <div class="grid gap-4 sm:grid-cols-2">
                             <label class="block">
                                 <span class="text-sm font-semibold text-slate-700">Source environment</span>
-                                <select name="source" class="mt-1 w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                <select name="source"
+                                    class="mt-1 w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
                                     {!! $syncSourceOptions !!}
                                 </select>
                             </label>
                             <label class="block">
                                 <span class="text-sm font-semibold text-slate-700">Sync type</span>
-                                <select name="mode" class="mt-1 w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                <select name="mode"
+                                    class="mt-1 w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
                                     <option value="full">Code, database &amp; files</option>
                                     <option value="data">Database &amp; files only</option>
                                     <option value="code">Code (composer) only</option>
@@ -463,7 +472,9 @@ Email: Lifna relay</pre>
                             <p class="text-sm font-semibold text-red-700">Current issue</p>
                             <p class="mt-1 line-clamp-3 text-sm text-slate-700">{{ $currentErrorMessage }}</p>
                             @if ($showLastErrorLink)
-                                <a href="{{ $lastErrorUrl }}" class="mt-2 inline-block text-sm font-semibold text-purple-700 hover:text-purple-900">View error log</a>
+                                <a href="{{ $lastErrorUrl }}" class="mt-2 inline-block text-sm font-semibold text-purple-700 hover:text-purple-900">
+                                    <span>View error log</span>
+                                </a>
                             @endif
                         </div>
                     @endif
@@ -498,7 +509,9 @@ Email: Lifna relay</pre>
                         @endif
                     </div>
                     <div class="mt-4 grid grid-cols-2 gap-2">
-                        <button form="run-cron-{{ $env->slug }}" type="submit" class="{{ $quickButton }}" @disabled($hasActiveAction)>Run cron</button>
+                        <button form="run-cron-{{ $env->slug }}" type="submit" class="{{ $quickButton }}" @disabled($hasActiveAction)>
+                            <span>Run cron</span>
+                        </button>
                         <button type="button" data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
                             data-feature-modal-title="Environment variables — {{ $env->name }}" class="{{ $quickButton }}">
                             Variables

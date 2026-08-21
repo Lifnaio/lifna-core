@@ -27,9 +27,7 @@
         ->reject(fn($sourceEnv) => $sourceEnv->id === $env->id)
         ->values();
     $hasConfiguredProductionDomain =
-        $env->isProduction() &&
-        ($site->custom_domain ||
-            ($site->relationLoaded('domains') ? $site->domains->isNotEmpty() : $site->domains()->exists()));
+        $env->isProduction() && ($site->custom_domain || ($site->relationLoaded('domains') ? $site->domains->isNotEmpty() : $site->domains()->exists()));
     $displayUrl = $hasConfiguredProductionDomain ? $site->default_domain_url : $env->url;
 @endphp
 <div class="relative flex flex-col gap-3 {{ $rowCls }} group">
