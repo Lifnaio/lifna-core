@@ -1,5 +1,5 @@
 @if (request()->boolean('modal'))
-    @include('environments.partials.drupal-logs-content', compact('site', 'env', 'result', 'entries', 'groups'))
+    @include('environments.partials.drupal-logs-content', compact('site', 'env', 'result', 'entries', 'groups', 'installPending'))
 @else
     <x-app-layout :title="$env->name . ' — Drupal logs'">
         <div class="max-w-5xl mx-auto space-y-6">
@@ -25,7 +25,7 @@
             </div>
 
             <div class="bg-white rounded-xl border border-gray-200 p-5">
-                @include('environments.partials.drupal-logs-content', compact('site', 'env', 'result', 'entries', 'groups'))
+                @include('environments.partials.drupal-logs-content', compact('site', 'env', 'result', 'entries', 'groups', 'installPending'))
             </div>
         </div>
     </x-app-layout>

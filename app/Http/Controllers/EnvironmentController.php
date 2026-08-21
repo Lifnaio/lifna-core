@@ -74,9 +74,20 @@ class EnvironmentController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        if (! $env instanceof Environment) {
+            abort(404);
+        }
 
         $action = app(\App\Services\ActionRecorder::class)
             ->start('cron', $site, $env, $request->user(), "Run Drupal cron on {$env->name}");
+
+        if ($this->provisioner->browserInstallPending($env)) {
+            $message = "Drupal is not installed yet. Complete the browser installer at {$env->url} before running cron.";
+            $action->appendLog($message);
+            $action->fail($message);
+
+            return back()->withErrors(['error' => $message]);
+        }
 
         $result = $this->provisioner->runDrushCommand($env, 'cron');
         $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
@@ -95,6 +106,25 @@ class EnvironmentController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        if (! $env instanceof Environment) {
+            abort(404);
+        }
+
+        $installPending = $this->provisioner->browserInstallPending($env);
+        if ($installPending) {
+            return view('environments.drupal-logs', [
+                'site' => $site,
+                'env' => $env,
+                'result' => [
+                    'success' => false,
+                    'output' => "Drupal is not installed yet. Complete the browser installer at {$env->url} before reading watchdog logs.",
+                    'exit_code' => null,
+                ],
+                'entries' => [],
+                'groups' => [],
+                'installPending' => true,
+            ]);
+        }
 
         // Pull recent watchdog entries; --extended includes the variables/message
         $result = $this->provisioner->runDrushCommand($env, 'watchdog:show --count=50 --extended');
@@ -107,6 +137,7 @@ class EnvironmentController extends Controller
             'result' => $result,
             'entries' => $entries,
             'groups' => $groups,
+            'installPending' => false,
         ]);
     }
 

@@ -8,12 +8,27 @@
                 {{ Str::plural('entry', count($entries)) }}.
             @endif
         </p>
-        <x-badge :tone="$result['success'] ? 'success' : 'danger'">
-            {{ $result['success'] ? 'OK' : 'exit ' . ($result['exit_code'] ?? '?') }}
+        <x-badge :tone="$installPending ?? false ? 'warning' : ($result['success'] ? 'success' : 'danger')">
+            {{ $installPending ?? false ? 'Install pending' : ($result['success'] ? 'OK' : 'exit ' . ($result['exit_code'] ?? '?')) }}
         </x-badge>
     </div>
 
-    @if ($result['success'])
+    @if ($installPending ?? false)
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p class="mb-2 flex items-center gap-1.5 font-medium">
+                <iconify-icon icon="lucide:circle-alert" class="text-base"></iconify-icon>
+                Drupal installer is pending
+            </p>
+            <p>Complete the browser installer for {{ $env->name }} before reading watchdog logs.</p>
+            @if ($env->url)
+                <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener"
+                    class="mt-3 inline-flex items-center gap-1 font-semibold text-amber-950 hover:underline">
+                    Open installer
+                    <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                </a>
+            @endif
+        </div>
+    @elseif ($result['success'])
         @if (trim($result['output']) === '')
             <x-empty-state icon="lucide:file-text" title="No log entries" description="Drupal hasn't recorded any events on this environment recently." />
         @elseif (empty($groups))
