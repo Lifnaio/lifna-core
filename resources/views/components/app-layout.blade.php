@@ -1,4 +1,4 @@
-@props(['title' => 'Dashboard', 'currentSite' => null, 'topChrome' => false])
+@props(['title' => 'Dashboard', 'currentSite' => null, 'topChrome' => null])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
 
@@ -121,9 +121,10 @@
                 ],
             ]
             : [];
+        $useTopChrome = $topChrome ?? !request()->routeIs('admin.*') && !request()->routeIs('agency.*') && !request()->routeIs('account.password.required');
     @endphp
 
-    @if ($topChrome)
+    @if ($useTopChrome)
         <div class="min-h-full">
             <header class="border-b border-slate-200 bg-white">
                 <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -144,14 +145,16 @@
                             </div>
                         </div>
 
-                        <label class="relative block max-w-4xl">
-                            <span class="sr-only">Search sites, environments, deploys</span>
-                            <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-500">
-                                <iconify-icon icon="lucide:search" class="text-lg"></iconify-icon>
-                            </span>
-                            <input type="search" placeholder="Search sites, environments, deploys"
-                                class="block w-full rounded-2xl border-slate-200 bg-slate-50 py-4 pl-12 pr-4 text-lg font-medium text-slate-900 shadow-sm placeholder:text-slate-500 focus:border-purple-700 focus:ring-purple-700">
-                        </label>
+                        <form method="GET" action="{{ route('search') }}" class="relative block max-w-4xl">
+                            <label>
+                                <span class="sr-only">Search sites, environments, deploys</span>
+                                <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-500">
+                                    <iconify-icon icon="lucide:search" class="text-lg"></iconify-icon>
+                                </span>
+                                <input type="search" name="q" value="{{ request('q') }}" placeholder="Search sites, environments, deploys"
+                                    class="block w-full rounded-2xl border-slate-200 bg-slate-50 py-4 pl-12 pr-4 text-lg font-medium text-slate-900 shadow-sm placeholder:text-slate-500 focus:border-purple-700 focus:ring-purple-700">
+                            </label>
+                        </form>
 
                         @if ($siteNav !== [])
                             <nav class="flex gap-2 overflow-x-auto pb-1" aria-label="Project navigation">
@@ -161,7 +164,7 @@
                                         <iconify-icon icon="{{ $item['icon'] }}" class="text-base"></iconify-icon>
                                         <span>{{ $item['label'] }}</span>
                                         @if (($item['badge'] ?? 0) > 0)
-                                            <span
+                                            <span aria-label="{{ $item['badge'] }} updates found"
                                                 class="rounded-full {{ $item['active'] ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800' }} px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
                                                 {{ $item['badge'] }}
                                             </span>
