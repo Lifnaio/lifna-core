@@ -182,7 +182,7 @@ class SiteUsageController extends Controller
                 'current_visits' => $currentVisits,
                 'current_unique_visitors' => $currentVisitors,
                 'period_visits' => $periodVisits,
-                'period_unique_visitors' => $hasVisitorData ? (int) $periodVisitors : null,
+                'period_unique_visitors' => $hasVisitorData ? $periodVisitors : null,
                 'current_bandwidth_mb' => $currentBandwidthMb,
                 'latest_cache_hit_ratio' => $latestCacheHitRatio,
                 'peak_visitor_day' => $peakVisitorDay,
