@@ -72,7 +72,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Clear caches')
         ->assertSee('Deploy')
         ->assertSee('Overview')
-        ->assertSee('Code')
+        ->assertSee('GitHub')
         ->assertSee('Database &amp; files', false)
         ->assertSee('href="' . route('environments.db-console', [$site->slug, $env->slug]) . '"', false)
         ->assertSee('Logs')
@@ -119,7 +119,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertDontSee('No recent backup');
 });
 
-test('environment code tab shows that it opens an external repository', function (): void {
+test('environment github tab shows that it opens the external repository', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'slug' => 'jane',
@@ -134,7 +134,8 @@ test('environment code tab shows that it opens an external repository', function
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('aria-label="Open code repository in a new tab"', false)
+        ->assertSee('GitHub')
+        ->assertSee('aria-label="Open GitHub repository in a new tab"', false)
         ->assertSee('target="_blank"', false)
         ->assertSee('icon="lucide:external-link"', false);
 });
