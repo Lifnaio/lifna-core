@@ -278,12 +278,9 @@ PHP;
             return "\n// --- Email: not configured (no host). ---\n";
         }
 
-        $u = addslashes((string) $user);
-        $p = addslashes((string) $pass);
-        $h = addslashes($host);
         $f = addslashes((string) $from);
         $fn = addslashes((string) $fromName);
-        $enc = addslashes(is_scalar($encryption) ? (string) $encryption : '');
+        $dsn = addslashes($this->smtpDsn((string) $host, $port, is_scalar($user) ? (string) $user : null, is_scalar($pass) ? (string) $pass : null, is_scalar($encryption) ? (string) $encryption : null));
 
         return <<<PHP
 
@@ -292,17 +289,31 @@ PHP;
 \$settings['lifna_email_sending_enabled'] = true;
 \$config['system.mail']['interface']['default'] = 'symfony_mailer';
 \$config['symfony_mailer.settings']['default_transport'] = 'lifna_smtp';
-\$config['symfony_mailer.mailer_transport.lifna_smtp']['plugin'] = 'smtp';
-\$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['host'] = '{$h}';
-\$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['port'] = {$port};
-\$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['user'] = '{$u}';
-\$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['pass'] = '{$p}';
-\$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['encryption'] = '{$enc}';
+\$config['symfony_mailer.mailer_transport.lifna_smtp']['plugin'] = 'dsn';
+\$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['dsn'] = '{$dsn}';
 \$config['system.site']['mail'] = '{$f}';
 \$config['system.site']['name'] = isset(\$config['system.site']['name']) ? \$config['system.site']['name'] : '{$fn}';
 
 
 PHP;
+    }
+
+    private function smtpDsn(string $host, int $port, ?string $user, ?string $pass, ?string $encryption): string
+    {
+        $scheme = in_array($port, [465, 2465], true) || $encryption === 'ssl' ? 'smtps' : 'smtp';
+        $auth = '';
+
+        if (filled($user) || filled($pass)) {
+            $auth = rawurlencode((string) $user) . ':' . rawurlencode((string) $pass) . '@';
+        }
+
+        $dsn = "{$scheme}://{$auth}{$host}:{$port}";
+
+        if ($encryption === 'none') {
+            $dsn .= '?auto_tls=false';
+        }
+
+        return $dsn;
     }
 
     private function siteAccessBlock(Site $site): string
