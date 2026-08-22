@@ -67,14 +67,27 @@
                         </div>
                     @else
                         <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-                            <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                            <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr),minmax(280px,0.9fr)] lg:items-start">
                                 <div class="min-w-0">
-                                    <p class="font-semibold text-slate-900">DNS target</p>
-                                    <p class="mt-1 text-xs text-slate-500">Use CNAME for subdomains. For an apex/root domain, use ALIAS, ANAME, or CNAME
-                                        flattening.</p>
+                                    <p class="font-semibold text-slate-900">Point your DNS here</p>
+                                    <p class="mt-1 text-xs leading-5 text-slate-500">
+                                        For a subdomain, create a CNAME. For a root domain, use ALIAS, ANAME, or CNAME flattening.
+                                    </p>
                                 </div>
-                                <code class="block min-w-0 break-all rounded-lg bg-white px-3 py-2 font-mono text-xs text-slate-800 ring-1 ring-slate-200">CNAME
-                                    your-domain.com -> {{ $customDomainTarget }}</code>
+                                <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                    <div class="grid grid-cols-[88px,minmax(0,1fr)] border-b border-slate-100 text-xs">
+                                        <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Host</span>
+                                        <code class="break-all px-3 py-2 font-mono text-slate-800">your-domain.com</code>
+                                    </div>
+                                    <div class="grid grid-cols-[88px,minmax(0,1fr)] border-b border-slate-100 text-xs">
+                                        <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Type</span>
+                                        <code class="px-3 py-2 font-mono text-slate-800">CNAME</code>
+                                    </div>
+                                    <div class="grid grid-cols-[88px,minmax(0,1fr)] text-xs">
+                                        <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Value</span>
+                                        <code class="break-all px-3 py-2 font-mono text-slate-800">{{ $customDomainTarget }}</code>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -437,8 +450,20 @@
                                 </div>
                                 <div>
                                     <p class="text-xs font-medium text-slate-500">DNS target</p>
-                                    <code class="mt-1 block break-all rounded bg-white px-2 py-1 text-xs text-slate-800">CNAME
-                                        {{ $site->custom_domain ?: 'cdn.example.com' }} -> {{ $site->bunnyDnsTarget() }}</code>
+                                    <div class="mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white text-xs">
+                                        <div class="grid grid-cols-[72px,minmax(0,1fr)] border-b border-slate-100">
+                                            <span class="bg-slate-50 px-2 py-1 font-semibold text-slate-500">Host</span>
+                                            <code class="break-all px-2 py-1 text-slate-800">{{ $site->custom_domain ?: 'cdn.example.com' }}</code>
+                                        </div>
+                                        <div class="grid grid-cols-[72px,minmax(0,1fr)] border-b border-slate-100">
+                                            <span class="bg-slate-50 px-2 py-1 font-semibold text-slate-500">Type</span>
+                                            <code class="px-2 py-1 text-slate-800">CNAME</code>
+                                        </div>
+                                        <div class="grid grid-cols-[72px,minmax(0,1fr)]">
+                                            <span class="bg-slate-50 px-2 py-1 font-semibold text-slate-500">Value</span>
+                                            <code class="break-all px-2 py-1 text-slate-800">{{ $site->bunnyDnsTarget() }}</code>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             @if ($site->bunny_last_synced_at)
