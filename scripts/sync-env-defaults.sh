@@ -18,6 +18,41 @@ fi
 tmp_file="$(mktemp)"
 trap 'rm -f "$tmp_file"' EXIT
 
+env_value() {
+    awk -F= -v key="$1" '$1 == key { value = substr($0, index($0, "=") + 1); gsub(/^"|"$/, "", value); print value }' "$TARGET_FILE" | tail -n 1
+}
+
+set_env_value() {
+    local key="$1"
+    local value="$2"
+
+    if grep -qE "^${key}=" "$TARGET_FILE"; then
+        tmp_update="$(mktemp)"
+        awk -F= -v key="$key" -v replacement="${key}=${value}" '
+            $1 == key { print replacement; next }
+            { print }
+        ' "$TARGET_FILE" > "$tmp_update"
+        mv "$tmp_update" "$TARGET_FILE"
+    else
+        printf '%s=%s\n' "$key" "$value" >> "$TARGET_FILE"
+    fi
+}
+
+migrate_resend_starttls_defaults() {
+    if [ "$(env_value MAIL_HOST)" = "smtp.resend.com" ] && [ "$(env_value MAIL_PORT)" = "465" ]; then
+        set_env_value MAIL_SCHEME null
+        set_env_value MAIL_PORT 587
+        set_env_value MAIL_ENCRYPTION tls
+        echo "Updated Resend app SMTP defaults to STARTTLS on port 587."
+    fi
+
+    if [ "$(env_value LIFNA_SMTP_HOST)" = "smtp.resend.com" ] && [ "$(env_value LIFNA_SMTP_PORT)" = "465" ]; then
+        set_env_value LIFNA_SMTP_PORT 587
+        set_env_value LIFNA_SMTP_ENCRYPTION tls
+        echo "Updated Resend tenant relay defaults to STARTTLS on port 587."
+    fi
+}
+
 awk -F= '
     /^[[:space:]]*#/ { next }
     /^[[:space:]]*$/ { next }
@@ -41,6 +76,7 @@ done < "$EXAMPLE_FILE"
 
 if [ -z "$missing_lines" ]; then
     echo "No new env keys to append to $TARGET_FILE"
+    migrate_resend_starttls_defaults
     exit 0
 fi
 
@@ -51,3 +87,5 @@ fi
 
 echo "Appended new env keys to $TARGET_FILE:"
 printf '%s' "$missing_lines" | awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=/ { print " - " $1 }'
+
+migrate_resend_starttls_defaults

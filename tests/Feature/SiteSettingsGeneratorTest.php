@@ -93,10 +93,10 @@ test('platform email block uses config values', function (): void {
 
 test('platform email block can use a verified site sender with Lifna relay', function (): void {
     config()->set('lifna.platform_smtp.host', 'smtp.resend.com');
-    config()->set('lifna.platform_smtp.port', 465);
+    config()->set('lifna.platform_smtp.port', 587);
     config()->set('lifna.platform_smtp.username', 'resend');
     config()->set('lifna.platform_smtp.password', 're_test:key');
-    config()->set('lifna.platform_smtp.encryption', 'ssl');
+    config()->set('lifna.platform_smtp.encryption', 'tls');
     config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.io');
 
     $site = Site::factory()->create([
@@ -115,12 +115,12 @@ test('platform email block can use a verified site sender with Lifna relay', fun
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
 
     expect($out)->toContain('Platform-managed relay')
-        ->and($out)->toContain("'smtps://resend:re_test%3Akey@smtp.resend.com:465'")
-        ->and($out)->toContain("'scheme' => 'smtps'")
+        ->and($out)->toContain("'smtp://resend:re_test%3Akey@smtp.resend.com:587'")
+        ->and($out)->toContain("'scheme' => 'smtp'")
         ->and($out)->toContain("'host' => 'smtp.resend.com'")
         ->and($out)->toContain("'user' => 'resend'")
         ->and($out)->toContain("'password' => 're_test:key'")
-        ->and($out)->toContain("'port' => 465")
+        ->and($out)->toContain("'port' => 587")
         ->and($out)->toContain("['plugin'] = 'dsn'")
         ->and($out)->toContain("\$config['mailsystem.settings']['defaults']['sender'] = 'symfony_mailer'")
         ->and($out)->toContain("\$config['mailsystem.settings']['modules']['webform']['none']['sender'] = 'symfony_mailer'")
