@@ -204,6 +204,10 @@
                     the Default PHP Mailer.
                 </p>
                 <p>
+                    A successful Webform test normally creates Drupal log entries for the submission plus the confirmation and notification emails. If the log
+                    mentions <code>/usr/sbin/sendmail</code>, Drupal is still using PHP mail and the environment needs its Lifna-managed settings refreshed.
+                </p>
+                <p>
                     SMTP passwords are encrypted at rest. If you use custom SMTP, configure that provider's DNS records, such as {{ $emailDnsRecords }}, before
                     relying on production email delivery.
                 </p>
