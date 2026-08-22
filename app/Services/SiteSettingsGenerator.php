@@ -280,7 +280,9 @@ PHP;
 
         $f = addslashes((string) $from);
         $fn = addslashes((string) $fromName);
-        $dsn = addslashes($this->smtpDsn((string) $host, $port, is_scalar($user) ? (string) $user : null, is_scalar($pass) ? (string) $pass : null, is_scalar($encryption) ? (string) $encryption : null));
+        $dsnParts = $this->smtpDsnParts((string) $host, $port, is_scalar($user) ? (string) $user : null, is_scalar($pass) ? (string) $pass : null, is_scalar($encryption) ? (string) $encryption : null);
+        $dsn = addslashes($this->smtpDsn($dsnParts));
+        $coreMailerDsn = $this->phpArray($dsnParts);
 
         return <<<PHP
 
@@ -288,6 +290,7 @@ PHP;
 {$note}
 \$settings['lifna_email_sending_enabled'] = true;
 \$config['system.mail']['interface']['default'] = 'symfony_mailer';
+\$config['system.mail']['mailer_dsn'] = {$coreMailerDsn};
 \$config['symfony_mailer.settings']['default_transport'] = 'lifna_smtp';
 \$config['symfony_mailer.mailer_transport.lifna_smtp']['plugin'] = 'dsn';
 \$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['dsn'] = '{$dsn}';
@@ -301,22 +304,54 @@ PHP;
 PHP;
     }
 
-    private function smtpDsn(string $host, int $port, ?string $user, ?string $pass, ?string $encryption): string
+    /**
+     * @return array{scheme: string, host: string, user: ?string, password: ?string, port: int, options: array<string, mixed>}
+     */
+    private function smtpDsnParts(string $host, int $port, ?string $user, ?string $pass, ?string $encryption): array
     {
         $scheme = in_array($port, [465, 2465], true) || $encryption === 'ssl' ? 'smtps' : 'smtp';
-        $auth = '';
-
-        if (filled($user) || filled($pass)) {
-            $auth = rawurlencode((string) $user) . ':' . rawurlencode((string) $pass) . '@';
-        }
-
-        $dsn = "{$scheme}://{$auth}{$host}:{$port}";
+        $options = [];
 
         if ($encryption === 'none') {
+            $options['auto_tls'] = false;
+        }
+
+        return [
+            'scheme' => $scheme,
+            'host' => $host,
+            'user' => filled($user) ? $user : null,
+            'password' => filled($pass) ? $pass : null,
+            'port' => $port,
+            'options' => $options,
+        ];
+    }
+
+    /**
+     * @param  array{scheme: string, host: string, user: ?string, password: ?string, port: int, options: array<string, mixed>}  $parts
+     */
+    private function smtpDsn(array $parts): string
+    {
+        $auth = '';
+
+        if (filled($parts['user']) || filled($parts['password'])) {
+            $auth = rawurlencode((string) $parts['user']) . ':' . rawurlencode((string) $parts['password']) . '@';
+        }
+
+        $dsn = "{$parts['scheme']}://{$auth}{$parts['host']}:{$parts['port']}";
+
+        if (($parts['options']['auto_tls'] ?? true) === false) {
             $dsn .= '?auto_tls=false';
         }
 
         return $dsn;
+    }
+
+    /**
+     * @param  array<string, mixed>  $value
+     */
+    private function phpArray(array $value): string
+    {
+        return var_export($value, true);
     }
 
     private function siteAccessBlock(Site $site): string
