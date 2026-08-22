@@ -128,6 +128,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
     Route::post('/sites/{slug}/domains/{domain}/verify', [SiteController::class, 'verifySiteDomain'])->name('sites.domains.verify');
+    Route::post('/sites/{slug}/domains/{domain}/relay/setup', [SiteController::class, 'setupRelayDomain'])->name('sites.domains.relay.setup');
+    Route::post('/sites/{slug}/domains/{domain}/relay/verify', [SiteController::class, 'verifyRelayDomain'])->name('sites.domains.relay.verify');
     Route::post('/sites/{slug}/domains/{domain}/primary', [SiteController::class, 'setPrimaryDomain'])->name('sites.domains.primary');
     Route::delete('/sites/{slug}/domains/{domain}', [SiteController::class, 'removeSiteDomain'])->name('sites.domains.remove');
     Route::post('/sites/{slug}/storage/buy', [App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');

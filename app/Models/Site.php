@@ -273,16 +273,37 @@ class Site extends Model
 
     public function relaySenderDomainIsVerified(?string $email): bool
     {
+        return $this->relaySenderSiteDomain($email) instanceof SiteDomain;
+    }
+
+    public function relaySenderDomainReady(?string $email): bool
+    {
+        return $this->relaySenderSiteDomain($email)?->resendDomainVerified() ?? false;
+    }
+
+    public function relaySenderSiteDomain(?string $email): ?SiteDomain
+    {
         if (! is_string($email) || ! str_contains($email, '@')) {
-            return false;
+            return null;
         }
 
         $domain = strtolower(substr(strrchr($email, '@') ?: '', 1));
         if ($domain === '') {
-            return false;
+            return null;
         }
 
-        return in_array($domain, array_map(strtolower(...), $this->verifiedCustomDomains()), true);
+        if ($this->relationLoaded('domains')) {
+            $siteDomain = $this->domains->first(
+                fn (SiteDomain $siteDomain): bool => $siteDomain->verified && strtolower($siteDomain->domain) === $domain,
+            );
+
+            return $siteDomain instanceof SiteDomain ? $siteDomain : null;
+        }
+
+        return $this->domains()
+            ->where('verified', true)
+            ->where('domain', $domain)
+            ->first();
     }
 
     public function getDevelopUrlAttribute(): string

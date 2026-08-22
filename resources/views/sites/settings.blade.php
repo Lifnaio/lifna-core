@@ -91,6 +91,14 @@
                                                 ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][
                                                     $domain->ssl_status
                                                 ] ?? 'neutral';
+                                            $relayTone =
+                                                [
+                                                    'verified' => 'success',
+                                                    'pending' => 'warning',
+                                                    'not_started' => 'warning',
+                                                    'failed' => 'danger',
+                                                ][$domain->resend_domain_status] ?? 'neutral';
+                                            $relayStatus = $domain->resend_domain_status ?: 'not configured';
                                         @endphp
                                         <div class="bg-white p-4">
                                             <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -103,12 +111,20 @@
                                                         @endif
                                                         <x-badge :tone="$dnsTone">DNS {{ ucfirst($domain->domain_status) }}</x-badge>
                                                         <x-badge :tone="$sslTone">SSL {{ ucfirst($domain->ssl_status) }}</x-badge>
+                                                        <x-badge :tone="$relayTone">Email {{ str($relayStatus)->headline() }}</x-badge>
                                                     </div>
                                                     @if ($domain->check_error)
                                                         <p class="text-xs text-red-600">{{ $domain->check_error }}</p>
                                                     @endif
+                                                    @if ($domain->resend_check_error)
+                                                        <p class="text-xs text-red-600">{{ $domain->resend_check_error }}</p>
+                                                    @endif
                                                     @if ($domain->last_checked_at)
                                                         <p class="text-xs text-slate-400">Last checked {{ $domain->last_checked_at->diffForHumans() }}</p>
+                                                    @endif
+                                                    @if ($domain->resend_last_checked_at)
+                                                        <p class="text-xs text-slate-400">Email DNS checked
+                                                            {{ $domain->resend_last_checked_at->diffForHumans() }}</p>
                                                     @endif
                                                 </div>
 
@@ -118,6 +134,17 @@
                                                             @csrf
                                                             <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
                                                         </form>
+                                                        <form method="POST" action="{{ route('sites.domains.relay.setup', [$site->slug, $domain->id]) }}">
+                                                            @csrf
+                                                            <x-button variant="secondary" size="sm" icon="lucide:mail-check">Email DNS</x-button>
+                                                        </form>
+                                                        @if ($domain->resend_domain_id)
+                                                            <form method="POST"
+                                                                action="{{ route('sites.domains.relay.verify', [$site->slug, $domain->id]) }}">
+                                                                @csrf
+                                                                <x-button variant="secondary" size="sm" icon="lucide:badge-check">Verify email</x-button>
+                                                            </form>
+                                                        @endif
                                                         @if ($domain->verified && !$domain->is_primary)
                                                             <form method="POST" action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
                                                                 @csrf
@@ -138,6 +165,33 @@
                                                     @endif
                                                 </div>
                                             </div>
+                                            @if ($domain->resend_dns_records)
+                                                <div class="mt-4 overflow-hidden rounded-lg border border-slate-200">
+                                                    <div
+                                                        class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
+                                                        <span>Type</span>
+                                                        <span>Name</span>
+                                                        <span>Value</span>
+                                                        <span>Status</span>
+                                                    </div>
+                                                    <div class="divide-y divide-slate-200 bg-white">
+                                                        @foreach ($domain->resend_dns_records as $record)
+                                                            <div
+                                                                class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 px-3 py-2 text-xs text-slate-700">
+                                                                <code class="font-mono">{{ $record['type'] ?? 'TXT' }}</code>
+                                                                <code class="break-all font-mono">{{ $record['name'] ?? '@' }}</code>
+                                                                <code class="break-all font-mono">
+                                                                    @if (($record['priority'] ?? null) !== null)
+                                                                        {{ $record['priority'] }}
+                                                                    @endif
+                                                                    {{ $record['value'] ?? '' }}
+                                                                </code>
+                                                                <span>{{ str($record['status'] ?? 'pending')->headline() }}</span>
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @endif
                                         </div>
                                     @endforeach
                                 </div>

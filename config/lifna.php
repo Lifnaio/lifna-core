@@ -117,6 +117,12 @@ return [
         'monthly_quota' => (int) env('LIFNA_SMTP_QUOTA', 5000),                 // emails/month included
     ],
 
+    'resend' => [
+        'api_key' => env('LIFNA_RESEND_API_KEY', env('LIFNA_SMTP_PASSWORD')),
+        'base_url' => env('LIFNA_RESEND_BASE_URL', 'https://api.resend.com'),
+        'region' => env('LIFNA_RESEND_REGION', 'eu-west-1'),
+    ],
+
     'warning_threshold' => 0.80,
     'overlimit_threshold' => 1.00,
 

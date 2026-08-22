@@ -315,6 +315,52 @@ test('site settings shows pending custom domain dns target', function (): void {
         ->assertSee('Remove');
 });
 
+test('site settings shows Lifna relay DNS records and verification controls', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'jamespittam.com',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+        'ssl_status' => 'active',
+        'resend_domain_id' => 'domain_123',
+        'resend_domain_status' => 'not_started',
+        'resend_last_checked_at' => now()->subMinutes(3),
+        'resend_dns_records' => [
+            [
+                'record' => 'SPF',
+                'type' => 'MX',
+                'name' => 'send',
+                'value' => 'feedback-smtp.eu-west-1.amazonses.com',
+                'priority' => 10,
+                'status' => 'not_started',
+            ],
+            [
+                'record' => 'DKIM',
+                'type' => 'CNAME',
+                'name' => 'abc._domainkey',
+                'value' => 'abc.dkim.amazonses.com.',
+                'status' => 'not_started',
+            ],
+        ],
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Email Not Started')
+        ->assertSee('Email DNS')
+        ->assertSee('Verify email')
+        ->assertSee('send')
+        ->assertSee('feedback-smtp.eu-west-1.amazonses.com')
+        ->assertSee('abc._domainkey')
+        ->assertSee('abc.dkim.amazonses.com.');
+});
+
 test('site overview renders environments as a parent tree', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
