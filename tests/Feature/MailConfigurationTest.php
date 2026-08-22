@@ -2,21 +2,22 @@
 
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\Messages\MailMessage;
+use Symfony\Component\Process\Process;
 
 test('production example uses Resend SMTP for app and tenant email', function (): void {
     $env = file_get_contents(base_path('.env.production.example'));
 
     expect($env)
         ->toContain('MAIL_MAILER=smtp')
-        ->toContain('MAIL_SCHEME=smtps')
+        ->toContain('MAIL_SCHEME=null')
         ->toContain('MAIL_HOST=smtp.resend.com')
-        ->toContain('MAIL_PORT=465')
+        ->toContain('MAIL_PORT=587')
         ->toContain('MAIL_USERNAME=resend')
         ->toContain('MAIL_MARKDOWN_THEME=lifna')
         ->toContain('LIFNA_SMTP_HOST=smtp.resend.com')
-        ->toContain('LIFNA_SMTP_PORT=465')
+        ->toContain('LIFNA_SMTP_PORT=587')
         ->toContain('LIFNA_SMTP_USERNAME=resend')
-        ->toContain('LIFNA_SMTP_ENCRYPTION=ssl')
+        ->toContain('LIFNA_SMTP_ENCRYPTION=tls')
         ->toContain('LIFNA_RESEND_API_KEY=')
         ->toContain('LIFNA_RESEND_BASE_URL=https://api.resend.com')
         ->not->toContain('MAILGUN_')
@@ -56,11 +57,75 @@ test('mail config is explicit and platform relay defaults to Resend SMTP', funct
     expect(config('services.mailgun'))->toBeNull();
     expect($lifnaConfig)
         ->toContain("'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com')")
-        ->toContain("'port' => (int) env('LIFNA_SMTP_PORT', 465)")
+        ->toContain("'port' => (int) env('LIFNA_SMTP_PORT', 587)")
         ->toContain("'username' => env('LIFNA_SMTP_USERNAME', 'resend')")
         ->toContain("'password' => env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD')")
-        ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'ssl')")
+        ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'tls')")
         ->toContain("'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD')");
+});
+
+test('production env sync migrates old Resend SMTP defaults to STARTTLS', function (): void {
+    $example = tempnam(sys_get_temp_dir(), 'lifna-env-example-');
+    $target = tempnam(sys_get_temp_dir(), 'lifna-env-target-');
+
+    file_put_contents($example, "MAIL_HOST=smtp.resend.com\nLIFNA_SMTP_HOST=smtp.resend.com\n");
+    file_put_contents($target, implode("\n", [
+        'MAIL_SCHEME=smtps',
+        'MAIL_HOST=smtp.resend.com',
+        'MAIL_PORT=465',
+        'MAIL_ENCRYPTION=ssl',
+        'LIFNA_SMTP_HOST=smtp.resend.com',
+        'LIFNA_SMTP_PORT=465',
+        'LIFNA_SMTP_ENCRYPTION=ssl',
+        '',
+    ]));
+
+    try {
+        $process = new Process(['bash', base_path('scripts/sync-env-defaults.sh'), $example, $target]);
+        $process->mustRun();
+
+        expect(file_get_contents($target))
+            ->toContain('MAIL_SCHEME=null')
+            ->toContain('MAIL_PORT=587')
+            ->toContain('MAIL_ENCRYPTION=tls')
+            ->toContain('LIFNA_SMTP_PORT=587')
+            ->toContain('LIFNA_SMTP_ENCRYPTION=tls');
+    } finally {
+        @unlink($example);
+        @unlink($target);
+    }
+});
+
+test('production env sync leaves custom SMTP defaults untouched', function (): void {
+    $example = tempnam(sys_get_temp_dir(), 'lifna-env-example-');
+    $target = tempnam(sys_get_temp_dir(), 'lifna-env-target-');
+
+    file_put_contents($example, "MAIL_HOST=smtp.resend.com\nLIFNA_SMTP_HOST=smtp.resend.com\n");
+    file_put_contents($target, implode("\n", [
+        'MAIL_SCHEME=smtps',
+        'MAIL_HOST=smtp.example.com',
+        'MAIL_PORT=465',
+        'MAIL_ENCRYPTION=ssl',
+        'LIFNA_SMTP_HOST=smtp.example.com',
+        'LIFNA_SMTP_PORT=465',
+        'LIFNA_SMTP_ENCRYPTION=ssl',
+        '',
+    ]));
+
+    try {
+        $process = new Process(['bash', base_path('scripts/sync-env-defaults.sh'), $example, $target]);
+        $process->mustRun();
+
+        expect(file_get_contents($target))
+            ->toContain('MAIL_SCHEME=smtps')
+            ->toContain('MAIL_PORT=465')
+            ->toContain('MAIL_ENCRYPTION=ssl')
+            ->toContain('LIFNA_SMTP_PORT=465')
+            ->toContain('LIFNA_SMTP_ENCRYPTION=ssl');
+    } finally {
+        @unlink($example);
+        @unlink($target);
+    }
 });
 
 test('notification mail renders with the Lifna branded markdown template', function (): void {
