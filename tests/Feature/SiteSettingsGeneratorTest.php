@@ -85,6 +85,9 @@ test('platform email block uses config values', function (): void {
     expect($out)->toContain('Platform-managed relay')
         ->and($out)->toContain('smtp.test')
         ->and($out)->toContain('2525')
+        ->and($out)->toContain("\$config['system.mail']['mailer_dsn']")
+        ->and($out)->toContain("'host' => 'smtp.test'")
+        ->and($out)->toContain("'port' => 2525")
         ->and($out)->toContain('noreply@test');
 });
 
@@ -113,6 +116,11 @@ test('platform email block can use a verified site sender with Lifna relay', fun
 
     expect($out)->toContain('Platform-managed relay')
         ->and($out)->toContain("'smtps://resend:re_test%3Akey@smtp.resend.com:465'")
+        ->and($out)->toContain("'scheme' => 'smtps'")
+        ->and($out)->toContain("'host' => 'smtp.resend.com'")
+        ->and($out)->toContain("'user' => 'resend'")
+        ->and($out)->toContain("'password' => 're_test:key'")
+        ->and($out)->toContain("'port' => 465")
         ->and($out)->toContain("['plugin'] = 'dsn'")
         ->and($out)->toContain("\$config['mailsystem.settings']['defaults']['sender'] = 'symfony_mailer'")
         ->and($out)->toContain("\$config['mailsystem.settings']['modules']['webform']['none']['sender'] = 'symfony_mailer'")
