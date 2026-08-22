@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\BillingService;
 use App\Services\DomainVerifier;
 use App\Services\GitHubService;
+use App\Services\ResendDomainService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -267,6 +268,7 @@ class SiteController extends Controller
         $this->billingService->activateBilling($site, $user);
 
         app(DomainVerifier::class)->verifySiteDomain($domain);
+        app(ResendDomainService::class)->ensureDomain($domain);
         $domain->refresh();
         if ($domain->is_primary) {
             $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
@@ -315,6 +317,42 @@ class SiteController extends Controller
         }
 
         return back()->with('success', "DNS check complete for {$domain->domain}: {$result['status']}.");
+    }
+
+    public function setupRelayDomain(string $slug, SiteDomain $domain, ResendDomainService $resend): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        $resend->ensureDomain($domain);
+        $domain->refresh();
+        if ($domain->resend_check_error) {
+            return back()->with('error', "Lifna relay DNS setup failed for {$domain->domain}: {$domain->resend_check_error}");
+        }
+
+        return back()->with('success', "Lifna relay DNS records are ready for {$domain->domain}.");
+    }
+
+    public function verifyRelayDomain(string $slug, SiteDomain $domain, ResendDomainService $resend): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        $previouslyVerified = $domain->resendDomainVerified();
+        $resend->verifyDomain($domain);
+        $domain->refresh();
+
+        if ($domain->resend_check_error) {
+            return back()->with('error', "Lifna relay DNS verification failed for {$domain->domain}: {$domain->resend_check_error}");
+        }
+
+        if (! $previouslyVerified && $domain->resendDomainVerified() && $site->relaySenderSiteDomain($site->relay_from_address)?->is($domain)) {
+            $this->restartAllEnvs($site, 'email relay domain verification');
+        }
+
+        return back()->with('success', "Lifna relay DNS check complete for {$domain->domain}: {$domain->resend_domain_status}.");
     }
 
     public function setPrimaryDomain(string $slug, SiteDomain $domain): RedirectResponse
@@ -690,7 +728,23 @@ class SiteController extends Controller
         }
 
         $site->update($update);
+        $relayDomain = null;
+        if (($validated['mode'] === 'platform') && filled($relayFromAddress)) {
+            $site->refresh();
+            $site->load('domains');
+            $relayDomain = $site->relaySenderSiteDomain($relayFromAddress);
+            if ($relayDomain instanceof SiteDomain) {
+                app(ResendDomainService::class)->ensureDomain($relayDomain);
+                $relayDomain->refresh();
+            }
+        }
         $this->restartAllEnvs($site, 'email config change');
+
+        if ($relayDomain instanceof SiteDomain && ! $relayDomain->resendDomainVerified()) {
+            return back()
+                ->with('success', 'Email settings saved and env containers restarted to apply.')
+                ->with('warning', "Add and verify the Lifna relay DNS records for {$relayDomain->domain} before {$relayFromAddress} becomes the active sender.");
+        }
 
         return back()->with('success', 'Email settings saved and env containers restarted to apply.');
     }

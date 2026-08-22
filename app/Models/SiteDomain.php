@@ -20,6 +20,11 @@ class SiteDomain extends Model
         'ssl_status',
         'last_checked_at',
         'check_error',
+        'resend_domain_id',
+        'resend_domain_status',
+        'resend_dns_records',
+        'resend_last_checked_at',
+        'resend_check_error',
     ];
 
     #[\Override]
@@ -29,7 +34,14 @@ class SiteDomain extends Model
             'is_primary' => 'boolean',
             'verified' => 'boolean',
             'last_checked_at' => 'datetime',
+            'resend_dns_records' => 'array',
+            'resend_last_checked_at' => 'datetime',
         ];
+    }
+
+    public function resendDomainVerified(): bool
+    {
+        return $this->resend_domain_status === 'verified';
     }
 
     /** @return BelongsTo<Site, $this> */

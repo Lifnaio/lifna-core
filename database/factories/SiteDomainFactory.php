@@ -20,6 +20,8 @@ class SiteDomainFactory extends Factory
             'verified' => false,
             'domain_status' => 'pending',
             'ssl_status' => 'none',
+            'resend_domain_status' => null,
+            'resend_dns_records' => null,
         ];
     }
 }

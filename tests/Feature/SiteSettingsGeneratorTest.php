@@ -2,6 +2,7 @@
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use App\Services\SiteSettingsGenerator;
 
 test('emits redis block when redis_enabled', function (): void {
@@ -96,6 +97,12 @@ test('platform email block can use a verified site sender with Lifna relay', fun
         'relay_from_address' => 'info@jamespittam.com',
         'relay_from_name' => 'James Pittam',
     ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'jamespittam.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+        'resend_domain_status' => 'verified',
+    ]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
 
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
@@ -105,6 +112,31 @@ test('platform email block can use a verified site sender with Lifna relay', fun
         ->and($out)->toContain('info@jamespittam.com')
         ->and($out)->toContain('James Pittam')
         ->and($out)->not->toContain('Customer-supplied SMTP');
+});
+
+test('platform email block falls back until relay sender domain verifies in Resend', function (): void {
+    config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.io');
+    config()->set('lifna.platform_smtp.from_name', 'Lifna');
+
+    $site = Site::factory()->create([
+        'email_use_platform_relay' => true,
+        'relay_from_address' => 'info@jamespittam.com',
+        'relay_from_name' => 'James Pittam',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'jamespittam.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+        'resend_domain_status' => 'pending',
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain('noreply@lifna.io')
+        ->and($out)->toContain('Lifna')
+        ->and($out)->not->toContain('info@jamespittam.com')
+        ->and($out)->not->toContain('James Pittam');
 });
 
 test('custom SMTP block uses encrypted password from site', function (): void {

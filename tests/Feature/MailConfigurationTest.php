@@ -17,6 +17,8 @@ test('production example uses Resend SMTP for app and tenant email', function ()
         ->toContain('LIFNA_SMTP_PORT=465')
         ->toContain('LIFNA_SMTP_USERNAME=resend')
         ->toContain('LIFNA_SMTP_ENCRYPTION=ssl')
+        ->toContain('LIFNA_RESEND_API_KEY=')
+        ->toContain('LIFNA_RESEND_BASE_URL=https://api.resend.com')
         ->not->toContain('MAILGUN_')
         ->not->toContain('POSTMARK_TOKEN=');
 });
@@ -32,6 +34,7 @@ test('local examples keep email inside the MailHog compatible inbox', function (
         ->toContain('MAIL_MARKDOWN_THEME=lifna')
         ->toContain('LIFNA_SMTP_HOST=host.docker.internal')
         ->toContain('LIFNA_SMTP_PORT=1025')
+        ->toContain('LIFNA_RESEND_API_KEY=')
         ->not->toContain('MAILGUN_');
 
     expect($ddev)
@@ -41,6 +44,7 @@ test('local examples keep email inside the MailHog compatible inbox', function (
         ->toContain('LIFNA_SMTP_HOST=host.docker.internal')
         ->toContain('LIFNA_SMTP_USERNAME=')
         ->toContain('LIFNA_SMTP_PASSWORD=')
+        ->toContain('LIFNA_RESEND_API_KEY=')
         ->not->toContain('MAILGUN_');
 });
 
@@ -54,7 +58,8 @@ test('mail config is explicit and platform relay defaults to Resend SMTP', funct
         ->toContain("'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com')")
         ->toContain("'port' => (int) env('LIFNA_SMTP_PORT', 465)")
         ->toContain("'username' => env('LIFNA_SMTP_USERNAME', 'resend')")
-        ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'ssl')");
+        ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'ssl')")
+        ->toContain("'api_key' => env('LIFNA_RESEND_API_KEY', env('LIFNA_SMTP_PASSWORD'))");
 });
 
 test('notification mail renders with the Lifna branded markdown template', function (): void {
