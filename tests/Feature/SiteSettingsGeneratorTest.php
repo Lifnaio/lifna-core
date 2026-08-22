@@ -83,13 +83,17 @@ test('platform email block uses config values', function (): void {
 
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
     expect($out)->toContain('Platform-managed relay')
-        ->and($out)->toContain("'smtp.test'")
+        ->and($out)->toContain('smtp://smtp.test:2525')
         ->and($out)->toContain('2525')
         ->and($out)->toContain('noreply@test');
 });
 
 test('platform email block can use a verified site sender with Lifna relay', function (): void {
     config()->set('lifna.platform_smtp.host', 'smtp.resend.com');
+    config()->set('lifna.platform_smtp.port', 465);
+    config()->set('lifna.platform_smtp.username', 'resend');
+    config()->set('lifna.platform_smtp.password', 're_test:key');
+    config()->set('lifna.platform_smtp.encryption', 'ssl');
     config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.io');
 
     $site = Site::factory()->create([
@@ -108,9 +112,11 @@ test('platform email block can use a verified site sender with Lifna relay', fun
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
 
     expect($out)->toContain('Platform-managed relay')
-        ->and($out)->toContain("'smtp.resend.com'")
+        ->and($out)->toContain("'smtps://resend:re_test%3Akey@smtp.resend.com:465'")
+        ->and($out)->toContain("['plugin'] = 'dsn'")
         ->and($out)->toContain('info@jamespittam.com')
         ->and($out)->toContain('James Pittam')
+        ->and($out)->not->toContain("['configuration']['encryption']")
         ->and($out)->not->toContain('Customer-supplied SMTP');
 });
 
@@ -156,7 +162,7 @@ test('custom SMTP block uses encrypted password from site', function (): void {
 
     expect($out)->toContain('Customer-supplied SMTP')
         ->and($out)->toContain('plain-password')   // generator decrypts before emitting
-        ->and($out)->toContain('custom.smtp.test');
+        ->and($out)->toContain('smtp://user:plain-password@custom.smtp.test:587');
 });
 
 test('disabled email uses Drupal test mail collector', function (): void {
