@@ -468,9 +468,7 @@
             <x-card title="Outgoing email" subtitle="Control whether Drupal can send mail, then choose the relay configuration.">
                 @php
                     $relaySenderDomain = $site->relaySenderSiteDomain($site->relay_from_address);
-                    $relaySenderDomain ??= $site->domains->first(
-                        fn ($domain) => filled($domain->resend_domain_id) || filled($domain->resend_dns_records),
-                    );
+                    $relaySenderDomain ??= $site->domains->first(fn($domain) => filled($domain->resend_domain_id) || filled($domain->resend_dns_records));
                 @endphp
                 <form method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
                     @csrf
