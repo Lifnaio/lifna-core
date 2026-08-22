@@ -83,7 +83,7 @@ test('platform email block uses config values', function (): void {
 
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
     expect($out)->toContain('Platform-managed relay')
-        ->and($out)->toContain('smtp://smtp.test:2525')
+        ->and($out)->toContain("'smtp://smtp.test:2525'")
         ->and($out)->toContain('2525')
         ->and($out)->toContain('noreply@test');
 });
