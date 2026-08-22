@@ -291,6 +291,9 @@ PHP;
 \$config['symfony_mailer.settings']['default_transport'] = 'lifna_smtp';
 \$config['symfony_mailer.mailer_transport.lifna_smtp']['plugin'] = 'dsn';
 \$config['symfony_mailer.mailer_transport.lifna_smtp']['configuration']['dsn'] = '{$dsn}';
+// Mail System may keep Webform's formatter, but sending must use Lifna's Symfony transport.
+\$config['mailsystem.settings']['defaults']['sender'] = 'symfony_mailer';
+\$config['mailsystem.settings']['modules']['webform']['none']['sender'] = 'symfony_mailer';
 \$config['system.site']['mail'] = '{$f}';
 \$config['system.site']['name'] = isset(\$config['system.site']['name']) ? \$config['system.site']['name'] : '{$fn}';
 
