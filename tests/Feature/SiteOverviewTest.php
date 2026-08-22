@@ -273,6 +273,8 @@ test('site settings explains dns setup before adding a custom domain', function 
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
         'slug' => 'atlas',
+        'email_use_platform_relay' => true,
+        'relay_from_address' => 'info@jamespittam.com',
     ]);
 
     $this->actingAs($user)
@@ -354,16 +356,22 @@ test('site settings shows Lifna relay DNS records and verification controls', fu
         ],
     ]);
 
-    $this->actingAs($user)
+    $response = $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('Email Not Started')
-        ->assertSee('Email DNS')
         ->assertSee('Verify email')
+        ->assertSee('Lifna relay DNS')
+        ->assertSee('Email DNS')
         ->assertSee('send')
         ->assertSee('feedback-smtp.eu-west-1.amazonses.com')
         ->assertSee('abc._domainkey')
         ->assertSee('abc.dkim.amazonses.com.');
+
+    expect($response->getContent())
+        ->toContain('Outgoing email')
+        ->and(strpos((string) $response->getContent(), 'Lifna relay DNS'))
+        ->toBeGreaterThan(strpos((string) $response->getContent(), 'Outgoing email'));
 });
 
 test('site overview renders environments as a parent tree', function (): void {
