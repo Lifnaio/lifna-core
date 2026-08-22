@@ -56,7 +56,9 @@ class ResendDomainService
         }
 
         try {
-            $response = $this->api()->post("/domains/{$domain->resend_domain_id}/verify");
+            $response = $this->api()
+                ->withBody('{}', 'application/json')
+                ->post("/domains/{$domain->resend_domain_id}/verify");
             if ($response->failed()) {
                 throw new RuntimeException($this->errorMessage($response->json(), 'Resend domain verification failed.'));
             }

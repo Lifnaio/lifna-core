@@ -445,7 +445,8 @@ test('site email relay domain verification checks Resend and restarts matching s
         ->and($provisioner->restarted)->toBe(['main']);
 
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
-        && $request->url() === 'https://api.resend.test/domains/domain_123/verify');
+        && $request->url() === 'https://api.resend.test/domains/domain_123/verify'
+        && $request->body() === '{}');
 });
 
 test('production environment urls use lifna domain without local port in production config', function (): void {

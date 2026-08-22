@@ -147,10 +147,6 @@
                                                             @csrf
                                                             <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
                                                         </form>
-                                                        <form method="POST" action="{{ route('sites.domains.relay.setup', [$site->slug, $domain->id]) }}">
-                                                            @csrf
-                                                            <x-button variant="secondary" size="sm" icon="lucide:mail-check">Email DNS</x-button>
-                                                        </form>
                                                         @if ($domain->resend_domain_id)
                                                             <form method="POST"
                                                                 action="{{ route('sites.domains.relay.verify', [$site->slug, $domain->id]) }}">
@@ -178,33 +174,6 @@
                                                     @endif
                                                 </div>
                                             </div>
-                                            @if ($domain->resend_dns_records)
-                                                <div class="mt-4 overflow-hidden rounded-lg border border-slate-200">
-                                                    <div
-                                                        class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
-                                                        <span>Type</span>
-                                                        <span>Name</span>
-                                                        <span>Value</span>
-                                                        <span>Status</span>
-                                                    </div>
-                                                    <div class="divide-y divide-slate-200 bg-white">
-                                                        @foreach ($domain->resend_dns_records as $record)
-                                                            <div
-                                                                class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 px-3 py-2 text-xs text-slate-700">
-                                                                <code class="font-mono">{{ $record['type'] ?? 'TXT' }}</code>
-                                                                <code class="break-all font-mono">{{ $record['name'] ?? '@' }}</code>
-                                                                <code class="break-all font-mono">
-                                                                    @if (($record['priority'] ?? null) !== null)
-                                                                        {{ $record['priority'] }}
-                                                                    @endif
-                                                                    {{ $record['value'] ?? '' }}
-                                                                </code>
-                                                                <span>{{ str($record['status'] ?? 'pending')->headline() }}</span>
-                                                            </div>
-                                                        @endforeach
-                                                    </div>
-                                                </div>
-                                            @endif
                                         </div>
                                     @endforeach
                                 </div>
@@ -497,6 +466,12 @@
             </x-card>
 
             <x-card title="Outgoing email" subtitle="Control whether Drupal can send mail, then choose the relay configuration.">
+                @php
+                    $relaySenderDomain = $site->relaySenderSiteDomain($site->relay_from_address);
+                    $relaySenderDomain ??= $site->domains->first(
+                        fn ($domain) => filled($domain->resend_domain_id) || filled($domain->resend_dns_records),
+                    );
+                @endphp
                 <form method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
                     @csrf
                     @php
@@ -598,6 +573,56 @@
 
                     <x-button variant="primary" size="sm">Save email settings</x-button>
                 </form>
+                @if ($site->email_use_platform_relay && $relaySenderDomain)
+                    <div class="mt-5 rounded-xl border border-slate-200 p-4 space-y-4">
+                        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div class="space-y-1">
+                                <h3 class="text-sm font-semibold text-slate-900">Lifna relay DNS</h3>
+                                <p class="text-xs text-slate-500">
+                                    Add these records for <code class="font-mono">{{ $relaySenderDomain->domain }}</code>, then use Verify email in the domain
+                                    list above.
+                                </p>
+                                @if ($relaySenderDomain->resend_check_error)
+                                    <p class="text-xs text-red-600">{{ $relaySenderDomain->resend_check_error }}</p>
+                                @endif
+                                @if ($relaySenderDomain->resend_last_checked_at)
+                                    <p class="text-xs text-slate-400">Email DNS checked {{ $relaySenderDomain->resend_last_checked_at->diffForHumans() }}</p>
+                                @endif
+                            </div>
+                            <form method="POST" action="{{ route('sites.domains.relay.setup', [$site->slug, $relaySenderDomain->id]) }}">
+                                @csrf
+                                <x-button variant="secondary" size="sm" icon="lucide:mail-check">Email DNS</x-button>
+                            </form>
+                        </div>
+
+                        @if ($relaySenderDomain->resend_dns_records)
+                            <div class="overflow-hidden rounded-lg border border-slate-200">
+                                <div
+                                    class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
+                                    <span>Type</span>
+                                    <span>Name</span>
+                                    <span>Value</span>
+                                    <span>Status</span>
+                                </div>
+                                <div class="divide-y divide-slate-200 bg-white">
+                                    @foreach ($relaySenderDomain->resend_dns_records as $record)
+                                        <div class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 px-3 py-2 text-xs text-slate-700">
+                                            <code class="font-mono">{{ $record['type'] ?? 'TXT' }}</code>
+                                            <code class="break-all font-mono">{{ $record['name'] ?? '@' }}</code>
+                                            <code class="break-all font-mono">
+                                                @if (($record['priority'] ?? null) !== null)
+                                                    {{ $record['priority'] }}
+                                                @endif
+                                                {{ $record['value'] ?? '' }}
+                                            </code>
+                                            <span>{{ str($record['status'] ?? 'pending')->headline() }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                @endif
                 <script>
                     document.addEventListener('DOMContentLoaded', () => {
                         const platformDetails = document.querySelector('[data-email-platform-details]');
