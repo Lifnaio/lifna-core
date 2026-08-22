@@ -58,8 +58,9 @@ test('mail config is explicit and platform relay defaults to Resend SMTP', funct
         ->toContain("'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com')")
         ->toContain("'port' => (int) env('LIFNA_SMTP_PORT', 465)")
         ->toContain("'username' => env('LIFNA_SMTP_USERNAME', 'resend')")
+        ->toContain("'password' => env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD')")
         ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'ssl')")
-        ->toContain("'api_key' => env('LIFNA_RESEND_API_KEY', env('LIFNA_SMTP_PASSWORD'))");
+        ->toContain("'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD')");
 });
 
 test('notification mail renders with the Lifna branded markdown template', function (): void {
