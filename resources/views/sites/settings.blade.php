@@ -123,7 +123,8 @@
                                                         <p class="text-xs text-slate-400">Last checked {{ $domain->last_checked_at->diffForHumans() }}</p>
                                                     @endif
                                                     @if ($domain->resend_last_checked_at)
-                                                        <p class="text-xs text-slate-400">Email DNS checked {{ $domain->resend_last_checked_at->diffForHumans() }}</p>
+                                                        <p class="text-xs text-slate-400">Email DNS checked
+                                                            {{ $domain->resend_last_checked_at->diffForHumans() }}</p>
                                                     @endif
                                                 </div>
 
@@ -138,7 +139,8 @@
                                                             <x-button variant="secondary" size="sm" icon="lucide:mail-check">Email DNS</x-button>
                                                         </form>
                                                         @if ($domain->resend_domain_id)
-                                                            <form method="POST" action="{{ route('sites.domains.relay.verify', [$site->slug, $domain->id]) }}">
+                                                            <form method="POST"
+                                                                action="{{ route('sites.domains.relay.verify', [$site->slug, $domain->id]) }}">
                                                                 @csrf
                                                                 <x-button variant="secondary" size="sm" icon="lucide:badge-check">Verify email</x-button>
                                                             </form>
@@ -165,7 +167,8 @@
                                             </div>
                                             @if ($domain->resend_dns_records)
                                                 <div class="mt-4 overflow-hidden rounded-lg border border-slate-200">
-                                                    <div class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
+                                                    <div
+                                                        class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
                                                         <span>Type</span>
                                                         <span>Name</span>
                                                         <span>Value</span>
@@ -173,7 +176,8 @@
                                                     </div>
                                                     <div class="divide-y divide-slate-200 bg-white">
                                                         @foreach ($domain->resend_dns_records as $record)
-                                                            <div class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 px-3 py-2 text-xs text-slate-700">
+                                                            <div
+                                                                class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 px-3 py-2 text-xs text-slate-700">
                                                                 <code class="font-mono">{{ $record['type'] ?? 'TXT' }}</code>
                                                                 <code class="break-all font-mono">{{ $record['name'] ?? '@' }}</code>
                                                                 <code class="break-all font-mono">
