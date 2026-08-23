@@ -37,7 +37,8 @@ class UsageService
             ? $this->measureRealUsage($site)
             : $this->getMockUsage($site);
 
-        $visitsPct = $this->percent($usage['visits'], $this->limits['visits']);
+        $visitorCount = $usage['unique_visitors'] ?? $usage['visits'];
+        $visitsPct = $this->percent($visitorCount, $this->limits['visits']);
         $dbPct = $this->percent($usage['db_mb'] * 1024 * 1024, $this->limits['db_mb'] * 1024 * 1024);
         $filesPct = $this->percent($usage['files_mb'] * 1024 * 1024, $this->limits['files_mb'] * 1024 * 1024);
         $bwPct = $this->percent($usage['bandwidth_mb'] * 1024 * 1024, $this->limits['bandwidth_mb'] * 1024 * 1024);

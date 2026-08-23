@@ -201,7 +201,8 @@ test('site overview usage warning names the affected limit', function (): void {
     UsageRecord::create([
         'site_id' => $site->id,
         'period' => now()->format('Y-m'),
-        'visits' => (int) ($limits['visits'] * 0.80),
+        'visits' => (int) ($limits['visits'] * 1.75),
+        'unique_visitors' => (int) ($limits['visits'] * 0.80),
         'db_size_bytes' => 0,
         'files_size_bytes' => 0,
         'bandwidth_bytes' => 0,
@@ -213,7 +214,7 @@ test('site overview usage warning names the affected limit', function (): void {
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('This site is approaching its usage limits.')
-        ->assertSee('Visits 80% (16,000 / 20,000)')
+        ->assertSee('Visitors 80% (16,000 / 20,000)')
         ->assertSee('View usage')
         ->assertSee(route('sites.usage', $site->slug), false);
 });
