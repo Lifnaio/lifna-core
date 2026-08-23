@@ -343,6 +343,39 @@ test('real usage collection uses bunny statistics for visits bandwidth and cache
         ->and($snapshot->cache_hit_ratio)->toBe(84.35);
 });
 
+test('bunny usage limits are based on unique visitors instead of cdn requests', function (): void {
+    config([
+        'lifna.provisioning_driver' => 'real',
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'status' => 'active',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/statistics*' => Http::response([
+            'TotalRequestsServed' => config('lifna.usage_limits.visits') + 15000,
+            'UniqueVisitors' => 1000,
+            'TotalBandwidthUsed' => 10485760,
+            'CacheHitRate' => 84.35,
+        ]),
+    ]);
+
+    $record = app(UsageService::class)->collectUsage($site);
+
+    expect($record->visits)->toBe(config('lifna.usage_limits.visits') + 15000)
+        ->and($record->unique_visitors)->toBe(1000)
+        ->and($record->visits_warning)->toBeFalse()
+        ->and($record->over_limit)->toBeFalse()
+        ->and($site->fresh()->status)->toBe('active');
+});
+
 test('usage page labels bunny traffic as cdn requests', function (): void {
     $this->travelTo(now()->startOfMonth()->addDays(15)->setTime(12, 0));
 
