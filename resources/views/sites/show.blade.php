@@ -67,7 +67,7 @@
     $usageLimitDetails = $currentUsage?->activeLimitDetails() ?? [];
     $usageLimitSummary = collect($usageLimitDetails)->pluck('summary')->join(', ', ' and ');
 @endphp
-<x-app-layout :title="$site->name" :currentSite="$site" :topChrome="true">
+<x-app-layout :title="$site->name" :currentSite="$site" :topChrome="false">
     {{-- The live-action-strip below polls actions.json directly. Only fall
          back to a full reload when the site is provisioning but has no
          active action row to poll. --}}
@@ -325,12 +325,23 @@
         {{-- Right: plan, essentials, and low-frequency controls --}}
         <aside class="space-y-5">
             @if ($site->isFree())
-                <x-card class="border-purple-200 bg-purple-50" :title="$planCardTitle" :subtitle="$planCardSubtitle">
-                    <div class="space-y-4">
-                        <div class="rounded-2xl border border-purple-100 bg-white/80 p-4">
+                <section class="overflow-hidden rounded-2xl border border-purple-300 bg-white shadow-lg shadow-purple-900/10 ring-1 ring-purple-100">
+                    <div class="bg-purple-700 px-5 py-4 text-white">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h3 class="text-base font-extrabold">{{ $planCardTitle }}</h3>
+                                <p class="mt-1 text-sm leading-5 text-purple-100">{{ $planCardSubtitle }}</p>
+                            </div>
+                            <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
+                                <iconify-icon icon="lucide:sparkles" class="text-lg"></iconify-icon>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="space-y-4 p-5">
+                        <div class="rounded-2xl border border-purple-200 bg-purple-50 p-4">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
-                                    <p class="text-2xl font-bold text-slate-950">{{ $planPriceLabel }}</p>
+                                    <p class="text-3xl font-extrabold tracking-tight text-slate-950">{{ $planPriceLabel }}</p>
                                     @if ($planPriceQualifier)
                                         <p class="mt-0.5 text-sm font-semibold text-slate-700">{{ $planPriceQualifier }}</p>
                                     @endif
@@ -341,12 +352,12 @@
                             <p class="mt-3 text-sm leading-6 text-slate-700">{{ $planFeatureCopy }}</p>
                         </div>
                         <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
-                            class="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-purple-700 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-purple-900/15 hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
+                            class="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-purple-700 px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-purple-900/20 hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
                             <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
                             Activate Live plan
                         </button>
                     </div>
-                </x-card>
+                </section>
             @elseif (!$site->isBillingExempt())
                 <x-card title="Plan">
                     <div class="flex items-start justify-between gap-3">

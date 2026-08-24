@@ -107,7 +107,7 @@
         'inline-flex items-center justify-center gap-2 rounded-2xl bg-purple-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-purple-900/15 transition-colors hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
 @endphp
 
-<x-app-layout :title="$env->name . ' environment'" :currentSite="$site" :topChrome="true">
+<x-app-layout :title="$env->name . ' environment'" :currentSite="$site" :topChrome="false">
     @if ($isWorking && !$hasActiveAction)
         <script>
             window.lifnaAutoRefreshSeconds = 8;

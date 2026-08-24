@@ -129,44 +129,16 @@
                 ->first();
         }
         $contextEnvironment ??= $contextSite?->productionEnvironment;
-        $siteViewNav = $contextSite
-            ? [
-                [
-                    'label' => 'Dashboard',
-                    'href' => route('sites.show', $contextSite->slug),
-                    'active' => request()->routeIs('sites.show'),
-                    'disabled' => false,
-                ],
-                [
-                    'label' => 'Site',
-                    'href' => route('sites.settings', $contextSite->slug),
-                    'active' =>
-                        request()->routeIs('sites.settings') ||
-                        request()->routeIs('sites.email') ||
-                        request()->routeIs('sites.usage') ||
-                        request()->routeIs('sites.env-vars') ||
-                        request()->routeIs('sites.tasks.*') ||
-                        request()->routeIs('security-updates.*') ||
-                        request()->routeIs('deployments.*') ||
-                        request()->routeIs('actions.*'),
-                    'disabled' => false,
-                ],
-                [
-                    'label' => 'Environment',
-                    'href' => $contextEnvironment ? route('environments.show', [$contextSite->slug, $contextEnvironment->slug]) : null,
-                    'active' => request()->routeIs('environments.*') || request()->routeIs('backups.*'),
-                    'disabled' => !$contextEnvironment,
-                ],
-            ]
-            : [];
-        $useTopChrome = $topChrome ?? !request()->routeIs('admin.*') && !request()->routeIs('agency.*') && !request()->routeIs('account.password.required');
+        $useTopChrome =
+            $topChrome ??
+            !$contextSite && !request()->routeIs('admin.*') && !request()->routeIs('agency.*') && !request()->routeIs('account.password.required');
     @endphp
 
     @if ($useTopChrome)
         <div class="min-h-full">
             <header class="border-b border-slate-200 bg-white">
-                <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-                    <div class="flex flex-col gap-5">
+                <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+                    <div class="flex flex-col gap-4">
                         <div class="flex flex-wrap items-center justify-between gap-4">
                             <a href="{{ route('dashboard') }}"
                                 class="flex items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-500">
@@ -184,45 +156,31 @@
                         </div>
 
                         @if ($siteNav !== [])
-                            <nav class="flex gap-2 overflow-x-auto pb-1" aria-label="Project navigation">
-                                @foreach ($siteNav as $item)
-                                    <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
-                                        class="inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold transition-colors {{ $item['active'] ? 'bg-purple-700 text-white shadow-sm shadow-purple-900/15' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950' }}">
-                                        <iconify-icon icon="{{ $item['icon'] }}" class="text-base"></iconify-icon>
-                                        <span>{{ $item['label'] }}</span>
-                                        @if (($item['badge'] ?? 0) > 0)
-                                            <span aria-label="{{ $item['badge'] }} updates found"
-                                                class="rounded-full {{ $item['active'] ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800' }} px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
-                                                {{ $item['badge'] }}
-                                            </span>
-                                        @endif
-                                    </a>
-                                @endforeach
-                            </nav>
+                            <div class="space-y-3">
+                                <nav class="flex gap-2 overflow-x-auto pb-1" aria-label="Project navigation">
+                                    @foreach ($siteNav as $item)
+                                        <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
+                                            class="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-colors {{ $item['active'] ? 'bg-purple-700 text-white shadow-sm shadow-purple-900/15' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950' }}">
+                                            <iconify-icon icon="{{ $item['icon'] }}" class="text-base"></iconify-icon>
+                                            <span>{{ $item['label'] }}</span>
+                                            @if (($item['badge'] ?? 0) > 0)
+                                                <span aria-label="{{ $item['badge'] }} updates found"
+                                                    class="rounded-full {{ $item['active'] ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800' }} px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
+                                                    {{ $item['badge'] }}
+                                                </span>
+                                            @endif
+                                        </a>
+                                    @endforeach
+                                </nav>
+
+                            </div>
                         @endif
                     </div>
                 </div>
             </header>
 
             <main>
-                <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-                    @if ($siteViewNav !== [])
-                        <nav class="mb-6 inline-flex max-w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-sm shadow-slate-200/60"
-                            aria-label="Site view">
-                            @foreach ($siteViewNav as $item)
-                                @if ($item['disabled'])
-                                    <span class="shrink-0 cursor-not-allowed rounded-xl px-4 py-2 text-sm font-bold text-slate-300 sm:px-5"
-                                        aria-disabled="true">{{ $item['label'] }}</span>
-                                @else
-                                    <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
-                                        class="shrink-0 rounded-xl px-4 py-2 text-sm font-bold transition-colors sm:px-5 {{ $item['active'] ? 'bg-purple-700 text-white shadow-sm shadow-purple-900/15' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
-                                        {{ $item['label'] }}
-                                    </a>
-                                @endif
-                            @endforeach
-                        </nav>
-                    @endif
-
+                <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
                     <div class="space-y-3 mb-4">
                         @if (session('success'))
                             <x-toast tone="success">{{ session('success') }}</x-toast>
@@ -256,7 +214,7 @@
             {{-- Mobile sidebar overlay --}}
             <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
                 <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-                <aside class="fixed inset-y-0 left-0 w-72 bg-[#080F24] shadow-2xl flex flex-col">
+                <aside class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
                         'contextSite' => $contextSite,
@@ -266,7 +224,7 @@
             </div>
 
             {{-- Desktop sidebar --}}
-            <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-[#080F24]">
+            <aside class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-shrink-0 w-72 border-r border-slate-200 bg-white">
                 <div class="flex flex-col w-full">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
