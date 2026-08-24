@@ -5,7 +5,7 @@ use App\Models\SecurityUpdateRun;
 use App\Models\Site;
 use App\Models\User;
 
-test('site navigation exposes the active page in the customer top chrome', function (): void {
+test('site navigation exposes the active page in the customer sidebar', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'name' => 'Jane',
@@ -20,17 +20,18 @@ test('site navigation exposes the active page in the customer top chrome', funct
 
     expect(substr_count((string) $html, 'aria-current="page"'))->toBe(2)
         ->and($html)->toContain('Security updates')
-        ->and($html)->toContain('Project navigation')
-        ->and($html)->not->toContain('Close navigation');
+        ->and($html)->toContain('Primary navigation')
+        ->and($html)->toContain('Close navigation')
+        ->and($html)->not->toContain('Project navigation');
 });
 
-test('site view tabs stay scoped to the current site on site pages', function (): void {
+test('site sidebar stays scoped to the current site on site pages', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'name' => 'Jane',
         'slug' => 'jane',
     ]);
-    $env = Environment::factory()->for($site)->create([
+    Environment::factory()->for($site)->create([
         'name' => 'main',
         'slug' => 'main',
         'type' => 'production',
@@ -42,13 +43,15 @@ test('site view tabs stay scoped to the current site on site pages', function ()
         ->getContent();
 
     expect((string) $html)
-        ->toContain('aria-label="Site view"')
+        ->not->toContain('aria-label="Site view"')
+        ->toContain('data-project-switcher')
+        ->toContain('Jane')
+        ->toContain('jane')
         ->toContain('href="' . route('sites.show', $site->slug) . '"')
         ->toContain('href="' . route('sites.settings', $site->slug) . '"')
-        ->toContain('href="' . route('environments.show', [$site->slug, $env->slug]) . '"')
-        ->toContain('Dashboard')
-        ->toContain('Site')
-        ->toContain('Environment');
+        ->toContain('href="' . route('sites.env-vars', $site->slug) . '"')
+        ->toContain('Environments')
+        ->toContain('Settings');
 });
 
 test('project variables page is active under env variables, not settings', function (): void {
@@ -67,8 +70,8 @@ test('project variables page is active under env variables, not settings', funct
     $settingsHref = preg_quote(route('sites.settings', $site->slug), '/');
 
     expect(substr_count((string) $html, 'aria-current="page"'))->toBe(2)
-        ->and(preg_match_all('/href="' . $envVarsHref . '"\s+aria-current="page"/', (string) $html))->toBe(1)
-        ->and(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBe(1)
+        ->and(preg_match_all('/href="' . $envVarsHref . '"\s+aria-current="page"/', (string) $html))->toBe(2)
+        ->and(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBe(0)
         ->and($html)->toContain('Env variables')
         ->and($html)->toContain('Project variables');
 });
@@ -102,5 +105,5 @@ test('site navigation shows update package count when updates are found', functi
         ->assertOk()
         ->getContent();
 
-    expect(substr_count((string) $html, 'aria-label="2 updates found"'))->toBe(1);
+    expect(substr_count((string) $html, 'aria-label="2 updates found"'))->toBe(2);
 });
