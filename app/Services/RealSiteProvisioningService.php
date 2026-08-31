@@ -1353,7 +1353,7 @@ SH,
         return 'lifna-' . $site->slug . '-' . $env->slug . '-solr';
     }
 
-    private function clearInstallPendingMarker(Environment $env): void
+    public function clearInstallPendingMarker(Environment $env): void
     {
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', $this->containerNameFor($env), 'rm', '-f', '/var/www/html/.lifna-install-pending',

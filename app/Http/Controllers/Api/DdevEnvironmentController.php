@@ -512,7 +512,8 @@ class DdevEnvironmentController extends Controller
 
     private function finalizeDatabaseRestore(Environment $env): void
     {
-        $this->provisioner->runDrushCommand($env, 'php:eval "@unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\');"');
+        $this->provisioner->clearInstallPendingMarker($env);
+        $this->provisioner->repairRuntimeConfig($env);
         $this->provisioner->runDrushCommand($env, 'cr');
     }
 

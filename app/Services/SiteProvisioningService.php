@@ -53,6 +53,8 @@ abstract class SiteProvisioningService
 
     abstract public function browserInstallPending(Environment $env): bool;
 
+    abstract public function clearInstallPendingMarker(Environment $env): void;
+
     abstract public function fetchGitLog(Site $site, string $branch): array;
 
     abstract public function createBranch(Site $site, string $branch, string $from = 'main'): bool;
