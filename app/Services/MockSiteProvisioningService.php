@@ -206,6 +206,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return false;
     }
 
+    public function clearInstallPendingMarker(Environment $env): void
+    {
+        Log::info("[MOCK] Clearing install marker on {$env->name}");
+    }
+
     public function availableDrupalUpdates(Site $site, string $policy): array
     {
         $security = [[
