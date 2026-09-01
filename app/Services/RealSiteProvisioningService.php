@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use Illuminate\Support\Facades\Log;
@@ -445,7 +446,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
     public function prepareRuntimeConfig(Environment $env): array
     {
         $this->restoreManagedRuntimeSettings($env);
-        if ($this->mariadbDrupalInstallLooksComplete($env)) {
+        if ($this->mariadbDrupalInstallLooksComplete($env) || $this->hasSuccessfulDdevDatabasePush($env)) {
             $this->clearInstallPendingMarker($env);
         }
 
@@ -1403,6 +1404,17 @@ SH,
         ], timeout: 15);
 
         return $result['success'] && trim((string) $result['output']) === '1';
+    }
+
+    private function hasSuccessfulDdevDatabasePush(Environment $env): bool
+    {
+        return Action::query()
+            ->where('environment_id', $env->id)
+            ->where('type', 'sync')
+            ->where('status', 'success')
+            ->where('metadata->source', 'ddev_api')
+            ->where('metadata->ddev_action', 'push_database')
+            ->exists();
     }
 
     private function volumeName(Site $site, Environment $env): string
