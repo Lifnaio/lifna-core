@@ -445,6 +445,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
     public function prepareRuntimeConfig(Environment $env): array
     {
         $this->restoreManagedRuntimeSettings($env);
+        if ($this->mariadbDrupalInstallLooksComplete($env)) {
+            $this->clearInstallPendingMarker($env);
+        }
 
         return $this->runProcess([
             config('lifna.docker.binary'), 'exec',
@@ -1358,6 +1361,48 @@ SH,
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', $this->containerNameFor($env), 'rm', '-f', '/var/www/html/.lifna-install-pending',
         ], timeout: 5);
+    }
+
+    private function mariadbDrupalInstallLooksComplete(Environment $env): bool
+    {
+        $site = $env->site;
+        if (! $site instanceof Site || ! $site->usesMariadb() || ! $env->db_name || ! $env->db_user) {
+            return false;
+        }
+
+        $envPwd = $env->getDbPasswordDecrypted();
+        if (! $envPwd) {
+            return false;
+        }
+
+        $sidecar = 'lifna-' . $site->slug . '-db';
+        $shellCmd = sprintf(
+            <<<'SH'
+export MYSQL_PWD=%s
+table_count="$(mariadb -N -B -u%s %s -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('config', 'users_field_data')" 2>/dev/null || printf 0)"
+if [ "$table_count" != "2" ]; then
+    printf '0'
+    exit 0
+fi
+uid1_name="$(mariadb -N -B -u%s %s -e "SELECT COALESCE(name, '') FROM users_field_data WHERE uid = 1 LIMIT 1" 2>/dev/null || true)"
+if [ -n "$uid1_name" ] && [ "$uid1_name" != "placeholder-for-uid-1" ]; then
+    printf '1'
+else
+    printf '0'
+fi
+SH,
+            escapeshellarg($envPwd),
+            escapeshellarg($env->db_user),
+            escapeshellarg($env->db_name),
+            escapeshellarg($env->db_user),
+            escapeshellarg($env->db_name),
+        );
+
+        $result = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $sidecar, 'sh', '-c', $shellCmd,
+        ], timeout: 15);
+
+        return $result['success'] && trim((string) $result['output']) === '1';
     }
 
     private function volumeName(Site $site, Environment $env): string
