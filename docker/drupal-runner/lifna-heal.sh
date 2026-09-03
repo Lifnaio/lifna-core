@@ -31,11 +31,36 @@ set -e
 
 cd /var/www/html
 
-if [ "${LIFNA_REDIS_ENABLED:-0}" != "1" ] && [ -f /var/www/html/web/sites/default/settings.php ]; then
+COMPOSER_DOCROOT="$(php -r '
+$composer = "/var/www/html/composer.json";
+if (! is_file($composer)) {
+    exit(0);
+}
+$json = json_decode(file_get_contents($composer), true);
+$root = $json["extra"]["drupal-scaffold"]["locations"]["web-root"] ?? "";
+if (! is_string($root) || $root === "") {
+    exit(0);
+}
+$root = trim($root, "/");
+echo $root === "" || $root === "." ? "/var/www/html" : "/var/www/html/" . $root;
+' 2>/dev/null || true)"
+
+DRUPAL_DOCROOT="/var/www/html/web"
+if [ -n "${COMPOSER_DOCROOT}" ] && [ -f "${COMPOSER_DOCROOT}/index.php" ] && [ -d "${COMPOSER_DOCROOT}/core" ]; then
+    DRUPAL_DOCROOT="${COMPOSER_DOCROOT}"
+elif [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/public_html/index.php ] && [ -d /var/www/html/public_html/core ]; then
+    DRUPAL_DOCROOT="/var/www/html/public_html"
+elif [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/index.php ] && [ -d /var/www/html/core ]; then
+    DRUPAL_DOCROOT="/var/www/html"
+fi
+
+if [ "${LIFNA_REDIS_ENABLED:-0}" != "1" ] && [ -f "${DRUPAL_DOCROOT}/sites/default/settings.php" ]; then
+    export DRUPAL_DOCROOT
     python3 - <<'PY'
+import os
 from pathlib import Path
 
-path = Path("/var/www/html/web/sites/default/settings.php")
+path = Path(os.environ["DRUPAL_DOCROOT"]) / "sites/default/settings.php"
 lines = path.read_text().splitlines(keepends=True)
 updated = []
 changed = False
