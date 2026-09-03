@@ -51,6 +51,33 @@ test('emits runtime essentials for restored settings files', function (): void {
         ->and($out)->toContain('^localhost$');
 });
 
+test('runtime essentials repair blank imported hash salts', function (): void {
+    config()->set('app.key', 'base64:test-key');
+
+    $site = Site::factory()->create([
+        'slug' => 'canvas',
+        'redis_enabled' => false,
+        'email_use_platform_relay' => false,
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $php = substr((new SiteSettingsGenerator)->generate($env->fresh()->load('site')), strlen("<?php\n"));
+
+    $settings = ['hash_salt' => ''];
+    $databases = [];
+    $config = [];
+    eval($php);
+
+    expect($settings['hash_salt'])->not->toBe('');
+
+    $settings = ['hash_salt' => 'custom-salt'];
+    $databases = [];
+    $config = [];
+    eval($php);
+
+    expect($settings['hash_salt'])->toBe('custom-salt');
+});
+
 test('runtime essentials trust forwarded HTTPS for tenant proxies', function (): void {
     $site = Site::factory()->create(['email_use_platform_relay' => false]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
