@@ -98,7 +98,9 @@ PHP;
         return <<<PHP
 
 // --- Runtime essentials (managed by Lifna) ---
-\$settings['hash_salt'] = \$settings['hash_salt'] ?? '{$hashSalt}';
+if (! isset(\$settings['hash_salt']) || trim((string) \$settings['hash_salt']) === '') {
+    \$settings['hash_salt'] = '{$hashSalt}';
+}
 \$settings['reverse_proxy'] = true;
 \$settings['reverse_proxy_addresses'] = [\$_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'];
 \$settings['reverse_proxy_trusted_headers'] = 30;
