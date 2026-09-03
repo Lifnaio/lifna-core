@@ -102,7 +102,48 @@ SH);
     expect($result['success'])->toBeTrue()
         ->and($captured)->toContain('tee /var/www/html/web/sites/default/lifna.settings.php')
         ->and($captured)->toContain('include __DIR__ . "/lifna.settings.php"')
-        ->and($captured)->toContain('rm -rf /var/www/html/web/sites/default/files/php')
+        ->and($captured)->toContain('/var/www/html/web/sites/default/files/php')
+        ->and($captured)->toContain('/usr/local/bin/lifna-heal');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+});
+
+test('real runtime preparation uses composer declared public html docroot', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
+if printf '%s' "\$*" | grep -q "drupal-scaffold"; then
+  printf '%s' '/var/www/html/public_html'
+fi
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create([
+        'slug' => 'emilylevy',
+        'db_driver' => 'mariadb',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'db_name' => 'drupal_main',
+        'db_user' => 'drupal_main',
+        'db_password' => 'secret',
+    ]);
+
+    $result = (new RealSiteProvisioningService)->prepareRuntimeConfig($env);
+    $captured = file_get_contents($capturePath);
+
+    expect($result['success'])->toBeTrue()
+        ->and($captured)->toContain('tee /var/www/html/public_html/sites/default/lifna.settings.php')
+        ->and($captured)->toContain('settings_file="${sites_default}/settings.php"')
+        ->and($captured)->toContain('/var/www/html/public_html/sites/default/files/php')
         ->and($captured)->toContain('/usr/local/bin/lifna-heal');
 
     @unlink($fakeDocker);
@@ -148,6 +189,50 @@ SH);
 
     @unlink($fakeDocker);
     @unlink($capturePath);
+});
+
+test('real files restore accepts public html files archives', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    $archivePath = storage_path('framework/testing/files-upload-' . Str::random(8) . '.tar.gz');
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
+if printf '%s' "\$*" | grep -q "drupal-scaffold"; then
+  printf '%s' '/var/www/html/public_html'
+fi
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+    file_put_contents($archivePath, 'not inspected by fake docker');
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create([
+        'slug' => 'emilylevy',
+        'db_driver' => 'mariadb',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'db_name' => 'drupal_main',
+        'db_user' => 'drupal_main',
+        'db_password' => 'secret',
+    ]);
+
+    $result = (new RealSiteProvisioningService)->restoreFiles($env, $archivePath);
+    $captured = file_get_contents($capturePath);
+
+    expect($result['success'])->toBeTrue()
+        ->and($captured)->toContain("docroot='/var/www/html/public_html'")
+        ->and($captured)->toContain('${tmp}/public_html/sites/default/files')
+        ->and($captured)->toContain('mv "${source_dir}" "${sites_default}/files"')
+        ->and($captured)->toContain('tee /var/www/html/public_html/sites/default/lifna.settings.php');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+    @unlink($archivePath);
 });
 
 test('real runtime preparation clears install marker after successful DDEV database push', function (): void {
@@ -231,7 +316,8 @@ SH);
     $captured = file_get_contents($capturePath);
 
     expect($result['success'])->toBeTrue()
-        ->and($captured)->toContain('chmod u+w /var/www/html/web/sites/default')
+        ->and($captured)->toContain('for sites_default in /var/www/html/web/sites/default')
+        ->and($captured)->toContain('chmod u+w "$sites_default"')
         ->and($captured)->toContain('-name settings.php')
         ->and($captured)->toContain('git reset --hard origin/main')
         ->and($captured)->toContain('tee /var/www/html/web/sites/default/lifna.settings.php')

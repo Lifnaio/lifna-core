@@ -242,6 +242,31 @@ test('DDEV push endpoints restore uploaded database and files', function (): voi
         ->and($spy->drushCommands)->toContain('cr');
 });
 
+test('DDEV database push fails when Drupal cannot bootstrap after restore', function (): void {
+    [$user, $site, $env] = createDdevSite();
+    $plainToken = issueDdevToken($user, $site, $env, ['push']);
+    $spy = new DdevApiProvisioningSpy;
+    $spy->bootstrapSucceeds = false;
+    app()->instance(SiteProvisioningService::class, $spy);
+
+    $this->withToken($plainToken)
+        ->post("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/database", [
+            'database' => UploadedFile::fake()->create('db.sql.gz', 12, 'application/gzip'),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonPath('message', 'Database restore completed, but Drupal could not bootstrap.');
+
+    $action = Action::where('type', 'sync')->first();
+
+    expect($spy->databaseRestores)->toHaveCount(1)
+        ->and($spy->installMarkersCleared)->toBe(1)
+        ->and($spy->runtimeRepairs)->toBe(1)
+        ->and($spy->drushCommands)->toContain('status --field=bootstrap')
+        ->and($spy->drushCommands)->not->toContain('cr')
+        ->and($action?->status)->toBe('failed')
+        ->and($action?->message)->toBe('Failed to connect to database');
+});
+
 test('DDEV database push accepts chunked uploads', function (): void {
     [$user, $site, $env] = createDdevSite();
     $plainToken = issueDdevToken($user, $site, $env, ['push']);
@@ -508,6 +533,8 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
 
     public int $runtimeRepairs = 0;
 
+    public bool $bootstrapSucceeds = true;
+
     #[Override]
     public function restoreDatabase(Environment $env, string $inputPath): array
     {
@@ -530,6 +557,14 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
     public function runDrushCommand(Environment $env, string $command): array
     {
         $this->drushCommands[] = $command;
+
+        if ($command === 'status --field=bootstrap') {
+            return [
+                'success' => $this->bootstrapSucceeds,
+                'output' => $this->bootstrapSucceeds ? 'Successful' : 'Failed to connect to database',
+                'exit_code' => $this->bootstrapSucceeds ? 0 : 1,
+            ];
+        }
 
         return ['success' => true, 'output' => 'drush ok', 'exit_code' => 0];
     }

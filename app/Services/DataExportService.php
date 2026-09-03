@@ -762,14 +762,20 @@ case "${1:-status}" in
     ;;
   push-files)
     mkdir -p "${downloads}"
-    if [ -d "web/sites/default/files" ]; then
-      tar -czf "${downloads}/files-push.tar.gz" -C web/sites/default files
-    elif [ -n "${DDEV_FILES_DIRS:-}" ]; then
-      tar -czf "${downloads}/files-push.tar.gz" ${DDEV_FILES_DIRS}
-    else
+    files_dir=""
+    for candidate in web/sites/default/files public_html/sites/default/files sites/default/files ${DDEV_FILES_DIRS:-}; do
+      if [ -d "${candidate}" ]; then
+        files_dir="${candidate}"
+        break
+      fi
+    done
+
+    if [ -z "${files_dir}" ]; then
       echo "No Drupal files directory found to push." >&2
       exit 66
     fi
+
+    tar -czf "${downloads}/files-push.tar.gz" -C "$(dirname "${files_dir}")" "$(basename "${files_dir}")"
     validate_tar_paths "${downloads}/files-push.tar.gz"
     confirm_protected_push
     push_file_chunks "${downloads}/files-push.tar.gz"
