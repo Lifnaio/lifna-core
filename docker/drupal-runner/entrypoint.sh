@@ -262,25 +262,24 @@ PY'
     fi
 fi
 
-# Self-heal known Drupal CMS install bugs. The heal script is idempotent
-# at every step, so the polling loop just runs it every 15s for the first
-# 30 minutes after container start. drupal/cms applies recipes
-# incrementally during the browser installer, so the config landscape
-# shifts between heal passes — re-running catches each new wave of half-
-# applied state. (Earlier versions used a sentinel file but that froze
-# heal at the first pass, missing later recipe failures.)
+# Drupal CMS applies recipes incrementally, so pending installs need repeated
+# repair passes. Established sites only need the startup pass: recurring heal
+# also rebuilds caches, creating CPU and memory pressure across idle tenants.
 if [ -f /var/www/html/vendor/bin/drush ] && [ -f "${DRUPAL_DOCROOT}/sites/default/settings.php" ]; then
     /usr/local/bin/lifna-heal || true
 
     (
-        for _ in $(seq 1 120); do            # 120 x 15s = 30 min for active installer healing
+        passes=0
+        while [ -f /var/www/html/.lifna-install-pending ]; do
             /usr/local/bin/lifna-heal >> /var/log/lifna-heal.log 2>&1 || true
-            sleep 15
-        done
-
-        while true; do                       # keep clearing install marker after slow/manual installs
-            /usr/local/bin/lifna-heal >> /var/log/lifna-heal.log 2>&1 || true
-            sleep 60
+            [ -f /var/www/html/.lifna-install-pending ] || break
+            passes=$((passes + 1))
+            if [ "$passes" -le 120 ]; then
+                sleep 15
+            else
+                # Slow/manual installs still need retries after the initial window.
+                sleep 60
+            fi
         done
     ) &
 fi
