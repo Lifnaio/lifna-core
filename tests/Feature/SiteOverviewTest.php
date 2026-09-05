@@ -421,6 +421,37 @@ test('site overview renders environments as a parent tree', function (): void {
         ->assertDontSee('Live environment');
 });
 
+test('site overview shows temporary pilot update environments without consuming test slots', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $production = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'master',
+        'url' => 'https://example.test',
+    ]);
+    Environment::factory()->for($site)->create([
+        'name' => 'security-42',
+        'slug' => 'security-42',
+        'type' => 'update',
+        'branch' => 'pilot/security/drupal-entity-sa-contrib-2026-113',
+        'url' => 'https://security-42-example.lifna.test',
+        'status' => 'provisioning',
+        'source_environment_id' => $production->id,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Environment tree')
+        ->assertSee('0/5 test slots')
+        ->assertSee('UPDATE')
+        ->assertSee('security-42')
+        ->assertSee('pilot/security/drupal-entity-sa-contrib-2026-113')
+        ->assertSee(route('environments.show', [$site->slug, 'security-42']), false);
+});
+
 test('github site overview renders inactive branches from github', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([

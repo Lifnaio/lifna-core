@@ -10,6 +10,7 @@
     $prodEnv = $envs->firstWhere('type', 'production');
     $devEnv = $envs->firstWhere('type', 'development');
     $previews = $envs->where('type', 'preview')->sortBy('name')->values();
+    $pilotUpdateEnvs = $envs->where('type', 'update')->sortBy('name')->values();
     $branchList = collect($branches ?? [])
         ->filter()
         ->unique()
@@ -195,9 +196,10 @@
                 </x-card>
             @else
                 @php
-                    $allNonProd = collect([$devEnv])
+                    $customerTestEnvs = collect([$devEnv])
                         ->filter()
                         ->merge($previews);
+                    $allNonProd = $customerTestEnvs->merge($pilotUpdateEnvs);
                     $nonProdMax = $previewMax;
                     $canAddEnv = $site->canAddTestEnvironment();
                     $envIds = $envs->pluck('id');
@@ -211,12 +213,13 @@
                     $treeRoots = $prodEnv ? collect([$prodEnv]) : $childrenByParentId->get(0) ?? collect();
                     $showCreateFirstTest = $allNonProd->isEmpty() && !($site->git_provider === 'github' && $inactiveBranches->isNotEmpty());
                     $sourceOptions = $envs
+                        ->whereIn('type', ['production', 'development', 'preview'])
                         ->sortBy(fn($env) => sprintf('%02d-%s', ['production' => 0, 'development' => 1, 'preview' => 2][$env->type] ?? 9, $env->name))
                         ->values();
                 @endphp
                 <x-card title="Environment tree" subtitle="Production is the root. Test and preview environments branch from their parent.">
                     <x-slot:actions>
-                        <span class="text-xs text-slate-500 tabular-nums">{{ $allNonProd->count() }}/{{ $nonProdMax }} test slots</span>
+                        <span class="text-xs text-slate-500 tabular-nums">{{ $customerTestEnvs->count() }}/{{ $nonProdMax }} test slots</span>
                     </x-slot:actions>
 
                     <div class="space-y-3">
