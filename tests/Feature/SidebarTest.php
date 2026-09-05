@@ -20,7 +20,8 @@ test('site navigation exposes the active page in the customer sidebar', function
     $html = $response->getContent();
 
     expect(substr_count((string) $html, 'aria-current="page"'))->toBe(2)
-        ->and($html)->toContain('Security updates')
+        ->and($html)->toContain('Lifna Pilot')
+        ->and($html)->toContain('Drupal security updates')
         ->and($html)->toContain('Primary navigation')
         ->and($html)->toContain('Close navigation')
         ->and($html)->not->toContain('Project navigation');
