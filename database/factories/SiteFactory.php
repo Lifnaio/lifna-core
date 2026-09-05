@@ -23,6 +23,7 @@ class SiteFactory extends Factory
             'git_default_branch' => 'main',
             'git_develop_branch' => 'develop',
             'auto_security_updates' => true,
+            'pilot_security_updates_enabled' => true,
             'php_version' => config('lifna.default_php_version', '8.4'),
             'db_driver' => 'mariadb',
             'email_sending_enabled' => true,

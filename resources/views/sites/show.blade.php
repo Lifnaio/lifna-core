@@ -22,12 +22,6 @@
     $blockMb = (int) config('lifna.storage.block_mb');
     $monthlyPriceLabel = '£' . number_format(config('lifna.base_price_pence') / 100, 0) . '/mo';
     $projectVarCount = count($site->getEnvVarsDecrypted());
-    $updatePolicyLabel =
-        [
-            'security' => 'Security only',
-            'stable' => 'Stable releases',
-            'rc' => 'Stable releases',
-        ][$site->update_policy ?? 'security'] ?? 'Security only';
     $statusTone = match ($site->status) {
         'active' => 'success',
         'provisioning' => 'info',
@@ -422,8 +416,8 @@
                         @endif
                     </div>
                     <div class="col-span-2">
-                        <dt class="text-xs text-slate-500">Site updates</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->auto_security_updates ? $updatePolicyLabel : 'Off' }}</dd>
+                        <dt class="text-xs text-slate-500">Pilot Security Updates</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->pilot_security_updates_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                 </dl>
 

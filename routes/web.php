@@ -203,11 +203,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/security-updates', [SecurityUpdateController::class, 'index'])->name('security-updates.index');
     Route::post('/sites/{slug}/security-updates/check', [SecurityUpdateController::class, 'checkNow'])->name('security-updates.check');
     Route::post('/sites/{slug}/security-updates/settings', [SecurityUpdateController::class, 'updateSettings'])->name('security-updates.settings');
-    Route::post('/sites/{slug}/security-updates/{run}/apply', [SecurityUpdateController::class, 'applyUpdates'])->name('security-updates.apply');
-    Route::post('/sites/{slug}/security-updates/{run}/retry', [SecurityUpdateController::class, 'retry'])->name('security-updates.retry');
-    Route::get('/sites/{slug}/security-updates/{run}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
-    Route::post('/sites/{slug}/security-updates/{run}/approve', [SecurityUpdateController::class, 'approve'])->name('security-updates.approve');
-    Route::post('/sites/{slug}/security-updates/{run}/reject', [SecurityUpdateController::class, 'reject'])->name('security-updates.reject');
+    Route::get('/sites/{slug}/security-updates/{task}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
 
     // Data exports (DDEV/local dev support)
     Route::get('/sites/{slug}/export', [DataExportController::class, 'create'])->name('exports.create');

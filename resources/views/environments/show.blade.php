@@ -42,7 +42,7 @@
     $deployModeToggleLabel = $isManualDeploy ? 'automatic' : 'manual';
     $deployModeCopyStart = $isManualDeploy ? 'Pushes to' : 'Every push to';
     $deployModeCopyEnd = $isManualDeploy ? 'queue here.' : 'deploys.';
-    $autoSecurityUpdatesEnabled = $site->auto_security_updates ?? true;
+    $autoSecurityUpdatesEnabled = $site->pilot_security_updates_enabled ?? true;
     $hasRecentBackup = $lastBackup && $lastBackup->created_at->gt(now()->subDay());
     $backupTone = $hasRecentBackup ? 'success' : 'warning';
     $backupMessage = $hasRecentBackup

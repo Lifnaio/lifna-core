@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\PilotTask;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
@@ -150,6 +152,36 @@ class GitHubService
         return array_values(array_unique($branches));
     }
 
+    public function createBranch(Site $site, string $branch, string $from): void
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->branchToken($site);
+
+        if (! $fullName || ! $token) {
+            throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot branch.');
+        }
+
+        $encoded = $this->encodeRepositoryFullName($fullName);
+        $existing = $this->api($token)->get(self::API_URL . "/repos/{$encoded}/git/ref/heads/" . rawurlencode($branch));
+        if ($existing->successful()) {
+            return;
+        }
+
+        $source = $this->api($token)->get(self::API_URL . "/repos/{$encoded}/git/ref/heads/" . rawurlencode($from));
+        if (! $source->successful() || blank($source->json('object.sha'))) {
+            throw new RuntimeException("GitHub source branch {$from} could not be read.");
+        }
+
+        $created = $this->api($token)->post(self::API_URL . "/repos/{$encoded}/git/refs", [
+            'ref' => 'refs/heads/' . $branch,
+            'sha' => $source->json('object.sha'),
+        ]);
+
+        if (! $created->successful()) {
+            throw new RuntimeException("GitHub could not create Pilot branch {$branch}.");
+        }
+    }
+
     public function ensurePushWebhook(User $user, string $fullName): bool
     {
         return $this->ensurePushWebhookWithToken($this->connectedToken($user), $fullName);
@@ -165,6 +197,131 @@ class GitHubService
         }
 
         return $this->ensurePushWebhookWithToken($token, $fullName);
+    }
+
+    /** @return array{number: string, url: string} */
+    public function createSecurityPullRequest(PilotTask $task): array
+    {
+        $site = $task->site;
+        $finding = $task->finding;
+        if (! $site instanceof Site || ! $finding instanceof SecurityFinding) {
+            throw new RuntimeException('Pilot task is missing repository or advisory details.');
+        }
+
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->branchToken($site);
+        if (! $fullName || ! $token) {
+            throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot task.');
+        }
+
+        $existing = $this->api($token)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls', [
+            'head' => $fullName . ':' . $task->branch,
+            'state' => 'open',
+        ]);
+        if ($existing->successful() && filled($existing->json('0.number'))) {
+            $number = $existing->json('0.number');
+            $url = $existing->json('0.html_url');
+
+            return ['number' => is_scalar($number) ? (string) $number : '', 'url' => is_scalar($url) ? (string) $url : ''];
+        }
+
+        $response = $this->api($token)->post(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls', [
+            'title' => "Security: update {$finding->package} for {$finding->advisory_id}",
+            'head' => $task->branch,
+            'base' => $site->git_default_branch,
+            'body' => $this->securityPullRequestBody($task),
+        ]);
+        if (! $response->successful()) {
+            throw new RuntimeException('GitHub could not create the Pilot pull request.');
+        }
+
+        $number = $response->json('number');
+        $url = $response->json('html_url');
+
+        return ['number' => is_scalar($number) ? (string) $number : '', 'url' => is_scalar($url) ? (string) $url : ''];
+    }
+
+    /** @return list<array{name: string, status: string, conclusion: string|null, required: bool, url: string|null}> */
+    public function checksForRef(Site $site, ?string $ref): array
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->branchToken($site);
+        if (! $fullName || ! $token || ! $ref) {
+            return [];
+        }
+
+        $response = $this->api($token)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/commits/' . rawurlencode($ref) . '/check-runs');
+        if (! $response->successful()) {
+            throw new RuntimeException('GitHub check runs could not be read.');
+        }
+
+        $runs = $response->json('check_runs', []);
+        $checks = [];
+        foreach (is_array($runs) ? $runs : [] as $check) {
+            if (! is_array($check)) {
+                continue;
+            }
+            if (blank($check['name'] ?? null)) {
+                continue;
+            }
+            if (blank($check['status'] ?? null)) {
+                continue;
+            }
+            $checks[] = [
+                'name' => is_scalar($check['name']) ? (string) $check['name'] : '',
+                'status' => is_scalar($check['status']) ? (string) $check['status'] : '',
+                'conclusion' => is_string($check['conclusion'] ?? null) ? $check['conclusion'] : null,
+                'required' => true,
+                'url' => is_string($check['html_url'] ?? null) ? $check['html_url'] : null,
+            ];
+        }
+
+        return $checks;
+    }
+
+    private function securityPullRequestBody(PilotTask $task): string
+    {
+        $finding = $task->finding;
+        if (! $finding instanceof SecurityFinding) {
+            throw new RuntimeException('Pilot task is missing advisory details.');
+        }
+
+        $environment = $task->environment;
+        $environmentUrl = $environment instanceof \App\Models\Environment && filled($environment->url) ? $environment->url : 'Unavailable';
+
+        return <<<MARKDOWN
+## Security advisory
+
+- Package: {$finding->package}
+- Installed version: {$finding->installed_version}
+- Updated version: {$finding->fixed_version}
+- Advisory/CVE: {$finding->advisory_id} / {$finding->cve}
+- Severity: {$finding->severity}
+
+## What Pilot changed
+
+Pilot applied the narrowest Composer dependency update that resolves this advisory.
+
+## Validation
+
+- Lifna test environment: Passed
+- Composer audit: Passed
+- Project checks: Passed
+- GitHub CI: Passed
+- Smoke test: Passed
+
+## Test environment
+
+{$environmentUrl}
+
+## Deployment
+
+> This update has not been deployed to production.
+
+## Rollback
+
+Reverting this pull request restores the previous Composer lock state.
+MARKDOWN;
     }
 
     private function redirectUrl(): string

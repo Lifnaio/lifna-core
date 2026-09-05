@@ -39,7 +39,7 @@ class WipeSiteCommand extends Command
         $site->environments()->withTrashed()->forceDelete();
         $site->deployments()->forceDelete();
         $site->backups()->forceDelete();
-        $site->securityUpdateRuns()->forceDelete();
+        $site->pilotTasks()->delete();
         $site->usageRecords()->forceDelete();
         $site->deletionRequests()->forceDelete();
         $site->buildCommands()->forceDelete();

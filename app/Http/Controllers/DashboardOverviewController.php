@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Action;
-use App\Models\SecurityUpdateRun;
+use App\Models\PilotTask;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -32,12 +32,13 @@ class DashboardOverviewController extends Controller
         $user = $request->user();
         $siteIds = $user->sites()->pluck('id');
 
-        $runs = SecurityUpdateRun::query()
+        $tasks = PilotTask::query()
             ->whereIn('site_id', $siteIds)
-            ->where('status', 'awaiting_approval')
+            ->whereIn('state', ['ready_for_review', 'needs_review'])
+            ->with(['site', 'finding'])
             ->latest()
             ->paginate(20);
 
-        return view('dashboard.security-updates', ['runs' => $runs]);
+        return view('dashboard.security-updates', ['tasks' => $tasks]);
     }
 }
