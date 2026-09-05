@@ -58,11 +58,19 @@
         $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
         $securityUpdateCount = $contextSite
             ? $contextSite
-                ->securityUpdateRuns()
-                ->whereIn('status', ['packages_found', 'building', 'deploying', 'awaiting_approval'])
-                ->withCount(['packages as selected_packages_count' => fn($query) => $query->where('selected', true)])
-                ->get()
-                ->sum('selected_packages_count')
+                ->pilotTasks()
+                ->whereIn('state', [
+                    'detected',
+                    'planning',
+                    'branch_created',
+                    'update_applied',
+                    'environment_building',
+                    'testing',
+                    'ci_pending',
+                    'ready_for_review',
+                    'needs_review',
+                ])
+                ->count()
             : 0;
 
         $primaryNav = [

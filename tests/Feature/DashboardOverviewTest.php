@@ -1,9 +1,10 @@
 <?php
 
+use App\Enums\PilotTaskState;
 use App\Models\Action;
 use App\Models\Environment;
-use App\Models\SecurityUpdatePackage;
-use App\Models\SecurityUpdateRun;
+use App\Models\PilotTask;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -64,39 +65,24 @@ test('failed deploy overview lists only current user failed deploys from the las
         ->assertDontSee('Other Portal');
 });
 
-test('security updates overview lists only current user updates awaiting approval', function (): void {
+test('security updates overview lists only current user Pilot reviews', function (): void {
     $user = User::factory()->create();
     $otherUser = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id, 'name' => 'Main Site']);
     $otherSite = Site::factory()->create(['user_id' => $otherUser->id, 'name' => 'Other Site']);
-    $environment = Environment::factory()->create(['site_id' => $site->id, 'name' => 'Update test']);
-
-    $visibleRun = SecurityUpdateRun::create([
-        'site_id' => $site->id,
-        'update_environment_id' => $environment->id,
-        'status' => 'awaiting_approval',
-    ]);
-    SecurityUpdatePackage::create([
-        'security_update_run_id' => $visibleRun->id,
-        'package_name' => 'drupal/core',
-        'package_type' => 'core',
-        'is_security_update' => true,
-    ]);
-    SecurityUpdateRun::create([
-        'site_id' => $site->id,
-        'status' => 'merged',
-    ]);
-    SecurityUpdateRun::create([
-        'site_id' => $otherSite->id,
-        'status' => 'awaiting_approval',
-    ]);
+    $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
+    $finding = SecurityFinding::create(['site_id' => $site->id, 'security_audit_id' => $audit->id, 'package' => 'drupal/core', 'advisory_id' => 'SA-1', 'status' => 'actionable', 'detected_at' => now()]);
+    $visibleTask = PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_finding_id' => $finding->id, 'state' => PilotTaskState::ReadyForReview]);
+    $otherAudit = $otherSite->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
+    $otherFinding = SecurityFinding::create(['site_id' => $otherSite->id, 'security_audit_id' => $otherAudit->id, 'package' => 'drupal/other', 'advisory_id' => 'SA-2', 'status' => 'actionable', 'detected_at' => now()]);
+    PilotTask::create(['site_id' => $otherSite->id, 'type' => 'security_update', 'security_finding_id' => $otherFinding->id, 'state' => PilotTaskState::ReadyForReview]);
 
     $this->actingAs($user)
         ->get(route('dashboard.security-updates'))
         ->assertOk()
         ->assertSee('Main Site')
-        ->assertSee('1 security package')
-        ->assertSee('Update test')
-        ->assertSee(route('security-updates.show', [$site->slug, $visibleRun->id]), false)
+        ->assertSee('drupal/core')
+        ->assertSee('Ready For Review')
+        ->assertSee(route('security-updates.show', [$site->slug, $visibleTask->id]), false)
         ->assertDontSee('Other Site');
 });

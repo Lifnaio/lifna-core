@@ -21,7 +21,7 @@ class Site extends Model
         'git_default_branch', 'git_develop_branch', 'github_webhook_checked_at', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
         'billing_status', 'stripe_subscription_id', 'payment_failed_at',
-        'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'update_policy',
+        'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'pilot_security_updates_enabled', 'update_policy',
         'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'storage_alert_level',
@@ -45,6 +45,7 @@ class Site extends Model
             'github_webhook_checked_at' => 'datetime',
             'custom_domain_verified' => 'boolean',
             'auto_security_updates' => 'boolean',
+            'pilot_security_updates_enabled' => 'boolean',
             'auto_deploy_updates' => 'boolean',
             'agency_markup' => 'array',
             'sanitize_overrides' => 'array',
@@ -159,9 +160,28 @@ class Site extends Model
         return $this->hasMany(BuildCommand::class)->orderBy('order');
     }
 
-    public function securityUpdateRuns(): HasMany
+    /** @return HasMany<SecurityAudit, $this> */
+    public function securityAudits(): HasMany
     {
-        return $this->hasMany(SecurityUpdateRun::class)->latest();
+        return $this->hasMany(SecurityAudit::class)->latest();
+    }
+
+    /** @return HasMany<SecurityFinding, $this> */
+    public function securityFindings(): HasMany
+    {
+        return $this->hasMany(SecurityFinding::class)->latest('detected_at');
+    }
+
+    /** @return HasMany<PilotTask, $this> */
+    public function pilotTasks(): HasMany
+    {
+        return $this->hasMany(PilotTask::class)->latest();
+    }
+
+    /** @return HasMany<PilotEvent, $this> */
+    public function pilotEvents(): HasMany
+    {
+        return $this->hasMany(PilotEvent::class)->latest();
     }
 
     /** @return HasMany<ClientTask, $this> */

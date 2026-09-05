@@ -155,7 +155,7 @@ class SiteController extends Controller
             'deployments' => fn ($q) => $q->latest()->take(5),
             'backups' => fn ($q) => $q->latest()->take(3),
             'currentUsage',
-            'securityUpdateRuns' => fn ($q) => $q->latest()->take(3),
+            'pilotTasks' => fn ($q) => $q->with('finding')->latest()->take(3),
         ]);
 
         $branches = [];

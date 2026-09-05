@@ -43,6 +43,21 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr),340px] gap-6">
         <div class="space-y-5 min-w-0">
+            <x-card title="Pilot Security Updates" subtitle="Automatically detect, prepare and test Drupal security updates.">
+                <form method="POST" action="{{ route('security-updates.settings', $site->slug) }}" class="space-y-4">
+                    @csrf
+                    <input type="hidden" name="pilot_security_updates_enabled" value="0">
+                    <label class="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                        <input type="checkbox" name="pilot_security_updates_enabled" value="1" @checked(old('pilot_security_updates_enabled', $site->pilot_security_updates_enabled))
+                            class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <span><span class="block font-semibold text-slate-900">Enabled</span><span class="mt-1 block leading-5 text-slate-600">Lifna Pilot
+                                checks your project nightly for Composer security advisories. When an update is available, Pilot prepares the fix on an isolated
+                                branch, tests it in a temporary environment and lets you know when it is ready to review.</span></span>
+                    </label>
+                    <x-button variant="primary" size="sm" icon="lucide:save">Save Pilot setting</x-button>
+                </form>
+            </x-card>
+
             <x-card title="Site details" subtitle="Change the display name shown in Lifna. The site URL stays the same.">
                 <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="space-y-4">
                     @csrf

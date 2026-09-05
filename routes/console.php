@@ -10,8 +10,9 @@ Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping();
 // Mirror local backup archives to off-host Object Storage after the backup window
 Schedule::command('lifna:sync-backups-offsite')->dailyAt('03:30')->withoutOverlapping();
 
-// Weekly security update checks (Tuesday 3 AM — avoid Monday morning congestion)
-Schedule::command('lifna:security-updates')->weeklyOn(2, '03:00')->withoutOverlapping();
+// Pilot audits nightly; unique jobs and finding constraints make retries safe.
+Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer();
+Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer();
 
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.

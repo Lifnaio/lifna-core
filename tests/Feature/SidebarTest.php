@@ -1,7 +1,8 @@
 <?php
 
 use App\Models\Environment;
-use App\Models\SecurityUpdateRun;
+use App\Models\PilotTask;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\User;
 
@@ -76,34 +77,21 @@ test('project variables page is active under env variables, not settings', funct
         ->and($html)->toContain('Project variables');
 });
 
-test('site navigation shows update package count when updates are found', function (): void {
+test('site navigation shows Pilot task count when updates are found', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'name' => 'Jane',
         'slug' => 'jane',
     ]);
 
-    $run = SecurityUpdateRun::create([
-        'site_id' => $site->id,
-        'status' => 'packages_found',
-        'started_at' => now(),
-    ]);
-
-    foreach (['drupal/core', 'drupal/core-recommended'] as $package) {
-        $run->packages()->create([
-            'package_name' => $package,
-            'current_version' => '11.4.3',
-            'new_version' => '11.4.4',
-            'package_type' => 'core',
-            'is_security_update' => true,
-            'selected' => true,
-        ]);
-    }
+    $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
+    $finding = SecurityFinding::create(['site_id' => $site->id, 'security_audit_id' => $audit->id, 'package' => 'drupal/core', 'advisory_id' => 'SA-1', 'status' => 'actionable', 'detected_at' => now()]);
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_finding_id' => $finding->id]);
 
     $html = $this->actingAs($user)
         ->get(route('security-updates.index', $site->slug))
         ->assertOk()
         ->getContent();
 
-    expect(substr_count((string) $html, 'aria-label="2 updates found"'))->toBe(2);
+    expect(substr_count((string) $html, 'aria-label="1 updates found"'))->toBe(2);
 });
