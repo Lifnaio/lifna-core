@@ -92,6 +92,7 @@
     (function() {
         const openButtons = document.querySelectorAll('[data-shell-open]');
         if (!openButtons.length) return;
+        const quickButtons = document.querySelectorAll('[data-shell-cmd]');
 
         const modal = document.getElementById('shell-modal');
         const closeBtn = document.getElementById('shell-close');
@@ -104,7 +105,7 @@
         const confirmCancel = document.getElementById('shell-secret-cancel');
         const confirmSend = document.getElementById('shell-secret-send');
 
-        let term, fit, ws, lineBuffer = '',
+        let term, fit, ws, inputSubscription, resizeObserver, opener, connectionAttempt = 0, lineBuffer = '',
             highConfidenceMatch = null,
             pendingEnter = false;
 
@@ -187,8 +188,12 @@
                 return;
             }
             titleEl.textContent = btn.dataset.envName + ' — connecting...';
-            statusEl.textContent = '';
+            statusEl.textContent = 'connecting';
+            quickButtons.forEach(button => button.disabled = true);
+            opener = btn;
+            const attempt = ++connectionAttempt;
             modal.classList.remove('hidden');
+            modal.setAttribute('aria-hidden', 'false');
 
             if (!term) {
                 term = new Terminal({
@@ -210,6 +215,7 @@
                 }));
                 term.open(termHost);
             }
+            term.clear();
             // The modal was just unhidden — wait a frame for layout to settle so fit()
             // reads non-zero dimensions, otherwise we'd send a 0×0 resize that crashes
             // the PTY (and node-pty closes the WS, surfacing as "session ended").
@@ -230,8 +236,12 @@
                     },
                 })
                 .then(r => r.ok ? r.json() : Promise.reject(new Error('start failed: ' + r.status)))
-                .then(connect)
+                .then(payload => {
+                    if (attempt === connectionAttempt) connect(payload);
+                })
                 .catch(err => {
+                    if (attempt !== connectionAttempt) return;
+                    statusEl.textContent = 'error';
                     term.writeln('\x1b[31mFailed to start shell session: ' + err.message + '\x1b[0m');
                 });
         }
@@ -240,10 +250,13 @@
             titleEl.textContent = payload.site_name + ' / ' + payload.env_name;
             statusEl.textContent = 'connecting';
             ws = new WebSocket(payload.ws_url + '/?token=' + encodeURIComponent(payload.token));
+            const socket = ws;
             ws.binaryType = 'arraybuffer';
 
             ws.onopen = () => {
+                if (ws !== socket) return;
                 statusEl.textContent = 'connected';
+                quickButtons.forEach(button => button.disabled = false);
                 // Send initial size so the broker can ioctl(TIOCSWINSZ) the PTY to match.
                 // Skip if dimensions haven't settled yet — the browser-side ResizeObserver
                 // below will send a real resize once layout completes.
@@ -256,6 +269,7 @@
                 }
             };
             ws.onmessage = (ev) => {
+                if (ws !== socket) return;
                 if (typeof ev.data === 'string') {
                     try {
                         const msg = JSON.parse(ev.data);
@@ -270,14 +284,23 @@
                 }
             };
             ws.onclose = () => {
+                if (ws !== socket) return;
+                inputSubscription?.dispose();
+                resizeObserver?.disconnect();
+                quickButtons.forEach(button => button.disabled = true);
                 statusEl.textContent = 'disconnected';
                 term.writeln('\r\n\x1b[33m[session ended]\x1b[0m');
             };
             ws.onerror = () => {
+                if (ws !== socket) return;
                 statusEl.textContent = 'error';
+                quickButtons.forEach(button => button.disabled = true);
+                term.writeln('\r\n\x1b[31mUnable to connect to the shell server. Close and reopen Shell to retry.\x1b[0m');
             };
 
-            term.onData((data) => {
+            inputSubscription?.dispose();
+            inputSubscription = term.onData((data) => {
+                if (!ws || ws.readyState !== WebSocket.OPEN) return;
                 // Intercept Enter when a high-confidence secret is on the line: pause and confirm.
                 const hasEnter = /[\r\n]/.test(data);
                 if (hasEnter && highConfidenceMatch && !pendingEnter) {
@@ -291,7 +314,8 @@
                 ws.send(data);
             });
 
-            const ro = new ResizeObserver(() => {
+            resizeObserver?.disconnect();
+            resizeObserver = new ResizeObserver(() => {
                 if (!fit) return;
                 fit.fit();
                 if (ws && ws.readyState === 1) {
@@ -302,7 +326,7 @@
                     }));
                 }
             });
-            ro.observe(termHost);
+            resizeObserver.observe(termHost);
         }
 
         confirmCancel.addEventListener('click', () => {
@@ -324,7 +348,7 @@
             term.focus();
         });
 
-        document.querySelectorAll('[data-shell-cmd]').forEach(btn => {
+        quickButtons.forEach(btn => {
             btn.addEventListener('click', () => {
                 if (ws && ws.readyState === 1) {
                     const cmd = btn.dataset.shellCmd;
@@ -338,10 +362,19 @@
 
         openButtons.forEach(btn => btn.addEventListener('click', () => openModal(btn)));
         closeBtn.addEventListener('click', () => {
+            connectionAttempt++;
+            inputSubscription?.dispose();
+            resizeObserver?.disconnect();
+            quickButtons.forEach(button => button.disabled = true);
             if (ws) try {
                 ws.close(1000, 'user_quit');
             } catch {}
+            ws = null;
+            opener?.focus();
+            modal.setAttribute('aria-hidden', 'true');
             modal.classList.add('hidden');
+            confirm.classList.add('hidden');
+            pendingEnter = false;
             lineBuffer = '';
             scanLineBuffer();
         });
