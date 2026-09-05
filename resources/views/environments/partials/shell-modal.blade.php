@@ -105,7 +105,8 @@
         const confirmCancel = document.getElementById('shell-secret-cancel');
         const confirmSend = document.getElementById('shell-secret-send');
 
-        let term, fit, ws, inputSubscription, resizeObserver, opener, connectionAttempt = 0, lineBuffer = '',
+        let term, fit, ws, inputSubscription, resizeObserver, opener, connectionAttempt = 0,
+            lineBuffer = '',
             highConfidenceMatch = null,
             pendingEnter = false;
 
