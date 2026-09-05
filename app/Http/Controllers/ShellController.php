@@ -54,19 +54,20 @@ class ShellController extends Controller
 
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        $action = $this->recorder->start(
-            'shell',
-            $site,
-            $env,
-            $request->user(),
-            "Shell session opened on {$env->name}",
-        );
-
         $minted = $this->tokens->mint(
             $request->user(),
             $env,
             $this->provisioner->containerNameFor($env),
         );
+
+        $action = $this->recorder->start(
+            'shell',
+            $site,
+            $env,
+            $request->user(),
+            "Waiting for shell connection on {$env->name}.",
+        );
+        $action->update(['status' => 'pending']);
 
         ShellSession::create([
             'environment_id' => $env->id,
