@@ -125,7 +125,6 @@
         @csrf
     </form>
 
-    @include('environments.partials.shell-modal')
     @include('environments.partials.feature-modal')
 
     <div class="space-y-6">
@@ -680,5 +679,6 @@ Email: Lifna relay</pre>
         });
     </script>
 
+    @include('environments.partials.shell-modal')
     @include('components.action-log-modal')
 </x-app-layout>

@@ -8,6 +8,21 @@ use App\Models\User;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 
+test('environment shell controls render before their click handlers initialize', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'data-shell-open data-start-url="' . route('environments.shell-start', [$site->slug, $env->slug]) . '"',
+            'id="shell-modal"',
+            "const openButtons = document.querySelectorAll('[data-shell-open]');",
+        ], false);
+});
+
 test('environment page groups controls and keeps active health copy calm', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
