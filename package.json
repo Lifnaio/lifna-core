@@ -2,6 +2,7 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "test:shell": "node --test tests/js/shell-modal.test.cjs",
         "dev": "vite",
         "build": "vite build",
         "lint:js": "eslint .",

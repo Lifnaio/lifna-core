@@ -53,6 +53,25 @@ migrate_resend_starttls_defaults() {
     fi
 }
 
+migrate_shell_url_default() {
+    [ "$(env_value APP_ENV)" = "production" ] || return 0
+
+    local shell_url app_url
+    shell_url="$(env_value LIFNA_SHELL_WS_URL)"
+    app_url="$(env_value APP_URL)"
+    case "$shell_url" in
+        ws://localhost:9223|ws://localhost:9223/|ws://127.0.0.1:9223|ws://127.0.0.1:9223/)
+            case "$app_url" in
+                https://*)
+                    app_url="${app_url#https://}"
+                    set_env_value LIFNA_SHELL_WS_URL "wss://${app_url%/}/shell"
+                    echo "Updated legacy shell URL to the production HTTPS endpoint."
+                    ;;
+            esac
+            ;;
+    esac
+}
+
 awk -F= '
     /^[[:space:]]*#/ { next }
     /^[[:space:]]*$/ { next }
@@ -77,6 +96,7 @@ done < "$EXAMPLE_FILE"
 if [ -z "$missing_lines" ]; then
     echo "No new env keys to append to $TARGET_FILE"
     migrate_resend_starttls_defaults
+    migrate_shell_url_default
     exit 0
 fi
 
@@ -89,3 +109,4 @@ echo "Appended new env keys to $TARGET_FILE:"
 printf '%s' "$missing_lines" | awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=/ { print " - " $1 }'
 
 migrate_resend_starttls_defaults
+migrate_shell_url_default

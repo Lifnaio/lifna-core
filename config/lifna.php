@@ -180,7 +180,7 @@ return [
     // Auth: short-lived HMAC token (5 min) issued by Laravel, validated by broker.
     // Webhook: broker POSTs session events back to Laravel, HMAC-signed.
     'shell' => [
-        'broker_ws_url' => env('LIFNA_SHELL_WS_URL', 'ws://localhost:9223'),
+        'broker_ws_url' => env('LIFNA_SHELL_WS_URL', preg_replace('/^http/', 'ws', rtrim((string) env('APP_URL', 'http://localhost'), '/')) . '/shell'),
         'token_secret' => env('LIFNA_SHELL_TOKEN_SECRET'),
         'webhook_secret' => env('LIFNA_SHELL_WEBHOOK_SECRET'),
         'session_ttl_seconds' => (int) env('LIFNA_SHELL_SESSION_TTL', 300),

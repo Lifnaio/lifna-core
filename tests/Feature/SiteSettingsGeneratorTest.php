@@ -158,7 +158,7 @@ test('platform email block can use a verified site sender with Lifna relay', fun
 });
 
 test('platform email block falls back until relay sender domain verifies in Resend', function (): void {
-    config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.io');
+    config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.test');
     config()->set('lifna.platform_smtp.from_name', 'Lifna');
 
     $site = Site::factory()->create([
@@ -181,6 +181,29 @@ test('platform email block falls back until relay sender domain verifies in Rese
         ->and($out)->not->toContain('info@jamespittam.com')
         ->and($out)->not->toContain('James Pittam');
 });
+
+test('platform relay uses a live fallback only for sites with a live domain', function (bool $verified, ?string $legacyDomain, string $expected): void {
+    config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.test');
+
+    $site = Site::factory()->create([
+        'email_use_platform_relay' => true,
+        'custom_domain' => $legacyDomain,
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'emilylevy.co.uk',
+        'verified' => $verified,
+        'resend_domain_status' => 'pending',
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain("\$config['system.site']['mail'] = '{$expected}'");
+})->with([
+    'live domain' => [true, null, 'noreply@lifna.io'],
+    'unverified domain' => [false, null, 'noreply@lifna.test'],
+    'legacy live domain' => [false, 'emilylevy.co.uk', 'noreply@lifna.io'],
+]);
 
 test('custom SMTP block uses encrypted password from site', function (): void {
     $site = Site::factory()->create([
