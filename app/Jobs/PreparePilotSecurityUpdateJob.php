@@ -119,6 +119,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $this->assertSuccessful($provisioner->runGitCommand($environment, ['push', 'origin', $branch]), 'Git push');
                 $sha = $provisioner->runGitCommand($environment, ['rev-parse', 'HEAD']);
                 $task->update(['commit_sha' => $sha['success'] ? trim((string) $sha['output']) : null]);
+                $this->recordCodeChanges($task, $provisioner, $environment);
                 $this->copyProductionData($task, $provisioner, $backups, $environment);
                 $task->transitionTo(PilotTaskState::Testing, 'Pilot validation started.');
             }
@@ -133,6 +134,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     $this->validation($task, $type, $result);
                     $this->assertSuccessful($result, str($type)->headline());
                 }
+                $this->recordConfigChanges($task, $provisioner, $environment);
                 $audit = $provisioner->runBuildCommand($environment, 'composer audit --format=json --no-interaction');
                 $this->validation($task, 'composer_audit_resolved', $audit);
                 $this->assertComposerAuditResolved($audit, $finding->package, $finding->advisory_id);
@@ -190,6 +192,124 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 throw $exception;
             }
         }
+    }
+
+    private function recordCodeChanges(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment): void
+    {
+        $site = $task->site;
+        $base = $site instanceof Site && filled($site->git_default_branch) ? $site->git_default_branch : 'main';
+        $stat = $provisioner->runGitCommand($environment, ['diff', '--stat', "origin/{$base}...HEAD"]);
+        $names = $provisioner->runGitCommand($environment, ['diff', '--name-status', "origin/{$base}...HEAD"]);
+
+        $output = trim((string) ($stat['output'] ?? ''));
+        $nameOutput = trim((string) ($names['output'] ?? ''));
+        if ($nameOutput !== '') {
+            $output .= ($output === '' ? '' : "\n\n") . "Changed files:\n" . $nameOutput;
+        }
+
+        if ($output === '') {
+            $output = 'No code changes were detected against the default branch.';
+        }
+
+        PilotValidationResult::updateOrCreate(
+            ['pilot_task_id' => $task->id, 'type' => 'code_changes', 'name' => null],
+            [
+                'status' => ($stat['success'] ?? false) && ($names['success'] ?? false) ? 'passed' : 'failed',
+                'output' => substr($output, 0, 10000),
+                'reference_url' => $task->githubCompareUrl(),
+                'started_at' => now(),
+                'completed_at' => now(),
+            ],
+        );
+    }
+
+    private function recordConfigChanges(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment): void
+    {
+        $result = $provisioner->runBuildCommand($environment, 'vendor/bin/drush config:status --format=json');
+        $output = is_scalar($result['output'] ?? null) ? trim((string) $result['output']) : '';
+        $changes = $this->configChangesFromOutput($output);
+        $hasChanges = $changes !== [];
+        $status = ($result['success'] ?? false) ? ($hasChanges ? 'needs_review' : 'passed') : 'failed';
+
+        PilotValidationResult::updateOrCreate(
+            ['pilot_task_id' => $task->id, 'type' => 'config_changes', 'name' => null],
+            [
+                'status' => $status,
+                'output' => $hasChanges
+                    ? substr("Drupal configuration changes detected:\n" . implode("\n", $changes), 0, 10000)
+                    : ($output !== '' ? substr($output, 0, 10000) : 'No Drupal configuration changes were detected.'),
+                'started_at' => now(),
+                'completed_at' => now(),
+            ],
+        );
+    }
+
+    /** @return list<string> */
+    private function configChangesFromOutput(string $output): array
+    {
+        $data = json_decode($output, true);
+        if (is_array($data)) {
+            $changes = [];
+            foreach ($data as $key => $value) {
+                if (is_array($value) && (array_key_exists('name', $value) || array_key_exists('config_name', $value))) {
+                    $formatted = $this->formatConfigChange($value, $key);
+                    if ($formatted) {
+                        $changes[] = $formatted;
+                    }
+
+                    continue;
+                }
+
+                if (is_array($value)) {
+                    foreach ($value as $itemKey => $item) {
+                        $formatted = $this->formatConfigChange($item, $itemKey);
+                        if ($formatted) {
+                            $changes[] = $formatted;
+                        }
+                    }
+
+                    continue;
+                }
+
+                $formatted = $this->formatConfigChange($value, $key);
+                if ($formatted) {
+                    $changes[] = $formatted;
+                }
+            }
+
+            return [...array_unique($changes)];
+        }
+
+        $changes = [];
+        foreach (preg_split('/\R/', $output) ?: [] as $line) {
+            $line = trim($line);
+            if ($line !== '' && ! str_contains(strtolower($line), 'no differences')) {
+                $changes[] = $line;
+            }
+        }
+
+        return $changes;
+    }
+
+    private function formatConfigChange(mixed $item, string|int $fallback): ?string
+    {
+        if (is_string($item)) {
+            return trim($item) !== '' ? trim($item) : null;
+        }
+
+        if (! is_array($item)) {
+            return null;
+        }
+
+        $name = $item['name'] ?? $item['config_name'] ?? $item['collection'] ?? $fallback;
+        $state = $item['state'] ?? $item['change'] ?? $item['operation'] ?? $item['status'] ?? null;
+        if (! is_scalar($name)) {
+            return null;
+        }
+
+        return is_scalar($state) && filled((string) $state)
+            ? trim((string) $name) . ' (' . trim((string) $state) . ')'
+            : trim((string) $name);
     }
 
     private function copyProductionData(PilotTask $task, SiteProvisioningService $provisioner, BackupService $backups, Environment $target): void

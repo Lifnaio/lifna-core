@@ -146,10 +146,66 @@ test('preparation creates one branch, updates dependencies, validates and notifi
         ->and($provisioner->composerUpdates)->toBe([['drupal/core']])
         ->and($provider->createdBranches)->toBe([$task->branch])
         ->and($site->environments()->where('slug', 'security-' . $task->id)->exists())->toBeTrue()
+        ->and($task->validations()->where('type', 'code_changes')->where('status', 'passed')->whereNotNull('reference_url')->exists())->toBeTrue()
+        ->and($task->validations()->where('type', 'config_changes')->where('status', 'passed')->exists())->toBeTrue()
         ->and($task->validations()->where('type', 'production_data_sync')->where('status', 'passed')->exists())->toBeTrue()
         ->and($task->validations()->where('type', 'composer_audit_resolved')->where('status', 'passed')->exists())->toBeTrue();
     Queue::assertPushed(EnsureTenantCertificatesJob::class);
     Notification::assertSentTo($user, PilotSecurityReadyNotification::class);
+});
+
+test('security update review shows github links code diff and config change evidence', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->create([
+        'user_id' => $user->id,
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/site.git',
+        'git_default_branch' => 'main',
+    ]);
+    $task = pilotSecurityTask($site);
+    $task->update([
+        'pull_request_number' => '42',
+        'pull_request_url' => 'https://github.com/acme/site/pull/42',
+    ]);
+    $task->validations()->create([
+        'type' => 'code_changes',
+        'status' => 'passed',
+        'output' => " composer.lock | 8 +++++---\n\nChanged files:\nM\tcomposer.lock",
+        'reference_url' => 'https://github.com/acme/site/compare/main...pilot/security/drupal-core-sa-core-2026-001',
+    ]);
+    $task->validations()->create([
+        'type' => 'config_changes',
+        'status' => 'needs_review',
+        'output' => "Drupal configuration changes detected:\nsystem.site (Different)",
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('security-updates.show', [$site->slug, $task]))
+        ->assertOk()
+        ->assertSee('Review pull request')
+        ->assertSee('https://github.com/acme/site/pull/42')
+        ->assertSee('Code changes')
+        ->assertSee('composer.lock')
+        ->assertSee('Drupal config changes')
+        ->assertSee('system.site (Different)');
+});
+
+test('config changes introduced during validation are recorded for review', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42'])));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(configStatusOutput: json_encode([
+        ['name' => 'system.site', 'state' => 'Different'],
+    ])));
+
+    app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class), app(BackupService::class));
+
+    expect($task->validations()->where('type', 'config_changes')->where('status', 'needs_review')->exists())->toBeTrue()
+        ->and($task->validations()->where('type', 'config_changes')->first()?->output)->toContain('system.site (Different)');
 });
 
 test('preparation waits when required repository CI is pending', function (): void {
@@ -276,13 +332,13 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null): Repo
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]'): SiteProvisioningService
 {
-    return new class($environmentBuilds) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
-        public function __construct(private readonly bool $environmentBuilds) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput) {}
 
         public function createEnvironment(Site $site, Environment $env): bool
         {
@@ -314,6 +370,10 @@ function fakePilotProvisioner(bool $environmentBuilds = true): SiteProvisioningS
                 return ['success' => true, 'output' => json_encode(['advisories' => []]), 'exit_code' => 0];
             }
 
+            if (str_starts_with($command, 'vendor/bin/drush config:status')) {
+                return ['success' => true, 'output' => $this->configStatusOutput, 'exit_code' => 0];
+            }
+
             return ['success' => true, 'output' => $command . ' passed.', 'exit_code' => 0];
         }
 
@@ -321,6 +381,14 @@ function fakePilotProvisioner(bool $environmentBuilds = true): SiteProvisioningS
         {
             if (($args[0] ?? null) === 'rev-parse') {
                 return ['success' => true, 'output' => 'updated-sha', 'exit_code' => 0];
+            }
+
+            if (($args[0] ?? null) === 'diff' && ($args[1] ?? null) === '--stat') {
+                return ['success' => true, 'output' => ' composer.lock | 8 +++++---', 'exit_code' => 0];
+            }
+
+            if (($args[0] ?? null) === 'diff' && ($args[1] ?? null) === '--name-status') {
+                return ['success' => true, 'output' => "M\tcomposer.lock", 'exit_code' => 0];
             }
 
             return ['success' => true, 'output' => 'git ' . implode(' ', $args), 'exit_code' => 0];

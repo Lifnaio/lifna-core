@@ -96,4 +96,25 @@ class PilotTask extends Model
     {
         return $this->hasMany(PilotValidationResult::class);
     }
+
+    public function githubCompareUrl(): ?string
+    {
+        $site = $this->site;
+        if (! $site instanceof Site || $site->git_provider !== 'github' || blank($site->git_remote_url) || blank($this->branch)) {
+            return null;
+        }
+
+        if (! preg_match('/github\.com[:\/]([^\/:]+\/[^\/]+?)(?:\.git)?$/', (string) $site->git_remote_url, $matches)) {
+            return null;
+        }
+
+        $repository = preg_replace('/\.git$/', '', $matches[1]);
+        $base = filled($site->git_default_branch) ? (string) $site->git_default_branch : 'main';
+        $branch = (string) $this->branch;
+        if (! is_string($repository)) {
+            return null;
+        }
+
+        return 'https://github.com/' . $repository . '/compare/' . rawurlencode($base . '...' . $branch);
+    }
 }
