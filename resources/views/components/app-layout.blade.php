@@ -82,6 +82,17 @@
                 'matches' => ['sites.*', 'environments.*', 'deployments.*', 'actions.*', 'backups.*', 'security-updates.*'],
             ],
         ];
+        $pilotNav = $contextSite
+            ? [
+                [
+                    'label' => 'Drupal security updates',
+                    'icon' => 'lucide:shield-check',
+                    'href' => route('security-updates.index', $contextSite->slug),
+                    'active' => request()->routeIs('security-updates.*'),
+                    'badge' => $securityUpdateCount,
+                ],
+            ]
+            : [];
         $siteNav = $contextSite
             ? [
                 [
@@ -107,13 +118,6 @@
                     'icon' => 'lucide:bar-chart-3',
                     'href' => route('sites.usage', $contextSite->slug),
                     'active' => request()->routeIs('sites.usage'),
-                ],
-                [
-                    'label' => 'Security updates',
-                    'icon' => 'lucide:shield-check',
-                    'href' => route('security-updates.index', $contextSite->slug),
-                    'active' => request()->routeIs('security-updates.*'),
-                    'badge' => $securityUpdateCount,
                 ],
                 [
                     'label' => 'Env variables',
@@ -227,6 +231,7 @@
                         'userSites' => $userSites,
                         'contextSite' => $contextSite,
                         'siteNav' => $siteNav,
+                        'pilotNav' => $pilotNav,
                     ])
                 </aside>
             </div>
@@ -238,6 +243,7 @@
                         'userSites' => $userSites,
                         'contextSite' => $contextSite,
                         'siteNav' => $siteNav,
+                        'pilotNav' => $pilotNav,
                     ])
                 </div>
             </aside>
