@@ -50,7 +50,9 @@
                     <label class="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
                         <input type="checkbox" name="pilot_security_updates_enabled" value="1" @checked(old('pilot_security_updates_enabled', $site->pilot_security_updates_enabled))
                             class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                        <span><span class="block font-semibold text-slate-900">Enabled</span><span class="mt-1 block leading-5 text-slate-600">Lifna Pilot checks your project nightly for Composer security advisories. When an update is available, Pilot prepares the fix on an isolated branch, tests it in a temporary environment and lets you know when it is ready to review.</span></span>
+                        <span><span class="block font-semibold text-slate-900">Enabled</span><span class="mt-1 block leading-5 text-slate-600">Lifna Pilot
+                                checks your project nightly for Composer security advisories. When an update is available, Pilot prepares the fix on an isolated
+                                branch, tests it in a temporary environment and lets you know when it is ready to review.</span></span>
                     </label>
                     <x-button variant="primary" size="sm" icon="lucide:save">Save Pilot setting</x-button>
                 </form>

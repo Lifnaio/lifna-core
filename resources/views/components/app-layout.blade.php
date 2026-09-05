@@ -59,7 +59,17 @@
         $securityUpdateCount = $contextSite
             ? $contextSite
                 ->pilotTasks()
-                ->whereIn('state', ['detected', 'planning', 'branch_created', 'update_applied', 'environment_building', 'testing', 'ci_pending', 'ready_for_review', 'needs_review'])
+                ->whereIn('state', [
+                    'detected',
+                    'planning',
+                    'branch_created',
+                    'update_applied',
+                    'environment_building',
+                    'testing',
+                    'ci_pending',
+                    'ready_for_review',
+                    'needs_review',
+                ])
                 ->count()
             : 0;
 
