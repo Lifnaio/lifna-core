@@ -263,7 +263,6 @@ PHP;
             $encryption = config('lifna.platform_smtp.encryption');
             $relaySenderReady = $site->relaySenderDomainReady($site->relay_from_address);
             $from = $relaySenderReady ? $site->relay_from_address : config('lifna.platform_smtp.from_address');
-            $fromName = $relaySenderReady && $site->relay_from_name ? $site->relay_from_name : config('lifna.platform_smtp.from_name');
             $note = '// Platform-managed relay (Lifna).';
         } else {
             $host = $site->smtp_host;
@@ -272,7 +271,6 @@ PHP;
             $pass = $site->getSmtpPasswordDecrypted();
             $encryption = $site->smtp_encryption;
             $from = $site->smtp_from_address;
-            $fromName = $site->smtp_from_name;
             $note = '// Customer-supplied SMTP.';
         }
 
@@ -281,7 +279,6 @@ PHP;
         }
 
         $f = addslashes((string) $from);
-        $fn = addslashes((string) $fromName);
         $dsnParts = $this->smtpDsnParts((string) $host, $port, is_scalar($user) ? (string) $user : null, is_scalar($pass) ? (string) $pass : null, is_scalar($encryption) ? (string) $encryption : null);
         $dsn = addslashes($this->smtpDsn($dsnParts));
         $coreMailerDsn = $this->phpArray($dsnParts);
@@ -300,7 +297,6 @@ PHP;
 \$config['mailsystem.settings']['defaults']['sender'] = 'symfony_mailer';
 \$config['mailsystem.settings']['modules']['webform']['none']['sender'] = 'symfony_mailer';
 \$config['system.site']['mail'] = '{$f}';
-\$config['system.site']['name'] = isset(\$config['system.site']['name']) ? \$config['system.site']['name'] : '{$fn}';
 
 
 PHP;

@@ -152,7 +152,7 @@ test('platform email block can use a verified site sender with Lifna relay', fun
         ->and($out)->toContain("\$config['mailsystem.settings']['defaults']['sender'] = 'symfony_mailer'")
         ->and($out)->toContain("\$config['mailsystem.settings']['modules']['webform']['none']['sender'] = 'symfony_mailer'")
         ->and($out)->toContain('info@jamespittam.com')
-        ->and($out)->toContain('James Pittam')
+        ->and($out)->not->toContain("\$config['system.site']['name']")
         ->and($out)->not->toContain("['configuration']['encryption']")
         ->and($out)->not->toContain('Customer-supplied SMTP');
 });
@@ -201,6 +201,31 @@ test('custom SMTP block uses encrypted password from site', function (): void {
         ->and($out)->toContain('plain-password')   // generator decrypts before emitting
         ->and($out)->toContain('smtp://user:plain-password@custom.smtp.test:587');
 });
+
+test('email settings preserve the Drupal site name without adding an override', function (bool $platformRelay, array $siteConfig): void {
+    config()->set('lifna.platform_smtp.host', 'smtp.test');
+    config()->set('lifna.platform_smtp.from_name', 'Lifna');
+
+    $site = Site::factory()->create([
+        'email_sending_enabled' => true,
+        'email_use_platform_relay' => $platformRelay,
+        'smtp_host' => 'custom.smtp.test',
+        'smtp_from_name' => 'SMTP sender name',
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $php = substr((new SiteSettingsGenerator)->generate($env->fresh()->load('site')), strlen("<?php\n"));
+    $config = ['system.site' => $siteConfig];
+
+    eval($php);
+
+    expect(array_key_exists('name', $config['system.site']))->toBe(array_key_exists('name', $siteConfig))
+        ->and($config['system.site']['name'] ?? null)->toBe($siteConfig['name'] ?? null)
+        ->and($config['system.mail']['interface']['default'])->toBe('symfony_mailer');
+})->with([true, false])->with([
+    'database-managed name' => [[]],
+    'project override' => [['name' => 'Customer site']],
+    'intentionally empty name' => [['name' => '']],
+]);
 
 test('disabled email uses Drupal test mail collector', function (): void {
     $site = Site::factory()->create([
