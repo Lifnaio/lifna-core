@@ -494,6 +494,85 @@ test('git deployment stores deployed commit hash on success', function (): void 
         ->and($deployment->commit_hash)->toBe('target-sha');
 });
 
+test('git preflight checks the installed PHP patch before changing the checkout', function (?string $runtimeVersion, string $section, bool $compatible): void {
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_remote_url' => 'git@github.com:example/site.git',
+        'php_version' => '8.4',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'status' => 'active',
+        'branch' => 'main',
+        'php_version' => '8.4',
+    ]);
+
+    $provisioner = new class($runtimeVersion, $section) extends MockSiteProvisioningService
+    {
+        public array $gitCommands = [];
+
+        public bool $composerInstallCalled = false;
+
+        public function __construct(private readonly ?string $version, private readonly string $section) {}
+
+        public function runtimePhpVersion(Environment $env): ?string
+        {
+            return $this->version;
+        }
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            $this->gitCommands[] = $args;
+            if ($args === ['show', 'origin/main:composer.lock']) {
+                $lock = $this->section === 'platform'
+                    ? ['platform' => ['php' => '>=8.4.1']]
+                    : [$this->section => [[
+                        'name' => 'symfony/css-selector',
+                        'version' => 'v8.1.0',
+                        'require' => ['php' => '>=8.4.1'],
+                    ]]];
+
+                return ['success' => true, 'output' => json_encode($lock, JSON_THROW_ON_ERROR), 'exit_code' => 0];
+            }
+
+            return parent::runGitCommand($env, $args);
+        }
+
+        public function runComposerInstall(Environment $env): array
+        {
+            $this->composerInstallCalled = true;
+
+            return parent::runComposerInstall($env);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe($compatible ? 'success' : 'failed')
+        ->and($provisioner->composerInstallCalled)->toBe($compatible)
+        ->and(in_array(['reset', '--hard', 'origin/main'], $provisioner->gitCommands, true))->toBe($compatible);
+
+    if (! $compatible) {
+        expect($deployment->log)->toContain(
+            in_array($runtimeVersion, [null, '', '8.4', 'invalid'], true)
+                ? 'Unable to determine the container PHP version'
+                : "using PHP {$runtimeVersion}",
+        );
+    }
+})->with([
+    'minimum patch' => ['8.4.1', 'packages', true],
+    'later patch' => ['8.4.23', 'packages', true],
+    'root platform' => ['8.4.23', 'platform', true],
+    'dev dependency' => ['8.4.23', 'packages-dev', true],
+    'old patch' => ['8.4.0', 'packages', false],
+    'old root platform' => ['8.4.0', 'platform', false],
+    'old dev platform' => ['8.4.0', 'packages-dev', false],
+    'failed runtime query' => [null, 'packages', false],
+    'empty runtime' => ['', 'packages', false],
+    'missing patch' => ['8.4', 'packages', false],
+    'invalid runtime' => ['invalid', 'packages', false],
+]);
+
 test('git deployment blocks php incompatible target before checkout reset', function (): void {
     $site = Site::factory()->create([
         'type' => 'github',

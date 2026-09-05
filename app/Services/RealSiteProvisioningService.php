@@ -443,6 +443,18 @@ class RealSiteProvisioningService extends SiteProvisioningService
         return $this->runProcess($args, timeout: 600);
     }
 
+    public function runtimePhpVersion(Environment $env): ?string
+    {
+        $result = $this->runProcess([
+            config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
+            $this->containerNameFor($env),
+            'php', '-r', 'echo PHP_VERSION;',
+        ]);
+
+        return $result['success'] ? trim((string) $result['output']) : null;
+    }
+
     public function prepareRuntimeConfig(Environment $env): array
     {
         $this->restoreManagedRuntimeSettings($env);
