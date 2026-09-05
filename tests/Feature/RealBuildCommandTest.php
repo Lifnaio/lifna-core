@@ -6,6 +6,7 @@ use App\Models\Site;
 use App\Services\RealSiteProvisioningService;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
 
 test('real build commands use writable npm cache environment', function (): void {
     $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
@@ -229,6 +230,43 @@ SH);
         ->and($captured)->toContain('${tmp}/public_html/sites/default/files')
         ->and($captured)->toContain('mv "${source_dir}" "${sites_default}/files"')
         ->and($captured)->toContain('tee /var/www/html/public_html/sites/default/lifna.settings.php');
+
+    $restoreCommand = (string) collect(explode("\n---\n", $captured))
+        ->first(fn (string $command): bool => str_contains($command, 'tar -xzf -'));
+    $script = substr($restoreCommand, strpos($restoreCommand, "set -e\n"));
+    $fixtureRoot = storage_path('framework/testing/files-restore-' . Str::random(8));
+
+    try {
+        foreach ([
+            'files',
+            'web/sites/default/files',
+            'public_html/sites/default/files',
+            'sites/default/files',
+            'var/www/html/web/sites/default/files',
+            'var/www/html/public_html/sites/default/files',
+            'var/www/html/sites/default/files',
+        ] as $archiveDirectory) {
+            File::deleteDirectory($fixtureRoot);
+            File::ensureDirectoryExists($fixtureRoot . '/source/' . $archiveDirectory);
+            file_put_contents($fixtureRoot . '/source/' . $archiveDirectory . '/media.txt', 'uploaded media');
+            File::ensureDirectoryExists($fixtureRoot . '/target/sites/default/files');
+            file_put_contents($fixtureRoot . '/target/sites/default/files/old.txt', 'old media');
+
+            (new Process(['tar', '-czf', $archivePath, '-C', $fixtureRoot . '/source', $archiveDirectory]))->mustRun();
+            $restore = new Process(['sh', '-c', str_replace(
+                "docroot='/var/www/html/public_html'",
+                'docroot=' . escapeshellarg($fixtureRoot . '/target'),
+                $script,
+            )]);
+            $restore->setInput(file_get_contents($archivePath));
+            $restore->mustRun();
+
+            expect(file_get_contents($fixtureRoot . '/target/sites/default/files/media.txt'))->toBe('uploaded media')
+                ->and(file_exists($fixtureRoot . '/target/sites/default/files/old.txt'))->toBeFalse();
+        }
+    } finally {
+        File::deleteDirectory($fixtureRoot);
+    }
 
     @unlink($fakeDocker);
     @unlink($capturePath);
