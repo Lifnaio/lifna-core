@@ -262,7 +262,10 @@ PHP;
             $pass = config('lifna.platform_smtp.password');
             $encryption = config('lifna.platform_smtp.encryption');
             $relaySenderReady = $site->relaySenderDomainReady($site->relay_from_address);
-            $from = $relaySenderReady ? $site->relay_from_address : config('lifna.platform_smtp.from_address');
+            $fallbackFrom = $site->verifiedCustomDomains() !== [] || filled($site->custom_domain)
+                ? 'noreply@lifna.io'
+                : config('lifna.platform_smtp.from_address');
+            $from = $relaySenderReady ? $site->relay_from_address : $fallbackFrom;
             $note = '// Platform-managed relay (Lifna).';
         } else {
             $host = $site->smtp_host;
