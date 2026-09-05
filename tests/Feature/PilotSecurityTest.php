@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\PilotTaskState;
+use App\Jobs\EnsureTenantCertificatesJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
 use App\Jobs\SecurityUpdateCheckJob;
 use App\Models\Environment;
@@ -10,6 +11,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Notifications\PilotSecurityNeedsReviewNotification;
 use App\Notifications\PilotSecurityReadyNotification;
+use App\Services\BackupService;
 use App\Services\ComposerAuditParser;
 use App\Services\PilotSecurityService;
 use App\Services\Repositories\RepositoryProvider;
@@ -124,6 +126,7 @@ test('failed audit remains distinguishable from a secure audit', function (): vo
 
 test('preparation creates one branch, updates dependencies, validates and notifies when ready', function (): void {
     Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
     Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
@@ -133,7 +136,7 @@ test('preparation creates one branch, updates dependencies, validates and notifi
     app()->instance(RepositoryProviderFactory::class, fakeProviderFactory($provider));
     app()->instance(SiteProvisioningService::class, $provisioner);
 
-    app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class));
+    app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class), app(BackupService::class));
 
     $task->refresh();
     expect($task->state)->toBe(PilotTaskState::ReadyForReview)
@@ -143,12 +146,15 @@ test('preparation creates one branch, updates dependencies, validates and notifi
         ->and($provisioner->composerUpdates)->toBe([['drupal/core']])
         ->and($provider->createdBranches)->toBe([$task->branch])
         ->and($site->environments()->where('slug', 'security-' . $task->id)->exists())->toBeTrue()
+        ->and($task->validations()->where('type', 'production_data_sync')->where('status', 'passed')->exists())->toBeTrue()
         ->and($task->validations()->where('type', 'composer_audit_resolved')->where('status', 'passed')->exists())->toBeTrue();
+    Queue::assertPushed(EnsureTenantCertificatesJob::class);
     Notification::assertSentTo($user, PilotSecurityReadyNotification::class);
 });
 
 test('preparation waits when required repository CI is pending', function (): void {
     Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
     $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
     Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
     $task = pilotSecurityTask($site);
@@ -161,7 +167,7 @@ test('preparation waits when required repository CI is pending', function (): vo
     ]])));
     app()->instance(SiteProvisioningService::class, fakePilotProvisioner());
 
-    app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class));
+    app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class), app(BackupService::class));
 
     expect($task->refresh()->state)->toBe(PilotTaskState::CiPending)
         ->and($task->ci_status)->toBe('pending')
@@ -171,6 +177,7 @@ test('preparation waits when required repository CI is pending', function (): vo
 
 test('failed environment builds become needs review after bounded repair attempts', function (): void {
     Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id]);
     Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
@@ -180,7 +187,7 @@ test('failed environment builds become needs review after bounded repair attempt
 
     foreach (range(1, PilotTask::MAX_REPAIR_ATTEMPTS) as $attempt) {
         try {
-            app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class));
+            app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class), app(BackupService::class));
         } catch (RuntimeException) {
             expect($attempt)->toBeLessThan(PilotTask::MAX_REPAIR_ATTEMPTS);
         }

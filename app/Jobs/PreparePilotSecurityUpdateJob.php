@@ -11,6 +11,8 @@ use App\Models\Site;
 use App\Models\User;
 use App\Notifications\PilotSecurityNeedsReviewNotification;
 use App\Notifications\PilotSecurityReadyNotification;
+use App\Services\BackupService;
+use App\Services\DatabaseSanitizerService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
 use App\Services\SiteProvisioningService;
@@ -38,7 +40,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         return "pilot-security-task:{$this->taskId}";
     }
 
-    public function handle(RepositoryProviderFactory $providers, SiteProvisioningService $provisioner): void
+    public function handle(RepositoryProviderFactory $providers, SiteProvisioningService $provisioner, BackupService $backups): void
     {
         $task = PilotTask::query()->with(['site.productionEnvironment', 'finding', 'environment'])->findOrFail($this->taskId);
         $site = $task->site;
@@ -92,6 +94,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     $freshEnvironment = $environment->fresh();
                     throw new RuntimeException($freshEnvironment instanceof Environment && filled($freshEnvironment->health_message) ? $freshEnvironment->health_message : 'Environment build failed.');
                 }
+                EnsureTenantCertificatesJob::dispatch($environment->id)->onQueue('default');
                 $sourceEnvironment = $site->productionEnvironment;
                 if ($sourceEnvironment instanceof Environment) {
                     $sync = $provisioner->syncCodebase($sourceEnvironment, $environment);
@@ -116,6 +119,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $this->assertSuccessful($provisioner->runGitCommand($environment, ['push', 'origin', $branch]), 'Git push');
                 $sha = $provisioner->runGitCommand($environment, ['rev-parse', 'HEAD']);
                 $task->update(['commit_sha' => $sha['success'] ? trim((string) $sha['output']) : null]);
+                $this->copyProductionData($task, $provisioner, $backups, $environment);
                 $task->transitionTo(PilotTaskState::Testing, 'Pilot validation started.');
             }
 
@@ -186,6 +190,51 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 throw $exception;
             }
         }
+    }
+
+    private function copyProductionData(PilotTask $task, SiteProvisioningService $provisioner, BackupService $backups, Environment $target): void
+    {
+        $site = $task->site;
+        $source = $site instanceof Site ? $site->productionEnvironment : null;
+        if (! $site instanceof Site || ! $source instanceof Environment || $source->id === $target->id) {
+            return;
+        }
+
+        $target->update([
+            'status' => 'syncing',
+            'health_message' => "Copying production data into {$target->name}...",
+        ]);
+
+        $snapshot = $backups->createPreSyncBackup($site, $source);
+        if ($snapshot->status !== 'complete') {
+            throw new RuntimeException('Production data sync failed: source snapshot did not complete (' . $snapshot->status . ').');
+        }
+        if (! is_string($snapshot->db_path) || blank($snapshot->db_path) || ! is_string($snapshot->files_path) || blank($snapshot->files_path)) {
+            throw new RuntimeException('Production data sync failed: source snapshot did not include database and files archives.');
+        }
+
+        $dbRestore = $provisioner->restoreDatabase($target, $snapshot->db_path);
+        $this->assertSuccessful($dbRestore, 'Production database restore');
+
+        $filesRestore = $provisioner->restoreFiles($target, $snapshot->files_path);
+        $this->assertSuccessful($filesRestore, 'Production files restore');
+
+        $provisioner->runDrushCommand($target, 'updb -y');
+        $cache = $provisioner->runDrushCommand($target, 'cache:rebuild');
+        $this->assertSuccessful($cache, 'Drupal cache rebuild after production data sync');
+
+        $sanitize = app(DatabaseSanitizerService::class)->sanitize($target);
+        $this->validation($task, 'production_data_sync', [
+            'success' => (bool) ($sanitize['success'] ?? true),
+            'output' => 'Production database and files copied into the Pilot environment. ' . trim((string) ($sanitize['output'] ?? '')),
+            'exit_code' => (int) ($sanitize['exit_code'] ?? 0),
+        ]);
+
+        $target->update([
+            'status' => 'active',
+            'health_ok' => true,
+            'health_message' => "Production data copied into {$target->name}.",
+        ]);
     }
 
     private function ready(PilotTask $task, RepositoryProvider $provider): void
