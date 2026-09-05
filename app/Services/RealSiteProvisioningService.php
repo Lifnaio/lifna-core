@@ -1176,7 +1176,10 @@ for candidate in \
     "\${tmp}/files" \
     "\${tmp}/web/sites/default/files" \
     "\${tmp}/public_html/sites/default/files" \
-    "\${tmp}/sites/default/files"
+    "\${tmp}/sites/default/files" \
+    "\${tmp}/var/www/html/web/sites/default/files" \
+    "\${tmp}/var/www/html/public_html/sites/default/files" \
+    "\${tmp}/var/www/html/sites/default/files"
 do
     if [ -d "\${candidate}" ]; then
         source_dir="\${candidate}"
