@@ -114,12 +114,25 @@ jobs:
             command -v lifna-heal
           '
 
+  build-shell-broker:
+    name: Verify shell broker Docker access
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Build shell broker
+        run: docker build -t lifna/shell-broker:ci services/shell-broker
+      - name: Verify non-root Docker access and shell connection
+        run: bash services/shell-broker/smoke-test.sh lifna/shell-broker:ci
+
   deploy:
     name: Deploy to Hetzner
     runs-on: ubuntu-24.04
     needs:
       - test
       - build-runner
+      - build-shell-broker
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     environment: production
     timeout-minutes: 30
@@ -440,6 +453,10 @@ jobs:
             ./build.sh
 
             ensure_docker_access
+
+            echo "==> Refreshing shell broker and verifying Docker socket access"
+            cd "$APP_DIR"
+            APP_HOST="$(app_host)" bash scripts/start-production-stack.sh shell-broker
 
             echo "==> Repairing active tenant runtime config"
             cd "$APP_DIR"
