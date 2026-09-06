@@ -9,6 +9,7 @@ use App\Jobs\StartPilotEnvironmentJob;
 use App\Models\Environment;
 use App\Models\PilotTask;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -17,6 +18,17 @@ class PilotEnvironmentService
     public function __construct(private readonly SiteProvisioningService $provisioner, private readonly TraefikRouter $router) {}
 
     public function queueStart(PilotTask $task, User $user): void
+    {
+        $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
+        abort_unless($lock->get() === true, 409, 'Pilot task is busy; retry starting the preview.');
+        try {
+            $this->recordStart($task, $user);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function recordStart(PilotTask $task, User $user): void
     {
         DB::transaction(function () use ($task, $user): void {
             $task = PilotTask::whereKey($task->id)->lockForUpdate()->firstOrFail();

@@ -241,6 +241,47 @@ class GitHubService
         return ['number' => is_scalar($number) ? (string) $number : '', 'url' => is_scalar($url) ? (string) $url : ''];
     }
 
+    public function defaultBranchCommit(Site $site): string
+    {
+        $response = $this->pilotRepositoryRequest($site, '/commits/' . rawurlencode($site->git_default_branch ?: 'main'));
+        $sha = $response->json('sha');
+        if (! is_string($sha) || ! preg_match('/^[a-f0-9]{40}$/i', $sha)) {
+            throw new RuntimeException('GitHub did not return a valid default branch commit.');
+        }
+
+        return $sha;
+    }
+
+    public function composerLockAtCommit(Site $site, string $sha): string
+    {
+        $response = $this->pilotRepositoryRequest($site, '/contents/composer.lock', ['ref' => $sha]);
+        $content = $response->json('content');
+        $decoded = is_string($content) && $response->json('encoding') === 'base64'
+            ? base64_decode(str_replace(["\n", "\r"], '', $content), true)
+            : false;
+        if (! is_string($decoded) || $decoded === '') {
+            throw new RuntimeException('Cannot read composer.lock at the default branch commit.');
+        }
+
+        return $decoded;
+    }
+
+    /** @param array<string, string> $query */
+    private function pilotRepositoryRequest(Site $site, string $path, array $query = []): \Illuminate\Http\Client\Response
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->branchToken($site);
+        if ($site->git_provider !== 'github' || ! $fullName || ! $token) {
+            throw new RuntimeException('GitHub credentials unavailable for Pilot reconciliation.');
+        }
+        $response = $this->api($token)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . $path, $query);
+        if (! $response->successful()) {
+            throw new RuntimeException('Could not read the default branch for Pilot reconciliation.');
+        }
+
+        return $response;
+    }
+
     public function closeSecurityPullRequest(PilotTask $task): void
     {
         if (! $task->pull_request_number) {
@@ -253,21 +294,21 @@ class GitHubService
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
         $token = $this->branchToken($site);
         if (! $fullName || ! $token) {
-            throw new RuntimeException('GitHub credentials unavailable for legacy Pilot cleanup.');
+            throw new RuntimeException('GitHub credentials unavailable for Pilot cleanup.');
         }
         $url = self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls/' . rawurlencode($task->pull_request_number);
         $review = $this->api($token)->get($url);
         if (! $review->successful()) {
-            throw new RuntimeException('Could not inspect the legacy Pilot pull request.');
+            throw new RuntimeException('Could not inspect the Pilot pull request.');
         }
         if ($review->json('state') === 'closed' || $review->json('merged_at')) {
             return;
         }
         if ($review->json('head.ref') !== $task->branch || $review->json('head.repo.full_name') !== $fullName) {
-            throw new RuntimeException('Legacy Pilot pull request does not match the recorded branch and repository.');
+            throw new RuntimeException('Pilot pull request does not match the recorded branch and repository.');
         }
         if (! $this->api($token)->patch($url, ['state' => 'closed'])->successful()) {
-            throw new RuntimeException('Could not close the legacy Pilot pull request.');
+            throw new RuntimeException('Could not close the Pilot pull request.');
         }
     }
 

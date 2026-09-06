@@ -14,19 +14,37 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 class StartPilotEnvironmentJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 1;
+    public int $tries = 40;
+
+    public int $maxExceptions = 1;
 
     public int $timeout = 1800;
 
     public function __construct(public readonly int $taskId, public readonly int $actionId) {}
 
     public function handle(SiteProvisioningService $provisioner, TraefikRouter $router): void
+    {
+        $lock = Cache::lock('pilot-preparation:' . $this->taskId, 1860);
+        if (! $lock->get()) {
+            $this->release(60);
+
+            return;
+        }
+        try {
+            $this->start($provisioner, $router);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function start(SiteProvisioningService $provisioner, TraefikRouter $router): void
     {
         $action = Action::findOrFail($this->actionId);
         $task = PilotTask::with(['environment', 'site'])->findOrFail($this->taskId);

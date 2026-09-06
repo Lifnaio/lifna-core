@@ -17,4 +17,12 @@ Each successful task receives a `legacy_deactivated` event. Re-running the comma
 
 A rollback does not reopen closed PRs or restart retired environments. The paused-status migration maps paused environments to suspended if rolled back.
 
+## Updates already fixed on the default branch
+
+An authenticated GitHub push to the site's configured default branch queues reconciliation independently of its deployment gate. The worker reads the current branch SHA (so delayed webhooks do not use stale payloads), fetches that revision's Composer lock file, and runs an isolated Composer audit with plugins and scripts disabled. It never creates or starts a preview. The audit includes development dependencies and uses the Drupal and Packagist advisory repositories. Custom private advisory feeds are not supported by this check.
+
+A task is closed only when none of its recorded advisories (or matching CVEs) remain. Partial fixes leave the entire grouped PR open. Before cleanup, the worker verifies that the branch still points to the audited SHA and acquires the task lock shared with preparation and manual startup. A changed SHA, unavailable audit, unreadable lock file, or busy task causes a retry. Missing credentials or an oversized GitHub contents response also leave the PR open.
+
+Cleanup pauses the matching update environment, closes the recorded PR, and records the verified commit in the Pilot history. Ready tasks become resolved; unfinished tasks become superseded. Branches and data are retained rather than deleted; the normal preview expiry policy still applies to these grouped runs. Already closed or merged PRs are handled idempotently. This records resolution in source control, not a claim that production has deployed the fix. Existing production audits continue to report the deployed revision.
+
 Global update concurrency limits and CPU monitoring are separate follow-up work.
