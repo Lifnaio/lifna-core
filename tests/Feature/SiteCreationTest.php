@@ -398,8 +398,7 @@ test('runner redirects pending installs to Drupal installer', function (): void 
         ->toContain('.lifna-install-pending')
         ->toContain('LIFNA_INSTALLER_REDIRECT')
         ->toContain('/core/install.php')
-        ->toContain('while true')
-        ->toContain('keep clearing install marker');
+        ->toContain('while [ -f /var/www/html/.lifna-install-pending ]');
 
     expect($heal)
         ->toContain('placeholder-for-uid-1')
