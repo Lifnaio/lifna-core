@@ -150,7 +150,8 @@ test('preparation creates one branch, updates dependencies, validates and notifi
         ->and($task->validations()->where('type', 'config_changes')->where('status', 'passed')->exists())->toBeTrue()
         ->and($task->validations()->where('type', 'production_data_sync')->where('status', 'passed')->exists())->toBeTrue()
         ->and($task->validations()->where('type', 'composer_audit_resolved')->where('status', 'passed')->exists())->toBeTrue();
-    Queue::assertPushed(EnsureTenantCertificatesJob::class);
+    Queue::assertNotPushed(EnsureTenantCertificatesJob::class);
+    expect($task->environment->status)->toBe('paused');
     Notification::assertSentTo($user, PilotSecurityReadyNotification::class);
 });
 
@@ -227,6 +228,7 @@ test('preparation waits when required repository CI is pending', function (): vo
 
     expect($task->refresh()->state)->toBe(PilotTaskState::CiPending)
         ->and($task->ci_status)->toBe('pending')
+        ->and($task->environment->status)->toBe('paused')
         ->and($task->validations()->where('type', 'repository_ci')->where('status', 'pending')->exists())->toBeTrue();
     Notification::assertNothingSent();
 });
@@ -250,7 +252,8 @@ test('failed environment builds become needs review after bounded repair attempt
     }
 
     expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
-        ->and($task->repair_attempts)->toBe(PilotTask::MAX_REPAIR_ATTEMPTS);
+        ->and($task->repair_attempts)->toBe(PilotTask::MAX_REPAIR_ATTEMPTS)
+        ->and($task->environment->status)->toBe('paused');
     Notification::assertSentTo($user, PilotSecurityNeedsReviewNotification::class);
 });
 

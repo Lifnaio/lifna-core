@@ -4,8 +4,10 @@ namespace App\Models;
 
 use App\Enums\PilotTaskState;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
@@ -20,7 +22,7 @@ class PilotTask extends Model
     protected $fillable = [
         'site_id', 'type', 'security_finding_id', 'state', 'provider', 'repository', 'branch', 'commit_sha',
         'environment_id', 'pull_request_number', 'pull_request_url', 'ci_status', 'repair_attempts',
-        'notified_at', 'expires_at',
+        'notified_at', 'expires_at', 'security_audit_id',
     ];
 
     #[\Override]
@@ -77,6 +79,20 @@ class PilotTask extends Model
     public function finding(): BelongsTo
     {
         return $this->belongsTo(SecurityFinding::class, 'security_finding_id');
+    }
+
+    /** @return BelongsToMany<SecurityFinding, $this> */
+    public function findings(): BelongsToMany
+    {
+        return $this->belongsToMany(SecurityFinding::class, 'pilot_task_findings');
+    }
+
+    /** @return Collection<int, SecurityFinding> */
+    public function advisoryFindings(): Collection
+    {
+        return $this->findings->isNotEmpty()
+            ? $this->findings
+            : new Collection($this->finding ? [$this->finding] : []);
     }
 
     /** @return BelongsTo<Environment, $this> */

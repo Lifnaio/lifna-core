@@ -11,7 +11,8 @@
                     <li class="px-5 py-4 flex items-center justify-between gap-4">
                         <div><a href="{{ route('security-updates.show', [$task->site->slug, $task]) }}"
                                 class="font-semibold text-sm text-slate-900 hover:text-purple-700">{{ $task->site->name }}</a>
-                            <p class="mt-1 text-xs text-slate-500">{{ $task->finding?->package }} · {{ str($task->state->value)->headline() }}</p>
+                            <p class="mt-1 text-xs text-slate-500">{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }} ·
+                                {{ str($task->state->value)->headline() }}</p>
                         </div>
                         <x-button :href="route('security-updates.show', [$task->site->slug, $task])" variant="ghost" size="sm" iconRight="lucide:arrow-right">Review</x-button>
                     </li>

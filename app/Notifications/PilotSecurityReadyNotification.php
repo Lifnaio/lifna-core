@@ -23,7 +23,7 @@ class PilotSecurityReadyNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $finding = $this->task->finding;
+        $finding = $this->task->advisoryFindings()->first();
         $site = $this->task->site;
         if (! $finding instanceof SecurityFinding || ! $site instanceof Site) {
             return (new MailMessage)
@@ -33,7 +33,8 @@ class PilotSecurityReadyNotification extends Notification
 
         return (new MailMessage)
             ->subject("[Lifna] Security update ready for review — {$site->name}")
-            ->line("Pilot prepared and tested {$finding->package} for {$finding->advisory_id}.")
+            ->line('Pilot prepared and tested updates for ' . $this->task->advisoryFindings()->pluck('package')->unique()->implode(', ') . '.')
+            ->line('The preview is inactive. Review and merge the code, or start the preview manually in Lifna.')
             ->line('Severity: ' . ($finding->severity ?: 'not supplied'))
             ->line('CI: ' . str($this->task->ci_status ?: 'not configured')->headline())
             ->line('This update has not been deployed to production.')

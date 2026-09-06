@@ -453,6 +453,11 @@ jobs:
             echo "==> Running migrations"
             php artisan migrate --force
 
+            echo "==> Draining queue workers before legacy Pilot cleanup"
+            sudo -n /usr/bin/supervisorctl stop 'lifna-queue:*'
+            echo "==> Deactivating legacy per-advisory Pilot previews"
+            php artisan lifna:deactivate-legacy-pilot
+
             echo "==> Rebuilding Drupal runner"
             cd "$APP_DIR/docker/drupal-runner"
             ./build.sh

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\DeployEnvironmentJob;
+use App\Jobs\ReconcilePilotUpdatesJob;
 use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
@@ -48,6 +49,10 @@ class GitHubWebhookController extends Controller
             ->filter(fn (Site $site): bool => $this->repositoryMatches($site, $repository));
 
         foreach ($sites as $site) {
+            if ($branch === ($site->git_default_branch ?: 'main') && $commitHash && preg_match('/^[a-f0-9]{40}$/i', $commitHash) && trim($commitHash, '0') !== '') {
+                ReconcilePilotUpdatesJob::dispatch($site->id)->onQueue('security-updates');
+            }
+
             /** @var \Illuminate\Database\Eloquent\Collection<int, Environment> $environments */
             $environments = $site->environments()
                 ->where('branch', $branch)

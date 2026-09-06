@@ -1,5 +1,6 @@
 <x-app-layout :title="'Pilot task · ' . $site->name" :currentSite="$site">
     @php
+        $findings = $task->advisoryFindings();
         $codeChanges = $task->validations->firstWhere('type', 'code_changes');
         $configChanges = $task->validations->firstWhere('type', 'config_changes');
         $githubReviewUrl = $task->pull_request_url ?: $task->githubCompareUrl();
@@ -7,10 +8,18 @@
     <x-page-header title="Security update" icon="lucide:shield-check" :breadcrumbs="[
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Pilot Security', 'url' => route('security-updates.index', $site->slug)],
-        ['label' => $task->finding->advisory_id],
+        ['label' => 'Run #' . $task->id],
     ]" />
     <div class="space-y-5">
-        <x-card :title="$task->finding->package" :subtitle="$task->finding->title ?: $task->finding->advisory_id">
+        <x-card :title="'Security update run #' . $task->id" subtitle="One branch and preview for the advisories in this run.">
+            <div class="mb-5 space-y-2">
+                @foreach ($findings as $finding)
+                    <div class="rounded-lg bg-slate-50 p-3 text-sm">
+                        <strong>{{ $finding->package }}</strong> · {{ $finding->advisory_id }}
+                        <p class="text-slate-600">{{ $finding->installed_version ?: 'Unknown version' }} → {{ $finding->fixed_version ?: 'Planning' }}</p>
+                    </div>
+                @endforeach
+            </div>
             <dl class="grid gap-4 sm:grid-cols-2 text-sm">
                 <div>
                     <dt class="text-slate-500">State</dt>
@@ -21,22 +30,16 @@
                     <dd class="font-mono text-xs">{{ $task->branch }}</dd>
                 </div>
                 <div>
-                    <dt class="text-slate-500">Current version</dt>
-                    <dd>{{ $task->finding->installed_version ?: 'Unknown' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-slate-500">Proposed version</dt>
-                    <dd>{{ $task->finding->fixed_version ?: 'Planning' }}</dd>
-                </div>
-                <div>
                     <dt class="text-slate-500">CI</dt>
                     <dd>{{ str($task->ci_status ?: 'not started')->headline() }}</dd>
                 </div>
                 <div>
                     <dt class="text-slate-500">Test environment</dt>
                     <dd>
-                        @if ($task->environment?->url)
+                        @if ($task->environment?->status === 'active' && $task->environment?->url)
                             <a class="text-purple-700 hover:text-purple-900" href="{{ $task->environment->url }}">Open environment</a>
+                        @elseif ($task->environment)
+                            {{ $task->environment->status === 'paused' ? 'Inactive' : str($task->environment->status)->headline() }}
                         @else
                             Not created
                         @endif
@@ -53,6 +56,15 @@
                     </div>
                 @endif
             </dl>
+            @can('update', $site)
+                @if ($task->state === \App\Enums\PilotTaskState::ReadyForReview && in_array($task->environment?->status, ['paused', 'failed'], true))
+                    <form class="mt-5" method="POST" action="{{ route('security-updates.start', [$site->slug, $task]) }}">
+                        @csrf
+                        <x-button icon="lucide:play">Start preview</x-button>
+                    </form>
+                @endif
+            @endcan
+            <p class="mt-4 text-sm text-slate-600">Previews stay inactive after preparation. You can review and merge the code without starting a preview.</p>
             @if ($githubReviewUrl)
                 <x-button class="mt-5" :href="$githubReviewUrl" icon="{{ $task->pull_request_url ? 'lucide:git-pull-request' : 'lucide:git-compare' }}">
                     {{ $task->pull_request_url ? 'Review pull request' : 'Compare GitHub branch' }}
