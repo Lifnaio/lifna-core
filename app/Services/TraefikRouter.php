@@ -44,7 +44,7 @@ class TraefikRouter
         // container is up. Seeded/demo envs without a real backend are skipped so
         // they don't show 404s from Traefik routing to a non-existent container.
         Environment::query()
-            ->whereNotIn('status', ['deleted', 'deleting'])
+            ->whereNotIn('status', ['deleted', 'deleting', 'paused', 'pausing'])
             ->whereNotNull('url')
             ->whereNotNull('server_path')
             ->whereHas('site', fn ($query) => $query->whereNotIn('status', ['deleted', 'deleting']))

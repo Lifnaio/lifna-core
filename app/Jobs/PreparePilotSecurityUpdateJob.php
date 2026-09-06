@@ -13,6 +13,7 @@ use App\Notifications\PilotSecurityNeedsReviewNotification;
 use App\Notifications\PilotSecurityReadyNotification;
 use App\Services\BackupService;
 use App\Services\DatabaseSanitizerService;
+use App\Services\PilotEnvironmentService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
 use App\Services\SiteProvisioningService;
@@ -22,6 +23,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -42,15 +44,30 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(RepositoryProviderFactory $providers, SiteProvisioningService $provisioner, BackupService $backups): void
     {
-        $task = PilotTask::query()->with(['site.productionEnvironment', 'finding', 'environment'])->findOrFail($this->taskId);
+        $lock = Cache::lock('pilot-preparation:' . $this->taskId, $this->timeout + 60);
+        if (! $lock->get()) {
+            $this->release(60);
+
+            return;
+        }
+        try {
+            $this->prepare($providers, $provisioner, $backups);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function prepare(RepositoryProviderFactory $providers, SiteProvisioningService $provisioner, BackupService $backups): void
+    {
+        $task = PilotTask::query()->with(['site.productionEnvironment', 'finding', 'findings', 'environment'])->findOrFail($this->taskId);
         $site = $task->site;
-        $finding = $task->finding;
+        $findings = $task->advisoryFindings();
         $branch = $task->branch;
-        if (! $site instanceof Site || ! $finding instanceof SecurityFinding || ! is_string($branch) || blank($branch)) {
+        if (! $site instanceof Site || $findings->isEmpty() || ! is_string($branch) || blank($branch)) {
             throw new RuntimeException('Pilot security task is missing its site, finding or branch.');
         }
 
-        if (! $site->pilot_security_updates_enabled || in_array($task->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved, PilotTaskState::Cancelled], true)) {
+        if (! $site->pilot_security_updates_enabled || in_array($task->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved, PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::NeedsReview], true)) {
             return;
         }
 
@@ -76,6 +93,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     'branch' => $branch,
                     'url' => 'https://' . $slug . '-' . $site->slug . '.' . (is_scalar($testDomain) ? (string) $testDomain : 'lifna.site'),
                     'status' => 'provisioning',
+                    'deploy_mode' => 'manual',
                     'php_version' => $site->php_version,
                     'source_environment_id' => $sourceEnvironment instanceof Environment ? $sourceEnvironment->id : null,
                 ]);
@@ -94,7 +112,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     $freshEnvironment = $environment->fresh();
                     throw new RuntimeException($freshEnvironment instanceof Environment && filled($freshEnvironment->health_message) ? $freshEnvironment->health_message : 'Environment build failed.');
                 }
-                EnsureTenantCertificatesJob::dispatch($environment->id)->onQueue('default');
+
                 $sourceEnvironment = $site->productionEnvironment;
                 if ($sourceEnvironment instanceof Environment) {
                     $sync = $provisioner->syncCodebase($sourceEnvironment, $environment);
@@ -105,14 +123,17 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             if ($task->state === PilotTaskState::EnvironmentBuilding) {
                 $checkout = $provisioner->runGitCommand($environment, ['checkout', $branch]);
                 $this->assertSuccessful($checkout, 'Git checkout');
-                $update = $provisioner->runComposerUpdate($environment, $this->updatePackages($finding->package));
+                $packages = $findings->flatMap(fn (SecurityFinding $finding): array => $this->updatePackages($finding->package))->unique()->values()->all();
+                $update = $provisioner->runComposerUpdate($environment, $packages);
                 $this->validation($task, 'composer_update', $update);
                 $this->assertSuccessful($update, 'Targeted Composer update');
-                $this->recordUpdatedVersion($finding, $provisioner, $environment);
+                foreach ($findings as $finding) {
+                    $this->recordUpdatedVersion($finding, $provisioner, $environment);
+                }
                 $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna Pilot']);
                 $provisioner->runGitCommand($environment, ['config', 'user.email', 'pilot@lifna.io']);
                 $provisioner->runGitCommand($environment, ['add', 'composer.json', 'composer.lock']);
-                $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Security update for {$finding->package} ({$finding->advisory_id})"]);
+                $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Security updates for run {$task->id}"]);
                 if (! $commit['success'] && ! str_contains((string) $commit['output'], 'nothing to commit')) {
                     $this->assertSuccessful($commit, 'Git commit');
                 }
@@ -137,7 +158,9 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $this->recordConfigChanges($task, $provisioner, $environment);
                 $audit = $provisioner->runBuildCommand($environment, 'composer audit --format=json --no-interaction');
                 $this->validation($task, 'composer_audit_resolved', $audit);
-                $this->assertComposerAuditResolved($audit, $finding->package, $finding->advisory_id);
+                foreach ($findings as $finding) {
+                    $this->assertComposerAuditResolved($audit, $finding->package, $finding->advisory_id);
+                }
                 $health = $provisioner->runHealthCheck($environment);
                 $healthResult = ['success' => $health['success'], 'output' => $health['message'], 'exit_code' => $health['success'] ? 0 : 1];
                 $this->validation($task, 'smoke_test', $healthResult);
@@ -154,12 +177,15 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     $task->update(['ci_status' => 'pending']);
                     $task->transitionTo(PilotTaskState::CiPending, 'Required repository CI is pending.');
 
+                    $this->release(60);
+
                     return;
                 }
                 if ($this->hasFailedRequiredChecks($checks)) {
                     throw new RuntimeException('Required repository CI failed.');
                 }
                 $task->update(['ci_status' => $checks === [] ? 'not_configured' : 'passed']);
+                app(PilotEnvironmentService::class)->pause($environment);
                 $this->ready($task, $provider);
             }
 
@@ -174,6 +200,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     throw new RuntimeException('Required repository CI failed.');
                 }
                 $task->update(['ci_status' => 'passed']);
+                app(PilotEnvironmentService::class)->pause($environment);
                 $this->ready($task, $provider);
             }
         } catch (\Throwable $exception) {
@@ -191,7 +218,24 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             if ($state === PilotTaskState::Failed) {
                 throw $exception;
             }
+        } finally {
+            $environment = $task->refresh()->environment;
+            if ($environment instanceof Environment && $environment->status !== 'paused') {
+                app(PilotEnvironmentService::class)->pause($environment);
+            }
         }
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        $task = PilotTask::with('environment')->find($this->taskId);
+        if (! $task instanceof PilotTask || in_array($task->state, [PilotTaskState::ReadyForReview, PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved], true)) {
+            return;
+        }
+        if ($task->environment instanceof Environment) {
+            app(PilotEnvironmentService::class)->pause($task->environment);
+        }
+        $task->transitionTo(PilotTaskState::NeedsReview, $exception?->getMessage() ?? 'Pilot preparation failed.');
     }
 
     private function recordCodeChanges(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment): void

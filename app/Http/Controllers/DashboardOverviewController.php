@@ -35,7 +35,7 @@ class DashboardOverviewController extends Controller
         $tasks = PilotTask::query()
             ->whereIn('site_id', $siteIds)
             ->whereIn('state', ['ready_for_review', 'needs_review'])
-            ->with(['site', 'finding'])
+            ->with(['site', 'finding', 'findings'])
             ->latest()
             ->paginate(20);
 

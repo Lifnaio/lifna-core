@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Enums\PilotTaskState;
+use App\Models\Action;
+use App\Models\Environment;
+use App\Models\PilotTask;
+use App\Models\Site;
+use App\Services\SiteProvisioningService;
+use App\Services\TraefikRouter;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use RuntimeException;
+
+class StartPilotEnvironmentJob implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 1;
+
+    public int $timeout = 1800;
+
+    public function __construct(public readonly int $taskId, public readonly int $actionId) {}
+
+    public function handle(SiteProvisioningService $provisioner, TraefikRouter $router): void
+    {
+        $action = Action::findOrFail($this->actionId);
+        $task = PilotTask::with(['environment', 'site'])->findOrFail($this->taskId);
+        $environment = $task->environment;
+        $starting = false;
+        try {
+            if ($task->state !== PilotTaskState::ReadyForReview || ! $environment instanceof Environment || ! $task->site instanceof Site || $environment->site_id !== $task->site_id || $environment->type !== 'update') {
+                throw new RuntimeException('This Pilot preview is no longer available to start.');
+            }
+            $starting = true;
+            $result = $provisioner->resumeEnvironment($task->site, $environment);
+            if (! ($result['success'] ?? false)) {
+                throw new RuntimeException($result['output'] ?? 'Preview startup failed.');
+            }
+            $environment->update(['status' => 'active', 'health_ok' => true, 'health_message' => null]);
+            $router->regenerate();
+            EnsureTenantCertificatesJob::dispatch($environment->id);
+            $action->succeed('Pilot preview is running.');
+        } catch (\Throwable $exception) {
+            if ($starting && $environment instanceof Environment) {
+                $provisioner->pauseEnvironment($environment);
+                $environment->update(['status' => 'failed', 'health_ok' => false, 'health_message' => $exception->getMessage()]);
+            }
+            $action->fail($exception->getMessage());
+            throw $exception;
+        }
+    }
+}

@@ -28,8 +28,8 @@
                             <a class="block py-4 first:pt-0 last:pb-0" href="{{ route('security-updates.show', [$site->slug, $task]) }}">
                                 <div class="flex items-center justify-between gap-3">
                                     <div>
-                                        <p class="font-semibold text-slate-900">{{ $task->finding?->package }}</p>
-                                        <p class="text-xs text-slate-500">{{ $task->finding?->advisory_id }}</p>
+                                        <p class="font-semibold text-slate-900">{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }}</p>
+                                        <p class="text-xs text-slate-500">Run #{{ $task->id }} · {{ $task->advisoryFindings()->count() }} advisories</p>
                                     </div>
                                     <x-badge :tone="$task->state->value === 'ready_for_review' ? 'success' : ($task->state->value === 'failed' ? 'danger' : 'warning')">{{ str($task->state->value)->headline() }}</x-badge>
                                 </div>

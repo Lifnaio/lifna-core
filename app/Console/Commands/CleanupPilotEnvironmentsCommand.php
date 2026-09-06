@@ -18,6 +18,7 @@ class CleanupPilotEnvironmentsCommand extends Command
         $tasks = PilotTask::query()
             ->with('environment')
             ->whereNotNull('environment_id')
+            ->whereDoesntHave('events', fn ($query) => $query->where('type', 'legacy_deactivated'))
             ->where('expires_at', '<=', now())
             ->get();
 

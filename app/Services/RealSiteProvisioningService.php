@@ -204,6 +204,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ], timeout: 5);
 
         if (! $inspect['success']) {
+            if (! str_contains(strtolower((string) $inspect['output']), 'no such object') && ! str_contains(strtolower((string) $inspect['output']), 'no such container')) {
+                return $inspect;
+            }
+
             return ['success' => true, 'output' => "{$container} is not running.", 'exit_code' => 0];
         }
 

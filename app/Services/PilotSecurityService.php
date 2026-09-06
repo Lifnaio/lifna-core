@@ -30,6 +30,8 @@ class PilotSecurityService
         try {
             $findings = $this->parser->parse($result);
             DB::transaction(function () use ($audit, $site, $findings, $result): void {
+                Site::whereKey($site->id)->lockForUpdate()->firstOrFail();
+                $uncovered = [];
                 foreach ($findings as $data) {
                     $finding = SecurityFinding::firstOrCreate([
                         'site_id' => $site->id,
@@ -44,19 +46,32 @@ class PilotSecurityService
                     ]);
                     assert($finding instanceof SecurityFinding);
 
-                    if ($finding->wasRecentlyCreated) {
-                        $task = PilotTask::firstOrCreate([
-                            'type' => 'security_update',
-                            'security_finding_id' => $finding->id,
-                        ], [
-                            'site_id' => $site->id,
-                            'state' => PilotTaskState::Detected,
-                            'branch' => self::branchName($finding->package, $finding->advisory_id),
-                        ]);
-                        assert($task instanceof PilotTask);
-                        $this->event($site, $task, 'advisory_detected', 'detected', "Security advisory detected for {$finding->package}.");
-                        PreparePilotSecurityUpdateJob::dispatch($task->id)->onQueue('security-updates');
+                    $covered = PilotTask::query()
+                        ->where('site_id', $site->id)
+                        ->where('type', 'security_update')
+                        ->whereNotIn('state', [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved])
+                        ->where(function ($query) use ($finding): void {
+                            $query->where('security_finding_id', $finding->id)
+                                ->orWhereHas('findings', fn ($query) => $query->whereKey($finding->id));
+                        })->exists();
+                    if (! $covered) {
+                        $uncovered[$finding->id] = $finding;
                     }
+                }
+
+                if ($uncovered !== []) {
+                    $task = PilotTask::create([
+                        'site_id' => $site->id,
+                        'type' => 'security_update',
+                        'security_audit_id' => $audit->id,
+                        'state' => PilotTaskState::Detected,
+                        'branch' => 'pilot/security/run-' . $audit->id,
+                    ]);
+                    $task->findings()->sync(array_keys($uncovered));
+                    foreach ($uncovered as $finding) {
+                        $this->event($site, $task, 'advisory_detected', 'detected', "Security advisory detected for {$finding->package}.");
+                    }
+                    PreparePilotSecurityUpdateJob::dispatch($task->id)->onQueue('security-updates')->afterCommit();
                 }
 
                 $audit->update([

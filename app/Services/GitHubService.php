@@ -203,7 +203,7 @@ class GitHubService
     public function createSecurityPullRequest(PilotTask $task): array
     {
         $site = $task->site;
-        $finding = $task->finding;
+        $finding = $task->advisoryFindings()->first();
         if (! $site instanceof Site || ! $finding instanceof SecurityFinding) {
             throw new RuntimeException('Pilot task is missing repository or advisory details.');
         }
@@ -226,7 +226,7 @@ class GitHubService
         }
 
         $response = $this->api($token)->post(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls', [
-            'title' => "Security: update {$finding->package} for {$finding->advisory_id}",
+            'title' => 'Security: update ' . $task->advisoryFindings()->pluck('package')->unique()->implode(', '),
             'head' => $task->branch,
             'base' => $site->git_default_branch,
             'body' => $this->securityPullRequestBody($task),
@@ -239,6 +239,36 @@ class GitHubService
         $url = $response->json('html_url');
 
         return ['number' => is_scalar($number) ? (string) $number : '', 'url' => is_scalar($url) ? (string) $url : ''];
+    }
+
+    public function closeSecurityPullRequest(PilotTask $task): void
+    {
+        if (! $task->pull_request_number) {
+            return;
+        }
+        $site = $task->site;
+        if (! $site instanceof Site || $site->git_provider !== 'github') {
+            return;
+        }
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->branchToken($site);
+        if (! $fullName || ! $token) {
+            throw new RuntimeException('GitHub credentials unavailable for legacy Pilot cleanup.');
+        }
+        $url = self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls/' . rawurlencode($task->pull_request_number);
+        $review = $this->api($token)->get($url);
+        if (! $review->successful()) {
+            throw new RuntimeException('Could not inspect the legacy Pilot pull request.');
+        }
+        if ($review->json('state') === 'closed' || $review->json('merged_at')) {
+            return;
+        }
+        if ($review->json('head.ref') !== $task->branch || $review->json('head.repo.full_name') !== $fullName) {
+            throw new RuntimeException('Legacy Pilot pull request does not match the recorded branch and repository.');
+        }
+        if (! $this->api($token)->patch($url, ['state' => 'closed'])->successful()) {
+            throw new RuntimeException('Could not close the legacy Pilot pull request.');
+        }
     }
 
     /** @return list<array{name: string, status: string, conclusion: string|null, required: bool, url: string|null}> */
@@ -281,33 +311,30 @@ class GitHubService
 
     private function securityPullRequestBody(PilotTask $task): string
     {
-        $finding = $task->finding;
+        $finding = $task->advisoryFindings()->first();
         if (! $finding instanceof SecurityFinding) {
             throw new RuntimeException('Pilot task is missing advisory details.');
         }
 
         $environment = $task->environment;
-        $environmentUrl = $environment instanceof \App\Models\Environment && filled($environment->url) ? $environment->url : 'Unavailable';
+        $environmentUrl = $environment instanceof \App\Models\Environment ? 'Inactive by default. Start the preview from Lifna when needed.' : 'Unavailable';
+        $advisories = $task->advisoryFindings()->map(fn (SecurityFinding $item): string => "- {$item->package}: {$item->advisory_id} ({$item->installed_version} → {$item->fixed_version})")->implode("\n");
 
         return <<<MARKDOWN
 ## Security advisory
 
-- Package: {$finding->package}
-- Installed version: {$finding->installed_version}
-- Updated version: {$finding->fixed_version}
-- Advisory/CVE: {$finding->advisory_id} / {$finding->cve}
-- Severity: {$finding->severity}
+{$advisories}
 
 ## What Pilot changed
 
-Pilot applied the narrowest Composer dependency update that resolves this advisory.
+Pilot applied the narrowest Composer dependency update that resolves the advisories in this run.
 
 ## Validation
 
 - Lifna test environment: Passed
 - Composer audit: Passed
 - Project checks: Passed
-- GitHub CI: Passed
+- GitHub CI: {$task->ci_status}
 - Smoke test: Passed
 
 ## Test environment
