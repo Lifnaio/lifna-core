@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
 /**
@@ -470,7 +472,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         return $this->runProcess([
             config('lifna.docker.binary'), 'exec',
             $this->containerName($env->site, $env),
-            '/usr/local/bin/lifna-heal',
+            '/usr/local/bin/lifna-heal', '--force',
         ], timeout: 180);
     }
 
@@ -479,12 +481,53 @@ class RealSiteProvisioningService extends SiteProvisioningService
      */
     public function repairRuntimeConfig(Environment $env): array
     {
+        $refresh = $this->refreshInstallerScripts($env);
+        if (! $refresh['success']) {
+            return $refresh;
+        }
         $result = $this->prepareRuntimeConfig($env);
+        if (! ($result['success'] ?? false)) {
+            return ['success' => false, 'output' => (string) ($result['output'] ?? ''), 'exit_code' => (int) ($result['exit_code'] ?? 1)];
+        }
+        $retire = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $this->containerNameFor($env),
+            'python3', '-c', File::get(base_path('docker/drupal-runner/retire-heal-loop.py')),
+        ]);
 
         return [
-            'success' => (bool) ($result['success'] ?? false),
-            'output' => (string) ($result['output'] ?? ''),
-            'exit_code' => (int) ($result['exit_code'] ?? 1),
+            'success' => $retire['success'],
+            'output' => $refresh['output'] . "\n" . $result['output'] . "\n" . $retire['output'],
+            'exit_code' => $retire['exit_code'],
+        ];
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    private function refreshInstallerScripts(Environment $env): array
+    {
+        $container = $this->containerNameFor($env);
+        foreach (['lifna-heal.sh' => 'lifna-heal', 'entrypoint.sh' => 'lifna-entrypoint'] as $source => $target) {
+            $temporary = '/usr/local/bin/.' . $target . '-' . Str::random(12);
+            $copy = $this->runProcess([
+                config('lifna.docker.binary'), 'cp', base_path('docker/drupal-runner/' . $source), $container . ':' . $temporary,
+            ]);
+            if (! $copy['success']) {
+                return $copy;
+            }
+            // Atomic replacement leaves any currently executing shell script intact.
+            $install = $this->runProcess([
+                config('lifna.docker.binary'), 'exec', $container, 'sh', '-c',
+                'chmod 0755 "$1" && chown root:root "$1" && mv -f "$1" "$2"',
+                'sh', $temporary, '/usr/local/bin/' . $target,
+            ]);
+            if (! $install['success']) {
+                return $install;
+            }
+        }
+
+        return [
+            'success' => true,
+            'output' => 'Updated installer scripts in the existing container.',
+            'exit_code' => 0,
         ];
     }
 
