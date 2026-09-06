@@ -21,6 +21,7 @@ for argument in "$@"; do
     fi
 done
 if [[ " $* " == *" exec -T shell-broker docker version "* ]]; then
+    cat > "$BROKER_TEST_STDIN"
     exit "$BROKER_TEST_CHECK_STATUS"
 fi
 BASH);
@@ -28,14 +29,22 @@ BASH);
     chmod($directory . '/docker', 0755);
 
     try {
-        $process = new Process(['bash', base_path('scripts/start-production-stack.sh'), 'shell-broker'], base_path(), [
+        $process = new Process(['bash', '-se'], base_path(), [
             'PATH' => $directory . ':' . getenv('PATH'),
+            'BROKER_TEST_STDIN' => $directory . '/consumed-input',
             'BROKER_TEST_LOG' => $directory . '/calls',
             'BROKER_TEST_OVERRIDE' => $directory . '/override',
             'BROKER_TEST_CHECK_STATUS' => $failCheck ? '1' : '0',
         ]);
+        $process->setInput('bash ' . escapeshellarg(base_path('scripts/start-production-stack.sh')) . " shell-broker\n"
+            . str_repeat("# remaining deployment commands\n", 2000)
+            . "printf 'deployment-complete\\n'\n");
         $process->run();
         expect($process->getExitCode())->toBe($failCheck ? 1 : 0);
+        expect(file_get_contents($directory . '/consumed-input'))->toBe('');
+        if (! $failCheck) {
+            expect($process->getOutput())->toContain('deployment-complete');
+        }
         $calls = file_get_contents($directory . '/calls');
         expect($calls)->toContain("group_add:\n      - \"2375\"")
             ->toContain("up\n-d\n--build\nshell-broker")

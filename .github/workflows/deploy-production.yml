@@ -466,7 +466,7 @@ jobs:
 
             echo "==> Refreshing shell broker and verifying Docker socket access"
             cd "$APP_DIR"
-            APP_HOST="$(app_host)" bash scripts/start-production-stack.sh shell-broker
+            APP_HOST="$(app_host)" bash scripts/start-production-stack.sh shell-broker </dev/null
 
             echo "==> Repairing active tenant runtime config"
             cd "$APP_DIR"
