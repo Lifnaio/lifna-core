@@ -266,7 +266,7 @@ fi
 # repair passes. Established sites only need the startup pass: recurring heal
 # also rebuilds caches, creating CPU and memory pressure across idle tenants.
 if [ -f /var/www/html/vendor/bin/drush ] && [ -f "${DRUPAL_DOCROOT}/sites/default/settings.php" ]; then
-    /usr/local/bin/lifna-heal || true
+    /usr/local/bin/lifna-heal --force || true
 
     (
         passes=0

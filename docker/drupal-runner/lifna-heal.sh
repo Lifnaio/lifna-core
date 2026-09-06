@@ -1,33 +1,11 @@
 #!/usr/bin/env bash
-# Self-heal known Drupal CMS install pathologies. Runs on every poll cycle
-# (every 15s for the first 30 minutes after container start) — every step
-# is idempotent and no-ops once the install is healthy.
-#
-# Heals (in order):
-#   - Orphaned `drupal_cms_installer` reference in core.extension.module:
-#     the install profile self-removes after applying recipes but the
-#     enabled-modules array sometimes keeps a dangling entry, breaking
-#     ANY subsequent module_installer call with "The module
-#     drupal_cms_installer does not exist."
-#   - system.theme.default / .admin references a contrib theme that the
-#     install profile never theme:installed (caresphere, haven, byte, …).
-#   - Modules referenced by installed config dependencies but not actually
-#     enabled. Surfaces as a series of "The 'X' entity type does not exist."
-#     errors in EntityTypeManager (workflow, field_config, …) on whichever
-#     admin page first loads that config.
-#   - dashboard module enabled but the `welcome` Dashboard config entity
-#     (Layout-Builder-based) is missing, breaking /admin/dashboard/welcome.
-#   - Canvas 1.3.x image_convert_avif effect points at a non-existent plugin.
-#   - CSS/JS preprocessing points pages at missing aggregate files under
-#     sites/default/files/css or js, leaving fresh sites unstyled.
-#
-# Designed to be safe to re-run: the polling loop in entrypoint.sh fires
-# this every 15s for 30 minutes. Earlier versions used a sentinel file to
-# prevent re-runs, but that strategy assumed install state was stable on
-# the first successful pass — Drupal CMS recipes are applied incrementally
-# so the config landscape shifts. Without the sentinel, heal catches each
-# stage as it lands.
+# Repair pending Drupal installs. Explicit startup/deploy repair uses --force;
+# old container pollers must become harmless once installation is complete.
 set -e
+
+if [ "${1:-}" != "--force" ] && [ ! -f /var/www/html/.lifna-install-pending ]; then
+    exit 0
+fi
 
 cd /var/www/html
 
