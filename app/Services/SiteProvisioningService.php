@@ -27,6 +27,8 @@ abstract class SiteProvisioningService
 
     abstract public function runComposerInstall(Environment $env): array;
 
+    abstract public function runtimePhpVersion(Environment $env): ?string;
+
     abstract public function prepareRuntimeConfig(Environment $env): array;
 
     /**

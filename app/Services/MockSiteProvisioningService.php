@@ -158,6 +158,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function runtimePhpVersion(Environment $env): ?string
+    {
+        return substr_count($env->php_version, '.') === 1 ? $env->php_version . '.0' : $env->php_version;
+    }
+
     /**
      * @param  array<string, string>  $packageVersions
      * @return array{success: bool, output: string, exit_code: int}

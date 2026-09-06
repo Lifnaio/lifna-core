@@ -534,10 +534,15 @@ class DeploymentService
             return 'Target composer.lock is not valid JSON.';
         }
 
-        $phpVersion = $this->normalisePhpVersionForComposer($env->php_version);
+        // The configured minor release does not identify the container's installed patch.
+        $phpVersion = $this->provisioner->runtimePhpVersion($env);
+        if ($phpVersion === null || preg_match('/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/', $phpVersion) !== 1) {
+            return 'Unable to determine the container PHP version before checkout.';
+        }
+
         $platformPhp = data_get($lock, 'platform.php');
         if (is_string($platformPhp) && $platformPhp !== '' && ! $this->phpVersionSatisfies($phpVersion, $platformPhp)) {
-            return "Root composer platform requires php {$platformPhp}, but {$env->name} is using PHP {$env->php_version}.";
+            return "Root composer platform requires php {$platformPhp}, but {$env->name} is using PHP {$phpVersion}.";
         }
 
         foreach (['packages', 'packages-dev'] as $section) {
@@ -565,7 +570,7 @@ class DeploymentService
                 $name = is_string($package['name'] ?? null) ? $package['name'] : 'A locked package';
                 $version = is_string($package['version'] ?? null) ? ' ' . $package['version'] : '';
 
-                return "{$name}{$version} requires php {$constraint}, but {$env->name} is using PHP {$env->php_version}.";
+                return "{$name}{$version} requires php {$constraint}, but {$env->name} is using PHP {$phpVersion}.";
             }
         }
 
