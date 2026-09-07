@@ -19,4 +19,5 @@ compose=(docker compose --env-file "$project_dir/.env"
     -f "$project_dir/docker/traefik/docker-compose.production.yml" -f "$override")
 
 "${compose[@]}" up -d --build "$@"
-"${compose[@]}" exec -T shell-broker docker version
+# Deployment can arrive on stdin over SSH; Compose must not consume its remaining commands.
+"${compose[@]}" exec -T shell-broker docker version </dev/null
