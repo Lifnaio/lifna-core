@@ -241,6 +241,28 @@ class GitHubService
         return ['number' => is_scalar($number) ? (string) $number : '', 'url' => is_scalar($url) ? (string) $url : ''];
     }
 
+    public function mergeSecurityPullRequest(PilotTask $task): void
+    {
+        $site = $task->site;
+        if (! $site instanceof Site || ! $task->pull_request_number) {
+            throw new RuntimeException('Pilot task is missing a GitHub pull request to merge.');
+        }
+
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->branchToken($site);
+        if (! $fullName || ! $token) {
+            throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot task.');
+        }
+
+        $response = $this->api($token)->put(
+            self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls/' . rawurlencode($task->pull_request_number) . '/merge',
+            ['merge_method' => 'merge'],
+        );
+        if (! $response->successful() || $response->json('merged') !== true) {
+            throw new RuntimeException('GitHub could not merge the Pilot pull request: ' . trim((string) $response->json('message', 'Unknown error.')));
+        }
+    }
+
     public function defaultBranchCommit(Site $site): string
     {
         $response = $this->pilotRepositoryRequest($site, '/commits/' . rawurlencode($site->git_default_branch ?: 'main'));
