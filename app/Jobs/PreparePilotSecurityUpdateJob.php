@@ -123,6 +123,11 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             if ($task->state === PilotTaskState::EnvironmentBuilding) {
                 $checkout = $provisioner->runGitCommand($environment, ['checkout', $branch]);
                 $this->assertSuccessful($checkout, 'Git checkout');
+                $checkedOut = $provisioner->runGitCommand($environment, ['branch', '--show-current']);
+                $this->assertSuccessful($checkedOut, 'Git branch check');
+                if (trim((string) $checkedOut['output']) !== $branch) {
+                    throw new RuntimeException("Pilot update environment is not on {$branch}; refusing to update the wrong branch.");
+                }
                 $packages = $findings->flatMap(fn (SecurityFinding $finding): array => $this->updatePackages($finding->package))->unique()->values()->all();
                 $update = $provisioner->runComposerUpdate($environment, $packages);
                 $this->validation($task, 'composer_update', $update);
@@ -132,12 +137,21 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 }
                 $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna Pilot']);
                 $provisioner->runGitCommand($environment, ['config', 'user.email', 'pilot@lifna.io']);
-                $provisioner->runGitCommand($environment, ['add', 'composer.json', 'composer.lock']);
-                $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Security updates for run {$task->id}"]);
-                if (! $commit['success'] && ! str_contains((string) $commit['output'], 'nothing to commit')) {
-                    $this->assertSuccessful($commit, 'Git commit');
+                $changes = $provisioner->runGitCommand($environment, ['status', '--short']);
+                $this->assertSuccessful($changes, 'Git change detection');
+                if (trim((string) $changes['output']) === '') {
+                    throw new RuntimeException('Composer completed without changing any files. The selected security update may already be present on the base branch; no pull request was created.');
                 }
+                $this->assertSuccessful($provisioner->runGitCommand($environment, ['add', '--all']), 'Git stage');
+                $staged = $provisioner->runGitCommand($environment, ['diff', '--cached', '--name-status']);
+                $this->assertSuccessful($staged, 'Git staged change detection');
+                if (trim((string) $staged['output']) === '') {
+                    throw new RuntimeException('Composer changes could not be staged, likely because they are ignored. No pull request was created.');
+                }
+                $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Security updates for run {$task->id}"]);
+                $this->assertSuccessful($commit, 'Git commit');
                 $this->assertSuccessful($provisioner->runGitCommand($environment, ['push', 'origin', $branch]), 'Git push');
+                $this->assertReviewableDiff($task, $provisioner, $environment);
                 $sha = $provisioner->runGitCommand($environment, ['rev-parse', 'HEAD']);
                 $task->update(['commit_sha' => $sha['success'] ? trim((string) $sha['output']) : null]);
                 $this->recordCodeChanges($task, $provisioner, $environment);
@@ -408,11 +422,29 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             $task->update(['pull_request_number' => $review['number'], 'pull_request_url' => $review['url']]);
         }
         $task->transitionTo(PilotTaskState::ReadyForReview, 'Security update passed validation and is ready for review.');
+        if ($provider->name() === 'github' && $task->ci_status === 'passed') {
+            app(\App\Services\GitHubService::class)->mergeSecurityPullRequest($task->refresh());
+            $task->transitionTo(PilotTaskState::Resolved, 'GitHub CI passed and the security update pull request was merged.');
+
+            return;
+        }
         $site = $task->site;
         $user = $site instanceof Site ? $site->user : null;
         if (! $task->notified_at && $user instanceof User) {
             $user->notify(new PilotSecurityReadyNotification($task));
             $task->update(['notified_at' => now()]);
+        }
+    }
+
+    private function assertReviewableDiff(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment): void
+    {
+        $site = $task->site;
+        $base = $site instanceof Site && filled($site->git_default_branch) ? $site->git_default_branch : 'main';
+        $this->assertSuccessful($provisioner->runGitCommand($environment, ['fetch', 'origin', $base]), 'Git base fetch');
+        $diff = $provisioner->runGitCommand($environment, ['diff', '--name-status', "origin/{$base}...HEAD"]);
+        $this->assertSuccessful($diff, 'Git base comparison');
+        if (trim((string) $diff['output']) === '') {
+            throw new RuntimeException("The security update branch has no diff from {$base}. No pull request was created.");
         }
     }
 

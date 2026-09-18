@@ -382,6 +382,18 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public function runGitCommand(Environment $env, array $args): array
         {
+            if ($args === ['branch', '--show-current']) {
+                return ['success' => true, 'output' => $env->branch, 'exit_code' => 0];
+            }
+
+            if ($args === ['status', '--short']) {
+                return ['success' => true, 'output' => " M composer.lock\n", 'exit_code' => 0];
+            }
+
+            if ($args === ['diff', '--cached', '--name-status']) {
+                return ['success' => true, 'output' => "M\tcomposer.lock", 'exit_code' => 0];
+            }
+
             if (($args[0] ?? null) === 'rev-parse') {
                 return ['success' => true, 'output' => 'updated-sha', 'exit_code' => 0];
             }

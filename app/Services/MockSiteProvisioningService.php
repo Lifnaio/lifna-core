@@ -285,6 +285,18 @@ class MockSiteProvisioningService extends SiteProvisioningService
     {
         Log::info('[MOCK] git ' . implode(' ', $args));
 
+        if ($args === ['branch', '--show-current']) {
+            return ['success' => true, 'output' => $env->branch, 'exit_code' => 0];
+        }
+
+        if ($args === ['status', '--short']) {
+            return ['success' => true, 'output' => " M composer.lock\n", 'exit_code' => 0];
+        }
+
+        if ($args === ['diff', '--cached', '--name-status'] || (($args[0] ?? null) === 'diff' && ($args[1] ?? null) === '--name-status')) {
+            return ['success' => true, 'output' => "M\tcomposer.lock\n", 'exit_code' => 0];
+        }
+
         return ['success' => true, 'output' => '[MOCK] git ' . implode(' ', $args), 'exit_code' => 0];
     }
 
