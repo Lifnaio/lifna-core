@@ -259,7 +259,10 @@ class GitHubService
             ['merge_method' => 'merge'],
         );
         if (! $response->successful() || $response->json('merged') !== true) {
-            throw new RuntimeException('GitHub could not merge the Pilot pull request: ' . trim((string) $response->json('message', 'Unknown error.')));
+            $message = $response->json('message', 'Unknown error.');
+            $reason = is_scalar($message) ? trim((string) $message) : 'Unknown error.';
+
+            throw new RuntimeException('GitHub could not merge the Pilot pull request: ' . $reason);
         }
     }
 
