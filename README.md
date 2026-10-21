@@ -250,6 +250,8 @@ docker image inspect lifna/drupal-runner:8.3 lifna/drupal-runner:8.4
 
 Lifna currently exposes PHP `8.3` and `8.4` during site creation and on the project Runtime card. Runtime selection is site-wide: production, staging, and preview environments all use the site's configured PHP version. Changing it requires confirmation, then Lifna restarts each provisioned environment so containers pick up the new runner image. The runner images contain Apache, Composer, Git, Node/npm, SQLite, MariaDB client tooling, PHP `pdo_mysql`/`mysqli`/`bcmath`, and the Lifna bootstrap scripts:
 
+For emergency PHP security updates, use the [PHP security rollout runbook](docs/php-security-rollout.md). Rebuilding the images does not update existing containers.
+
 - `entrypoint.sh` scaffolds or clones a Drupal codebase and starts Apache.
 - `lifna-heal.sh` repeatedly repairs known partial Drupal CMS install states during first boot.
 - `lifna-sqlite3mysql` wraps SQLite to MariaDB conversion with Drupal's `NOCASE_UTF8` collation registered.
