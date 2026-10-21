@@ -493,6 +493,7 @@ test('runner supports current Drupal commerce platform requirements', function (
         ->toContain('bcmath')
         ->and($build)
         ->toContain('for version in 8.3 8.4')
+        ->toContain('docker build --pull')
         ->toContain('lifna/drupal-runner:${version}')
         ->toContain('lifna/drupal-runner:1.0')
         ->and($workflow)
