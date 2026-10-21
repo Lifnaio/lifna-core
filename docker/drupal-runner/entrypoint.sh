@@ -118,7 +118,7 @@ $root = $json["extra"]["drupal-scaffold"]["locations"]["web-root"] ?? "";
 if (! is_string($root) || $root === "") {
     exit(0);
 }
-$root = trim($root, "/");
+$root = implode("/", array_filter(explode("/", trim($root, "/")), fn ($part) => $part !== "" && $part !== "."));
 echo $root === "" || $root === "." ? "/var/www/html" : "/var/www/html/" . $root;
 ' 2>/dev/null || true)"
 
@@ -190,7 +190,7 @@ a2enconf lifna-site-controls >/dev/null 2>&1 || true
 # Ensure settings.php exists with a SQLite config so drush can bootstrap
 # even before the user has completed the web installer (needed for sync-into-empty-env).
 if [ -f "${DRUPAL_DOCROOT}/sites/default/default.settings.php" ]; then
-    DRUPAL_DOCROOT="${DRUPAL_DOCROOT}" sudo -u www-data bash -c '
+    sudo -u www-data env "DRUPAL_DOCROOT=${DRUPAL_DOCROOT}" "LIFNA_SITE_URL=${LIFNA_SITE_URL:-}" bash -c '
         settings_dir="${DRUPAL_DOCROOT}/sites/default"
         settings_file="${settings_dir}/settings.php"
 
@@ -245,7 +245,7 @@ fi
 # tenant root land on the styled installer until the user completes setup.
 if [ -f /var/www/html/.lifna-install-pending ] && [ -f "${DRUPAL_DOCROOT}/.htaccess" ]; then
     if ! grep -q "LIFNA_INSTALLER_REDIRECT" "${DRUPAL_DOCROOT}/.htaccess"; then
-        DRUPAL_DOCROOT="${DRUPAL_DOCROOT}" sudo -u www-data bash -c 'python3 - <<'"'"'PY'"'"'
+        sudo -u www-data env "DRUPAL_DOCROOT=${DRUPAL_DOCROOT}" bash -c 'python3 - <<'"'"'PY'"'"'
 import os
 from pathlib import Path
 
