@@ -1732,7 +1732,7 @@ $root = $json["extra"]["drupal-scaffold"]["locations"]["web-root"] ?? "";
 if (! is_string($root) || $root === "") {
     exit(0);
 }
-$root = trim($root, "/");
+$root = implode("/", array_filter(explode("/", trim($root, "/")), fn ($part) => $part !== "" && $part !== "."));
 echo $root === "" || $root === "." ? "/var/www/html" : "/var/www/html/" . $root;
 ' 2>/dev/null || true)"
 if [ -n "${composer_docroot}" ] && [ -f "${composer_docroot}/index.php" ] && [ -d "${composer_docroot}/core" ]; then

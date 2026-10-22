@@ -389,6 +389,31 @@ test('runner supports legacy root Drupal docroots without masking missing Drupal
         ->toContain('did not create a Drupal document root');
 });
 
+test('composer docroot detection normalizes relative path components', function (string $root, string $expected): void {
+    $composer = tempnam(sys_get_temp_dir(), 'lifna-composer-');
+    file_put_contents($composer, json_encode(['extra' => ['drupal-scaffold' => ['locations' => ['web-root' => $root]]]]));
+
+    try {
+        foreach ([base_path('docker/drupal-runner/entrypoint.sh'), app_path('Services/RealSiteProvisioningService.php')] as $file) {
+            $source = file_get_contents($file);
+            preg_match("/php -r '\\n(.*?)\\n' 2>\/dev\/null/s", $source, $matches);
+            expect($matches)->toHaveCount(2);
+
+            $code = str_replace('"/var/www/html/composer.json"', var_export($composer, true), $matches[1]);
+            $process = new Symfony\Component\Process\Process([PHP_BINARY, '-r', $code]);
+            $process->mustRun();
+            expect($process->getOutput())->toBe($expected);
+        }
+    } finally {
+        unlink($composer);
+    }
+})->with([
+    ['./web', '/var/www/html/web'],
+    ['web/', '/var/www/html/web'],
+    ['./public_html', '/var/www/html/public_html'],
+    ['.', '/var/www/html'],
+]);
+
 test('runner redirects pending installs to Drupal installer', function (): void {
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
     $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
