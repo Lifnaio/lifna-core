@@ -443,7 +443,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
             $container,
-            'composer', 'install', '--no-interaction', '--prefer-dist', '--optimize-autoloader',
+            'sh', '-lc', 'rm -rf vendor && composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader',
         ];
 
         return $this->runProcess($args, timeout: 600);
