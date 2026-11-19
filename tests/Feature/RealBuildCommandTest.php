@@ -34,6 +34,33 @@ SH);
     @unlink($capturePath);
 });
 
+test('production composer installs exclude development dependencies', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n' "$@" > {$escapedCapturePath}
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->runComposerInstall($env);
+
+    expect($result['success'])->toBeTrue()
+        ->and(file_get_contents($capturePath))->toContain('rm -rf vendor')
+        ->and(file_get_contents($capturePath))->toContain('composer install --no-dev');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+});
+
 test('real runtime repair checks for the managed settings include statement', function (): void {
     $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
     $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
