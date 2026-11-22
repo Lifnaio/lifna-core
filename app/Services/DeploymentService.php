@@ -406,9 +406,7 @@ class DeploymentService
         if ($purge['attempted']) {
             $deployment->appendLog($purge['message']);
         }
-        if ($result['success']) {
-            $action->completeStep('cr');
-        }
+        $action->completeStep('cr');
 
         // Step 6: Health check
         $action->startStep('health', 95, 'Running health checks...');
