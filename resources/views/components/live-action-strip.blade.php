@@ -55,23 +55,35 @@
     <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
             <div class="flex items-center gap-4">
-                <div data-operation-icon class="flex h-14 w-14 items-center justify-center rounded-full bg-{{ $stateTone }}-100 text-{{ $stateTone }}-700 sm:h-16 sm:w-16">
-                    <iconify-icon icon="{{ $action->status === 'success' ? 'lucide:check' : ($action->status === 'failed' ? 'lucide:x' : 'lucide:loader-2') }}" class="text-3xl {{ $isComplete ? '' : 'animate-spin' }}"></iconify-icon>
+                <div data-operation-icon
+                    class="flex h-14 w-14 items-center justify-center rounded-full bg-{{ $stateTone }}-100 text-{{ $stateTone }}-700 sm:h-16 sm:w-16">
+                    <iconify-icon icon="{{ $action->status === 'success' ? 'lucide:check' : ($action->status === 'failed' ? 'lucide:x' : 'lucide:loader-2') }}"
+                        class="text-3xl {{ $isComplete ? '' : 'animate-spin' }}"></iconify-icon>
                 </div>
                 <div>
                     <p data-operation-headline class="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">{{ $headline }}</p>
                     <p class="mt-1.5 text-sm text-slate-600 sm:text-base">
                         <span class="tabular-nums">Elapsed <span data-elapsed>{{ $elapsedLabel }}</span></span>
-                        @if (filled(($action->metadata ?? [])['branch'] ?? null)) · <code class="rounded bg-slate-100 px-2 py-0.5 font-mono text-slate-700">{{ $action->metadata['branch'] }}</code>@endif
-                        @if (filled($trigger)) · {{ ucfirst(str_replace('_', ' ', $trigger)) }}@endif
-                        @if ($action->user) · {{ $action->user->name }}@endif
+                        @if (filled(($action->metadata ?? [])['branch'] ?? null))
+                            · <code class="rounded bg-slate-100 px-2 py-0.5 font-mono text-slate-700">{{ $action->metadata['branch'] }}</code>
+                        @endif
+                        @if (filled($trigger))
+                            · {{ ucfirst(str_replace('_', ' ', $trigger)) }}
+                        @endif
+                        @if ($action->user)
+                            · {{ $action->user->name }}
+                        @endif
                     </p>
                 </div>
             </div>
             @if (filled($action->metadata['commit_hash'] ?? null) || filled($action->metadata['commit_message'] ?? null))
                 <p class="mt-2 truncate text-xs text-slate-500 sm:ml-20">
-                    @if (filled($action->metadata['commit_hash'] ?? null))<code>{{ str($action->metadata['commit_hash'])->limit(8, '') }}</code>@endif
-                    @if (filled($action->metadata['commit_message'] ?? null)) · {{ $action->metadata['commit_message'] }}@endif
+                    @if (filled($action->metadata['commit_hash'] ?? null))
+                        <code>{{ str($action->metadata['commit_hash'])->limit(8, '') }}</code>
+                    @endif
+                    @if (filled($action->metadata['commit_message'] ?? null))
+                        · {{ $action->metadata['commit_message'] }}
+                    @endif
                 </p>
             @endif
         </div>
@@ -116,32 +128,36 @@
                         default => 'border-slate-300 text-slate-400',
                     };
                 @endphp
-                <li data-operation-step data-step-key="{{ $operationStep['key'] }}" class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-5 sm:grid-cols-[40px_minmax(0,1fr)]">
+                <li data-operation-step data-step-key="{{ $operationStep['key'] }}"
+                    class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-5 sm:grid-cols-[40px_minmax(0,1fr)]">
                     <div class="flex flex-col items-center" aria-hidden="true">
-                        <span data-step-icon class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-white' }} sm:h-9 sm:w-9 {{ $iconTone }}">
-                        @if ($stepStatus === 'success')
-                            <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
-                        @elseif ($stepStatus === 'failed')
-                            <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
-                        @elseif ($stepStatus === 'warning')
-                            <iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>
-                        @elseif ($stepStatus === 'running')
-                            <iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>
-                        @else
-                            <span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>
-                        @endif
+                        <span data-step-icon
+                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-white' }} sm:h-9 sm:w-9 {{ $iconTone }}">
+                            @if ($stepStatus === 'success')
+                                <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                            @elseif ($stepStatus === 'failed')
+                                <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
+                            @elseif ($stepStatus === 'warning')
+                                <iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>
+                            @elseif ($stepStatus === 'running')
+                                <iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>
+                            @else
+                                <span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>
+                            @endif
                         </span>
-                        @if (! $loop->last)
+                        @if (!$loop->last)
                             <span class="w-px flex-1 bg-slate-200"></span>
                         @endif
                     </div>
-                    <span data-step-content class="min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 {{ $contentTone }}">{{ $operationStep['label'] }}</span>
+                    <span data-step-content
+                        class="min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 {{ $contentTone }}">{{ $operationStep['label'] }}</span>
                 </li>
             @endforeach
         </ol>
     @endif
     <details class="mt-5 border-t-2 border-slate-200 pt-5" data-operation-log>
-        <summary class="cursor-pointer text-lg font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">Show live logs</summary>
+        <summary class="cursor-pointer text-lg font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">Show
+            live logs</summary>
         <div class="mt-2 flex items-center justify-end gap-3">
             <a href="{{ route('actions.show', [$site->slug, $action->id]) }}" class="text-xs font-medium text-slate-600 hover:text-slate-900">Open full log</a>
             <button type="button" data-copy-log class="text-xs font-medium text-slate-600 hover:text-slate-900">Copy logs</button>

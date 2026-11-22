@@ -64,7 +64,7 @@
                 display: none;
             }
 
-            #desktop-sidebar.sidebar-collapsed > div > div:first-child {
+            #desktop-sidebar.sidebar-collapsed>div>div:first-child {
                 padding-inline: 0;
             }
 
@@ -128,11 +128,11 @@
                 border-radius: 0.5rem;
             }
 
-            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button > span > span:not(:first-child) {
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button>span>span:not(:first-child) {
                 display: none;
             }
 
-            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button > span > span:first-child {
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button>span>span:first-child {
                 height: 20px;
                 width: 20px;
                 border: 0;
@@ -142,8 +142,13 @@
         }
 
         @keyframes lifna-shimmer {
-            0% { background-position: -30% 0; }
-            100% { background-position: 130% 0; }
+            0% {
+                background-position: -30% 0;
+            }
+
+            100% {
+                background-position: 130% 0;
+            }
         }
     </style>
 </head>
@@ -328,7 +333,8 @@
             {{-- Mobile sidebar overlay --}}
             <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
                 <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-                <aside data-mobile-sidebar-panel tabindex="-1" role="dialog" aria-modal="true" aria-label="Lifna navigation" class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
+                <aside data-mobile-sidebar-panel tabindex="-1" role="dialog" aria-modal="true" aria-label="Lifna navigation"
+                    class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
                         'contextSite' => $contextSite,
@@ -422,37 +428,42 @@
                         const state = step.status || 'pending';
                         if (content) {
                             content.className = 'min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 ' + (
-                            state === 'success' ? 'text-slate-900' :
-                            state === 'failed' ? 'text-red-800' :
-                            state === 'warning' ? 'text-amber-800' :
-                            state === 'running' ? 'rounded-full bg-purple-50 px-6 py-3 text-purple-950 font-bold' :
-                            'text-slate-600'
+                                state === 'success' ? 'text-slate-900' :
+                                state === 'failed' ? 'text-red-800' :
+                                state === 'warning' ? 'text-amber-800' :
+                                state === 'running' ? 'rounded-full bg-purple-50 px-6 py-3 text-purple-950 font-bold' :
+                                'text-slate-600'
                             );
                         }
                         if (icon) {
-                            icon.className = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-white sm:h-9 sm:w-9 ' + (
-                                state === 'success' ? 'border-emerald-500 bg-emerald-500 text-white' :
-                                state === 'failed' ? 'border-red-600 text-red-600' :
-                                state === 'warning' ? 'border-amber-600 text-amber-600' :
-                                state === 'running' ? 'border-purple-600 text-purple-700' :
-                                'border-slate-300 text-slate-400'
-                            );
-                            icon.innerHTML = state === 'success'
-                                ? '<iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>'
-                                : state === 'failed'
-                                    ? '<iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>'
-                                    : state === 'warning'
-                                        ? '<iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>'
-                                    : state === 'running'
-                                    ? '<iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>'
-                                    : '<span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>';
+                            icon.className = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-white sm:h-9 sm:w-9 ' +
+                                (
+                                    state === 'success' ? 'border-emerald-500 bg-emerald-500 text-white' :
+                                    state === 'failed' ? 'border-red-600 text-red-600' :
+                                    state === 'warning' ? 'border-amber-600 text-amber-600' :
+                                    state === 'running' ? 'border-purple-600 text-purple-700' :
+                                    'border-slate-300 text-slate-400'
+                                );
+                            icon.innerHTML = state === 'success' ?
+                                '<iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>' :
+                                state === 'failed' ?
+                                '<iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>' :
+                                state === 'warning' ?
+                                '<iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>' :
+                                state === 'running' ?
+                                '<iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>' :
+                                '<span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>';
                         }
                     });
                 };
 
                 async function tick() {
                     try {
-                        const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                        const response = await fetch(url, {
+                            headers: {
+                                'Accept': 'application/json'
+                            }
+                        });
                         if (!response.ok) throw new Error('HTTP ' + response.status);
                         const data = await response.json();
                         const pct = Math.max(0, Math.min(100, data.progress || 0));
@@ -510,7 +521,9 @@
                 navigator.clipboard?.writeText(log).then(() => {
                     const label = button.textContent;
                     button.textContent = 'Copied';
-                    window.setTimeout(() => { button.textContent = label; }, 1500);
+                    window.setTimeout(() => {
+                        button.textContent = label;
+                    }, 1500);
                 });
             });
 

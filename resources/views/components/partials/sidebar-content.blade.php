@@ -248,8 +248,7 @@
 
 {{-- User block at bottom --}}
 <div class="border-t border-slate-200 bg-slate-50 p-3">
-    <a href="{{ route('account.show') }}"
-        data-account-toggle
+    <a href="{{ route('account.show') }}" data-account-toggle
         class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
         <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 ring-1 ring-purple-200">
             <span class="text-sm font-semibold text-purple-700">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
