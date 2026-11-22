@@ -43,6 +43,113 @@
             font-family: 'Inter', sans-serif;
             background: #F8FAFC;
         }
+
+        @media (min-width: 1024px) {
+            #desktop-sidebar {
+                --sidebar-expanded-width: 236px;
+                --sidebar-collapsed-width: 72px;
+                width: var(--sidebar-expanded-width);
+                transition: width 150ms ease;
+            }
+
+            #desktop-sidebar.sidebar-collapsed {
+                width: var(--sidebar-collapsed-width);
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-label],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-heading],
+            #desktop-sidebar.sidebar-collapsed [data-site-switcher-label],
+            #desktop-sidebar.sidebar-collapsed nav .truncate,
+            #desktop-sidebar.sidebar-collapsed [data-account-details] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed>div>div:first-child {
+                padding-inline: 0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-header] {
+                display: flex;
+                height: 64px;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-brand] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand] {
+                display: inline-flex;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:hover [data-sidebar-expand-mark],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:focus-visible [data-sidebar-expand-mark] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:hover [data-sidebar-expand-icon],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:focus-visible [data-sidebar-expand-icon] {
+                display: inline-flex;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-collapse] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed nav a,
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle] {
+                justify-content: center;
+                height: 48px;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] {
+                display: flex;
+                width: 48px;
+                justify-content: center;
+                margin: 4px auto 0;
+                padding: 4px 0 0;
+                border-top: 1px solid #e2e8f0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button {
+                display: grid;
+                width: 48px;
+                min-width: 48px;
+                max-width: 48px;
+                height: 48px;
+                flex: 0 0 48px;
+                place-items: center;
+                gap: 0;
+                padding: 0;
+                border-color: transparent;
+                background: transparent;
+                border-radius: 0.5rem;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button>span>span:not(:first-child) {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button>span>span:first-child {
+                height: 20px;
+                width: 20px;
+                border: 0;
+                background: transparent;
+                padding: 0;
+            }
+        }
+
+        @keyframes lifna-shimmer {
+            0% {
+                background-position: -30% 0;
+            }
+
+            100% {
+                background-position: 130% 0;
+            }
+        }
     </style>
 </head>
 
@@ -226,7 +333,8 @@
             {{-- Mobile sidebar overlay --}}
             <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
                 <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-                <aside class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
+                <aside data-mobile-sidebar-panel tabindex="-1" role="dialog" aria-modal="true" aria-label="Lifna navigation"
+                    class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
                         'contextSite' => $contextSite,
@@ -237,7 +345,7 @@
             </div>
 
             {{-- Desktop sidebar --}}
-            <aside class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-shrink-0 w-72 border-r border-slate-200 bg-white">
+            <aside id="desktop-sidebar" class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-shrink-0 border-r border-slate-200 bg-white">
                 <div class="flex flex-col w-full">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
@@ -296,6 +404,129 @@
 
     <script>
         (function() {
+            window.lifnaPollLiveAction = function(strip) {
+                if (!strip || strip.dataset.polling === 'true') return;
+
+                strip.dataset.polling = 'true';
+                const url = strip.dataset.pollUrl;
+                const startedAt = Date.now() - parseElapsedSeconds(strip.querySelector('[data-elapsed]')?.textContent || '0s') * 1000;
+                const barEl = strip.querySelector('[data-progress-bar]');
+                const pctEl = strip.querySelector('[data-progress-pct]');
+                const stepWrap = strip.querySelector('[data-step]');
+                const stepEl = strip.querySelector('[data-step-text]');
+                const elapsedEl = strip.querySelector('[data-elapsed]');
+                const shimmer = strip.querySelector('[data-shimmer]');
+                let lastPct = parseInt(pctEl?.textContent ?? '0', 10);
+                let lastChangeMs = Date.now();
+
+                const updateOperationSteps = steps => {
+                    steps.forEach(step => {
+                        const item = strip.querySelector(`[data-operation-step][data-step-key="${step.key}"]`);
+                        if (!item) return;
+                        const icon = item.querySelector('[data-step-icon]');
+                        const content = item.querySelector('[data-step-content]');
+                        const state = step.status || 'pending';
+                        if (content) {
+                            content.className = 'min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 ' + (
+                                state === 'success' ? 'text-slate-900' :
+                                state === 'failed' ? 'text-red-800' :
+                                state === 'warning' ? 'text-amber-800' :
+                                state === 'running' ? 'rounded-full bg-purple-50 px-6 py-3 text-purple-950 font-bold' :
+                                'text-slate-600'
+                            );
+                        }
+                        if (icon) {
+                            icon.className = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-white sm:h-9 sm:w-9 ' +
+                                (
+                                    state === 'success' ? 'border-emerald-500 bg-emerald-500 text-white' :
+                                    state === 'failed' ? 'border-red-600 text-red-600' :
+                                    state === 'warning' ? 'border-amber-600 text-amber-600' :
+                                    state === 'running' ? 'border-purple-600 text-purple-700' :
+                                    'border-slate-300 text-slate-400'
+                                );
+                            icon.innerHTML = state === 'success' ?
+                                '<iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>' :
+                                state === 'failed' ?
+                                '<iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>' :
+                                state === 'warning' ?
+                                '<iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>' :
+                                state === 'running' ?
+                                '<iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>' :
+                                '<span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>';
+                        }
+                    });
+                };
+
+                async function tick() {
+                    try {
+                        const response = await fetch(url, {
+                            headers: {
+                                'Accept': 'application/json'
+                            }
+                        });
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        const data = await response.json();
+                        const pct = Math.max(0, Math.min(100, data.progress || 0));
+                        if (pct !== lastPct) {
+                            lastPct = pct;
+                            lastChangeMs = Date.now();
+                        }
+                        if (barEl) barEl.style.width = pct + '%';
+                        if (pctEl) pctEl.textContent = pct + '%';
+                        strip.setAttribute('aria-valuenow', pct);
+                        updateOperationSteps(data.steps || []);
+
+                        if (stepEl && data.message) {
+                            stepEl.textContent = data.message;
+                            stepWrap?.classList.remove('hidden');
+                        }
+
+                        const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+                        if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsedSec);
+                        if (shimmer) shimmer.style.opacity = (Date.now() - lastChangeMs) > 3000 && data.is_running ? '1' : '0';
+                        const log = strip.querySelector('[data-log-preview]');
+                        if (log && data.log && log.textContent !== data.log) log.textContent = data.log;
+
+                        if (!data.is_running) {
+                            if (data.panel_html) {
+                                strip.replaceWith(document.createRange().createContextualFragment(data.panel_html));
+                            }
+                            return;
+                        }
+                    } catch (error) {
+                        // A transient network failure should not make the deploy panel disappear.
+                    }
+                    window.setTimeout(tick, 2000);
+                }
+
+                tick();
+            };
+
+            function parseElapsedSeconds(label) {
+                const match = /^(?:(\d+)m\s+)?(\d+)s$/.exec(label.trim());
+                return match ? (parseInt(match[1] || '0', 10) * 60) + parseInt(match[2], 10) : 0;
+            }
+
+            function formatElapsed(seconds) {
+                return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+            }
+
+            document.querySelectorAll('[data-live-action]').forEach(window.lifnaPollLiveAction);
+
+            document.addEventListener('click', event => {
+                const button = event.target.closest('[data-copy-log]');
+                if (!button) return;
+
+                const log = button.closest('[data-live-action]')?.querySelector('[data-log-preview]')?.textContent || '';
+                navigator.clipboard?.writeText(log).then(() => {
+                    const label = button.textContent;
+                    button.textContent = 'Copied';
+                    window.setTimeout(() => {
+                        button.textContent = label;
+                    }, 1500);
+                });
+            });
+
             const sidebar = document.getElementById('mobile-sidebar');
             const open = document.getElementById('mobile-menu-toggle');
             if (sidebar && open) {

@@ -77,22 +77,26 @@ class SyncService
         $action = $this->recorder->start('sync', $site, $target, $user, "Sync ({$mode}) from {$source->name}");
         $action->update(['metadata' => ['source_id' => $source->id, 'mode' => $mode]]);
 
-        $progress = function (int $pct, string $msg) use ($target, $action): void {
+        $progress = function (int $pct, string $msg, ?string $step = null) use ($target, $action): void {
             $target->update(['health_message' => "{$pct}% — {$msg}"]);
-            $action->progress($pct, $msg);
+            if ($step) {
+                $action->startStep($step, $pct, $msg);
+            } else {
+                $action->progress($pct, $msg);
+            }
         };
 
-        $progress(5, 'Checking target environment...');
+        $progress(5, 'Checking target environment...', 'prepare');
         $bootstrap = $this->provisioner->runDrushCommand($target, 'status --field=bootstrap');
         $targetReady = $bootstrap['success'] && stripos((string) $bootstrap['output'], 'Successful') !== false;
 
         if ($targetReady && $doData) {
-            $progress(10, 'Backing up target (rollback safety)...');
+            $progress(10, 'Backing up target (rollback safety)...', 'backup');
             $this->backupService->createPreSyncBackup($site, $target);
         }
 
         if ($doCode) {
-            $progress(20, 'Syncing composer dependencies (modules)...');
+            $progress(20, 'Syncing composer dependencies (modules)...', 'code');
             $codeResult = $this->provisioner->syncCodebase($source, $target);
             if (! $codeResult['success']) {
                 $msg = 'Sync failed during codebase copy: ' . substr(trim((string) $codeResult['output']), -2000);
@@ -122,7 +126,7 @@ class SyncService
         }
 
         if ($doData) {
-            $progress(35, 'Snapshotting source database & files...');
+            $progress(35, 'Snapshotting source database & files...', 'snapshot');
             $sourceSnapshot = $this->backupService->createManualBackup($site, $source, $user ?? $site->user);
 
             if ($sourceSnapshot->status !== 'complete') {
@@ -133,7 +137,7 @@ class SyncService
                 return;
             }
 
-            $progress(55, 'Restoring database into target...');
+            $progress(55, 'Restoring database into target...', 'database');
             $dbResult = $this->provisioner->restoreDatabase($target, $sourceSnapshot->db_path);
             if (! $dbResult['success']) {
                 $msg = 'Sync failed during database restore: ' . substr(trim((string) $dbResult['output']), -2000);
@@ -143,7 +147,7 @@ class SyncService
                 return;
             }
 
-            $progress(80, 'Restoring files into target...');
+            $progress(80, 'Restoring files into target...', 'files');
             $filesResult = $this->provisioner->restoreFiles($target, $sourceSnapshot->files_path);
             if (! $filesResult['success']) {
                 $msg = 'Sync failed during files restore: ' . substr(trim((string) $filesResult['output']), -2000);
@@ -154,7 +158,7 @@ class SyncService
             }
         }
 
-        $progress(95, 'Rebuilding caches & running database updates...');
+        $progress(95, 'Rebuilding caches & running database updates...', 'verify');
         $this->provisioner->runDrushCommand($target, 'updb -y');
         $cache = $this->provisioner->runDrushCommand($target, 'cache:rebuild');
         if ($cache['success']) {

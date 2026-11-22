@@ -16,7 +16,7 @@ class Environment extends Model
 
     protected $fillable = [
         'site_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
-        'is_primary', 'php_version', 'server_path', 'database_name', 'port',
+        'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
         'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode',
         'last_deploy_at', 'last_health_check_at',
         'health_ok', 'health_message',

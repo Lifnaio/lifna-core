@@ -21,11 +21,24 @@
 
 {{-- Logo + project switcher --}}
 <div class="px-4 pt-4 pb-3">
-    <div class="flex items-center justify-between gap-3 px-1">
-        <a href="{{ route('dashboard') }}"
-            class="flex items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-300">
+    <div data-sidebar-header class="grid grid-cols-[minmax(0,1fr)_40px] items-center gap-1 px-1 pb-3">
+        <a href="{{ route('dashboard') }}" data-sidebar-brand
+            class="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-300">
             <x-application-logo markClass="w-10 h-10 rounded-xl" textClass="text-2xl font-extrabold tracking-tight text-slate-950" />
         </a>
+        <button type="button" data-sidebar-expand-brand title="Expand sidebar"
+            class="hidden h-12 w-12 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
+            aria-label="Expand sidebar" aria-controls="desktop-sidebar">
+            <span data-sidebar-expand-mark class="flex h-10 w-10 items-center justify-center">
+                <x-application-logo :showText="false" markClass="h-10 w-10 rounded-lg" />
+            </span>
+            <iconify-icon data-sidebar-expand-icon icon="lucide:panel-left-open" class="hidden text-xl" aria-hidden="true"></iconify-icon>
+        </button>
+        <button type="button" data-sidebar-collapse
+            class="hidden h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 lg:flex"
+            aria-label="Collapse sidebar" aria-controls="desktop-sidebar" aria-expanded="true">
+            <iconify-icon icon="lucide:panel-left-close" class="text-xl"></iconify-icon>
+        </button>
         <button type="button" data-sidebar-close
             class="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
             aria-label="Close navigation">
@@ -47,7 +60,7 @@
                             <iconify-icon icon="lucide:chevrons-up-down"
                                 class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-slate-700"></iconify-icon>
                         </span>
-                        <span class="mt-1 block truncate text-sm font-bold text-slate-950">{{ $contextSite->name }}</span>
+                        <span data-site-switcher-label class="mt-1 block truncate text-sm font-bold text-slate-950">{{ $contextSite->name }}</span>
                         <span
                             class="mt-2 inline-flex max-w-full items-center rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ring-1 {{ $siteStatusTone }}">
                             {{ str_replace('_', ' ', $contextSite->status) }}
@@ -235,12 +248,12 @@
 
 {{-- User block at bottom --}}
 <div class="border-t border-slate-200 bg-slate-50 p-3">
-    <a href="{{ route('account.show') }}"
+    <a href="{{ route('account.show') }}" data-account-toggle
         class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
         <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 ring-1 ring-purple-200">
             <span class="text-sm font-semibold text-purple-700">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
         </div>
-        <div class="flex-1 min-w-0">
+        <div data-account-details class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-slate-900 truncate">{{ auth()->user()->name }}</p>
             <p class="text-xs text-slate-500 truncate">{{ auth()->user()->email }}</p>
         </div>
@@ -258,6 +271,37 @@
 
 <script>
     (function() {
+        const sidebarPreferenceKey = 'lifna-sidebar-collapsed';
+
+        const bindSidebarCollapse = () => {
+            const desktopSidebar = document.getElementById('desktop-sidebar');
+            if (!desktopSidebar) return;
+
+            const setCollapsed = collapsed => {
+                desktopSidebar.classList.toggle('sidebar-collapsed', collapsed);
+                document.querySelectorAll('[data-sidebar-collapse]').forEach(button => {
+                    button.setAttribute('aria-expanded', String(!collapsed));
+                });
+                document.querySelectorAll('[data-sidebar-expand-brand]').forEach(button => {
+                    button.setAttribute('aria-expanded', String(!collapsed));
+                });
+                localStorage.setItem(sidebarPreferenceKey, String(collapsed));
+            };
+
+            setCollapsed(localStorage.getItem(sidebarPreferenceKey) === 'true');
+
+            document.querySelectorAll('[data-sidebar-collapse], [data-sidebar-expand-brand]').forEach(button => {
+                if (button.dataset.sidebarCollapseReady === 'true') return;
+
+                button.addEventListener('click', () => {
+                    setCollapsed(!desktopSidebar.classList.contains('sidebar-collapsed'));
+                });
+                button.dataset.sidebarCollapseReady = 'true';
+            });
+        };
+
+        bindSidebarCollapse();
+
         const bindSwitchers = () => {
             document.querySelectorAll('[data-project-switcher]').forEach(switcher => {
                 if (switcher.dataset.projectSwitcherReady === 'true') return;

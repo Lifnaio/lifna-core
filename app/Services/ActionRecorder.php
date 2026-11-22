@@ -15,7 +15,7 @@ class ActionRecorder
 {
     public function start(string $type, ?Site $site, ?Environment $env, ?User $user, string $message = ''): Action
     {
-        return Action::create([
+        $action = Action::create([
             'site_id' => $site?->id ?? $env?->site_id,
             'environment_id' => $env?->id,
             'user_id' => $user?->id,
@@ -26,5 +26,39 @@ class ActionRecorder
             'log' => '[' . now()->toTimeString() . '] ' . $message . "\n",
             'started_at' => now(),
         ]);
+
+        $steps = match ($type) {
+            'deploy' => [
+                ['key' => 'backup', 'label' => 'Creating pre-deployment backup'],
+                ['key' => 'prepare_release', 'label' => 'Preparing the release'],
+                ['key' => 'composer', 'label' => 'Installing Composer dependencies'],
+                ['key' => 'updb', 'label' => 'Applying database updates'],
+                ['key' => 'cim', 'label' => 'Importing configuration'],
+                ['key' => 'cr', 'label' => 'Rebuilding Drupal caches'],
+                ['key' => 'health', 'label' => 'Running health checks'],
+            ],
+            'provision' => [
+                ['key' => 'allocate', 'label' => 'Allocating resources'],
+                ['key' => 'runtime', 'label' => 'Preparing runtime and services'],
+                ['key' => 'environment', 'label' => 'Creating the Drupal environment'],
+                ['key' => 'deploy', 'label' => 'Deploying Drupal'],
+                ['key' => 'health', 'label' => 'Performing health checks'],
+            ],
+            'sync' => [
+                ['key' => 'prepare', 'label' => 'Preparing target environment'],
+                ['key' => 'backup', 'label' => 'Backing up destination'],
+                ['key' => 'code', 'label' => 'Synchronising code and dependencies'],
+                ['key' => 'snapshot', 'label' => 'Preparing source snapshot'],
+                ['key' => 'database', 'label' => 'Importing database'],
+                ['key' => 'files', 'label' => 'Synchronising files'],
+                ['key' => 'verify', 'label' => 'Clearing caches and verifying environment'],
+            ],
+            default => [],
+        };
+        if ($steps !== []) {
+            $action->setSteps($steps);
+        }
+
+        return $action;
     }
 }

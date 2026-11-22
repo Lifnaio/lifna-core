@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\LogRedactor;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -9,12 +10,13 @@ class Action extends Model
 {
     protected $fillable = [
         'site_id', 'environment_id', 'user_id',
-        'type', 'status', 'progress', 'message', 'log', 'metadata',
+        'type', 'status', 'progress', 'message', 'log', 'metadata', 'steps',
         'started_at', 'finished_at', 'duration_seconds',
     ];
 
     protected $casts = [
         'metadata' => 'array',
+        'steps' => 'array',
         'started_at' => 'datetime',
         'finished_at' => 'datetime',
         'duration_seconds' => 'integer',
@@ -44,10 +46,39 @@ class Action extends Model
         return in_array($this->status, ['pending', 'running'], true);
     }
 
+    public function getOperationStateAttribute(): string
+    {
+        if ($this->status === 'pending') {
+            return 'Queued';
+        }
+        if ($this->status === 'success') {
+            return 'Completed';
+        }
+        if ($this->status === 'failed') {
+            return 'Failed';
+        }
+        if ($this->status === 'cancelled') {
+            return 'Cancelled';
+        }
+
+        $currentStep = collect($this->steps ?? [])->firstWhere('status', 'running');
+
+        return match ($currentStep['key'] ?? null) {
+            'backup', 'prepare_release', 'prepare', 'allocate', 'runtime', 'environment' => 'Preparing',
+            'health', 'verify' => 'Verifying',
+            default => 'Deploying',
+        };
+    }
+
     public function appendLog(string $line): void
     {
         $this->log = ($this->log ?? '') . '[' . now()->toTimeString() . '] ' . $line . "\n";
         $this->save();
+    }
+
+    public function setLogAttribute(?string $value): void
+    {
+        $this->attributes['log'] = $value === null ? null : app(LogRedactor::class)->redact($value);
     }
 
     public function progress(int $pct, ?string $message = null): void
@@ -62,13 +93,78 @@ class Action extends Model
         }
     }
 
+    /** @param array<int, array{key: string, label: string, status?: string}> $steps */
+    public function setSteps(array $steps): void
+    {
+        $this->update([
+            'steps' => array_map(fn (array $step): array => [
+                ...$step,
+                'status' => $step['status'] ?? 'pending',
+            ], $steps),
+        ]);
+    }
+
+    public function startStep(string $key, int $progress, string $message): void
+    {
+        foreach ($this->steps ?? [] as $step) {
+            if (($step['status'] ?? null) === 'running' && ($step['key'] ?? null) !== $key) {
+                $this->updateStep((string) $step['key'], 'success');
+            }
+        }
+        $this->updateStep($key, 'running');
+        $this->progress($progress, $message);
+    }
+
+    public function completeStep(string $key): void
+    {
+        $this->updateStep($key, 'success');
+    }
+
+    public function skipStep(string $key): void
+    {
+        $this->updateStep($key, 'skipped');
+    }
+
+    public function warnStep(string $key): void
+    {
+        $this->updateStep($key, 'warning');
+    }
+
+    private function updateStep(string $key, string $status): void
+    {
+        $steps = $this->steps ?? [];
+        foreach ($steps as $index => $step) {
+            if (($step['key'] ?? null) !== $key) {
+                continue;
+            }
+
+            $steps[$index]['status'] = $status;
+            $steps[$index][$status === 'running' ? 'started_at' : 'finished_at'] = now()->toIso8601String();
+            $this->update(['steps' => $steps]);
+
+            return;
+        }
+    }
+
     public function succeed(string $message = 'Done.'): void
     {
         $finished = now();
+        $steps = array_map(function (array $step) use ($finished): array {
+            $status = $step['status'] ?? 'pending';
+            if ($status === 'running') {
+                $step['status'] = 'success';
+                $step['finished_at'] = $finished->toIso8601String();
+            } elseif ($status === 'pending') {
+                $step['status'] = 'skipped';
+            }
+
+            return $step;
+        }, $this->steps ?? []);
         $this->update([
             'status' => 'success',
             'progress' => 100,
             'message' => $message,
+            'steps' => $steps,
             'finished_at' => $finished,
             'duration_seconds' => $this->started_at ? (int) abs($this->started_at->diffInSeconds($finished)) : null,
         ]);
@@ -77,6 +173,12 @@ class Action extends Model
 
     public function fail(string $message): void
     {
+        foreach ($this->steps ?? [] as $step) {
+            if (($step['status'] ?? null) === 'running') {
+                $this->updateStep((string) $step['key'], 'failed');
+                break;
+            }
+        }
         $finished = now();
         $this->update([
             'status' => 'failed',
