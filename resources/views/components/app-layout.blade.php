@@ -43,6 +43,132 @@
             font-family: 'Inter', sans-serif;
             background: #F8FAFC;
         }
+
+        @media (min-width: 1024px) {
+            #desktop-sidebar {
+                --sidebar-expanded-width: 236px;
+                --sidebar-collapsed-width: 72px;
+                width: var(--sidebar-expanded-width);
+                transition: width 150ms ease;
+            }
+
+            #desktop-sidebar.sidebar-collapsed {
+                width: var(--sidebar-collapsed-width);
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-label],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-heading],
+            #desktop-sidebar.sidebar-collapsed [data-site-switcher-label],
+            #desktop-sidebar.sidebar-collapsed [data-account-details],
+            #desktop-sidebar.sidebar-collapsed [data-account-menu-label] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed nav p,
+            #desktop-sidebar.sidebar-collapsed nav .truncate {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-logo-wordmark],
+            #desktop-sidebar.sidebar-collapsed [data-site-switcher-chevron],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-link] [aria-label],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-link] [data-sidebar-label] + span {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed > div > div:first-child {
+                padding-inline: 0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-header] {
+                display: flex;
+                height: 64px;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-brand-area] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand] {
+                display: inline-flex;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:hover [data-sidebar-expand-mark],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:focus-visible [data-sidebar-expand-mark] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:hover [data-sidebar-expand-icon],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:focus-visible [data-sidebar-expand-icon] {
+                display: inline-flex;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-collapse] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-link],
+            #desktop-sidebar.sidebar-collapsed [data-site-switcher] button,
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle] {
+                justify-content: center;
+            }
+
+            #desktop-sidebar.sidebar-collapsed nav a {
+                justify-content: center;
+                height: 48px;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button,
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle] {
+                height: 48px;
+                padding-inline: 0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] {
+                display: flex;
+                width: 48px;
+                justify-content: center;
+                margin-top: 4px;
+                padding: 4px 0 0;
+                border-top: 1px solid #e2e8f0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button {
+                display: grid;
+                width: 48px;
+                min-width: 48px;
+                max-width: 48px;
+                flex: 0 0 48px;
+                place-items: center;
+                gap: 0;
+                padding: 0;
+                border-color: transparent;
+                background: transparent;
+                border-radius: 0.5rem;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button:hover,
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button:focus-visible {
+                border-color: #e9d5ff;
+                background: #f5f3ff;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-menu] {
+                left: 0;
+                right: auto;
+                width: 236px;
+            }
+
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #desktop-sidebar {
+                transition: none;
+            }
+        }
     </style>
 </head>
 
@@ -127,13 +253,13 @@
         {{-- Mobile sidebar overlay --}}
         <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
             <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-            <aside class="fixed inset-y-0 left-0 w-72 bg-[#080F24] shadow-2xl flex flex-col">
+            <aside data-mobile-sidebar-panel tabindex="-1" role="dialog" aria-modal="true" aria-label="Lifna navigation" class="fixed left-0 top-0 h-[100dvh] w-[min(300px,85vw)] border-r border-slate-200 bg-[#f7f6fb] flex flex-col">
                 @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
             </aside>
         </div>
 
         {{-- Desktop sidebar --}}
-        <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-[#080F24]">
+        <aside id="desktop-sidebar" class="hidden lg:flex lg:flex-shrink-0 w-[236px] border-r border-slate-200 bg-[#f7f6fb]">
             <div class="flex flex-col w-full">
                 @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
             </div>
@@ -189,13 +315,16 @@
             const sidebar = document.getElementById('mobile-sidebar');
             const open = document.getElementById('mobile-menu-toggle');
             if (sidebar && open) {
+                const focusableSelector = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
                 const setSidebarOpen = isOpen => {
                     sidebar.classList.toggle('hidden', !isOpen);
                     open.setAttribute('aria-expanded', String(isOpen));
                     document.body.classList.toggle('overflow-hidden', isOpen);
 
                     if (isOpen) {
-                        sidebar.querySelector('[data-sidebar-close]')?.focus();
+                        sidebar.querySelector('[data-mobile-sidebar-panel]')?.focus();
+                    } else {
+                        open.focus();
                     }
                 };
 
@@ -207,7 +336,21 @@
                 document.addEventListener('keydown', e => {
                     if (e.key === 'Escape' && !sidebar.classList.contains('hidden')) {
                         setSidebarOpen(false);
-                        open.focus();
+                    }
+
+                    if (e.key === 'Tab' && !sidebar.classList.contains('hidden')) {
+                        const focusable = [...sidebar.querySelectorAll(focusableSelector)];
+                        if (focusable.length === 0) return;
+
+                        const first = focusable[0];
+                        const last = focusable[focusable.length - 1];
+                        if (e.shiftKey && document.activeElement === first) {
+                            e.preventDefault();
+                            last.focus();
+                        } else if (!e.shiftKey && document.activeElement === last) {
+                            e.preventDefault();
+                            first.focus();
+                        }
                     }
                 });
             }

@@ -18,10 +18,17 @@ test('site sidebar exposes the active page and switcher controls', function (): 
     $html = $response->getContent();
 
     expect(substr_count((string) $html, 'aria-current="page"'))->toBe(2)
-        ->and(substr_count((string) $html, '<div class="relative mt-5" data-project-switcher>'))->toBe(2)
+        ->and(substr_count((string) $html, '<div class="relative px-1" data-project-switcher>'))->toBe(2)
         ->and($html)->toContain('Security updates')
         ->and($html)->toContain('aria-haspopup="menu"')
         ->and($html)->toContain('aria-expanded="false"')
+        ->and($html)->toContain('data-sidebar-collapse')
+        ->and($html)->toContain('data-sidebar-expand-brand')
+        ->and($html)->toContain('aria-label="Expand sidebar"')
+        ->and($html)->toContain('localStorage.setItem(sidebarPreferenceKey, String(collapsed))')
+        ->and($html)->toContain('Hosting')
+        ->and($html)->toContain('Workspace settings')
+        ->and($html)->toContain('Account settings')
         ->and($html)->toContain('lifnaProjectSwitcherDocumentReady')
         ->and($html)->toContain('Close navigation');
 });
