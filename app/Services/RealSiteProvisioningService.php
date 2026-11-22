@@ -880,11 +880,13 @@ SH,
     public function dumpFiles(Environment $env, string $outputPath): array
     {
         $container = $this->containerName($env->site, $env);
+        $docroot = $this->drupalDocrootFor($env);
+        $siteDefault = escapeshellarg("{$docroot}/sites/default");
 
         return $this->streamToFile([
             config('lifna.docker.binary'), 'exec', $container,
             'sh', '-lc',
-            'mkdir -p /var/www/html/web/sites/default/files && tar -czf - -C /var/www/html/web/sites/default files',
+            "mkdir -p {$siteDefault}/files && tar -czf - -C {$siteDefault} files",
         ], $outputPath, timeout: 1200);
     }
 
@@ -906,6 +908,10 @@ SH,
     public function restoreDatabase(Environment $env, string $inputPath): array
     {
         $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'output' => "Environment {$env->slug} has no site.", 'exit_code' => 1];
+        }
+
         if (! is_file($inputPath)) {
             return ['success' => false, 'output' => "Backup file missing: {$inputPath}", 'exit_code' => 1];
         }
@@ -914,7 +920,21 @@ SH,
         // inside the sidecar. mysqldump's default output includes
         // `DROP TABLE IF EXISTS` for each table, so this is safe to re-run
         // over a populated target DB without manual cleanup.
-        if ($site->usesMariadb() && $env->db_name && $env->db_user) {
+        if ($site->usesMariadb()) {
+            // A newly-created branch can reach this job before its credentials are
+            // persisted. Reconcile them here rather than falling through to SQLite.
+            $this->ensureSidecars($site, $env);
+            $this->ensureMariadbDatabaseAndUser($site, $env);
+            $fresh = $env->fresh(['site']);
+            if ($fresh instanceof Environment) {
+                $env = $fresh;
+                $site = $env->site;
+            }
+
+            if (! $site instanceof Site || ! $env->db_name || ! $env->db_user) {
+                return ['success' => false, 'output' => "MariaDB credentials are missing on {$env->slug}", 'exit_code' => 1];
+            }
+
             $envPwd = $env->getDbPasswordDecrypted();
             if (! $envPwd) {
                 return ['success' => false, 'output' => "No DB password on {$env->slug}", 'exit_code' => 1];
@@ -1064,15 +1084,18 @@ SH,
             return ['success' => false, 'output' => "Files archive missing: {$inputPath}", 'exit_code' => 1];
         }
 
+        $docroot = $this->drupalDocrootFor($env);
+        $siteDefault = escapeshellarg("{$docroot}/sites/default");
+
         // Wipe the existing files dir, then untar the source archive in its place.
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
-            'sh', '-c', 'rm -rf /var/www/html/web/sites/default/files/* /var/www/html/web/sites/default/files/.[!.]* 2>/dev/null || true',
+            'sh', '-c', "rm -rf {$siteDefault}/files/* {$siteDefault}/files/.[!.]* 2>/dev/null || true",
         ], timeout: 60);
 
         $result = $this->streamFromFile($inputPath, [
             config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', $container,
-            'tar', '-xzf', '-', '-C', '/var/www/html/web/sites/default',
+            'tar', '-xzf', '-', '-C', "{$docroot}/sites/default",
         ], timeout: 1800);
 
         if ($result['success']) {
@@ -1080,15 +1103,15 @@ SH,
             if ($fresh instanceof Environment) {
                 $env = $fresh;
             }
-            $this->writeLifnaSettings($env);
-            $this->ensureLifnaSettingsInclude($env);
-            $this->clearCompiledDrupalCaches($env);
+            $this->writeLifnaSettings($env, $docroot);
+            $this->ensureLifnaSettingsInclude($env, $docroot);
+            $this->clearCompiledDrupalCaches($env, $docroot);
         }
 
         return $result;
     }
 
-    private function ensureLifnaSettingsInclude(Environment $env): void
+    private function ensureLifnaSettingsInclude(Environment $env, ?string $docroot = null): void
     {
         $site = $env->site;
         if (! $site instanceof Site) {
@@ -1096,19 +1119,20 @@ SH,
         }
 
         $container = $this->containerName($site, $env);
+        $docroot ??= $this->drupalDocrootFor($env);
+        $siteDefault = escapeshellarg("{$docroot}/sites/default");
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
-            'sh', '-c', <<<'SH'
-cd /var/www/html
-if [ -f web/sites/default/settings.php ]; then
+            'sh', '-c', <<<SH
+if [ -f {$siteDefault}/settings.php ]; then
     tmp="$(mktemp)"
     awk '
         /^\/\/ LIFNA_SETTINGS_INCLUDE$/ { skip = 1; next }
         skip && /^}$/ { skip = 0; next }
         ! skip { print }
-    ' web/sites/default/settings.php > "$tmp"
-    mv "$tmp" web/sites/default/settings.php
-    cat >> web/sites/default/settings.php <<'EOF'
+    ' {$siteDefault}/settings.php > "\$tmp"
+    mv "\$tmp" {$siteDefault}/settings.php
+    cat >> {$siteDefault}/settings.php <<'EOF'
 
 // LIFNA_SETTINGS_INCLUDE
 if (file_exists(__DIR__ . "/lifna.settings.php")) {
@@ -1120,7 +1144,7 @@ SH,
         ], timeout: 15);
     }
 
-    private function clearCompiledDrupalCaches(Environment $env): void
+    private function clearCompiledDrupalCaches(Environment $env, ?string $docroot = null): void
     {
         $site = $env->site;
         if (! $site instanceof Site) {
@@ -1128,9 +1152,11 @@ SH,
         }
 
         $container = $this->containerName($site, $env);
+        $docroot ??= $this->drupalDocrootFor($env);
+        $filesPhp = escapeshellarg("{$docroot}/sites/default/files/php");
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
-            'sh', '-c', 'rm -rf /var/www/html/web/sites/default/files/php /tmp/drupal* 2>/dev/null || true',
+            'sh', '-c', "rm -rf {$filesPhp} /tmp/drupal* 2>/dev/null || true",
         ], timeout: 30);
     }
 
@@ -1268,9 +1294,10 @@ SH,
         }
 
         $this->prepareForGitHardReset($env);
-        $this->writeLifnaSettings($env);
-        $this->ensureLifnaSettingsInclude($env);
-        $this->clearCompiledDrupalCaches($env);
+        $docroot = $this->drupalDocrootFor($env);
+        $this->writeLifnaSettings($env, $docroot);
+        $this->ensureLifnaSettingsInclude($env, $docroot);
+        $this->clearCompiledDrupalCaches($env, $docroot);
     }
 
     // ---------------------------------------------------------------------
@@ -1479,6 +1506,17 @@ SH,
         Log::warning("[REAL] Container {$container} did not create a Drupal document root in time.");
 
         return null;
+    }
+
+    private function drupalDocrootFor(Environment $env): string
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return '/var/www/html/web';
+        }
+
+        return $this->waitForDrupalDocroot($this->containerName($site, $env), attempts: 1, sleepSeconds: 0)
+            ?? '/var/www/html/web';
     }
 
     private function containerLogs(string $container): string
