@@ -43,6 +43,11 @@
             font-family: 'Inter', sans-serif;
             background: #F8FAFC;
         }
+
+        @keyframes lifna-shimmer {
+            0% { background-position: -30% 0; }
+            100% { background-position: 130% 0; }
+        }
     </style>
 </head>
 
@@ -296,6 +301,122 @@
 
     <script>
         (function() {
+            window.lifnaPollLiveAction = function(strip) {
+                if (!strip || strip.dataset.polling === 'true') return;
+
+                strip.dataset.polling = 'true';
+                const url = strip.dataset.pollUrl;
+                const startedAt = Date.now() - parseElapsedSeconds(strip.querySelector('[data-elapsed]')?.textContent || '0s') * 1000;
+                const barEl = strip.querySelector('[data-progress-bar]');
+                const pctEl = strip.querySelector('[data-progress-pct]');
+                const stepWrap = strip.querySelector('[data-step]');
+                const stepEl = strip.querySelector('[data-step-text]');
+                const elapsedEl = strip.querySelector('[data-elapsed]');
+                const shimmer = strip.querySelector('[data-shimmer]');
+                let lastPct = parseInt(pctEl?.textContent ?? '0', 10);
+                let lastChangeMs = Date.now();
+
+                const updateOperationSteps = steps => {
+                    steps.forEach(step => {
+                        const item = strip.querySelector(`[data-operation-step][data-step-key="${step.key}"]`);
+                        if (!item) return;
+                        const icon = item.querySelector('[data-step-icon]');
+                        const content = item.querySelector('[data-step-content]');
+                        const state = step.status || 'pending';
+                        if (content) {
+                            content.className = 'min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 ' + (
+                            state === 'success' ? 'text-slate-900' :
+                            state === 'failed' ? 'text-red-800' :
+                            state === 'warning' ? 'text-amber-800' :
+                            state === 'running' ? 'rounded-full bg-purple-50 px-6 py-3 text-purple-950 font-bold' :
+                            'text-slate-600'
+                            );
+                        }
+                        if (icon) {
+                            icon.className = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-white sm:h-9 sm:w-9 ' + (
+                                state === 'success' ? 'border-emerald-500 bg-emerald-500 text-white' :
+                                state === 'failed' ? 'border-red-600 text-red-600' :
+                                state === 'warning' ? 'border-amber-600 text-amber-600' :
+                                state === 'running' ? 'border-purple-600 text-purple-700' :
+                                'border-slate-300 text-slate-400'
+                            );
+                            icon.innerHTML = state === 'success'
+                                ? '<iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>'
+                                : state === 'failed'
+                                    ? '<iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>'
+                                    : state === 'warning'
+                                        ? '<iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>'
+                                    : state === 'running'
+                                    ? '<iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>'
+                                    : '<span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>';
+                        }
+                    });
+                };
+
+                async function tick() {
+                    try {
+                        const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        const data = await response.json();
+                        const pct = Math.max(0, Math.min(100, data.progress || 0));
+                        if (pct !== lastPct) {
+                            lastPct = pct;
+                            lastChangeMs = Date.now();
+                        }
+                        if (barEl) barEl.style.width = pct + '%';
+                        if (pctEl) pctEl.textContent = pct + '%';
+                        strip.setAttribute('aria-valuenow', pct);
+                        updateOperationSteps(data.steps || []);
+
+                        if (stepEl && data.message) {
+                            stepEl.textContent = data.message;
+                            stepWrap?.classList.remove('hidden');
+                        }
+
+                        const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+                        if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsedSec);
+                        if (shimmer) shimmer.style.opacity = (Date.now() - lastChangeMs) > 3000 && data.is_running ? '1' : '0';
+                        const log = strip.querySelector('[data-log-preview]');
+                        if (log && data.log && log.textContent !== data.log) log.textContent = data.log;
+
+                        if (!data.is_running) {
+                            if (data.panel_html) {
+                                strip.replaceWith(document.createRange().createContextualFragment(data.panel_html));
+                            }
+                            return;
+                        }
+                    } catch (error) {
+                        // A transient network failure should not make the deploy panel disappear.
+                    }
+                    window.setTimeout(tick, 2000);
+                }
+
+                tick();
+            };
+
+            function parseElapsedSeconds(label) {
+                const match = /^(?:(\d+)m\s+)?(\d+)s$/.exec(label.trim());
+                return match ? (parseInt(match[1] || '0', 10) * 60) + parseInt(match[2], 10) : 0;
+            }
+
+            function formatElapsed(seconds) {
+                return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+            }
+
+            document.querySelectorAll('[data-live-action]').forEach(window.lifnaPollLiveAction);
+
+            document.addEventListener('click', event => {
+                const button = event.target.closest('[data-copy-log]');
+                if (!button) return;
+
+                const log = button.closest('[data-live-action]')?.querySelector('[data-log-preview]')?.textContent || '';
+                navigator.clipboard?.writeText(log).then(() => {
+                    const label = button.textContent;
+                    button.textContent = 'Copied';
+                    window.setTimeout(() => { button.textContent = label; }, 1500);
+                });
+            });
+
             const sidebar = document.getElementById('mobile-sidebar');
             const open = document.getElementById('mobile-menu-toggle');
             if (sidebar && open) {

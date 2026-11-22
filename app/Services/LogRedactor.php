@@ -4,7 +4,7 @@ namespace App\Services;
 
 /**
  * Centralised secret redaction for any user-visible log output.
- * Used by the shell broker's bash-history dump and (planned) build/deploy logs.
+ * Used by the shell broker's bash-history dump and user-visible action logs.
  *
  * Patterns are added in order of confidence — the first match wins per substring.
  * Replacements use a [REDACTED:type] tag so audit reviewers know what was scrubbed

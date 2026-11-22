@@ -162,7 +162,7 @@
                         <iconify-icon icon="lucide:eraser" class="text-base"></iconify-icon>
                         Clear caches
                     </button>
-                    <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}">
+                    <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form>
                         @csrf
                         <button type="submit" class="{{ $quickPrimary }}" @disabled($hasActiveAction)>
                             @if ($hasActiveAction)
@@ -212,9 +212,11 @@
 
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr),360px]">
             <div class="space-y-6 min-w-0">
-                @if ($hasActiveAction)
-                    <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
-                @endif
+                <div data-live-action-slot>
+                    @if ($hasActiveAction)
+                        <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
+                    @endif
+                </div>
 
                 <section class="rounded-3xl border border-slate-200 bg-white shadow-sm shadow-slate-200/70">
                     <div class="flex flex-col gap-4 border-b border-slate-100 p-6 sm:flex-row sm:items-center sm:justify-between">
@@ -588,6 +590,40 @@ Email: Lifna relay</pre>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            const deployForm = document.querySelector('[data-deploy-form]');
+            const actionSlot = document.querySelector('[data-live-action-slot]');
+
+            deployForm?.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (!actionSlot) return;
+
+                const button = deployForm.querySelector('button[type="submit"]');
+                const originalContent = button?.innerHTML;
+                button?.setAttribute('disabled', 'disabled');
+
+                try {
+                    const response = await fetch(deployForm.action, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                        },
+                    });
+                    const payload = await response.json();
+                    if (!response.ok) throw new Error(payload.message || 'Could not queue the deployment.');
+
+                    actionSlot.innerHTML = payload.status_html;
+                    const panel = actionSlot.querySelector('[data-live-action]');
+                    panel?.focus();
+                    window.lifnaPollLiveAction?.(panel);
+                } catch (error) {
+                    button?.removeAttribute('disabled');
+                    if (button && originalContent) button.innerHTML = originalContent;
+                    window.alert(error instanceof Error ? error.message : 'Could not queue the deployment.');
+                }
+            });
+
             const adminLoginForm = document.querySelector('[data-admin-login-form]');
             adminLoginForm?.addEventListener('submit', async event => {
                 event.preventDefault();

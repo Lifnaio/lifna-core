@@ -10,6 +10,7 @@ use App\Models\Site;
 use App\Services\ActionRecorder;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DeploymentController extends Controller
 {
@@ -36,20 +37,62 @@ class DeploymentController extends Controller
 
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        if ($env->status === 'deploying') {
-            return back()->withErrors(['error' => 'A deployment is already in progress.']);
-        }
+        $action = DB::transaction(function () use ($site, $env, $request, $recorder) {
+            $lockedEnv = Environment::query()->lockForUpdate()->findOrFail($env->id);
+            $hasActiveDeployment = $lockedEnv->actions()
+                ->where('type', 'deploy')
+                ->whereIn('status', ['pending', 'running'])
+                ->exists();
 
-        // Create the Action up-front so it shows in Recent actions immediately as "queued".
-        $action = $recorder->start('deploy', $site, $env, $request->user(), "Deploy {$env->branch} to {$env->name} (queued)");
-        $action->update([
-            'status' => 'pending',
-            'message' => 'Deployment queued.',
-            'metadata' => ['branch' => $env->branch],
-        ]);
+            if ($hasActiveDeployment) {
+                return null;
+            }
+
+            $action = $recorder->start('deploy', $site, $lockedEnv, $request->user(), "Deploy {$lockedEnv->branch} to {$lockedEnv->name} (queued)");
+            $action->update([
+                'status' => 'pending',
+                'message' => 'Deployment accepted and queued.',
+                'metadata' => [
+                    'branch' => $lockedEnv->branch,
+                    'trigger' => 'manual',
+                ],
+            ]);
+            $action->setSteps([
+                ['key' => 'backup', 'label' => 'Creating pre-deployment backup'],
+                ['key' => 'prepare_release', 'label' => 'Preparing the release'],
+                ['key' => 'composer', 'label' => 'Installing Composer dependencies'],
+                ['key' => 'updb', 'label' => 'Applying database updates'],
+                ['key' => 'cim', 'label' => 'Importing configuration'],
+                ['key' => 'cr', 'label' => 'Rebuilding Drupal caches'],
+                ['key' => 'health', 'label' => 'Running health checks'],
+            ]);
+            $lockedEnv->update(['status' => 'deploying']);
+
+            return $action;
+        });
+
+        if (! $action) {
+            $message = 'A deployment is already in progress.';
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 409)
+                : back()->withErrors(['error' => $message]);
+        }
 
         DeployEnvironmentJob::dispatch($site, $env, $env->branch, $request->user(), 'manual', $action->id)
             ->onQueue('deployments');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Deployment accepted. Progress will appear below.',
+                'action_id' => $action->id,
+                'status_html' => view('components.live-action-strip', [
+                    'action' => $action,
+                    'site' => $site,
+                    'stateLabel' => 'Deploying',
+                ])->render(),
+            ]);
+        }
 
         return back()->with('success', 'Deployment queued.');
     }

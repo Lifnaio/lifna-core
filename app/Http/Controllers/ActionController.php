@@ -56,9 +56,12 @@ class ActionController extends Controller
             'type' => $action->type,
             'type_label' => $action->type_label,
             'status' => $action->status,
+            'operation_state' => $action->operation_state,
             'progress' => $action->progress,
             'message' => $action->message,
             'log' => $action->log,
+            'metadata' => $action->metadata,
+            'steps' => $action->steps ?? [],
             'environment_name' => $action->environment?->name,
             'user_name' => $action->user?->name,
             'started_at_human' => $action->started_at?->diffForHumans(),
@@ -69,6 +72,12 @@ class ActionController extends Controller
             'cancel_url' => route('actions.cancel', [$site->slug, $action->id]),
             'retry_url' => route('actions.retry', [$site->slug, $action->id]),
             'csrf' => csrf_token(),
+            'panel_html' => $action->isRunning()
+                ? null
+                : view('components.live-action-strip', [
+                    'action' => $action,
+                    'site' => $site,
+                ])->render(),
         ]);
     }
 
