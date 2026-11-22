@@ -137,7 +137,7 @@ class DeploymentService
                 'trigger' => $trigger,
                 'commit_hash' => $commitHash,
                 'commit_message' => $commitMessage,
-            ], fn ($value) => $value !== null),
+            ], fn ($value): bool => $value !== null),
         ]);
 
         try {

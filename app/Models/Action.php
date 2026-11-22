@@ -97,7 +97,7 @@ class Action extends Model
     public function setSteps(array $steps): void
     {
         $this->update([
-            'steps' => array_map(fn (array $step) => [
+            'steps' => array_map(fn (array $step): array => [
                 ...$step,
                 'status' => $step['status'] ?? 'pending',
             ], $steps),
