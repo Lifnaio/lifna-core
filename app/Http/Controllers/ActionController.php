@@ -3,12 +3,34 @@
 namespace App\Http\Controllers;
 
 use App\Models\Action;
+use App\Models\Environment;
 use App\Models\Site;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 
 class ActionController extends Controller
 {
+    public function index(string $slug): View
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('view', $site);
+
+        $filter = request('activity_filter', 'all');
+        $actions = $site->actions()
+            ->with(['environment', 'user', 'site'])
+            ->when($filter === 'failed', fn ($query) => $query->where('status', 'failed'))
+            ->when(in_array($filter, ['deploy', 'sync', 'cron'], true), fn ($query) => $query->where('type', $filter))
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('actions.index', [
+            'site' => $site,
+            'actions' => $actions,
+            'filter' => $filter,
+        ]);
+    }
+
     public function show(string $slug, Action $action)
     {
         $site = Site::where('slug', $slug)->firstOrFail();
@@ -63,12 +85,16 @@ class ActionController extends Controller
         $env = $action->environment;
         $meta = $action->metadata ?? [];
         $user = $request->user();
+        if (! $env instanceof Environment && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron'], true)) {
+            return back()->with('error', 'This action is not attached to an environment.');
+        }
+        $environmentName = $env instanceof Environment ? $env->name : 'environment';
 
         return match ($action->type) {
             'deploy' => $this->retryDeploy($site, $env, $user, $meta['branch'] ?? $env?->branch),
             'sync' => $this->retrySync($env, $user, $meta['source_id'] ?? null, $meta['mode'] ?? 'full'),
-            'cache_clear' => $this->retryDrushCommand($site, $env, $user, 'cache_clear', 'cache:rebuild', "Clear Drupal cache on {$env->name}"),
-            'cron' => $this->retryDrushCommand($site, $env, $user, 'cron', 'cron', "Run Drupal cron on {$env->name}"),
+            'cache_clear' => $this->retryDrushCommand($site, $env, $user, 'cache_clear', 'cache:rebuild', "Clear Drupal cache on {$environmentName}"),
+            'cron' => $this->retryDrushCommand($site, $env, $user, 'cron', 'cron', "Run Drupal cron on {$environmentName}"),
             'provision' => $this->retryProvision($site, $user),
             default => back()->with('error', "Retry not supported for action type '{$action->type}'."),
         };
@@ -97,7 +123,7 @@ class ActionController extends Controller
         return back()->with('success', 'Provisioning re-queued.');
     }
 
-    private function retryDeploy(Site $site, ?\App\Models\Environment $env, ?\App\Models\User $user, ?string $branch)
+    private function retryDeploy(Site $site, ?Environment $env, ?\App\Models\User $user, ?string $branch)
     {
         if (! $env || ! $branch) {
             return back()->with('error', 'Cannot retry deploy: missing environment or branch.');
@@ -119,12 +145,12 @@ class ActionController extends Controller
         return back()->with('success', 'Deploy re-queued.');
     }
 
-    private function retrySync(?\App\Models\Environment $env, $user, ?int $sourceId, string $mode)
+    private function retrySync(?Environment $env, $user, ?int $sourceId, string $mode)
     {
         if (! $env || ! $sourceId) {
             return back()->with('error', 'Cannot retry sync: missing environment or source.');
         }
-        $source = \App\Models\Environment::find($sourceId);
+        $source = Environment::find($sourceId);
         if (! $source) {
             return back()->with('error', 'Original sync source no longer exists.');
         }
@@ -135,9 +161,9 @@ class ActionController extends Controller
         return back()->with('success', 'Sync re-queued.');
     }
 
-    private function retryDrushCommand(Site $site, ?\App\Models\Environment $env, ?\App\Models\User $user, string $type, string $drush, string $message)
+    private function retryDrushCommand(Site $site, ?Environment $env, ?\App\Models\User $user, string $type, string $drush, string $message)
     {
-        if (! $env instanceof \App\Models\Environment) {
+        if (! $env instanceof Environment) {
             return back()->with('error', 'Cannot retry: missing environment.');
         }
         $recorder = app(\App\Services\ActionRecorder::class);

@@ -45,6 +45,7 @@ services:
   # token validation. Multi-tenant deployments should front the docker API with
   # an authz proxy that limits exec to containers matching `lifna-*`.
   shell-broker:
+    # scripts/start-production-stack.sh adds the host socket's numeric group.
     build: ../../services/shell-broker
     image: lifna/shell-broker:0.1
     container_name: lifna-shell-broker

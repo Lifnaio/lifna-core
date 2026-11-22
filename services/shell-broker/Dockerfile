@@ -1,18 +1,20 @@
+FROM docker:27.3.1-cli AS docker-cli
 FROM node:20-bookworm-slim
 
 # node-pty needs build tools at install time only.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 make g++ ca-certificates docker.io \
+ && apt-get install -y --no-install-recommends python3 make g++ ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 
-COPY server.js ./
+COPY --chown=node:node server.js ./
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 
-# Drop build deps to keep the image small. Keep docker.io since we need the CLI to
-# `docker exec` into tenant containers (the docker socket is mounted from the host).
+# Match the Docker CLI used in DDEV, with API negotiation for the host daemon.
+# Drop build dependencies after node-pty has compiled.
 RUN apt-get purge -y python3 make g++ \
  && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*

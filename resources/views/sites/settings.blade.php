@@ -4,6 +4,22 @@
     $bunnyConfigured = $bunnyService->configured();
     $bunnyOrigin = $bunnyService->originUrl($site);
     $buildCommands = $site->buildCommands()->get();
+    $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
+    $siteDomains = $site->domains;
+    if ($siteDomains->isEmpty() && $site->custom_domain) {
+        $siteDomains = collect([
+            (object) [
+                'id' => null,
+                'domain' => $site->custom_domain,
+                'is_primary' => true,
+                'verified' => $site->custom_domain_verified,
+                'domain_status' => $site->domain_status,
+                'ssl_status' => $site->ssl_status,
+                'check_error' => $site->domain_check_error,
+                'last_checked_at' => $site->domain_last_checked_at,
+            ],
+        ]);
+    }
     $environmentTypeOptions = [
         'production' => 'Production',
         'development' => 'Development',
@@ -27,6 +43,21 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr),340px] gap-6">
         <div class="space-y-5 min-w-0">
+            <x-card title="Pilot Security Updates" subtitle="Automatically detect, prepare and test Drupal security updates.">
+                <form method="POST" action="{{ route('security-updates.settings', $site->slug) }}" class="space-y-4">
+                    @csrf
+                    <input type="hidden" name="pilot_security_updates_enabled" value="0">
+                    <label class="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                        <input type="checkbox" name="pilot_security_updates_enabled" value="1" @checked(old('pilot_security_updates_enabled', $site->pilot_security_updates_enabled))
+                            class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <span><span class="block font-semibold text-slate-900">Enabled</span><span class="mt-1 block leading-5 text-slate-600">Lifna Pilot
+                                checks your project nightly for Composer security advisories. When an update is available, Pilot prepares the fix on an isolated
+                                branch, tests it in a temporary environment and lets you know when it is ready to review.</span></span>
+                    </label>
+                    <x-button variant="primary" size="sm" icon="lucide:save">Save Pilot setting</x-button>
+                </form>
+            </x-card>
+
             <x-card title="Site details" subtitle="Change the display name shown in Lifna. The site URL stays the same.">
                 <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="space-y-4">
                     @csrf
@@ -41,6 +72,144 @@
                     </label>
                     <x-button variant="primary" size="sm" icon="lucide:save">Save site name</x-button>
                 </form>
+            </x-card>
+
+            <x-card id="domains" title="Domains" subtitle="Production hostnames, DNS verification, and the default public URL.">
+                <div class="space-y-4">
+                    @if ($site->isFree())
+                        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                            Activate Live before adding production domains.
+                        </div>
+                    @else
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                            <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr),minmax(280px,0.9fr)] lg:items-start">
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-slate-900">Point your DNS here</p>
+                                    <p class="mt-1 text-xs leading-5 text-slate-500">
+                                        For a subdomain, create a CNAME. For a root domain, use ALIAS, ANAME, or CNAME flattening.
+                                    </p>
+                                </div>
+                                <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                    <div class="grid grid-cols-[88px,minmax(0,1fr)] border-b border-slate-100 text-xs">
+                                        <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Host</span>
+                                        <code class="break-all px-3 py-2 font-mono text-slate-800">your-domain.com</code>
+                                    </div>
+                                    <div class="grid grid-cols-[88px,minmax(0,1fr)] border-b border-slate-100 text-xs">
+                                        <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Type</span>
+                                        <code class="px-3 py-2 font-mono text-slate-800">CNAME</code>
+                                    </div>
+                                    <div class="grid grid-cols-[88px,minmax(0,1fr)] text-xs">
+                                        <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Value</span>
+                                        <code class="break-all px-3 py-2 font-mono text-slate-800">{{ $customDomainTarget }}</code>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if ($siteDomains->isNotEmpty())
+                            <div class="overflow-hidden rounded-xl border border-slate-200">
+                                <div class="divide-y divide-slate-200">
+                                    @foreach ($siteDomains as $domain)
+                                        @php
+                                            $dnsTone =
+                                                ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][
+                                                    $domain->domain_status
+                                                ] ?? 'neutral';
+                                            $sslTone =
+                                                ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][
+                                                    $domain->ssl_status
+                                                ] ?? 'neutral';
+                                            $relayTone =
+                                                [
+                                                    'verified' => 'success',
+                                                    'pending' => 'warning',
+                                                    'not_started' => 'warning',
+                                                    'failed' => 'danger',
+                                                ][$domain->resend_domain_status] ?? 'neutral';
+                                            $relayStatus = $domain->resend_domain_status ?: 'not configured';
+                                        @endphp
+                                        <div class="bg-white p-4">
+                                            <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                                                <div class="min-w-0 space-y-2">
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        <code
+                                                            class="max-w-full truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{{ $domain->domain }}</code>
+                                                        @if ($domain->is_primary)
+                                                            <x-badge tone="info">Default</x-badge>
+                                                        @endif
+                                                        <x-badge :tone="$dnsTone">DNS {{ ucfirst($domain->domain_status) }}</x-badge>
+                                                        <x-badge :tone="$sslTone">SSL {{ ucfirst($domain->ssl_status) }}</x-badge>
+                                                        <x-badge :tone="$relayTone">Email {{ str($relayStatus)->headline() }}</x-badge>
+                                                    </div>
+                                                    @if ($domain->check_error)
+                                                        <p class="text-xs text-red-600">{{ $domain->check_error }}</p>
+                                                    @endif
+                                                    @if ($domain->resend_check_error)
+                                                        <p class="text-xs text-red-600">{{ $domain->resend_check_error }}</p>
+                                                    @endif
+                                                    @if ($domain->last_checked_at)
+                                                        <p class="text-xs text-slate-400">Last checked {{ $domain->last_checked_at->diffForHumans() }}</p>
+                                                    @endif
+                                                    @if ($domain->resend_last_checked_at)
+                                                        <p class="text-xs text-slate-400">Email DNS checked
+                                                            {{ $domain->resend_last_checked_at->diffForHumans() }}</p>
+                                                    @endif
+                                                </div>
+
+                                                <div class="flex shrink-0 flex-wrap gap-2">
+                                                    @if ($domain->id)
+                                                        <form method="POST" action="{{ route('sites.domains.verify', [$site->slug, $domain->id]) }}">
+                                                            @csrf
+                                                            <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
+                                                        </form>
+                                                        @if ($domain->resend_domain_id)
+                                                            <form method="POST"
+                                                                action="{{ route('sites.domains.relay.verify', [$site->slug, $domain->id]) }}">
+                                                                @csrf
+                                                                <x-button variant="secondary" size="sm" icon="lucide:badge-check">Verify email</x-button>
+                                                            </form>
+                                                        @endif
+                                                        @if ($domain->verified && !$domain->is_primary)
+                                                            <form method="POST" action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
+                                                                @csrf
+                                                                <x-button variant="secondary" size="sm" icon="lucide:star">Set default</x-button>
+                                                            </form>
+                                                        @endif
+                                                        <form method="POST" action="{{ route('sites.domains.remove', [$site->slug, $domain->id]) }}"
+                                                            onsubmit="return confirm('Remove this domain?')">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <x-button variant="ghost" size="sm" icon="lucide:trash-2">Remove</x-button>
+                                                        </form>
+                                                    @else
+                                                        <form method="POST" action="{{ route('sites.domain.verify', $site->slug) }}">
+                                                            @csrf
+                                                            <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
+                                                        </form>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @else
+                            <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                                No production domains configured.
+                            </div>
+                        @endif
+
+                        <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="grid gap-3 sm:grid-cols-[minmax(0,1fr),auto]">
+                            @csrf
+                            <label class="block">
+                                <span class="sr-only">Domain</span>
+                                <input type="text" name="custom_domain" placeholder="www.example.com" required
+                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            </label>
+                            <x-button variant="primary" size="sm" icon="lucide:plus">Add domain</x-button>
+                        </form>
+                    @endif
+                </div>
             </x-card>
 
             <x-card title="Runtime" subtitle="The PHP version is site-wide and restarts provisioned environments when changed.">
@@ -186,7 +355,7 @@
                                 <label class="block">
                                     <span class="text-xs font-medium text-slate-600">Command</span>
                                     <input type="text" name="command"
-                                        value="{{ old('command', 'cd web/themes/custom/settle && npm install && npm run css') }}"
+                                        value="{{ old('command', 'cd web/themes/custom/custom_theme && npm install && npm run css') }}"
                                         class="mt-1 w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
                                 </label>
                                 <label class="block">
@@ -218,29 +387,12 @@
                 </div>
             </x-card>
 
-            <x-card id="database" title="Database" subtitle="Choose the backing database tier for every environment on this site.">
+            <x-card id="database" title="Database" subtitle="Every environment uses Lifna-managed MariaDB storage.">
                 <div class="flex flex-wrap gap-2">
-                    <x-badge :tone="$site->usesMariadb() ? 'success' : 'neutral'">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</x-badge>
+                    <x-badge tone="success">MariaDB</x-badge>
                 </div>
 
-                @if ($site->usesMariadb())
-                    <p class="mt-3 text-sm text-slate-600">This site is already using MariaDB for tenant database storage.</p>
-                @else
-                    <p class="mt-3 text-sm text-slate-600">SQLite is free, fast, and a good fit for previews or lower-traffic sites.</p>
-                    @if ($site->isFree())
-                        <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
-                            class="mt-4 inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">
-                            <iconify-icon icon="lucide:lock" class="text-slate-400"></iconify-icon>
-                            Requires paid plan — view options
-                        </button>
-                    @else
-                        <form method="POST" action="{{ route('sites.database.promote', $site->slug) }}" class="mt-4"
-                            onsubmit="return confirm('Promote this site to MariaDB? Each env is backed up first; data is migrated and the runner restarts. If anything fails the site auto-reverts to SQLite.')">
-                            @csrf
-                            <x-button variant="primary" size="sm" icon="lucide:arrow-up-circle">Upgrade to MariaDB</x-button>
-                        </form>
-                    @endif
-                @endif
+                <p class="mt-3 text-sm text-slate-600">This site uses a per-site MariaDB sidecar with isolated database credentials for each environment.</p>
             </x-card>
 
             <x-card id="add-ons" title="Add-ons" subtitle="Site-wide services are applied by restarting provisioned environments.">
@@ -282,8 +434,20 @@
                                 </div>
                                 <div>
                                     <p class="text-xs font-medium text-slate-500">DNS target</p>
-                                    <code class="mt-1 block break-all rounded bg-white px-2 py-1 text-xs text-slate-800">CNAME
-                                        {{ $site->custom_domain ?: 'cdn.example.com' }} -> {{ $site->bunnyDnsTarget() }}</code>
+                                    <div class="mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white text-xs">
+                                        <div class="grid grid-cols-[72px,minmax(0,1fr)] border-b border-slate-100">
+                                            <span class="bg-slate-50 px-2 py-1 font-semibold text-slate-500">Host</span>
+                                            <code class="break-all px-2 py-1 text-slate-800">{{ $site->custom_domain ?: 'cdn.example.com' }}</code>
+                                        </div>
+                                        <div class="grid grid-cols-[72px,minmax(0,1fr)] border-b border-slate-100">
+                                            <span class="bg-slate-50 px-2 py-1 font-semibold text-slate-500">Type</span>
+                                            <code class="px-2 py-1 text-slate-800">CNAME</code>
+                                        </div>
+                                        <div class="grid grid-cols-[72px,minmax(0,1fr)]">
+                                            <span class="bg-slate-50 px-2 py-1 font-semibold text-slate-500">Value</span>
+                                            <code class="break-all px-2 py-1 text-slate-800">{{ $site->bunnyDnsTarget() }}</code>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             @if ($site->bunny_last_synced_at)
@@ -317,6 +481,10 @@
             </x-card>
 
             <x-card title="Outgoing email" subtitle="Control whether Drupal can send mail, then choose the relay configuration.">
+                @php
+                    $relaySenderDomain = $site->relaySenderSiteDomain($site->relay_from_address);
+                    $relaySenderDomain ??= $site->domains->first(fn($domain) => filled($domain->resend_domain_id) || filled($domain->resend_dns_records));
+                @endphp
                 <form method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
                     @csrf
                     @php
@@ -350,6 +518,25 @@
                                 <span class="block text-xs text-slate-500 mt-0.5">Use your own provider.</span>
                             </span>
                         </label>
+                    </div>
+
+                    <div data-email-platform-details class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
+                        <h3 class="text-sm font-semibold text-slate-900">Lifna relay sender</h3>
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">From address</span>
+                                <input type="email" name="relay_from_address" value="{{ old('relay_from_address', $site->relay_from_address) }}"
+                                    placeholder="{{ config('lifna.platform_smtp.from_address') }}"
+                                    class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                <span class="block text-xs text-slate-500 mt-1">Use a verified domain on this site, or leave blank for the default Lifna
+                                    sender.</span>
+                            </label>
+                            <label class="block">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">From name</span>
+                                <input type="text" name="relay_from_name" value="{{ old('relay_from_name', $site->relay_from_name) }}"
+                                    placeholder="{{ $site->name }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                            </label>
+                        </div>
                     </div>
 
                     <div data-email-custom-details class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
@@ -399,12 +586,64 @@
 
                     <x-button variant="primary" size="sm">Save email settings</x-button>
                 </form>
+                @if ($site->email_use_platform_relay && $relaySenderDomain)
+                    <div class="mt-5 rounded-xl border border-slate-200 p-4 space-y-4">
+                        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div class="space-y-1">
+                                <h3 class="text-sm font-semibold text-slate-900">Lifna relay DNS</h3>
+                                <p class="text-xs text-slate-500">
+                                    Add these records for <code class="font-mono">{{ $relaySenderDomain->domain }}</code>, then use Verify email in the domain
+                                    list above.
+                                </p>
+                                @if ($relaySenderDomain->resend_check_error)
+                                    <p class="text-xs text-red-600">{{ $relaySenderDomain->resend_check_error }}</p>
+                                @endif
+                                @if ($relaySenderDomain->resend_last_checked_at)
+                                    <p class="text-xs text-slate-400">Email DNS checked {{ $relaySenderDomain->resend_last_checked_at->diffForHumans() }}</p>
+                                @endif
+                            </div>
+                            <form method="POST" action="{{ route('sites.domains.relay.setup', [$site->slug, $relaySenderDomain->id]) }}">
+                                @csrf
+                                <x-button variant="secondary" size="sm" icon="lucide:mail-check">Email DNS</x-button>
+                            </form>
+                        </div>
+
+                        @if ($relaySenderDomain->resend_dns_records)
+                            <div class="overflow-hidden rounded-lg border border-slate-200">
+                                <div
+                                    class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
+                                    <span>Type</span>
+                                    <span>Name</span>
+                                    <span>Value</span>
+                                    <span>Status</span>
+                                </div>
+                                <div class="divide-y divide-slate-200 bg-white">
+                                    @foreach ($relaySenderDomain->resend_dns_records as $record)
+                                        <div class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 px-3 py-2 text-xs text-slate-700">
+                                            <code class="font-mono">{{ $record['type'] ?? 'TXT' }}</code>
+                                            <code class="break-all font-mono">{{ $record['name'] ?? '@' }}</code>
+                                            <code class="break-all font-mono">
+                                                @if (($record['priority'] ?? null) !== null)
+                                                    {{ $record['priority'] }}
+                                                @endif
+                                                {{ $record['value'] ?? '' }}
+                                            </code>
+                                            <span>{{ str($record['status'] ?? 'pending')->headline() }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                @endif
                 <script>
                     document.addEventListener('DOMContentLoaded', () => {
+                        const platformDetails = document.querySelector('[data-email-platform-details]');
                         const details = document.querySelector('[data-email-custom-details]');
                         const radios = document.querySelectorAll('input[name="mode"]');
                         const syncEmailMode = () => {
                             const selected = document.querySelector('input[name="mode"]:checked')?.value;
+                            platformDetails?.classList.toggle('hidden', selected !== 'platform');
                             details?.classList.toggle('hidden', selected !== 'custom');
                         };
 
@@ -448,7 +687,7 @@
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-slate-500">Database</dt>
-                        <dd class="font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd>
+                        <dd class="font-medium text-slate-900">MariaDB</dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-slate-500">Redis</dt>

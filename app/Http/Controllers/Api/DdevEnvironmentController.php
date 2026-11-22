@@ -101,7 +101,16 @@ class DdevEnvironmentController extends Controller
             }
 
             $env->update(['status' => 'active', 'health_message' => null]);
-            $this->finalizeDatabaseRestore($env);
+            $finalize = $this->finalizeDatabaseRestore($env);
+            if (! $finalize['success']) {
+                $action->fail($finalize['output'] ?: 'Database restore completed, but Drupal could not bootstrap.');
+
+                return response()->json([
+                    'message' => 'Database restore completed, but Drupal could not bootstrap.',
+                    'output' => $finalize['output'],
+                ], 422);
+            }
+
             $action->succeed('Database restored from DDEV.');
 
             return response()->json([
@@ -187,7 +196,16 @@ class DdevEnvironmentController extends Controller
             }
 
             $env->update(['status' => 'active', 'health_message' => null]);
-            $this->finalizeDatabaseRestore($env);
+            $finalize = $this->finalizeDatabaseRestore($env);
+            if (! $finalize['success']) {
+                $action->fail($finalize['output'] ?: 'Database restore completed, but Drupal could not bootstrap.');
+
+                return response()->json([
+                    'message' => 'Database restore completed, but Drupal could not bootstrap.',
+                    'output' => $finalize['output'],
+                ], 422);
+            }
+
             $action->succeed('Database restored from DDEV.');
 
             return response()->json([
@@ -510,10 +528,37 @@ class DdevEnvironmentController extends Controller
         }
     }
 
-    private function finalizeDatabaseRestore(Environment $env): void
+    /**
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    private function finalizeDatabaseRestore(Environment $env): array
     {
-        $this->provisioner->runDrushCommand($env, 'php:eval "@unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\');"');
-        $this->provisioner->runDrushCommand($env, 'cr');
+        $this->provisioner->clearInstallPendingMarker($env);
+        $repair = $this->provisioner->repairRuntimeConfig($env);
+        if (! ($repair['success'] ?? false)) {
+            return [
+                'success' => false,
+                'output' => trim((string) ($repair['output'] ?? 'Runtime settings repair failed.')),
+                'exit_code' => (int) ($repair['exit_code'] ?? 1),
+            ];
+        }
+
+        $bootstrap = $this->provisioner->runDrushCommand($env, 'status --field=bootstrap');
+        if (! ($bootstrap['success'] ?? false) || ! str_contains((string) ($bootstrap['output'] ?? ''), 'Successful')) {
+            return [
+                'success' => false,
+                'output' => trim((string) ($bootstrap['output'] ?? 'Drush bootstrap check failed.')),
+                'exit_code' => (int) ($bootstrap['exit_code'] ?? 1),
+            ];
+        }
+
+        $cache = $this->provisioner->runDrushCommand($env, 'cr');
+
+        return [
+            'success' => (bool) ($cache['success'] ?? false),
+            'output' => trim((string) ($cache['output'] ?? '')),
+            'exit_code' => (int) ($cache['exit_code'] ?? 1),
+        ];
     }
 
     private function environmentPayload(Site $site, Environment $env, LocalAccessToken $token): array
@@ -524,7 +569,7 @@ class DdevEnvironmentController extends Controller
                 'name' => $site->name,
                 'slug' => $site->slug,
                 'status' => $site->status,
-                'db_driver' => $site->usesMariadb() ? 'mariadb' : 'sqlite',
+                'db_driver' => 'mariadb',
             ],
             'environment' => [
                 'id' => $env->id,

@@ -18,16 +18,16 @@ class Site extends Model
     protected $fillable = [
         'user_id', 'agency_id', 'name', 'slug', 'type',
         'git_repo_path', 'git_remote_url', 'git_provider', 'git_token',
-        'git_default_branch', 'git_develop_branch', 'status', 'custom_domain',
+        'git_default_branch', 'git_develop_branch', 'github_webhook_checked_at', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
         'billing_status', 'stripe_subscription_id', 'payment_failed_at',
-        'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'update_policy',
+        'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'pilot_security_updates_enabled', 'update_policy',
         'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'storage_alert_level',
         'redis_enabled',
-        'email_use_platform_relay', 'email_sending_enabled', 'smtp_host', 'smtp_port', 'smtp_username',
-        'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
+        'email_use_platform_relay', 'email_sending_enabled', 'relay_from_address', 'relay_from_name',
+        'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
         'hide_from_search_engines', 'access_allowed_ips',
         'bunny_cdn_enabled', 'bunny_pull_zone_id', 'bunny_pull_zone_name', 'bunny_cdn_hostname',
         'bunny_last_synced_at', 'bunny_last_error',
@@ -42,8 +42,10 @@ class Site extends Model
             'trial_ends_at' => 'datetime',
             'last_deploy_at' => 'datetime',
             'last_backup_at' => 'datetime',
+            'github_webhook_checked_at' => 'datetime',
             'custom_domain_verified' => 'boolean',
             'auto_security_updates' => 'boolean',
+            'pilot_security_updates_enabled' => 'boolean',
             'auto_deploy_updates' => 'boolean',
             'agency_markup' => 'array',
             'sanitize_overrides' => 'array',
@@ -111,6 +113,18 @@ class Site extends Model
         return $this->hasMany(Environment::class);
     }
 
+    /** @return HasMany<SiteDomain, $this> */
+    public function domains(): HasMany
+    {
+        return $this->hasMany(SiteDomain::class)->orderByDesc('is_primary')->orderBy('domain');
+    }
+
+    /** @return HasOne<SiteDomain, $this> */
+    public function primaryDomain(): HasOne
+    {
+        return $this->hasOne(SiteDomain::class)->where('is_primary', true);
+    }
+
     public function productionEnvironment(): HasOne
     {
         return $this->hasOne(Environment::class)->where('type', 'production');
@@ -146,9 +160,28 @@ class Site extends Model
         return $this->hasMany(BuildCommand::class)->orderBy('order');
     }
 
-    public function securityUpdateRuns(): HasMany
+    /** @return HasMany<SecurityAudit, $this> */
+    public function securityAudits(): HasMany
     {
-        return $this->hasMany(SecurityUpdateRun::class)->latest();
+        return $this->hasMany(SecurityAudit::class)->latest();
+    }
+
+    /** @return HasMany<SecurityFinding, $this> */
+    public function securityFindings(): HasMany
+    {
+        return $this->hasMany(SecurityFinding::class)->latest('detected_at');
+    }
+
+    /** @return HasMany<PilotTask, $this> */
+    public function pilotTasks(): HasMany
+    {
+        return $this->hasMany(PilotTask::class)->latest();
+    }
+
+    /** @return HasMany<PilotEvent, $this> */
+    public function pilotEvents(): HasMany
+    {
+        return $this->hasMany(PilotEvent::class)->latest();
     }
 
     /** @return HasMany<ClientTask, $this> */
@@ -175,6 +208,11 @@ class Site extends Model
 
     public function getMainUrlAttribute(): string
     {
+        $host = $this->verifiedLiveDomainHost();
+        if ($host !== null) {
+            return 'https://' . $host;
+        }
+
         if ($this->custom_domain && $this->custom_domain_verified) {
             return 'https://' . $this->custom_domain;
         }
@@ -182,9 +220,153 @@ class Site extends Model
         return $this->buildSiteUrl($this->slug);
     }
 
+    private function verifiedLiveDomainHost(): ?string
+    {
+        /** @var SiteDomain|null $primaryDomain */
+        $primaryDomain = $this->relationLoaded('primaryDomain') ? $this->primaryDomain : null;
+        if ($primaryDomain?->verified && filled($primaryDomain->domain)) {
+            return $primaryDomain->domain;
+        }
+
+        /** @var SiteDomain|null $domain */
+        $domain = null;
+        if ($this->relationLoaded('domains')) {
+            $domain = $this->domains->first(fn (SiteDomain $domain): bool => $domain->is_primary && $domain->verified)
+                ?: $this->domains->firstWhere('verified', true);
+        } else {
+            $domain = $this->domains()->where('is_primary', true)->where('verified', true)->first()
+                ?? $this->domains()->where('verified', true)->first();
+        }
+
+        return $domain instanceof SiteDomain && filled($domain->domain) ? $domain->domain : null;
+    }
+
+    public function getDefaultDomainUrlAttribute(): string
+    {
+        $host = $this->defaultDomainHost();
+
+        return $host ? 'https://' . $host : $this->buildSiteUrl($this->slug);
+    }
+
+    private function defaultDomainHost(): ?string
+    {
+        /** @var SiteDomain|null $primaryDomain */
+        $primaryDomain = $this->relationLoaded('primaryDomain') ? $this->primaryDomain : null;
+        if ($primaryDomain instanceof SiteDomain && filled($primaryDomain->domain)) {
+            return $primaryDomain->domain;
+        }
+
+        /** @var SiteDomain|null $domain */
+        $domain = null;
+        if ($this->relationLoaded('domains')) {
+            $domain = $this->domains->firstWhere('is_primary', true) ?? $this->domains->first();
+        } else {
+            $domain = $this->domains()->where('is_primary', true)->first() ?? $this->domains()->first();
+        }
+
+        if ($domain instanceof SiteDomain && filled($domain->domain)) {
+            return $domain->domain;
+        }
+
+        return $this->custom_domain ?: null;
+    }
+
+    /** @return array<int, string> */
+    public function verifiedCustomDomains(): array
+    {
+        if ($this->relationLoaded('domains')) {
+            return $this->domains
+                ->where('verified', true)
+                ->pluck('domain')
+                ->filter(fn (mixed $domain): bool => is_string($domain))
+                ->values()
+                ->all();
+        }
+
+        return $this->domains()
+            ->where('verified', true)
+            ->pluck('domain')
+            ->filter(fn (mixed $domain): bool => is_string($domain))
+            ->values()
+            ->all();
+    }
+
+    public function relaySenderDomainIsVerified(?string $email): bool
+    {
+        return $this->relaySenderSiteDomain($email) instanceof SiteDomain;
+    }
+
+    public function relaySenderDomainReady(?string $email): bool
+    {
+        return $this->relaySenderSiteDomain($email)?->resendDomainVerified() ?? false;
+    }
+
+    public function relaySenderSiteDomain(?string $email): ?SiteDomain
+    {
+        if (! is_string($email) || ! str_contains($email, '@')) {
+            return null;
+        }
+
+        $domain = strtolower(substr(strrchr($email, '@') ?: '', 1));
+        if ($domain === '') {
+            return null;
+        }
+
+        if ($this->relationLoaded('domains')) {
+            $siteDomain = $this->domains->first(
+                fn (SiteDomain $siteDomain): bool => $siteDomain->verified && strtolower($siteDomain->domain) === $domain,
+            );
+
+            return $siteDomain instanceof SiteDomain ? $siteDomain : null;
+        }
+
+        return $this->domains()
+            ->where('verified', true)
+            ->where('domain', $domain)
+            ->first();
+    }
+
     public function getDevelopUrlAttribute(): string
     {
         return $this->buildSiteUrl('develop.' . $this->slug);
+    }
+
+    public function getGitRepositoryUrlAttribute(): ?string
+    {
+        if ($this->git_provider !== 'github' || blank($this->git_remote_url)) {
+            return null;
+        }
+
+        $remote = trim((string) $this->git_remote_url);
+
+        if (preg_match('/^git@github\.com:([^\/:]+\/[^\/:]+?)(?:\.git)?$/', $remote, $matches)) {
+            return 'https://github.com/' . preg_replace('/\.git$/', '', $matches[1]);
+        }
+
+        if (preg_match('/^ssh:\/\/git@github\.com\/([^\/:]+\/[^\/:]+?)(?:\.git)?$/', $remote, $matches)) {
+            return 'https://github.com/' . preg_replace('/\.git$/', '', $matches[1]);
+        }
+
+        $parts = parse_url($remote);
+        if (($parts['host'] ?? null) !== 'github.com') {
+            return null;
+        }
+
+        $path = trim($parts['path'] ?? '', '/');
+        if (! preg_match('/^[^\/:]+\/[^\/:]+(?:\.git)?$/', $path)) {
+            return null;
+        }
+
+        return 'https://github.com/' . preg_replace('/\.git$/', '', $path);
+    }
+
+    public function gitCommitUrl(?string $commitHash): ?string
+    {
+        if (blank($commitHash) || ! $this->git_repository_url) {
+            return null;
+        }
+
+        return $this->git_repository_url . '/commit/' . $commitHash;
     }
 
     public function getPreviewUrl(string $branch): string
@@ -236,7 +418,7 @@ class Site extends Model
     public function isBillingRequired(): bool
     {
         return ! $this->isBillingExempt()
-            && $this->custom_domain !== null
+            && ($this->custom_domain !== null || $this->domains()->exists())
             && $this->billing_status === 'free';
     }
 

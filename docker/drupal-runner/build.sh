@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 
 for version in 8.3 8.4; do
-    docker build --build-arg "PHP_VERSION=${version}" -t "lifna/drupal-runner:${version}" .
+    docker build --pull --build-arg "PHP_VERSION=${version}" -t "lifna/drupal-runner:${version}" .
     echo "Built lifna/drupal-runner:${version}"
 done
 

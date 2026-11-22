@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
@@ -39,6 +40,7 @@ class DeploymentService
                 }
                 $deployment->update(['status' => 'cancelled', 'finished_at' => now()]);
                 $deployment->appendLog('Superseded by deployment #' . $latest->id);
+                $this->updateCodePushAction($deployment, 'superseded');
             }
 
             // Claim the newest row before the worker starts the deploy.
@@ -48,6 +50,7 @@ class DeploymentService
                 'triggered_by' => $user?->id ?? $latest->triggered_by,
                 'trigger' => 'manual',
             ]);
+            $this->updateCodePushAction($latest, 'deploying');
             $env->update(['status' => 'deploying']);
 
             return $latest;
@@ -102,6 +105,7 @@ class DeploymentService
             ]);
         }
 
+        /** @var Deployment $deployment */
         $deployment = $site->deployments()->create([
             'environment_id' => $env->id,
             'triggered_by' => $triggeredBy?->id,
@@ -114,11 +118,12 @@ class DeploymentService
             'steps' => [],
         ]);
 
+        $this->updateCodePushAction($deployment, 'deploying');
         $env->update(['status' => 'deploying']);
 
         // Re-use the Action created at dispatch (so the queue → run transition is visible),
         // otherwise start a fresh one for direct/synchronous calls.
-        $action = $actionId ? \App\Models\Action::find($actionId) : null;
+        $action = $actionId ? Action::find($actionId) : null;
         if ($action) {
             $action->update(['status' => 'running', 'started_at' => $action->started_at ?? now(), 'message' => "Deploy {$branch} to {$env->name}"]);
             $action->appendLog('Picked up by worker.');
@@ -134,10 +139,10 @@ class DeploymentService
             Log::error('Deployment failed', ['deployment_id' => $deployment->id, 'error' => $e->getMessage()]);
         }
 
-        return $deployment->fresh();
+        return $deployment->refresh();
     }
 
-    private function runDeployment(Deployment $deployment, Environment $env, Site $site, \App\Models\Action $action): void
+    private function runDeployment(Deployment $deployment, Environment $env, Site $site, Action $action): void
     {
         $steps = [];
 
@@ -153,6 +158,62 @@ class DeploymentService
             return;
         }
 
+        $previousGitHead = null;
+        $targetGitHead = $deployment->commit_hash;
+        $gitResetArgs = null;
+
+        // Step 0: git fetch + target preflight for git-sourced sites. Keep this before
+        // backup/reset so an impossible Composer platform never mutates production code.
+        if (in_array($site->type, ['github', 'gitlab'], true) && $site->git_remote_url) {
+            $branch = $deployment->branch ?: $env->branch;
+            $action->progress(15, "Fetching git origin and preflighting {$branch}");
+            $deployment->appendLog("Fetching git origin and preflighting {$branch}...");
+
+            $headResult = $this->provisioner->runGitCommand($env, ['rev-parse', 'HEAD']);
+            if ($headResult['success']) {
+                $head = trim((string) $headResult['output']);
+                $previousGitHead = $head !== '' ? $head : null;
+            }
+
+            $fetchResult = $this->provisioner->runGitCommand($env, ['fetch', 'origin']);
+            if (! $fetchResult['success']) {
+                $steps[] = ['step' => 'git_fetch', 'status' => 'failed', 'output' => $fetchResult['output']];
+                $this->failDeployment($deployment, $env, 'git fetch failed: ' . $fetchResult['output']);
+                $action->update(['log' => $deployment->log]);
+                $action->fail('git fetch failed');
+
+                return;
+            }
+            $steps[] = ['step' => 'git_fetch', 'status' => 'ok'];
+
+            $targetResult = $this->provisioner->runGitCommand($env, ['rev-parse', "origin/{$branch}"]);
+            if ($targetResult['success']) {
+                $target = trim((string) $targetResult['output']);
+                $targetGitHead = $target !== '' ? $target : $targetGitHead;
+            }
+
+            $lockResult = $this->provisioner->runGitCommand($env, ['show', "origin/{$branch}:composer.lock"]);
+            $platformFailure = $this->composerPlatformFailureFromLock(
+                $env,
+                $lockResult['success'] ? (string) $lockResult['output'] : null,
+                $lockResult['success'] ? null : (string) $lockResult['output'],
+            );
+            if ($platformFailure !== null) {
+                $reason = $this->composerPlatformFailureReason($env);
+                $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'failed', 'message' => $platformFailure];
+                $deployment->appendLog('Composer platform preflight FAILED before checkout: ' . $platformFailure);
+                $this->failDeployment($deployment, $env, $reason);
+                $action->update(['log' => $deployment->log]);
+                $action->fail($reason . ': ' . $platformFailure);
+
+                return;
+            }
+            $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'ok'];
+            $deployment->appendLog('Composer platform preflight passed.');
+
+            $gitResetArgs = ['reset', '--hard', "origin/{$branch}"];
+        }
+
         // Pre-deploy backup for paid/production environments
         if ($env->isProduction() && $site->hasActiveBillingEntitlement()) {
             $action->progress(10, 'Creating pre-deploy backup...');
@@ -166,25 +227,16 @@ class DeploymentService
             }
         }
 
-        // Step 0: git fetch + reset for git-sourced sites
-        if (in_array($site->type, ['github', 'gitlab'], true) && $site->git_remote_url) {
+        if ($gitResetArgs !== null) {
             $branch = $deployment->branch ?: $env->branch;
-            $action->progress(20, "Fetching git origin and resetting to {$branch}");
-            $deployment->appendLog("Fetching git origin and resetting to {$branch}...");
-
-            $fetchResult = $this->provisioner->runGitCommand($env, ['fetch', 'origin']);
-            if (! $fetchResult['success']) {
-                $steps[] = ['step' => 'git_fetch', 'status' => 'failed', 'output' => $fetchResult['output']];
-                $this->failDeployment($deployment, $env, 'git fetch failed: ' . $fetchResult['output']);
-                $action->fail('git fetch failed');
-
-                return;
-            }
-            $resetResult = $this->provisioner->runGitCommand($env, ['reset', '--hard', "origin/{$branch}"]);
+            $action->progress(20, "Resetting git checkout to {$branch}");
+            $deployment->appendLog("Resetting git checkout to {$branch}...");
+            $resetResult = $this->provisioner->runGitCommand($env, $gitResetArgs);
             $steps[] = ['step' => 'git_reset', 'status' => $resetResult['success'] ? 'ok' : 'failed', 'output' => $resetResult['output']];
             $deployment->appendLog($resetResult['output']);
             if (! $resetResult['success']) {
                 $this->failDeployment($deployment, $env, 'git reset failed');
+                $action->update(['log' => $deployment->log]);
                 $action->fail('git reset failed');
 
                 return;
@@ -199,6 +251,7 @@ class DeploymentService
         if (! $result['success']) {
             $reason = $this->composerFailureReason($env, (string) $result['output']);
             $deployment->appendLog('composer install FAILED: ' . $result['output']);
+            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
             $this->failDeployment($deployment, $env, $reason);
             $action->update(['log' => $deployment->log]);
             $action->fail($reason . ': ' . trim(substr((string) $result['output'], 0, 350)));
@@ -227,6 +280,7 @@ class DeploymentService
         $steps = array_merge($steps, $buildResult['steps']);
         if (! $buildResult['success']) {
             $reason = (string) $buildResult['reason'];
+            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
             $this->failDeployment($deployment, $env, $reason);
             $action->update(['log' => $deployment->log]);
             $action->fail($reason);
@@ -250,6 +304,7 @@ class DeploymentService
             $finished = now();
             $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
             $deployment->update([
+                'commit_hash' => $deployment->commit_hash ?: $targetGitHead,
                 'status' => 'success',
                 'finished_at' => $finished,
                 'duration_seconds' => $duration,
@@ -257,6 +312,7 @@ class DeploymentService
             ]);
             $deployment->appendLog('Deployment completed (Drupal install still pending).');
             $action->succeed("Code deployed to {$env->name}. Complete the Drupal installer at {$env->url}.");
+            $this->updateCodePushAction($deployment, 'deployed');
 
             $env->update([
                 'status' => 'active',
@@ -277,6 +333,7 @@ class DeploymentService
         if (! $result['success']) {
             $deployment->appendLog('drush updb FAILED: ' . $result['output']);
             $this->failDeployment($deployment, $env, 'drush updb failed');
+            $action->update(['log' => $deployment->log]);
             $action->fail('drush updb failed');
 
             return;
@@ -295,6 +352,7 @@ class DeploymentService
             if (! $result['success']) {
                 $deployment->appendLog('drush cim FAILED: ' . $result['output']);
                 $this->failDeployment($deployment, $env, 'drush cim failed');
+                $action->update(['log' => $deployment->log]);
                 $action->fail('drush cim failed');
 
                 return;
@@ -311,11 +369,17 @@ class DeploymentService
         $result = $this->provisioner->runDrushCommand($env, 'cr');
         $steps[] = ['step' => 'drush_cr', 'status' => $result['success'] ? 'ok' : 'failed'];
         $deployment->appendLog($result['output']);
-        if ($result['success']) {
-            $purge = $this->cdnPurge->purgeAfterProductionChange($env);
-            if ($purge['attempted']) {
-                $deployment->appendLog($purge['message']);
-            }
+        if (! $result['success']) {
+            $deployment->appendLog('drush cr FAILED: ' . $result['output']);
+            $this->failDeployment($deployment, $env, 'drush cr failed');
+            $action->update(['log' => $deployment->log]);
+            $action->fail('drush cr failed');
+
+            return;
+        }
+        $purge = $this->cdnPurge->purgeAfterProductionChange($env);
+        if ($purge['attempted']) {
+            $deployment->appendLog($purge['message']);
         }
 
         // Step 6: Health check
@@ -329,6 +393,7 @@ class DeploymentService
         $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
 
         $deployment->update([
+            'commit_hash' => $deployment->commit_hash ?: $targetGitHead,
             'status' => 'success',
             'finished_at' => $finished,
             'duration_seconds' => $duration,
@@ -337,6 +402,7 @@ class DeploymentService
         $deployment->appendLog('Deployment completed successfully.');
         $action->update(['log' => $deployment->log]);
         $action->succeed("Deploy {$deployment->branch} to {$env->name} completed in {$duration}s.");
+        $this->updateCodePushAction($deployment, 'deployed');
 
         $env->update([
             'status' => 'active',
@@ -357,6 +423,7 @@ class DeploymentService
             'duration_seconds' => (int) abs($deployment->started_at->diffInSeconds($finished)),
         ]);
         $deployment->appendLog("DEPLOYMENT FAILED: {$reason}");
+        $this->updateCodePushAction($deployment, 'failed');
         $env->update([
             'status' => 'failed',
             'health_ok' => false,
@@ -367,6 +434,307 @@ class DeploymentService
         if ($owner = $env->site->user) {
             $owner->notify(new \App\Notifications\DeployFailedNotification($deployment));
         }
+    }
+
+    private function rollbackCodeBeforeMaintenance(Deployment $deployment, Environment $env, ?string $previousGitHead, ?string $targetGitHead): void
+    {
+        $rollbackGitHead = $this->rollbackGitHeadBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
+
+        if ($rollbackGitHead === null) {
+            $deployment->appendLog('No earlier successful commit is known for rollback.');
+
+            return;
+        }
+
+        $deployment->appendLog("Rolling code back to commit {$rollbackGitHead} because deploy failed before Drupal maintenance.");
+        $rollback = $this->provisioner->runGitCommand($env, ['reset', '--hard', $rollbackGitHead]);
+        if ($rollback['success']) {
+            $deployment->appendLog(trim((string) $rollback['output']) ?: 'Code rollback completed.');
+
+            return;
+        }
+
+        $deployment->appendLog('Code rollback failed: ' . trim((string) $rollback['output']));
+    }
+
+    private function rollbackGitHeadBeforeMaintenance(Deployment $deployment, Environment $env, ?string $previousGitHead, ?string $targetGitHead): ?string
+    {
+        if ($previousGitHead !== null && ! $this->gitHashesMatch($previousGitHead, $targetGitHead)) {
+            return $previousGitHead;
+        }
+
+        /** @var string|null $lastSuccessfulGitHead */
+        $lastSuccessfulGitHead = Deployment::query()
+            ->where('environment_id', $env->id)
+            ->where('id', '<', $deployment->id)
+            ->where('branch', $deployment->branch)
+            ->where('status', 'success')
+            ->whereNotNull('commit_hash')
+            ->latest('id')
+            ->value('commit_hash');
+
+        if ($lastSuccessfulGitHead && ! $this->gitHashesMatch($lastSuccessfulGitHead, $targetGitHead)) {
+            return $lastSuccessfulGitHead;
+        }
+
+        return null;
+    }
+
+    private function gitHashesMatch(?string $left, ?string $right): bool
+    {
+        if ($left === null || $right === null) {
+            return false;
+        }
+
+        return str_starts_with($left, $right) || str_starts_with($right, $left);
+    }
+
+    private function updateCodePushAction(Deployment $deployment, string $deploymentStatus): void
+    {
+        $query = Action::query()
+            ->where('environment_id', $deployment->environment_id)
+            ->where('type', 'code_push');
+
+        if ($deployment->commit_hash) {
+            $query->where('metadata->commit_hash', $deployment->commit_hash);
+        } else {
+            $query->where('metadata->deployment_id', $deployment->id);
+        }
+
+        $action = $query->latest('id')->first();
+        if (! $action instanceof Action) {
+            return;
+        }
+
+        $metadata = $action->metadata ?? [];
+        $metadata['deployment_status'] = $deploymentStatus;
+        $metadata['deployment_id'] = $deployment->id;
+
+        if ($deployment->commit_hash) {
+            $metadata['commit_hash'] = $deployment->commit_hash;
+            $metadata['commit_url'] = Site::find($deployment->site_id)?->gitCommitUrl($deployment->commit_hash);
+        }
+
+        $action->update(['metadata' => $metadata]);
+    }
+
+    private function composerPlatformFailureFromLock(Environment $env, ?string $composerLock, ?string $readFailure = null): ?string
+    {
+        if (blank($composerLock) || ! str_starts_with(ltrim($composerLock), '{')) {
+            $details = trim((string) $readFailure);
+            $suffix = $details !== '' ? " Git output: {$details}" : '';
+
+            return "Unable to inspect target composer.lock before checkout.{$suffix}";
+        }
+
+        try {
+            /** @var array<string, mixed> $lock */
+            $lock = json_decode($composerLock, true, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return 'Target composer.lock is not valid JSON.';
+        }
+
+        // The configured minor release does not identify the container's installed patch.
+        $phpVersion = $this->provisioner->runtimePhpVersion($env);
+        if ($phpVersion === null || preg_match('/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/', $phpVersion) !== 1) {
+            return 'Unable to determine the container PHP version before checkout.';
+        }
+
+        $platformPhp = data_get($lock, 'platform.php');
+        if (is_string($platformPhp) && $platformPhp !== '' && ! $this->phpVersionSatisfies($phpVersion, $platformPhp)) {
+            return "Root composer platform requires php {$platformPhp}, but {$env->name} is using PHP {$phpVersion}.";
+        }
+
+        foreach (['packages', 'packages-dev'] as $section) {
+            $packages = $lock[$section] ?? [];
+            if (! is_array($packages)) {
+                continue;
+            }
+
+            foreach ($packages as $package) {
+                if (! is_array($package)) {
+                    continue;
+                }
+
+                $constraint = data_get($package, 'require.php');
+                if (! is_string($constraint)) {
+                    continue;
+                }
+                if ($constraint === '') {
+                    continue;
+                }
+                if ($this->phpVersionSatisfies($phpVersion, $constraint)) {
+                    continue;
+                }
+
+                $name = is_string($package['name'] ?? null) ? $package['name'] : 'A locked package';
+                $version = is_string($package['version'] ?? null) ? ' ' . $package['version'] : '';
+
+                return "{$name}{$version} requires php {$constraint}, but {$env->name} is using PHP {$phpVersion}.";
+            }
+        }
+
+        return null;
+    }
+
+    private function phpVersionSatisfies(string $phpVersion, string $constraint): bool
+    {
+        $alternatives = preg_split('/\s*\|\|?\s*/', trim($constraint)) ?: [];
+
+        foreach ($alternatives as $alternative) {
+            if ($alternative === '' || $this->phpVersionSatisfiesAll($phpVersion, $alternative)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function phpVersionSatisfiesAll(string $phpVersion, string $constraint): bool
+    {
+        $constraint = trim($constraint);
+        if ($constraint === '') {
+            return true;
+        }
+
+        if (preg_match('/^(.+?)\s+-\s+(.+)$/', $constraint, $matches) === 1) {
+            $version = $this->normalisePhpVersionForComposer($phpVersion);
+
+            return version_compare($version, $this->normalisePhpVersionForComposer($matches[1]), '>=')
+                && version_compare($version, $this->normalisePhpVersionForComposer($matches[2]), '<=');
+        }
+
+        $tokens = preg_split('/[\s,]+/', $constraint) ?: [];
+
+        foreach ($tokens as $token) {
+            if ($token === '') {
+                continue;
+            }
+            if ($token === '*') {
+                continue;
+            }
+
+            if (! $this->phpVersionSatisfiesToken($phpVersion, $token)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function phpVersionSatisfiesToken(string $phpVersion, string $token): bool
+    {
+        $token = (string) preg_replace('/@[A-Za-z0-9_.-]+$/', '', $token);
+
+        if (str_starts_with($token, '^')) {
+            return $this->phpVersionInCaretRange($phpVersion, substr($token, 1));
+        }
+
+        if (str_starts_with($token, '~')) {
+            return $this->phpVersionInTildeRange($phpVersion, substr($token, 1));
+        }
+
+        if (preg_match('/(?:^|\.)(?:\*|x|X)(?:$|\.)/', $token) === 1) {
+            return $this->phpVersionInWildcardRange($phpVersion, $token);
+        }
+
+        if (preg_match('/^(>=|<=|>|<|={1,2}|!=)\s*(.+)$/', $token, $matches) === 1) {
+            $operator = $matches[1] === '==' ? '=' : $matches[1];
+
+            return version_compare($this->normalisePhpVersionForComposer($phpVersion), $this->normalisePhpVersionForComposer($matches[2]), $operator);
+        }
+
+        if (preg_match('/^\d+(?:\.\d+){0,2}$/', $token) === 1) {
+            return version_compare($this->normalisePhpVersionForComposer($phpVersion), $this->normalisePhpVersionForComposer($token), '=');
+        }
+
+        return false;
+    }
+
+    private function phpVersionInCaretRange(string $phpVersion, string $constraintVersion): bool
+    {
+        $lower = $this->normalisePhpVersionForComposer($constraintVersion);
+        $parts = $this->phpVersionParts($lower);
+        $upper = ($parts[0] + 1) . '.0.0';
+
+        if ($parts[0] === 0 && $parts[1] > 0) {
+            $upper = '0.' . ($parts[1] + 1) . '.0';
+        } elseif ($parts[0] === 0 && $parts[1] === 0) {
+            $upper = '0.0.' . ($parts[2] + 1);
+        }
+
+        $version = $this->normalisePhpVersionForComposer($phpVersion);
+
+        return version_compare($version, $lower, '>=') && version_compare($version, $upper, '<');
+    }
+
+    private function phpVersionInTildeRange(string $phpVersion, string $constraintVersion): bool
+    {
+        $lower = $this->normalisePhpVersionForComposer($constraintVersion);
+        $parts = $this->phpVersionParts($lower);
+        $specifiedParts = substr_count($constraintVersion, '.') + 1;
+        $upper = $specifiedParts >= 3
+            ? $parts[0] . '.' . ($parts[1] + 1) . '.0'
+            : ($parts[0] + 1) . '.0.0';
+
+        $version = $this->normalisePhpVersionForComposer($phpVersion);
+
+        return version_compare($version, $lower, '>=') && version_compare($version, $upper, '<');
+    }
+
+    private function phpVersionInWildcardRange(string $phpVersion, string $constraint): bool
+    {
+        $segments = explode('.', str_replace(['x', 'X'], '*', $constraint));
+        $stable = [];
+
+        foreach ($segments as $segment) {
+            if ($segment === '*') {
+                break;
+            }
+
+            $stable[] = (int) $segment;
+        }
+
+        if ($stable === []) {
+            return true;
+        }
+
+        $lower = $this->normalisePhpVersionForComposer(implode('.', $stable));
+        $upperParts = $this->phpVersionParts($lower);
+        $bumpIndex = count($stable) - 1;
+        $upperParts[$bumpIndex]++;
+        for ($index = $bumpIndex + 1; $index < 3; $index++) {
+            $upperParts[$index] = 0;
+        }
+
+        $upper = implode('.', $upperParts);
+        $version = $this->normalisePhpVersionForComposer($phpVersion);
+
+        return version_compare($version, $lower, '>=') && version_compare($version, $upper, '<');
+    }
+
+    private function normalisePhpVersionForComposer(string $phpVersion): string
+    {
+        if (preg_match('/\d+(?:\.\d+){0,2}/', $phpVersion, $matches) !== 1) {
+            return $phpVersion;
+        }
+
+        $parts = explode('.', $matches[0]);
+        while (count($parts) < 3) {
+            $parts[] = '0';
+        }
+
+        return implode('.', array_slice($parts, 0, 3));
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function phpVersionParts(string $phpVersion): array
+    {
+        $parts = array_map(intval(...), explode('.', $this->normalisePhpVersionForComposer($phpVersion)));
+
+        return [$parts[0] ?? 0, $parts[1] ?? 0, $parts[2] ?? 0];
     }
 
     private function composerFailureReason(Environment $env, string $output): string
@@ -383,5 +751,10 @@ class DeploymentService
         }
 
         return 'composer install failed';
+    }
+
+    private function composerPlatformFailureReason(Environment $env): string
+    {
+        return "composer install failed: project dependencies are not compatible with PHP {$env->php_version}";
     }
 }

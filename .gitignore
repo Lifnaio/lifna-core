@@ -25,6 +25,7 @@ yarn-error.log
 /storage/logs/*.log
 /storage/framework/cache/data/*
 /storage/framework/sessions/*
+/storage/framework/phpstan/*
 /storage/framework/testing/*
 /storage/framework/views/*
 !/storage/framework/cache/data/.gitignore

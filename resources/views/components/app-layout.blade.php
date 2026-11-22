@@ -1,4 +1,4 @@
-@props(['title' => 'Dashboard', 'currentSite' => null])
+@props(['title' => 'Dashboard', 'currentSite' => null, 'topChrome' => null])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
 
@@ -58,11 +58,19 @@
         $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
         $securityUpdateCount = $contextSite
             ? $contextSite
-                ->securityUpdateRuns()
-                ->whereIn('status', ['packages_found', 'building', 'deploying', 'awaiting_approval'])
-                ->withCount(['packages as selected_packages_count' => fn($query) => $query->where('selected', true)])
-                ->get()
-                ->sum('selected_packages_count')
+                ->pilotTasks()
+                ->whereIn('state', [
+                    'detected',
+                    'planning',
+                    'branch_created',
+                    'update_applied',
+                    'environment_building',
+                    'testing',
+                    'ci_pending',
+                    'ready_for_review',
+                    'needs_review',
+                ])
+                ->count()
             : 0;
 
         $primaryNav = [
@@ -71,9 +79,20 @@
                 'label' => 'Sites',
                 'icon' => 'lucide:globe',
                 'route' => 'sites.index',
-                'matches' => ['sites.*', 'environments.*', 'deployments.*', 'backups.*', 'security-updates.*'],
+                'matches' => ['sites.*', 'environments.*', 'deployments.*', 'actions.*', 'backups.*', 'security-updates.*'],
             ],
         ];
+        $pilotNav = $contextSite
+            ? [
+                [
+                    'label' => 'Drupal security updates',
+                    'icon' => 'lucide:shield-check',
+                    'href' => route('security-updates.index', $contextSite->slug),
+                    'active' => request()->routeIs('security-updates.*'),
+                    'badge' => $securityUpdateCount,
+                ],
+            ]
+            : [];
         $siteNav = $contextSite
             ? [
                 [
@@ -101,13 +120,6 @@
                     'active' => request()->routeIs('sites.usage'),
                 ],
                 [
-                    'label' => 'Security updates',
-                    'icon' => 'lucide:shield-check',
-                    'href' => route('security-updates.index', $contextSite->slug),
-                    'active' => request()->routeIs('security-updates.*'),
-                    'badge' => $securityUpdateCount,
-                ],
-                [
                     'label' => 'Env variables',
                     'icon' => 'lucide:key-round',
                     'href' => route('sites.env-vars', $contextSite->slug),
@@ -121,39 +133,66 @@
                 ],
             ]
             : [];
+        $contextEnvironment = null;
+        if ($contextSite && request()->route('envSlug')) {
+            $contextEnvironment = $contextSite
+                ->environments()
+                ->where('slug', request()->route('envSlug'))
+                ->first();
+        }
+        $contextEnvironment ??= $contextSite?->productionEnvironment;
+        $useTopChrome =
+            $topChrome ??
+            !$contextSite && !request()->routeIs('admin.*') && !request()->routeIs('agency.*') && !request()->routeIs('account.password.required');
     @endphp
 
-    <div class="min-h-full flex">
-        {{-- Mobile sidebar overlay --}}
-        <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
-            <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-            <aside class="fixed inset-y-0 left-0 w-72 bg-[#080F24] shadow-2xl flex flex-col">
-                @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
-            </aside>
-        </div>
+    @if ($useTopChrome)
+        <div class="min-h-full">
+            <header class="border-b border-slate-200 bg-white">
+                <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+                    <div class="flex flex-col gap-4">
+                        <div class="flex flex-wrap items-center justify-between gap-4">
+                            <a href="{{ route('dashboard') }}"
+                                class="flex items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-500">
+                                <x-application-logo markClass="w-14 h-14 rounded-2xl" textClass="text-4xl font-extrabold tracking-tight text-slate-950" />
+                            </a>
+                            <div class="flex items-center gap-4 text-sm font-bold text-slate-500">
+                                <a href="{{ route('docs.index') }}" class="hover:text-slate-950">Docs</a>
+                                <a href="{{ route('support.index') }}" class="hover:text-slate-950">Support</a>
+                                <a href="{{ route('account.show') }}"
+                                    class="flex h-11 w-11 items-center justify-center rounded-full bg-purple-700 text-base font-extrabold text-white shadow-sm shadow-purple-900/20"
+                                    aria-label="Account">
+                                    {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                                </a>
+                            </div>
+                        </div>
 
-        {{-- Desktop sidebar --}}
-        <aside class="hidden lg:flex lg:flex-shrink-0 w-72 bg-[#080F24]">
-            <div class="flex flex-col w-full">
-                @include('components.partials.sidebar-content', ['userSites' => $userSites, 'contextSite' => $contextSite, 'siteNav' => $siteNav])
-            </div>
-        </aside>
+                        @if ($siteNav !== [])
+                            <div class="space-y-3">
+                                <nav class="flex gap-2 overflow-x-auto pb-1" aria-label="Project navigation">
+                                    @foreach ($siteNav as $item)
+                                        <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
+                                            class="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-colors {{ $item['active'] ? 'bg-purple-700 text-white shadow-sm shadow-purple-900/15' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950' }}">
+                                            <iconify-icon icon="{{ $item['icon'] }}" class="text-base"></iconify-icon>
+                                            <span>{{ $item['label'] }}</span>
+                                            @if (($item['badge'] ?? 0) > 0)
+                                                <span aria-label="{{ $item['badge'] }} updates found"
+                                                    class="rounded-full {{ $item['active'] ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800' }} px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
+                                                    {{ $item['badge'] }}
+                                                </span>
+                                            @endif
+                                        </a>
+                                    @endforeach
+                                </nav>
 
-        {{-- Main content --}}
-        <div class="flex-1 flex flex-col min-w-0">
-            <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-                <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
-                    <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
-                </a>
-                <button id="mobile-menu-toggle" type="button"
-                    class="p-2 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
-                    aria-label="Open navigation" aria-controls="mobile-sidebar" aria-expanded="false">
-                    <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
-                </button>
-            </div>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            </header>
 
-            <main class="flex-1 overflow-y-auto">
-                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <main>
+                <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
                     <div class="space-y-3 mb-4">
                         @if (session('success'))
                             <x-toast tone="success">{{ session('success') }}</x-toast>
@@ -182,7 +221,78 @@
                 </div>
             </main>
         </div>
-    </div>
+    @else
+        <div class="min-h-full flex">
+            {{-- Mobile sidebar overlay --}}
+            <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
+                <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
+                <aside class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
+                    @include('components.partials.sidebar-content', [
+                        'userSites' => $userSites,
+                        'contextSite' => $contextSite,
+                        'siteNav' => $siteNav,
+                        'pilotNav' => $pilotNav,
+                    ])
+                </aside>
+            </div>
+
+            {{-- Desktop sidebar --}}
+            <aside class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-shrink-0 w-72 border-r border-slate-200 bg-white">
+                <div class="flex flex-col w-full">
+                    @include('components.partials.sidebar-content', [
+                        'userSites' => $userSites,
+                        'contextSite' => $contextSite,
+                        'siteNav' => $siteNav,
+                        'pilotNav' => $pilotNav,
+                    ])
+                </div>
+            </aside>
+
+            {{-- Main content --}}
+            <div class="flex-1 flex flex-col min-w-0">
+                <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                    <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
+                        <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
+                    </a>
+                    <button id="mobile-menu-toggle" type="button"
+                        class="p-2 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
+                        aria-label="Open navigation" aria-controls="mobile-sidebar" aria-expanded="false">
+                        <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
+                    </button>
+                </div>
+
+                <main class="flex-1 overflow-y-auto">
+                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                        <div class="space-y-3 mb-4">
+                            @if (session('success'))
+                                <x-toast tone="success">{{ session('success') }}</x-toast>
+                            @endif
+                            @if (session('error'))
+                                <x-toast tone="error">{{ session('error') }}</x-toast>
+                            @endif
+                            @if (session('warning'))
+                                <x-toast tone="warning">{{ session('warning') }}</x-toast>
+                            @endif
+                            @if (session('info'))
+                                <x-toast tone="info">{{ session('info') }}</x-toast>
+                            @endif
+                            @if ($errors->any())
+                                <x-toast tone="error" :autoDismissMs="0">
+                                    <ul class="list-disc list-inside space-y-1">
+                                        @foreach ($errors->all() as $error)
+                                            <li>{{ $error }}</li>
+                                        @endforeach
+                                    </ul>
+                                </x-toast>
+                            @endif
+                        </div>
+
+                        {{ $slot }}
+                    </div>
+                </main>
+            </div>
+        </div>
+    @endif
 
     <script>
         (function() {

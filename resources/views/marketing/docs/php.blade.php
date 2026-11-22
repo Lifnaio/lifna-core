@@ -114,14 +114,14 @@ drush cr</code></pre>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-5">
                         <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">PHP extensions</h3>
                         <p class="mt-3 text-sm leading-6 text-slate-700">
-                            <code>pdo_sqlite</code>, <code>pdo_mysql</code>, <code>mysqli</code>, <code>zip</code>, <code>bcmath</code>, <code>gd</code>,
-                            <code>intl</code>, <code>mbstring</code>, <code>opcache</code>, and <code>xml</code>.
+                            <code>pdo_mysql</code>, <code>mysqli</code>, <code>zip</code>, <code>bcmath</code>, <code>gd</code>, <code>intl</code>,
+                            <code>mbstring</code>, <code>opcache</code>, and <code>xml</code>.
                         </p>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-5">
                         <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Runtime tools</h3>
                         <p class="mt-3 text-sm leading-6 text-slate-700">
-                            Composer 2, Git, curl, unzip, zip, Node.js, npm, SQLite tools, MariaDB/MySQL client tools, and per-project Drush from
+                            Composer 2, Git, curl, unzip, zip, Node.js, npm, MariaDB/MySQL client tools, and per-project Drush from
                             <code>vendor/bin/drush</code>.
                         </p>
                     </div>
@@ -145,12 +145,11 @@ drush cr</code></pre>
 
                 <h2 id="database-compatibility">Database compatibility</h2>
                 <p>
-                    New Lifna sites can start on SQLite for a low-friction first install. Sites that need a managed SQL service can use MariaDB 11, with a
-                    per-site database sidecar and per-environment database/user isolation.
+                    New Lifna sites use MariaDB 11 by default, with a per-site database sidecar and per-environment database/user isolation.
                 </p>
                 <p>
-                    The PHP runtime includes both SQLite and MySQL/MariaDB drivers, so Drupal can connect to either database mode without changing PHP
-                    extensions.
+                    The PHP runtime includes MySQL/MariaDB drivers for managed tenant databases, so Drupal can use Lifna's database sidecar without custom
+                    PHP extension changes.
                 </p>
 
                 <h2 id="upgrade-checklist">Upgrade checklist</h2>

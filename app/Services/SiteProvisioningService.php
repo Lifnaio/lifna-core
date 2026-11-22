@@ -27,6 +27,8 @@ abstract class SiteProvisioningService
 
     abstract public function runComposerInstall(Environment $env): array;
 
+    abstract public function runtimePhpVersion(Environment $env): ?string;
+
     abstract public function prepareRuntimeConfig(Environment $env): array;
 
     /**
@@ -53,6 +55,8 @@ abstract class SiteProvisioningService
 
     abstract public function browserInstallPending(Environment $env): bool;
 
+    abstract public function clearInstallPendingMarker(Environment $env): void;
+
     abstract public function fetchGitLog(Site $site, string $branch): array;
 
     abstract public function createBranch(Site $site, string $branch, string $from = 'main'): bool;
@@ -63,6 +67,13 @@ abstract class SiteProvisioningService
 
     /** Stream a gzipped SQL dump to $outputPath. Returns success/failure. */
     abstract public function dumpDatabase(Environment $env, string $outputPath): array;
+
+    /**
+     * Locate and verify the active SQLite database file in an environment.
+     *
+     * @return array{success: bool, path?: string, output: string, exit_code: int}
+     */
+    abstract public function resolveSqliteDatabasePath(Environment $env): array;
 
     /** Stream a tar.gz of the public files directory to $outputPath. */
     abstract public function dumpFiles(Environment $env, string $outputPath): array;
@@ -86,7 +97,7 @@ abstract class SiteProvisioningService
         return 'lifna-' . $env->site->slug . '-' . $env->slug;
     }
 
-    /** Stream a tar.gz of the codebase (excluding the SQLite DB + uploaded files) to $outputPath. */
+    /** Stream a tar.gz of the codebase (excluding generated DB/files state) to $outputPath. */
     abstract public function dumpCodebase(Environment $env, string $outputPath): array;
 
     /** List remote git branches available in the env's repo. Returns array of branch names. */

@@ -237,8 +237,34 @@ test('DDEV push endpoints restore uploaded database and files', function (): voi
         ->and($actions[0]->metadata['bytes'])->toBeGreaterThan(0)
         ->and($actions[1]->metadata['ddev_action'])->toBe('push_files')
         ->and($actions[1]->metadata['bytes'])->toBeGreaterThan(0)
-        ->and($spy->drushCommands)->toContain('php:eval "@unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\');"')
+        ->and($spy->installMarkersCleared)->toBe(1)
+        ->and($spy->runtimeRepairs)->toBe(1)
         ->and($spy->drushCommands)->toContain('cr');
+});
+
+test('DDEV database push fails when Drupal cannot bootstrap after restore', function (): void {
+    [$user, $site, $env] = createDdevSite();
+    $plainToken = issueDdevToken($user, $site, $env, ['push']);
+    $spy = new DdevApiProvisioningSpy;
+    $spy->bootstrapSucceeds = false;
+    app()->instance(SiteProvisioningService::class, $spy);
+
+    $this->withToken($plainToken)
+        ->post("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/push/database", [
+            'database' => UploadedFile::fake()->create('db.sql.gz', 12, 'application/gzip'),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonPath('message', 'Database restore completed, but Drupal could not bootstrap.');
+
+    $action = Action::where('type', 'sync')->first();
+
+    expect($spy->databaseRestores)->toHaveCount(1)
+        ->and($spy->installMarkersCleared)->toBe(1)
+        ->and($spy->runtimeRepairs)->toBe(1)
+        ->and($spy->drushCommands)->toContain('status --field=bootstrap')
+        ->and($spy->drushCommands)->not->toContain('cr')
+        ->and($action?->status)->toBe('failed')
+        ->and($action?->message)->toBe('Failed to connect to database');
 });
 
 test('DDEV database push accepts chunked uploads', function (): void {
@@ -284,7 +310,8 @@ test('DDEV database push accepts chunked uploads', function (): void {
 
     expect($spy->databaseRestores)->toHaveCount(1)
         ->and($spy->databaseRestoreContents[0])->toBe(implode('', $chunks))
-        ->and($spy->drushCommands)->toContain('php:eval "@unlink(DRUPAL_ROOT . \'/../.lifna-install-pending\');"')
+        ->and($spy->installMarkersCleared)->toBe(1)
+        ->and($spy->runtimeRepairs)->toBe(1)
         ->and($spy->drushCommands)->toContain('cr');
 });
 
@@ -502,6 +529,12 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
 
     public array $drushCommands = [];
 
+    public int $installMarkersCleared = 0;
+
+    public int $runtimeRepairs = 0;
+
+    public bool $bootstrapSucceeds = true;
+
     #[Override]
     public function restoreDatabase(Environment $env, string $inputPath): array
     {
@@ -525,7 +558,29 @@ class DdevApiProvisioningSpy extends MockSiteProvisioningService
     {
         $this->drushCommands[] = $command;
 
+        if ($command === 'status --field=bootstrap') {
+            return [
+                'success' => $this->bootstrapSucceeds,
+                'output' => $this->bootstrapSucceeds ? 'Successful' : 'Failed to connect to database',
+                'exit_code' => $this->bootstrapSucceeds ? 0 : 1,
+            ];
+        }
+
         return ['success' => true, 'output' => 'drush ok', 'exit_code' => 0];
+    }
+
+    #[Override]
+    public function clearInstallPendingMarker(Environment $env): void
+    {
+        $this->installMarkersCleared++;
+    }
+
+    #[Override]
+    public function repairRuntimeConfig(Environment $env): array
+    {
+        $this->runtimeRepairs++;
+
+        return ['success' => true, 'output' => 'runtime repaired', 'exit_code' => 0];
     }
 
     #[Override]

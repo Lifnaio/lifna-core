@@ -96,6 +96,11 @@ jobs:
 
       - name: Verify runner tools
         run: |
+          for version in 8.3 8.4; do
+            docker run --rm --entrypoint php "lifna/drupal-runner:${version}" -r '
+              exit(extension_loaded("redis") && class_exists("Redis") && phpversion("redis") === "6.3.0" ? 0 : 1);
+            '
+          done
           docker run --rm --entrypoint php lifna/drupal-runner:8.3 -r "exit(str_starts_with(PHP_VERSION, \"8.3.\") ? 0 : 1);"
           docker run --rm --entrypoint sh lifna/drupal-runner:8.4 -lc '
             php -v
@@ -114,12 +119,25 @@ jobs:
             command -v lifna-heal
           '
 
+  build-shell-broker:
+    name: Verify shell broker Docker access
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Build shell broker
+        run: docker build -t lifna/shell-broker:ci services/shell-broker
+      - name: Verify non-root Docker access and shell connection
+        run: bash services/shell-broker/smoke-test.sh lifna/shell-broker:ci
+
   deploy:
     name: Deploy to Hetzner
     runs-on: ubuntu-24.04
     needs:
       - test
       - build-runner
+      - build-shell-broker
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     environment: production
     timeout-minutes: 30
@@ -139,7 +157,18 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/lifna_deploy
           chmod 600 ~/.ssh/lifna_deploy
-          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          for attempt in 1 2 3 4 5; do
+            if ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts; then
+              break
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "ssh-keyscan failed after ${attempt} attempts." >&2
+              exit 1
+            fi
+
+            sleep 3
+          done
 
       - name: Deploy
         env:
@@ -148,6 +177,7 @@ jobs:
           SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT || '22' }}
           APP_DIR: ${{ secrets.PRODUCTION_APP_DIR || '/home/lifna/app' }}
           ROLLBACK_SHA: ${{ github.event.inputs.rollback_sha || '' }}
+          GH_REPO_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ssh \
@@ -155,7 +185,7 @@ jobs:
             -p "$SSH_PORT" \
             -o ServerAliveInterval=15 \
             -o ServerAliveCountMax=6 \
-            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' ROLLBACK_SHA='$ROLLBACK_SHA' bash -se" <<'REMOTE'
+            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' ROLLBACK_SHA='$ROLLBACK_SHA' GH_REPO_TOKEN='$GH_REPO_TOKEN' bash -se" <<'REMOTE'
             set -euo pipefail
 
             cd "$APP_DIR"
@@ -375,8 +405,20 @@ jobs:
               } > docker/traefik/dynamic/nginx.yml
             }
 
+            fetch_main() {
+              if [ -z "${GH_REPO_TOKEN:-}" ]; then
+                git fetch origin main
+                return
+              fi
+
+              local auth_header
+              auth_header="$(printf 'x-access-token:%s' "$GH_REPO_TOKEN" | base64 | tr -d '\n')"
+              git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_header}" \
+                fetch https://github.com/c-archer/Lifna.git main:refs/remotes/origin/main
+            }
+
             echo "==> Fetching latest main"
-            git fetch origin main
+            fetch_main
             git checkout main
 
             if [ -n "${ROLLBACK_SHA}" ]; then
@@ -411,11 +453,20 @@ jobs:
             echo "==> Running migrations"
             php artisan migrate --force
 
+            echo "==> Draining queue workers before legacy Pilot cleanup"
+            sudo -n /usr/bin/supervisorctl stop 'lifna-queue:*'
+            echo "==> Deactivating legacy per-advisory Pilot previews"
+            php artisan lifna:deactivate-legacy-pilot
+
             echo "==> Rebuilding Drupal runner"
             cd "$APP_DIR/docker/drupal-runner"
             ./build.sh
 
             ensure_docker_access
+
+            echo "==> Refreshing shell broker and verifying Docker socket access"
+            cd "$APP_DIR"
+            APP_HOST="$(app_host)" bash scripts/start-production-stack.sh shell-broker </dev/null
 
             echo "==> Repairing active tenant runtime config"
             cd "$APP_DIR"
@@ -427,6 +478,12 @@ jobs:
             php artisan route:cache
             php artisan view:cache
             sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
+
+            echo "==> Verifying custom domains"
+            php artisan lifna:verify-domains
+
+            echo "==> Smoke checking live domains"
+            php artisan lifna:smoke-check-domains
 
             echo "==> Restarting queues"
             restart_queues

@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\ReleaseDeploymentQueueJob;
+use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
@@ -70,9 +71,27 @@ test('flushQueue runs the newest queued deployment and cancels older ones', func
     ]);
 
     $svc = app(DeploymentService::class);
-    $svc->deploy($site, $env, 'main', null, 'auto', commitHash: 'old1');
-    $svc->deploy($site, $env, 'main', null, 'auto', commitHash: 'old2');
+    $oldest = $svc->deploy($site, $env, 'main', null, 'auto', commitHash: 'old1');
+    $middle = $svc->deploy($site, $env, 'main', null, 'auto', commitHash: 'old2');
     $latest = $svc->deploy($site, $env, 'main', null, 'auto', commitHash: 'new3');
+    foreach ([$oldest, $middle, $latest] as $deployment) {
+        Action::create([
+            'site_id' => $site->id,
+            'environment_id' => $env->id,
+            'type' => 'code_push',
+            'status' => 'success',
+            'progress' => 100,
+            'message' => 'Push received from GitHub.',
+            'metadata' => [
+                'commit_hash' => $deployment->commit_hash,
+                'deployment_status' => 'queued',
+                'deployment_id' => $deployment->id,
+            ],
+            'started_at' => now(),
+            'finished_at' => now(),
+            'duration_seconds' => 0,
+        ]);
+    }
 
     $released = $svc->flushQueue($env, User::factory()->create());
 
@@ -81,6 +100,9 @@ test('flushQueue runs the newest queued deployment and cancels older ones', func
 
     $cancelled = Deployment::whereIn('commit_hash', ['old1', 'old2'])->get();
     expect($cancelled->pluck('status')->toArray())->each->toBe('cancelled');
+    expect(Action::where('metadata->commit_hash', 'new3')->first()->metadata['deployment_status'])->toBe('deployed');
+    expect(Action::where('metadata->commit_hash', 'old1')->first()->metadata['deployment_status'])->toBe('superseded');
+    expect(Action::where('metadata->commit_hash', 'old2')->first()->metadata['deployment_status'])->toBe('superseded');
 });
 
 test('flushQueue returns null when there is nothing to release', function (): void {

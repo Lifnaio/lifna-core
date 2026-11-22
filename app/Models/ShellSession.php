@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ShellSession extends Model
 {
@@ -37,7 +38,8 @@ class ShellSession extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function action()
+    /** @return BelongsTo<Action, $this> */
+    public function action(): BelongsTo
     {
         return $this->belongsTo(Action::class);
     }

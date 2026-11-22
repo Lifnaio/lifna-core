@@ -39,10 +39,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         mbstring \
         opcache \
         xml \
-    && yes '' | pecl install redis \
-    && docker-php-ext-enable redis \
     && a2enmod rewrite headers remoteip deflate expires \
     && rm -rf /var/lib/apt/lists/*
+
+# Pin and verify the upstream source so PECL channel outages cannot break builds.
+RUN curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 120 \
+        https://codeload.github.com/phpredis/phpredis/tar.gz/refs/tags/6.3.0 \
+        -o /tmp/phpredis.tar.gz \
+    && echo 'cb8f81df1a275599e4f8ddcfec7e1f65ed1953e6f5673649149fd680ebff4cad  /tmp/phpredis.tar.gz' | sha256sum -c - \
+    && mkdir -p /usr/src/phpredis \
+    && tar -xzf /tmp/phpredis.tar.gz -C /usr/src/phpredis --strip-components=1 \
+    && docker-php-ext-install /usr/src/phpredis \
+    && php -r 'exit(extension_loaded("redis") && class_exists("Redis") ? 0 : 1);' \
+    && rm -rf /tmp/phpredis.tar.gz /usr/src/phpredis
 
 # sqlite3-to-mysql — proper SQLite → MySQL/MariaDB converter used by the
 # Lifna SQLite→MariaDB promotion flow. Handles type mapping, AUTO_INCREMENT,

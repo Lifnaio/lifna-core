@@ -39,6 +39,7 @@ test('customer can create new Drupal CMS site', function (): void {
     expect($site->status)->toBe('provisioning');
     expect($site->billing_status)->toBe('free');
     expect($site->php_version)->toBe('8.4');
+    expect($site->db_driver)->toBe('mariadb');
 
     Queue::assertPushed(ProvisionSiteJob::class);
 });
@@ -148,6 +149,48 @@ test('customer can import connected GitHub repository', function (): void {
     Queue::assertPushed(ProvisionSiteJob::class);
 });
 
+test('github import configures the push webhook when a webhook secret is set', function (): void {
+    Queue::fake();
+    config()->set('lifna.github.webhook_secret', 'github-webhook-secret');
+
+    Http::fake([
+        'https://api.github.com/repos/example/private-drupal' => Http::response([
+            'full_name' => 'example/private-drupal',
+            'clone_url' => 'https://github.com/example/private-drupal.git',
+            'default_branch' => 'main',
+            'private' => true,
+        ], 200),
+        'https://api.github.com/repos/example/private-drupal/hooks?per_page=100' => Http::response([], 200),
+        'https://api.github.com/repos/example/private-drupal/hooks' => Http::response(['id' => 123], 201),
+    ]);
+
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->assignRole('customer');
+    $user->github_token = 'gho_connected_token';
+    $user->save();
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Private Drupal',
+        'slug' => 'private-drupal-hooks',
+        'type' => 'github',
+        'github_repository' => 'example/private-drupal',
+    ])->assertRedirect();
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.github.com/repos/example/private-drupal/hooks'
+        && $request['name'] === 'web'
+        && $request['active'] === true
+        && $request['events'] === ['push']
+        && $request['config']['url'] === route('api.github.webhook')
+        && $request['config']['secret'] === 'github-webhook-secret'
+        && $request->hasHeader('Authorization', 'Bearer gho_connected_token'));
+});
+
 test('provision job uses fresh github token from the database', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
@@ -171,6 +214,27 @@ test('provision job uses fresh github token from the database', function (): voi
             $this->tokenSeenByCreateEnvironment = $site->getGitTokenDecrypted();
 
             return parent::createEnvironment($site, $env);
+        }
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            if ($args === ['show', 'origin/main:composer.lock']) {
+                return [
+                    'success' => true,
+                    'output' => json_encode([
+                        'packages' => [
+                            [
+                                'name' => 'drupal/core',
+                                'version' => '10.4.0',
+                                'require' => ['php' => '^8.3'],
+                            ],
+                        ],
+                    ], JSON_THROW_ON_ERROR),
+                    'exit_code' => 0,
+                ];
+            }
+
+            return parent::runGitCommand($env, $args);
         }
     };
     app()->instance(SiteProvisioningService::class, $provisioner);
@@ -325,6 +389,31 @@ test('runner supports legacy root Drupal docroots without masking missing Drupal
         ->toContain('did not create a Drupal document root');
 });
 
+test('composer docroot detection normalizes relative path components', function (string $root, string $expected): void {
+    $composer = tempnam(sys_get_temp_dir(), 'lifna-composer-');
+    file_put_contents($composer, json_encode(['extra' => ['drupal-scaffold' => ['locations' => ['web-root' => $root]]]]));
+
+    try {
+        foreach ([base_path('docker/drupal-runner/entrypoint.sh'), app_path('Services/RealSiteProvisioningService.php')] as $file) {
+            $source = file_get_contents($file);
+            preg_match("/php -r '\\n(.*?)\\n' 2>\/dev\/null/s", $source, $matches);
+            expect($matches)->toHaveCount(2);
+
+            $code = str_replace('"/var/www/html/composer.json"', var_export($composer, true), $matches[1]);
+            $process = new Symfony\Component\Process\Process([PHP_BINARY, '-r', $code]);
+            $process->mustRun();
+            expect($process->getOutput())->toBe($expected);
+        }
+    } finally {
+        unlink($composer);
+    }
+})->with([
+    ['./web', '/var/www/html/web'],
+    ['web/', '/var/www/html/web'],
+    ['./public_html', '/var/www/html/public_html'],
+    ['.', '/var/www/html'],
+]);
+
 test('runner redirects pending installs to Drupal installer', function (): void {
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
     $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
@@ -334,8 +423,7 @@ test('runner redirects pending installs to Drupal installer', function (): void 
         ->toContain('.lifna-install-pending')
         ->toContain('LIFNA_INSTALLER_REDIRECT')
         ->toContain('/core/install.php')
-        ->toContain('while true')
-        ->toContain('keep clearing install marker');
+        ->toContain('while [ -f /var/www/html/.lifna-install-pending ]');
 
     expect($heal)
         ->toContain('placeholder-for-uid-1')
@@ -430,6 +518,7 @@ test('runner supports current Drupal commerce platform requirements', function (
         ->toContain('bcmath')
         ->and($build)
         ->toContain('for version in 8.3 8.4')
+        ->toContain('docker build --pull')
         ->toContain('lifna/drupal-runner:${version}')
         ->toContain('lifna/drupal-runner:1.0')
         ->and($workflow)

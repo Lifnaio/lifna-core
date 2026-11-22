@@ -200,9 +200,7 @@ ACME_EMAIL=${ACME_EMAIL} \
 APP_HOST=${DOMAIN} \
 LIFNA_SHELL_TOKEN_SECRET=${SHELL_TOKEN_SECRET} \
 LIFNA_SHELL_WEBHOOK_SECRET=${SHELL_WEBHOOK_SECRET} \
-sudo -u ${LIFNA_USER} -E docker compose \
-    -f ${LIFNA_DIR}/docker/traefik/docker-compose.production.yml \
-    --project-directory ${LIFNA_DIR}/docker/traefik up -d --build
+sudo -u ${LIFNA_USER} -E bash "${LIFNA_DIR}/scripts/start-production-stack.sh"
 
 cat <<DONE
 

@@ -10,6 +10,7 @@
     $prodEnv = $envs->firstWhere('type', 'production');
     $devEnv = $envs->firstWhere('type', 'development');
     $previews = $envs->where('type', 'preview')->sortBy('name')->values();
+    $pilotUpdateEnvs = $envs->where('type', 'update')->sortBy('name')->values();
     $branchList = collect($branches ?? [])
         ->filter()
         ->unique()
@@ -22,12 +23,6 @@
     $blockMb = (int) config('lifna.storage.block_mb');
     $monthlyPriceLabel = '£' . number_format(config('lifna.base_price_pence') / 100, 0) . '/mo';
     $projectVarCount = count($site->getEnvVarsDecrypted());
-    $updatePolicyLabel =
-        [
-            'security' => 'Security only',
-            'stable' => 'Stable releases',
-            'rc' => 'Stable releases',
-        ][$site->update_policy ?? 'security'] ?? 'Security only';
     $statusTone = match ($site->status) {
         'active' => 'success',
         'provisioning' => 'info',
@@ -47,12 +42,27 @@
     $planFeatureCopy = $isFreeTrial
         ? 'Keeps custom domains, SSL, MariaDB, and production limits available on this site.'
         : 'Adds custom domains, SSL, MariaDB, and production limits to this site.';
-    $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
+    $siteDomains = $site->domains;
+    if ($siteDomains->isEmpty() && $site->custom_domain) {
+        $siteDomains = collect([
+            (object) [
+                'id' => null,
+                'domain' => $site->custom_domain,
+                'is_primary' => true,
+                'verified' => $site->custom_domain_verified,
+                'domain_status' => $site->domain_status,
+                'ssl_status' => $site->ssl_status,
+                'check_error' => $site->domain_check_error,
+                'last_checked_at' => $site->domain_last_checked_at,
+            ],
+        ]);
+    }
+    $primaryDomain = $siteDomains->firstWhere('is_primary', true);
     $currentUsage = $site->currentUsage;
     $usageLimitDetails = $currentUsage?->activeLimitDetails() ?? [];
     $usageLimitSummary = collect($usageLimitDetails)->pluck('summary')->join(', ', ' and ');
 @endphp
-<x-app-layout :title="$site->name" :currentSite="$site">
+<x-app-layout :title="$site->name" :currentSite="$site" :topChrome="false">
     {{-- The live-action-strip below polls actions.json directly. Only fall
          back to a full reload when the site is provisioning but has no
          active action row to poll. --}}
@@ -68,15 +78,18 @@
             @if ($prodEnv)
                 <a href="{{ route('environments.open', [$site->slug, $prodEnv->slug]) }}" target="_blank"
                     class="text-purple-700 hover:underline inline-flex items-center gap-1">
-                    {{ $site->main_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                    {{ $site->default_domain_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
                 </a>
             @else
-                <a href="{{ $site->main_url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
-                    {{ $site->main_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
+                <a href="{{ $site->default_domain_url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                    {{ $site->default_domain_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
                 </a>
             @endif
         </x-slot:meta>
         <x-slot:actions>
+            @if ($site->git_repository_url)
+                <x-button variant="secondary" icon="lucide:github" :href="$site->git_repository_url" target="_blank" rel="noopener">Repository</x-button>
+            @endif
             @if ($site->status === 'active' && $site->productionEnvironment)
                 <x-button variant="primary" icon="lucide:external-link" :href="route('environments.open', [$site->slug, $site->productionEnvironment->slug])" target="_blank" rel="noopener">Open
                     site</x-button>
@@ -183,9 +196,10 @@
                 </x-card>
             @else
                 @php
-                    $allNonProd = collect([$devEnv])
+                    $customerTestEnvs = collect([$devEnv])
                         ->filter()
                         ->merge($previews);
+                    $allNonProd = $customerTestEnvs->merge($pilotUpdateEnvs);
                     $nonProdMax = $previewMax;
                     $canAddEnv = $site->canAddTestEnvironment();
                     $envIds = $envs->pluck('id');
@@ -199,12 +213,13 @@
                     $treeRoots = $prodEnv ? collect([$prodEnv]) : $childrenByParentId->get(0) ?? collect();
                     $showCreateFirstTest = $allNonProd->isEmpty() && !($site->git_provider === 'github' && $inactiveBranches->isNotEmpty());
                     $sourceOptions = $envs
+                        ->whereIn('type', ['production', 'development', 'preview'])
                         ->sortBy(fn($env) => sprintf('%02d-%s', ['production' => 0, 'development' => 1, 'preview' => 2][$env->type] ?? 9, $env->name))
                         ->values();
                 @endphp
                 <x-card title="Environment tree" subtitle="Production is the root. Test and preview environments branch from their parent.">
                     <x-slot:actions>
-                        <span class="text-xs text-slate-500 tabular-nums">{{ $allNonProd->count() }}/{{ $nonProdMax }} test slots</span>
+                        <span class="text-xs text-slate-500 tabular-nums">{{ $customerTestEnvs->count() }}/{{ $nonProdMax }} test slots</span>
                     </x-slot:actions>
 
                     <div class="space-y-3">
@@ -307,12 +322,23 @@
         {{-- Right: plan, essentials, and low-frequency controls --}}
         <aside class="space-y-5">
             @if ($site->isFree())
-                <x-card class="border-purple-200 bg-purple-50" :title="$planCardTitle" :subtitle="$planCardSubtitle">
-                    <div class="space-y-4">
-                        <div class="rounded-2xl border border-purple-100 bg-white/80 p-4">
+                <section class="overflow-hidden rounded-2xl border border-purple-300 bg-white shadow-lg shadow-purple-900/10 ring-1 ring-purple-100">
+                    <div class="bg-purple-700 px-5 py-4 text-white">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h3 class="text-base font-extrabold">{{ $planCardTitle }}</h3>
+                                <p class="mt-1 text-sm leading-5 text-purple-100">{{ $planCardSubtitle }}</p>
+                            </div>
+                            <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
+                                <iconify-icon icon="lucide:sparkles" class="text-lg"></iconify-icon>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="space-y-4 p-5">
+                        <div class="rounded-2xl border border-purple-200 bg-purple-50 p-4">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
-                                    <p class="text-2xl font-bold text-slate-950">{{ $planPriceLabel }}</p>
+                                    <p class="text-3xl font-extrabold tracking-tight text-slate-950">{{ $planPriceLabel }}</p>
                                     @if ($planPriceQualifier)
                                         <p class="mt-0.5 text-sm font-semibold text-slate-700">{{ $planPriceQualifier }}</p>
                                     @endif
@@ -323,12 +349,12 @@
                             <p class="mt-3 text-sm leading-6 text-slate-700">{{ $planFeatureCopy }}</p>
                         </div>
                         <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
-                            class="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-purple-700 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-purple-900/15 hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
+                            class="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-purple-700 px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-purple-900/20 hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
                             <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
                             Activate Live plan
                         </button>
                     </div>
-                </x-card>
+                </section>
             @elseif (!$site->isBillingExempt())
                 <x-card title="Plan">
                     <div class="flex items-start justify-between gap-3">
@@ -351,7 +377,7 @@
                     </div>
                     <div>
                         <dt class="text-xs text-slate-500">Database</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->usesMariadb() ? 'MariaDB' : 'SQLite' }}</dd>
+                        <dd class="mt-0.5 font-medium text-slate-900">MariaDB</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-slate-500">Redis</dt>
@@ -362,77 +388,66 @@
                         <dd class="mt-0.5 font-medium text-slate-900">{{ $emailStatus }}</dd>
                     </div>
                     <div class="col-span-2">
-                        <dt class="text-xs text-slate-500">Custom domain</dt>
-                        @if ($site->custom_domain)
-                            @php
-                                $dnsTone =
-                                    ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$site->domain_status] ??
-                                    'neutral';
-                                $sslTone =
-                                    ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$site->ssl_status] ?? 'neutral';
-                            @endphp
-                            <dd class="mt-1 flex flex-wrap items-center gap-1.5">
-                                <code class="max-w-full truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{{ $site->custom_domain }}</code>
-                                <x-badge :tone="$dnsTone">DNS {{ ucfirst($site->domain_status) }}</x-badge>
-                                <x-badge :tone="$sslTone">SSL {{ ucfirst($site->ssl_status) }}</x-badge>
+                        <dt class="text-xs text-slate-500">Custom domains</dt>
+                        @if ($siteDomains->isNotEmpty())
+                            <dd class="mt-1 space-y-1.5">
+                                @foreach ($siteDomains->take(3) as $domain)
+                                    @php
+                                        $dnsTone =
+                                            ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][
+                                                $domain->domain_status
+                                            ] ?? 'neutral';
+                                        $sslTone =
+                                            ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$domain->ssl_status] ??
+                                            'neutral';
+                                    @endphp
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <code class="max-w-full truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{{ $domain->domain }}</code>
+                                        @if ($domain->is_primary)
+                                            <x-badge tone="info">Default</x-badge>
+                                        @endif
+                                        <x-badge :tone="$dnsTone">DNS {{ ucfirst($domain->domain_status) }}</x-badge>
+                                        <x-badge :tone="$sslTone">SSL {{ ucfirst($domain->ssl_status) }}</x-badge>
+                                    </div>
+                                @endforeach
+                                @if ($siteDomains->count() > 3)
+                                    <p class="text-xs text-slate-500">+{{ $siteDomains->count() - 3 }} more</p>
+                                @endif
                             </dd>
                         @else
                             <dd class="mt-0.5 font-medium text-slate-900">{{ $site->isFree() ? 'Available on Live' : 'Not set' }}</dd>
                         @endif
                     </div>
                     <div class="col-span-2">
-                        <dt class="text-xs text-slate-500">Site updates</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->auto_security_updates ? $updatePolicyLabel : 'Off' }}</dd>
+                        <dt class="text-xs text-slate-500">Pilot Security Updates</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->pilot_security_updates_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                 </dl>
 
-                @if ($site->custom_domain)
-                    <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                        <summary class="cursor-pointer text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded">
-                            Domain setup
-                        </summary>
-                        @if ($site->domain_status !== 'verified')
-                            <div class="mt-3 space-y-2">
-                                <p class="text-xs text-slate-600">
-                                    Create this DNS record with your domain provider. For a root domain like example.com, use ALIAS, ANAME, or CNAME
-                                    flattening to the same target if your provider offers it.
+                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="min-w-0">
+                            <p class="text-xs font-semibold text-slate-700">Domains</p>
+                            @if ($siteDomains->isNotEmpty())
+                                <p class="mt-1 text-xs text-slate-500">
+                                    {{ $siteDomains->where('verified', true)->count() }} verified of {{ $siteDomains->count() }}
                                 </p>
-                                <code class="block rounded border border-slate-200 bg-white p-2 text-[11px] font-mono text-slate-700 break-all">CNAME
-                                    {{ $site->custom_domain }} -> {{ $customDomainTarget }}</code>
-                                @if ($site->domain_check_error)
-                                    <p class="text-xs text-red-600">{{ $site->domain_check_error }}</p>
-                                @endif
-                                @if ($site->domain_last_checked_at)
-                                    <p class="text-xs text-slate-400">Last checked {{ $site->domain_last_checked_at->diffForHumans() }}</p>
-                                @endif
-                                <form method="POST" action="{{ route('sites.domain.verify', $site->slug) }}">
-                                    @csrf
-                                    <x-button variant="ghost" size="sm">Verify now</x-button>
-                                </form>
-                            </div>
-                        @else
-                            <p class="mt-3 text-xs text-slate-600">DNS is verified. SSL is {{ $site->ssl_status }}.</p>
-                        @endif
-                    </details>
-                @elseif (!$site->isFree())
-                    <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                        <summary class="cursor-pointer text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded">
-                            Add custom domain
-                        </summary>
-                        <div class="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">
-                            <p>Use a CNAME for www or another subdomain, then verify it here once DNS has propagated.</p>
-                            <code class="mt-2 block rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700 break-all">www.example.com ->
-                                {{ $customDomainTarget }}</code>
-                            <p class="mt-2">For a root domain like example.com, use ALIAS, ANAME, or CNAME flattening to the same target.</p>
+                            @else
+                                <p class="mt-1 text-xs text-slate-500">{{ $site->isFree() ? 'Available on Live' : 'Not configured' }}</p>
+                            @endif
                         </div>
-                        <form method="POST" action="{{ route('sites.domain', $site->slug) }}" class="mt-3 space-y-2">
-                            @csrf
-                            <input type="text" name="custom_domain" placeholder="www.example.com" required
-                                class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                            <x-button variant="primary" size="sm" class="w-full">Add domain</x-button>
-                        </form>
-                    </details>
-                @endif
+                        <a href="{{ route('sites.settings', $site->slug) }}#domains"
+                            class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                            <iconify-icon icon="lucide:globe"></iconify-icon>
+                            Manage
+                        </a>
+                    </div>
+                    @if ($primaryDomain?->check_error)
+                        <p class="mt-2 text-xs text-red-600">{{ $primaryDomain->check_error }}</p>
+                    @elseif ($primaryDomain?->last_checked_at)
+                        <p class="mt-2 text-xs text-slate-400">Last checked {{ $primaryDomain->last_checked_at->diffForHumans() }}</p>
+                    @endif
+                </div>
 
                 <div class="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
                     <a href="{{ route('sites.settings', $site->slug) }}"

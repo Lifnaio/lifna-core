@@ -108,8 +108,26 @@ fi
 # Re-assert ownership on every boot in case files were touched as root
 chown -R www-data:www-data /var/www/html 2>/dev/null || true
 
+COMPOSER_DOCROOT="$(php -r '
+$composer = "/var/www/html/composer.json";
+if (! is_file($composer)) {
+    exit(0);
+}
+$json = json_decode(file_get_contents($composer), true);
+$root = $json["extra"]["drupal-scaffold"]["locations"]["web-root"] ?? "";
+if (! is_string($root) || $root === "") {
+    exit(0);
+}
+$root = implode("/", array_filter(explode("/", trim($root, "/")), fn ($part) => $part !== "" && $part !== "."));
+echo $root === "" || $root === "." ? "/var/www/html" : "/var/www/html/" . $root;
+' 2>/dev/null || true)"
+
 DRUPAL_DOCROOT="/var/www/html/web"
-if [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/public_html/index.php ] && [ -d /var/www/html/public_html/core ]; then
+if [ -n "${COMPOSER_DOCROOT}" ] && [ -f "${COMPOSER_DOCROOT}/index.php" ] && [ -d "${COMPOSER_DOCROOT}/core" ]; then
+    DRUPAL_DOCROOT="${COMPOSER_DOCROOT}"
+    sed -ri "s!/var/www/html/web!${DRUPAL_DOCROOT}!g" /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
+    echo "[lifna] Detected Composer Drupal docroot; Apache will serve ${DRUPAL_DOCROOT}."
+elif [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/public_html/index.php ] && [ -d /var/www/html/public_html/core ]; then
     DRUPAL_DOCROOT="/var/www/html/public_html"
     sed -ri 's!/var/www/html/web!/var/www/html/public_html!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
     echo "[lifna] Detected public_html Drupal docroot; Apache will serve /var/www/html/public_html."
@@ -171,15 +189,17 @@ a2enconf lifna-site-controls >/dev/null 2>&1 || true
 
 # Ensure settings.php exists with a SQLite config so drush can bootstrap
 # even before the user has completed the web installer (needed for sync-into-empty-env).
-if [ -f /var/www/html/web/sites/default/default.settings.php ]; then
-    sudo -u www-data bash -c '
-        cd /var/www/html
-        if [ ! -f web/sites/default/settings.php ]; then
-            cp web/sites/default/default.settings.php web/sites/default/settings.php
-            chmod 644 web/sites/default/settings.php
+if [ -f "${DRUPAL_DOCROOT}/sites/default/default.settings.php" ]; then
+    sudo -u www-data env "DRUPAL_DOCROOT=${DRUPAL_DOCROOT}" "LIFNA_SITE_URL=${LIFNA_SITE_URL:-}" bash -c '
+        settings_dir="${DRUPAL_DOCROOT}/sites/default"
+        settings_file="${settings_dir}/settings.php"
+
+        if [ ! -f "${settings_file}" ]; then
+            cp "${settings_dir}/default.settings.php" "${settings_file}"
+            chmod 644 "${settings_file}"
         fi
-        chmod u+w web/sites/default/settings.php
-        if ! grep -q "LIFNA_SQLITE_BLOCK" web/sites/default/settings.php; then
+        chmod u+w "${settings_file}"
+        if ! grep -q "LIFNA_SQLITE_BLOCK" "${settings_file}"; then
             mkdir -p /var/www/html/db
             HASH_SALT=$(openssl rand -hex 32)
             DOMAIN_PATTERN=""
@@ -192,7 +212,7 @@ if [ -f /var/www/html/web/sites/default/default.settings.php ]; then
             if [ -z "$DOMAIN_PATTERN" ]; then
                 DOMAIN_PATTERN=".*\\\\.lifna\\\\.io"
             fi
-            cat >> web/sites/default/settings.php <<EOF
+            cat >> "${settings_file}" <<EOF
 
 // LIFNA_SQLITE_BLOCK
 \$databases["default"]["default"] = [
@@ -208,8 +228,8 @@ EOF
         fi
         # Keep the managed loader last so imported or bootstrap database settings
         # cannot override the Lifna-managed MariaDB connection on restart.
-        sed -i "/^\/\/ LIFNA_SETTINGS_INCLUDE$/,/^}$/d" web/sites/default/settings.php
-        cat >> web/sites/default/settings.php <<'EOF'
+        sed -i "/^\/\/ LIFNA_SETTINGS_INCLUDE$/,/^}$/d" "${settings_file}"
+        cat >> "${settings_file}" <<'EOF'
 
 // LIFNA_SETTINGS_INCLUDE
 if (file_exists(__DIR__ . "/lifna.settings.php")) {
@@ -223,12 +243,13 @@ fi
 # When Drupal CMS is scaffolded but not fully installed, `/` can render a bare
 # login form because the profile has created placeholder user tables. Make the
 # tenant root land on the styled installer until the user completes setup.
-if [ -f /var/www/html/.lifna-install-pending ] && [ -f /var/www/html/web/.htaccess ]; then
-    if ! grep -q "LIFNA_INSTALLER_REDIRECT" /var/www/html/web/.htaccess; then
-        sudo -u www-data bash -c 'python3 - <<'"'"'PY'"'"'
+if [ -f /var/www/html/.lifna-install-pending ] && [ -f "${DRUPAL_DOCROOT}/.htaccess" ]; then
+    if ! grep -q "LIFNA_INSTALLER_REDIRECT" "${DRUPAL_DOCROOT}/.htaccess"; then
+        sudo -u www-data env "DRUPAL_DOCROOT=${DRUPAL_DOCROOT}" bash -c 'python3 - <<'"'"'PY'"'"'
+import os
 from pathlib import Path
 
-path = Path("/var/www/html/web/.htaccess")
+path = Path(os.environ["DRUPAL_DOCROOT"]) / ".htaccess"
 text = path.read_text()
 block = """\n# LIFNA_INSTALLER_REDIRECT\nRewriteCond %{DOCUMENT_ROOT}/../.lifna-install-pending -f\nRewriteCond %{REQUEST_URI} ^/$ [OR]\nRewriteCond %{REQUEST_URI} ^/user/login/?$\nRewriteRule ^ https://%{HTTP_HOST}/core/install.php [R=302,L]\n"""
 needle = "RewriteEngine on\n"
@@ -241,25 +262,24 @@ PY'
     fi
 fi
 
-# Self-heal known Drupal CMS install bugs. The heal script is idempotent
-# at every step, so the polling loop just runs it every 15s for the first
-# 30 minutes after container start. drupal/cms applies recipes
-# incrementally during the browser installer, so the config landscape
-# shifts between heal passes — re-running catches each new wave of half-
-# applied state. (Earlier versions used a sentinel file but that froze
-# heal at the first pass, missing later recipe failures.)
-if [ -f /var/www/html/vendor/bin/drush ] && [ -f /var/www/html/web/sites/default/settings.php ]; then
-    /usr/local/bin/lifna-heal || true
+# Drupal CMS applies recipes incrementally, so pending installs need repeated
+# repair passes. Established sites only need the startup pass: recurring heal
+# also rebuilds caches, creating CPU and memory pressure across idle tenants.
+if [ -f /var/www/html/vendor/bin/drush ] && [ -f "${DRUPAL_DOCROOT}/sites/default/settings.php" ]; then
+    /usr/local/bin/lifna-heal --force || true
 
     (
-        for _ in $(seq 1 120); do            # 120 x 15s = 30 min for active installer healing
+        passes=0
+        while [ -f /var/www/html/.lifna-install-pending ]; do
             /usr/local/bin/lifna-heal >> /var/log/lifna-heal.log 2>&1 || true
-            sleep 15
-        done
-
-        while true; do                       # keep clearing install marker after slow/manual installs
-            /usr/local/bin/lifna-heal >> /var/log/lifna-heal.log 2>&1 || true
-            sleep 60
+            [ -f /var/www/html/.lifna-install-pending ] || break
+            passes=$((passes + 1))
+            if [ "$passes" -le 120 ]; then
+                sleep 15
+            else
+                # Slow/manual installs still need retries after the initial window.
+                sleep 60
+            fi
         done
     ) &
 fi
