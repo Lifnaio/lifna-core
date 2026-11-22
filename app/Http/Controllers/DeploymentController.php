@@ -37,7 +37,7 @@ class DeploymentController extends Controller
 
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        $action = DB::transaction(function () use ($site, $env, $request, $recorder) {
+        $action = DB::transaction(function () use ($site, $env, $request, $recorder): ?\App\Models\Action {
             $lockedEnv = Environment::query()->lockForUpdate()->findOrFail($env->id);
             $hasActiveDeployment = $lockedEnv->actions()
                 ->where('type', 'deploy')

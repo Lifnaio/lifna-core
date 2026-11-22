@@ -55,7 +55,7 @@ class ActionRecorder
             ],
             default => [],
         };
-        if ($steps) {
+        if ($steps !== []) {
             $action->setSteps($steps);
         }
 
