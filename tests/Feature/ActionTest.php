@@ -32,6 +32,31 @@ test('progress updates pct + message and appends to log', function (): void {
         ->and($action->log)->toContain('Restoring DB');
 });
 
+test('action steps persist their running, completed and failed states', function (): void {
+    $action = app(ActionRecorder::class)->start('deploy', null, null, null, 'Queued');
+    $action->setSteps([
+        ['key' => 'backup', 'label' => 'Creating backup'],
+        ['key' => 'health', 'label' => 'Running health checks'],
+    ]);
+    $action->startStep('backup', 10, 'Creating backup');
+    $action->completeStep('backup');
+    $action->startStep('health', 95, 'Running health checks');
+    $action->fail('Health check failed');
+
+    $steps = $action->fresh()->steps;
+
+    expect($steps[0]['status'])->toBe('success')
+        ->and($steps[1]['status'])->toBe('failed');
+});
+
+test('operation state follows the durable active step', function (): void {
+    $action = app(ActionRecorder::class)->start('deploy', null, null, null, 'Preparing');
+    $action->setSteps([['key' => 'health', 'label' => 'Running health checks']]);
+    $action->startStep('health', 95, 'Running health checks');
+
+    expect($action->fresh()->operation_state)->toBe('Verifying');
+});
+
 test('succeed sets success status, 100%, finished_at, duration', function (): void {
     $action = app(ActionRecorder::class)->start('deploy', null, null, null, 'Deploying');
     sleep(1);

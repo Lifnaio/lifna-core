@@ -21,38 +21,75 @@
             'restart' => 'Restarting',
             'promote_db' => 'Promoting database',
             'env_var_change' => 'Applying env vars',
-            default => 'Working',
+            default => $action->operation_state,
         };
     $elapsed = $action->started_at ? abs(now()->diffInSeconds($action->started_at)) : 0;
     $elapsedLabel = $elapsed < 60 ? $elapsed . 's' : intdiv($elapsed, 60) . 'm ' . $elapsed % 60 . 's';
-    $progressPct = max(5, min(100, $action->progress ?? 5));
+    $progressPct = max(0, min(100, $action->progress ?? 0));
+    $actionSteps = $action->steps ?? [];
+    $isComplete = in_array($action->status, ['success', 'failed', 'cancelled'], true);
+    $stateTone = match ($action->status) {
+        'success' => 'emerald',
+        'failed' => 'red',
+        'cancelled' => 'slate',
+        default => 'purple',
+    };
+    $stateLabel = match ($action->status) {
+        'pending' => 'Queued',
+        'success' => 'Completed',
+        'failed' => 'Failed',
+        'cancelled' => 'Cancelled',
+        default => $action->operation_state,
+    };
+    $trigger = ($action->metadata ?? [])['trigger'] ?? null;
+    $environmentName = $action->environment?->name ?? 'this environment';
+    $headline = match ($action->status) {
+        'success' => 'Deployed to ' . $environmentName,
+        'failed' => 'Deployment to ' . $environmentName . ' failed',
+        'cancelled' => 'Deployment to ' . $environmentName . ' cancelled',
+        'pending' => 'Deployment to ' . $environmentName . ' queued',
+        default => 'Deploying to ' . $environmentName,
+    };
 @endphp
 <div data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}"
-    class="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50 to-white shadow-sm p-5" role="status" aria-live="polite">
+    class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/60 sm:p-10" role="status" aria-live="polite" tabindex="-1">
     <div class="flex items-start justify-between gap-4">
-        <div class="flex items-start gap-3 min-w-0 flex-1">
-            <div class="w-10 h-10 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center flex-shrink-0">
-                <iconify-icon icon="lucide:loader-2" class="text-xl animate-spin"></iconify-icon>
-            </div>
-            <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                    <p data-state-label class="text-sm font-semibold text-purple-900 uppercase tracking-wide">{{ $stateLabel }}</p>
-                    <x-status-dot tone="running" size="sm" />
-                    <span class="text-xs text-slate-500 tabular-nums">elapsed <span data-elapsed>{{ $elapsedLabel }}</span></span>
+        <div class="min-w-0">
+            <div class="flex items-center gap-4">
+                <div data-operation-icon class="flex h-14 w-14 items-center justify-center rounded-full bg-{{ $stateTone }}-100 text-{{ $stateTone }}-700 sm:h-16 sm:w-16">
+                    <iconify-icon icon="{{ $action->status === 'success' ? 'lucide:check' : ($action->status === 'failed' ? 'lucide:x' : 'lucide:loader-2') }}" class="text-3xl {{ $isComplete ? '' : 'animate-spin' }}"></iconify-icon>
                 </div>
-                <p data-step class="text-sm text-slate-700 mt-1 truncate {{ $action->message ? '' : 'hidden' }}">
-                    <iconify-icon icon="lucide:chevron-right" class="text-slate-400 text-xs"></iconify-icon>
-                    <span class="font-mono text-xs" data-step-text>{{ $action->message }}</span>
-                </p>
+                <div>
+                    <p data-operation-headline class="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">{{ $headline }}</p>
+                    <p class="mt-1.5 text-sm text-slate-600 sm:text-base">
+                        <span class="tabular-nums">Elapsed <span data-elapsed>{{ $elapsedLabel }}</span></span>
+                        @if (filled(($action->metadata ?? [])['branch'] ?? null)) · <code class="rounded bg-slate-100 px-2 py-0.5 font-mono text-slate-700">{{ $action->metadata['branch'] }}</code>@endif
+                        @if (filled($trigger)) · {{ ucfirst(str_replace('_', ' ', $trigger)) }}@endif
+                        @if ($action->user) · {{ $action->user->name }}@endif
+                    </p>
+                </div>
             </div>
+            @if (filled($action->metadata['commit_hash'] ?? null) || filled($action->metadata['commit_message'] ?? null))
+                <p class="mt-2 truncate text-xs text-slate-500 sm:ml-20">
+                    @if (filled($action->metadata['commit_hash'] ?? null))<code>{{ str($action->metadata['commit_hash'])->limit(8, '') }}</code>@endif
+                    @if (filled($action->metadata['commit_message'] ?? null)) · {{ $action->metadata['commit_message'] }}@endif
+                </p>
+            @endif
         </div>
-        <a href="{{ route('actions.show', [$site->slug, $action->id]) }}"
-            class="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:text-purple-900 px-2.5 py-1 rounded-md hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-purple-500/30 flex-shrink-0">
-            <iconify-icon icon="lucide:file-text" class="text-sm"></iconify-icon>
-            View logs
-        </a>
+        @if ($action->status === 'success' && $action->environment?->server_path)
+            <a href="{{ route('environments.open', [$site->slug, $action->environment->slug]) }}" target="_blank" rel="noopener"
+                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-900">
+                Open site <iconify-icon icon="lucide:external-link" class="text-sm"></iconify-icon>
+            </a>
+        @endif
     </div>
-    <div class="mt-3 h-1.5 bg-purple-100 rounded-full overflow-hidden relative" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
+    <div class="mt-9 flex items-center justify-between gap-4">
+        <p data-step class="min-w-0 truncate text-lg font-semibold tracking-tight text-slate-900 {{ $action->message ? '' : 'hidden' }}">
+            <span data-step-text>{{ $action->message }}</span>
+        </p>
+        <span data-progress-pct class="shrink-0 text-xl font-semibold tabular-nums text-slate-700">{{ $progressPct }}%</span>
+    </div>
+    <div class="mt-4 h-3 overflow-hidden rounded-full bg-purple-100 relative" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
         aria-valuemax="100">
         <div data-progress-bar class="h-full bg-purple-600 transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
         {{-- Indeterminate shimmer overlay (revealed via JS when progress hasn't advanced for >3s) --}}
@@ -60,104 +97,56 @@
             style="background: linear-gradient(90deg, transparent 0%, rgba(168,85,247,.6) 50%, transparent 100%); background-size: 30% 100%; background-repeat: no-repeat; animation: lifna-shimmer 1.6s linear infinite;">
         </div>
     </div>
-    <div class="mt-1 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-        <span>{{ $action->type_label }}</span>
-        <span data-progress-pct>{{ $progressPct }}%</span>
-    </div>
+    @if ($actionSteps)
+        <ol data-operation-steps class="mt-10 space-y-0" aria-label="Operation steps">
+            @foreach ($actionSteps as $operationStep)
+                @php
+                    $stepStatus = $operationStep['status'] ?? 'pending';
+                    $contentTone = match ($stepStatus) {
+                        'success' => 'text-slate-900',
+                        'failed' => 'text-red-800',
+                        'warning' => 'text-amber-800',
+                        'running' => 'rounded-full bg-purple-50 px-6 py-3 text-purple-950 font-bold',
+                        default => 'text-slate-600',
+                    };
+                    $iconTone = match ($stepStatus) {
+                        'success' => 'border-emerald-500 bg-emerald-500 text-white',
+                        'failed' => 'border-red-600 text-red-600',
+                        'warning' => 'border-amber-600 text-amber-600',
+                        'running' => 'border-purple-600 text-purple-700',
+                        default => 'border-slate-300 text-slate-400',
+                    };
+                @endphp
+                <li data-operation-step data-step-key="{{ $operationStep['key'] }}" class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-5 sm:grid-cols-[40px_minmax(0,1fr)]">
+                    <div class="flex flex-col items-center" aria-hidden="true">
+                        <span data-step-icon class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-white' }} sm:h-9 sm:w-9 {{ $iconTone }}">
+                        @if ($stepStatus === 'success')
+                            <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
+                        @elseif ($stepStatus === 'failed')
+                            <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
+                        @elseif ($stepStatus === 'warning')
+                            <iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>
+                        @elseif ($stepStatus === 'running')
+                            <iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>
+                        @else
+                            <span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>
+                        @endif
+                        </span>
+                        @if (! $loop->last)
+                            <span class="w-px flex-1 bg-slate-200"></span>
+                        @endif
+                    </div>
+                    <span data-step-content class="min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 {{ $contentTone }}">{{ $operationStep['label'] }}</span>
+                </li>
+            @endforeach
+        </ol>
+    @endif
+    <details class="mt-5 border-t-2 border-slate-200 pt-5" data-operation-log>
+        <summary class="cursor-pointer text-lg font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">Show live logs</summary>
+        <div class="mt-2 flex items-center justify-end gap-3">
+            <a href="{{ route('actions.show', [$site->slug, $action->id]) }}" class="text-xs font-medium text-slate-600 hover:text-slate-900">Open full log</a>
+            <button type="button" data-copy-log class="text-xs font-medium text-slate-600 hover:text-slate-900">Copy logs</button>
+        </div>
+        <pre data-log-preview class="mt-2 max-h-48 overflow-auto rounded-lg bg-slate-950 p-3 text-[11px] leading-5 text-slate-100 whitespace-pre-wrap">{{ $action->log }}</pre>
+    </details>
 </div>
-@once
-    <style>
-        @keyframes lifna-shimmer {
-            0% {
-                background-position: -30% 0;
-            }
-
-            100% {
-                background-position: 130% 0;
-            }
-        }
-    </style>
-    <script>
-        (function() {
-            // Polls the action JSON endpoint every 2s. Updates the live strip in
-            // place (no full page reload, no flicker). When the action finishes,
-            // performs ONE full reload so the page reflects the new site state.
-            function pollOne(strip) {
-                const url = strip.dataset.pollUrl;
-                const startedAt = Date.now() - parseElapsedSeconds(strip.querySelector('[data-elapsed]')?.textContent || '0s') * 1000;
-                const barEl = strip.querySelector('[data-progress-bar]');
-                const pctEl = strip.querySelector('[data-progress-pct]');
-                const stepWrap = strip.querySelector('[data-step]');
-                const stepEl = strip.querySelector('[data-step-text]');
-                const elapsedEl = strip.querySelector('[data-elapsed]');
-                const shimmer = strip.querySelector('[data-shimmer]');
-                let lastPct = parseInt(pctEl?.textContent ?? '0', 10);
-                let lastChangeMs = Date.now();
-
-                async function tick() {
-                    try {
-                        const r = await fetch(url, {
-                            headers: {
-                                'Accept': 'application/json'
-                            }
-                        });
-                        if (!r.ok) throw new Error('HTTP ' + r.status);
-                        const d = await r.json();
-
-                        // Progress + percent
-                        const pct = Math.max(5, Math.min(100, d.progress || 5));
-                        if (pct !== lastPct) {
-                            lastPct = pct;
-                            lastChangeMs = Date.now();
-                        }
-                        if (barEl) barEl.style.width = pct + '%';
-                        if (pctEl) pctEl.textContent = pct + '%';
-                        strip.setAttribute('aria-valuenow', pct);
-
-                        // Step message
-                        if (stepEl && d.message) {
-                            stepEl.textContent = d.message;
-                            stepWrap?.classList.remove('hidden');
-                        }
-
-                        // Elapsed (recompute from started_at_human is awkward; just bump our local counter)
-                        const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-                        if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsedSec);
-
-                        // Shimmer kicks in when progress hasn't moved in >3s while still running.
-                        if (shimmer) {
-                            const stuck = (Date.now() - lastChangeMs) > 3000 && d.is_running;
-                            shimmer.style.opacity = stuck ? '1' : '0';
-                        }
-
-                        if (!d.is_running) {
-                            // Finished — single full reload so the rest of the page reflects new state.
-                            window.location.reload();
-                            return;
-                        }
-                    } catch (e) {
-                        // Soft fail — keep trying. If the server is down or the action vanished
-                        // (e.g. deleted), the next request will either succeed or 404.
-                    }
-                    setTimeout(tick, 2000);
-                }
-                tick();
-            }
-
-            function parseElapsedSeconds(label) {
-                // 'NNs' or 'Nm Ss'
-                const m = /^(?:(\d+)m\s+)?(\d+)s$/.exec(label.trim());
-                if (!m) return 0;
-                return (parseInt(m[1] || '0', 10) * 60) + parseInt(m[2], 10);
-            }
-
-            function formatElapsed(sec) {
-                if (sec < 60) return sec + 's';
-                return Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
-            }
-
-            document.querySelectorAll('[data-live-action]').forEach(pollOne);
-        })
-        ();
-    </script>
-@endonce

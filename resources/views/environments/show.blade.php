@@ -155,7 +155,7 @@
             @endif
         </x-slot:meta>
         <x-slot:actions>
-            <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}">
+            <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form>
                 @csrf
                 <x-button variant="primary" icon="lucide:rocket" :loading="$hasActiveAction" :disabled="$hasActiveAction">{{ $primaryActionLabel }}</x-button>
             </form>
@@ -365,9 +365,48 @@
 
             {{-- Live deploy/action status strip — AJAX-polls actions.json,
                  reloads the whole page once when the action completes. --}}
-            @if ($hasActiveAction)
-                <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
-            @endif
+            <div data-live-action-slot>
+                @if ($hasActiveAction)
+                    <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
+                @endif
+            </div>
+
+            <script>
+                document.addEventListener('DOMContentLoaded', () => {
+                    const form = document.querySelector('[data-deploy-form]');
+                    const slot = document.querySelector('[data-live-action-slot]');
+                    if (!form || !slot) return;
+
+                    form.addEventListener('submit', async event => {
+                        event.preventDefault();
+                        const button = form.querySelector('button[type="submit"]');
+                        if (button?.disabled) return;
+
+                        button?.setAttribute('disabled', 'disabled');
+                        const original = button?.innerHTML;
+                        if (button) button.innerHTML = '<iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon> Deploying…';
+
+                        try {
+                            const response = await fetch(form.action, {
+                                method: 'POST',
+                                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                                body: new FormData(form),
+                            });
+                            const payload = await response.json();
+                            if (!response.ok) throw new Error(payload.message || 'Could not queue the deployment.');
+
+                            slot.innerHTML = payload.status_html;
+                            const panel = slot.querySelector('[data-live-action]');
+                            panel?.focus();
+                            window.lifnaPollLiveAction?.(panel);
+                        } catch (error) {
+                            button?.removeAttribute('disabled');
+                            if (button && original) button.innerHTML = original;
+                            window.alert(error instanceof Error ? error.message : 'Could not queue the deployment.');
+                        }
+                    });
+                });
+            </script>
 
             {{-- Pending env vars banner --}}
             @if ($hasPendingEnv)
