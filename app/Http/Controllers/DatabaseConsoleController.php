@@ -11,9 +11,8 @@ use Illuminate\Http\Request;
  * Thin SQL console for the tenant Drupal database. Every query opens an Action so
  * the activity feed records who ran what — same audit pattern as the shell.
  *
- * Execution is delegated to the existing SiteProvisioningService::runSqlOnDrupalDb()
- * (which pipes through `drush sql:cli`), so this works for SQLite today and will
- * Just Work if tenants migrate to MySQL later — no per-backend code in the controller.
+ * Execution is delegated to SiteProvisioningService::runSqlOnDrupalDb(), which
+ * pipes through `drush sql:cli`, so there is no database-specific controller code.
  */
 class DatabaseConsoleController extends Controller
 {

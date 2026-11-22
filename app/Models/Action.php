@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\LogRedactor;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Action extends Model
 {
@@ -22,17 +23,20 @@ class Action extends Model
         'progress' => 'integer',
     ];
 
-    public function site()
+    /** @return BelongsTo<Site, $this> */
+    public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
     }
 
-    public function environment()
+    /** @return BelongsTo<Environment, $this> */
+    public function environment(): BelongsTo
     {
         return $this->belongsTo(Environment::class);
     }
 
-    public function user()
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
@@ -200,10 +204,11 @@ class Action extends Model
             'drupal_admin_login' => 'Drupal admin login',
             'db_query' => 'DB query',
             'restart' => 'Restart container',
-            'promote_db' => 'Promote DB to MariaDB',
             'promote' => 'Branch merge',
             'cron' => 'Cron',
             'cdn' => 'CDN',
+            'ssl' => 'SSL',
+            'code_push' => 'Code push',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -211,6 +216,13 @@ class Action extends Model
     /** Tone token used by x-activity-item to pick colours/icons. */
     public function getToneAttribute(): string
     {
+        if ($this->type === 'code_push') {
+            return match ($this->metadata['deployment_status'] ?? null) {
+                'queued', 'deploying', 'failed', 'superseded' => 'warning',
+                default => 'success',
+            };
+        }
+
         return match ($this->status) {
             'success' => 'success',
             'failed' => 'failed',
@@ -222,12 +234,63 @@ class Action extends Model
 
     public function getStatusIconAttribute(): string
     {
+        if ($this->type === 'code_push') {
+            return 'lucide:github';
+        }
+
         return match ($this->status) {
             'success' => 'lucide:check-circle-2',
             'failed' => 'lucide:x-circle',
             'cancelled' => 'lucide:circle-slash',
             'pending', 'running' => 'lucide:loader-2',
             default => 'lucide:circle',
+        };
+    }
+
+    public function getActivityIconAttribute(): string
+    {
+        if (in_array($this->status, ['failed', 'cancelled', 'pending', 'running'], true)) {
+            return $this->getStatusIconAttribute();
+        }
+
+        return match ($this->type) {
+            'deploy' => 'lucide:rocket',
+            'sync' => 'lucide:refresh-cw',
+            'cache_clear' => 'lucide:eraser',
+            'backup' => 'lucide:archive',
+            'restore' => 'lucide:history',
+            'env_var_change' => 'lucide:key-round',
+            'provision' => 'lucide:server-cog',
+            'sanitize' => 'lucide:database',
+            'shell' => 'lucide:terminal',
+            'drupal_admin_login' => 'lucide:log-in',
+            'db_query' => 'lucide:database-zap',
+            'restart' => 'lucide:rotate-cw',
+            'promote' => 'lucide:git-merge',
+            'cron' => 'lucide:clock-3',
+            'cdn' => 'lucide:cloud',
+            'ssl' => 'lucide:shield-check',
+            'code_push' => 'lucide:github',
+            default => $this->getStatusIconAttribute(),
+        };
+    }
+
+    public function getIconToneAttribute(): string
+    {
+        if (in_array($this->status, ['failed', 'cancelled', 'pending', 'running'], true)) {
+            return $this->getToneAttribute();
+        }
+
+        return match ($this->type) {
+            'deploy', 'provision', 'restart' => 'purple',
+            'sync', 'promote', 'code_push' => 'blue',
+            'cache_clear', 'cron' => 'amber',
+            'backup', 'restore' => 'slate',
+            'env_var_change', 'shell', 'drupal_admin_login' => 'violet',
+            'db_query', 'sanitize' => 'cyan',
+            'cdn' => 'orange',
+            'ssl' => 'emerald',
+            default => $this->getToneAttribute(),
         };
     }
 
@@ -238,6 +301,10 @@ class Action extends Model
      */
     public function getActivityTitleAttribute(): string
     {
+        if ($this->type === 'code_push') {
+            return 'Code pushed';
+        }
+
         $verbs = [
             'deploy' => 'Deploy',
             'sync' => 'Sync',
@@ -251,10 +318,11 @@ class Action extends Model
             'drupal_admin_login' => 'Drupal admin login',
             'db_query' => 'DB query',
             'restart' => 'Container restart',
-            'promote_db' => 'DB promotion',
             'promote' => 'Branch merge',
             'cron' => 'Cron run',
             'cdn' => 'CDN update',
+            'ssl' => 'SSL certificate',
+            'code_push' => 'Code push',
         ];
         $verb = $verbs[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type));
         $outcome = match ($this->status) {

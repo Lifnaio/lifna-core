@@ -119,7 +119,7 @@ class DataExportService
         $assetsPath = $tmp . '/lifna-export';
         @mkdir($assetsPath, 0700, true);
 
-        $dbFile = $site->usesMariadb() ? 'database.sql.gz' : 'database.sqlite.gz';
+        $dbFile = 'database.sql.gz';
         $exports = [
             'database' => fn (): array => $this->provisioner->dumpDatabase($env, $assetsPath . '/' . $dbFile),
             'files' => fn (): array => $this->provisioner->dumpFiles($env, $assetsPath . '/files.tar.gz'),
@@ -234,7 +234,7 @@ class DataExportService
                 'drupal_package' => $site->drupal_package,
             ],
             'database' => [
-                'driver' => $site->usesMariadb() ? 'mariadb' : 'sqlite',
+                'driver' => 'mariadb',
                 'export' => 'lifna-export/' . $dbFile,
             ],
             'exports' => [
@@ -451,6 +451,9 @@ manifest=".lifna/environment.json"
 downloads=".ddev/.downloads"
 database_chunk_size="${LIFNA_DATABASE_CHUNK_SIZE:-768k}"
 files_chunk_size="${LIFNA_FILES_CHUNK_SIZE:-${database_chunk_size}}"
+upload_retry_count="${LIFNA_UPLOAD_RETRIES:-5}"
+upload_retry_delay="${LIFNA_UPLOAD_RETRY_DELAY:-2}"
+upload_retry_max_time="${LIFNA_UPLOAD_RETRY_MAX_TIME:-300}"
 
 json_value() {
   python3 - "$1" "$manifest" <<'PY'
@@ -542,6 +545,16 @@ post_lifna() {
   curl_lifna -X POST "${lifna_base_url}${api_path}/$1"
 }
 
+upload_lifna() {
+  curl_lifna \
+    --connect-timeout 30 \
+    --retry "${upload_retry_count}" \
+    --retry-delay "${upload_retry_delay}" \
+    --retry-max-time "${upload_retry_max_time}" \
+    --retry-all-errors \
+    "$@"
+}
+
 upload_id() {
   python3 - <<'PY'
 import secrets
@@ -566,6 +579,7 @@ push_database_chunks() {
   chunk_dir="${downloads}/db-push-chunks-${id}"
   rm -rf "${chunk_dir}"
   mkdir -p "${chunk_dir}"
+  trap 'rm -rf "${chunk_dir}"' RETURN
 
   split -b "${database_chunk_size}" -d -a 6 "${database_file}" "${chunk_dir}/"
   chunk_total="$(find "${chunk_dir}" -type f | wc -l | tr -d '[:space:]')"
@@ -579,7 +593,7 @@ push_database_chunks() {
   index=0
   for chunk in "${chunk_dir}"/*; do
     echo "Uploading database chunk $((index + 1))/${chunk_total}..."
-    curl_lifna -X POST \
+    upload_lifna -X POST \
       -F "upload_id=${id}" \
       -F "chunk_index=${index}" \
       -F "chunk_total=${chunk_total}" \
@@ -595,6 +609,7 @@ push_database_chunks() {
     "${lifna_base_url}${api_path}/push/database/complete"
 
   rm -rf "${chunk_dir}"
+  trap - RETURN
 }
 
 push_file_chunks() {
@@ -610,6 +625,7 @@ push_file_chunks() {
   chunk_dir="${downloads}/files-push-chunks-${id}"
   rm -rf "${chunk_dir}"
   mkdir -p "${chunk_dir}"
+  trap 'rm -rf "${chunk_dir}"' RETURN
 
   split -b "${files_chunk_size}" -d -a 6 "${files_archive}" "${chunk_dir}/"
   chunk_total="$(find "${chunk_dir}" -type f | wc -l | tr -d '[:space:]')"
@@ -623,7 +639,7 @@ push_file_chunks() {
   index=0
   for chunk in "${chunk_dir}"/*; do
     echo "Uploading files chunk $((index + 1))/${chunk_total}..."
-    curl_lifna -X POST \
+    upload_lifna -X POST \
       -F "upload_id=${id}" \
       -F "chunk_index=${index}" \
       -F "chunk_total=${chunk_total}" \
@@ -639,6 +655,7 @@ push_file_chunks() {
     "${lifna_base_url}${api_path}/push/files/complete"
 
   rm -rf "${chunk_dir}"
+  trap - RETURN
 }
 
 is_protected_environment() {
@@ -745,14 +762,20 @@ case "${1:-status}" in
     ;;
   push-files)
     mkdir -p "${downloads}"
-    if [ -d "web/sites/default/files" ]; then
-      tar -czf "${downloads}/files-push.tar.gz" -C web/sites/default files
-    elif [ -n "${DDEV_FILES_DIRS:-}" ]; then
-      tar -czf "${downloads}/files-push.tar.gz" ${DDEV_FILES_DIRS}
-    else
+    files_dir=""
+    for candidate in web/sites/default/files public_html/sites/default/files sites/default/files ${DDEV_FILES_DIRS:-}; do
+      if [ -d "${candidate}" ]; then
+        files_dir="${candidate}"
+        break
+      fi
+    done
+
+    if [ -z "${files_dir}" ]; then
       echo "No Drupal files directory found to push." >&2
       exit 66
     fi
+
+    tar -czf "${downloads}/files-push.tar.gz" -C "$(dirname "${files_dir}")" "$(basename "${files_dir}")"
     validate_tar_paths "${downloads}/files-push.tar.gz"
     confirm_protected_push
     push_file_chunks "${downloads}/files-push.tar.gz"
@@ -767,7 +790,6 @@ SH;
 
     private function generateLocalSetupScript(Site $site, string $dbFile): string
     {
-        $dbDriver = $site->usesMariadb() ? 'mariadb' : 'sqlite';
         $siteName = $this->shellQuote($site->name);
 
         return <<<SH
@@ -775,7 +797,7 @@ SH;
 set -euo pipefail
 
 SITE_NAME={$siteName}
-DB_DRIVER={$this->shellQuote($dbDriver)}
+DB_DRIVER='mariadb'
 DB_FILE={$this->shellQuote($dbFile)}
 EXPORT_DIR="lifna-export"
 LIFNA_ENV_FILE=".lifna/environment.json"
@@ -796,17 +818,9 @@ tar -xzf "\${EXPORT_DIR}/code.tar.gz" -C .
 mkdir -p web/sites/default
 tar -xzf "\${EXPORT_DIR}/files.tar.gz" -C web/sites/default
 
-if [ "\${DB_DRIVER}" = "sqlite" ]; then
-    mkdir -p db
-    gunzip -c "\${EXPORT_DIR}/\${DB_FILE}" > db/drupal.sqlite
-fi
-
 ddev start
 ddev composer install
-
-if [ "\${DB_DRIVER}" = "mariadb" ]; then
-    ddev import-db --file="\${EXPORT_DIR}/\${DB_FILE}"
-fi
+ddev import-db --file="\${EXPORT_DIR}/\${DB_FILE}"
 
 ddev drush updb -y
 ddev drush cr
@@ -817,7 +831,7 @@ SH;
 
     private function generateLocalDevReadme(Site $site, Environment $env, string $dbFile): string
     {
-        $dbDriver = $site->usesMariadb() ? 'MariaDB' : 'SQLite';
+        $dbDriver = 'MariaDB';
         $repo = $site->git_remote_url ?: 'Not connected to an external Git remote';
 
         return <<<MD

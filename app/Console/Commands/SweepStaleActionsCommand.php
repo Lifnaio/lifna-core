@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\ShellSession;
+use App\Services\ShellSessionLifecycleService;
 use Illuminate\Console\Command;
 
 /**
@@ -17,11 +19,17 @@ class SweepStaleActionsCommand extends Command
 
     protected $description = 'Mark stuck pending/running actions as failed and unblock their environments';
 
-    public function handle(): int
+    public function handle(ShellSessionLifecycleService $shellSessions): int
     {
         $minutes = (int) $this->option('minutes');
+        $expiredShells = $shellSessions->expireUnconnected();
+        if ($expiredShells > 0) {
+            $this->info("Expired {$expiredShells} unconnected shell session(s).");
+        }
 
         $stale = Action::whereIn('status', ['pending', 'running'])
+            // Connected shells do not emit progress while the user works.
+            ->whereNotIn('id', ShellSession::select('action_id')->whereNotNull('action_id'))
             ->where('updated_at', '<', now()->subMinutes($minutes))
             ->get();
 

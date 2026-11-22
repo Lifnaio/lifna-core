@@ -27,7 +27,7 @@ export default [
         },
     },
     {
-        files: ['services/**/*.js'],
+        files: ['services/**/*.js', 'tests/js/**/*.cjs'],
         languageOptions: {
             ecmaVersion: 'latest',
             sourceType: 'commonjs',

@@ -1,50 +1,66 @@
-@props(['userSites', 'contextSite', 'siteNav'])
+@props(['userSites', 'contextSite', 'siteNav', 'pilotNav' => []])
 
 @php
     $navLinkBase =
-        'group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
-    $navLinkActive = 'bg-white/[0.08] text-white ring-1 ring-white/10';
-    $navLinkInactive = 'text-slate-300 hover:bg-white/[0.06] hover:text-white';
+        'group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
+    $navLinkActive = 'bg-purple-700 text-white shadow-sm shadow-purple-900/20';
+    $navLinkInactive = 'text-slate-600 hover:bg-slate-100 hover:text-slate-950';
     $navIconBase = 'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors';
-    $navIconActive = 'bg-purple-500/25 text-purple-100';
-    $navIconInactive = 'text-slate-400 group-hover:bg-white/[0.07] group-hover:text-white';
-    $navMarkerBase = 'absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-purple-300 transition-opacity';
-    $sectionLabelClass = 'px-3 mb-2 truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500';
+    $navIconActive = 'bg-white/15 text-white';
+    $navIconInactive = 'text-slate-400 group-hover:bg-white group-hover:text-slate-700';
+    $navMarkerBase = 'absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-purple-700 transition-opacity';
+    $sectionLabelClass = 'px-3 mb-2 truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400';
+    $siteStatusTone = match ($contextSite?->status) {
+        'active' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+        'provisioning' => 'bg-sky-50 text-sky-700 ring-sky-200',
+        'failed' => 'bg-red-50 text-red-700 ring-red-200',
+        'billing_required' => 'bg-amber-50 text-amber-700 ring-amber-200',
+        default => 'bg-slate-100 text-slate-600 ring-slate-200',
+    };
 @endphp
 
 {{-- Logo + project switcher --}}
-<div class="px-4 pt-5 pb-3">
-    <div class="flex items-center justify-between gap-3 px-2">
+<div class="px-4 pt-4 pb-3">
+    <div class="flex items-center justify-between gap-3 px-1">
         <a href="{{ route('dashboard') }}"
             class="flex items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-300">
-            <x-application-logo markClass="w-9 h-9 rounded-lg" textClass="text-xl font-extrabold text-white" />
+            <x-application-logo markClass="w-10 h-10 rounded-xl" textClass="text-2xl font-extrabold tracking-tight text-slate-950" />
         </a>
         <button type="button" data-sidebar-close
-            class="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
+            class="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
             aria-label="Close navigation">
             <iconify-icon icon="lucide:x" class="text-xl"></iconify-icon>
         </button>
     </div>
 
     @if ($contextSite)
-        <div class="relative mt-5" data-project-switcher>
+        <div class="relative mt-4" data-project-switcher>
             <button type="button" data-project-toggle aria-haspopup="menu" aria-expanded="false"
-                class="group w-full flex items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-3 text-left ring-1 ring-white/10 hover:bg-white/[0.09] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
-                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-500/20 text-purple-100">
-                    <iconify-icon icon="lucide:folder-kanban" class="text-lg"></iconify-icon>
+                class="group w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left shadow-sm shadow-slate-200/60 transition-colors hover:border-purple-200 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+                <span class="flex items-start gap-3">
+                    <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 text-purple-700 ring-1 ring-purple-200">
+                        <iconify-icon icon="lucide:folder-kanban" class="text-lg"></iconify-icon>
+                    </span>
+                    <span class="min-w-0 flex-1">
+                        <span class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Current site</span>
+                            <iconify-icon icon="lucide:chevrons-up-down"
+                                class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-slate-700"></iconify-icon>
+                        </span>
+                        <span class="mt-1 block truncate text-sm font-bold text-slate-950">{{ $contextSite->name }}</span>
+                        <span
+                            class="mt-2 inline-flex max-w-full items-center rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ring-1 {{ $siteStatusTone }}">
+                            {{ str_replace('_', ' ', $contextSite->status) }}
+                        </span>
+                    </span>
                 </span>
-                <div class="min-w-0 flex-1">
-                    <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Project</p>
-                    <p class="truncate text-sm font-semibold text-white">{{ $contextSite->name }}</p>
-                </div>
-                <iconify-icon icon="lucide:chevrons-up-down" class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-white"></iconify-icon>
             </button>
             <div data-project-menu role="menu" aria-label="Switch project"
-                class="absolute left-0 right-0 z-30 mt-2 hidden max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl shadow-slate-950/20">
+                class="absolute left-0 right-0 z-30 mt-2 hidden max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-xl shadow-slate-950/20">
                 @foreach ($userSites as $s)
                     @php($isCurrentProject = $s->id === $contextSite->id)
                     <a href="{{ route('sites.show', $s->slug) }}" role="menuitem"
-                        class="flex items-center gap-2 px-3 py-2.5 text-sm transition-colors {{ $isCurrentProject ? 'bg-purple-50 font-semibold text-purple-800' : 'text-slate-700 hover:bg-slate-50' }}">
+                        class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm transition-colors {{ $isCurrentProject ? 'bg-purple-50 font-semibold text-purple-800' : 'text-slate-700 hover:bg-slate-50' }}">
                         <iconify-icon icon="lucide:globe"
                             class="flex-shrink-0 text-base {{ $isCurrentProject ? 'text-purple-600' : 'text-slate-400' }}"></iconify-icon>
                         <span class="truncate">{{ $s->name }}</span>
@@ -55,7 +71,7 @@
                 @endforeach
                 <div class="border-t border-slate-100">
                     <a href="{{ route('sites.create') }}" role="menuitem"
-                        class="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-purple-700 hover:bg-purple-50">
+                        class="mt-1 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-purple-700 hover:bg-purple-50">
                         <iconify-icon icon="lucide:plus" class="flex-shrink-0"></iconify-icon>
                         <span>Create site</span>
                     </a>
@@ -65,9 +81,9 @@
     @endif
 </div>
 
-<nav class="flex-1 space-y-6 overflow-y-auto px-3 pb-4" aria-label="Primary navigation">
+<nav class="flex-1 space-y-5 overflow-y-auto px-3 pb-4" aria-label="Primary navigation">
     {{-- Top-level nav --}}
-    <div class="space-y-1">
+    <div class="space-y-1 rounded-2xl border border-slate-200 bg-slate-50 p-1">
         @php($dashboardActive = request()->routeIs('dashboard'))
         <a href="{{ route('dashboard') }}" @if ($dashboardActive) aria-current="page" @endif
             class="{{ $navLinkBase }} {{ $dashboardActive ? $navLinkActive : $navLinkInactive }}">
@@ -104,8 +120,34 @@
                         <span class="truncate">{{ $item['label'] }}</span>
                         @if (($item['badge'] ?? 0) > 0)
                             <span
-                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-500 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white ring-1 ring-white/15"
-                                aria-label="{{ $item['badge'] }} update{{ $item['badge'] === 1 ? '' : 's' }} found">{{ $item['badge'] }}</span>
+                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800 ring-1 ring-purple-200"
+                                aria-label="{{ $item['badge'] }} updates found">{{ $item['badge'] }}</span>
+                        @endif
+                    </a>
+                @endforeach
+            </div>
+        </div>
+
+        {{-- Lifna Pilot --}}
+        <div>
+            <div class="mb-2 flex items-center gap-2 px-3">
+                <x-application-logo :showText="false" markClass="h-5 w-5 rounded-md shadow-none" />
+                <p class="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Lifna Pilot</p>
+            </div>
+            <div class="space-y-1">
+                @foreach ($pilotNav as $item)
+                    <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
+                        class="{{ $navLinkBase }} {{ $item['active'] ? $navLinkActive : $navLinkInactive }}">
+                        <span aria-hidden="true"
+                            class="{{ $navMarkerBase }} {{ $item['active'] ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                        <span class="{{ $navIconBase }} {{ $item['active'] ? $navIconActive : $navIconInactive }}">
+                            <iconify-icon icon="{{ $item['icon'] }}" class="text-lg"></iconify-icon>
+                        </span>
+                        <span class="truncate">{{ $item['label'] }}</span>
+                        @if (($item['badge'] ?? 0) > 0)
+                            <span
+                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800 ring-1 ring-purple-200"
+                                aria-label="{{ $item['badge'] }} updates found">{{ $item['badge'] }}</span>
                         @endif
                     </a>
                 @endforeach
@@ -192,22 +234,22 @@
 </nav>
 
 {{-- User block at bottom --}}
-<div class="border-t border-white/10 p-3">
+<div class="border-t border-slate-200 bg-slate-50 p-3">
     <a href="{{ route('account.show') }}"
-        class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
-        <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-purple-500/20 ring-1 ring-white/10">
-            <span class="text-sm font-semibold text-purple-100">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
+        class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+        <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 ring-1 ring-purple-200">
+            <span class="text-sm font-semibold text-purple-700">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
         </div>
         <div class="flex-1 min-w-0">
-            <p class="text-sm font-medium text-white truncate">{{ auth()->user()->name }}</p>
-            <p class="text-xs text-slate-400 truncate">{{ auth()->user()->email }}</p>
+            <p class="text-sm font-semibold text-slate-900 truncate">{{ auth()->user()->name }}</p>
+            <p class="text-xs text-slate-500 truncate">{{ auth()->user()->email }}</p>
         </div>
-        <iconify-icon icon="lucide:settings" class="flex-shrink-0 text-slate-500 transition-colors group-hover:text-slate-300"></iconify-icon>
+        <iconify-icon icon="lucide:settings" class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-slate-600"></iconify-icon>
     </a>
     <form method="POST" action="{{ route('logout') }}" class="mt-1">
         @csrf
         <button type="submit"
-            class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-400 hover:bg-white/[0.06] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+            class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-500 hover:bg-white hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
             <iconify-icon icon="lucide:log-out" class="text-sm"></iconify-icon>
             <span>Sign out</span>
         </button>

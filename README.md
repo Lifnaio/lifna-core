@@ -250,6 +250,8 @@ docker image inspect lifna/drupal-runner:8.3 lifna/drupal-runner:8.4
 
 Lifna currently exposes PHP `8.3` and `8.4` during site creation and on the project Runtime card. Runtime selection is site-wide: production, staging, and preview environments all use the site's configured PHP version. Changing it requires confirmation, then Lifna restarts each provisioned environment so containers pick up the new runner image. The runner images contain Apache, Composer, Git, Node/npm, SQLite, MariaDB client tooling, PHP `pdo_mysql`/`mysqli`/`bcmath`, and the Lifna bootstrap scripts:
 
+For emergency PHP security updates, use the [PHP security rollout runbook](docs/php-security-rollout.md). Rebuilding the images does not update existing containers.
+
 - `entrypoint.sh` scaffolds or clones a Drupal codebase and starts Apache.
 - `lifna-heal.sh` repeatedly repairs known partial Drupal CMS install states during first boot.
 - `lifna-sqlite3mysql` wraps SQLite to MariaDB conversion with Drupal's `NOCASE_UTF8` collation registered.
@@ -463,18 +465,18 @@ LIFNA_RUNNER_IMAGE_8_3=lifna/drupal-runner:8.3
 LIFNA_RUNNER_IMAGE_8_4=lifna/drupal-runner:8.4
 LIFNA_DOCKER_BIN=docker
 MAIL_MAILER=smtp
-MAIL_SCHEME=smtps
+MAIL_SCHEME=null
 MAIL_HOST=smtp.resend.com
-MAIL_PORT=465
+MAIL_PORT=587
 MAIL_USERNAME=resend
 MAIL_PASSWORD=...
-MAIL_ENCRYPTION=ssl
+MAIL_ENCRYPTION=tls
 MAIL_MARKDOWN_THEME=lifna
 LIFNA_SMTP_HOST=smtp.resend.com
-LIFNA_SMTP_PORT=465
+LIFNA_SMTP_PORT=587
 LIFNA_SMTP_USERNAME=resend
 LIFNA_SMTP_PASSWORD=...
-LIFNA_SMTP_ENCRYPTION=ssl
+LIFNA_SMTP_ENCRYPTION=tls
 ```
 
 DNS:

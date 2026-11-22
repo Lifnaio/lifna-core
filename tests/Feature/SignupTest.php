@@ -64,7 +64,7 @@ test('guest can start github registration', function (): void {
     $location = $response->headers->get('Location');
     expect(str_starts_with((string) $location, 'https://github.com/login/oauth/authorize?'))->toBeTrue()
         ->and($location)->toContain('client_id=client-id')
-        ->and($location)->toContain('scope=repo+read%3Auser+user%3Aemail')
+        ->and($location)->toContain('scope=repo+admin%3Arepo_hook+read%3Auser+user%3Aemail')
         ->and(session('github_oauth_state'))->not->toBeEmpty()
         ->and(session('github_oauth_return_to'))->toBe('dashboard');
 });

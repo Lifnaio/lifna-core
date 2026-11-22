@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\ActionRecorder;
 use App\Services\SiteProvisioningService;
@@ -29,10 +30,15 @@ class RunDrupalCronCommand extends Command
 
         foreach ($sites as $site) {
             $env = $site->productionEnvironment;
-            if (! $env) {
+            if (! $env instanceof Environment) {
                 continue;
             }
             if ($env->status !== 'active') {
+                continue;
+            }
+            if ($provisioner->browserInstallPending($env)) {
+                $this->line("Skipping {$site->slug}/{$env->slug}: Drupal installer is pending.");
+
                 continue;
             }
 

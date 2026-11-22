@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use App\Models\UsageRecord;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
@@ -21,8 +23,9 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertSee('Activate — £25/mo')
         ->assertSee(route('sites.billing.activate', $site->slug), false)
         ->assertSee('Essentials')
+        ->assertSee('MariaDB')
         ->assertSee('Redis')
-        ->assertSee('Custom domain')
+        ->assertSee('Custom domains')
         ->assertSee('Available on Live')
         ->assertSee('Settings')
         ->assertSee('Variables')
@@ -35,8 +38,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertDontSee('Launch')
         ->assertDontSee('Custom domains are included on Live')
         ->assertDontSee('Manage runtime')
-        ->assertDontSee('Save add-ons')
-        ->assertDontSee('Upgrade to MariaDB');
+        ->assertDontSee('Save add-ons');
 });
 
 test('site overview hides plan card when billing is disabled', function (): void {
@@ -58,6 +60,139 @@ test('site overview hides plan card when billing is disabled', function (): void
         ->assertSee('Essentials');
 });
 
+test('github site overview links to the source repository', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Settle Railway',
+        'slug' => 'settle-railway',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Repository')
+        ->assertSee('href="https://github.com/acme/settle-railway"', false);
+});
+
+test('site repository url normalises github clone remotes', function (string $remoteUrl, ?string $repositoryUrl): void {
+    $site = Site::factory()->make([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => $remoteUrl,
+    ]);
+
+    expect($site->git_repository_url)->toBe($repositoryUrl);
+})->with([
+    'https clone url' => ['https://github.com/acme/settle-railway.git', 'https://github.com/acme/settle-railway'],
+    'https browser url' => ['https://github.com/acme/settle-railway', 'https://github.com/acme/settle-railway'],
+    'https token clone url' => ['https://gho_token@github.com/acme/settle-railway.git', 'https://github.com/acme/settle-railway'],
+    'ssh shorthand url' => ['git@github.com:acme/settle-railway.git', 'https://github.com/acme/settle-railway'],
+    'ssh url' => ['ssh://git@github.com/acme/settle-railway.git', 'https://github.com/acme/settle-railway'],
+    'non github url' => ['https://gitlab.com/acme/settle-railway.git', null],
+]);
+
+test('site overview shows pushed github commits that are waiting for manual deploy', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Settle Railway',
+        'slug' => 'settle-railway',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'branch' => 'main',
+        'deploy_mode' => 'manual',
+    ]);
+
+    Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'code_push',
+        'status' => 'success',
+        'progress' => 100,
+        'message' => 'feat: update homepage',
+        'metadata' => [
+            'provider' => 'github',
+            'commit_hash' => 'abc123456789',
+            'commit_url' => 'https://github.com/acme/settle-railway/commit/abc123456789',
+            'deployment_status' => 'queued',
+        ],
+        'started_at' => now(),
+        'finished_at' => now(),
+        'duration_seconds' => 0,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Code pushed')
+        ->assertSee('Code push')
+        ->assertSee('Not deployed')
+        ->assertSee('feat: update homepage')
+        ->assertSee('lucide:github', false)
+        ->assertSee('href="https://github.com/acme/settle-railway/commit/abc123456789"', false)
+        ->assertSee('abc1234');
+});
+
+test('github site overview configures missing push webhook for existing sites', function (): void {
+    config()->set('lifna.github.webhook_secret', 'github-webhook-secret');
+
+    $user = User::factory()->create([
+        'account_type' => 'customer',
+        'github_id' => '12345',
+        'github_username' => 'octocat',
+        'github_connected_at' => now(),
+    ]);
+    $user->github_token = 'gho_user_token';
+    $user->save();
+
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Settle Railway',
+        'slug' => 'settle-railway',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+        'git_token' => null,
+        'github_webhook_checked_at' => null,
+    ]);
+
+    Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'branch' => 'main',
+    ]);
+
+    Http::fake([
+        'https://api.github.com/repos/acme/settle-railway/hooks*' => Http::sequence()
+            ->push([], 200)
+            ->push(['id' => 123], 201),
+        'https://api.github.com/repos/acme/settle-railway/branches*' => Http::response([
+            ['name' => 'main'],
+            ['name' => 'develop'],
+        ]),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('develop');
+
+    expect($site->fresh()->github_webhook_checked_at)->not->toBeNull();
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.github.com/repos/acme/settle-railway/hooks'
+        && $request['events'] === ['push']
+        && $request['config']['url'] === route('api.github.webhook')
+        && $request['config']['secret'] === 'github-webhook-secret'
+        && $request->hasHeader('Authorization', 'Bearer gho_user_token'));
+});
+
 test('site overview usage warning names the affected limit', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
@@ -66,7 +201,8 @@ test('site overview usage warning names the affected limit', function (): void {
     UsageRecord::create([
         'site_id' => $site->id,
         'period' => now()->format('Y-m'),
-        'visits' => (int) ($limits['visits'] * 0.80),
+        'visits' => (int) ($limits['visits'] * 1.75),
+        'unique_visitors' => (int) ($limits['visits'] * 0.80),
         'db_size_bytes' => 0,
         'files_size_bytes' => 0,
         'bandwidth_bytes' => 0,
@@ -78,12 +214,12 @@ test('site overview usage warning names the affected limit', function (): void {
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('This site is approaching its usage limits.')
-        ->assertSee('Visits 80% (16,000 / 20,000)')
+        ->assertSee('Visitors 80% (16,000 / 20,000)')
         ->assertSee('View usage')
         ->assertSee(route('sites.usage', $site->slug), false);
 });
 
-test('site overview explains dns setup before adding a custom domain', function (): void {
+test('site overview links domain management to settings', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
@@ -93,28 +229,150 @@ test('site overview explains dns setup before adding a custom domain', function 
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('Use a CNAME for www or another subdomain')
-        ->assertSee('www.example.com')
-        ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For a root domain like example.com, use ALIAS, ANAME, or CNAME flattening');
+        ->assertSee('Domains')
+        ->assertSee('Not configured')
+        ->assertSee('Manage')
+        ->assertSee(route('sites.settings', $site->slug) . '#domains', false)
+        ->assertDontSee('Use a CNAME for www or another subdomain')
+        ->assertDontSee('Add domain');
 });
 
-test('site overview explains pending custom domain dns target', function (): void {
+test('site overview shows configured default domain while dns is pending', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
-        'slug' => 'atlas',
-        'custom_domain' => 'www.customer.test',
+        'slug' => 'james-pittam',
+        'custom_domain' => 'www.james-pittam.co.uk',
+        'custom_domain_verified' => false,
         'domain_status' => 'pending',
+    ]);
+    Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'master',
+        'url' => 'https://james-pittam.lifna.site',
+        'server_path' => 'james-pittam-main-data',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.james-pittam.co.uk',
+        'is_primary' => true,
+        'verified' => false,
+        'domain_status' => 'pending',
+        'ssl_status' => 'none',
     ]);
 
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('Create this DNS record with your domain provider')
+        ->assertSee('https://www.james-pittam.co.uk')
+        ->assertDontSee('https://james-pittam.lifna.site');
+});
+
+test('site settings explains dns setup before adding a custom domain', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+        'email_use_platform_relay' => true,
+        'relay_from_address' => 'info@jamespittam.com',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Domains')
+        ->assertSee('Point your DNS here')
+        ->assertSee('For a subdomain, create a CNAME')
+        ->assertSee('Host')
+        ->assertSee('Type')
+        ->assertSee('Value')
+        ->assertSee('your-domain.com')
+        ->assertSee('CNAME')
+        ->assertSee('atlas.' . config('lifna.domain'))
+        ->assertSee('For a root domain, use ALIAS, ANAME, or CNAME')
+        ->assertSee('flattening')
+        ->assertSee('Add domain');
+});
+
+test('site settings shows pending custom domain dns target', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.customer.test',
+        'is_primary' => true,
+        'domain_status' => 'pending',
+        'ssl_status' => 'none',
+        'check_error' => 'Could not resolve www.customer.test to atlas.' . config('lifna.domain'),
+        'last_checked_at' => now()->subMinutes(9),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
         ->assertSee('www.customer.test')
         ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For a root domain like example.com, use ALIAS, ANAME, or CNAME');
+        ->assertSee('DNS Pending')
+        ->assertSee('SSL None')
+        ->assertSee('Could not resolve www.customer.test')
+        ->assertSee('Last checked')
+        ->assertSee('Verify')
+        ->assertSee('Remove');
+});
+
+test('site settings shows Lifna relay DNS records and verification controls', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'jamespittam.com',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+        'ssl_status' => 'active',
+        'resend_domain_id' => 'domain_123',
+        'resend_domain_status' => 'not_started',
+        'resend_last_checked_at' => now()->subMinutes(3),
+        'resend_dns_records' => [
+            [
+                'record' => 'SPF',
+                'type' => 'MX',
+                'name' => 'send',
+                'value' => 'feedback-smtp.eu-west-1.amazonses.com',
+                'priority' => 10,
+                'status' => 'not_started',
+            ],
+            [
+                'record' => 'DKIM',
+                'type' => 'CNAME',
+                'name' => 'abc._domainkey',
+                'value' => 'abc.dkim.amazonses.com.',
+                'status' => 'not_started',
+            ],
+        ],
+    ]);
+
+    $response = $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Email Not Started')
+        ->assertSee('Verify email')
+        ->assertSee('Lifna relay DNS')
+        ->assertSee('Email DNS')
+        ->assertSee('send')
+        ->assertSee('feedback-smtp.eu-west-1.amazonses.com')
+        ->assertSee('abc._domainkey')
+        ->assertSee('abc.dkim.amazonses.com.');
+
+    expect($response->getContent())
+        ->toContain('Outgoing email')
+        ->and(strpos((string) $response->getContent(), 'Lifna relay DNS'))
+        ->toBeGreaterThan(strpos((string) $response->getContent(), 'Outgoing email'));
 });
 
 test('site overview renders environments as a parent tree', function (): void {
@@ -161,6 +419,37 @@ test('site overview renders environments as a parent tree', function (): void {
         ->assertSee(route('environments.parent', [$site->slug, 'feature-tree']), false)
         ->assertDontSee('Promote to production')
         ->assertDontSee('Live environment');
+});
+
+test('site overview shows temporary pilot update environments without consuming test slots', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $production = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'master',
+        'url' => 'https://example.test',
+    ]);
+    Environment::factory()->for($site)->create([
+        'name' => 'security-42',
+        'slug' => 'security-42',
+        'type' => 'update',
+        'branch' => 'pilot/security/drupal-entity-sa-contrib-2026-113',
+        'url' => 'https://security-42-example.lifna.test',
+        'status' => 'provisioning',
+        'source_environment_id' => $production->id,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Environment tree')
+        ->assertSee('0/5 test slots')
+        ->assertSee('UPDATE')
+        ->assertSee('security-42')
+        ->assertSee('pilot/security/drupal-entity-sa-contrib-2026-113')
+        ->assertSee(route('environments.show', [$site->slug, 'security-42']), false);
 });
 
 test('github site overview renders inactive branches from github', function (): void {

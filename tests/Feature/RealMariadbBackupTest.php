@@ -56,7 +56,7 @@ while [ "$#" -gt 0 ]; do
   if [ "$1" = "sh" ] && [ "${2:-}" = "-lc" ]; then
     shift 2
     case "$1" in
-      *"mkdir -p /var/www/html/web/sites/default/files"*"tar -czf -"*)
+      *"mkdir -p "*"sites/default"*"/files"*"tar -czf -"*)
         tmp="$(mktemp -d)"
         mkdir -p "$tmp/files"
         tar -czf - -C "$tmp" files

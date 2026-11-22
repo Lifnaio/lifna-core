@@ -117,6 +117,7 @@ test('user can start GitHub connection', function (): void {
     expect(str_starts_with((string) $location, 'https://github.com/login/oauth/authorize?'))->toBeTrue()
         ->and($location)->toContain('client_id=client-id')
         ->and($location)->toContain('redirect_uri=https%3A%2F%2Flifna.ddev.site%2Fgithub%2Fcallback')
+        ->and($location)->toContain('scope=repo+admin%3Arepo_hook+read%3Auser+user%3Aemail')
         ->and(session('github_oauth_state'))->not->toBeEmpty();
 });
 

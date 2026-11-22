@@ -8,7 +8,7 @@ class UsageRecord extends Model
 {
     protected $fillable = [
         'site_id', 'environment_id', 'period',
-        'visits', 'db_size_bytes', 'files_size_bytes', 'bandwidth_bytes',
+        'visits', 'unique_visitors', 'db_size_bytes', 'files_size_bytes', 'bandwidth_bytes',
         'visits_warning', 'db_warning', 'files_warning', 'bandwidth_warning',
         'over_limit', 'recorded_at',
     ];
@@ -18,6 +18,7 @@ class UsageRecord extends Model
     {
         return [
             'visits_warning' => 'boolean',
+            'unique_visitors' => 'integer',
             'db_warning' => 'boolean',
             'files_warning' => 'boolean',
             'bandwidth_warning' => 'boolean',
@@ -40,7 +41,7 @@ class UsageRecord extends Model
     {
         $limit = config('lifna.usage_limits.visits');
 
-        return $limit > 0 ? min(($this->visits / $limit) * 100, 999) : 0;
+        return $limit > 0 ? min(($this->visitorCountForLimit() / $limit) * 100, 999) : 0;
     }
 
     public function getDbPercentAttribute(): float
@@ -74,7 +75,7 @@ class UsageRecord extends Model
     public function activeLimitDetails(): array
     {
         return array_values(array_filter([
-            $this->limitDetail('Visits', (float) $this->visits, $this->configFloat('lifna.usage_limits.visits'), $this->visits_warning),
+            $this->limitDetail('Visitors', (float) $this->visitorCountForLimit(), $this->configFloat('lifna.usage_limits.visits'), $this->visits_warning),
             $this->limitDetail(
                 'Database',
                 (float) $this->db_size_bytes,
@@ -118,6 +119,11 @@ class UsageRecord extends Model
             'limit_label' => $limitLabel,
             'summary' => sprintf('%s %s%% (%s / %s)', $label, number_format(min($percent, 999), 0), $usedLabel, $limitLabel),
         ];
+    }
+
+    private function visitorCountForLimit(): int
+    {
+        return (int) ($this->unique_visitors ?? $this->visits);
     }
 
     private function formatBytes(float $bytes): string

@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
 /**
@@ -12,7 +15,7 @@ use Symfony\Component\Process\Process;
  *
  * Each environment becomes one container running the lifna/drupal-runner image.
  * Traefik labels make it routable at <env-host>.<site-slug>.<domain>.
- * Drupal codebase + SQLite DB live in a named volume per environment.
+ * Drupal codebases live in named volumes, with tenant databases in per-site MariaDB sidecars.
  */
 class RealSiteProvisioningService extends SiteProvisioningService
 {
@@ -203,6 +206,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ], timeout: 5);
 
         if (! $inspect['success']) {
+            if (! str_contains(strtolower((string) $inspect['output']), 'no such object') && ! str_contains(strtolower((string) $inspect['output']), 'no such container')) {
+                return $inspect;
+            }
+
             return ['success' => true, 'output' => "{$container} is not running.", 'exit_code' => 0];
         }
 
@@ -436,20 +443,36 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
             $container,
-            'composer', 'install', '--no-interaction', '--prefer-dist', '--optimize-autoloader',
+            'sh', '-lc', 'rm -rf vendor && composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader',
         ];
 
         return $this->runProcess($args, timeout: 600);
+    }
+
+    public function runtimePhpVersion(Environment $env): ?string
+    {
+        $result = $this->runProcess([
+            config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
+            $this->containerNameFor($env),
+            'php', '-r', 'echo PHP_VERSION;',
+        ]);
+
+        return $result['success'] ? trim((string) $result['output']) : null;
     }
 
     public function prepareRuntimeConfig(Environment $env): array
     {
         $this->restoreManagedRuntimeSettings($env);
 
+        if ($this->mariadbDrupalInstallLooksComplete($env) || $this->hasSuccessfulDdevDatabasePush($env)) {
+            $this->clearInstallPendingMarker($env);
+        }
+
         return $this->runProcess([
             config('lifna.docker.binary'), 'exec',
             $this->containerName($env->site, $env),
-            '/usr/local/bin/lifna-heal',
+            '/usr/local/bin/lifna-heal', '--force',
         ], timeout: 180);
     }
 
@@ -458,12 +481,53 @@ class RealSiteProvisioningService extends SiteProvisioningService
      */
     public function repairRuntimeConfig(Environment $env): array
     {
+        $refresh = $this->refreshInstallerScripts($env);
+        if (! $refresh['success']) {
+            return $refresh;
+        }
         $result = $this->prepareRuntimeConfig($env);
+        if (! ($result['success'] ?? false)) {
+            return ['success' => false, 'output' => (string) ($result['output'] ?? ''), 'exit_code' => (int) ($result['exit_code'] ?? 1)];
+        }
+        $retire = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $this->containerNameFor($env),
+            'python3', '-c', File::get(base_path('docker/drupal-runner/retire-heal-loop.py')),
+        ]);
 
         return [
-            'success' => (bool) ($result['success'] ?? false),
-            'output' => (string) ($result['output'] ?? ''),
-            'exit_code' => (int) ($result['exit_code'] ?? 1),
+            'success' => $retire['success'],
+            'output' => $refresh['output'] . "\n" . $result['output'] . "\n" . $retire['output'],
+            'exit_code' => $retire['exit_code'],
+        ];
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    private function refreshInstallerScripts(Environment $env): array
+    {
+        $container = $this->containerNameFor($env);
+        foreach (['lifna-heal.sh' => 'lifna-heal', 'entrypoint.sh' => 'lifna-entrypoint'] as $source => $target) {
+            $temporary = '/usr/local/bin/.' . $target . '-' . Str::random(12);
+            $copy = $this->runProcess([
+                config('lifna.docker.binary'), 'cp', base_path('docker/drupal-runner/' . $source), $container . ':' . $temporary,
+            ]);
+            if (! $copy['success']) {
+                return $copy;
+            }
+            // Atomic replacement leaves any currently executing shell script intact.
+            $install = $this->runProcess([
+                config('lifna.docker.binary'), 'exec', $container, 'sh', '-c',
+                'chmod 0755 "$1" && chown root:root "$1" && mv -f "$1" "$2"',
+                'sh', $temporary, '/usr/local/bin/' . $target,
+            ]);
+            if (! $install['success']) {
+                return $install;
+            }
+        }
+
+        return [
+            'success' => true,
+            'output' => 'Updated installer scripts in the existing container.',
+            'exit_code' => 0,
         ];
     }
 
@@ -773,12 +837,15 @@ class RealSiteProvisioningService extends SiteProvisioningService
     public function runGitCommand(Environment $env, array $args): array
     {
         $isHardReset = ($args[0] ?? null) === 'reset' && in_array('--hard', $args, true);
+        $isComposerLockBlobRead = ($args[0] ?? null) === 'show'
+            && isset($args[1])
+            && str_ends_with((string) $args[1], ':composer.lock');
 
         if ($isHardReset) {
             $this->prepareForGitHardReset($env);
         }
 
-        $result = $this->gitExec($env, $args);
+        $result = $this->gitExec($env, $args, stdoutOnlyOnSuccess: $isComposerLockBlobRead);
 
         if ($isHardReset && $result['success']) {
             $this->restoreManagedRuntimeSettings($env);
@@ -880,11 +947,13 @@ SH,
     public function dumpFiles(Environment $env, string $outputPath): array
     {
         $container = $this->containerName($env->site, $env);
+        $docroot = $this->drupalDocrootFor($env);
+        $siteDefault = escapeshellarg("{$docroot}/sites/default");
 
         return $this->streamToFile([
             config('lifna.docker.binary'), 'exec', $container,
             'sh', '-lc',
-            'mkdir -p /var/www/html/web/sites/default/files && tar -czf - -C /var/www/html/web/sites/default files',
+            "mkdir -p {$siteDefault}/files && tar -czf - -C {$siteDefault} files",
         ], $outputPath, timeout: 1200);
     }
 
@@ -897,6 +966,8 @@ SH,
             'tar', '-czf', '-',
             '--exclude=./db',
             '--exclude=./web/sites/default/files',
+            '--exclude=./public_html/sites/default/files',
+            '--exclude=./sites/default/files',
             '--exclude=./.git',
             '--exclude=./vendor',
             '-C', '/var/www/html', '.',
@@ -906,6 +977,10 @@ SH,
     public function restoreDatabase(Environment $env, string $inputPath): array
     {
         $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'output' => "Environment {$env->slug} has no site.", 'exit_code' => 1];
+        }
+
         if (! is_file($inputPath)) {
             return ['success' => false, 'output' => "Backup file missing: {$inputPath}", 'exit_code' => 1];
         }
@@ -914,7 +989,19 @@ SH,
         // inside the sidecar. mysqldump's default output includes
         // `DROP TABLE IF EXISTS` for each table, so this is safe to re-run
         // over a populated target DB without manual cleanup.
-        if ($site->usesMariadb() && $env->db_name && $env->db_user) {
+        if ($site->usesMariadb()) {
+            $this->ensureSidecars($site, $env);
+            $this->ensureMariadbDatabaseAndUser($site, $env);
+            $fresh = $env->fresh(['site']);
+            if ($fresh instanceof Environment) {
+                $env = $fresh;
+                $site = $env->site;
+            }
+
+            if (! $site instanceof Site || ! $env->db_name || ! $env->db_user) {
+                return ['success' => false, 'output' => "MariaDB credentials are missing on {$env->slug}", 'exit_code' => 1];
+            }
+
             $envPwd = $env->getDbPasswordDecrypted();
             if (! $envPwd) {
                 return ['success' => false, 'output' => "No DB password on {$env->slug}", 'exit_code' => 1];
@@ -1015,10 +1102,12 @@ SH,
     }
 
     /**
-     * Resolve the actual SQLite file path inside the env container by asking Drupal.
-     * Falls back to common defaults if Drupal isn't bootstrapped yet.
+     * Resolve and verify the active SQLite file path inside the environment container.
+     * Imported Drupal sites commonly use a different path from Lifna's default.
+     *
+     * @return array{success: bool, path?: string, output: string, exit_code: int}
      */
-    private function resolveDatabasePath(Environment $env): string
+    public function resolveSqliteDatabasePath(Environment $env): array
     {
         $container = $this->containerName($env->site, $env);
 
@@ -1030,28 +1119,89 @@ SH,
         ], timeout: 15);
 
         $path = trim((string) $result['output']);
-        if ($result['success'] && $path !== '' && str_starts_with($path, '/')) {
-            return $path;
+        $candidates = [];
+        if ($result['success'] && str_starts_with($path, '/var/www/html/')) {
+            $candidates[] = $path;
         }
 
-        // Fresh containers: Drupal can't bootstrap yet (no DB), so check for any
-        // existing SQLite file in the well-known locations. If none exists, the env
-        // hasn't been written to yet — default to the path our entrypoint scaffolds.
-        $defaultPath = '/var/www/html/db/drupal.sqlite';
-        foreach ([
-            $defaultPath,
+        // A fresh container or a legacy Drupal site may not have Drush available,
+        // so include the known Lifna defaults across every supported docroot.
+        $candidates = array_unique(array_merge($candidates, [
+            '/var/www/html/db/drupal.sqlite',
             '/var/www/html/web/sites/default/files/.ht.sqlite',
-        ] as $candidate) {
+            '/var/www/html/public_html/sites/default/files/.ht.sqlite',
+            '/var/www/html/sites/default/files/.ht.sqlite',
+        ]));
+
+        foreach ($candidates as $candidate) {
             $check = $this->runProcess([
                 config('lifna.docker.binary'), 'exec', $container,
                 'test', '-f', $candidate,
             ], timeout: 5);
             if ($check['success']) {
-                return $candidate;
+                return [
+                    'success' => true,
+                    'path' => $candidate,
+                    'output' => '',
+                    'exit_code' => 0,
+                ];
             }
         }
 
-        // Nothing yet — assume the entrypoint default. Restore will create the file.
+        // Imported sites can use arbitrary SQLite filenames. Accept a fallback
+        // only when the volume contains exactly one actual SQLite file; multiple
+        // candidates are ambiguous and must not be promoted blindly.
+        $scan = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $container,
+            'sh', '-c', <<<'SH'
+find /var/www/html -xdev -type f \( -name '*.sqlite' -o -name '*.sqlite3' -o -name '*.db' \) -size +0c -exec sh -c '
+    for file do
+        if [ "$(head -c 15 "$file" 2>/dev/null)" = "SQLite format 3" ]; then
+            printf "%s\n" "$file"
+        fi
+    done
+' sh {} + 2>/dev/null
+SH,
+        ], timeout: 15);
+        $sqliteFiles = array_values(array_unique(array_filter(
+            array_map(trim(...), preg_split('/\R/', (string) $scan['output']) ?: []),
+            fn (string $candidate): bool => str_starts_with($candidate, '/var/www/html/'),
+        )));
+
+        if (count($sqliteFiles) === 1) {
+            return [
+                'success' => true,
+                'path' => $sqliteFiles[0],
+                'output' => '',
+                'exit_code' => 0,
+            ];
+        }
+
+        $details = trim((string) $result['output']);
+        if (count($sqliteFiles) > 1) {
+            $details = 'Multiple SQLite database files were found: ' . implode(', ', $sqliteFiles) . '.';
+        }
+
+        return [
+            'success' => false,
+            'output' => "No SQLite database file was found for {$env->slug}."
+                . ($details !== '' ? " Drupal lookup: {$details}" : ''),
+            'exit_code' => $result['exit_code'] ?? 1,
+        ];
+    }
+
+    /**
+     * Backups/restores can initialize a fresh environment, where the entrypoint
+     * creates Lifna's default SQLite file after this lookup.
+     */
+    private function resolveDatabasePath(Environment $env): string
+    {
+        $resolved = $this->resolveSqliteDatabasePath($env);
+        if ($resolved['success'] && isset($resolved['path'])) {
+            return $resolved['path'];
+        }
+
+        $defaultPath = '/var/www/html/db/drupal.sqlite';
         Log::info("[REAL] Defaulting SQLite path to {$defaultPath} for fresh env {$env->slug}");
 
         return $defaultPath;
@@ -1064,15 +1214,46 @@ SH,
             return ['success' => false, 'output' => "Files archive missing: {$inputPath}", 'exit_code' => 1];
         }
 
-        // Wipe the existing files dir, then untar the source archive in its place.
-        $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
-            'sh', '-c', 'rm -rf /var/www/html/web/sites/default/files/* /var/www/html/web/sites/default/files/.[!.]* 2>/dev/null || true',
-        ], timeout: 60);
+        $docroot = $this->drupalDocrootFor($env);
+        $escapedDocroot = escapeshellarg($docroot);
 
         $result = $this->streamFromFile($inputPath, [
             config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', $container,
-            'tar', '-xzf', '-', '-C', '/var/www/html/web/sites/default',
+            'sh', '-lc',
+            <<<SH
+set -e
+docroot={$escapedDocroot}
+sites_default="\${docroot}/sites/default"
+tmp="\$(mktemp -d)"
+trap 'rm -rf "\${tmp}"' EXIT
+
+mkdir -p "\${sites_default}"
+tar -xzf - -C "\${tmp}"
+
+source_dir=""
+for candidate in \
+    "\${tmp}/files" \
+    "\${tmp}/web/sites/default/files" \
+    "\${tmp}/public_html/sites/default/files" \
+    "\${tmp}/sites/default/files" \
+    "\${tmp}/var/www/html/web/sites/default/files" \
+    "\${tmp}/var/www/html/public_html/sites/default/files" \
+    "\${tmp}/var/www/html/sites/default/files"
+do
+    if [ -d "\${candidate}" ]; then
+        source_dir="\${candidate}"
+        break
+    fi
+done
+
+if [ -z "\${source_dir}" ]; then
+    echo "Files archive did not contain a Drupal files directory." >&2
+    exit 1
+fi
+
+rm -rf "\${sites_default}/files"
+mv "\${source_dir}" "\${sites_default}/files"
+SH,
         ], timeout: 1800);
 
         if ($result['success']) {
@@ -1080,15 +1261,16 @@ SH,
             if ($fresh instanceof Environment) {
                 $env = $fresh;
             }
-            $this->writeLifnaSettings($env);
-            $this->ensureLifnaSettingsInclude($env);
-            $this->clearCompiledDrupalCaches($env);
+            $docroot = $this->drupalDocrootFor($env);
+            $this->writeLifnaSettings($env, $docroot);
+            $this->ensureLifnaSettingsInclude($env, $docroot);
+            $this->clearCompiledDrupalCaches($env, $docroot);
         }
 
         return $result;
     }
 
-    private function ensureLifnaSettingsInclude(Environment $env): void
+    private function ensureLifnaSettingsInclude(Environment $env, ?string $docroot = null): void
     {
         $site = $env->site;
         if (! $site instanceof Site) {
@@ -1096,19 +1278,32 @@ SH,
         }
 
         $container = $this->containerName($site, $env);
+        $docroot ??= $this->drupalDocrootFor($env);
+        $escapedDocroot = escapeshellarg($docroot);
+
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
-            'sh', '-c', <<<'SH'
-cd /var/www/html
-if [ -f web/sites/default/settings.php ]; then
+            'sh', '-lc', <<<SH
+docroot={$escapedDocroot}
+sites_default="\${docroot}/sites/default"
+settings_file="\${sites_default}/settings.php"
+
+mkdir -p "\${sites_default}"
+if [ ! -f "\${settings_file}" ] && [ -f "\${sites_default}/default.settings.php" ]; then
+    cp "\${sites_default}/default.settings.php" "\${settings_file}"
+    chmod 644 "\${settings_file}"
+fi
+
+if [ -f "\${settings_file}" ]; then
+    chmod u+w "\${settings_file}" 2>/dev/null || true
     tmp="$(mktemp)"
     awk '
         /^\/\/ LIFNA_SETTINGS_INCLUDE$/ { skip = 1; next }
         skip && /^}$/ { skip = 0; next }
         ! skip { print }
-    ' web/sites/default/settings.php > "$tmp"
-    mv "$tmp" web/sites/default/settings.php
-    cat >> web/sites/default/settings.php <<'EOF'
+    ' "\${settings_file}" > "\${tmp}"
+    mv "\${tmp}" "\${settings_file}"
+    cat >> "\${settings_file}" <<'EOF'
 
 // LIFNA_SETTINGS_INCLUDE
 if (file_exists(__DIR__ . "/lifna.settings.php")) {
@@ -1120,7 +1315,7 @@ SH,
         ], timeout: 15);
     }
 
-    private function clearCompiledDrupalCaches(Environment $env): void
+    private function clearCompiledDrupalCaches(Environment $env, ?string $docroot = null): void
     {
         $site = $env->site;
         if (! $site instanceof Site) {
@@ -1128,9 +1323,12 @@ SH,
         }
 
         $container = $this->containerName($site, $env);
+        $docroot ??= $this->drupalDocrootFor($env);
+        $filesPhp = escapeshellarg("{$docroot}/sites/default/files/php");
+
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
-            'sh', '-c', 'rm -rf /var/www/html/web/sites/default/files/php /tmp/drupal* 2>/dev/null || true',
+            'sh', '-c', "rm -rf {$filesPhp} /tmp/drupal* 2>/dev/null || true",
         ], timeout: 30);
     }
 
@@ -1228,7 +1426,7 @@ SH,
         ];
     }
 
-    private function gitExec(Environment $env, array $args): array
+    private function gitExec(Environment $env, array $args, bool $stdoutOnlyOnSuccess = false): array
     {
         $container = $this->containerName($env->site, $env);
         $cmd = array_merge(
@@ -1236,7 +1434,7 @@ SH,
             $args,
         );
 
-        return $this->runProcess($cmd, timeout: 120);
+        return $this->runProcess($cmd, timeout: 120, stdoutOnlyOnSuccess: $stdoutOnlyOnSuccess);
     }
 
     private function prepareForGitHardReset(Environment $env): void
@@ -1251,12 +1449,14 @@ SH,
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', $container,
             'sh', '-lc',
-            'if [ -d /var/www/html/web/sites/default ]; then '
-                . 'chmod u+w /var/www/html/web/sites/default 2>/dev/null || true; '
-                . 'find /var/www/html/web/sites/default -maxdepth 1 -type f '
+            'for sites_default in /var/www/html/web/sites/default /var/www/html/public_html/sites/default /var/www/html/sites/default; do '
+                . 'if [ -d "$sites_default" ]; then '
+                . 'chmod u+w "$sites_default" 2>/dev/null || true; '
+                . 'find "$sites_default" -maxdepth 1 -type f '
                 . '\( -name settings.php -o -name services.yml \) '
                 . '-exec chmod u+w {} + 2>/dev/null || true; '
-                . 'fi',
+                . 'fi; '
+                . 'done',
         ], timeout: 15);
     }
 
@@ -1268,9 +1468,10 @@ SH,
         }
 
         $this->prepareForGitHardReset($env);
-        $this->writeLifnaSettings($env);
-        $this->ensureLifnaSettingsInclude($env);
-        $this->clearCompiledDrupalCaches($env);
+        $docroot = $this->drupalDocrootFor($env);
+        $this->writeLifnaSettings($env, $docroot);
+        $this->ensureLifnaSettingsInclude($env, $docroot);
+        $this->clearCompiledDrupalCaches($env, $docroot);
     }
 
     // ---------------------------------------------------------------------
@@ -1287,11 +1488,76 @@ SH,
         return 'lifna-' . $site->slug . '-' . $env->slug . '-solr';
     }
 
-    private function clearInstallPendingMarker(Environment $env): void
+    public function clearInstallPendingMarker(Environment $env): void
     {
         $this->runProcess([
             config('lifna.docker.binary'), 'exec', $this->containerNameFor($env), 'rm', '-f', '/var/www/html/.lifna-install-pending',
         ], timeout: 5);
+    }
+
+    private function mariadbDrupalInstallLooksComplete(Environment $env): bool
+    {
+        $site = $env->site;
+        if (! $site instanceof Site || ! $site->usesMariadb() || ! $env->db_name || ! $env->db_user) {
+            return false;
+        }
+
+        $envPwd = $env->getDbPasswordDecrypted();
+        if (! $envPwd) {
+            return false;
+        }
+
+        $sidecar = 'lifna-' . $site->slug . '-db';
+        $shellCmd = sprintf(
+            <<<'SH'
+export MYSQL_PWD=%s
+table_count="$(mariadb -N -B -u%s %s -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('config', 'users_field_data')" 2>/dev/null || printf 0)"
+if [ "$table_count" != "2" ]; then
+    printf '0'
+    exit 0
+fi
+uid1_name="$(mariadb -N -B -u%s %s -e "SELECT COALESCE(name, '') FROM users_field_data WHERE uid = 1 LIMIT 1" 2>/dev/null || true)"
+if [ -n "$uid1_name" ] && [ "$uid1_name" != "placeholder-for-uid-1" ]; then
+    printf '1'
+else
+    printf '0'
+fi
+SH,
+            escapeshellarg($envPwd),
+            escapeshellarg($env->db_user),
+            escapeshellarg($env->db_name),
+            escapeshellarg($env->db_user),
+            escapeshellarg($env->db_name),
+        );
+
+        $result = $this->runProcess([
+            config('lifna.docker.binary'), 'exec', $sidecar, 'sh', '-c', $shellCmd,
+        ], timeout: 15);
+
+        return $result['success'] && trim((string) $result['output']) === '1';
+    }
+
+    private function hasSuccessfulDdevDatabasePush(Environment $env): bool
+    {
+        return Action::query()
+            ->where('environment_id', $env->id)
+            ->where('type', 'sync')
+            ->where('status', 'success')
+            ->where('metadata->source', 'ddev_api')
+            ->where('metadata->ddev_action', 'push_database')
+            ->exists();
+    }
+
+    private function drupalDocrootFor(Environment $env): string
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return '/var/www/html/web';
+        }
+
+        $container = $this->containerName($site, $env);
+
+        return $this->waitForDrupalDocroot($container, attempts: 1, sleepSeconds: 0) ?? '/var/www/html/web';
     }
 
     private function volumeName(Site $site, Environment $env): string
@@ -1456,6 +1722,24 @@ SH,
             $check = $this->runProcess([
                 config('lifna.docker.binary'), 'exec', $container,
                 'sh', '-c', <<<'SH'
+composer_docroot="$(php -r '
+$composer = "/var/www/html/composer.json";
+if (! is_file($composer)) {
+    exit(0);
+}
+$json = json_decode(file_get_contents($composer), true);
+$root = $json["extra"]["drupal-scaffold"]["locations"]["web-root"] ?? "";
+if (! is_string($root) || $root === "") {
+    exit(0);
+}
+$root = implode("/", array_filter(explode("/", trim($root, "/")), fn ($part) => $part !== "" && $part !== "."));
+echo $root === "" || $root === "." ? "/var/www/html" : "/var/www/html/" . $root;
+' 2>/dev/null || true)"
+if [ -n "${composer_docroot}" ] && [ -f "${composer_docroot}/index.php" ] && [ -d "${composer_docroot}/core" ]; then
+    printf '%s' "${composer_docroot}"
+    exit 0
+fi
+
 for docroot in /var/www/html/web /var/www/html/public_html /var/www/html; do
     if [ -f "${docroot}/index.php" ] && [ -d "${docroot}/core" ]; then
         printf '%s' "${docroot}"
@@ -1680,7 +1964,7 @@ PHP;
     /**
      * @return array{success: bool, output: string, exit_code: int}
      */
-    private function runProcess(array $args, int $timeout = 60): array
+    private function runProcess(array $args, int $timeout = 60, bool $stdoutOnlyOnSuccess = false): array
     {
         $process = new Process($args);
         $process->setTimeout($timeout);
@@ -1695,11 +1979,15 @@ PHP;
             ];
         }
 
-        $output = $process->getOutput() . $process->getErrorOutput();
+        $output = $stdoutOnlyOnSuccess && $process->isSuccessful()
+            ? $process->getOutput()
+            : $process->getOutput() . $process->getErrorOutput();
 
         return [
             'success' => $process->isSuccessful(),
-            'output' => $this->sanitiseLogOutput($output),
+            'output' => $stdoutOnlyOnSuccess && $process->isSuccessful()
+                ? $output
+                : $this->sanitiseLogOutput($output),
             'exit_code' => $process->getExitCode() ?? 1,
         ];
     }

@@ -15,7 +15,7 @@ class SecurityUpdateCheckCommand extends Command
     public function handle(): int
     {
         $query = Site::where('status', 'active')
-            ->where('auto_security_updates', true)
+            ->where('pilot_security_updates_enabled', true)
             ->whereIn('billing_status', ['active', 'exempt']);
 
         if ($siteSlug = $this->option('site')) {
@@ -26,17 +26,6 @@ class SecurityUpdateCheckCommand extends Command
         $count = 0;
 
         foreach ($sites as $site) {
-            // Don't run if there's already a pending/active run
-            $pending = $site->securityUpdateRuns()
-                ->whereIn('status', ['pending', 'checking', 'building', 'deploying', 'awaiting_approval'])
-                ->exists();
-
-            if ($pending) {
-                $this->line("Skipping {$site->slug} — update already in progress.");
-
-                continue;
-            }
-
             SecurityUpdateCheckJob::dispatch($site)->onQueue('security-updates');
             $count++;
             $this->line("Queued security update check for: {$site->slug}");

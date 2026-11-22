@@ -1,7 +1,7 @@
 @if (request()->boolean('modal'))
     @include('environments.partials.db-console-content', compact('site', 'env'))
 @else
-    <x-app-layout :title="$env->name . ' — Database console'">
+    <x-app-layout :title="$env->name . ' — Database console'" :currentSite="$site">
         <div class="max-w-5xl mx-auto space-y-4">
             <div class="flex items-center gap-3 text-sm text-gray-500">
                 <a href="{{ route('sites.show', $site->slug) }}" class="hover:text-gray-900">{{ $site->name }}</a>
