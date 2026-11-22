@@ -35,9 +35,11 @@ class DeploymentController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('deploy', $site);
 
+        /** @var Environment $env */
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
         $action = DB::transaction(function () use ($site, $env, $request, $recorder): ?\App\Models\Action {
+            /** @var Environment $lockedEnv */
             $lockedEnv = Environment::query()->lockForUpdate()->findOrFail($env->id);
             $hasActiveDeployment = $lockedEnv->actions()
                 ->where('type', 'deploy')
