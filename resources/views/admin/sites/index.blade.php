@@ -162,7 +162,7 @@
                             </td>
                             <td class="px-5 py-3 align-top">
                                 <x-badge :tone="$billingTone">{{ str_replace('_', ' ', $site->billing_status) }}</x-badge>
-                                <p class="mt-2 text-xs text-slate-500">{{ $site->php_version }} · {{ $site->db_driver ?? 'sqlite' }}</p>
+                                <p class="mt-2 text-xs text-slate-500">{{ $site->php_version }} · MariaDB</p>
                             </td>
                             <td class="px-5 py-3 align-top text-xs text-slate-500">
                                 <p>{{ $site->updated_at->diffForHumans() }}</p>

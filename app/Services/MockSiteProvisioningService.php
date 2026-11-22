@@ -158,6 +158,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function runtimePhpVersion(Environment $env): ?string
+    {
+        return substr_count($env->php_version, '.') === 1 ? $env->php_version . '.0' : $env->php_version;
+    }
+
     /**
      * @param  array<string, string>  $packageVersions
      * @return array{success: bool, output: string, exit_code: int}
@@ -204,6 +209,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function browserInstallPending(Environment $env): bool
     {
         return false;
+    }
+
+    public function clearInstallPendingMarker(Environment $env): void
+    {
+        Log::info("[MOCK] Clearing install marker on {$env->name}");
     }
 
     public function availableDrupalUpdates(Site $site, string $policy): array
@@ -275,6 +285,18 @@ class MockSiteProvisioningService extends SiteProvisioningService
     {
         Log::info('[MOCK] git ' . implode(' ', $args));
 
+        if ($args === ['branch', '--show-current']) {
+            return ['success' => true, 'output' => $env->branch, 'exit_code' => 0];
+        }
+
+        if ($args === ['status', '--short']) {
+            return ['success' => true, 'output' => " M composer.lock\n", 'exit_code' => 0];
+        }
+
+        if ($args === ['diff', '--cached', '--name-status'] || (($args[0] ?? null) === 'diff' && ($args[1] ?? null) === '--name-status')) {
+            return ['success' => true, 'output' => "M\tcomposer.lock\n", 'exit_code' => 0];
+        }
+
         return ['success' => true, 'output' => '[MOCK] git ' . implode(' ', $args), 'exit_code' => 0];
     }
 
@@ -284,6 +306,16 @@ class MockSiteProvisioningService extends SiteProvisioningService
         file_put_contents($outputPath, "[MOCK BACKUP] DB dump for {$env->site->slug}/{$env->slug}");
 
         return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
+    public function resolveSqliteDatabasePath(Environment $env): array
+    {
+        return [
+            'success' => true,
+            'path' => '/var/www/html/db/drupal.sqlite',
+            'output' => '',
+            'exit_code' => 0,
+        ];
     }
 
     public function dumpFiles(Environment $env, string $outputPath): array

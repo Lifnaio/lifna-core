@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Webhooks;
 use App\Http\Controllers\Controller;
 use App\Models\ShellSession;
 use App\Services\LogRedactor;
+use App\Services\ShellSessionLifecycleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -21,7 +22,10 @@ use Illuminate\Support\Facades\Log;
  */
 class ShellEventController extends Controller
 {
-    public function __construct(private readonly LogRedactor $redactor) {}
+    public function __construct(
+        private readonly LogRedactor $redactor,
+        private readonly ShellSessionLifecycleService $lifecycle,
+    ) {}
 
     public function handle(Request $request)
     {
@@ -42,7 +46,7 @@ class ShellEventController extends Controller
         }
 
         if ($validated['event'] === 'connected') {
-            $session->update(['connected_at' => now()]);
+            $this->lifecycle->connected($session);
 
             return response()->json(['ok' => true]);
         }

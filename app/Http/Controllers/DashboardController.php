@@ -34,8 +34,8 @@ class DashboardController extends Controller
         }
 
         $pendingUpdates = $user->sites()
-            ->join('security_update_runs', 'sites.id', '=', 'security_update_runs.site_id')
-            ->where('security_update_runs.status', 'awaiting_approval')
+            ->join('pilot_tasks', 'sites.id', '=', 'pilot_tasks.site_id')
+            ->whereIn('pilot_tasks.state', ['ready_for_review', 'needs_review'])
             ->count();
 
         $stats = [

@@ -10,8 +10,9 @@ Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping();
 // Mirror local backup archives to off-host Object Storage after the backup window
 Schedule::command('lifna:sync-backups-offsite')->dailyAt('03:30')->withoutOverlapping();
 
-// Weekly security update checks (Tuesday 3 AM — avoid Monday morning congestion)
-Schedule::command('lifna:security-updates')->weeklyOn(2, '03:00')->withoutOverlapping();
+// Pilot audits nightly; unique jobs and finding constraints make retries safe.
+Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer();
+Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer();
 
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.
@@ -28,8 +29,10 @@ Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlappi
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->dailyAt('04:30')->withoutOverlapping();
 
-// Auto-clean actions left running by killed workers (every 5 minutes)
-Schedule::command('lifna:sweep-stale-actions --minutes=15')->everyFiveMinutes()->withoutOverlapping();
+// Auto-clean actions left running by killed workers (every 5 minutes). Keep the
+// window longer than queue job timeouts so legitimate long deploy/sync steps
+// are not marked failed just because a child process is quiet.
+Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyFiveMinutes()->withoutOverlapping();
 
 // Refresh tenant health so installed sites stop showing stale installer state.
 Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping();
@@ -42,6 +45,9 @@ Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlap
 
 // Re-check DNS on sites with pending custom domains every 30 minutes
 Schedule::command('lifna:verify-domains')->everyThirtyMinutes()->withoutOverlapping();
+
+// Catch live-domain redirect loops or broken CDN/origin state after domain sync.
+Schedule::command('lifna:smoke-check-domains')->everyThirtyMinutes()->withoutOverlapping();
 
 // Regenerate tenant routes and warm HTTPS hosts so Traefik issues/renews certs
 Schedule::command('lifna:ensure-certificates --dispatch')->everyThirtyMinutes()->withoutOverlapping();

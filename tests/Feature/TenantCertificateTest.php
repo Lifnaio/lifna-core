@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\TenantCertificateService;
@@ -38,6 +39,7 @@ test('tenant certificate service warms generated and verified custom hosts', fun
 
     expect($site->fresh()->ssl_status)->toBe('active');
     expect($env->fresh()->ssl_status)->toBe('active');
+    expect(Action::where('type', 'ssl')->where('site_id', $site->id)->where('status', 'success')->exists())->toBeTrue();
 
     Http::assertSent(fn ($request): bool => $request->url() === 'https://cert-site.lifna.io/');
     Http::assertSent(fn ($request): bool => $request->url() === 'https://www.cert-site.test/');

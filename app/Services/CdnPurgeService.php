@@ -40,9 +40,11 @@ class CdnPurgeService
         }
 
         try {
+            $this->bunny->syncDrupalDynamicPaths($site);
             $this->bunny->purge($site);
+            $this->bunny->purgeUrls($site, $this->drupalSessionUrls($site));
 
-            return ['attempted' => true, 'success' => true, 'message' => 'Bunny CDN cache purged.'];
+            return ['attempted' => true, 'success' => true, 'message' => 'Bunny CDN cache purged, including Drupal session paths.'];
         } catch (\Throwable $e) {
             $site->update(['bunny_last_error' => $e->getMessage()]);
             Log::warning('Bunny CDN purge failed', [
@@ -52,5 +54,40 @@ class CdnPurgeService
 
             return ['attempted' => true, 'success' => false, 'message' => 'Bunny CDN purge failed: ' . $e->getMessage()];
         }
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function drupalSessionUrls(Site $site): array
+    {
+        $paths = ['/user', '/user/', '/user/login', '/user/1'];
+        $hosts = [];
+
+        $productionUrl = $site->productionEnvironment()->value('url');
+        if (is_string($productionUrl) && $productionUrl !== '') {
+            $hosts[] = rtrim($productionUrl, '/');
+        }
+
+        foreach ([$site->bunny_cdn_hostname, $site->custom_domain] as $host) {
+            if (is_string($host) && $host !== '') {
+                $hosts[] = str_starts_with($host, 'http') ? rtrim($host, '/') : "https://{$host}";
+            }
+        }
+
+        foreach ($site->domains()->pluck('domain') as $host) {
+            if (is_string($host) && $host !== '') {
+                $hosts[] = "https://{$host}";
+            }
+        }
+
+        $urls = [];
+        foreach (array_unique($hosts) as $host) {
+            foreach ($paths as $path) {
+                $urls[] = $host . $path;
+            }
+        }
+
+        return array_values(array_unique($urls));
     }
 }

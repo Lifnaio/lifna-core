@@ -90,14 +90,8 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Default database</td>
-                                <td class="px-4 py-3 text-slate-600">SQLite</td>
-                                <td class="px-4 py-3 text-slate-600">Good for initial setup and development; stored inside the environment volume.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-3 font-medium text-slate-900">Managed database</td>
                                 <td class="px-4 py-3 text-slate-600">MariaDB 11</td>
-                                <td class="px-4 py-3 text-slate-600">Available as the managed database tier with a per-site sidecar and per-environment
-                                    database/user.</td>
+                                <td class="px-4 py-3 text-slate-600">Managed per site with isolated database credentials for each environment.</td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Cache</td>
@@ -188,8 +182,34 @@
                     <li><strong>Email disabled</strong>: block outbound delivery while still letting Drupal collect test mail safely.</li>
                 </ul>
                 <p>
-                    SMTP passwords are encrypted at rest. If you use a custom domain for sender addresses, configure the provider's DNS records, such as
-                    {{ $emailDnsRecords }}, before relying on production email delivery.
+                    Most client sites should use the Lifna relay. Custom SMTP is only for sites that need to send through a separate provider that is not
+                    managed by Lifna.
+                </p>
+                <h3>Use the Lifna relay with Drupal</h3>
+                <ol>
+                    <li>Open the site settings in Lifna, keep <strong>Lifna relay</strong> selected, and set a from address on the site's verified domain, such
+                        as <code>info@example.com</code>.</li>
+                    <li>Use <strong>Email DNS</strong> on the matching domain to view the records Lifna generates for sending. Add those records at the domain's
+                        DNS provider, then use <strong>Verify email</strong> in Lifna.</li>
+                    <li>Save the email settings or restart/redeploy the environment so Lifna rewrites Drupal's managed settings file.</li>
+                </ol>
+                <p>
+                    Email DNS is for outbound sending only. Keep the client's existing incoming mail records, such as their normal MX records for hosted
+                    mailboxes, unless their mail provider tells them to change those records.
+                </p>
+                <p>
+                    Lifna writes a Symfony Mailer transport for Drupal automatically. In Drupal, the Symfony Mailer transport page should show the Lifna SMTP
+                    transport after the environment has picked up the latest settings. In Mail System, the sender should be <strong>Symfony Mailer</strong>.
+                    Webform can still use the Webform PHP mailer as the formatter; the important part is that sending goes through Symfony Mailer instead of
+                    the Default PHP Mailer.
+                </p>
+                <p>
+                    A successful Webform test normally creates Drupal log entries for the submission plus the confirmation and notification emails. If the log
+                    mentions <code>/usr/sbin/sendmail</code>, Drupal is still using PHP mail and the environment needs its Lifna-managed settings refreshed.
+                </p>
+                <p>
+                    SMTP passwords are encrypted at rest. If you use custom SMTP, configure that provider's DNS records, such as {{ $emailDnsRecords }}, before
+                    relying on production email delivery.
                 </p>
                 <div class="not-prose rounded-xl border border-slate-200 bg-slate-50 p-5">
                     <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Email checks before launch</h3>
@@ -198,8 +218,10 @@
                                 password reset or contact form test email.</span></li>
                         <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Confirm the from
                                 address uses the expected site or customer domain.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Verify
-                                {{ $emailDnsRecords }} with the SMTP provider.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Verify the
+                                sender domain in Lifna, or verify {{ $emailDnsRecords }} with the custom SMTP provider.</span></li>
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Confirm Drupal's
+                                sender is Symfony Mailer so messages are not sent through PHP mail.</span></li>
                         <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Check spam/junk
                                 placement for the first real messages.</span></li>
                     </ul>

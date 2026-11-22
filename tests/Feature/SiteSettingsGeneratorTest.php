@@ -2,6 +2,7 @@
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use App\Services\SiteSettingsGenerator;
 
 test('emits redis block when redis_enabled', function (): void {
@@ -50,6 +51,47 @@ test('emits runtime essentials for restored settings files', function (): void {
         ->and($out)->toContain('^localhost$');
 });
 
+test('runtime essentials repair blank imported hash salts', function (): void {
+    config()->set('app.key', 'base64:test-key');
+
+    $site = Site::factory()->create([
+        'slug' => 'canvas',
+        'redis_enabled' => false,
+        'email_use_platform_relay' => false,
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $php = substr((new SiteSettingsGenerator)->generate($env->fresh()->load('site')), strlen("<?php\n"));
+
+    $settings = ['hash_salt' => ''];
+    $databases = [];
+    $config = [];
+    eval($php);
+
+    expect($settings['hash_salt'])->not->toBe('');
+
+    $settings = ['hash_salt' => 'custom-salt'];
+    $databases = [];
+    $config = [];
+    eval($php);
+
+    expect($settings['hash_salt'])->toBe('custom-salt');
+});
+
+test('runtime essentials trust forwarded HTTPS for tenant proxies', function (): void {
+    $site = Site::factory()->create(['email_use_platform_relay' => false]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)
+        ->toContain("\$settings['reverse_proxy'] = true")
+        ->toContain("\$settings['reverse_proxy_trusted_headers'] = 30")
+        ->toContain("\$_SERVER['HTTPS'] = 'on'")
+        ->toContain("\$_SERVER['SERVER_PORT'] = '443'")
+        ->not->toContain(Symfony\Component\HttpFoundation\Request::class);
+});
+
 test('does not emit managed solr config', function (): void {
     $site = Site::factory()->create(['email_use_platform_relay' => false]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
@@ -68,10 +110,100 @@ test('platform email block uses config values', function (): void {
 
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
     expect($out)->toContain('Platform-managed relay')
-        ->and($out)->toContain("'smtp.test'")
+        ->and($out)->toContain('smtp.test')
         ->and($out)->toContain('2525')
+        ->and($out)->toContain("\$config['system.mail']['mailer_dsn']")
+        ->and($out)->toContain("'host' => 'smtp.test'")
+        ->and($out)->toContain("'port' => 2525")
         ->and($out)->toContain('noreply@test');
 });
+
+test('platform email block can use a verified site sender with Lifna relay', function (): void {
+    config()->set('lifna.platform_smtp.host', 'smtp.resend.com');
+    config()->set('lifna.platform_smtp.port', 587);
+    config()->set('lifna.platform_smtp.username', 'resend');
+    config()->set('lifna.platform_smtp.password', 're_test:key');
+    config()->set('lifna.platform_smtp.encryption', 'tls');
+    config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.io');
+
+    $site = Site::factory()->create([
+        'email_use_platform_relay' => true,
+        'relay_from_address' => 'info@jamespittam.com',
+        'relay_from_name' => 'James Pittam',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'jamespittam.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+        'resend_domain_status' => 'verified',
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain('Platform-managed relay')
+        ->and($out)->toContain("'smtp://resend:re_test%3Akey@smtp.resend.com:587'")
+        ->and($out)->toContain("'scheme' => 'smtp'")
+        ->and($out)->toContain("'host' => 'smtp.resend.com'")
+        ->and($out)->toContain("'user' => 'resend'")
+        ->and($out)->toContain("'password' => 're_test:key'")
+        ->and($out)->toContain("'port' => 587")
+        ->and($out)->toContain("['plugin'] = 'dsn'")
+        ->and($out)->toContain("\$config['mailsystem.settings']['defaults']['sender'] = 'symfony_mailer'")
+        ->and($out)->toContain("\$config['mailsystem.settings']['modules']['webform']['none']['sender'] = 'symfony_mailer'")
+        ->and($out)->toContain('info@jamespittam.com')
+        ->and($out)->not->toContain("\$config['system.site']['name']")
+        ->and($out)->not->toContain("['configuration']['encryption']")
+        ->and($out)->not->toContain('Customer-supplied SMTP');
+});
+
+test('platform email block falls back until relay sender domain verifies in Resend', function (): void {
+    config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.test');
+    config()->set('lifna.platform_smtp.from_name', 'Lifna');
+
+    $site = Site::factory()->create([
+        'email_use_platform_relay' => true,
+        'relay_from_address' => 'info@jamespittam.com',
+        'relay_from_name' => 'James Pittam',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'jamespittam.com',
+        'verified' => true,
+        'domain_status' => 'verified',
+        'resend_domain_status' => 'pending',
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain('noreply@lifna.io')
+        ->and($out)->toContain('Lifna')
+        ->and($out)->not->toContain('info@jamespittam.com')
+        ->and($out)->not->toContain('James Pittam');
+});
+
+test('platform relay uses a live fallback only for sites with a live domain', function (bool $verified, ?string $legacyDomain, string $expected): void {
+    config()->set('lifna.platform_smtp.from_address', 'noreply@lifna.test');
+
+    $site = Site::factory()->create([
+        'email_use_platform_relay' => true,
+        'custom_domain' => $legacyDomain,
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'emilylevy.co.uk',
+        'verified' => $verified,
+        'resend_domain_status' => 'pending',
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+
+    expect($out)->toContain("\$config['system.site']['mail'] = '{$expected}'");
+})->with([
+    'live domain' => [true, null, 'noreply@lifna.io'],
+    'unverified domain' => [false, null, 'noreply@lifna.test'],
+    'legacy live domain' => [false, 'emilylevy.co.uk', 'noreply@lifna.io'],
+]);
 
 test('custom SMTP block uses encrypted password from site', function (): void {
     $site = Site::factory()->create([
@@ -90,8 +222,33 @@ test('custom SMTP block uses encrypted password from site', function (): void {
 
     expect($out)->toContain('Customer-supplied SMTP')
         ->and($out)->toContain('plain-password')   // generator decrypts before emitting
-        ->and($out)->toContain('custom.smtp.test');
+        ->and($out)->toContain('smtp://user:plain-password@custom.smtp.test:587');
 });
+
+test('email settings preserve the Drupal site name without adding an override', function (bool $platformRelay, array $siteConfig): void {
+    config()->set('lifna.platform_smtp.host', 'smtp.test');
+    config()->set('lifna.platform_smtp.from_name', 'Lifna');
+
+    $site = Site::factory()->create([
+        'email_sending_enabled' => true,
+        'email_use_platform_relay' => $platformRelay,
+        'smtp_host' => 'custom.smtp.test',
+        'smtp_from_name' => 'SMTP sender name',
+    ]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $php = substr((new SiteSettingsGenerator)->generate($env->fresh()->load('site')), strlen("<?php\n"));
+    $config = ['system.site' => $siteConfig];
+
+    eval($php);
+
+    expect(array_key_exists('name', $config['system.site']))->toBe(array_key_exists('name', $siteConfig))
+        ->and($config['system.site']['name'] ?? null)->toBe($siteConfig['name'] ?? null)
+        ->and($config['system.mail']['interface']['default'])->toBe('symfony_mailer');
+})->with([true, false])->with([
+    'database-managed name' => [[]],
+    'project override' => [['name' => 'Customer site']],
+    'intentionally empty name' => [['name' => '']],
+]);
 
 test('disabled email uses Drupal test mail collector', function (): void {
     $site = Site::factory()->create([

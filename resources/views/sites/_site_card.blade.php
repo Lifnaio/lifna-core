@@ -7,14 +7,6 @@
         'billing_required' => 'warning',
         default => 'neutral',
     };
-    $billingTone = match ($site->billing_status) {
-        'active' => 'success',
-        'exempt' => 'success',
-        'past_due' => 'warning',
-        'restricted', 'suspended' => 'danger',
-        'cancelled' => 'neutral',
-        default => 'neutral',
-    };
     $billingLabel = match ($site->billing_status) {
         'active' => '£' . number_format(config('lifna.base_price_pence') / 100, 0) . '/mo',
         'exempt' => 'No billing',
@@ -34,8 +26,9 @@
     }
 @endphp
 <a href="{{ route('sites.show', $site->slug) }}"
-    class="group bg-white rounded-2xl border border-slate-200 hover:border-purple-300 hover:shadow-md shadow-sm transition-all p-5 block focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-    <div class="flex items-start justify-between gap-3 mb-3">
+    class="group bg-white rounded-2xl border border-slate-200 hover:border-purple-300 hover:shadow-md shadow-sm transition-all p-5 block focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+    aria-label="Manage {{ $site->name }}">
+    <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
             <h3 class="font-semibold text-slate-900 text-sm truncate group-hover:text-purple-800">{{ $site->name }}</h3>
             <p class="text-xs text-slate-500 mt-0.5 truncate font-mono">{{ $site->custom_domain ?: $site->slug . '.' . config('lifna.domain') }}</p>
@@ -44,17 +37,17 @@
     </div>
 
     @if ($site->currentUsage && $site->currentUsage->over_limit)
-        <div class="mb-3 text-xs text-red-700 font-medium flex items-center gap-1.5">
+        <div class="mt-3 text-xs text-red-700 font-medium flex items-center gap-1.5">
             <iconify-icon icon="lucide:alert-triangle"></iconify-icon> Over usage limit
         </div>
     @elseif($site->currentUsage && $site->currentUsage->hasAnyWarning())
-        <div class="mb-3 text-xs text-amber-700 font-medium flex items-center gap-1.5">
+        <div class="mt-3 text-xs text-amber-700 font-medium flex items-center gap-1.5">
             <iconify-icon icon="lucide:alert-circle"></iconify-icon> Approaching limit
         </div>
     @endif
 
     @if ($usagePct !== null)
-        <div class="mb-3">
+        <div class="mt-3">
             <div class="flex items-baseline justify-between text-[11px] text-slate-500 mb-1">
                 <span>Visits this period</span>
                 <span class="tabular-nums">{{ $usagePct }}%</span>
@@ -67,22 +60,25 @@
         </div>
     @endif
 
-    <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-        <div class="flex items-center gap-1 text-slate-500"><iconify-icon icon="lucide:credit-card" class="text-xs"></iconify-icon>Plan</div>
-        <dd class="text-right"><x-badge :tone="$billingTone">{{ $billingLabel }}</x-badge></dd>
+    <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+        <div>
+            <dt class="text-slate-400">Plan</dt>
+            <dd class="mt-0.5 text-slate-700 truncate">{{ $billingLabel }}</dd>
+        </div>
 
-        <div class="flex items-center gap-1 text-slate-500"><iconify-icon icon="lucide:rocket" class="text-xs"></iconify-icon>Last deploy</div>
-        <dd class="text-right text-slate-700">
-            {{ $prodEnv?->last_deploy_at ? $prodEnv->last_deploy_at->diffForHumans() : $site->last_deploy_at?->diffForHumans() ?? '—' }}</dd>
+        <div>
+            <dt class="text-slate-400">Last deploy</dt>
+            <dd class="mt-0.5 text-slate-700 truncate">
+                {{ $prodEnv?->last_deploy_at ? $prodEnv->last_deploy_at->diffForHumans() : $site->last_deploy_at?->diffForHumans() ?? '—' }}
+            </dd>
+        </div>
 
-        <div class="flex items-center gap-1 text-slate-500"><iconify-icon icon="lucide:git-branch" class="text-xs"></iconify-icon>Environments</div>
-        <dd class="text-right text-slate-700 tabular-nums">{{ $envCount ?? '—' }} <span class="text-slate-400">({{ $previewCount }} preview)</span></dd>
+        <div class="col-span-2">
+            <dt class="text-slate-400">Environments</dt>
+            <dd class="mt-0.5 text-slate-700 tabular-nums">
+                {{ $envCount ?? '—' }} total
+                <span class="text-slate-400">/ {{ $previewCount }} preview</span>
+            </dd>
+        </div>
     </dl>
-
-    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-        <span class="text-slate-500 font-mono">{{ $site->slug }}</span>
-        <span class="text-purple-700 font-medium group-hover:underline inline-flex items-center gap-1">
-            Manage <iconify-icon icon="lucide:arrow-right" class="text-xs"></iconify-icon>
-        </span>
-    </div>
 </a>

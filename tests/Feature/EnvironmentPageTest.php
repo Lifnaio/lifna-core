@@ -8,6 +8,21 @@ use App\Models\User;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 
+test('environment shell controls render before their click handlers initialize', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'data-shell-open data-start-url="' . route('environments.shell-start', [$site->slug, $env->slug]) . '"',
+            'id="shell-modal"',
+            "const openButtons = document.querySelectorAll('[data-shell-open]');",
+        ], false);
+});
+
 test('environment page groups controls and keeps active health copy calm', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
@@ -40,9 +55,9 @@ test('environment page groups controls and keeps active health copy calm', funct
         'site_id' => $site->id,
         'environment_id' => $env->id,
         'user_id' => $user->id,
-        'type' => 'db_query',
+        'type' => 'cron',
         'status' => 'failed',
-        'message' => 'A historical query failed.',
+        'message' => 'Drush command terminated abnormally.',
         'created_at' => now()->subMinutes(2),
         'updated_at' => now()->subMinutes(2),
     ]);
@@ -62,43 +77,83 @@ test('environment page groups controls and keeps active health copy calm', funct
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('data-env-controls-nav', false)
-        ->assertSee('aria-label="Environment controls"', false)
-        ->assertSee('data-breadcrumb-menu', false)
-        ->assertSee('lifnaBreadcrumbMenuReady', false)
-        ->assertSee('sticky top-3', false)
-        ->assertSee('<details', false)
-        ->assertSee('feature/translations')
-        ->assertSee(route('environments.show', [$site->slug, $featureEnv->slug]), false)
+        ->assertDontSee('aria-label="Site view"', false)
+        ->assertSee('Primary navigation')
+        ->assertSee('Close navigation')
+        ->assertSee('Environment')
+        ->assertSee('href="' . route('sites.show', $site->slug) . '"', false)
         ->assertSee('aria-current="page"', false)
-        ->assertSee('Quick links')
-        ->assertSee('Drupal')
-        ->assertSee('Data and access')
-        ->assertSee('Clear cache')
+        ->assertSee('Production environment')
+        ->assertSee('last checked')
+        ->assertSee('Clear caches')
+        ->assertSee('Deploy')
+        ->assertSee('Overview')
+        ->assertSee('GitHub')
+        ->assertSee('Database &amp; files', false)
+        ->assertSee('href="' . route('environments.db-console', [$site->slug, $env->slug]) . '"', false)
+        ->assertSee('Logs')
+        ->assertSee('href="' . route('environments.drupal-logs', [$site->slug, $env->slug]) . '"', false)
+        ->assertSee('Backups')
+        ->assertSee('href="' . route('backups.index', [$site->slug, $env->slug]) . '"', false)
+        ->assertSee('Security')
+        ->assertSee('data-feature-modal-url="' . route('security-updates.index', $site->slug) . '"', false)
+        ->assertSee('data-feature-modal-title="Drupal updates — ' . $site->name . '"', false)
+        ->assertSee('Deploy status')
+        ->assertSee('Manual production deploys wait here until approved.')
+        ->assertSee('icon="lucide:file-text"', false)
+        ->assertSee('icon="lucide:rotate-cw"', false)
+        ->assertSee('View logs')
+        ->assertSee('Retry')
+        ->assertSee('Connection info')
+        ->assertSee('Copyable')
+        ->assertSee('Environment health')
+        ->assertSee('Deployment mode')
+        ->assertSee('Tools')
         ->assertSee('Run cron')
-        ->assertSee('Log in as admin')
+        ->assertSee('Admin login')
         ->assertSee('data-admin-login-form', false)
         ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
-        ->assertSee('DB console')
         ->assertSee('Shell')
-        ->assertSee('Backups')
-        ->assertSee('Export data')
-        ->assertSee(route('exports.create', [$site->slug, 'environment' => $env->slug]), false)
-        ->assertSee('Env vars')
-        ->assertSee('Environment summary')
-        ->assertSee('Deployment')
-        ->assertSee('Health')
+        ->assertSee('Variables')
         ->assertSee('Last health check')
-        ->assertSee('Recent activity')
+        ->assertDontSee('data-env-controls-nav', false)
+        ->assertDontSee('aria-label="Environment controls"', false)
+        ->assertDontSee('data-breadcrumb-menu', false)
+        ->assertDontSee('lifnaBreadcrumbMenuReady', false)
+        ->assertDontSee('sticky top-3', false)
+        ->assertDontSee('<details', false)
+        ->assertDontSee('Quick links')
+        ->assertDontSee('Data and access')
+        ->assertDontSee(route('exports.create', [$site->slug, 'environment' => $env->slug]), false)
         ->assertDontSee('Current issue')
         ->assertDontSee('Current error')
         ->assertDontSee('Activity filters')
-        ->assertDontSee('Runtime')
         ->assertDontSee('Deploy mode')
         ->assertDontSee('Drupal maintenance')
         ->assertDontSee('MORE')
         ->assertSee('Recent backup completed')
         ->assertDontSee('No recent backup');
+});
+
+test('environment github tab shows that it opens the external repository', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'jane',
+        'git_provider' => 'github',
+        'git_remote_url' => 'git@github.com:example/jane.git',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('GitHub')
+        ->assertSee('aria-label="Open GitHub repository in a new tab"', false)
+        ->assertSee('target="_blank"', false)
+        ->assertSee('icon="lucide:external-link"', false);
 });
 
 test('control panel can open a drupal admin one-time login link', function (): void {
@@ -251,7 +306,7 @@ test('site settings can manage deploy build commands', function (): void {
         ->assertOk()
         ->assertSee('Build commands')
         ->assertSee('Add build command')
-        ->assertSee('cd web/themes/custom/settle &amp;&amp; npm install &amp;&amp; npm run css', false);
+        ->assertSee('cd web/themes/custom/custom_theme &amp;&amp; npm install &amp;&amp; npm run css', false);
 
     $this->actingAs($user)
         ->post(route('sites.build-commands.store', $site->slug), [
@@ -346,6 +401,133 @@ LOG,
         ->assertSee('first #11497')
         ->assertSee('settle-helper-editor-interface')
         ->assertSee('Missing optional image style.');
+});
+
+test('cron tells users to complete the installer before running drush', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'status' => 'active',
+        'server_path' => 'runtime-main-data',
+        'url' => 'https://main.jane.lifna.test',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $drushRuns = 0;
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return true;
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->drushRuns++;
+
+            return parent::runDrushCommand($env, $command);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)
+        ->from(route('environments.show', [$site->slug, $env->slug]))
+        ->post(route('environments.run-cron', [$site->slug, $env->slug]))
+        ->assertRedirect(route('environments.show', [$site->slug, $env->slug]))
+        ->assertSessionHasErrors(['error']);
+
+    $action = $site->actions()->where('type', 'cron')->first();
+
+    expect($provisioner->drushRuns)->toBe(0)
+        ->and($action)->not->toBeNull()
+        ->and($action->status)->toBe('failed')
+        ->and($action->message)->toContain('Complete the browser installer')
+        ->and($action->log)->toContain('Complete the browser installer');
+});
+
+test('drupal logs explain installer pending state without running watchdog', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'status' => 'active',
+        'server_path' => 'runtime-main-data',
+        'url' => 'https://main.jane.lifna.test',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $drushRuns = 0;
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return true;
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->drushRuns++;
+
+            return parent::runDrushCommand($env, $command);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'modal' => 1]))
+        ->assertOk()
+        ->assertSee('Drupal installer is pending')
+        ->assertSee('Open installer')
+        ->assertDontSee('Could not read logs');
+
+    expect($provisioner->drushRuns)->toBe(0);
+});
+
+test('scheduled cron skips environments waiting for the browser installer', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'jane',
+        'status' => 'active',
+    ]);
+    Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'status' => 'active',
+        'server_path' => 'runtime-main-data',
+        'url' => 'https://main.jane.lifna.test',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $drushRuns = 0;
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return true;
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->drushRuns++;
+
+            return parent::runDrushCommand($env, $command);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:run-drupal-cron')
+        ->expectsOutput('Skipping jane/main: Drupal installer is pending.')
+        ->expectsOutput('Drupal cron ran on 0 site(s).')
+        ->assertExitCode(0);
+
+    expect($provisioner->drushRuns)->toBe(0)
+        ->and(Action::where('type', 'cron')->count())->toBe(0);
 });
 
 test('failed environment page surfaces the current issue', function (): void {

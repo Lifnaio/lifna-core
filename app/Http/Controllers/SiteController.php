@@ -5,10 +5,16 @@ namespace App\Http\Controllers;
 use App\Jobs\ProvisionSiteJob;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
+use App\Models\User;
 use App\Services\BillingService;
+use App\Services\DomainVerifier;
 use App\Services\GitHubService;
+use App\Services\ResendDomainService;
+use App\Services\SiteProvisioningService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 
@@ -57,6 +63,8 @@ class SiteController extends Controller
 
     public function store(Request $request)
     {
+        /** @var User $user */
+        $user = $request->user();
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'slug' => ['required', 'string', 'max:63', 'unique:sites', 'regex:/^[a-z0-9\-]+$/'],
@@ -73,7 +81,7 @@ class SiteController extends Controller
         $gitDefaultBranch = ($validated['git_default_branch'] ?? null) ?: 'main';
 
         if ($validated['type'] === 'github') {
-            if (! $request->user()->hasGithubConnection()) {
+            if (! $user->hasGithubConnection()) {
                 return back()->withInput()->withErrors([
                     'github_repository' => 'Connect GitHub before choosing a repository.',
                 ]);
@@ -86,7 +94,7 @@ class SiteController extends Controller
             }
 
             try {
-                $repository = $this->github->repository($request->user(), $validated['github_repository']);
+                $repository = $this->github->repository($user, $validated['github_repository']);
             } catch (RuntimeException $e) {
                 return back()->withInput()->withErrors([
                     'github_repository' => $e->getMessage(),
@@ -94,11 +102,20 @@ class SiteController extends Controller
             }
 
             $gitRemoteUrl = $repository['clone_url'];
-            $gitToken = $request->user()->getGithubTokenDecrypted();
+            $gitToken = $user->getGithubTokenDecrypted();
             $gitDefaultBranch = ($validated['git_default_branch'] ?? null) ?: $repository['default_branch'];
+
+            try {
+                $this->github->ensurePushWebhook($user, $repository['full_name']);
+            } catch (RuntimeException $e) {
+                Log::warning('Could not configure GitHub push webhook during site import', [
+                    'repository' => $repository['full_name'],
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
-        $site = $request->user()->sites()->create([
+        $site = $user->sites()->create([
             'name' => $validated['name'],
             'slug' => $validated['slug'],
             'type' => $validated['type'],
@@ -109,15 +126,16 @@ class SiteController extends Controller
             'git_develop_branch' => ($validated['git_develop_branch'] ?? null) ?: 'develop',
             'drupal_package' => $validated['type'] === 'new' ? ($validated['drupal_package'] ?? 'drupal/cms') : 'drupal/cms',
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
+            'db_driver' => 'mariadb',
             'status' => 'provisioning',
-            'billing_status' => $request->user()->isBillingExempt() ? 'exempt' : 'free',
-            'trial_ends_at' => $request->user()->isBillingExempt() ? null : now()->addDays(config('lifna.free_trial_days')),
+            'billing_status' => $user->isBillingExempt() ? 'exempt' : 'free',
+            'trial_ends_at' => $user->isBillingExempt() ? null : now()->addDays(config('lifna.free_trial_days')),
         ]);
 
         // Open a pending Action up-front so the site page shows progress immediately,
         // before the queue worker picks up ProvisionSiteJob.
         $action = app(\App\Services\ActionRecorder::class)
-            ->start('provision', $site, null, $request->user(), "Provisioning site {$site->name}");
+            ->start('provision', $site, null, $user, "Provisioning site {$site->name}");
         $action->update(['status' => 'pending', 'message' => 'Provisioning queued.']);
 
         ProvisionSiteJob::dispatch($site, $action->id)->onQueue('provisioning');
@@ -131,15 +149,31 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
 
         $site->load([
+            'domains',
+            'primaryDomain',
             'environments',
             'deployments' => fn ($q) => $q->latest()->take(5),
             'backups' => fn ($q) => $q->latest()->take(3),
             'currentUsage',
-            'securityUpdateRuns' => fn ($q) => $q->latest()->take(3),
+            'pilotTasks' => fn ($q) => $q->with('finding')->latest()->take(3),
         ]);
 
         $branches = [];
         if ($site->git_provider === 'github') {
+            $githubWebhookCheckedAt = $site->github_webhook_checked_at;
+            if (! $githubWebhookCheckedAt instanceof \Illuminate\Support\Carbon || $githubWebhookCheckedAt->lt(now()->subDay())) {
+                try {
+                    $this->github->ensurePushWebhookForSite($site);
+                } catch (\Throwable $e) {
+                    Log::warning('Could not configure GitHub push webhook for existing site', [
+                        'site_id' => $site->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                } finally {
+                    $site->forceFill(['github_webhook_checked_at' => now()])->save();
+                }
+            }
+
             try {
                 $branches = $this->github->branches($site);
             } catch (\Throwable) {
@@ -154,7 +188,7 @@ class SiteController extends Controller
 
         if ($branches === [] && $productionEnvironment instanceof Environment && $productionEnvironment->status === 'active') {
             try {
-                $branches = app(\App\Services\SiteProvisioningService::class)
+                $branches = app(SiteProvisioningService::class)
                     ->listBranches($productionEnvironment);
             } catch (\Throwable) {
                 $branches = [];
@@ -171,6 +205,7 @@ class SiteController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
+        $site->load(['domains', 'primaryDomain']);
 
         return view('sites.settings', [
             'site' => $site,
@@ -200,7 +235,14 @@ class SiteController extends Controller
         $this->authorize('update', $site);
 
         $validated = $request->validate([
-            'custom_domain' => ['required', 'string', 'max:255', 'unique:sites,custom_domain,' . $site->id],
+            'custom_domain' => [
+                'required',
+                'string',
+                'max:253',
+                'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i',
+                Rule::unique('site_domains', 'domain'),
+                Rule::unique('sites', 'custom_domain')->ignore($site->id),
+            ],
         ]);
 
         // Require billing before activating custom domain
@@ -209,21 +251,35 @@ class SiteController extends Controller
             return back()->withErrors(['billing' => 'Please add a payment method before adding a custom domain.']);
         }
 
-        $previous = $site->custom_domain;
-        $site->update([
-            'custom_domain' => $validated['custom_domain'],
+        $domainName = strtolower((string) $validated['custom_domain']);
+        $domain = $site->domains()->create([
+            'domain' => $domainName,
+            'is_primary' => ! $site->domains()->exists(),
+            'verified' => false,
             'domain_status' => 'pending',
             'ssl_status' => 'none',
-            'domain_check_error' => null,
+            'check_error' => null,
         ]);
+        if (! $domain instanceof SiteDomain) {
+            abort(500);
+        }
+
+        $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
         $this->billingService->activateBilling($site, $user);
 
-        app(\App\Services\DomainVerifier::class)->verify($site);
-        $this->finalizeVerifiedDomain($site->fresh());
+        app(DomainVerifier::class)->verifySiteDomain($domain);
+        app(ResendDomainService::class)->ensureDomain($domain);
+        $domain->refresh();
+        if ($domain->is_primary) {
+            $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
+        }
+        if ($domain->verified) {
+            $this->finalizeVerifiedDomain($this->refreshSiteWithPrimary($site), $domain);
+        }
 
         // Audit
         app(\App\Services\ActionRecorder::class)
-            ->start('audit', $site, null, $user, 'Custom domain ' . ($previous ? "changed from {$previous} to" : 'set to') . " {$validated['custom_domain']}")
+            ->start('audit', $site, null, $user, "Custom domain added {$domainName}")
             ->succeed('Done.');
 
         return back()->with('success', 'Custom domain added. Follow the DNS instructions to activate.');
@@ -236,7 +292,7 @@ class SiteController extends Controller
         if (! $site->custom_domain) {
             return back()->with('error', 'No custom domain configured.');
         }
-        app(\App\Services\DomainVerifier::class)->verify($site);
+        app(DomainVerifier::class)->verify($site);
         $site = $site->fresh();
         if ($site->custom_domain_verified) {
             $this->finalizeVerifiedDomain($site);
@@ -245,28 +301,208 @@ class SiteController extends Controller
         return back()->with('success', "DNS check complete: {$site->domain_status}.");
     }
 
-    private function finalizeVerifiedDomain(Site $site): void
+    public function verifySiteDomain(string $slug, SiteDomain $domain): RedirectResponse
     {
-        if (! $site->custom_domain_verified) {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        $result = app(DomainVerifier::class)->verifySiteDomain($domain);
+        $domain->refresh();
+        if ($domain->is_primary) {
+            $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
+        }
+        if ($domain->verified) {
+            $this->finalizeVerifiedDomain($this->refreshSiteWithPrimary($site), $domain);
+        }
+
+        return back()->with('success', "DNS check complete for {$domain->domain}: {$result['status']}.");
+    }
+
+    public function setupRelayDomain(string $slug, SiteDomain $domain, ResendDomainService $resend): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        $resend->ensureDomain($domain);
+        $domain->refresh();
+        if ($domain->resend_check_error) {
+            return back()->with('error', "Lifna relay DNS setup failed for {$domain->domain}: {$domain->resend_check_error}");
+        }
+
+        return back()->with('success', "Lifna relay DNS records are ready for {$domain->domain}.");
+    }
+
+    public function verifyRelayDomain(string $slug, SiteDomain $domain, ResendDomainService $resend): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        $previouslyVerified = $domain->resendDomainVerified();
+        $resend->verifyDomain($domain);
+        $domain->refresh();
+
+        if ($domain->resend_check_error) {
+            return back()->with('error', "Lifna relay DNS verification failed for {$domain->domain}: {$domain->resend_check_error}");
+        }
+
+        if (! $previouslyVerified && $domain->resendDomainVerified() && $site->relaySenderSiteDomain($site->relay_from_address)?->is($domain)) {
+            $this->restartAllEnvs($site, 'email relay domain verification');
+        }
+
+        return back()->with('success', "Lifna relay DNS check complete for {$domain->domain}: {$domain->resend_domain_status}.");
+    }
+
+    public function setPrimaryDomain(string $slug, SiteDomain $domain): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        if (! $domain->verified) {
+            return back()->withErrors(['custom_domain' => 'Verify this domain before making it the default.']);
+        }
+
+        $site->domains()->update(['is_primary' => false]);
+        $domain->update(['is_primary' => true]);
+        $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
+
+        app(\App\Services\TraefikRouter::class)->regenerate();
+        if ($site->hasBunnyCdn()) {
+            try {
+                $bunny = app(\App\Services\BunnyCdnService::class);
+                $bunny->activateCustomHostnameFor($site, $domain->domain);
+                $bunny->syncCanonicalRedirects($this->refreshSiteWithPrimary($site));
+            } catch (\Throwable $e) {
+                $site->update(['bunny_last_error' => $e->getMessage()]);
+            }
+        }
+        $productionEnvironment = $this->refreshProductionRuntimeConfig($this->refreshSiteWithPrimary($site));
+        if ($productionEnvironment instanceof Environment) {
+            \App\Jobs\EnsureTenantCertificatesJob::dispatch($productionEnvironment->id)->onQueue('default');
+        }
+
+        return back()->with('success', "{$domain->domain} is now the default domain.");
+    }
+
+    public function removeSiteDomain(string $slug, SiteDomain $domain): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $this->ensureDomainBelongsToSite($site, $domain);
+
+        $wasPrimary = $domain->is_primary;
+        $label = $domain->domain;
+        $domain->delete();
+
+        if ($wasPrimary) {
+            $replacement = $site->domains()->where('verified', true)->orderBy('domain')->first()
+                ?? $site->domains()->orderBy('domain')->first();
+            if ($replacement instanceof SiteDomain) {
+                $replacement->update(['is_primary' => true]);
+            }
+        }
+
+        $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
+        app(\App\Services\TraefikRouter::class)->regenerate();
+
+        return back()->with('success', "Removed {$label}.");
+    }
+
+    private function finalizeVerifiedDomain(Site $site, ?SiteDomain $domain = null): void
+    {
+        if (! $site->domains()->where('verified', true)->exists() && ! $site->custom_domain_verified) {
             return;
         }
 
         if ($site->hasBunnyCdn()) {
             try {
-                app(\App\Services\BunnyCdnService::class)->activateCustomHostname($site);
+                $bunny = app(\App\Services\BunnyCdnService::class);
+                $hostname = $domain?->domain ?: $site->custom_domain;
+                if ($hostname) {
+                    $bunny->activateCustomHostnameFor($site, $hostname);
+                }
+                $bunny->syncCanonicalRedirects($this->refreshSiteWithPrimary($site));
             } catch (\Throwable $e) {
                 $site->update(['bunny_last_error' => $e->getMessage()]);
             }
 
+            app(\App\Services\TraefikRouter::class)->regenerate();
+            $this->refreshProductionRuntimeConfig($this->refreshSiteWithPrimary($site));
+
             return;
         }
 
-        if ($site->fresh()->custom_domain_verified) {
-            app(\App\Services\TraefikRouter::class)->regenerate();
-            if ($site->productionEnvironment) {
-                \App\Jobs\EnsureTenantCertificatesJob::dispatch($site->productionEnvironment->id)->onQueue('default');
-            }
+        app(\App\Services\TraefikRouter::class)->regenerate();
+        $productionEnvironment = $this->refreshProductionRuntimeConfig($this->refreshSiteWithPrimary($site));
+        if ($productionEnvironment instanceof Environment) {
+            \App\Jobs\EnsureTenantCertificatesJob::dispatch($productionEnvironment->id)->onQueue('default');
         }
+    }
+
+    private function refreshProductionRuntimeConfig(Site $site): ?Environment
+    {
+        $productionEnvironment = $site->relationLoaded('productionEnvironment')
+            ? $site->productionEnvironment
+            : $site->productionEnvironment()->first();
+
+        if (! $productionEnvironment instanceof Environment || blank($productionEnvironment->server_path)) {
+            return $productionEnvironment instanceof Environment ? $productionEnvironment : null;
+        }
+
+        $freshEnvironment = $productionEnvironment->fresh(['site.domains']);
+        if ($freshEnvironment instanceof Environment) {
+            $productionEnvironment = $freshEnvironment;
+        }
+
+        try {
+            $result = app(SiteProvisioningService::class)->prepareRuntimeConfig($productionEnvironment);
+            if (! ($result['success'] ?? false)) {
+                Log::warning('Failed to refresh production runtime config after domain change', [
+                    'site' => $site->slug,
+                    'environment' => $productionEnvironment->slug,
+                    'output' => $result['output'] ?? '',
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Failed to refresh production runtime config after domain change', [
+                'site' => $site->slug,
+                'environment' => $productionEnvironment->slug,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $productionEnvironment;
+    }
+
+    private function ensureDomainBelongsToSite(Site $site, SiteDomain $domain): void
+    {
+        abort_unless($domain->site_id === $site->id, 404);
+    }
+
+    private function syncPrimaryDomainMirror(Site $site): void
+    {
+        /** @var SiteDomain|null $primary */
+        $primary = $site->primaryDomain;
+
+        $site->forceFill([
+            'custom_domain' => $primary?->domain,
+            'custom_domain_verified' => (bool) $primary?->verified,
+            'domain_status' => $primary ? $primary->domain_status : 'none',
+            'ssl_status' => $primary ? $primary->ssl_status : 'none',
+            'domain_last_checked_at' => $primary?->last_checked_at,
+            'domain_check_error' => $primary?->check_error,
+        ])->save();
+    }
+
+    private function refreshSiteWithPrimary(Site $site): Site
+    {
+        $site->refresh();
+        $site->load('primaryDomain');
+
+        return $site;
     }
 
     public function destroy(Request $request, string $slug)
@@ -282,24 +518,6 @@ class SiteController extends Controller
 
         return redirect()->route('sites.index')
             ->with('success', "Site '{$site->name}' has been deleted.");
-    }
-
-    public function promoteDatabase(Request $request, string $slug)
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-
-        if ($site->usesMariadb()) {
-            return back()->withErrors(['error' => 'This site is already on MariaDB.']);
-        }
-
-        $action = app(\App\Services\ActionRecorder::class)->start(
-            'promote_db', $site, null, $request->user(),
-            "Promote {$site->name} from SQLite to MariaDB",
-        );
-        \App\Jobs\PromoteDatabaseJob::dispatch($site, $action->id)->onQueue('provisioning');
-
-        return back()->with('success', 'Database promotion queued — your envs stay on SQLite until the migration completes successfully.');
     }
 
     public function activateBilling(Request $request, string $slug)
@@ -355,7 +573,7 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'],
         ]);
 
-        $provisioner = app(\App\Services\SiteProvisioningService::class);
+        $provisioner = app(SiteProvisioningService::class);
         $recorder = app(\App\Services\ActionRecorder::class);
 
         foreach ($site->environments()->get() as $env) {
@@ -479,13 +697,24 @@ class SiteController extends Controller
             'smtp_username' => ['nullable', 'string', 'max:255'],
             'smtp_password' => ['nullable', 'string', 'max:1024'],
             'smtp_encryption' => ['nullable', 'in:tls,ssl,none'],
+            'relay_from_address' => ['nullable', 'email'],
+            'relay_from_name' => ['nullable', 'string', 'max:120'],
             'smtp_from_address' => ['nullable', 'email'],
             'smtp_from_name' => ['nullable', 'string', 'max:120'],
         ]);
 
+        $relayFromAddress = $validated['relay_from_address'] ?? null;
+        if (($validated['mode'] === 'platform') && filled($relayFromAddress) && ! $site->relaySenderDomainIsVerified($relayFromAddress)) {
+            return back()->withInput()->withErrors([
+                'relay_from_address' => 'Use an address on a verified domain for this site, or leave it blank to use the default Lifna sender.',
+            ]);
+        }
+
         $update = [
             'email_sending_enabled' => $request->boolean('email_sending_enabled'),
             'email_use_platform_relay' => $validated['mode'] === 'platform',
+            'relay_from_address' => $validated['mode'] === 'platform' ? $relayFromAddress : null,
+            'relay_from_name' => $validated['mode'] === 'platform' ? ($validated['relay_from_name'] ?? null) : null,
             'smtp_host' => $validated['smtp_host'] ?? null,
             'smtp_port' => $validated['smtp_port'] ?? null,
             'smtp_username' => $validated['smtp_username'] ?? null,
@@ -499,7 +728,23 @@ class SiteController extends Controller
         }
 
         $site->update($update);
+        $relayDomain = null;
+        if (($validated['mode'] === 'platform') && filled($relayFromAddress)) {
+            $site->refresh();
+            $site->load('domains');
+            $relayDomain = $site->relaySenderSiteDomain($relayFromAddress);
+            if ($relayDomain instanceof SiteDomain) {
+                app(ResendDomainService::class)->ensureDomain($relayDomain);
+                $relayDomain->refresh();
+            }
+        }
         $this->restartAllEnvs($site, 'email config change');
+
+        if ($relayDomain instanceof SiteDomain && ! $relayDomain->resendDomainVerified()) {
+            return back()
+                ->with('success', 'Email settings saved and env containers restarted to apply.')
+                ->with('warning', "Add and verify the Lifna relay DNS records for {$relayDomain->domain} before {$relayFromAddress} becomes the active sender.");
+        }
 
         return back()->with('success', 'Email settings saved and env containers restarted to apply.');
     }
@@ -576,7 +821,7 @@ class SiteController extends Controller
      */
     private function restartAllEnvs(Site $site, string $reason): void
     {
-        $provisioner = app(\App\Services\SiteProvisioningService::class);
+        $provisioner = app(SiteProvisioningService::class);
         $recorder = app(\App\Services\ActionRecorder::class);
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
             if (! $env instanceof Environment) {

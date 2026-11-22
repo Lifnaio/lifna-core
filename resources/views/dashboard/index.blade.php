@@ -1,4 +1,4 @@
-<x-app-layout title="Dashboard">
+<x-app-layout title="Dashboard" :topChrome="true">
     <x-page-header title="Welcome back, {{ explode(' ', auth()->user()->name)[0] }}" subtitle="Here's what's happening across your Drupal sites.">
         <x-slot:actions>
             <x-button :href="route('sites.create')" icon="lucide:plus">New site</x-button>
@@ -22,6 +22,7 @@
                 'sub' => $stats['failed_deploys_24h'] === 0 ? 'all green' : 'needs attention',
                 'icon' => 'lucide:rocket',
                 'tone' => $stats['failed_deploys_24h'] > 0 ? 'danger' : 'success',
+                'href' => route('dashboard.failed-deploys'),
             ],
             [
                 'label' => 'Security updates',
@@ -29,6 +30,7 @@
                 'sub' => $stats['pending_updates'] === 0 ? 'up to date' : 'awaiting approval',
                 'icon' => 'lucide:shield-check',
                 'tone' => $stats['pending_updates'] > 0 ? 'warning' : 'success',
+                'href' => route('dashboard.security-updates'),
             ],
             [
                 'label' => 'Open tickets',

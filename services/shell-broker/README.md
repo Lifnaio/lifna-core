@@ -30,6 +30,10 @@ PHP can't keep a PTY-backed long-lived bidirectional stream cheaply. Node + `nod
 | `SHELL_USER` | Default `www-data`. Matches the existing provisioner permission model. |
 | `DOCKER_BIN` | Default `docker`. |
 
+## Production startup
+
+Production startup uses `APP_HOST=app.lifna.io bash scripts/start-production-stack.sh shell-broker` from the application checkout. The script reads the mounted Docker socket's group ID, adds it as a supplementary group through a Compose override, and verifies `docker version` as the image's non-root `node` user. Both bootstrap and normal deployments use this path; keep the host socket's existing permissions.
+
 ## Run locally
 
 ```sh

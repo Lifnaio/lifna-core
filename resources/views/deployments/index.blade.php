@@ -31,29 +31,46 @@
                             default => 'border-l-slate-300',
                         };
                     @endphp
-                    <div class="flex items-center gap-4 px-5 py-3 border-l-4 {{ $accent }} hover:bg-slate-50">
-                        <div class="flex-shrink-0 w-10 text-xs text-slate-400 font-mono">#{{ $d->id }}</div>
-                        <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="text-sm font-semibold text-slate-900">{{ $d->environment->name ?? '—' }}</span>
-                                <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono text-slate-700">{{ $d->branch }}</code>
+                    <div
+                        class="grid gap-4 px-5 py-4 border-l-4 {{ $accent }} hover:bg-slate-50 sm:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Deployment</p>
+                            <div class="mt-1 flex items-center gap-2">
+                                <span class="font-mono text-sm text-slate-500">#{{ $d->id }}</span>
                                 <x-badge :tone="$tone" :pulse="in_array($d->status, ['running', 'pending'])">{{ ucfirst($d->status) }}</x-badge>
                             </div>
-                            <p class="text-xs text-slate-500 mt-0.5">
+                        </div>
+
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Environment</p>
+                            <p class="mt-1 truncate text-sm font-semibold text-slate-900">{{ $d->environment->name ?? '—' }}</p>
+                        </div>
+
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Branch</p>
+                            <code
+                                class="mt-1 inline-flex max-w-full rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">{{ $d->branch }}</code>
+                        </div>
+
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Started</p>
+                            <p class="mt-1 truncate text-sm text-slate-600">
                                 {{ $d->created_at->diffForHumans() }}
                                 @if ($d->duration_formatted)
                                     · {{ $d->duration_formatted }}
                                 @endif
-                                @if ($d->triggeredBy)
-                                    · {{ $d->triggeredBy->name }}
-                                @endif
+                            </p>
+                            <p class="mt-0.5 truncate text-xs text-slate-500">
+                                {{ $d->triggeredBy?->name ?? 'System' }}
                                 @if ($d->trigger)
-                                    · trigger: {{ $d->trigger }}
+                                    · {{ ucfirst($d->trigger) }} trigger
                                 @endif
                             </p>
                         </div>
+
                         <a href="{{ route('deployments.show', [$site->slug, $d->id]) }}"
-                            class="text-sm font-medium text-purple-700 hover:text-purple-900 whitespace-nowrap">View logs →</a>
+                            class="inline-flex items-center justify-start gap-1 text-sm font-medium text-purple-700 hover:text-purple-900 sm:justify-end whitespace-nowrap">View
+                            logs →</a>
                     </div>
                 @endforeach
             </div>

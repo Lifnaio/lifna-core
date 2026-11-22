@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\DeployEnvironmentJob;
+use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
@@ -51,6 +52,18 @@ test('github push to manual environment creates a queued deployment', function (
         ->and($deployment->trigger)->toBe('auto')
         ->and($deployment->commit_hash)->toBe('abc123')
         ->and($deployment->commit_message)->toBe('feat: update translations');
+
+    $action = Action::where('environment_id', $env->id)->where('type', 'code_push')->first();
+
+    expect($action)->not->toBeNull()
+        ->and($action->activity_title)->toBe('Code pushed')
+        ->and($action->type_label)->toBe('Code push')
+        ->and($action->tone)->toBe('warning')
+        ->and($action->status_icon)->toBe('lucide:github')
+        ->and($action->metadata['deployment_status'])->toBe('queued')
+        ->and($action->metadata['deployment_id'])->toBe($deployment->id)
+        ->and($action->metadata['commit_hash'])->toBe('abc123')
+        ->and($action->metadata['commit_url'])->toBe('https://github.com/acme/settle-railway/commit/abc123');
 });
 
 test('github push webhook is idempotent per commit and environment', function (): void {
@@ -71,6 +84,7 @@ test('github push webhook is idempotent per commit and environment', function ()
     $this->postJson(route('api.github.webhook'), $payload, $headers)->assertOk();
 
     expect(Deployment::where('commit_hash', 'abc123')->count())->toBe(1);
+    expect(Action::where('type', 'code_push')->where('metadata->commit_hash', 'abc123')->count())->toBe(1);
 });
 
 test('github push to unrelated branch does not queue deployment', function (): void {
@@ -122,4 +136,9 @@ test('github push to automatic environment dispatches a deploy job', function ()
         ->assertJson(['ok' => true, 'matched' => 1]);
 
     Queue::assertPushed(DeployEnvironmentJob::class);
+    $action = Action::where('type', 'code_push')->first();
+
+    expect($action)->not->toBeNull()
+        ->and($action->metadata['deployment_status'])->toBe('deploying')
+        ->and($action->metadata['commit_url'])->toBe('https://github.com/acme/settle-railway/commit/def456');
 });

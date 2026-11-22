@@ -20,12 +20,14 @@ use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ClientTaskApprovalController;
 use App\Http\Controllers\CompromisedPasswordController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\LocalAccessTokenController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SecurityUpdateController;
 use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
@@ -97,6 +99,9 @@ Route::middleware(['auth', 'not_blocked'])->group(function (): void {
 Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): void {
     // Dashboard
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/search', SearchController::class)->name('search');
+    Route::get('/dashboard/failed-deploys', [DashboardOverviewController::class, 'failedDeploys'])->name('dashboard.failed-deploys');
+    Route::get('/dashboard/security-updates', [DashboardOverviewController::class, 'securityUpdates'])->name('dashboard.security-updates');
 
     // Account
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
@@ -122,6 +127,11 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
+    Route::post('/sites/{slug}/domains/{domain}/verify', [SiteController::class, 'verifySiteDomain'])->name('sites.domains.verify');
+    Route::post('/sites/{slug}/domains/{domain}/relay/setup', [SiteController::class, 'setupRelayDomain'])->name('sites.domains.relay.setup');
+    Route::post('/sites/{slug}/domains/{domain}/relay/verify', [SiteController::class, 'verifyRelayDomain'])->name('sites.domains.relay.verify');
+    Route::post('/sites/{slug}/domains/{domain}/primary', [SiteController::class, 'setPrimaryDomain'])->name('sites.domains.primary');
+    Route::delete('/sites/{slug}/domains/{domain}', [SiteController::class, 'removeSiteDomain'])->name('sites.domains.remove');
     Route::post('/sites/{slug}/storage/buy', [App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');
     Route::post('/sites/{slug}/storage/remove', [App\Http\Controllers\StorageController::class, 'remove'])->name('sites.storage.remove');
     Route::post('/sites/{slug}/storage/refresh', [App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');
@@ -129,7 +139,6 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/cdn/purge', [SiteCdnController::class, 'purge'])->name('sites.cdn.purge');
     Route::post('/sites/{slug}/runtime', [SiteController::class, 'setRuntime'])->name('sites.runtime');
     Route::post('/sites/{slug}/addons', [SiteController::class, 'setAddons'])->name('sites.addons');
-    Route::post('/sites/{slug}/database/promote', [SiteController::class, 'promoteDatabase'])->name('sites.database.promote');
     Route::post('/sites/{slug}/billing/activate', [SiteController::class, 'activateBilling'])->name('sites.billing.activate');
     Route::get('/sites/{slug}/email', [SiteController::class, 'emailSettings'])->name('sites.email');
     Route::post('/sites/{slug}/email', [SiteController::class, 'setEmailSettings'])->name('sites.email.save');
@@ -174,6 +183,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     // Deployments
     Route::get('/sites/{slug}/deployments', [DeploymentController::class, 'index'])->name('deployments.index');
     Route::get('/sites/{slug}/deployments/{deployment}', [DeploymentController::class, 'show'])->name('deployments.show');
+    Route::get('/sites/{slug}/actions', [ActionController::class, 'index'])->name('actions.index');
     Route::get('/sites/{slug}/actions/{action}', [ActionController::class, 'show'])->name('actions.show');
     Route::get('/sites/{slug}/actions/{action}/json', [ActionController::class, 'showJson'])->name('actions.json');
     Route::post('/sites/{slug}/actions/{action}/cancel', [ActionController::class, 'cancel'])->name('actions.cancel');
@@ -193,11 +203,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/security-updates', [SecurityUpdateController::class, 'index'])->name('security-updates.index');
     Route::post('/sites/{slug}/security-updates/check', [SecurityUpdateController::class, 'checkNow'])->name('security-updates.check');
     Route::post('/sites/{slug}/security-updates/settings', [SecurityUpdateController::class, 'updateSettings'])->name('security-updates.settings');
-    Route::post('/sites/{slug}/security-updates/{run}/apply', [SecurityUpdateController::class, 'applyUpdates'])->name('security-updates.apply');
-    Route::post('/sites/{slug}/security-updates/{run}/retry', [SecurityUpdateController::class, 'retry'])->name('security-updates.retry');
-    Route::get('/sites/{slug}/security-updates/{run}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
-    Route::post('/sites/{slug}/security-updates/{run}/approve', [SecurityUpdateController::class, 'approve'])->name('security-updates.approve');
-    Route::post('/sites/{slug}/security-updates/{run}/reject', [SecurityUpdateController::class, 'reject'])->name('security-updates.reject');
+    Route::post('/sites/{slug}/security-updates/{task}/start', [SecurityUpdateController::class, 'startPreview'])->name('security-updates.start');
+    Route::get('/sites/{slug}/security-updates/{task}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
 
     // Data exports (DDEV/local dev support)
     Route::get('/sites/{slug}/export', [DataExportController::class, 'create'])->name('exports.create');

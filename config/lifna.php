@@ -49,7 +49,7 @@ return [
         'client_id' => env('LIFNA_GITHUB_CLIENT_ID'),
         'client_secret' => env('LIFNA_GITHUB_CLIENT_SECRET'),
         'redirect_url' => env('LIFNA_GITHUB_REDIRECT_URL'),
-        'scope' => env('LIFNA_GITHUB_SCOPE', 'repo read:user user:email'),
+        'scope' => env('LIFNA_GITHUB_SCOPE', 'repo admin:repo_hook read:user user:email'),
         'webhook_secret' => env('LIFNA_GITHUB_WEBHOOK_SECRET'),
     ],
 
@@ -108,13 +108,19 @@ return [
     // Customers can override per-site with their own SMTP if they prefer.
     'platform_smtp' => [
         'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com'),
-        'port' => (int) env('LIFNA_SMTP_PORT', 465),
+        'port' => (int) env('LIFNA_SMTP_PORT', 587),
         'username' => env('LIFNA_SMTP_USERNAME', 'resend'),
-        'password' => env('LIFNA_SMTP_PASSWORD'),
-        'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'ssl'),
+        'password' => env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD'),
+        'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'tls'),
         'from_address' => env('LIFNA_SMTP_FROM', 'noreply@lifna.io'),
         'from_name' => env('LIFNA_SMTP_FROM_NAME', 'Lifna'),
         'monthly_quota' => (int) env('LIFNA_SMTP_QUOTA', 5000),                 // emails/month included
+    ],
+
+    'resend' => [
+        'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD'),
+        'base_url' => env('LIFNA_RESEND_BASE_URL', 'https://api.resend.com'),
+        'region' => env('LIFNA_RESEND_REGION', 'eu-west-1'),
     ],
 
     'warning_threshold' => 0.80,
@@ -174,7 +180,7 @@ return [
     // Auth: short-lived HMAC token (5 min) issued by Laravel, validated by broker.
     // Webhook: broker POSTs session events back to Laravel, HMAC-signed.
     'shell' => [
-        'broker_ws_url' => env('LIFNA_SHELL_WS_URL', 'ws://localhost:9223'),
+        'broker_ws_url' => env('LIFNA_SHELL_WS_URL', preg_replace('/^http/', 'ws', rtrim((string) env('APP_URL', 'http://localhost'), '/')) . '/shell'),
         'token_secret' => env('LIFNA_SHELL_TOKEN_SECRET'),
         'webhook_secret' => env('LIFNA_SHELL_WEBHOOK_SECRET'),
         'session_ttl_seconds' => (int) env('LIFNA_SHELL_SESSION_TTL', 300),

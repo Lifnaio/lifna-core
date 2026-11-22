@@ -99,25 +99,30 @@ Use the Resend API key as both `MAIL_PASSWORD` and `LIFNA_SMTP_PASSWORD`.
 
 ```dotenv
 MAIL_MAILER=smtp
-MAIL_SCHEME=smtps
+MAIL_SCHEME=null
 MAIL_HOST=smtp.resend.com
-MAIL_PORT=465
+MAIL_PORT=587
 MAIL_USERNAME=resend
 MAIL_PASSWORD=...
-MAIL_ENCRYPTION=ssl
+MAIL_ENCRYPTION=tls
 MAIL_MARKDOWN_THEME=lifna
 
 LIFNA_SMTP_HOST=smtp.resend.com
-LIFNA_SMTP_PORT=465
+LIFNA_SMTP_PORT=587
 LIFNA_SMTP_USERNAME=resend
 LIFNA_SMTP_PASSWORD=...
-LIFNA_SMTP_ENCRYPTION=ssl
+LIFNA_SMTP_ENCRYPTION=tls
 LIFNA_SMTP_FROM=noreply@lifna.io
 ```
 
 `MAIL_*` sends Lifna app emails. `LIFNA_SMTP_*` is injected into tenant Drupal
 sites as the default platform relay, so customer sites can send basic email
 without each customer configuring SMTP.
+
+Resend should use STARTTLS on port `587` for both Lifna app email and tenant
+Drupal relay email. Tenant Drupal sites should keep the Lifna relay selected
+unless the customer is intentionally using a separate provider; in Drupal, mail
+sending should go through Symfony Mailer rather than PHP sendmail.
 
 Local DDEV email stays inside the local MailHog-compatible inbox at
 `https://lifna.ddev.site:8026`; do not use real Resend credentials locally.
