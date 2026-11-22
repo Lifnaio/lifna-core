@@ -100,6 +100,9 @@ class SyncService
             $codeResult = $this->provisioner->syncCodebase($source, $target);
             if (! $codeResult['success']) {
                 $msg = 'Sync failed during codebase copy: ' . substr(trim((string) $codeResult['output']), -2000);
+                if (($codeResult['exit_code'] ?? 0) !== 0) {
+                    $msg .= ' (exit code ' . $codeResult['exit_code'] . ')';
+                }
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 

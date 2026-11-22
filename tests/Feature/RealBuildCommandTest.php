@@ -63,6 +63,35 @@ SH);
     @unlink($capturePath);
 });
 
+test('branch code sync uses the production composer install command', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
+cat >/dev/null
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $source = Environment::factory()->for($site)->create(['slug' => 'main']);
+    $target = Environment::factory()->for($site)->create(['slug' => 'preview']);
+
+    $result = (new RealSiteProvisioningService)->syncCodebase($source, $target);
+
+    expect($result['success'])->toBeTrue()
+        ->and(file_get_contents($capturePath))->toContain('composer install --no-dev')
+        ->and(file_get_contents($capturePath))->toContain('rm -rf vendor');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+});
+
 test('real runtime repair checks for the managed settings include statement', function (): void {
     $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
     $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));

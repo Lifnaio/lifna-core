@@ -1071,10 +1071,7 @@ SH,
             'chown', 'www-data:www-data', '/var/www/html/composer.json', '/var/www/html/composer.lock',
         ], timeout: 10);
 
-        return $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html', $targetContainer,
-            'composer', 'install', '--no-interaction', '--prefer-dist', '--optimize-autoloader',
-        ], timeout: 1800);
+        return $this->runComposerInstall($target);
     }
 
     /** Pipe one process's stdout to another's stdin (in-PHP, no shell pipe needed). */
