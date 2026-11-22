@@ -44,6 +44,103 @@
             background: #F8FAFC;
         }
 
+        @media (min-width: 1024px) {
+            #desktop-sidebar {
+                --sidebar-expanded-width: 236px;
+                --sidebar-collapsed-width: 72px;
+                width: var(--sidebar-expanded-width);
+                transition: width 150ms ease;
+            }
+
+            #desktop-sidebar.sidebar-collapsed {
+                width: var(--sidebar-collapsed-width);
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-label],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-heading],
+            #desktop-sidebar.sidebar-collapsed [data-site-switcher-label],
+            #desktop-sidebar.sidebar-collapsed nav .truncate,
+            #desktop-sidebar.sidebar-collapsed [data-account-details] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed > div > div:first-child {
+                padding-inline: 0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-header] {
+                display: flex;
+                height: 64px;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-brand] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand] {
+                display: inline-flex;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:hover [data-sidebar-expand-mark],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:focus-visible [data-sidebar-expand-mark] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:hover [data-sidebar-expand-icon],
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-expand-brand]:focus-visible [data-sidebar-expand-icon] {
+                display: inline-flex;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-sidebar-collapse] {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed nav a,
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle] {
+                justify-content: center;
+                height: 48px;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] {
+                display: flex;
+                width: 48px;
+                justify-content: center;
+                margin: 4px auto 0;
+                padding: 4px 0 0;
+                border-top: 1px solid #e2e8f0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button {
+                display: grid;
+                width: 48px;
+                min-width: 48px;
+                max-width: 48px;
+                height: 48px;
+                flex: 0 0 48px;
+                place-items: center;
+                gap: 0;
+                padding: 0;
+                border-color: transparent;
+                background: transparent;
+                border-radius: 0.5rem;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button > span > span:not(:first-child) {
+                display: none;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-switcher] button > span > span:first-child {
+                height: 20px;
+                width: 20px;
+                border: 0;
+                background: transparent;
+                padding: 0;
+            }
+        }
+
         @keyframes lifna-shimmer {
             0% { background-position: -30% 0; }
             100% { background-position: 130% 0; }
@@ -231,7 +328,7 @@
             {{-- Mobile sidebar overlay --}}
             <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
                 <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
-                <aside class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
+                <aside data-mobile-sidebar-panel tabindex="-1" role="dialog" aria-modal="true" aria-label="Lifna navigation" class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
                         'contextSite' => $contextSite,
@@ -242,7 +339,7 @@
             </div>
 
             {{-- Desktop sidebar --}}
-            <aside class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-shrink-0 w-72 border-r border-slate-200 bg-white">
+            <aside id="desktop-sidebar" class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-shrink-0 border-r border-slate-200 bg-white">
                 <div class="flex flex-col w-full">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
