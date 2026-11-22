@@ -177,7 +177,7 @@ test('deploy endpoint returns a live progress panel for an ajax request', functi
 
     expect($response->json('action_id'))->toBeInt()
         ->and($response->json('status_html'))->toContain('Creating pre-deployment backup')
-        ->and($response->json('status_html'))->toContain('Live logs');
+        ->and($response->json('status_html'))->toContain('live logs');
 });
 
 test('deploy endpoint prevents a duplicate deployment while one is queued', function (): void {
@@ -226,7 +226,7 @@ test('active deployment uses a compact chronological step timeline', function ()
         ->assertSee('Deploying to production')
         ->assertSee('data-operation-steps', false)
         ->assertSee('grid-cols-[32px_minmax(0,1fr)]', false)
-        ->assertSee('Show live logs')
+        ->assertSee('live logs')
         ->assertDontSee('>View logs<', false);
 });
 
