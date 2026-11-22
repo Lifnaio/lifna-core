@@ -116,7 +116,7 @@ test('real runtime preparation uses a public html Drupal document root', functio
     file_put_contents($fakeDocker, <<<SH
 #!/usr/bin/env sh
 printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
-if printf '%s' "\$*" | grep -q 'for docroot in'; then
+if printf '%s' "\$*" | grep -q 'drupal-scaffold'; then
   printf '%s' '/var/www/html/public_html'
 fi
 exit 0
@@ -138,8 +138,10 @@ SH);
 
     expect($result['success'])->toBeTrue()
         ->and($captured)->toContain('tee /var/www/html/public_html/sites/default/lifna.settings.php')
+        ->and($captured)->toContain('drupal-scaffold')
         ->and($captured)->toContain('/var/www/html/public_html/sites/default')
-        ->and($captured)->toContain('/var/www/html/public_html/sites/default/files/php');
+        ->and($captured)->toContain('/var/www/html/public_html/sites/default/files/php')
+        ->and($env->fresh()->drupal_docroot)->toBe('/var/www/html/public_html');
 
     @unlink($fakeDocker);
     @unlink($capturePath);

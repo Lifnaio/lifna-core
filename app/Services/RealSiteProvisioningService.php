@@ -137,6 +137,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
             return false;
         }
+        $this->rememberDrupalDocroot($env, $docroot);
         $this->waitForContainerPath($container, "{$docroot}/sites/default", attempts: 30, sleepSeconds: 2);
         $this->writeLifnaSettings($env, $docroot);
 
@@ -181,7 +182,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
             return $start;
         }
 
-        $docroot = $this->waitForDrupalDocroot($container, attempts: 60, sleepSeconds: 2) ?? '/var/www/html/web';
+        $docroot = $this->waitForDrupalDocroot($container, attempts: 60, sleepSeconds: 2)
+            ?? $this->storedDrupalDocroot($env)
+            ?? '/var/www/html/web';
+        $this->rememberDrupalDocroot($env, $docroot);
         $this->waitForContainerPath($container, "{$docroot}/sites/default", attempts: 30, sleepSeconds: 2);
         $this->writeLifnaSettings($env, $docroot);
         app(TraefikRouter::class)->regenerate();
@@ -377,6 +381,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $env->update([
             'status' => 'deleting',
             'server_path' => null,
+            'drupal_docroot' => null,
             'health_ok' => false,
         ]);
 
@@ -1483,6 +1488,27 @@ SH,
             $check = $this->runProcess([
                 config('lifna.docker.binary'), 'exec', $container,
                 'sh', '-c', <<<'SH'
+composer_docroot="$(php -r '
+$composer = "/var/www/html/composer.json";
+if (! is_file($composer)) {
+    exit(0);
+}
+$json = json_decode(file_get_contents($composer), true);
+$root = $json["extra"]["drupal-scaffold"]["locations"]["web-root"] ?? "";
+if (! is_string($root) || $root === "") {
+    exit(0);
+}
+$root = trim($root, "/");
+if (str_contains($root, "..")) {
+    exit(0);
+}
+echo $root === "" || $root === "." ? "/var/www/html" : "/var/www/html/" . $root;
+' 2>/dev/null || true)"
+if [ -n "${composer_docroot}" ] && [ -f "${composer_docroot}/index.php" ] && [ -d "${composer_docroot}/core" ]; then
+    printf '%s' "${composer_docroot}"
+    exit 0
+fi
+
 for docroot in /var/www/html/web /var/www/html/public_html /var/www/html; do
     if [ -f "${docroot}/index.php" ] && [ -d "${docroot}/core" ]; then
         printf '%s' "${docroot}"
@@ -1495,7 +1521,7 @@ SH,
 
             if ($check['success']) {
                 $docroot = trim((string) $check['output']);
-                if (in_array($docroot, ['/var/www/html/web', '/var/www/html/public_html', '/var/www/html'], true)) {
+                if ($this->isDrupalDocrootPath($docroot)) {
                     return $docroot;
                 }
             }
@@ -1515,8 +1541,34 @@ SH,
             return '/var/www/html/web';
         }
 
-        return $this->waitForDrupalDocroot($this->containerName($site, $env), attempts: 1, sleepSeconds: 0)
-            ?? '/var/www/html/web';
+        $docroot = $this->waitForDrupalDocroot($this->containerName($site, $env), attempts: 1, sleepSeconds: 0);
+        if ($docroot !== null) {
+            $this->rememberDrupalDocroot($env, $docroot);
+
+            return $docroot;
+        }
+
+        return $this->storedDrupalDocroot($env) ?? '/var/www/html/web';
+    }
+
+    private function rememberDrupalDocroot(Environment $env, string $docroot): void
+    {
+        if ($env->drupal_docroot !== $docroot) {
+            $env->update(['drupal_docroot' => $docroot]);
+        }
+    }
+
+    private function storedDrupalDocroot(Environment $env): ?string
+    {
+        $docroot = $env->drupal_docroot;
+
+        return is_string($docroot) && $this->isDrupalDocrootPath($docroot) ? $docroot : null;
+    }
+
+    private function isDrupalDocrootPath(string $docroot): bool
+    {
+        return $docroot === '/var/www/html'
+            || (str_starts_with($docroot, '/var/www/html/') && ! str_contains($docroot, '/..'));
     }
 
     private function containerLogs(string $container): string
