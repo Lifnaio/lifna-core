@@ -1,5 +1,5 @@
 <x-app-layout :title="$action->type_label">
-    <div class="max-w-4xl mx-auto space-y-6" data-action-detail data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}">
+    <div class="mx-auto max-w-6xl space-y-6" data-action-detail data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}">
         <a href="{{ $action->environment ? route('environments.show', [$site->slug, $action->environment->slug]) : route('sites.show', $site->slug) }}"
             class="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-900">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -74,10 +74,21 @@
             </div>
         @endif
 
-        <div class="bg-white rounded-xl border border-gray-200 p-5">
-            <h2 class="text-base font-semibold text-gray-900 mb-3">Log</h2>
+        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Technical log</h2>
+                    <p class="mt-1 text-sm text-slate-500">Full command output for diagnosing this {{ strtolower($action->type_label) }}.</p>
+                </div>
+                @if ($action->log)
+                    <button type="button" data-copy-action-log class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        <iconify-icon icon="lucide:copy" class="text-sm"></iconify-icon>
+                        <span>Copy log</span>
+                    </button>
+                @endif
+            </div>
             @if ($action->log)
-                <pre class="bg-gray-950 text-gray-100 text-xs p-4 rounded-lg overflow-x-auto max-h-[600px] whitespace-pre-wrap" data-action-log>{{ $action->log }}</pre>
+                <pre class="max-h-[600px] overflow-x-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-5 text-slate-100 whitespace-pre-wrap" data-action-log>{{ $action->log }}</pre>
             @else
                 <p class="text-sm text-gray-500 italic" data-action-empty-log>No log output.</p>
                 <pre class="hidden bg-gray-950 text-gray-100 text-xs p-4 rounded-lg overflow-x-auto max-h-[600px] whitespace-pre-wrap" data-action-log></pre>
@@ -141,4 +152,18 @@
             })();
         </script>
     @endif
+    <script>
+        document.querySelector('[data-copy-action-log]')?.addEventListener('click', async event => {
+            const button = event.currentTarget;
+            const log = document.querySelector('[data-action-log]')?.textContent || '';
+
+            try {
+                await navigator.clipboard.writeText(log);
+                button.querySelector('span').textContent = 'Copied';
+                window.setTimeout(() => button.querySelector('span').textContent = 'Copy log', 1500);
+            } catch (error) {
+                window.alert('Could not copy the log.');
+            }
+        });
+    </script>
 </x-app-layout>

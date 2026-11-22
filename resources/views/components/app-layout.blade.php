@@ -44,7 +44,7 @@
             background: #F8FAFC;
         }
 
-        @media (min-width: 1024px) {
+        @media (min-width: 1280px) {
             #desktop-sidebar {
                 --sidebar-expanded-width: 236px;
                 --sidebar-collapsed-width: 72px;
@@ -331,7 +331,7 @@
     @else
         <div class="min-h-full flex">
             {{-- Mobile sidebar overlay --}}
-            <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
+            <div id="mobile-sidebar" class="xl:hidden fixed inset-0 z-40 hidden">
                 <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
                 <aside data-mobile-sidebar-panel tabindex="-1" role="dialog" aria-modal="true" aria-label="Lifna navigation"
                     class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
@@ -345,7 +345,7 @@
             </div>
 
             {{-- Desktop sidebar --}}
-            <aside id="desktop-sidebar" class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-shrink-0 border-r border-slate-200 bg-white">
+            <aside id="desktop-sidebar" class="hidden xl:sticky xl:top-0 xl:flex xl:h-screen xl:flex-shrink-0 border-r border-slate-200 bg-white">
                 <div class="flex flex-col w-full">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
@@ -358,7 +358,7 @@
 
             {{-- Main content --}}
             <div class="flex-1 flex flex-col min-w-0">
-                <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                <div class="xl:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
                         <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
                     </a>
@@ -370,7 +370,7 @@
                 </div>
 
                 <main class="flex-1 overflow-y-auto">
-                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div class="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
                         <div class="space-y-3 mb-4">
                             @if (session('success'))
                                 <x-toast tone="success">{{ session('success') }}</x-toast>
@@ -536,7 +536,7 @@
                     document.body.classList.toggle('overflow-hidden', isOpen);
 
                     if (isOpen) {
-                        sidebar.querySelector('[data-sidebar-close]')?.focus();
+                        sidebar.querySelector('button[data-sidebar-close]')?.focus();
                     }
                 };
 

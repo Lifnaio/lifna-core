@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\SyncEnvironmentJob;
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -63,7 +64,7 @@ class SyncService
         $doData = in_array($mode, ['full', 'data'], true);
 
         // Auto-clean any actions left running by a previously-killed worker on this env
-        \App\Models\Action::where('environment_id', $target->id)
+        Action::where('environment_id', $target->id)
             ->whereIn('status', ['pending', 'running'])
             ->where('updated_at', '<', now()->subMinutes(5))
             ->update([
@@ -99,10 +100,9 @@ class SyncService
             $progress(20, 'Syncing composer dependencies (modules)...', 'code');
             $codeResult = $this->provisioner->syncCodebase($source, $target);
             if (! $codeResult['success']) {
-                $msg = 'Sync failed during codebase copy: ' . substr(trim((string) $codeResult['output']), -2000);
-                if (($codeResult['exit_code'] ?? 0) !== 0) {
-                    $msg .= ' (exit code ' . $codeResult['exit_code'] . ')';
-                }
+                $output = trim((string) $codeResult['output']);
+                $action->appendLog("--- Composer dependency sync ---\n" . ($output !== '' ? $output : 'No command output was captured.') . "\n");
+                $msg = $this->codeSyncFailureMessage($target, $output, $codeResult['exit_code'] ?? null);
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 
@@ -143,7 +143,7 @@ class SyncService
             $progress(55, 'Restoring database into target...', 'database');
             $dbResult = $this->provisioner->restoreDatabase($target, $sourceSnapshot->db_path);
             if (! $dbResult['success']) {
-                $msg = 'Sync failed during database restore: ' . substr(trim((string) $dbResult['output']), -2000);
+                $msg = $this->recordSyncCommandFailure($action, 'Database restore', 'The database could not be restored into this environment.', (string) $dbResult['output']);
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 
@@ -153,7 +153,7 @@ class SyncService
             $progress(80, 'Restoring files into target...', 'files');
             $filesResult = $this->provisioner->restoreFiles($target, $sourceSnapshot->files_path);
             if (! $filesResult['success']) {
-                $msg = 'Sync failed during files restore: ' . substr(trim((string) $filesResult['output']), -2000);
+                $msg = $this->recordSyncCommandFailure($action, 'Files restore', 'The files could not be restored into this environment.', (string) $filesResult['output']);
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 
@@ -188,5 +188,38 @@ class SyncService
         $action->succeed("Sync ({$mode}) complete from {$source->name}.");
 
         Log::info("Sync complete: {$source->slug} → {$target->slug}");
+    }
+
+    private function codeSyncFailureMessage(Environment $target, string $output, int|string|null $exitCode): string
+    {
+        $normalisedOutput = strtolower($output);
+        $technicalLogHint = ' Open the technical log for the Composer output and exit code.';
+
+        if ($exitCode === 137 || $exitCode === '137' || str_contains($normalisedOutput, 'out of memory') || str_contains($normalisedOutput, 'killed')) {
+            return 'Composer ran out of memory while preparing this branch. Increase the environment resources or reduce the dependency set, then retry.' . $technicalLogHint;
+        }
+
+        if (str_contains($normalisedOutput, 'your php version') || str_contains($normalisedOutput, 'does not satisfy') || str_contains($normalisedOutput, 'does not match')) {
+            $phpVersion = $target->php_version ?: Site::query()->find($target->site_id)?->php_version ?: 'the configured version';
+
+            return 'This branch’s dependencies are not compatible with PHP ' . $phpVersion . '.' . $technicalLogHint;
+        }
+
+        if (str_contains($normalisedOutput, 'lock file') || str_contains($normalisedOutput, 'compatible set of packages')) {
+            return 'This branch’s composer.lock is out of date. Update it locally, commit the change, then retry.' . $technicalLogHint;
+        }
+
+        if (str_contains($normalisedOutput, 'could not download') || str_contains($normalisedOutput, 'curl error') || str_contains($normalisedOutput, 'network is unreachable') || str_contains($normalisedOutput, 'timed out')) {
+            return 'Composer could not download dependencies. Retry the sync; if it persists, check the technical log.';
+        }
+
+        return 'Composer could not install this branch’s dependencies.' . $technicalLogHint;
+    }
+
+    private function recordSyncCommandFailure(Action $action, string $section, string $summary, string $output): string
+    {
+        $action->appendLog("--- {$section} ---\n" . (trim($output) !== '' ? trim($output) : 'No command output was captured.') . "\n");
+
+        return $summary . ' Open the technical log for the command output.';
     }
 }
