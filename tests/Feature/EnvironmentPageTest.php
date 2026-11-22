@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\Queue;
 
 test('environment shell controls render before their click handlers initialize', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -154,6 +155,79 @@ test('environment github tab shows that it opens the external repository', funct
         ->assertSee('aria-label="Open GitHub repository in a new tab"', false)
         ->assertSee('target="_blank"', false)
         ->assertSee('icon="lucide:external-link"', false);
+});
+
+test('deploy endpoint returns a live progress panel for an ajax request', function (): void {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'status' => 'active',
+        'branch' => 'main',
+    ]);
+
+    $response = $this->actingAs($user)
+        ->withHeaders(['Accept' => 'application/json'])
+        ->post(route('deployments.deploy', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertJsonPath('message', 'Deployment accepted. Progress will appear below.');
+
+    expect($response->json('action_id'))->toBeInt()
+        ->and($response->json('status_html'))->toContain('Creating pre-deployment backup')
+        ->and($response->json('status_html'))->toContain('Live logs');
+});
+
+test('deploy endpoint prevents a duplicate deployment while one is queued', function (): void {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main', 'status' => 'active']);
+
+    $this->actingAs($user)
+        ->withHeaders(['Accept' => 'application/json'])
+        ->post(route('deployments.deploy', [$site->slug, $env->slug]))
+        ->assertOk();
+
+    $this->actingAs($user)
+        ->withHeaders(['Accept' => 'application/json'])
+        ->post(route('deployments.deploy', [$site->slug, $env->slug]))
+        ->assertConflict()
+        ->assertJsonPath('message', 'A deployment is already in progress.');
+});
+
+test('active deployment uses a compact chronological step timeline', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['name' => 'production', 'slug' => 'main', 'status' => 'deploying']);
+    Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'deploy',
+        'status' => 'running',
+        'progress' => 35,
+        'message' => 'Installing Composer dependencies...',
+        'metadata' => ['branch' => 'main', 'trigger' => 'manual'],
+        'steps' => [
+            ['key' => 'backup', 'label' => 'Creating pre-deployment backup', 'status' => 'success'],
+            ['key' => 'composer', 'label' => 'Installing Composer dependencies', 'status' => 'running'],
+            ['key' => 'health', 'label' => 'Running health checks', 'status' => 'pending'],
+        ],
+        'started_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('Deploying to production')
+        ->assertSee('data-operation-steps', false)
+        ->assertSee('grid-cols-[32px_minmax(0,1fr)]', false)
+        ->assertSee('Show live logs')
+        ->assertDontSee('>View logs<', false);
 });
 
 test('control panel can open a drupal admin one-time login link', function (): void {

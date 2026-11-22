@@ -130,6 +130,15 @@ class DeploymentService
         } else {
             $action = $this->recorder->start('deploy', $site, $env, $triggeredBy, "Deploy {$branch} to {$env->name}");
         }
+        $action->update([
+            'metadata' => array_filter([
+                ...($action->metadata ?? []),
+                'branch' => $branch,
+                'trigger' => $trigger,
+                'commit_hash' => $commitHash,
+                'commit_message' => $commitMessage,
+            ], fn ($value) => $value !== null),
+        ]);
 
         try {
             $this->runDeployment($deployment, $env, $site, $action);
@@ -146,7 +155,7 @@ class DeploymentService
     {
         $steps = [];
 
-        $action->progress(5, 'Starting deploy...');
+        $action->startStep('prepare_release', 5, 'Preparing the release...');
 
         if ($this->provisioner instanceof RealSiteProvisioningService && blank($env->server_path)) {
             $reason = 'Environment has no provisioned container. Retry site provisioning before deploying.';
@@ -216,7 +225,7 @@ class DeploymentService
 
         // Pre-deploy backup for paid/production environments
         if ($env->isProduction() && $site->hasActiveBillingEntitlement()) {
-            $action->progress(10, 'Creating pre-deploy backup...');
+            $action->startStep('backup', 10, 'Creating pre-deployment backup...');
             $deployment->appendLog('Creating pre-deploy backup...');
             $backup = $this->backupService->createPreDeployBackup($site, $env);
             $deployment->update(['pre_deploy_backup_id' => $backup->id]);
@@ -224,12 +233,17 @@ class DeploymentService
             $steps[] = ['step' => 'pre_deploy_backup', 'status' => $backupStatus, 'backup_id' => $backup->id];
             if ($backupStatus === 'warning') {
                 $deployment->appendLog('Pre-deploy backup failed: ' . ($backup->notes ?: 'Unknown backup error.'));
+                $action->warnStep('backup');
+            } else {
+                $action->completeStep('backup');
             }
+        } else {
+            $action->skipStep('backup');
         }
 
         if ($gitResetArgs !== null) {
             $branch = $deployment->branch ?: $env->branch;
-            $action->progress(20, "Resetting git checkout to {$branch}");
+            $action->startStep('prepare_release', 20, "Preparing release from {$branch}");
             $deployment->appendLog("Resetting git checkout to {$branch}...");
             $resetResult = $this->provisioner->runGitCommand($env, $gitResetArgs);
             $steps[] = ['step' => 'git_reset', 'status' => $resetResult['success'] ? 'ok' : 'failed', 'output' => $resetResult['output']];
@@ -243,8 +257,10 @@ class DeploymentService
             }
         }
 
+        $action->completeStep('prepare_release');
+
         // Step 1: composer install
-        $action->progress(35, 'composer install');
+        $action->startStep('composer', 35, 'Installing Composer dependencies...');
         $deployment->appendLog('Running composer install...');
         $result = $this->provisioner->runComposerInstall($env);
         $steps[] = ['step' => 'composer_install', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
@@ -259,6 +275,7 @@ class DeploymentService
             return;
         }
         $deployment->appendLog($result['output']);
+        $action->completeStep('composer');
 
         $action->progress(45, 'Preparing Drupal runtime');
         $deployment->appendLog('Preparing Drupal runtime config...');
@@ -297,9 +314,14 @@ class DeploymentService
         if (! $drupalReady) {
             $deployment->appendLog('Drupal not yet installed — skipping drush updb / cim / cr. Complete the browser installer at ' . $env->url);
             $steps[] = ['step' => 'drupal_post_install', 'status' => 'skipped', 'reason' => 'Drupal not installed'];
+            $action->skipStep('updb');
+            $action->skipStep('cim');
+            $action->skipStep('cr');
+            $action->startStep('health', 95, 'Running health checks...');
             $health = $this->provisioner->runHealthCheck($env);
             $steps[] = ['step' => 'health_check', 'status' => $health['success'] ? 'ok' : 'warning', 'message' => $health['message']];
             $deployment->appendLog($health['message']);
+            $action->completeStep('health');
 
             $finished = now();
             $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
@@ -326,7 +348,7 @@ class DeploymentService
         }
 
         // Step 3: drush updb
-        $action->progress(60, 'drush updb');
+        $action->startStep('updb', 60, 'Applying database updates...');
         $deployment->appendLog('Running drush updb...');
         $result = $this->provisioner->runDrushCommand($env, 'updb -y');
         $steps[] = ['step' => 'drush_updb', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
@@ -339,11 +361,12 @@ class DeploymentService
             return;
         }
         $deployment->appendLog($result['output']);
+        $action->completeStep('updb');
 
         // Step 4: drush cim (config import) — only if config/sync has anything to import.
         // Drupal CMS sites without an exported config workflow have an empty sync dir,
         // and drush cim refuses to run on empty (it would delete everything).
-        $action->progress(75, 'drush cim');
+        $action->startStep('cim', 75, 'Importing configuration...');
         $deployment->appendLog('Running drush cim...');
         $hasConfig = $this->provisioner->runDrushCommand($env, 'php:eval "echo (count(glob(DRUPAL_ROOT.\"/../config/sync/*.yml\")) > 0) ? 1 : 0;"');
         if (trim((string) $hasConfig['output']) === '1') {
@@ -358,13 +381,15 @@ class DeploymentService
                 return;
             }
             $deployment->appendLog($result['output']);
+            $action->completeStep('cim');
         } else {
             $steps[] = ['step' => 'drush_cim', 'status' => 'skipped', 'reason' => 'config/sync is empty'];
             $deployment->appendLog('Skipping drush cim (no exported config to import).');
+            $action->skipStep('cim');
         }
 
         // Step 5: drush cr (cache rebuild)
-        $action->progress(85, 'drush cr');
+        $action->startStep('cr', 85, 'Rebuilding Drupal caches...');
         $deployment->appendLog('Running drush cr...');
         $result = $this->provisioner->runDrushCommand($env, 'cr');
         $steps[] = ['step' => 'drush_cr', 'status' => $result['success'] ? 'ok' : 'failed'];
@@ -381,13 +406,17 @@ class DeploymentService
         if ($purge['attempted']) {
             $deployment->appendLog($purge['message']);
         }
+        if ($result['success']) {
+            $action->completeStep('cr');
+        }
 
         // Step 6: Health check
-        $action->progress(95, 'Health checks');
+        $action->startStep('health', 95, 'Running health checks...');
         $deployment->appendLog('Running health checks...');
         $health = $this->provisioner->runHealthCheck($env);
         $steps[] = ['step' => 'health_check', 'status' => $health['success'] ? 'ok' : 'warning', 'message' => $health['message']];
         $deployment->appendLog($health['message']);
+        $action->completeStep('health');
 
         $finished = now();
         $duration = (int) abs($deployment->started_at->diffInSeconds($finished));

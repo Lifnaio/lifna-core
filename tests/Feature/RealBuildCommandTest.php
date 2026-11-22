@@ -172,6 +172,7 @@ SH);
         ->and($captured)->toContain('tee /var/www/html/public_html/sites/default/lifna.settings.php')
         ->and($captured)->toContain('settings_file="${sites_default}/settings.php"')
         ->and($captured)->toContain('/var/www/html/public_html/sites/default/files/php')
+        ->and($env->fresh()->drupal_docroot)->toBe('/var/www/html/public_html')
         ->and($captured)->toContain('/usr/local/bin/lifna-heal');
 
     @unlink($fakeDocker);
@@ -347,6 +348,45 @@ SH);
         ->and($captured)->toContain('users_field_data')
         ->and($captured)->toContain('rm -f /var/www/html/.lifna-install-pending')
         ->and($captured)->toContain('/usr/local/bin/lifna-heal');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+});
+
+test('real runtime preparation uses a public html Drupal document root', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
+if printf '%s' "\$*" | grep -q 'drupal-scaffold'; then
+  printf '%s' '/var/www/html/public_html'
+fi
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo', 'db_driver' => 'mariadb']);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'db_name' => 'drupal_main',
+        'db_user' => 'drupal_main',
+        'db_password' => 'secret',
+    ]);
+
+    $result = (new RealSiteProvisioningService)->prepareRuntimeConfig($env);
+    $captured = file_get_contents($capturePath);
+
+    expect($result['success'])->toBeTrue()
+        ->and($captured)->toContain('tee /var/www/html/public_html/sites/default/lifna.settings.php')
+        ->and($captured)->toContain('drupal-scaffold')
+        ->and($captured)->toContain('/var/www/html/public_html/sites/default')
+        ->and($captured)->toContain('/var/www/html/public_html/sites/default/files/php')
+        ->and($env->fresh()->drupal_docroot)->toBe('/var/www/html/public_html');
 
     @unlink($fakeDocker);
     @unlink($capturePath);
