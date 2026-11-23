@@ -2,14 +2,14 @@
 
 @php
     $navLinkBase =
-        'group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
-    $navLinkActive = 'bg-purple-700 text-white shadow-sm shadow-purple-900/20';
-    $navLinkInactive = 'text-slate-600 hover:bg-slate-100 hover:text-slate-950';
-    $navIconBase = 'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors';
-    $navIconActive = 'bg-white/15 text-white';
-    $navIconInactive = 'text-slate-400 group-hover:bg-white group-hover:text-slate-700';
-    $navMarkerBase = 'absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-purple-700 transition-opacity';
-    $sectionLabelClass = 'px-3 mb-2 truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400';
+        'group relative flex min-h-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
+    $navLinkActive = 'bg-purple-100/90 text-purple-700';
+    $navLinkInactive = 'text-slate-900 hover:bg-white/70';
+    $navIconBase = 'flex h-6 w-6 flex-shrink-0 items-center justify-center transition-colors';
+    $navIconActive = 'text-purple-700';
+    $navIconInactive = 'text-slate-800';
+    $navMarkerBase = 'hidden';
+    $sectionLabelClass = 'px-3 mb-2 truncate text-xs font-medium uppercase tracking-wide text-slate-500';
     $siteStatusTone = match ($contextSite?->status) {
         'active' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
         'provisioning' => 'bg-sky-50 text-sky-700 ring-sky-200',
@@ -86,9 +86,9 @@
     @endif
 </div>
 
-<nav class="flex-1 space-y-5 overflow-y-auto px-3 pb-4" aria-label="Primary navigation">
+<nav class="flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Primary navigation">
     {{-- Top-level nav --}}
-    <div class="space-y-1 rounded-2xl border border-slate-200 bg-slate-50 p-1">
+    <div class="space-y-1">
         @php($dashboardActive = request()->routeIs('dashboard'))
         <a href="{{ route('dashboard') }}" @if ($dashboardActive) aria-current="page" @endif
             class="{{ $navLinkBase }} {{ $dashboardActive ? $navLinkActive : $navLinkInactive }}">
@@ -239,7 +239,7 @@
 </nav>
 
 {{-- User block at bottom --}}
-<div class="border-t border-slate-200 bg-slate-50 p-3">
+<div class="relative border-t border-slate-200/80 bg-transparent p-3">
     <a href="{{ route('account.show') }}" data-account-toggle
         class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
         <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 ring-1 ring-purple-200">
@@ -251,14 +251,7 @@
         </div>
         <iconify-icon icon="lucide:settings" class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-slate-600"></iconify-icon>
     </a>
-    <form method="POST" action="{{ route('logout') }}" class="mt-1">
-        @csrf
-        <button type="submit"
-            class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-500 hover:bg-white hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
-            <iconify-icon icon="lucide:log-out" class="text-sm"></iconify-icon>
-            <span>Sign out</span>
-        </button>
-    </form>
+    <button type="button" class="absolute right-5 bottom-6 text-slate-700" aria-label="Account options"><iconify-icon icon="lucide:ellipsis" class="text-xl"></iconify-icon></button>
 </div>
 
 <script>

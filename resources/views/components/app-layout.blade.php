@@ -50,6 +50,11 @@
                 --sidebar-collapsed-width: 64px;
                 width: var(--sidebar-expanded-width);
                 transition: width 150ms ease;
+                background:
+                    radial-gradient(circle at 50% 38%, rgba(236, 223, 255, .7), transparent 36%),
+                    linear-gradient(135deg, #ffffff 0%, #f9f7ff 52%, #f4f2fb 100%);
+                border-color: #d8d8e4;
+                box-shadow: 0 18px 42px rgba(35, 30, 63, .14);
             }
 
             #desktop-sidebar.sidebar-collapsed {
