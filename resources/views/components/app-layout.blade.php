@@ -406,7 +406,12 @@
 
                 <main class="flex-1 overflow-y-auto">
                     <div class="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-6 lg:px-8">
-                        <div @class(['space-y-3', 'mb-4' => session()->hasAny(['success', 'error', 'warning', 'info']) || $errors->any()])>
+                        <div @class([
+                            'space-y-3',
+                            'mb-4' =>
+                                session()->hasAny(['success', 'error', 'warning', 'info']) ||
+                                $errors->any(),
+                        ])>
                             @if (session('success'))
                                 <x-toast tone="success">{{ session('success') }}</x-toast>
                             @endif

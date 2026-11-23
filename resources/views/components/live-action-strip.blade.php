@@ -128,8 +128,7 @@
                         default => 'border-slate-300 text-slate-400',
                     };
                 @endphp
-                <li data-operation-step data-step-key="{{ $operationStep['key'] }}"
-                    class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-3">
+                <li data-operation-step data-step-key="{{ $operationStep['key'] }}" class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-3">
                     <div class="flex flex-col items-center" aria-hidden="true">
                         <span data-step-icon
                             class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-white' }} {{ $iconTone }}">
