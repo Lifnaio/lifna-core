@@ -154,7 +154,7 @@
             }
 
             #desktop-sidebar.sidebar-collapsed [data-project-menu] {
-                left: 0;
+                left: calc(100% + 8px);
                 right: auto;
                 width: var(--sidebar-expanded-width);
             }
