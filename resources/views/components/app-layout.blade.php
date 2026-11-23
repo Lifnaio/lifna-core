@@ -44,7 +44,7 @@
             background: #F8FAFC;
         }
 
-        @media (min-width: 1024px) {
+        @media (min-width: 0px) {
             #desktop-sidebar {
                 --sidebar-expanded-width: 224px;
                 --sidebar-collapsed-width: 64px;
@@ -331,7 +331,7 @@
     @else
         <div class="min-h-full flex">
             {{-- Mobile sidebar overlay --}}
-            <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
+            <div id="mobile-sidebar" class="hidden fixed inset-0 z-40">
                 <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
                 <aside data-mobile-sidebar-panel tabindex="-1" role="dialog" aria-modal="true" aria-label="Lifna navigation"
                     class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
@@ -346,7 +346,7 @@
 
             {{-- Desktop sidebar --}}
             <aside id="desktop-sidebar"
-                class="hidden lg:sticky lg:top-4 lg:my-4 lg:ml-3 lg:flex lg:h-[calc(100vh-2rem)] lg:flex-shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-200/70">
+                class="sticky top-4 my-4 ml-3 flex h-[calc(100vh-2rem)] flex-shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-200/70">
                 <div class="flex flex-col w-full">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
@@ -359,7 +359,7 @@
 
             {{-- Main content --}}
             <div class="flex-1 flex flex-col min-w-0">
-                <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                <div class="hidden bg-white border-b border-slate-200 px-4 py-3 items-center justify-between">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
                         <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
                     </a>

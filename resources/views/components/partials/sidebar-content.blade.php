@@ -35,12 +35,12 @@
             <iconify-icon data-sidebar-expand-icon icon="lucide:panel-left-open" class="hidden text-xl" aria-hidden="true"></iconify-icon>
         </button>
         <button type="button" data-sidebar-collapse
-            class="hidden h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 lg:flex"
+            class="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
             aria-label="Collapse sidebar" aria-controls="desktop-sidebar" aria-expanded="true">
             <iconify-icon icon="lucide:panel-left-close" class="text-xl"></iconify-icon>
         </button>
         <button type="button" data-sidebar-close
-            class="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
+            class="hidden h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
             aria-label="Close navigation">
             <iconify-icon icon="lucide:x" class="text-xl"></iconify-icon>
         </button>
