@@ -129,3 +129,37 @@ test('code sync fails when a build command fails', function (): void {
         ->and($action->log)->toContain('asset build failed')
         ->and($action->log)->toContain('FAILED: build command failed: Compile theme');
 });
+
+test('code sync gives a clear composer failure summary and retains the full log', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'php_version' => '8.4']);
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
+    $preview = Environment::factory()->create([
+        'site_id' => $site->id,
+        'type' => 'preview',
+        'slug' => 'feature-test',
+        'php_version' => '8.4',
+    ]);
+    $composerOutput = 'Your requirements could not be resolved to an installable set of packages. Your PHP version (8.4.0) does not satisfy drupal/example.';
+
+    app()->instance(SiteProvisioningService::class, new class($composerOutput) extends MockSiteProvisioningService
+    {
+        public function __construct(private readonly string $composerOutput) {}
+
+        public function syncCodebase(Environment $source, Environment $target): array
+        {
+            return ['success' => false, 'output' => $this->composerOutput, 'exit_code' => 2];
+        }
+    });
+
+    app(SyncService::class)->runSync($main, $preview, $user, 'code');
+
+    $action = $site->actions()->where('type', 'sync')->latest('id')->firstOrFail();
+
+    expect($preview->fresh()->health_message)
+        ->toBe('This branch’s dependencies are not compatible with PHP 8.4. Open the technical log for the Composer output and exit code.')
+        ->and($preview->fresh()->health_message)->not->toContain($composerOutput)
+        ->and($action->status)->toBe('failed')
+        ->and($action->log)->toContain('--- Composer dependency sync ---')
+        ->and($action->log)->toContain($composerOutput);
+});

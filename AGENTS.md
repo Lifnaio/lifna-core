@@ -85,7 +85,7 @@ Pest. Lives in `tests/Feature/`.
 ## Workflow
 
 1. Read first. Find the existing pattern; don't invent a parallel one.
-2. Work on a dedicated branch for changes and open a PR instead of pushing directly to `main`.
+2. Branch from `develop` and open feature PRs back to `develop`; release PRs promote `develop` to `main`. Never merge feature work directly into `main`.
 3. Wire the four corners for new config.
 4. Tests come with the change, not in a follow-up.
 5. Before committing or pushing, run `ddev composer check` and ensure Pint, Larastan, and Pest all pass.

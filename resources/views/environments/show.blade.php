@@ -98,13 +98,13 @@
     };
 
     $tabBase =
-        'inline-flex min-h-12 items-center border-b-[3px] px-3 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 sm:text-base';
+        'inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500';
     $tabActive = 'border-purple-700 text-purple-700';
     $tabInactive = 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900';
     $quickButton =
-        'inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-900 shadow-sm shadow-slate-200/50 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
+        'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
     $quickPrimary =
-        'inline-flex items-center justify-center gap-2 rounded-2xl bg-purple-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-purple-900/15 transition-colors hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
+        'inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-purple-900/15 transition-colors hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
 @endphp
 
 <x-app-layout :title="$env->name . ' environment'" :currentSite="$site" :topChrome="false">
@@ -127,17 +127,17 @@
 
     @include('environments.partials.feature-modal')
 
-    <div class="space-y-6">
-        <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70">
-            <div class="grid gap-6 lg:grid-cols-[1fr,auto] lg:items-end">
+    <div class="space-y-5">
+        <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div class="grid gap-5 lg:grid-cols-[1fr,auto] lg:items-end">
                 <div class="min-w-0">
                     <nav class="mb-3 flex items-center gap-1.5 text-sm font-medium text-slate-500" aria-label="Breadcrumb">
                         <a href="{{ route('sites.show', $site->slug) }}" class="truncate hover:text-purple-700">{{ $site->name }}</a>
                         <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
                         <span class="truncate">{{ $env->name }}</span>
                     </nav>
-                    <h1 class="text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">{{ ucfirst($env->type) }} environment</h1>
-                    <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-base text-slate-500">
+                    <h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{{ ucfirst($env->type) }} environment</h1>
+                    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-slate-500">
                         <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
                         <code class="rounded-lg bg-slate-100 px-2 py-1 font-mono text-sm text-slate-600">{{ $env->slug }}</code>
                         @if ($lastCheckedAt)
@@ -210,18 +210,18 @@
             </nav>
         </div>
 
-        <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr),360px]">
-            <div class="space-y-6 min-w-0">
+        <div class="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,1fr),360px]">
+            <div class="space-y-5 min-w-0">
                 <div data-live-action-slot>
                     @if ($hasActiveAction)
                         <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
                     @endif
                 </div>
 
-                <section class="rounded-3xl border border-slate-200 bg-white shadow-sm shadow-slate-200/70">
-                    <div class="flex flex-col gap-4 border-b border-slate-100 p-6 sm:flex-row sm:items-center sm:justify-between">
+                <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
+                    <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <h2 class="text-2xl font-bold tracking-tight text-slate-950">Deploy status</h2>
+                            <h2 class="text-xl font-semibold tracking-tight text-slate-950">Deploy status</h2>
                             <p class="mt-1 text-sm text-slate-500">
                                 {{ $isManualDeploy ? 'Manual production deploys wait here until approved.' : 'Deploys run automatically when changes land on this branch.' }}
                             </p>
@@ -233,7 +233,7 @@
                         @endif
                     </div>
 
-                    <div class="space-y-1 p-6">
+                    <div class="space-y-1 p-5">
                         @if ($hasPendingEnv)
                             <div class="mb-1 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
                                 <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -303,7 +303,7 @@
                                                 <a href="{{ route('actions.show', [$site->slug, $action->id]) }}"
                                                     class="inline-flex items-center gap-1 text-sm font-semibold {{ $actionTone === 'failed' ? 'text-red-700 hover:text-red-900' : 'text-slate-700 hover:text-slate-950' }}">
                                                     <iconify-icon icon="lucide:file-text" class="text-sm"></iconify-icon>
-                                                    {{ $actionTone === 'failed' ? 'View logs' : 'Build logs' }}
+                                                    {{ $actionTone === 'failed' ? 'View technical log' : 'Build logs' }}
                                                 </a>
                                                 @if ($actionTone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true))
                                                     <form method="POST" action="{{ route('actions.retry', [$site->slug, $action->id]) }}">
@@ -342,29 +342,50 @@
                     </div>
                 </section>
 
-                <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm shadow-slate-200/70">
-                    <div class="flex flex-col gap-3 border-b border-slate-100 p-6 sm:flex-row sm:items-center sm:justify-between">
+                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                    <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <h2 class="text-2xl font-bold tracking-tight text-slate-950">Connection info</h2>
-                            <p class="mt-1 text-sm text-slate-500">Copyable commands and runtime details for this environment.</p>
+                            <h2 class="text-xl font-semibold tracking-tight text-slate-950">Connection info</h2>
+                            <p class="mt-1 text-sm text-slate-500">Connection commands and runtime details for this environment.</p>
                         </div>
-                        <x-badge tone="success">Copyable</x-badge>
+                        <x-badge tone="neutral">Technical</x-badge>
                     </div>
-                    <div class="bg-slate-50 p-6">
-                        <pre class="whitespace-pre-wrap break-words font-mono text-sm leading-7 text-slate-600">git clone {{ $site->git_remote_url ?: 'ssh://git@lifna/' . $site->slug . '.git' }}
-ssh lifna{{ '@' }}{{ $env->slug }}.{{ $site->slug }}
-drush {{ '@' }}{{ $env->slug }} status
-
-Database: MariaDB
-PHP: {{ $env->php_version ?: $site->php_version }}
-Redis: off
-Email: Lifna relay</pre>
+                    <div class="grid gap-4 bg-slate-50 p-5 lg:grid-cols-[minmax(0,1fr),220px]">
+                        <div class="space-y-2 font-mono text-sm leading-6 text-slate-700">
+                            @foreach (['git clone ' . ($site->git_remote_url ?: 'ssh://git@lifna/' . $site->slug . '.git'), 'ssh lifna@' . $env->slug . '.' . $site->slug, 'drush @' . $env->slug . ' status'] as $command)
+                                <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                                    <code class="min-w-0 flex-1 break-all">{{ $command }}</code>
+                                    <button type="button" data-copy-command="{{ $command }}"
+                                        class="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Copy command">
+                                        <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
+                                    </button>
+                                </div>
+                            @endforeach
+                        </div>
+                        <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm lg:grid-cols-1">
+                            <div>
+                                <dt class="text-slate-500">Database</dt>
+                                <dd class="mt-0.5 font-medium text-slate-900">MariaDB</dd>
+                            </div>
+                            <div>
+                                <dt class="text-slate-500">PHP</dt>
+                                <dd class="mt-0.5 font-medium text-slate-900">{{ $env->php_version ?: $site->php_version }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-slate-500">Redis</dt>
+                                <dd class="mt-0.5 font-medium text-slate-900">Off</dd>
+                            </div>
+                            <div>
+                                <dt class="text-slate-500">Email</dt>
+                                <dd class="mt-0.5 font-medium text-slate-900">Lifna relay</dd>
+                            </div>
+                        </dl>
                     </div>
                 </section>
 
-                <section id="sync-data" class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70">
+                <section id="sync-data" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="mb-5">
-                        <h2 class="text-2xl font-bold tracking-tight text-slate-950">Clone data</h2>
+                        <h2 class="text-xl font-semibold tracking-tight text-slate-950">Clone data</h2>
                         <p class="mt-1 text-sm text-slate-500">Pull code, database, or files from another environment into this one.</p>
                     </div>
                     @if (filled($syncWarning))
@@ -420,8 +441,8 @@ Email: Lifna relay</pre>
                 </section>
             </div>
 
-            <aside class="space-y-6">
-                <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70">
+            <aside class="space-y-5">
+                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2 class="text-xl font-bold tracking-tight text-slate-950">Environment health</h2>
@@ -483,7 +504,7 @@ Email: Lifna relay</pre>
                     @endif
                 </section>
 
-                <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70">
+                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2 class="text-xl font-bold tracking-tight text-slate-950">Deployment mode</h2>
@@ -501,7 +522,7 @@ Email: Lifna relay</pre>
                     </form>
                 </section>
 
-                <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70">
+                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2 class="text-xl font-bold tracking-tight text-slate-950">Tools</h2>
@@ -530,7 +551,7 @@ Email: Lifna relay</pre>
                 </section>
 
                 @if ($showEnvironmentManagement)
-                    <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70">
+                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                         <h2 class="text-xl font-bold tracking-tight text-slate-950">Custom domain</h2>
                         @if ($hasCustomDomain)
                             <code class="mt-4 block truncate rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-700">{{ $env->custom_domain }}</code>
@@ -568,7 +589,7 @@ Email: Lifna relay</pre>
                         @endif
                     </section>
 
-                    <section class="rounded-3xl border border-red-200 bg-red-50 p-6 shadow-sm shadow-red-100/70">
+                    <section class="rounded-xl border border-red-200 bg-red-50 p-5 shadow-sm shadow-red-100/70">
                         <h2 class="text-xl font-bold tracking-tight text-red-950">Danger zone</h2>
                         <div class="mt-4 space-y-2">
                             <form method="POST" action="{{ route('environments.sanitize', [$site->slug, $env->slug]) }}"
@@ -665,6 +686,22 @@ Email: Lifna relay</pre>
                         window.alert(message);
                     }
                 }
+            });
+
+            document.querySelectorAll('[data-copy-command]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    try {
+                        await navigator.clipboard.writeText(button.dataset.copyCommand || '');
+                        button.setAttribute('aria-label', 'Command copied');
+                        button.innerHTML = '<iconify-icon icon="lucide:check" class="text-base"></iconify-icon>';
+                        window.setTimeout(() => {
+                            button.setAttribute('aria-label', 'Copy command');
+                            button.innerHTML = '<iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>';
+                        }, 1500);
+                    } catch (error) {
+                        window.alert('Could not copy the command.');
+                    }
+                });
             });
 
             const queue = document.querySelector('[data-deployment-queue]');
