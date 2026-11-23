@@ -9,6 +9,7 @@ use App\Notifications\BackupFailedNotification;
 use App\Services\BackupService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Notification;
 
 test('manual backup failures notify the site owner and store the error', function (): void {
@@ -91,20 +92,23 @@ test('queued manual backup job completes an existing pending backup', function (
         ->and($site->fresh()->last_backup_at)->not->toBeNull();
 });
 
-test('new backups expire after the configured five day retention window', function (): void {
+test('new backups receive a GFS retention expiry', function (): void {
+    Carbon::setTestNow('2026-11-25 02:00:00');
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
 
-    config()->set('lifna.backup_retention_days', 5);
+    config()->set('lifna.backup.retention.daily', 7);
     app()->instance(SiteProvisioningService::class, new MockSiteProvisioningService);
 
     $backup = app(BackupService::class)->createManualBackup($site, $env, $user);
 
-    expect($backup->expires_at?->toDateString())->toBe(now()->addDays(5)->toDateString());
+    expect($backup->expires_at?->toDateString())->toBe(now()->addDays(7)->toDateString());
+
+    Carbon::setTestNow();
 });
 
-test('backup cleanup keeps only the configured retention window', function (): void {
+test('backup cleanup is disabled until pruning is explicitly enabled after a restore test', function (): void {
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id]);
     $basePath = storage_path('framework/testing/backups');
@@ -158,10 +162,10 @@ test('backup cleanup keeps only the configured retention window', function (): v
 
     $deleted = app(BackupService::class)->deleteExpiredBackups();
 
-    expect($deleted)->toBe(2)
-        ->and(file_exists($dbPath))->toBeFalse()
-        ->and(Backup::find($oldComplete->id))->toBeNull()
-        ->and(Backup::find($oldFailed->id))->toBeNull()
+    expect($deleted)->toBe(0)
+        ->and(file_exists($dbPath))->toBeTrue()
+        ->and(Backup::find($oldComplete->id))->not->toBeNull()
+        ->and(Backup::find($oldFailed->id))->not->toBeNull()
         ->and(Backup::find($recentFailed->id))->not->toBeNull();
 });
 

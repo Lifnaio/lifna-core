@@ -6,6 +6,8 @@ use RuntimeException;
 
 class BackupArchiveCryptor
 {
+    private const MAGIC = "LIFNA-BK1\0";
+
     private const HEADER_BYTES = 24;
 
     public function encrypt(string $source): string
@@ -19,15 +21,18 @@ class BackupArchiveCryptor
 
         try {
             $state = sodium_crypto_secretstream_xchacha20poly1305_init_push($this->key());
-            fwrite($output, $state[1]);
+            $this->write($output, self::MAGIC . $state[1]);
             while (! feof($input)) {
                 $chunk = fread($input, 1024 * 1024);
                 if ($chunk === false) {
                     throw new RuntimeException('Could not read backup archive during encryption.');
                 }
                 $tag = feof($input) ? SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL : SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE;
-                fwrite($output, sodium_crypto_secretstream_xchacha20poly1305_push($state[0], $chunk, '', $tag));
+                $this->write($output, sodium_crypto_secretstream_xchacha20poly1305_push($state[0], $chunk, '', $tag));
             }
+        } catch (\Throwable $e) {
+            @unlink($target);
+            throw $e;
         } finally {
             fclose($input);
             fclose($output);
@@ -49,15 +54,27 @@ class BackupArchiveCryptor
         $input = fopen($source, 'rb');
         $output = fopen($target, 'wb');
         if (! is_resource($input) || ! is_resource($output)) {
+            if (is_resource($input)) {
+                fclose($input);
+            }
+            if (is_resource($output)) {
+                fclose($output);
+            }
+            @unlink($target);
             throw new RuntimeException('Could not open encrypted backup archive.');
         }
 
         try {
+            $magic = fread($input, strlen(self::MAGIC));
+            if ($magic !== self::MAGIC) {
+                throw new RuntimeException('Encrypted backup format is not recognised.');
+            }
             $header = fread($input, self::HEADER_BYTES);
             if ($header === false || strlen($header) !== self::HEADER_BYTES) {
                 throw new RuntimeException('Encrypted backup header is invalid.');
             }
             $state = sodium_crypto_secretstream_xchacha20poly1305_init_pull($header, $this->key());
+            $final = false;
             while (! feof($input)) {
                 $chunk = fread($input, 1024 * 1024 + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES);
                 if ($chunk === false || $chunk === '') {
@@ -68,9 +85,15 @@ class BackupArchiveCryptor
                     throw new RuntimeException('Encrypted backup authentication failed.');
                 }
                 fwrite($output, $pulled[0]);
-                if ($pulled[1] === SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL && ! feof($input)) {
-                    throw new RuntimeException('Encrypted backup has trailing data.');
+                if ($pulled[1] === SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL) {
+                    if (! feof($input)) {
+                        throw new RuntimeException('Encrypted backup has trailing data.');
+                    }
+                    $final = true;
                 }
+            }
+            if (! $final) {
+                throw new RuntimeException('Encrypted backup is incomplete.');
             }
         } catch (\Throwable $e) {
             @unlink($target);
@@ -81,6 +104,19 @@ class BackupArchiveCryptor
         }
 
         return $target;
+    }
+
+    public function isEncryptedFile(string $source): bool
+    {
+        $handle = @fopen($source, 'rb');
+        if (! is_resource($handle)) {
+            return false;
+        }
+        try {
+            return fread($handle, strlen(self::MAGIC)) === self::MAGIC;
+        } finally {
+            fclose($handle);
+        }
     }
 
     private function key(): string
@@ -95,5 +131,14 @@ class BackupArchiveCryptor
         }
 
         return $key;
+    }
+
+    /** @param resource $handle */
+    private function write($handle, string $data): void
+    {
+        $written = fwrite($handle, $data);
+        if ($written !== strlen($data)) {
+            throw new RuntimeException('Could not write encrypted backup archive.');
+        }
     }
 }

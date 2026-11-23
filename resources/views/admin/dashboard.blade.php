@@ -160,6 +160,16 @@
         </x-card>
 
         <x-card title="Backup status" padding="p-0">
+            <div class="px-5 py-3 border-b border-slate-100 text-xs text-slate-600">
+                Control plane:
+                @if ($controlPlaneBackup)
+                    <span class="font-medium {{ $controlPlaneBackup->status === 'complete' ? 'text-emerald-700' : 'text-red-700' }}">{{ $controlPlaneBackup->status }}</span>
+                    · {{ $controlPlaneBackup->verified_at ? 'integrity verified' : 'not verified' }}
+                    · {{ $controlPlaneBackup->created_at->diffForHumans() }}
+                @else
+                    <span class="font-medium text-amber-700">no snapshot yet</span>
+                @endif
+            </div>
             @if ($recentBackups->isEmpty())
                 <x-empty-state icon="lucide:archive" title="No backup history" />
             @else

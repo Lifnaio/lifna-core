@@ -34,6 +34,8 @@ class RestoreBackupJob implements ShouldQueue
         $action = $this->actionId ? Action::find($this->actionId) : null;
         $action?->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
 
+        $dbArchive = null;
+        $filesArchive = null;
         try {
             $action?->progress(10, 'Backing up target before overwrite (rollback safety)...');
             // Take a fresh pre-restore backup of the target so the user can roll back
@@ -46,7 +48,7 @@ class RestoreBackupJob implements ShouldQueue
             $filesArchive = $backups->materializeForRestore($this->backup, 'files');
 
             $action?->progress(40, 'Restoring database into ' . $this->target->name . '...');
-            $db = $provisioner->restoreDatabase($this->target, $dbArchive);
+            $db = $provisioner->restoreDatabase($this->target, $dbArchive['path']);
             if (! $db['success']) {
                 $action?->fail('Database restore failed: ' . substr(trim((string) $db['output']), -2000));
 
@@ -54,7 +56,7 @@ class RestoreBackupJob implements ShouldQueue
             }
 
             $action?->progress(75, 'Restoring files into ' . $this->target->name . '...');
-            $files = $provisioner->restoreFiles($this->target, $filesArchive);
+            $files = $provisioner->restoreFiles($this->target, $filesArchive['path']);
             if (! $files['success']) {
                 $action?->fail('Files restore failed: ' . substr(trim((string) $files['output']), -2000));
 
@@ -83,11 +85,16 @@ class RestoreBackupJob implements ShouldQueue
                 'health_message' => 'Restored from backup #' . $this->backup->id,
             ]);
             $action?->succeed('Restore complete from backup #' . $this->backup->id . '.');
-            @unlink($dbArchive);
-            @unlink($filesArchive);
         } catch (\Throwable $e) {
             Log::error('Restore failed', ['backup_id' => $this->backup->id, 'error' => $e->getMessage()]);
             $action?->fail('Restore error: ' . $e->getMessage());
+        } finally {
+            if (is_array($dbArchive)) {
+                $backups->releaseMaterializedArchive($dbArchive);
+            }
+            if (is_array($filesArchive)) {
+                $backups->releaseMaterializedArchive($filesArchive);
+            }
         }
     }
 }

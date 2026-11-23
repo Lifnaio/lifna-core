@@ -130,7 +130,11 @@ return [
     'backup' => [
         // Keep disabled until the production recovery runbook has been reviewed.
         'enabled' => (bool) env('LIFNA_BACKUPS_ENABLED', false),
+        'pruning_enabled' => (bool) env('LIFNA_BACKUP_PRUNING_ENABLED', false),
         'encryption_key' => env('LIFNA_BACKUP_ENCRYPTION_KEY'),
+        'control_plane_dump_binary' => env('LIFNA_CONTROL_PLANE_DUMP_BINARY', 'mariadb-dump'),
+        'control_plane_timeout_seconds' => (int) env('LIFNA_CONTROL_PLANE_DUMP_TIMEOUT', 1800),
+        'control_plane_connection' => env('LIFNA_CONTROL_PLANE_CONNECTION', env('DB_CONNECTION', 'mysql')),
         'retention' => ['daily' => 7, 'weekly' => 4, 'monthly' => 3],
     ],
     'backup_offsite' => [

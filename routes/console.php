@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Schedule;
 
+// Control-plane snapshot runs first so application state is recoverable independently.
+Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping();
+
 // Daily automated backups at 2 AM
 Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping();
 
