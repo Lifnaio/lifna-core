@@ -139,7 +139,8 @@
                         <span class="truncate">Security updates</span>
                         @if (($item['badge'] ?? 0) > 0)
                             <span
-                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800">{{ $item['badge'] }}</span>
+                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800"
+                                aria-label="{{ $item['badge'] }} updates found">{{ $item['badge'] }}</span>
                         @endif
                     </a>
                 @endforeach

@@ -20,8 +20,8 @@ test('site navigation exposes the active page in the customer sidebar', function
     $html = $response->getContent();
 
     expect(substr_count((string) $html, 'aria-current="page"'))->toBe(2)
-        ->and($html)->toContain('Lifna Pilot')
-        ->and($html)->toContain('Drupal security updates')
+        ->and($html)->not->toContain('Lifna Pilot')
+        ->and($html)->toContain('Security updates')
         ->and($html)->toContain('Primary navigation')
         ->and($html)->toContain('Close navigation')
         ->and($html)->not->toContain('Project navigation');
@@ -78,7 +78,7 @@ test('project variables page is active under env variables, not settings', funct
         ->and($html)->toContain('Project variables');
 });
 
-test('site navigation shows Pilot task count when updates are found', function (): void {
+test('site navigation shows the security update count when updates are found', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'name' => 'Jane',
