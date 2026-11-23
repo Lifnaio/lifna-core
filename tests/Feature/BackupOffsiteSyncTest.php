@@ -37,6 +37,8 @@ test('completed backup archives can be mirrored to the offsite disk', function (
 
     Storage::disk('s3')->assertExists("production/demo/main/{$backup->id}/db/db_20260717010101.sql.gz");
     Storage::disk('s3')->assertExists("production/demo/main/{$backup->id}/files/files_20260717010101.tar.gz");
+    expect($backup->fresh()->offsite_status)->toBe('complete')
+        ->and($backup->fresh()->offsite_paths['db'])->toContain('/db/');
 });
 
 test('offsite sync reports missing local archives as a failure', function (): void {

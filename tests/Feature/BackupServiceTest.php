@@ -164,3 +164,11 @@ test('backup cleanup keeps only the configured retention window', function (): v
         ->and(Backup::find($oldFailed->id))->toBeNull()
         ->and(Backup::find($recentFailed->id))->not->toBeNull();
 });
+
+test('automated production backups stay disabled until recovery review enables them', function (): void {
+    config()->set('lifna.backup.enabled', false);
+
+    $this->artisan('lifna:backup-sites')
+        ->assertSuccessful()
+        ->expectsOutputToContain('disabled pending recovery-plan review');
+});

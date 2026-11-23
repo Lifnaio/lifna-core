@@ -127,6 +127,12 @@ return [
     'overlimit_threshold' => 1.00,
 
     'backup_retention_days' => (int) env('LIFNA_BACKUP_RETENTION_DAYS', 5),
+    'backup' => [
+        // Keep disabled until the production recovery runbook has been reviewed.
+        'enabled' => (bool) env('LIFNA_BACKUPS_ENABLED', false),
+        'encryption_key' => env('LIFNA_BACKUP_ENCRYPTION_KEY'),
+        'retention' => ['daily' => 7, 'weekly' => 4, 'monthly' => 3],
+    ],
     'backup_offsite' => [
         'disk' => env('LIFNA_BACKUP_OFFSITE_DISK'),
         'prefix' => env('LIFNA_BACKUP_OFFSITE_PREFIX', 'lifna-backups'),

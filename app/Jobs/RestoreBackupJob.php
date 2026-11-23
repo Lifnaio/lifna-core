@@ -29,7 +29,7 @@ class RestoreBackupJob implements ShouldQueue
         private readonly ?int $actionId = null,
     ) {}
 
-    public function handle(SiteProvisioningService $provisioner, ActionRecorder $recorder): void
+    public function handle(SiteProvisioningService $provisioner, ActionRecorder $recorder, \App\Services\BackupService $backups): void
     {
         $action = $this->actionId ? Action::find($this->actionId) : null;
         $action?->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
@@ -40,8 +40,13 @@ class RestoreBackupJob implements ShouldQueue
             app(\App\Services\BackupService::class)
                 ->createPreSyncBackup($this->target->site, $this->target);
 
+            $action?->progress(35, 'Verifying and materializing isolated restore archives...');
+            $backups->verifyBackupIntegrity($this->backup);
+            $dbArchive = $backups->materializeForRestore($this->backup, 'db');
+            $filesArchive = $backups->materializeForRestore($this->backup, 'files');
+
             $action?->progress(40, 'Restoring database into ' . $this->target->name . '...');
-            $db = $provisioner->restoreDatabase($this->target, $this->backup->db_path);
+            $db = $provisioner->restoreDatabase($this->target, $dbArchive);
             if (! $db['success']) {
                 $action?->fail('Database restore failed: ' . substr(trim((string) $db['output']), -2000));
 
@@ -49,7 +54,7 @@ class RestoreBackupJob implements ShouldQueue
             }
 
             $action?->progress(75, 'Restoring files into ' . $this->target->name . '...');
-            $files = $provisioner->restoreFiles($this->target, $this->backup->files_path);
+            $files = $provisioner->restoreFiles($this->target, $filesArchive);
             if (! $files['success']) {
                 $action?->fail('Files restore failed: ' . substr(trim((string) $files['output']), -2000));
 
@@ -78,6 +83,8 @@ class RestoreBackupJob implements ShouldQueue
                 'health_message' => 'Restored from backup #' . $this->backup->id,
             ]);
             $action?->succeed('Restore complete from backup #' . $this->backup->id . '.');
+            @unlink($dbArchive);
+            @unlink($filesArchive);
         } catch (\Throwable $e) {
             Log::error('Restore failed', ['backup_id' => $this->backup->id, 'error' => $e->getMessage()]);
             $action?->fail('Restore error: ' . $e->getMessage());

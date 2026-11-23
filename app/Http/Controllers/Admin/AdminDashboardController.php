@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Action;
 use App\Models\Agency;
+use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\Site;
 use App\Models\SupportTicket;
@@ -28,6 +29,8 @@ class AdminDashboardController extends Controller
                 ->where('created_at', '>=', now()->subDay())
                 ->count(),
             'projected_mrr_pence' => $activeSites * (int) config('lifna.base_price_pence', 2500),
+            'failed_backups_24h' => Backup::where('status', 'failed')->where('created_at', '>=', now()->subDay())->count(),
+            'unverified_backups' => Backup::where('status', 'complete')->whereNull('verified_at')->count(),
         ];
 
         $recentSites = Site::with('user')->latest()->take(10)->get();
@@ -39,7 +42,9 @@ class AdminDashboardController extends Controller
             ->where('type', 'deploy')->where('status', 'failed')
             ->where('created_at', '>=', now()->subDay())
             ->latest('id')->take(10)->get();
+        $recentBackups = Backup::with(['site', 'environment'])
+            ->latest('id')->take(10)->get();
 
-        return view('admin.dashboard', ['stats' => $stats, 'recentSites' => $recentSites, 'openTickets' => $openTickets, 'recentUsers' => $recentUsers, 'failedDeploys' => $failedDeploys]);
+        return view('admin.dashboard', ['stats' => $stats, 'recentSites' => $recentSites, 'openTickets' => $openTickets, 'recentUsers' => $recentUsers, 'failedDeploys' => $failedDeploys, 'recentBackups' => $recentBackups]);
     }
 }

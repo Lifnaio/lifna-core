@@ -10,6 +10,7 @@ use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class BackupService
 {
@@ -81,8 +82,12 @@ class BackupService
             $action?->fail('Backup failed: ' . $e->getMessage());
             Log::error('Backup failed', ['backup_id' => $backup->id, 'error' => $e->getMessage()]);
 
-            if ($this->shouldNotifyBackupFailure($backup->type) && $owner = $site->user) {
-                $owner->notify(new \App\Notifications\BackupFailedNotification($backup));
+            if ($this->shouldNotifyBackupFailure($backup->type)) {
+                $recipients = User::role('admin')->get();
+                if ($site->user) {
+                    $recipients->push($site->user);
+                }
+                $recipients->unique('id')->each->notify(new \App\Notifications\BackupFailedNotification($backup));
             }
         }
 
@@ -93,15 +98,22 @@ class BackupService
 
     private function createBackupRecord(Site $site, Environment $env, string $type, ?User $user, string $status): Backup
     {
-        $expiresAt = now()->addDays(config('lifna.backup_retention_days', 5));
+        $tier = $this->retentionTier();
+        $expiresAt = match ($tier) {
+            'monthly' => now()->addMonths((int) config('lifna.backup.retention.monthly', 3)),
+            'weekly' => now()->addWeeks((int) config('lifna.backup.retention.weekly', 4)),
+            default => now()->addDays((int) config('lifna.backup.retention.daily', 7)),
+        };
 
         /** @var Backup $backup */
         $backup = $site->backups()->create([
             'environment_id' => $env->id,
             'created_by' => $user?->id,
             'type' => $type,
+            'retention_tier' => $tier,
             'status' => $status,
             'storage_disk' => 'local',
+            'offsite_status' => config('lifna.backup.enabled') ? 'pending' : 'complete',
             'expires_at' => $expiresAt,
         ]);
 
@@ -128,9 +140,14 @@ class BackupService
             throw new \RuntimeException('Files dump failed: ' . trim((string) $filesResult['output']));
         }
 
-        $sizeBytes = (file_exists($dbPath) ? filesize($dbPath) : 0)
-            + (file_exists($filesPath) ? filesize($filesPath) : 0);
-        $checksum = file_exists($dbPath) ? md5_file($dbPath) : null;
+        if (config('lifna.backup.enabled')) {
+            $cryptor = app(BackupArchiveCryptor::class);
+            $dbPath = $cryptor->encrypt($dbPath);
+            $filesPath = $cryptor->encrypt($filesPath);
+        }
+
+        $sizeBytes = (file_exists($dbPath) ? filesize($dbPath) : 0) + (file_exists($filesPath) ? filesize($filesPath) : 0);
+        $checksum = file_exists($dbPath) ? hash_file('sha256', $dbPath) : null;
 
         $backup->update([
             'status' => 'complete',
@@ -139,6 +156,14 @@ class BackupService
             'size_bytes' => $sizeBytes,
             'checksum' => $checksum,
         ]);
+
+        if (config('lifna.backup.enabled')) {
+            $this->verifyBackupIntegrity($backup->fresh());
+            $sync = $this->syncCompletedBackupsOffsite($backup->id);
+            if ($sync['failed'] > 0) {
+                throw new \RuntimeException(implode('; ', $sync['messages']));
+            }
+        }
 
         $site->update(['last_backup_at' => now()]);
     }
@@ -166,11 +191,18 @@ class BackupService
 
     public function deleteExpiredBackups(): int
     {
+        // Retention pruning is intentionally held until the recovery plan is approved.
+        // This protects all historical recovery points during the migration to offsite backups.
+        if (! config('lifna.backup.enabled')) {
+            return 0;
+        }
+
         $count = 0;
         $configuredRetention = config('lifna.backup_retention_days', 5);
         $retentionDays = is_numeric($configuredRetention) ? (int) $configuredRetention : 5;
         $retentionCutoff = now()->subDays($retentionDays);
-        $expired = Backup::where('status', '!=', 'deleted')
+        $expired = Backup::where('status', 'complete')
+            ->where('offsite_status', 'complete')
             ->whereNull('deleted_at')
             ->where(function ($query) use ($retentionCutoff): void {
                 $query
@@ -180,6 +212,10 @@ class BackupService
             ->get();
 
         foreach ($expired as $backup) {
+            if ($this->isRetentionPoint($backup)) {
+                continue;
+            }
+
             $this->deleteBackupFiles($backup);
             $backup->update(['status' => 'deleted', 'deleted_at_storage' => now()]);
             $backup->delete();
@@ -247,6 +283,10 @@ class BackupService
 
                 try {
                     Storage::disk($disk)->put($remotePath, $stream);
+                    $remoteSize = Storage::disk($disk)->size($remotePath);
+                    if ($remoteSize !== filesize($path)) {
+                        throw new \RuntimeException("Remote {$kind} archive size does not match local archive.");
+                    }
                     $result['synced']++;
                     $result['messages'][] = "Synced backup #{$backup->id} {$kind} to {$disk}:{$remotePath}";
                 } catch (\Throwable $e) {
@@ -264,6 +304,18 @@ class BackupService
                         fclose($stream);
                     }
                 }
+            }
+
+            if ($result['failed'] === 0) {
+                $paths = [];
+                foreach ($this->backupArchivePaths($backup) as $kind => $path) {
+                    if ($path) {
+                        $paths[$kind] = $this->offsiteBackupPath($backup, $kind, $path, $prefix);
+                    }
+                }
+                $backup->update(['storage_disk' => $disk, 'offsite_status' => 'complete', 'offsite_paths' => $paths]);
+            } else {
+                $backup->update(['offsite_status' => 'failed']);
             }
         }
 
@@ -294,5 +346,128 @@ class BackupService
         $filename = basename($path);
 
         return trim("{$prefix}/{$site}/{$environment}/{$backup->id}/{$kind}/{$filename}", '/');
+    }
+
+    public function verifyBackupIntegrity(Backup $backup): void
+    {
+        $cryptor = app(BackupArchiveCryptor::class);
+        $checksums = [];
+        foreach (['db_path' => 'db', 'files_path' => 'files'] as $field => $kind) {
+            $path = $backup->$field;
+            if (! $path || ! is_file($path)) {
+                throw new \RuntimeException("Backup {$kind} archive is missing.");
+            }
+            $temporary = Str::endsWith($path, '.enc') ? $cryptor->decryptToTemporaryFile($path) : $path;
+            try {
+                $result = $kind === 'db'
+                    ? $this->validateGzip($temporary)
+                    : $this->validateTar($temporary);
+                if (! $result) {
+                    throw new \RuntimeException("Backup {$kind} archive failed its isolated integrity test.");
+                }
+                $checksums[] = hash_file('sha256', $path);
+            } finally {
+                if ($temporary !== $path) {
+                    @unlink($temporary);
+                }
+            }
+        }
+        $backup->update([
+            'integrity_checksum' => hash('sha256', implode('', $checksums)),
+            'verified_at' => now(),
+        ]);
+    }
+
+    /**
+     * Returns a plaintext archive in an isolated temporary file. The caller must unlink it.
+     * It falls back to the verified offsite object after a host-loss recovery.
+     */
+    public function materializeForRestore(Backup $backup, string $kind): string
+    {
+        $field = $kind === 'db' ? 'db_path' : 'files_path';
+        $path = $backup->$field;
+        if (! $path || ! is_file($path)) {
+            $remote = $backup->offsite_paths[$kind] ?? null;
+            if (! $remote || ! $backup->storage_disk) {
+                throw new \RuntimeException("No {$kind} archive is available for backup #{$backup->id}.");
+            }
+            $path = tempnam(sys_get_temp_dir(), 'lifna-offsite-');
+            if ($path === false) {
+                throw new \RuntimeException('Could not allocate a recovery file.');
+            }
+            $stream = Storage::disk($backup->storage_disk)->readStream($remote);
+            if (! is_resource($stream)) {
+                throw new \RuntimeException("Could not download {$kind} archive from offsite storage.");
+            }
+            $destination = fopen($path, 'wb');
+            stream_copy_to_stream($stream, $destination);
+            fclose($stream);
+            fclose($destination);
+        }
+
+        if (Str::endsWith($path, '.enc')) {
+            $plain = app(BackupArchiveCryptor::class)->decryptToTemporaryFile($path);
+            if (str_starts_with(basename($path), 'lifna-offsite-')) {
+                @unlink($path);
+            }
+
+            return $plain;
+        }
+
+        return $path;
+    }
+
+    private function validateGzip(string $path): bool
+    {
+        $handle = gzopen($path, 'rb');
+        if ($handle === false) {
+            return false;
+        }
+        while (! gzeof($handle)) {
+            if (gzread($handle, 1024 * 1024) === false) {
+                gzclose($handle);
+
+                return false;
+            }
+        }
+        gzclose($handle);
+
+        return true;
+    }
+
+    private function validateTar(string $path): bool
+    {
+        try {
+            $archive = new \PharData($path);
+
+            return iterator_count($archive) >= 0;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function retentionTier(): string
+    {
+        if (now()->isSameDay(now()->startOfMonth())) {
+            return 'monthly';
+        }
+
+        return now()->isMonday() ? 'weekly' : 'daily';
+    }
+
+    private function isRetentionPoint(Backup $backup): bool
+    {
+        $limits = config('lifna.backup.retention');
+        $limit = (int) ($limits[$backup->retention_tier] ?? $limits['daily']);
+
+        return Backup::query()
+            ->where('environment_id', $backup->environment_id)
+            ->where('retention_tier', $backup->retention_tier)
+            ->where('status', 'complete')
+            ->where('offsite_status', 'complete')
+            ->latest('created_at')
+            ->take($limit)
+            ->pluck('id')
+            ->contains($backup->id);
     }
 }
