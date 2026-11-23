@@ -352,31 +352,40 @@
                     </div>
                     <div class="grid gap-4 bg-slate-50 p-5 lg:grid-cols-[minmax(0,1fr),220px]">
                         <div class="space-y-2 font-mono text-sm leading-6 text-slate-700">
-                            @foreach ([
-                                'git clone ' . ($site->git_remote_url ?: 'ssh://git@lifna/' . $site->slug . '.git'),
-                                'ssh lifna@' . $env->slug . '.' . $site->slug,
-                                'drush @' . $env->slug . ' status',
-                            ] as $command)
+                            @foreach (['git clone ' . ($site->git_remote_url ?: 'ssh://git@lifna/' . $site->slug . '.git'), 'ssh lifna@' . $env->slug . '.' . $site->slug, 'drush @' . $env->slug . ' status'] as $command)
                                 <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
                                     <code class="min-w-0 flex-1 break-all">{{ $command }}</code>
-                                    <button type="button" data-copy-command="{{ $command }}" class="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Copy command">
+                                    <button type="button" data-copy-command="{{ $command }}"
+                                        class="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Copy command">
                                         <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
                                     </button>
                                 </div>
                             @endforeach
                         </div>
                         <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm lg:grid-cols-1">
-                            <div><dt class="text-slate-500">Database</dt><dd class="mt-0.5 font-medium text-slate-900">MariaDB</dd></div>
-                            <div><dt class="text-slate-500">PHP</dt><dd class="mt-0.5 font-medium text-slate-900">{{ $env->php_version ?: $site->php_version }}</dd></div>
-                            <div><dt class="text-slate-500">Redis</dt><dd class="mt-0.5 font-medium text-slate-900">Off</dd></div>
-                            <div><dt class="text-slate-500">Email</dt><dd class="mt-0.5 font-medium text-slate-900">Lifna relay</dd></div>
+                            <div>
+                                <dt class="text-slate-500">Database</dt>
+                                <dd class="mt-0.5 font-medium text-slate-900">MariaDB</dd>
+                            </div>
+                            <div>
+                                <dt class="text-slate-500">PHP</dt>
+                                <dd class="mt-0.5 font-medium text-slate-900">{{ $env->php_version ?: $site->php_version }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-slate-500">Redis</dt>
+                                <dd class="mt-0.5 font-medium text-slate-900">Off</dd>
+                            </div>
+                            <div>
+                                <dt class="text-slate-500">Email</dt>
+                                <dd class="mt-0.5 font-medium text-slate-900">Lifna relay</dd>
+                            </div>
                         </dl>
                     </div>
                 </section>
 
                 <section id="sync-data" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="mb-5">
-                            <h2 class="text-xl font-semibold tracking-tight text-slate-950">Clone data</h2>
+                        <h2 class="text-xl font-semibold tracking-tight text-slate-950">Clone data</h2>
                         <p class="mt-1 text-sm text-slate-500">Pull code, database, or files from another environment into this one.</p>
                     </div>
                     @if (filled($syncWarning))

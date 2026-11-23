@@ -81,7 +81,8 @@
                     <p class="mt-1 text-sm text-slate-500">Full command output for diagnosing this {{ strtolower($action->type_label) }}.</p>
                 </div>
                 @if ($action->log)
-                    <button type="button" data-copy-action-log class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    <button type="button" data-copy-action-log
+                        class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                         <iconify-icon icon="lucide:copy" class="text-sm"></iconify-icon>
                         <span>Copy log</span>
                     </button>
