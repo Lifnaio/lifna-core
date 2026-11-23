@@ -25,7 +25,6 @@
     $elapsed = $action->started_at ? abs(now()->diffInSeconds($action->started_at)) : 0;
     $elapsedLabel = $elapsed < 60 ? $elapsed . 's' : intdiv($elapsed, 60) . 'm ' . $elapsed % 60 . 's';
     $progressPct = max(0, min(100, $action->progress ?? 0));
-    $actionSteps = $action->steps ?? [];
     $isComplete = in_array($action->status, ['success', 'failed', 'cancelled'], true);
     $stateTone = match ($action->status) {
         'success' => 'emerald',
@@ -51,7 +50,7 @@
     };
 @endphp
 <div data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}"
-    class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" role="status" aria-live="polite" tabindex="-1">
+    class="rounded-xl border border-slate-200 bg-white p-5 shadow-md shadow-slate-200/70 sm:p-6" role="status" aria-live="polite" tabindex="-1">
     <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
             <div class="flex items-center gap-3">
@@ -108,58 +107,6 @@
             style="background: linear-gradient(90deg, transparent 0%, rgba(168,85,247,.6) 50%, transparent 100%); background-size: 30% 100%; background-repeat: no-repeat; animation: lifna-shimmer 1.6s linear infinite;">
         </div>
     </div>
-    @if ($actionSteps)
-        <details class="mt-4 border-t border-slate-200 pt-4" data-operation-steps-disclosure>
-            <summary class="cursor-pointer text-sm font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                Show {{ count($actionSteps) }} deployment steps
-            </summary>
-        <ol data-operation-steps class="mt-4 space-y-0" aria-label="Operation steps">
-            @foreach ($actionSteps as $operationStep)
-                @php
-                    $stepStatus = $operationStep['status'] ?? 'pending';
-                    $contentTone = match ($stepStatus) {
-                        'success' => 'text-slate-900',
-                        'failed' => 'text-red-800',
-                        'warning' => 'text-amber-800',
-                        'running' => 'rounded-md bg-purple-50 px-3 py-2 text-purple-950 font-semibold',
-                        default => 'text-slate-600',
-                    };
-                    $iconTone = match ($stepStatus) {
-                        'success' => 'border-emerald-500 bg-emerald-500 text-white',
-                        'failed' => 'border-red-600 text-red-600',
-                        'warning' => 'border-amber-600 text-amber-600',
-                        'running' => 'border-purple-600 text-purple-700',
-                        default => 'border-slate-300 text-slate-400',
-                    };
-                @endphp
-                <li data-operation-step data-step-key="{{ $operationStep['key'] }}"
-                    class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-3">
-                    <div class="flex flex-col items-center" aria-hidden="true">
-                        <span data-step-icon
-                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-white' }} {{ $iconTone }}">
-                            @if ($stepStatus === 'success')
-                                <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
-                            @elseif ($stepStatus === 'failed')
-                                <iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>
-                            @elseif ($stepStatus === 'warning')
-                                <iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>
-                            @elseif ($stepStatus === 'running')
-                                <iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>
-                            @else
-                                <span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>
-                            @endif
-                        </span>
-                        @if (!$loop->last)
-                            <span class="w-px flex-1 bg-slate-200"></span>
-                        @endif
-                    </div>
-                    <span data-step-content
-                        class="min-h-7 min-w-0 break-words pb-3 text-sm font-medium leading-6 {{ $contentTone }}">{{ $operationStep['label'] }}</span>
-                </li>
-            @endforeach
-        </ol>
-        </details>
-    @endif
     <details class="mt-4 border-t border-slate-200 pt-4" data-operation-log>
         <summary class="cursor-pointer text-sm font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">Show
             live logs</summary>
