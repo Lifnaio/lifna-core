@@ -44,12 +44,17 @@
             background: #F8FAFC;
         }
 
-        @media (min-width: 1024px) {
+        @media (min-width: 0px) {
             #desktop-sidebar {
-                --sidebar-expanded-width: 236px;
-                --sidebar-collapsed-width: 72px;
+                --sidebar-expanded-width: 224px;
+                --sidebar-collapsed-width: 64px;
                 width: var(--sidebar-expanded-width);
                 transition: width 150ms ease;
+                background:
+                    radial-gradient(circle at 50% 38%, rgba(236, 223, 255, .7), transparent 36%),
+                    linear-gradient(135deg, #ffffff 0%, #f9f7ff 52%, #f4f2fb 100%);
+                border-color: #d8d8e4;
+                box-shadow: 0 18px 42px rgba(35, 30, 63, .14);
             }
 
             #desktop-sidebar.sidebar-collapsed {
@@ -104,6 +109,27 @@
                 height: 48px;
             }
 
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle],
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle]:hover {
+                padding: 0;
+                background: transparent;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-account-avatar] {
+                transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle]:hover [data-account-avatar],
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle]:focus-visible [data-account-avatar] {
+                background: #f3e8ff;
+                box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.12);
+                transform: scale(1.04);
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-account-options] {
+                display: none;
+            }
+
             #desktop-sidebar.sidebar-collapsed [data-project-switcher] {
                 display: flex;
                 width: 48px;
@@ -138,6 +164,16 @@
                 border: 0;
                 background: transparent;
                 padding: 0;
+            }
+
+            #desktop-sidebar.sidebar-collapsed {
+                overflow: visible;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-menu] {
+                left: calc(100% + 8px);
+                right: auto;
+                width: var(--sidebar-expanded-width);
             }
         }
 
@@ -248,9 +284,7 @@
                 ->first();
         }
         $contextEnvironment ??= $contextSite?->productionEnvironment;
-        $useTopChrome =
-            $topChrome ??
-            !$contextSite && !request()->routeIs('admin.*') && !request()->routeIs('agency.*') && !request()->routeIs('account.password.required');
+        $useTopChrome = $topChrome ?? false;
     @endphp
 
     @if ($useTopChrome)
@@ -331,7 +365,7 @@
     @else
         <div class="min-h-full flex">
             {{-- Mobile sidebar overlay --}}
-            <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-40 hidden">
+            <div id="mobile-sidebar" class="hidden fixed inset-0 z-40">
                 <div class="fixed inset-0 bg-slate-900/50" data-sidebar-close></div>
                 <aside data-mobile-sidebar-panel tabindex="-1" role="dialog" aria-modal="true" aria-label="Lifna navigation"
                     class="fixed inset-y-0 left-0 w-72 border-r border-slate-200 bg-white shadow-2xl flex flex-col">
@@ -345,7 +379,8 @@
             </div>
 
             {{-- Desktop sidebar --}}
-            <aside id="desktop-sidebar" class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-shrink-0 border-r border-slate-200 bg-white">
+            <aside id="desktop-sidebar"
+                class="sticky top-4 my-4 ml-3 flex h-[calc(100vh-2rem)] flex-shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-200/70">
                 <div class="flex flex-col w-full">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
@@ -358,7 +393,7 @@
 
             {{-- Main content --}}
             <div class="flex-1 flex flex-col min-w-0">
-                <div class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                <div class="hidden bg-white border-b border-slate-200 px-4 py-3 items-center justify-between">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
                         <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
                     </a>
@@ -370,8 +405,13 @@
                 </div>
 
                 <main class="flex-1 overflow-y-auto">
-                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                        <div class="space-y-3 mb-4">
+                    <div class="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-6 lg:px-8">
+                        <div @class([
+                            'space-y-3',
+                            'mb-4' =>
+                                session()->hasAny(['success', 'error', 'warning', 'info']) ||
+                                $errors->any(),
+                        ])>
                             @if (session('success'))
                                 <x-toast tone="success">{{ session('success') }}</x-toast>
                             @endif
@@ -427,16 +467,16 @@
                         const content = item.querySelector('[data-step-content]');
                         const state = step.status || 'pending';
                         if (content) {
-                            content.className = 'min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 ' + (
+                            content.className = 'min-h-7 min-w-0 break-words pb-3 text-sm font-medium leading-6 ' + (
                                 state === 'success' ? 'text-slate-900' :
                                 state === 'failed' ? 'text-red-800' :
                                 state === 'warning' ? 'text-amber-800' :
-                                state === 'running' ? 'rounded-full bg-purple-50 px-6 py-3 text-purple-950 font-bold' :
+                                state === 'running' ? 'rounded-md bg-purple-50 px-3 py-2 text-purple-950 font-semibold' :
                                 'text-slate-600'
                             );
                         }
                         if (icon) {
-                            icon.className = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-white sm:h-9 sm:w-9 ' +
+                            icon.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 bg-white ' +
                                 (
                                     state === 'success' ? 'border-emerald-500 bg-emerald-500 text-white' :
                                     state === 'failed' ? 'border-red-600 text-red-600' :
@@ -536,7 +576,7 @@
                     document.body.classList.toggle('overflow-hidden', isOpen);
 
                     if (isOpen) {
-                        sidebar.querySelector('[data-sidebar-close]')?.focus();
+                        sidebar.querySelector('button[data-sidebar-close]')?.focus();
                     }
                 };
 

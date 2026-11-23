@@ -2,14 +2,14 @@
 
 @php
     $navLinkBase =
-        'group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
-    $navLinkActive = 'bg-purple-700 text-white shadow-sm shadow-purple-900/20';
-    $navLinkInactive = 'text-slate-600 hover:bg-slate-100 hover:text-slate-950';
-    $navIconBase = 'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors';
-    $navIconActive = 'bg-white/15 text-white';
-    $navIconInactive = 'text-slate-400 group-hover:bg-white group-hover:text-slate-700';
-    $navMarkerBase = 'absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-purple-700 transition-opacity';
-    $sectionLabelClass = 'px-3 mb-2 truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400';
+        'group relative flex min-h-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
+    $navLinkActive = 'bg-purple-100/90 text-purple-700';
+    $navLinkInactive = 'text-slate-900 hover:bg-white/70';
+    $navIconBase = 'flex h-6 w-6 flex-shrink-0 items-center justify-center transition-colors';
+    $navIconActive = 'text-purple-700';
+    $navIconInactive = 'text-slate-800';
+    $navMarkerBase = 'hidden';
+    $sectionLabelClass = 'px-3 mb-2 truncate text-xs font-medium uppercase tracking-wide text-slate-500';
     $siteStatusTone = match ($contextSite?->status) {
         'active' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
         'provisioning' => 'bg-sky-50 text-sky-700 ring-sky-200',
@@ -20,11 +20,11 @@
 @endphp
 
 {{-- Logo + project switcher --}}
-<div class="px-4 pt-4 pb-3">
-    <div data-sidebar-header class="grid grid-cols-[minmax(0,1fr)_40px] items-center gap-1 px-1 pb-3">
+<div class="px-2 pt-2 pb-2">
+    <div data-sidebar-header class="grid grid-cols-[minmax(0,1fr)_32px] items-center gap-1 px-1 pb-2">
         <a href="{{ route('dashboard') }}" data-sidebar-brand
             class="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-300">
-            <x-application-logo markClass="w-10 h-10 rounded-xl" textClass="text-2xl font-extrabold tracking-tight text-slate-950" />
+            <x-application-logo markClass="h-7 w-7 rounded-lg" textClass="text-xl font-bold tracking-tight text-slate-950" />
         </a>
         <button type="button" data-sidebar-expand-brand title="Expand sidebar"
             class="hidden h-12 w-12 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
@@ -35,37 +35,29 @@
             <iconify-icon data-sidebar-expand-icon icon="lucide:panel-left-open" class="hidden text-xl" aria-hidden="true"></iconify-icon>
         </button>
         <button type="button" data-sidebar-collapse
-            class="hidden h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 lg:flex"
+            class="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
             aria-label="Collapse sidebar" aria-controls="desktop-sidebar" aria-expanded="true">
             <iconify-icon icon="lucide:panel-left-close" class="text-xl"></iconify-icon>
         </button>
         <button type="button" data-sidebar-close
-            class="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
+            class="hidden h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
             aria-label="Close navigation">
             <iconify-icon icon="lucide:x" class="text-xl"></iconify-icon>
         </button>
     </div>
 
     @if ($contextSite)
-        <div class="relative mt-4" data-project-switcher>
+        <div class="relative" data-project-switcher>
             <button type="button" data-project-toggle aria-haspopup="menu" aria-expanded="false"
-                class="group w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left shadow-sm shadow-slate-200/60 transition-colors hover:border-purple-200 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
-                <span class="flex items-start gap-3">
-                    <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 text-purple-700 ring-1 ring-purple-200">
-                        <iconify-icon icon="lucide:folder-kanban" class="text-lg"></iconify-icon>
+                class="group w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-left shadow-sm transition-colors hover:border-purple-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+                <span class="flex items-center gap-2">
+                    <span class="flex h-6 w-6 flex-shrink-0 items-center justify-center text-slate-500">
+                        <iconify-icon icon="lucide:folder" class="text-base"></iconify-icon>
                     </span>
                     <span class="min-w-0 flex-1">
-                        <span class="flex items-center justify-between gap-2">
-                            <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Current site</span>
-                            <iconify-icon icon="lucide:chevrons-up-down"
-                                class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-slate-700"></iconify-icon>
-                        </span>
-                        <span data-site-switcher-label class="mt-1 block truncate text-sm font-bold text-slate-950">{{ $contextSite->name }}</span>
-                        <span
-                            class="mt-2 inline-flex max-w-full items-center rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ring-1 {{ $siteStatusTone }}">
-                            {{ str_replace('_', ' ', $contextSite->status) }}
-                        </span>
+                        <span data-site-switcher-label class="block truncate text-sm font-medium text-slate-800">{{ $contextSite->name }}</span>
                     </span>
+                    <iconify-icon icon="lucide:chevrons-up-down" class="flex-shrink-0 text-slate-400"></iconify-icon>
                 </span>
             </button>
             <div data-project-menu role="menu" aria-label="Switch project"
@@ -94,9 +86,9 @@
     @endif
 </div>
 
-<nav class="flex-1 space-y-5 overflow-y-auto px-3 pb-4" aria-label="Primary navigation">
+<nav class="flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Primary navigation">
     {{-- Top-level nav --}}
-    <div class="space-y-1 rounded-2xl border border-slate-200 bg-slate-50 p-1">
+    <div class="space-y-1">
         @php($dashboardActive = request()->routeIs('dashboard'))
         <a href="{{ route('dashboard') }}" @if ($dashboardActive) aria-current="page" @endif
             class="{{ $navLinkBase }} {{ $dashboardActive ? $navLinkActive : $navLinkInactive }}">
@@ -138,34 +130,23 @@
                         @endif
                     </a>
                 @endforeach
-            </div>
-        </div>
-
-        {{-- Lifna Pilot --}}
-        <div>
-            <div class="mb-2 flex items-center gap-2 px-3">
-                <x-application-logo :showText="false" markClass="h-5 w-5 rounded-md shadow-none" />
-                <p class="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Lifna Pilot</p>
-            </div>
-            <div class="space-y-1">
                 @foreach ($pilotNav as $item)
                     <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
                         class="{{ $navLinkBase }} {{ $item['active'] ? $navLinkActive : $navLinkInactive }}">
-                        <span aria-hidden="true"
-                            class="{{ $navMarkerBase }} {{ $item['active'] ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                         <span class="{{ $navIconBase }} {{ $item['active'] ? $navIconActive : $navIconInactive }}">
-                            <iconify-icon icon="{{ $item['icon'] }}" class="text-lg"></iconify-icon>
+                            <iconify-icon icon="lucide:shield-check" class="text-lg"></iconify-icon>
                         </span>
-                        <span class="truncate">{{ $item['label'] }}</span>
+                        <span class="truncate">Security updates</span>
                         @if (($item['badge'] ?? 0) > 0)
                             <span
-                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800 ring-1 ring-purple-200"
+                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800"
                                 aria-label="{{ $item['badge'] }} updates found">{{ $item['badge'] }}</span>
                         @endif
                     </a>
                 @endforeach
             </div>
         </div>
+
     @endif
 
     {{-- Workspace --}}
@@ -247,26 +228,35 @@
 </nav>
 
 {{-- User block at bottom --}}
-<div class="border-t border-slate-200 bg-slate-50 p-3">
+<div class="relative border-t border-slate-200/80 bg-transparent p-3">
     <a href="{{ route('account.show') }}" data-account-toggle
         class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
-        <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 ring-1 ring-purple-200">
+        <div data-account-avatar class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 ring-1 ring-purple-200">
             <span class="text-sm font-semibold text-purple-700">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
         </div>
         <div data-account-details class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-slate-900 truncate">{{ auth()->user()->name }}</p>
             <p class="text-xs text-slate-500 truncate">{{ auth()->user()->email }}</p>
         </div>
-        <iconify-icon icon="lucide:settings" class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-slate-600"></iconify-icon>
     </a>
-    <form method="POST" action="{{ route('logout') }}" class="mt-1">
-        @csrf
-        <button type="submit"
-            class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-500 hover:bg-white hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
-            <iconify-icon icon="lucide:log-out" class="text-sm"></iconify-icon>
-            <span>Sign out</span>
-        </button>
-    </form>
+    <button type="button" data-account-options aria-expanded="false" aria-controls="account-quick-links"
+        class="absolute right-5 bottom-6 rounded-md p-1 text-slate-700 transition-colors hover:bg-purple-100 hover:text-purple-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-300"
+        aria-label="Account options"><iconify-icon icon="lucide:ellipsis" class="text-xl"></iconify-icon></button>
+    <div id="account-quick-links" data-account-menu
+        class="absolute bottom-[calc(100%+0.5rem)] right-3 z-40 hidden w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/15">
+        <a href="{{ route('account.show') }}"
+            class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><iconify-icon
+                icon="lucide:user-round"></iconify-icon>Account</a>
+        <a href="{{ route('support.index') }}"
+            class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><iconify-icon
+                icon="lucide:life-buoy"></iconify-icon>Support</a>
+        <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-100 pt-1">
+            @csrf
+            <button type="submit"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"><iconify-icon
+                    icon="lucide:log-out"></iconify-icon>Sign out</button>
+        </form>
+    </div>
 </div>
 
 <script>
@@ -301,6 +291,18 @@
         };
 
         bindSidebarCollapse();
+
+        document.querySelectorAll('[data-account-options]').forEach(button => {
+            if (button.dataset.accountMenuReady === 'true') return;
+            const menu = button.parentElement?.querySelector('[data-account-menu]');
+            if (!menu) return;
+            button.addEventListener('click', () => {
+                const isOpen = !menu.classList.contains('hidden');
+                menu.classList.toggle('hidden', isOpen);
+                button.setAttribute('aria-expanded', String(!isOpen));
+            });
+            button.dataset.accountMenuReady = 'true';
+        });
 
         const bindSwitchers = () => {
             document.querySelectorAll('[data-project-switcher]').forEach(switcher => {
