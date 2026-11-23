@@ -48,8 +48,8 @@
                                 class="text-slate-500 hover:text-slate-900 px-1.5 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">
                                 <iconify-icon icon="lucide:copy" class="text-sm"></iconify-icon><span class="sr-only">Copy</span>
                             </button>
-                            <button type="button" data-envvar-action="edit" data-key="{{ $key }}"
-                                class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">Edit</button>
+                            <a href="{{ route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]) }}" data-envvar-action="edit" data-key="{{ $key }}"
+                                class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">Edit</a>
                             <form method="POST" action="{{ route('environments.delete-env-var', [$site->slug, $env->slug, $key]) }}"
                                 onsubmit="return confirm('Remove {{ $key }} override? The inherited value (if any) will take effect after container restart.')">
                                 @csrf @method('DELETE')
@@ -57,8 +57,8 @@
                                     class="text-xs text-red-700 hover:text-red-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-red-500/30">Remove</button>
                             </form>
                         @else
-                            <button type="button" data-envvar-action="edit" data-key="{{ $key }}"
-                                class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">Override</button>
+                            <a href="{{ route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]) }}" data-envvar-action="edit" data-key="{{ $key }}"
+                                class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">Override</a>
                         @endif
                     </li>
                 @endforeach
@@ -68,12 +68,12 @@
 
     {{-- Add or edit --}}
     <x-card id="env-var-form-card">
-        <x-slot:title id="env-var-form-heading">Add a variable</x-slot:title>
+        <x-slot:title id="env-var-form-heading">{{ $editKey ? 'Edit ' . $editKey : 'Add a variable' }}</x-slot:title>
         <form id="env-var-form" method="POST" action="{{ route('environments.set-env-var', [$site->slug, $env->slug]) }}" class="space-y-3">
             @csrf
             <div>
                 <label for="env-var-key" class="block text-xs font-medium text-slate-700 mb-1">Name</label>
-                <input type="text" name="key" id="env-var-key" placeholder="STRIPE_SECRET_KEY" required pattern="[A-Z][A-Z0-9_]*"
+                <input type="text" name="key" id="env-var-key" value="{{ $editKey }}" placeholder="STRIPE_SECRET_KEY" required pattern="[A-Z][A-Z0-9_]*" @readonly($editKey)
                     aria-describedby="env-var-key-hint"
                     class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
                 <p id="env-var-key-hint" class="text-xs text-slate-500 mt-1 flex items-center gap-1">
@@ -83,7 +83,7 @@
             </div>
             <div>
                 <label for="env-var-value" class="block text-xs font-medium text-slate-700 mb-1">Value</label>
-                <input type="password" name="value" id="env-var-value" placeholder="sk_test_..." required autocomplete="new-password"
+                <input type="password" name="value" id="env-var-value" placeholder="{{ $editKey ? 'New value (current is encrypted)' : 'sk_test_...' }}" required autocomplete="new-password"
                     aria-describedby="env-var-value-hint"
                     class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
                 <p id="env-var-value-hint" class="text-xs text-slate-500 mt-1 flex items-center gap-1">
@@ -93,7 +93,7 @@
             </div>
             <div class="flex justify-end gap-2">
                 <button type="button" id="env-var-cancel"
-                    class="px-4 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 hidden focus:outline-none focus:ring-2 focus:ring-purple-500/30">Cancel</button>
+                    class="px-4 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 {{ $editKey ? '' : 'hidden' }} focus:outline-none focus:ring-2 focus:ring-purple-500/30">Cancel</button>
                 <x-button variant="primary">Save &amp; restart container</x-button>
             </div>
         </form>
@@ -151,7 +151,10 @@ $databases['default']['default']['password'] = getenv('DB_PASSWORD');"
 
         cancel.addEventListener('click', exitEditMode);
         document.querySelectorAll('[data-envvar-action="edit"]').forEach(btn => {
-            btn.addEventListener('click', () => enterEditMode(btn.dataset.key));
+            btn.addEventListener('click', (event) => {
+                event.preventDefault();
+                enterEditMode(btn.dataset.key);
+            });
         });
         document.querySelectorAll('[data-envvar-action="copy"]').forEach(btn => {
             btn.addEventListener('click', async () => {
