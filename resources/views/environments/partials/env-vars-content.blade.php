@@ -48,7 +48,8 @@
                                 class="text-slate-500 hover:text-slate-900 px-1.5 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">
                                 <iconify-icon icon="lucide:copy" class="text-sm"></iconify-icon><span class="sr-only">Copy</span>
                             </button>
-                            <a href="{{ route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]) }}" data-envvar-action="edit" data-key="{{ $key }}"
+                            <a href="{{ route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]) }}"
+                                data-envvar-action="edit" data-key="{{ $key }}"
                                 class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">Edit</a>
                             <form method="POST" action="{{ route('environments.delete-env-var', [$site->slug, $env->slug, $key]) }}"
                                 onsubmit="return confirm('Remove {{ $key }} override? The inherited value (if any) will take effect after container restart.')">
@@ -57,7 +58,8 @@
                                     class="text-xs text-red-700 hover:text-red-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-red-500/30">Remove</button>
                             </form>
                         @else
-                            <a href="{{ route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]) }}" data-envvar-action="edit" data-key="{{ $key }}"
+                            <a href="{{ route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]) }}"
+                                data-envvar-action="edit" data-key="{{ $key }}"
                                 class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30">Override</a>
                         @endif
                     </li>
@@ -73,8 +75,8 @@
             @csrf
             <div>
                 <label for="env-var-key" class="block text-xs font-medium text-slate-700 mb-1">Name</label>
-                <input type="text" name="key" id="env-var-key" value="{{ $editKey }}" placeholder="STRIPE_SECRET_KEY" required pattern="[A-Z][A-Z0-9_]*" @readonly($editKey)
-                    aria-describedby="env-var-key-hint"
+                <input type="text" name="key" id="env-var-key" value="{{ $editKey }}" placeholder="STRIPE_SECRET_KEY" required
+                    pattern="[A-Z][A-Z0-9_]*" @readonly($editKey) aria-describedby="env-var-key-hint"
                     class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
                 <p id="env-var-key-hint" class="text-xs text-slate-500 mt-1 flex items-center gap-1">
                     <iconify-icon icon="lucide:info" class="text-xs"></iconify-icon>
@@ -83,8 +85,8 @@
             </div>
             <div>
                 <label for="env-var-value" class="block text-xs font-medium text-slate-700 mb-1">Value</label>
-                <input type="password" name="value" id="env-var-value" placeholder="{{ $editKey ? 'New value (current is encrypted)' : 'sk_test_...' }}" required autocomplete="new-password"
-                    aria-describedby="env-var-value-hint"
+                <input type="password" name="value" id="env-var-value" placeholder="{{ $editKey ? 'New value (current is encrypted)' : 'sk_test_...' }}"
+                    required autocomplete="new-password" aria-describedby="env-var-value-hint"
                     class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
                 <p id="env-var-value-hint" class="text-xs text-slate-500 mt-1 flex items-center gap-1">
                     <iconify-icon icon="lucide:lock" class="text-xs"></iconify-icon>
