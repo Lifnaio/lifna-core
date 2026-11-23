@@ -5,6 +5,7 @@ use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 
 function githubWebhookPayload(string $branch = 'feature-translations', string $repository = 'acme/settle-railway', string $sha = 'abc123'): array
@@ -85,6 +86,34 @@ test('github push webhook is idempotent per commit and environment', function ()
 
     expect(Deployment::where('commit_hash', 'abc123')->count())->toBe(1);
     expect(Action::where('type', 'code_push')->where('metadata->commit_hash', 'abc123')->count())->toBe(1);
+});
+
+test('github push webhook ignores a delivery while the same commit is being recorded', function (): void {
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'git@github.com:acme/settle-railway.git',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'branch' => 'feature-translations',
+        'deploy_mode' => 'manual',
+    ]);
+    $payload = githubWebhookPayload();
+    $lock = Cache::lock("github-push:{$env->id}:abc123", 30);
+
+    expect($lock->get())->toBeTrue();
+
+    try {
+        $this->postJson(route('api.github.webhook'), $payload, githubWebhookHeaders($payload))
+            ->assertOk()
+            ->assertJson(['ok' => true, 'matched' => 1]);
+    } finally {
+        $lock->release();
+    }
+
+    expect(Deployment::count())->toBe(0);
+    expect(Action::where('type', 'code_push')->count())->toBe(0);
 });
 
 test('github push to unrelated branch does not queue deployment', function (): void {
