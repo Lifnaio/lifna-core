@@ -471,7 +471,7 @@
                                 state === 'success' ? 'text-slate-900' :
                                 state === 'failed' ? 'text-red-800' :
                                 state === 'warning' ? 'text-amber-800' :
-                                state === 'running' ? 'rounded-md bg-purple-50 px-3 py-2 text-purple-950 font-semibold' :
+                                state === 'running' ? 'rounded-md bg-purple-50 px-3 text-purple-950 font-semibold' :
                                 'text-slate-600'
                             );
                         }
@@ -500,6 +500,7 @@
                 async function tick() {
                     try {
                         const response = await fetch(url, {
+                            cache: 'no-store',
                             headers: {
                                 'Accept': 'application/json'
                             }
@@ -531,6 +532,12 @@
                             if (data.panel_html) {
                                 strip.replaceWith(document.createRange().createContextualFragment(data.panel_html));
                             }
+                            document.dispatchEvent(new CustomEvent('lifna:action-complete', {
+                                detail: {
+                                    actionId: data.id,
+                                    status: data.status,
+                                },
+                            }));
                             return;
                         }
                     } catch (error) {

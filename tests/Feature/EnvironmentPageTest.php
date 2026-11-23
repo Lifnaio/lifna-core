@@ -226,6 +226,10 @@ test('active deployment uses a compact chronological step timeline', function ()
         ->assertSee('Deploying to production')
         ->assertSee('data-operation-steps', false)
         ->assertSee('grid-cols-[32px_minmax(0,1fr)]', false)
+        ->assertSee('rounded-md bg-purple-50 px-3 text-purple-950 font-semibold', false)
+        ->assertDontSee('bg-purple-50 px-3 py-2', false)
+        ->assertSee('lifna:action-complete', false)
+        ->assertSee('window.location.reload()', false)
         ->assertSee('live logs')
         ->assertDontSee('>View logs<', false);
 });

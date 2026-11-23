@@ -117,7 +117,7 @@
                         'success' => 'text-slate-900',
                         'failed' => 'text-red-800',
                         'warning' => 'text-amber-800',
-                        'running' => 'rounded-md bg-purple-50 px-3 py-2 text-purple-950 font-semibold',
+                        'running' => 'rounded-md bg-purple-50 px-3 text-purple-950 font-semibold',
                         default => 'text-slate-600',
                     };
                     $iconTone = match ($stepStatus) {
