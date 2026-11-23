@@ -115,6 +115,17 @@
                 background: transparent;
             }
 
+            #desktop-sidebar.sidebar-collapsed [data-account-avatar] {
+                transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle]:hover [data-account-avatar],
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle]:focus-visible [data-account-avatar] {
+                background: #f3e8ff;
+                box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.12);
+                transform: scale(1.04);
+            }
+
             #desktop-sidebar.sidebar-collapsed [data-account-options] {
                 display: none;
             }
