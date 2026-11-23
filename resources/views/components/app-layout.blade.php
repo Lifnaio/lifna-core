@@ -405,8 +405,8 @@
                 </div>
 
                 <main class="flex-1 overflow-y-auto">
-                    <div class="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
-                        <div class="space-y-3 mb-4">
+                    <div class="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-6 lg:px-8">
+                        <div @class(['space-y-3', 'mb-4' => session()->hasAny(['success', 'error', 'warning', 'info']) || $errors->any()])>
                             @if (session('success'))
                                 <x-toast tone="success">{{ session('success') }}</x-toast>
                             @endif
@@ -462,16 +462,16 @@
                         const content = item.querySelector('[data-step-content]');
                         const state = step.status || 'pending';
                         if (content) {
-                            content.className = 'min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 ' + (
+                            content.className = 'min-h-7 min-w-0 break-words pb-3 text-sm font-medium leading-6 ' + (
                                 state === 'success' ? 'text-slate-900' :
                                 state === 'failed' ? 'text-red-800' :
                                 state === 'warning' ? 'text-amber-800' :
-                                state === 'running' ? 'rounded-full bg-purple-50 px-6 py-3 text-purple-950 font-bold' :
+                                state === 'running' ? 'rounded-md bg-purple-50 px-3 py-2 text-purple-950 font-semibold' :
                                 'text-slate-600'
                             );
                         }
                         if (icon) {
-                            icon.className = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-white sm:h-9 sm:w-9 ' +
+                            icon.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 bg-white ' +
                                 (
                                     state === 'success' ? 'border-emerald-500 bg-emerald-500 text-white' :
                                     state === 'failed' ? 'border-red-600 text-red-600' :

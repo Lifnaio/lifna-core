@@ -51,18 +51,18 @@
     };
 @endphp
 <div data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}"
-    class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/60 sm:p-10" role="status" aria-live="polite" tabindex="-1">
+    class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" role="status" aria-live="polite" tabindex="-1">
     <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
-            <div class="flex items-center gap-4">
+            <div class="flex items-center gap-3">
                 <div data-operation-icon
-                    class="flex h-14 w-14 items-center justify-center rounded-full bg-{{ $stateTone }}-100 text-{{ $stateTone }}-700 sm:h-16 sm:w-16">
+                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-{{ $stateTone }}-100 text-{{ $stateTone }}-700 sm:h-11 sm:w-11">
                     <iconify-icon icon="{{ $action->status === 'success' ? 'lucide:check' : ($action->status === 'failed' ? 'lucide:x' : 'lucide:loader-2') }}"
-                        class="text-3xl {{ $isComplete ? '' : 'animate-spin' }}"></iconify-icon>
+                        class="text-xl {{ $isComplete ? '' : 'animate-spin' }}"></iconify-icon>
                 </div>
                 <div>
-                    <p data-operation-headline class="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">{{ $headline }}</p>
-                    <p class="mt-1.5 text-sm text-slate-600 sm:text-base">
+                    <p data-operation-headline class="text-lg font-semibold tracking-tight text-slate-950">{{ $headline }}</p>
+                    <p class="mt-1 text-sm text-slate-600">
                         <span class="tabular-nums">Elapsed <span data-elapsed>{{ $elapsedLabel }}</span></span>
                         @if (filled(($action->metadata ?? [])['branch'] ?? null))
                             · <code class="rounded bg-slate-100 px-2 py-0.5 font-mono text-slate-700">{{ $action->metadata['branch'] }}</code>
@@ -77,7 +77,7 @@
                 </div>
             </div>
             @if (filled($action->metadata['commit_hash'] ?? null) || filled($action->metadata['commit_message'] ?? null))
-                <p class="mt-2 truncate text-xs text-slate-500 sm:ml-20">
+                <p class="mt-2 truncate text-xs text-slate-500 sm:ml-14">
                     @if (filled($action->metadata['commit_hash'] ?? null))
                         <code>{{ str($action->metadata['commit_hash'])->limit(8, '') }}</code>
                     @endif
@@ -94,13 +94,13 @@
             </a>
         @endif
     </div>
-    <div class="mt-9 flex items-center justify-between gap-4">
-        <p data-step class="min-w-0 truncate text-lg font-semibold tracking-tight text-slate-900 {{ $action->message ? '' : 'hidden' }}">
+    <div class="mt-5 flex items-center justify-between gap-4">
+        <p data-step class="min-w-0 truncate text-sm font-semibold text-slate-900 {{ $action->message ? '' : 'hidden' }}">
             <span data-step-text>{{ $action->message }}</span>
         </p>
-        <span data-progress-pct class="shrink-0 text-xl font-semibold tabular-nums text-slate-700">{{ $progressPct }}%</span>
+        <span data-progress-pct class="shrink-0 text-sm font-semibold tabular-nums text-slate-700">{{ $progressPct }}%</span>
     </div>
-    <div class="mt-4 h-3 overflow-hidden rounded-full bg-purple-100 relative" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
+    <div class="relative mt-3 h-2 overflow-hidden rounded-full bg-purple-100" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
         aria-valuemax="100">
         <div data-progress-bar class="h-full bg-purple-600 transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
         {{-- Indeterminate shimmer overlay (revealed via JS when progress hasn't advanced for >3s) --}}
@@ -109,7 +109,11 @@
         </div>
     </div>
     @if ($actionSteps)
-        <ol data-operation-steps class="mt-10 space-y-0" aria-label="Operation steps">
+        <details class="mt-4 border-t border-slate-200 pt-4" data-operation-steps-disclosure>
+            <summary class="cursor-pointer text-sm font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                Show {{ count($actionSteps) }} deployment steps
+            </summary>
+        <ol data-operation-steps class="mt-4 space-y-0" aria-label="Operation steps">
             @foreach ($actionSteps as $operationStep)
                 @php
                     $stepStatus = $operationStep['status'] ?? 'pending';
@@ -117,7 +121,7 @@
                         'success' => 'text-slate-900',
                         'failed' => 'text-red-800',
                         'warning' => 'text-amber-800',
-                        'running' => 'rounded-full bg-purple-50 px-6 py-3 text-purple-950 font-bold',
+                        'running' => 'rounded-md bg-purple-50 px-3 py-2 text-purple-950 font-semibold',
                         default => 'text-slate-600',
                     };
                     $iconTone = match ($stepStatus) {
@@ -129,10 +133,10 @@
                     };
                 @endphp
                 <li data-operation-step data-step-key="{{ $operationStep['key'] }}"
-                    class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-5 sm:grid-cols-[40px_minmax(0,1fr)]">
+                    class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-3">
                     <div class="flex flex-col items-center" aria-hidden="true">
                         <span data-step-icon
-                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-white' }} sm:h-9 sm:w-9 {{ $iconTone }}">
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-white' }} {{ $iconTone }}">
                             @if ($stepStatus === 'success')
                                 <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
                             @elseif ($stepStatus === 'failed')
@@ -150,13 +154,14 @@
                         @endif
                     </div>
                     <span data-step-content
-                        class="min-h-8 min-w-0 break-words pb-4 text-lg font-medium leading-9 sm:min-h-9 {{ $contentTone }}">{{ $operationStep['label'] }}</span>
+                        class="min-h-7 min-w-0 break-words pb-3 text-sm font-medium leading-6 {{ $contentTone }}">{{ $operationStep['label'] }}</span>
                 </li>
             @endforeach
         </ol>
+        </details>
     @endif
-    <details class="mt-5 border-t-2 border-slate-200 pt-5" data-operation-log>
-        <summary class="cursor-pointer text-lg font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">Show
+    <details class="mt-4 border-t border-slate-200 pt-4" data-operation-log>
+        <summary class="cursor-pointer text-sm font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">Show
             live logs</summary>
         <div class="mt-2 flex items-center justify-end gap-3">
             <a href="{{ route('actions.show', [$site->slug, $action->id]) }}" class="text-xs font-medium text-slate-600 hover:text-slate-900">Open full log</a>
