@@ -253,9 +253,7 @@
                 ->first();
         }
         $contextEnvironment ??= $contextSite?->productionEnvironment;
-        $useTopChrome =
-            $topChrome ??
-            !$contextSite && !request()->routeIs('admin.*') && !request()->routeIs('agency.*') && !request()->routeIs('account.password.required');
+        $useTopChrome = $topChrome ?? false;
     @endphp
 
     @if ($useTopChrome)
