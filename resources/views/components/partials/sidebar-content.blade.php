@@ -20,11 +20,11 @@
 @endphp
 
 {{-- Logo + project switcher --}}
-<div class="px-4 pt-4 pb-3">
-    <div data-sidebar-header class="grid grid-cols-[minmax(0,1fr)_40px] items-center gap-1 px-1 pb-3">
+<div class="px-2 pt-2 pb-2">
+    <div data-sidebar-header class="grid grid-cols-[minmax(0,1fr)_32px] items-center gap-1 px-1 pb-2">
         <a href="{{ route('dashboard') }}" data-sidebar-brand
             class="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-300">
-            <x-application-logo markClass="w-10 h-10 rounded-xl" textClass="text-2xl font-extrabold tracking-tight text-slate-950" />
+            <x-application-logo markClass="h-7 w-7 rounded-lg" textClass="text-xl font-bold tracking-tight text-slate-950" />
         </a>
         <button type="button" data-sidebar-expand-brand title="Expand sidebar"
             class="hidden h-12 w-12 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
@@ -47,25 +47,17 @@
     </div>
 
     @if ($contextSite)
-        <div class="relative mt-4" data-project-switcher>
+        <div class="relative" data-project-switcher>
             <button type="button" data-project-toggle aria-haspopup="menu" aria-expanded="false"
-                class="group w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left shadow-sm shadow-slate-200/60 transition-colors hover:border-purple-200 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
-                <span class="flex items-start gap-3">
-                    <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 text-purple-700 ring-1 ring-purple-200">
-                        <iconify-icon icon="lucide:folder-kanban" class="text-lg"></iconify-icon>
+                class="group w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-left shadow-sm transition-colors hover:border-purple-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+                <span class="flex items-center gap-2">
+                    <span class="flex h-6 w-6 flex-shrink-0 items-center justify-center text-slate-500">
+                        <iconify-icon icon="lucide:folder" class="text-base"></iconify-icon>
                     </span>
                     <span class="min-w-0 flex-1">
-                        <span class="flex items-center justify-between gap-2">
-                            <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Current site</span>
-                            <iconify-icon icon="lucide:chevrons-up-down"
-                                class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-slate-700"></iconify-icon>
-                        </span>
-                        <span data-site-switcher-label class="mt-1 block truncate text-sm font-bold text-slate-950">{{ $contextSite->name }}</span>
-                        <span
-                            class="mt-2 inline-flex max-w-full items-center rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ring-1 {{ $siteStatusTone }}">
-                            {{ str_replace('_', ' ', $contextSite->status) }}
-                        </span>
+                        <span data-site-switcher-label class="block truncate text-sm font-medium text-slate-800">{{ $contextSite->name }}</span>
                     </span>
+                    <iconify-icon icon="lucide:chevrons-up-down" class="flex-shrink-0 text-slate-400"></iconify-icon>
                 </span>
             </button>
             <div data-project-menu role="menu" aria-label="Switch project"
