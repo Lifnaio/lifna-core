@@ -614,9 +614,7 @@
             const deployForm = document.querySelector('[data-deploy-form]');
             const actionSlot = document.querySelector('[data-live-action-slot]');
 
-            document.addEventListener('lifna:action-complete', () => {
-                window.location.reload();
-            }, { once: true });
+            document.addEventListener('lifna:action-complete', () => window.location.reload());
 
             deployForm?.addEventListener('submit', async event => {
                 event.preventDefault();
