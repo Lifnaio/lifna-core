@@ -109,6 +109,10 @@
                 height: 48px;
             }
 
+            #desktop-sidebar.sidebar-collapsed [data-account-options] {
+                display: none;
+            }
+
             #desktop-sidebar.sidebar-collapsed [data-project-switcher] {
                 display: flex;
                 width: 48px;

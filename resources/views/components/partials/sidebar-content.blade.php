@@ -236,9 +236,8 @@
             <p class="text-sm font-semibold text-slate-900 truncate">{{ auth()->user()->name }}</p>
             <p class="text-xs text-slate-500 truncate">{{ auth()->user()->email }}</p>
         </div>
-        <iconify-icon icon="lucide:settings" class="flex-shrink-0 text-slate-400 transition-colors group-hover:text-slate-600"></iconify-icon>
     </a>
-    <button type="button" class="absolute right-5 bottom-6 text-slate-700" aria-label="Account options"><iconify-icon icon="lucide:ellipsis" class="text-xl"></iconify-icon></button>
+    <button type="button" data-account-options class="absolute right-5 bottom-6 text-slate-700" aria-label="Account options"><iconify-icon icon="lucide:ellipsis" class="text-xl"></iconify-icon></button>
 </div>
 
 <script>
