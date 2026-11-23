@@ -240,7 +240,7 @@
     <button type="button" data-account-options aria-expanded="false" aria-controls="account-quick-links"
         class="absolute right-5 bottom-6 rounded-md p-1 text-slate-700 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-300"
         aria-label="Account options"><iconify-icon icon="lucide:ellipsis" class="text-xl"></iconify-icon></button>
-    <div id="account-quick-links" data-account-menu class="absolute bottom-14 right-3 z-40 hidden w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/15">
+    <div id="account-quick-links" data-account-menu class="absolute bottom-[calc(100%+0.5rem)] right-3 z-40 hidden w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/15">
         <a href="{{ route('account.show') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><iconify-icon icon="lucide:user-round"></iconify-icon>Account</a>
         <a href="{{ route('support.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><iconify-icon icon="lucide:life-buoy"></iconify-icon>Support</a>
         <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-100 pt-1">
