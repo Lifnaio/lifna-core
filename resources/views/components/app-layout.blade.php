@@ -148,6 +148,16 @@
                 background: transparent;
                 padding: 0;
             }
+
+            #desktop-sidebar.sidebar-collapsed {
+                overflow: visible;
+            }
+
+            #desktop-sidebar.sidebar-collapsed [data-project-menu] {
+                left: 0;
+                right: auto;
+                width: var(--sidebar-expanded-width);
+            }
         }
 
         @keyframes lifna-shimmer {
