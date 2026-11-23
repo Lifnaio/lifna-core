@@ -109,6 +109,12 @@
                 height: 48px;
             }
 
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle],
+            #desktop-sidebar.sidebar-collapsed [data-account-toggle]:hover {
+                padding: 0;
+                background: transparent;
+            }
+
             #desktop-sidebar.sidebar-collapsed [data-account-options] {
                 display: none;
             }
