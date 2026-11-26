@@ -850,14 +850,18 @@ class SiteController extends Controller
         }
     }
 
-    public function envVars(string $slug)
+    public function envVars(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
+        $envVars = $site->getEnvVarsDecrypted();
+        $editKey = $request->string('edit')->toString();
+
         return view('sites.env-vars', [
             'site' => $site,
-            'envVars' => $site->getEnvVarsDecrypted(),
+            'envVars' => $envVars,
+            'editKey' => array_key_exists($editKey, $envVars) ? $editKey : null,
         ]);
     }
 
