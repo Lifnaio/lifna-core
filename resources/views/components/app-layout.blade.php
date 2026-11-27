@@ -418,7 +418,7 @@
                 </div>
 
                 <main class="flex-1 overflow-y-auto">
-                    <div class="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+                    <div class="w-full px-4 py-6 sm:px-6 xl:px-8">
                         <div @class([
                             'space-y-3',
                             'mb-4' =>
