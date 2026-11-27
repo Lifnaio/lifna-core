@@ -20,6 +20,37 @@ test('dashboard failed deploy and security update cards link to overview pages',
         ->assertSee('href="' . route('dashboard.security-updates') . '"', false);
 });
 
+test('dashboard security alert uses the update count and links to reviews', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
+
+    foreach (range(1, 2) as $number) {
+        $finding = SecurityFinding::create([
+            'site_id' => $site->id,
+            'security_audit_id' => $audit->id,
+            'package' => 'drupal/module-' . $number,
+            'advisory_id' => 'SA-' . $number,
+            'status' => 'actionable',
+            'detected_at' => now(),
+        ]);
+
+        PilotTask::create([
+            'site_id' => $site->id,
+            'type' => 'security_update',
+            'security_finding_id' => $finding->id,
+            'state' => PilotTaskState::ReadyForReview,
+        ]);
+    }
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeText('2 security updates are awaiting your approval.')
+        ->assertSee('Review updates')
+        ->assertSee('href="' . route('dashboard.security-updates') . '"', false);
+});
+
 test('failed deploy overview lists only current user failed deploys from the last day', function (): void {
     $user = User::factory()->create();
     $otherUser = User::factory()->create();

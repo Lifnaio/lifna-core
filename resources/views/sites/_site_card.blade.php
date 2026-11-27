@@ -26,7 +26,7 @@
     }
 @endphp
 <a href="{{ route('sites.show', $site->slug) }}"
-    class="group bg-white rounded-2xl border border-slate-200 hover:border-purple-300 hover:shadow-md shadow-sm transition-all p-5 block focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+    class="group bg-white rounded-xl border border-slate-200 hover:border-purple-300 hover:shadow-md shadow-sm shadow-slate-200/50 transition-all p-5 block focus:outline-none focus:ring-2 focus:ring-purple-500/30"
     aria-label="Manage {{ $site->name }}">
     <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">

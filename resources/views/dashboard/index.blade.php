@@ -63,7 +63,7 @@
         @foreach ($statCards as $stat)
             @php
                 $cardCls =
-                    'block bg-white rounded-2xl border border-slate-200 hover:border-slate-300 shadow-sm p-4 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/30';
+                    'block bg-white rounded-xl border border-slate-200 hover:border-slate-300 shadow-sm shadow-slate-200/50 p-4 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/30';
                 $body = view()
                     ->make('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
                     ->render();
@@ -82,8 +82,9 @@
             <div class="flex items-center gap-3">
                 <iconify-icon icon="lucide:shield-alert" class="text-amber-700 text-xl"></iconify-icon>
                 <p class="text-sm text-slate-900 flex-1">
-                    <strong>{{ $pendingUpdates }}</strong> site{{ $pendingUpdates === 1 ? '' : 's' }} have security updates awaiting your approval.
+                    <strong>{{ $pendingUpdates }}</strong> security update{{ $pendingUpdates === 1 ? ' is' : 's are' }} awaiting your approval.
                 </p>
+                <x-button :href="route('dashboard.security-updates')" variant="secondary" size="sm" iconRight="lucide:arrow-right">Review updates</x-button>
             </div>
         </x-card>
     @endif

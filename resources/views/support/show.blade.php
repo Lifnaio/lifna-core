@@ -56,7 +56,7 @@
                             <strong class="text-slate-700">{{ $reply->is_staff ? 'Lifna Support' : $reply->user->name }}</strong>
                             · {{ $reply->created_at->diffForHumans() }}
                         </p>
-                        <div class="inline-block rounded-2xl px-4 py-3 {{ $reply->is_staff ? 'bg-purple-50 text-slate-900' : 'bg-slate-100 text-slate-800' }}">
+                        <div class="inline-block rounded-xl px-4 py-3 {{ $reply->is_staff ? 'bg-purple-50 text-slate-900' : 'bg-slate-100 text-slate-800' }}">
                             <p class="text-sm whitespace-pre-line">{{ $reply->message }}</p>
                         </div>
                     </div>
