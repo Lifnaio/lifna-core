@@ -60,24 +60,24 @@
         </div>
     @endif
 
-    <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+    <dl class="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-xs">
         <div>
-            <dt class="text-slate-400">Plan</dt>
+            <dt class="text-slate-600">Plan</dt>
             <dd class="mt-0.5 text-slate-700 truncate">{{ $billingLabel }}</dd>
         </div>
 
         <div>
-            <dt class="text-slate-400">Last deploy</dt>
-            <dd class="mt-0.5 text-slate-700 truncate">
-                {{ $prodEnv?->last_deploy_at ? $prodEnv->last_deploy_at->diffForHumans() : $site->last_deploy_at?->diffForHumans() ?? '—' }}
+            <dt class="text-slate-600">Environments</dt>
+            <dd class="mt-0.5 text-slate-700 tabular-nums">
+                {{ $envCount ?? '—' }} total
+                <span class="text-slate-600">/ {{ $previewCount }} preview</span>
             </dd>
         </div>
 
-        <div class="col-span-2">
-            <dt class="text-slate-400">Environments</dt>
-            <dd class="mt-0.5 text-slate-700 tabular-nums">
-                {{ $envCount ?? '—' }} total
-                <span class="text-slate-400">/ {{ $previewCount }} preview</span>
+        <div>
+            <dt class="text-slate-600">Last deploy</dt>
+            <dd class="mt-0.5 text-slate-700">
+                {{ $prodEnv?->last_deploy_at ? $prodEnv->last_deploy_at->diffForHumans() : $site->last_deploy_at?->diffForHumans() ?? '—' }}
             </dd>
         </div>
     </dl>
