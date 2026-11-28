@@ -11,16 +11,16 @@
             'local_dev_kit' => 'Lifna local dev kit',
         ][$export->type] ?? ucfirst(str_replace('_', ' ', $export->type));
 @endphp
-<x-app-layout title="Export ready">
+<x-app-layout title="Data export">
     <x-page-header title="Data export" icon="lucide:download" />
 
     <div class="max-w-xl">
         <x-card>
             <div class="flex items-center gap-3 mb-4">
-                <div
+                <div data-export-icon-container
                     class="w-10 h-10 rounded-full flex items-center justify-center
-                    {{ $export->status === 'ready' ? 'bg-emerald-100 text-emerald-600' : ($export->status === 'processing' ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500') }}">
-                    <iconify-icon icon="{{ $icon }}" class="text-xl {{ $export->status === 'processing' ? 'animate-spin' : '' }}"></iconify-icon>
+                    {{ $export->status === 'ready' ? 'bg-emerald-100 text-emerald-600' : ($inProgress ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500') }}">
+                    <iconify-icon data-export-icon icon="{{ $icon }}" class="text-xl {{ $inProgress ? 'animate-spin' : '' }}"></iconify-icon>
                 </div>
                 <div>
                     @if ($export->status === 'ready')
@@ -29,7 +29,7 @@
                         </p>
                     @elseif($inProgress)
                         <h3 class="text-base font-semibold text-slate-900" data-export-status role="status">{{ $export->status === 'pending' ? 'Export queued' : 'Preparing export…' }}</h3>
-                        <p class="text-xs text-slate-500">This page updates automatically.</p>
+                        <p class="text-xs text-slate-500" data-export-hint>This page updates automatically.</p>
                     @else
                         <h3 class="text-base font-semibold text-slate-900">Export {{ $export->status }}</h3>
                     @endif
@@ -43,7 +43,7 @@
                 </div>
                 <div class="flex justify-between">
                     <dt class="text-slate-500">Status</dt>
-                    <dd><x-badge :tone="$tone">{{ ucfirst($export->status) }}</x-badge></dd>
+                    <dd><x-badge :tone="$tone" data-export-badge>{{ ucfirst($export->status) }}</x-badge></dd>
                 </div>
                 @if ($export->file_size)
                     <div class="flex justify-between">
@@ -55,7 +55,7 @@
 
             @if ($export->isReady())
                 <x-button variant="primary" iconRight="lucide:download" class="w-full justify-center" :href="$export->downloadUrl()">Download export</x-button>
-                <p class="text-xs text-slate-400 text-center mt-2">Download link expires {{ $export->expires_at?->diffForHumans() }}.</p>
+                <p class="text-xs text-slate-600 text-center mt-2">This download link is valid for 10 minutes. Reopen this page for a new link until the export expires.</p>
             @endif
             @if ($inProgress)
                 <div data-export-result class="mt-4" aria-live="polite"></div>
@@ -64,15 +64,32 @@
                         const poll = async () => {
                             try {
                                 const response = await fetch(@json(route('exports.show', $export)), { headers: { Accept: 'application/json' }, cache: 'no-store' });
-                                if (!response.ok) return;
+                                if (!response.ok) {
+                                    if (response.status >= 500) setTimeout(poll, 10000);
+                                    else document.querySelector('[data-export-status]').textContent = 'Unable to check export status';
+                                    return;
+                                }
                                 const data = await response.json();
                                 const status = document.querySelector('[data-export-status]');
+                                const badge = document.querySelector('[data-export-badge]');
+                                badge.textContent = data.status.charAt(0).toUpperCase() + data.status.slice(1);
+                                if (data.status !== 'pending' && data.status !== 'processing') {
+                                    badge.classList.remove('bg-cyan-100', 'text-cyan-800');
+                                    badge.classList.add(...(data.status === 'ready' ? ['bg-emerald-100', 'text-emerald-800'] : ['bg-red-100', 'text-red-800']));
+                                }
                                 if (data.status === 'pending' || data.status === 'processing') {
                                     status.textContent = data.status === 'pending' ? 'Export queued' : (data.stage === 'packaging' ? 'Packaging export…' : 'Preparing export…');
                                     setTimeout(poll, 5000);
                                     return;
                                 }
                                 status.textContent = data.status === 'ready' ? 'Export ready' : `Export ${data.status}`;
+                                const icon = document.querySelector('[data-export-icon]');
+                                icon.setAttribute('icon', data.status === 'ready' ? 'lucide:check-circle-2' : 'lucide:circle');
+                                icon.classList.remove('animate-spin');
+                                const iconContainer = document.querySelector('[data-export-icon-container]');
+                                iconContainer.classList.remove('bg-blue-100', 'text-blue-600', 'bg-slate-100', 'text-slate-500');
+                                iconContainer.classList.add(...(data.status === 'ready' ? ['bg-emerald-100', 'text-emerald-600'] : ['bg-red-100', 'text-red-700']));
+                                document.querySelector('[data-export-hint]').textContent = data.status === 'ready' ? 'Download links are valid for 10 minutes; reopen this page for a new link.' : 'Return to export history for details.';
                                 if (data.download_url) {
                                     const link = document.createElement('a');
                                     link.href = data.download_url;

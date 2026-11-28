@@ -34,6 +34,31 @@ test('real export component streams producer output directly to its consumer', f
     }
 });
 
+test('database export supplies its password through stdin rather than command arguments', function (): void {
+    $fakeDocker = storage_path('framework/testing/export-db-producer-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    file_put_contents($fakeDocker, <<<'SH'
+#!/bin/sh
+case "$*" in *fixture-secret*) exit 1 ;; esac
+IFS= read -r password
+[ "$password" = 'fixture-secret' ] || exit 2
+printf 'database fixture'
+SH);
+    chmod($fakeDocker, 0755);
+    config(['lifna.docker.binary' => $fakeDocker]);
+    $site = Site::factory()->create(['db_driver' => 'mariadb']);
+    $environment = Environment::factory()->for($site)->create(['db_name' => 'site_db', 'db_user' => 'site_user', 'db_password' => 'fixture-secret']);
+    $received = '';
+    try {
+        $result = (new RealSiteProvisioningService)->streamExportComponent($environment, 'database', function (string $chunk) use (&$received): void {
+            $received .= $chunk;
+        });
+        expect($result['success'])->toBeTrue()->and($received)->toBe('database fixture');
+    } finally {
+        File::delete($fakeDocker);
+    }
+});
+
 test('only one export per site may be pending or processing', function (): void {
     Queue::fake();
     $user = User::factory()->create();
