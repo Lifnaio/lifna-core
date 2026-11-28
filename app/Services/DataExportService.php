@@ -1025,11 +1025,18 @@ MD;
     public function expireOldExports(): int
     {
         $count = 0;
+        $staleBefore = now()->subHours(2);
         DataExportRequest::whereIn('status', ['pending', 'processing'])
-            ->where('updated_at', '<', now()->subHours(2))
-            ->each(function (DataExportRequest $req): void {
+            ->where('updated_at', '<', $staleBefore)
+            ->each(function (DataExportRequest $req) use ($staleBefore): void {
+                $claimed = DataExportRequest::whereKey($req->id)
+                    ->whereIn('status', ['pending', 'processing'])
+                    ->where('updated_at', '<', $staleBefore)
+                    ->update(['status' => 'failed', 'stage' => 'failed']);
+                if (! $claimed) {
+                    return;
+                }
                 $this->cleanupIncomplete($req);
-                $req->update(['status' => 'failed', 'stage' => 'failed']);
                 app(ActionRecorder::class)->start('audit', $req->site()->first(), $req->environment()->first(), $req->user()->first(), 'Data export failed')->fail('Export timed out.');
             });
         DataExportRequest::where('expires_at', '<', now())
