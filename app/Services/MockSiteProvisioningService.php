@@ -368,4 +368,12 @@ class MockSiteProvisioningService extends SiteProvisioningService
 
         return ['success' => true, 'output' => '', 'exit_code' => 0];
     }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    public function streamExportComponent(Environment $env, string $type, callable $consumer): array
+    {
+        $consumer("[MOCK {$type} EXPORT] {$env->site->slug}/{$env->slug}");
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
 }

@@ -13,9 +13,9 @@
         default => 'border-slate-200',
     };
 @endphp
-<div {{ $attributes->merge(['class' => "bg-white rounded-2xl border {$border} shadow-sm shadow-slate-200/70 overflow-hidden"]) }}>
+<div {{ $attributes->merge(['class' => "bg-white rounded-xl border {$border} shadow-sm shadow-slate-200/50 overflow-hidden"]) }}>
     @if ($title || $subtitle || isset($actions))
-        <div class="flex items-start justify-between gap-4 px-6 pt-5 {{ $slot->isEmpty() ? 'pb-5' : 'pb-3' }}">
+        <div class="flex items-start justify-between gap-4 px-5 pt-5 {{ $slot->isEmpty() ? 'pb-5' : 'pb-3' }}">
             <div class="min-w-0">
                 @if ($title)
                     <h3 class="text-base font-semibold text-slate-900">{{ $title }}</h3>

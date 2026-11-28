@@ -144,6 +144,16 @@
                         @endif
                     </a>
                 @endforeach
+                @can('update', $contextSite)
+                    @php($exportActive = request()->routeIs('exports.create', 'exports.store'))
+                    <a href="{{ route('exports.create', $contextSite->slug) }}" @if ($exportActive) aria-current="page" @endif
+                        class="{{ $navLinkBase }} {{ $exportActive ? $navLinkActive : $navLinkInactive }}">
+                        <span class="{{ $navIconBase }} {{ $exportActive ? $navIconActive : $navIconInactive }}">
+                            <iconify-icon icon="lucide:download" class="text-lg"></iconify-icon>
+                        </span>
+                        <span class="truncate">Export</span>
+                    </a>
+                @endcan
             </div>
         </div>
 

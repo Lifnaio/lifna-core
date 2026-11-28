@@ -2,181 +2,214 @@
 
 namespace App\Services;
 
+use App\Jobs\PrepareDataExportJob;
 use App\Models\DataExportRequest;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Notifications\DataExportReadyNotification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Symfony\Component\Process\Process;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Yaml\Yaml;
 
 class DataExportService
 {
     public function __construct(private readonly SiteProvisioningService $provisioner) {}
 
-    public function createExport(User $user, Site $site, Environment $env, string $type): DataExportRequest
+    public function createExport(User $user, Site $site, Environment $env, string $type, bool $queue = true): DataExportRequest
     {
-        $request = DataExportRequest::create([
-            'user_id' => $user->id,
-            'site_id' => $site->id,
-            'environment_id' => $env->id,
-            'type' => $type,
-            'status' => 'processing',
-            'expires_at' => now()->addHours(config('lifna.export_expiry_hours', 24)),
-            'gdpr_warning_shown' => 'Acknowledged on ' . now()->toDateTimeString() . ' by user ' . $user->id,
-        ]);
+        $request = DB::transaction(function () use ($user, $site, $env, $type): DataExportRequest {
+            Site::whereKey($site->id)->lockForUpdate()->firstOrFail();
+            if (DataExportRequest::where('site_id', $site->id)->whereIn('status', ['pending', 'processing'])->exists()) {
+                throw ValidationException::withMessages(['type' => 'An export for this site is already in progress.']);
+            }
 
-        try {
-            $this->processExport($request, $site, $env);
-        } catch (\Throwable $e) {
-            $request->update(['status' => 'failed']);
-            Log::error('Export failed', ['request_id' => $request->id, 'error' => $e->getMessage()]);
+            return DataExportRequest::create([
+                'user_id' => $user->id,
+                'site_id' => $site->id,
+                'environment_id' => $env->id,
+                'type' => $type,
+                'status' => 'pending',
+                'stage' => 'queued',
+                'gdpr_warning_shown' => 'Acknowledged on ' . now()->toDateTimeString() . ' by user ' . $user->id,
+            ]);
+        });
+
+        app(ActionRecorder::class)->start('audit', $site, $env, $user, 'Requested data export')->succeed('Export queued.');
+        if ($queue) {
+            try {
+                PrepareDataExportJob::dispatch($request->id)->onQueue('default')->afterCommit();
+            } catch (\Throwable $exception) {
+                $request->update(['status' => 'failed', 'stage' => 'failed']);
+                throw $exception;
+            }
+        } else {
+            $this->runExport($request);
+            $request->refresh();
         }
 
-        return $request->fresh();
+        return $request;
+    }
+
+    public function runExport(DataExportRequest $request): void
+    {
+        if (! DataExportRequest::whereKey($request->id)->where('status', 'pending')->update(['status' => 'processing', 'stage' => 'preparing'])) {
+            return;
+        }
+
+        try {
+            $site = $request->site()->first();
+            $env = $request->environment()->first();
+            $user = $request->user()->first();
+            if (! $site || ! $env || ! $user || $env->site_id !== $site->id || $env->status !== 'active' || Gate::forUser($user)->denies('update', $site)) {
+                throw new \RuntimeException('Export source is unavailable.');
+            }
+            $this->processExport($request, $site, $env);
+        } catch (\Throwable $e) {
+            $this->cleanupIncomplete($request);
+            $request->update(['status' => 'failed', 'stage' => 'failed']);
+            app(ActionRecorder::class)->start('audit', $request->site()->first(), $request->environment()->first(), $request->user()->first(), 'Data export failed')->fail('Export failed.');
+            Log::error('Export failed', ['request_id' => $request->id, 'error' => $e->getMessage()]);
+
+            return;
+        }
+
+        app(ActionRecorder::class)->start('audit', $site, $env, $user, 'Data export completed')->succeed('Export ready.');
+        try {
+            $user->notify(new DataExportReadyNotification($request));
+        } catch (\Throwable) {
+            Log::warning('Export notification failed', ['request_id' => $request->id]);
+        }
     }
 
     private function processExport(DataExportRequest $request, Site $site, Environment $env): void
     {
-        $basePath = config('lifna.exports_path') . '/' . $site->slug;
-        @mkdir($basePath, 0750, true);
-
-        $timestamp = now()->format('YmdHis');
-        $extByType = [
-            'site_db' => 'sql.gz',
-            'site_files' => 'tar.gz',
-            'site_code' => 'tar.gz',
-            'full_site' => 'tar.gz',
-            'local_dev_kit' => 'tar.gz',
-        ];
-        $ext = $extByType[$request->type] ?? 'tar.gz';
-        $filePath = $basePath . '/export_' . $timestamp . '_' . $request->type . '.' . $ext;
-
-        $result = match ($request->type) {
-            'site_db' => $this->provisioner->dumpDatabase($env, $filePath),
-            'site_files' => $this->provisioner->dumpFiles($env, $filePath),
-            'site_code' => $this->provisioner->dumpCodebase($env, $filePath),
-            'full_site' => $this->dumpFullSite($env, $filePath),
-            'local_dev_kit' => $this->dumpLocalDevKit($site, $env, $filePath),
-            default => ['success' => false, 'output' => 'Unknown export type'],
-        };
-
-        if (! $result['success']) {
-            throw new \RuntimeException($result['output'] ?? 'Export failed');
+        $basePath = config('lifna.exports_path') . '/' . $site->id;
+        File::ensureDirectoryExists($basePath, 0700, true);
+        $filePath = $basePath . '/export-' . $request->id . '-' . bin2hex(random_bytes(16)) . '.encrypted';
+        $key = sodium_crypto_secretstream_xchacha20poly1305_keygen();
+        $request->update(['file_path' => $filePath]);
+        $output = fopen($filePath, 'x+b');
+        if ($output === false) {
+            throw new \RuntimeException('Unable to create export.');
         }
-
-        if (file_exists($filePath)) {
-            @chmod($filePath, 0600);
+        chmod($filePath, 0600);
+        try {
+            $writer = new EncryptedExportWriter($output, $key);
+            $type = match ($request->type) {
+                'site_db' => 'database',
+                'site_files' => 'files',
+                'site_code' => 'code',
+                'full_site', 'local_dev_kit' => null,
+                default => throw new \RuntimeException('Unsupported export type.'),
+            };
+            if ($type !== null) {
+                $result = $this->provisioner->streamExportComponent($env, $type, $writer->push(...));
+                if (! $result['success']) {
+                    throw new \RuntimeException('Could not prepare export component.');
+                }
+                $writer->finish();
+            } else {
+                $this->writeEncryptedBundle($request, $site, $env, $basePath, $key, $writer);
+            }
+        } catch (\Throwable $exception) {
+            fclose($output);
+            File::delete($filePath);
+            throw $exception;
         }
+        fclose($output);
+        $request->setExportKey($key);
 
         $request->update([
             'status' => 'ready',
+            'stage' => 'ready',
+            'expires_at' => now()->addHours(config('lifna.export_expiry_hours', 168)),
             'file_path' => $filePath,
             'file_size' => file_exists($filePath) ? filesize($filePath) : 0,
             'download_token' => bin2hex(random_bytes(32)),
+            'encrypted_key' => $request->encrypted_key,
         ]);
     }
 
-    /** Bundle DB + files + code into a single tarball with subfolders. */
-    private function dumpFullSite(Environment $env, string $filePath): array
+    public function cleanupIncomplete(DataExportRequest $request): void
     {
-        $tmp = sys_get_temp_dir() . '/lifna-export-' . uniqid();
-        @mkdir($tmp, 0700, true);
-
-        $db = $this->provisioner->dumpDatabase($env, $tmp . '/db.sql.gz');
-        if (! $db['success']) {
-            return $db;
+        if (! $request->site_id || ! $request->id) {
+            return;
         }
-        $files = $this->provisioner->dumpFiles($env, $tmp . '/files.tar.gz');
-        if (! $files['success']) {
-            return $files;
+        $directory = config()->string('lifna.exports_path') . '/' . (int) $request->site_id;
+        $prefix = $directory . '/export-' . (int) $request->id . '-';
+        foreach (array_merge(glob($prefix . '*.part') ?: [], glob($prefix . '*.encrypted') ?: []) as $path) {
+            File::delete($path);
         }
-        $code = $this->provisioner->dumpCodebase($env, $tmp . '/code.tar.gz');
-        if (! $code['success']) {
-            return $code;
-        }
-
-        $tar = new Process(['tar', '-czf', $filePath, '-C', $tmp, '.']);
-        $tar->setTimeout(600);
-        $tar->run();
-
-        @unlink($tmp . '/db.sql.gz');
-        @unlink($tmp . '/files.tar.gz');
-        @unlink($tmp . '/code.tar.gz');
-        @rmdir($tmp);
-
-        return [
-            'success' => $tar->isSuccessful(),
-            'output' => $tar->getErrorOutput(),
-            'exit_code' => $tar->getExitCode() ?? 1,
-        ];
     }
 
-    private function dumpLocalDevKit(Site $site, Environment $env, string $filePath): array
+    private function writeEncryptedBundle(DataExportRequest $request, Site $site, Environment $env, string $basePath, string $key, EncryptedExportWriter $writer): void
     {
-        $tmp = sys_get_temp_dir() . '/lifna-local-dev-kit-' . uniqid();
-        $assetsPath = $tmp . '/lifna-export';
-        @mkdir($assetsPath, 0700, true);
-
-        $dbFile = 'database.sql.gz';
-        $exports = [
-            'database' => fn (): array => $this->provisioner->dumpDatabase($env, $assetsPath . '/' . $dbFile),
-            'files' => fn (): array => $this->provisioner->dumpFiles($env, $assetsPath . '/files.tar.gz'),
-            'code' => fn (): array => $this->provisioner->dumpCodebase($env, $assetsPath . '/code.tar.gz'),
-        ];
-
-        foreach ($exports as $name => $export) {
-            $result = $export();
-
-            if (! $result['success']) {
-                File::deleteDirectory($tmp);
-
-                return [
-                    'success' => false,
-                    'output' => "Could not export {$name}: " . ($result['output'] ?? 'Export failed'),
-                    'exit_code' => $result['exit_code'] ?? 1,
-                ];
+        $parts = [];
+        try {
+            $databaseName = $site->usesMariadb() ? 'database.sql.gz' : 'database.sqlite.gz';
+            foreach (['database' => $databaseName, 'files' => 'files.tar.gz', 'code' => 'code.tar.gz'] as $type => $name) {
+                $path = $basePath . '/export-' . $request->id . '-' . $type . '-' . bin2hex(random_bytes(16)) . '.part';
+                $parts[] = $path;
+                $output = fopen($path, 'x+b');
+                if ($output === false) {
+                    throw new \RuntimeException('Unable to prepare export.');
+                }
+                chmod($path, 0600);
+                try {
+                    $partWriter = new EncryptedExportWriter($output, $key);
+                    $size = 0;
+                    $result = $this->provisioner->streamExportComponent($env, $type, function (string $chunk) use ($partWriter, &$size): void {
+                        $size += strlen($chunk);
+                        $partWriter->push($chunk);
+                    });
+                    if (! $result['success']) {
+                        throw new \RuntimeException('Could not prepare export component.');
+                    }
+                    $partWriter->finish();
+                } finally {
+                    fclose($output);
+                }
+                $entries[$name] = ['path' => $path, 'size' => $size];
             }
+            $request->update(['stage' => 'packaging']);
+            $tar = new ExportTarStream($writer);
+            if ($request->type === 'local_dev_kit') {
+                $metadata = [
+                    '.lifna/environment.json' => $this->generateLifnaManifest($site, $env, 'database.sql.gz'),
+                    '.ddev/config.yaml' => $this->generateDdevConfig($site, $env),
+                    '.ddev/providers/lifna.yaml' => $this->generateDdevProvider(),
+                    '.ddev/commands/host/lifna' => $this->generateDdevLifnaCommand(),
+                    '.ddev/lifna/client.sh' => $this->generateDdevLifnaClient(),
+                    'README.md' => $this->generateLocalDevReadme($site, $env, 'database.sql.gz'),
+                    'CLAUDE.md' => $this->generateAgentContext($site, $env),
+                    'AGENTS.md' => $this->generateAgentContext($site, $env),
+                    'lifna-local-setup.sh' => $this->generateLocalSetupScript($site, 'database.sql.gz'),
+                ];
+                foreach ($metadata as $name => $contents) {
+                    $tar->add($name, strlen($contents), fn (callable $write) => $write($contents), str_ends_with($name, '.sh') || $name === '.ddev/commands/host/lifna' ? 0750 : 0644);
+                }
+            }
+            foreach ($entries as $name => $entry) {
+                $tar->add(($request->type === 'local_dev_kit' ? 'lifna-export/' : '') . $name, $entry['size'], function (callable $write) use ($entry, $key): void {
+                    $input = fopen($entry['path'], 'rb');
+                    if ($input === false) {
+                        throw new \RuntimeException('Unable to read export component.');
+                    }
+                    try {
+                        app(EncryptedExportStream::class)->decryptEach($input, $write, $key);
+                    } finally {
+                        fclose($input);
+                    }
+                });
+            }
+            $tar->finish();
+        } finally {
+            File::delete($parts);
         }
-
-        @mkdir($tmp . '/.ddev', 0700, true);
-        @mkdir($tmp . '/.ddev/commands/host', 0700, true);
-        @mkdir($tmp . '/.ddev/lifna', 0700, true);
-        @mkdir($tmp . '/.ddev/providers', 0700, true);
-        @mkdir($tmp . '/.lifna', 0700, true);
-        file_put_contents($tmp . '/.lifna/environment.json', $this->generateLifnaManifest($site, $env, $dbFile));
-        file_put_contents($tmp . '/.ddev/config.yaml', $this->generateDdevConfig($site, $env));
-        file_put_contents($tmp . '/.ddev/providers/lifna.yaml', $this->generateDdevProvider());
-        file_put_contents($tmp . '/README.md', $this->generateLocalDevReadme($site, $env, $dbFile));
-
-        $agentContext = $this->generateAgentContext($site, $env);
-        file_put_contents($tmp . '/CLAUDE.md', $agentContext);
-        file_put_contents($tmp . '/AGENTS.md', $agentContext);
-
-        $ddevCommandPath = $tmp . '/.ddev/commands/host/lifna';
-        file_put_contents($ddevCommandPath, $this->generateDdevLifnaCommand());
-        @chmod($ddevCommandPath, 0750);
-
-        $clientPath = $tmp . '/.ddev/lifna/client.sh';
-        file_put_contents($clientPath, $this->generateDdevLifnaClient());
-        @chmod($clientPath, 0750);
-
-        $setupPath = $tmp . '/lifna-local-setup.sh';
-        file_put_contents($setupPath, $this->generateLocalSetupScript($site, $dbFile));
-        @chmod($setupPath, 0750);
-
-        $tar = new Process(['tar', '-czf', $filePath, '-C', $tmp, '.']);
-        $tar->setTimeout(1200);
-        $tar->run();
-
-        File::deleteDirectory($tmp);
-
-        return [
-            'success' => $tar->isSuccessful(),
-            'output' => $tar->getErrorOutput(),
-            'exit_code' => $tar->getExitCode() ?? 1,
-        ];
     }
 
     private function generateDdevConfig(Site $site, Environment $env): string
@@ -216,7 +249,7 @@ class DataExportService
             'site' => [
                 'name' => $site->name,
                 'slug' => $site->slug,
-                'git_remote_url' => $site->git_remote_url,
+                'git_remote_url' => $this->safeGitRemote($site->git_remote_url),
                 'default_branch' => $site->git_default_branch,
                 'develop_branch' => $site->git_develop_branch,
             ],
@@ -832,7 +865,7 @@ SH;
     private function generateLocalDevReadme(Site $site, Environment $env, string $dbFile): string
     {
         $dbDriver = 'MariaDB';
-        $repo = $site->git_remote_url ?: 'Not connected to an external Git remote';
+        $repo = $this->safeGitRemote($site->git_remote_url) ?: 'Not connected to an external Git remote';
 
         return <<<MD
 # {$site->name} Lifna local dev kit
@@ -877,7 +910,7 @@ MD;
 
     private function generateAgentContext(Site $site, Environment $env): string
     {
-        $repo = $site->git_remote_url ?: 'No external Git remote is connected in Lifna.';
+        $repo = $this->safeGitRemote($site->git_remote_url) ?: 'No external Git remote is connected in Lifna.';
         $phpVersion = $site->php_version ?: config('lifna.default_php_version', '8.4');
 
         return <<<MD
@@ -931,7 +964,23 @@ MD;
         return "'" . str_replace("'", "'\"'\"'", $value) . "'";
     }
 
-    public function getDownloadResponse(DataExportRequest $request): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    private function safeGitRemote(?string $remote): ?string
+    {
+        if (! $remote) {
+            return null;
+        }
+        if (preg_match('/^git@[A-Za-z0-9.-]+:[A-Za-z0-9._\/-]+$/', $remote)) {
+            return $remote;
+        }
+        $parts = parse_url($remote);
+        if (! is_array($parts) || ! in_array($parts['scheme'] ?? '', ['http', 'https'], true) || empty($parts['host'])) {
+            return null;
+        }
+
+        return $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . ($parts['path'] ?? '');
+    }
+
+    public function getDownloadResponse(DataExportRequest $request): \Symfony\Component\HttpFoundation\BinaryFileResponse|\Symfony\Component\HttpFoundation\StreamedResponse
     {
         if (! $request->isReady()) {
             throw new \RuntimeException('Export not ready or expired.');
@@ -947,7 +996,27 @@ MD;
             'type' => $request->type,
         ]);
 
-        $response = response()->download($request->file_path);
+        $key = $request->getExportKeyDecrypted();
+        if ($key !== null) {
+            $path = (string) $request->file_path;
+            $site = $request->site()->first();
+            $filename = 'lifna-export-' . $request->id . ($request->type === 'site_db' ? ($site?->usesMariadb() ? '.sql.gz' : '.sqlite.gz') : '.tar.gz');
+            $response = response()->streamDownload(function () use ($path, $key): void {
+                $input = fopen($path, 'rb');
+                $output = fopen('php://output', 'wb');
+                if ($input === false || $output === false) {
+                    throw new \RuntimeException('Export unavailable.');
+                }
+                try {
+                    app(EncryptedExportStream::class)->decrypt($input, $output, $key);
+                } finally {
+                    fclose($input);
+                    fclose($output);
+                }
+            }, $filename, ['Content-Type' => 'application/octet-stream']);
+        } else {
+            $response = response()->download($request->file_path);
+        }
         $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
 
         return $response;
@@ -956,13 +1025,30 @@ MD;
     public function expireOldExports(): int
     {
         $count = 0;
+        $staleBefore = now()->subHours(2);
+        DataExportRequest::whereIn('status', ['pending', 'processing'])
+            ->where('updated_at', '<', $staleBefore)
+            ->each(function (DataExportRequest $req) use ($staleBefore): void {
+                $claimed = DataExportRequest::whereKey($req->id)
+                    ->whereIn('status', ['pending', 'processing'])
+                    ->where('updated_at', '<', $staleBefore)
+                    ->update(['status' => 'failed', 'stage' => 'failed']);
+                if (! $claimed) {
+                    return;
+                }
+                $this->cleanupIncomplete($req);
+                app(ActionRecorder::class)->start('audit', $req->site()->first(), $req->environment()->first(), $req->user()->first(), 'Data export failed')->fail('Export timed out.');
+            });
         DataExportRequest::where('expires_at', '<', now())
             ->where('status', 'ready')
             ->each(function ($req) use (&$count): void {
-                if ($req->file_path && file_exists($req->file_path)) {
-                    @unlink($req->file_path);
+                if ($req->file_path && file_exists($req->file_path) && ! File::delete($req->file_path)) {
+                    Log::warning('Unable to remove expired export', ['request_id' => $req->id]);
+
+                    return;
                 }
-                $req->update(['status' => 'expired']);
+                $req->update(['status' => 'expired', 'stage' => 'expired', 'encrypted_key' => null]);
+                app(ActionRecorder::class)->start('audit', $req->site()->first(), $req->environment()->first(), $req->user()->first(), 'Data export expired')->succeed('Export expired.');
                 $count++;
             });
 

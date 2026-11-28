@@ -10,13 +10,13 @@
                 <div>
                     <label for="name" class="block text-sm font-medium text-slate-700 mb-1">Name</label>
                     <input id="name" name="name" type="text" value="{{ old('name', $user->name) }}" required autocomplete="name"
-                        class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                 </div>
 
                 <div>
                     <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email address</label>
                     <input id="email" name="email" type="email" value="{{ old('email', $user->email) }}" required autocomplete="email"
-                        class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                 </div>
 
                 <div class="flex items-center justify-between gap-4 pt-1">
@@ -34,20 +34,20 @@
                 <div>
                     <label for="current_password" class="block text-sm font-medium text-slate-700 mb-1">Current password</label>
                     <input id="current_password" name="current_password" type="password" required autocomplete="current-password"
-                        class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                 </div>
 
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <label for="password" class="block text-sm font-medium text-slate-700 mb-1">New password</label>
                         <input id="password" name="password" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                         <x-password-strength for="password" />
                     </div>
                     <div>
                         <label for="password_confirmation" class="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
                         <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                     </div>
                 </div>
 
@@ -61,7 +61,7 @@
             @if ($user->hasGithubConnection())
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-2xl bg-slate-950 flex items-center justify-center flex-shrink-0">
+                        <div class="w-10 h-10 rounded-lg bg-slate-950 flex items-center justify-center flex-shrink-0">
                             <iconify-icon icon="lucide:github" class="text-white text-xl"></iconify-icon>
                         </div>
                         <div class="min-w-0">
@@ -78,7 +78,7 @@
             @elseif (config('lifna.github.client_id') && config('lifna.github.client_secret'))
                 <x-button :href="route('github.connect')" variant="secondary" icon="lucide:github">Connect GitHub</x-button>
             @else
-                <div class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <div class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                     <iconify-icon icon="lucide:triangle-alert" class="text-lg mt-0.5"></iconify-icon>
                     <p>GitHub OAuth credentials have not been configured for this Lifna environment.</p>
                 </div>
