@@ -58,7 +58,8 @@ test('dashboard security alert uses the update count and links to reviews', func
     $this->actingAs($user)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSeeText('2 security updates are awaiting your approval.')
+        ->assertSeeText('2 security updates are')
+        ->assertSeeText('awaiting your approval.')
         ->assertSee('Review updates')
         ->assertSee('href="' . route('dashboard.security-updates') . '"', false);
 });

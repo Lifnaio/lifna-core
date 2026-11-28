@@ -82,7 +82,8 @@
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <div class="flex items-center gap-3 flex-1">
                     <iconify-icon icon="lucide:shield-alert" class="text-amber-700 text-xl"></iconify-icon>
-                    <p class="text-sm text-slate-900"><strong>{{ $pendingUpdates }}</strong> security update{{ $pendingUpdates === 1 ? ' is' : 's are' }} awaiting your approval.</p>
+                    <p class="text-sm text-slate-900"><strong>{{ $pendingUpdates }}</strong> security update{{ $pendingUpdates === 1 ? ' is' : 's are' }}
+                        awaiting your approval.</p>
                 </div>
                 <x-button :href="route('dashboard.security-updates')" variant="secondary" size="sm" iconRight="lucide:arrow-right">Review updates</x-button>
             </div>
@@ -140,8 +141,10 @@
     <div class="mt-8 grid gap-4 xl:grid-cols-2">
         <x-card title="Recent activity" padding="p-0">
             @forelse ($recentActions as $action)
-                <a href="{{ route('actions.show', [$action->site->slug, $action->id]) }}" class="flex items-center justify-between gap-4 border-t border-slate-100 px-5 py-3 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700">
-                    <span class="min-w-0"><span class="block truncate text-sm font-medium text-slate-900">{{ $action->activity_title }}</span><span class="block truncate text-xs text-slate-600">{{ $action->site->name }}{{ $action->environment ? ' · ' . $action->environment->name : '' }}</span></span>
+                <a href="{{ route('actions.show', [$action->site->slug, $action->id]) }}"
+                    class="flex items-center justify-between gap-4 border-t border-slate-100 px-5 py-3 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700">
+                    <span class="min-w-0"><span class="block truncate text-sm font-medium text-slate-900">{{ $action->activity_title }}</span><span
+                            class="block truncate text-xs text-slate-600">{{ $action->site->name }}{{ $action->environment ? ' · ' . $action->environment->name : '' }}</span></span>
                     <span class="shrink-0 text-xs text-slate-600">{{ $action->created_at->diffForHumans() }}</span>
                 </a>
             @empty
@@ -149,8 +152,12 @@
             @endforelse
         </x-card>
         <x-card title="Needs attention" padding="p-0">
-            <a href="{{ route('dashboard.failed-deploys') }}" class="flex justify-between gap-4 border-t border-slate-100 px-5 py-3 text-sm hover:bg-slate-50"><span>Failed deployments in the last 24 hours</span><span class="font-semibold tabular-nums">{{ $stats['failed_deploys_24h'] }}</span></a>
-            <a href="{{ route('dashboard.security-updates') }}" class="flex justify-between gap-4 border-t border-slate-100 px-5 py-3 text-sm hover:bg-slate-50"><span>Security updates awaiting review</span><span class="font-semibold tabular-nums">{{ $pendingUpdates }}</span></a>
+            <a href="{{ route('dashboard.failed-deploys') }}"
+                class="flex justify-between gap-4 border-t border-slate-100 px-5 py-3 text-sm hover:bg-slate-50"><span>Failed deployments in the last 24
+                    hours</span><span class="font-semibold tabular-nums">{{ $stats['failed_deploys_24h'] }}</span></a>
+            <a href="{{ route('dashboard.security-updates') }}"
+                class="flex justify-between gap-4 border-t border-slate-100 px-5 py-3 text-sm hover:bg-slate-50"><span>Security updates awaiting
+                    review</span><span class="font-semibold tabular-nums">{{ $pendingUpdates }}</span></a>
         </x-card>
     </div>
 </x-app-layout>

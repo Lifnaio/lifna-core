@@ -28,7 +28,8 @@
                         <p class="text-xs text-slate-500">Expires {{ $export->expires_at?->diffForHumans() }} ({{ $export->expires_at?->format('d M Y H:i') }})
                         </p>
                     @elseif($inProgress)
-                        <h3 class="text-base font-semibold text-slate-900" data-export-status role="status">{{ $export->status === 'pending' ? 'Export queued' : 'Preparing export…' }}</h3>
+                        <h3 class="text-base font-semibold text-slate-900" data-export-status role="status">
+                            {{ $export->status === 'pending' ? 'Export queued' : 'Preparing export…' }}</h3>
                         <p class="text-xs text-slate-500" data-export-hint>This page updates automatically.</p>
                     @else
                         <h3 class="text-base font-semibold text-slate-900">Export {{ $export->status }}</h3>
@@ -55,7 +56,8 @@
 
             @if ($export->isReady())
                 <x-button variant="primary" iconRight="lucide:download" class="w-full justify-center" :href="$export->downloadUrl()">Download export</x-button>
-                <p class="text-xs text-slate-600 text-center mt-2">This download link is valid for 10 minutes. Reopen this page for a new link until the export expires.</p>
+                <p class="text-xs text-slate-600 text-center mt-2">This download link is valid for 10 minutes. Reopen this page for a new link until the export
+                    expires.</p>
             @endif
             @if ($inProgress)
                 <div data-export-result class="mt-4" aria-live="polite"></div>
@@ -63,7 +65,12 @@
                     (() => {
                         const poll = async () => {
                             try {
-                                const response = await fetch(@json(route('exports.show', $export)), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                                const response = await fetch(@json(route('exports.show', $export)), {
+                                    headers: {
+                                        Accept: 'application/json'
+                                    },
+                                    cache: 'no-store'
+                                });
                                 if (!response.ok) {
                                     if (response.status >= 500) setTimeout(poll, 10000);
                                     else document.querySelector('[data-export-status]').textContent = 'Unable to check export status';
@@ -78,7 +85,8 @@
                                     badge.classList.add(...(data.status === 'ready' ? ['bg-emerald-100', 'text-emerald-800'] : ['bg-red-100', 'text-red-800']));
                                 }
                                 if (data.status === 'pending' || data.status === 'processing') {
-                                    status.textContent = data.status === 'pending' ? 'Export queued' : (data.stage === 'packaging' ? 'Packaging export…' : 'Preparing export…');
+                                    status.textContent = data.status === 'pending' ? 'Export queued' : (data.stage === 'packaging' ? 'Packaging export…' :
+                                        'Preparing export…');
                                     setTimeout(poll, 5000);
                                     return;
                                 }
@@ -89,11 +97,13 @@
                                 const iconContainer = document.querySelector('[data-export-icon-container]');
                                 iconContainer.classList.remove('bg-blue-100', 'text-blue-600', 'bg-slate-100', 'text-slate-500');
                                 iconContainer.classList.add(...(data.status === 'ready' ? ['bg-emerald-100', 'text-emerald-600'] : ['bg-red-100', 'text-red-700']));
-                                document.querySelector('[data-export-hint]').textContent = data.status === 'ready' ? 'Download links are valid for 10 minutes; reopen this page for a new link.' : 'Return to export history for details.';
+                                document.querySelector('[data-export-hint]').textContent = data.status === 'ready' ?
+                                    'Download links are valid for 10 minutes; reopen this page for a new link.' : 'Return to export history for details.';
                                 if (data.download_url) {
                                     const link = document.createElement('a');
                                     link.href = data.download_url;
-                                    link.className = 'inline-flex rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700';
+                                    link.className =
+                                        'inline-flex rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700';
                                     link.textContent = 'Download export';
                                     document.querySelector('[data-export-result]').append(link);
                                 }
