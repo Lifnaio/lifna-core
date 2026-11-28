@@ -189,7 +189,7 @@ test('DDEV pull endpoints stream database and files exports', function (): void 
         ->assertOk()
         ->assertHeader('content-disposition');
 
-    $actions = Action::where('type', 'audit')->oldest()->get();
+    $actions = Action::where('type', 'audit')->oldest()->get()->filter(fn ($action): bool => isset($action->metadata['ddev_action']))->values();
 
     expect($actions)->toHaveCount(2)
         ->and($actions[0]->metadata['ddev_action'])->toBe('pull_database')

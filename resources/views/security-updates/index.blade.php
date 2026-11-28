@@ -29,7 +29,7 @@
                                 <div class="flex items-center justify-between gap-3">
                                     <div>
                                         <p class="font-semibold text-slate-900">{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }}</p>
-                                        <p class="text-xs text-slate-500">Run #{{ $task->id }} · {{ $task->advisoryFindings()->count() }} advisories</p>
+                                        <p class="text-xs text-slate-500">Run #{{ $task->id }} · {{ $task->advisoryFindings()->count() }} {{ Str::plural('advisory', $task->advisoryFindings()->count()) }}</p>
                                     </div>
                                     <x-badge :tone="$task->state->value === 'ready_for_review' ? 'success' : ($task->state->value === 'failed' ? 'danger' : 'warning')">{{ str($task->state->value)->headline() }}</x-badge>
                                 </div>

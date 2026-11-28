@@ -208,9 +208,10 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
 
     // Data exports (DDEV/local dev support)
     Route::get('/sites/{slug}/export', [DataExportController::class, 'create'])->name('exports.create');
-    Route::post('/sites/{slug}/export', [DataExportController::class, 'store'])->name('exports.store');
+    Route::post('/sites/{slug}/export', [DataExportController::class, 'store'])->middleware('throttle:6,1')->name('exports.store');
     Route::get('/exports/{export}', [DataExportController::class, 'show'])->name('exports.show');
-    Route::get('/exports/download/{token}', [DataExportController::class, 'download'])->name('exports.download');
+    Route::delete('/exports/{export}', [DataExportController::class, 'destroy'])->name('exports.destroy');
+    Route::get('/exports/download/{token}', [DataExportController::class, 'download'])->middleware('signed')->name('exports.download');
 
     // Support tickets
     Route::get('/support', [SupportTicketController::class, 'index'])->name('support.index');

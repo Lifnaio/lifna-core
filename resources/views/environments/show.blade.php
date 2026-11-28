@@ -136,7 +136,7 @@
                         <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
                         <span class="truncate">{{ $env->name }}</span>
                     </nav>
-                    <h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{{ ucfirst($env->type) }} environment</h1>
+                    <h1 class="text-[26px] leading-8 font-semibold tracking-tight text-slate-950">{{ ucfirst($env->type) }} environment</h1>
                     <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-slate-500">
                         <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
                         <code class="rounded-lg bg-slate-100 px-2 py-1 font-mono text-sm text-slate-600">{{ $env->slug }}</code>
@@ -210,7 +210,7 @@
             </nav>
         </div>
 
-        <div class="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,1fr),360px]">
+        <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr),340px]">
             <div class="space-y-5 min-w-0">
                 <div data-live-action-slot>
                     @if ($hasActiveAction)
@@ -221,7 +221,7 @@
                 <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
                     <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <h2 class="text-xl font-semibold tracking-tight text-slate-950">Deploy status</h2>
+                            <h2 class="text-xl font-semibold tracking-tight text-slate-950">Recent activity</h2>
                             <p class="mt-1 text-sm text-slate-500">
                                 {{ $isManualDeploy ? 'Manual production deploys wait here until approved.' : 'Deploys run automatically when changes land on this branch.' }}
                             </p>

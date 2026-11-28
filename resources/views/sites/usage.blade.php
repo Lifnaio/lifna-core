@@ -48,8 +48,8 @@
         $statCards = [
             [
                 'label' => $trafficNounTitle . ' this month',
-                'value' => number_format($stats['current_visits']),
-                'sub' => $trafficSourceLabel,
+                'value' => $site->currentUsage || $visitorSeries->isNotEmpty() ? number_format($stats['current_visits']) : '—',
+                'sub' => $site->currentUsage || $visitorSeries->isNotEmpty() ? $trafficSourceLabel : 'not available yet',
                 'icon' => 'lucide:users',
                 'tone' => 'info',
             ],
@@ -93,8 +93,8 @@
             ['label' => 'Avg deploy duration', 'value' => $avgDurLabel, 'sub' => 'successful only', 'icon' => 'lucide:timer', 'tone' => 'info'],
             [
                 'label' => 'Current storage',
-                'value' => number_format($stats['current_storage_mb'], 1) . ' MB',
-                'sub' => 'DB + files',
+                'value' => $storageSeries->isNotEmpty() ? number_format($stats['current_storage_mb'], 1) . ' MB' : '—',
+                'sub' => $storageSeries->isNotEmpty() ? 'DB + files' : 'not available yet',
                 'icon' => 'lucide:hard-drive',
                 'tone' => 'purple',
             ],
@@ -134,7 +134,7 @@
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         @foreach ($statCards as $stat)
-            <div class="block bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+            <div class="block bg-white rounded-xl border border-slate-200 shadow-sm p-4">
                 @include('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
             </div>
         @endforeach
@@ -169,6 +169,8 @@
         <x-card :title="$trafficReportTitle" :subtitle="$trafficReportSubtitle">
             @if ($visitorSeries->isEmpty())
                 <x-empty-state icon="lucide:users" :title="'No ' . $trafficNoun . ' data yet'" description="Traffic data will appear after the next usage collection." />
+            @elseif ($visitorSeries->count() < 2)
+                <x-empty-state icon="lucide:users" title="One snapshot recorded" description="A trend will appear after another usage collection." />
             @else
                 <div class="relative h-72">
                     <canvas id="lifna-visitors-chart" data-series='@json($visitorSeries)' data-label="{{ $trafficNounTitle }}"></canvas>
@@ -180,6 +182,8 @@
             @if ($storageSeries->isEmpty())
                 <x-empty-state icon="lucide:line-chart" title="No snapshots yet"
                     description="The first daily snapshot lands within an hour. Storage trend will populate from there." />
+            @elseif ($storageSeries->count() < 2)
+                <x-empty-state icon="lucide:line-chart" title="One snapshot recorded" description="A trend will appear after another usage collection." />
             @else
                 <div class="relative h-72">
                     <canvas id="lifna-storage-chart" data-series='@json($storageSeries)'></canvas>

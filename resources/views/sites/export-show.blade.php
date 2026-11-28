@@ -1,6 +1,7 @@
 @php
-    $tone = $export->status === 'ready' ? 'success' : ($export->status === 'processing' ? 'info' : ($export->status === 'failed' ? 'danger' : 'neutral'));
-    $icon = $export->status === 'ready' ? 'lucide:check-circle-2' : ($export->status === 'processing' ? 'lucide:loader-2' : 'lucide:circle');
+    $inProgress = in_array($export->status, ['pending', 'processing'], true);
+    $tone = $export->status === 'ready' ? 'success' : ($inProgress ? 'info' : ($export->status === 'failed' ? 'danger' : 'neutral'));
+    $icon = $export->status === 'ready' ? 'lucide:check-circle-2' : ($inProgress ? 'lucide:loader-2' : 'lucide:circle');
     $typeLabel =
         [
             'site_db' => 'Database only',
@@ -26,9 +27,9 @@
                         <h3 class="text-base font-semibold text-slate-900">Export ready</h3>
                         <p class="text-xs text-slate-500">Expires {{ $export->expires_at?->diffForHumans() }} ({{ $export->expires_at?->format('d M Y H:i') }})
                         </p>
-                    @elseif($export->status === 'processing')
-                        <h3 class="text-base font-semibold text-slate-900">Preparing export…</h3>
-                        <p class="text-xs text-slate-500">Refresh this page in a moment.</p>
+                    @elseif($inProgress)
+                        <h3 class="text-base font-semibold text-slate-900" data-export-status role="status">{{ $export->status === 'pending' ? 'Export queued' : 'Preparing export…' }}</h3>
+                        <p class="text-xs text-slate-500">This page updates automatically.</p>
                     @else
                         <h3 class="text-base font-semibold text-slate-900">Export {{ $export->status }}</h3>
                     @endif
@@ -53,8 +54,39 @@
             </dl>
 
             @if ($export->isReady())
-                <x-button variant="primary" iconRight="lucide:download" class="w-full justify-center" :href="route('exports.download', $export->download_token)">Download export</x-button>
+                <x-button variant="primary" iconRight="lucide:download" class="w-full justify-center" :href="$export->downloadUrl()">Download export</x-button>
                 <p class="text-xs text-slate-400 text-center mt-2">Download link expires {{ $export->expires_at?->diffForHumans() }}.</p>
+            @endif
+            @if ($inProgress)
+                <div data-export-result class="mt-4" aria-live="polite"></div>
+                <script>
+                    (() => {
+                        const poll = async () => {
+                            try {
+                                const response = await fetch(@json(route('exports.show', $export)), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                                if (!response.ok) return;
+                                const data = await response.json();
+                                const status = document.querySelector('[data-export-status]');
+                                if (data.status === 'pending' || data.status === 'processing') {
+                                    status.textContent = data.status === 'pending' ? 'Export queued' : (data.stage === 'packaging' ? 'Packaging export…' : 'Preparing export…');
+                                    setTimeout(poll, 5000);
+                                    return;
+                                }
+                                status.textContent = data.status === 'ready' ? 'Export ready' : `Export ${data.status}`;
+                                if (data.download_url) {
+                                    const link = document.createElement('a');
+                                    link.href = data.download_url;
+                                    link.className = 'inline-flex rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700';
+                                    link.textContent = 'Download export';
+                                    document.querySelector('[data-export-result]').append(link);
+                                }
+                            } catch (_) {
+                                setTimeout(poll, 10000);
+                            }
+                        };
+                        setTimeout(poll, 5000);
+                    })();
+                </script>
             @endif
         </x-card>
     </div>

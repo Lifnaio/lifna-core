@@ -20,6 +20,18 @@ test('dashboard failed deploy and security update cards link to overview pages',
         ->assertSee('href="' . route('dashboard.security-updates') . '"', false);
 });
 
+test('dashboard activity is scoped to the current user sites', function (): void {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['name' => 'Visible Site']);
+    $otherSite = Site::factory()->for($other)->create(['name' => 'Private Site']);
+    Action::create(['site_id' => $site->id, 'type' => 'deploy', 'status' => 'success', 'message' => 'Visible activity']);
+    Action::create(['site_id' => $otherSite->id, 'type' => 'deploy', 'status' => 'failed', 'message' => 'Private activity']);
+
+    $this->actingAs($user)->get(route('dashboard'))->assertOk()
+        ->assertSee('Visible Site')->assertDontSee('Private Site')->assertDontSee('Private activity');
+});
+
 test('dashboard security alert uses the update count and links to reviews', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id]);

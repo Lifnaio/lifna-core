@@ -1,0 +1,13 @@
+# Site exports
+
+Site owners and users with the site's update permission can request an export from the site sidebar. Exports are scoped to the requester; viewing or downloading also requires current update permission. An administrator can access exports for support. The export form requires an acknowledgement that the archive may contain personal data.
+
+The web flow queues one export per site at a time. It reports queued, preparing, packaging, ready, failed, and expired states. The requester receives an email when processing finishes. Download links require authentication and a valid ten-minute signature, and the archive itself expires after `LIFNA_EXPORT_EXPIRY_HOURS` (168 hours by default). The hourly expiry task removes expired archives and marks long-stalled work as failed. Creation, completion, failure, download, expiry, and deletion produce audit actions.
+
+Database, public files, and code are streamed through authenticated XChaCha20-Poly1305 encryption into private storage. Bundle components are encrypted before packaging and decrypted only into the in-memory compression stream. Each export has a random key protected by Laravel's application key. The host must provide PHP's sodium extension. Protect and back up the application key: losing it makes encrypted archives unreadable. Downloads are decrypted as a stream after authorization. Archives made before encryption was introduced remain in their original format until they expire or are deleted.
+
+The existing DDEV pull API retains its immediate-response workflow, but uses the same encrypted storage and streaming download path. The local development kit is supported for MariaDB sites. A SQLite database export is a compressed SQLite file; it is not a SQL dump.
+
+Source archives omit dependencies, Drupal settings, environment files, and common key files. Restore dependencies and configure destination settings separately. Tracked Drupal configuration in the source tree is included, but private file directories and configuration stored outside the source tree cannot currently be discovered reliably and are not included. Review archives before sharing: arbitrary project-specific secrets cannot be identified exhaustively by filename exclusions. A complete-site bundle contains the database, public files, and source as separate archives; it is not a one-click restore.
+
+The export process does not deploy, restore, or mutate the source environment. Database consistency depends on the database engine: MariaDB uses a single-transaction dump; the legacy SQLite path reads the database file and should be treated as a best-effort snapshot during concurrent writes.

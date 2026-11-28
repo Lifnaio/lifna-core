@@ -100,6 +100,9 @@ abstract class SiteProvisioningService
     /** Stream a tar.gz of the codebase (excluding generated DB/files state) to $outputPath. */
     abstract public function dumpCodebase(Environment $env, string $outputPath): array;
 
+    /** @return array{success: bool, output: string, exit_code: int} */
+    abstract public function streamExportComponent(Environment $env, string $type, callable $consumer): array;
+
     /** List remote git branches available in the env's repo. Returns array of branch names. */
     abstract public function listBranches(Environment $env): array;
 

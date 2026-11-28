@@ -1,7 +1,7 @@
 @php($selectedEnvironmentId = (int) old('environment_id', $selectedEnvironment?->id ?? 0))
 
-<x-app-layout title="Download for DDEV" :currentSite="$site">
-    <x-page-header title="Download for DDEV / local development" icon="lucide:download" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Download for local']]" />
+<x-app-layout title="Export" :currentSite="$site">
+    <x-page-header title="Export" subtitle="Prepare an archive for migration or local development." icon="lucide:download" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Export']]" />
 
     <div class="max-w-2xl space-y-5">
         <x-card tone="warning" padding="px-6 py-5">
@@ -18,6 +18,8 @@
             </div>
         </x-card>
 
+        <details class="space-y-5" @if (session('local_access_token')) open @endif>
+            <summary class="cursor-pointer rounded-lg px-1 py-2 text-sm font-semibold text-purple-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700">DDEV local development setup and access token</summary>
         <x-card title="Local development setup">
             <div class="prose prose-sm max-w-none text-slate-700">
                 <ol>
@@ -95,6 +97,8 @@
             </form>
         </x-card>
 
+        </details>
+
         <x-card title="Prepare export">
             <form method="POST" action="{{ route('exports.store', $site->slug) }}" class="space-y-4">
                 @csrf
@@ -115,9 +119,10 @@
                         <option value="local_dev_kit">Lifna local dev kit — DDEV + Claude (.tar.gz)</option>
                         <option value="site_db">Database only (.sql.gz)</option>
                         <option value="site_files">Uploaded files only (.tar.gz)</option>
-                        <option value="site_code">Code only — composer.json + custom modules/themes (.tar.gz)</option>
-                        <option value="full_site">Everything — database + files + code (.tar.gz)</option>
+                        <option value="site_code">Source code and tracked configuration (.tar.gz)</option>
+                        <option value="full_site">Database, public files and source (.tar.gz)</option>
                     </select>
+                    <p class="mt-2 text-xs text-slate-600">Private files and secrets are not included. Source archives exclude dependencies and managed settings; install dependencies and configure the destination separately.</p>
                 </div>
 
                 <label class="flex items-start gap-3 text-sm text-slate-700">
@@ -130,4 +135,47 @@
             </form>
         </x-card>
     </div>
+    <x-card title="Export history" subtitle="Exports are available only to the person who requested them." padding="p-0" class="mt-8">
+        @if ($exports->isEmpty())
+            <x-empty-state icon="lucide:download" title="No exports yet" description="Your requested exports will appear here." />
+        @else
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-left text-sm">
+                    <thead class="bg-slate-50 text-xs text-slate-600">
+                        <tr>
+                            <th class="px-4 py-3">Environment</th><th class="px-4 py-3">Contents</th><th class="px-4 py-3">Requested by</th>
+                            <th class="px-4 py-3">Created</th><th class="px-4 py-3">Size</th><th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Expires</th><th class="px-4 py-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($exports as $export)
+                            <tr>
+                                <td class="px-4 py-3">{{ $export->environment?->name ?? 'Unavailable' }}</td>
+                                <td class="px-4 py-3">{{ ['site_db' => 'Database', 'site_files' => 'Public files', 'site_code' => 'Source code', 'full_site' => 'Complete site', 'local_dev_kit' => 'Local development kit'][$export->type] ?? str($export->type)->headline() }}</td>
+                                <td class="px-4 py-3">{{ $export->user?->name ?? 'Unavailable' }}</td>
+                                <td class="px-4 py-3 whitespace-nowrap">{{ $export->created_at->format('d M Y H:i') }}</td>
+                                <td class="px-4 py-3 whitespace-nowrap">{{ $export->file_size ? number_format($export->file_size / 1024, 1) . ' KB' : '—' }}</td>
+                                <td class="px-4 py-3">{{ $export->isExpired() ? 'Expired' : ucfirst($export->stage ?? $export->status) }}</td>
+                                <td class="px-4 py-3 whitespace-nowrap">{{ $export->expires_at?->format('d M Y H:i') ?? '—' }}</td>
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <a href="{{ route('exports.show', $export) }}" class="text-purple-700 font-medium hover:underline">View</a>
+                                    @if ($export->isReady())
+                                        <a href="{{ $export->downloadUrl() }}" class="ml-3 text-purple-700 font-medium hover:underline">Download</a>
+                                    @endif
+                                    @if (!in_array($export->status, ['pending', 'processing'], true))
+                                        <form method="POST" action="{{ route('exports.destroy', $export) }}" class="inline ml-3" onsubmit="return confirm('Delete this export?')">
+                                            @csrf @method('DELETE')
+                                            <button type="submit" class="text-red-700 font-medium hover:underline">Delete</button>
+                                        </form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="px-4 py-3">{{ $exports->links() }}</div>
+        @endif
+    </x-card>
 </x-app-layout>
