@@ -8,7 +8,7 @@
                 @csrf
                 @method('PATCH')
 
-                <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
                     <div class="flex gap-3">
                         <iconify-icon icon="lucide:triangle-alert" class="mt-0.5 text-lg text-amber-700"></iconify-icon>
                         <p>
@@ -21,7 +21,7 @@
                     <div>
                         <label for="password" class="block text-sm font-medium text-slate-700 mb-1">New password</label>
                         <input id="password" name="password" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                         <x-password-strength for="password" />
                         @error('password')
                             <p class="mt-1 text-xs font-medium text-red-700">{{ $message }}</p>
@@ -30,7 +30,7 @@
                     <div>
                         <label for="password_confirmation" class="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
                         <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-2xl border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                     </div>
                 </div>
 

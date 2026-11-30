@@ -18,6 +18,8 @@ class DashboardController extends Controller
             ->get();
 
         $siteIds = $sites->pluck('id');
+        $recentActions = Action::query()->whereIn('site_id', $siteIds)
+            ->with(['site', 'environment'])->latest()->limit(5)->get();
 
         $agencyData = null;
         if ($user->isAgency()) {
@@ -56,6 +58,6 @@ class DashboardController extends Controller
                 * (int) config('lifna.base_price_pence', 2500),
         ];
 
-        return view('dashboard.index', ['sites' => $sites, 'agencyData' => $agencyData, 'pendingUpdates' => $pendingUpdates, 'stats' => $stats]);
+        return view('dashboard.index', ['sites' => $sites, 'agencyData' => $agencyData, 'pendingUpdates' => $pendingUpdates, 'stats' => $stats, 'recentActions' => $recentActions]);
     }
 }

@@ -39,9 +39,22 @@
         }
     </script>
     <style>
+        :root {
+            --lifna-ui-bg: #f7f8fa;
+            --lifna-ui-surface: #ffffff;
+            --lifna-ui-border: #e2e5ec;
+            --lifna-ui-text: #172033;
+            --lifna-ui-muted: #596579;
+            --lifna-ui-primary: #6d28d9;
+            --lifna-ui-primary-soft: #f3e8ff;
+            --lifna-ui-radius-card: 12px;
+            --lifna-ui-radius-control: 8px;
+            --lifna-ui-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+        }
+
         body {
             font-family: 'Inter', sans-serif;
-            background: #F8FAFC;
+            background: var(--lifna-ui-bg);
         }
 
         @media (min-width: 0px) {
@@ -380,7 +393,7 @@
 
             {{-- Desktop sidebar --}}
             <aside id="desktop-sidebar"
-                class="sticky top-4 my-4 ml-3 flex h-[calc(100vh-2rem)] flex-shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-200/70">
+                class="sticky top-4 my-4 ml-3 hidden h-[calc(100vh-2rem)] flex-shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-200/70 lg:flex">
                 <div class="flex flex-col w-full">
                     @include('components.partials.sidebar-content', [
                         'userSites' => $userSites,
@@ -393,7 +406,7 @@
 
             {{-- Main content --}}
             <div class="flex-1 flex flex-col min-w-0">
-                <div class="hidden bg-white border-b border-slate-200 px-4 py-3 items-center justify-between">
+                <div class="flex bg-white border-b border-slate-200 px-4 py-3 items-center justify-between lg:hidden">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
                         <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
                     </a>
@@ -405,7 +418,7 @@
                 </div>
 
                 <main class="flex-1 overflow-y-auto">
-                    <div class="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-6 lg:px-8">
+                    <div class="w-full px-4 py-6 sm:px-6 xl:px-8">
                         <div @class([
                             'space-y-3',
                             'mb-4' =>
@@ -471,7 +484,7 @@
                                 state === 'success' ? 'text-slate-900' :
                                 state === 'failed' ? 'text-red-800' :
                                 state === 'warning' ? 'text-amber-800' :
-                                state === 'running' ? 'rounded-md bg-purple-50 px-3 py-2 text-purple-950 font-semibold' :
+                                state === 'running' ? 'rounded-md bg-purple-50 px-3 text-purple-950 font-semibold' :
                                 'text-slate-600'
                             );
                         }
@@ -500,6 +513,7 @@
                 async function tick() {
                     try {
                         const response = await fetch(url, {
+                            cache: 'no-store',
                             headers: {
                                 'Accept': 'application/json'
                             }
@@ -531,6 +545,12 @@
                             if (data.panel_html) {
                                 strip.replaceWith(document.createRange().createContextualFragment(data.panel_html));
                             }
+                            document.dispatchEvent(new CustomEvent('lifna:action-complete', {
+                                detail: {
+                                    actionId: data.id,
+                                    status: data.status,
+                                },
+                            }));
                             return;
                         }
                     } catch (error) {

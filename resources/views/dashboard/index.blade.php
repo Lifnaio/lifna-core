@@ -63,7 +63,7 @@
         @foreach ($statCards as $stat)
             @php
                 $cardCls =
-                    'block bg-white rounded-2xl border border-slate-200 hover:border-slate-300 shadow-sm p-4 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/30';
+                    'block bg-white rounded-xl border border-slate-200 hover:border-slate-300 shadow-sm shadow-slate-200/50 p-4 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/30';
                 $body = view()
                     ->make('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
                     ->render();
@@ -79,11 +79,13 @@
     {{-- Pending update alert --}}
     @if ($pendingUpdates > 0)
         <x-card tone="warning" padding="px-6 py-4" class="mb-5">
-            <div class="flex items-center gap-3">
-                <iconify-icon icon="lucide:shield-alert" class="text-amber-700 text-xl"></iconify-icon>
-                <p class="text-sm text-slate-900 flex-1">
-                    <strong>{{ $pendingUpdates }}</strong> site{{ $pendingUpdates === 1 ? '' : 's' }} have security updates awaiting your approval.
-                </p>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div class="flex items-center gap-3 flex-1">
+                    <iconify-icon icon="lucide:shield-alert" class="text-amber-700 text-xl"></iconify-icon>
+                    <p class="text-sm text-slate-900"><strong>{{ $pendingUpdates }}</strong> security update{{ $pendingUpdates === 1 ? ' is' : 's are' }}
+                        awaiting your approval.</p>
+                </div>
+                <x-button :href="route('dashboard.security-updates')" variant="secondary" size="sm" iconRight="lucide:arrow-right">Review updates</x-button>
             </div>
         </x-card>
     @endif
@@ -136,4 +138,26 @@
             @endforeach
         </div>
     @endif
+    <div class="mt-8 grid gap-4 xl:grid-cols-2">
+        <x-card title="Recent activity" padding="p-0">
+            @forelse ($recentActions as $action)
+                <a href="{{ route('actions.show', [$action->site->slug, $action->id]) }}"
+                    class="flex items-center justify-between gap-4 border-t border-slate-100 px-5 py-3 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700">
+                    <span class="min-w-0"><span class="block truncate text-sm font-medium text-slate-900">{{ $action->activity_title }}</span><span
+                            class="block truncate text-xs text-slate-600">{{ $action->site->name }}{{ $action->environment ? ' · ' . $action->environment->name : '' }}</span></span>
+                    <span class="shrink-0 text-xs text-slate-600">{{ $action->created_at->diffForHumans() }}</span>
+                </a>
+            @empty
+                <p class="px-5 pb-5 text-sm text-slate-600">Activity will appear here when you manage your sites.</p>
+            @endforelse
+        </x-card>
+        <x-card title="Needs attention" padding="p-0">
+            <a href="{{ route('dashboard.failed-deploys') }}"
+                class="flex justify-between gap-4 border-t border-slate-100 px-5 py-3 text-sm hover:bg-slate-50"><span>Failed deployments in the last 24
+                    hours</span><span class="font-semibold tabular-nums">{{ $stats['failed_deploys_24h'] }}</span></a>
+            <a href="{{ route('dashboard.security-updates') }}"
+                class="flex justify-between gap-4 border-t border-slate-100 px-5 py-3 text-sm hover:bg-slate-50"><span>Security updates awaiting
+                    review</span><span class="font-semibold tabular-nums">{{ $pendingUpdates }}</span></a>
+        </x-card>
+    </div>
 </x-app-layout>

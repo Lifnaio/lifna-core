@@ -56,6 +56,16 @@ test('site sidebar stays scoped to the current site on site pages', function ():
         ->toContain('Settings');
 });
 
+test('site export navigation links to the current site and marks the export page active', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create();
+
+    $html = $this->actingAs($user)->get(route('exports.create', $site->slug))->assertOk()->getContent();
+
+    $href = preg_quote(route('exports.create', $site->slug), '/');
+    expect(preg_match_all('/href="' . $href . '"\s+aria-current="page"/', (string) $html))->toBe(2);
+});
+
 test('project variables page is active under env variables, not settings', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([

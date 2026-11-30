@@ -975,8 +975,65 @@ SH,
             '--exclude=./sites/default/files',
             '--exclude=./.git',
             '--exclude=./vendor',
+            '--exclude=.env',
+            '--exclude=.env.*',
+            '--exclude=*.pem',
+            '--exclude=*.key',
+            '--exclude=id_rsa',
+            '--exclude=id_ed25519',
+            '--exclude=settings.php',
+            '--exclude=settings.local.php',
+            '--exclude=lifna.settings.php',
             '-C', '/var/www/html', '.',
         ], $outputPath, timeout: 1800);
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    public function streamExportComponent(Environment $env, string $type, callable $consumer): array
+    {
+        $site = $env->site;
+        $container = $this->containerName($site, $env);
+        $input = null;
+        if ($type === 'database' && $site->usesMariadb() && $env->db_name && $env->db_user) {
+            $password = $env->getDbPasswordDecrypted();
+            if (! $password) {
+                return ['success' => false, 'output' => 'Database credentials unavailable.', 'exit_code' => 1];
+            }
+            $command = sprintf('set -o pipefail; IFS= read -r MYSQL_PWD; export MYSQL_PWD; dump_client="$(command -v mariadb-dump || command -v mysqldump || true)"; test -n "$dump_client" || exit 1; "$dump_client" --single-transaction --quick --no-tablespaces --routines --triggers -u%s %s | gzip -c',
+                escapeshellarg($env->db_user), escapeshellarg($env->db_name));
+            $input = $password . "\n";
+            $args = [config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db', 'bash', '-c', $command];
+        } elseif ($type === 'database') {
+            $path = $this->resolveDatabasePath($env);
+            if ($path === '' || $path === '0') {
+                return ['success' => false, 'output' => 'Database unavailable.', 'exit_code' => 1];
+            }
+            $args = [config('lifna.docker.binary'), 'exec', $container, 'sh', '-c', 'gzip -c ' . escapeshellarg($path)];
+        } elseif ($type === 'files') {
+            $dir = escapeshellarg($this->drupalDocrootFor($env) . '/sites/default');
+            $args = [config('lifna.docker.binary'), 'exec', $container, 'sh', '-c', "if [ -d {$dir}/files ]; then tar -czf - -C {$dir} files; else tar -czf - --files-from /dev/null; fi"];
+        } elseif ($type === 'code') {
+            $args = [config('lifna.docker.binary'), 'exec', $container, 'tar', '-czf', '-', '--exclude=./db', '--exclude=./web/sites/default/files', '--exclude=./public_html/sites/default/files', '--exclude=./sites/default/files', '--exclude=./.git', '--exclude=./vendor', '--exclude=.env', '--exclude=.env.*', '--exclude=.ssh', '--exclude=.aws', '--exclude=.netrc', '--exclude=.htpasswd', '--exclude=auth.json', '--exclude=private', '--exclude=private_files', '--exclude=*.pem', '--exclude=*.key', '--exclude=*.p12', '--exclude=*.pfx', '--exclude=id_rsa', '--exclude=id_ed25519', '--exclude=settings.php', '--exclude=settings.*.php', '--exclude=lifna.settings.php', '-C', '/var/www/html', '.'];
+        } else {
+            return ['success' => false, 'output' => 'Unsupported export component.', 'exit_code' => 1];
+        }
+
+        $process = new Process($args);
+        $process->setTimeout(1800);
+        $process->disableOutput();
+        if ($input !== null) {
+            $process->setInput($input);
+        }
+        $stderr = '';
+        $process->run(function ($type, string $buffer) use ($consumer, &$stderr): void {
+            if ($type === Process::OUT) {
+                $consumer($buffer);
+            } else {
+                $stderr .= substr($buffer, 0, max(0, 16384 - strlen($stderr)));
+            }
+        });
+
+        return ['success' => $process->isSuccessful(), 'output' => $this->sanitiseLogOutput($stderr), 'exit_code' => $process->getExitCode() ?? 1];
     }
 
     public function restoreDatabase(Environment $env, string $inputPath): array

@@ -155,17 +155,22 @@ class EnvironmentController extends Controller
         return response()->json(['key' => $key, 'value' => $vars[$key]]);
     }
 
-    public function envVars(string $slug, string $envSlug)
+    public function envVars(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
+        $envVars = $env->getEnvVarsDecrypted();
+        $resolvedVars = $env->resolvedEnvVarsWithSource();
+        $editKey = $request->string('edit')->toString();
+
         return view('environments.env-vars', [
             'site' => $site,
             'env' => $env,
-            'envVars' => $env->getEnvVarsDecrypted(),
-            'resolvedVars' => $env->resolvedEnvVarsWithSource(),
+            'envVars' => $envVars,
+            'resolvedVars' => $resolvedVars,
+            'editKey' => array_key_exists($editKey, $resolvedVars) ? $editKey : null,
         ]);
     }
 

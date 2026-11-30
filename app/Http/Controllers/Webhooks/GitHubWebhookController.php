@@ -12,6 +12,7 @@ use App\Models\Site;
 use App\Services\DeploymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class GitHubWebhookController extends Controller
@@ -60,39 +61,8 @@ class GitHubWebhookController extends Controller
                 ->get();
 
             foreach ($environments as $env) {
-                if ($commitHash && $this->deploymentExists($env, $commitHash)) {
-                    $matched++;
-
-                    continue;
-                }
-
                 $matched++;
-                if ($env->isManualDeploy()) {
-                    $deployment = $deployments->deploy(
-                        site: $site,
-                        env: $env,
-                        branch: $branch,
-                        trigger: 'auto',
-                        commitHash: $commitHash,
-                        commitMessage: $commitMessage,
-                    );
-                    $this->recordCodePush($site, $env, $repository, $branch, $commitHash, $commitMessage, 'queued', $deployment->id);
-
-                    continue;
-                }
-
-                $this->recordCodePush($site, $env, $repository, $branch, $commitHash, $commitMessage, 'deploying');
-
-                DeployEnvironmentJob::dispatch(
-                    $site,
-                    $env,
-                    $branch,
-                    null,
-                    'auto',
-                    null,
-                    $commitHash,
-                    $commitMessage,
-                )->onQueue('deployments');
+                $this->handleEnvironmentPush($site, $env, $repository, $branch, $commitHash, $commitMessage, $deployments);
             }
         }
 
@@ -132,6 +102,76 @@ class GitHubWebhookController extends Controller
             ->where('commit_hash', $commitHash)
             ->where('trigger', 'auto')
             ->exists();
+    }
+
+    private function handleEnvironmentPush(
+        Site $site,
+        Environment $env,
+        string $repository,
+        string $branch,
+        ?string $commitHash,
+        ?string $commitMessage,
+        DeploymentService $deployments,
+    ): void {
+        if (! $commitHash) {
+            $this->queueEnvironmentPush($site, $env, $repository, $branch, $commitHash, $commitMessage, $deployments);
+
+            return;
+        }
+
+        // GitHub can deliver matching webhook subscriptions concurrently. The check below
+        // must be guarded so two requests cannot both pass it before either writes a row.
+        $lock = Cache::lock("github-push:{$env->id}:{$commitHash}", 30);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            if ($this->deploymentExists($env, $commitHash)) {
+                return;
+            }
+
+            $this->queueEnvironmentPush($site, $env, $repository, $branch, $commitHash, $commitMessage, $deployments);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function queueEnvironmentPush(
+        Site $site,
+        Environment $env,
+        string $repository,
+        string $branch,
+        ?string $commitHash,
+        ?string $commitMessage,
+        DeploymentService $deployments,
+    ): void {
+        if ($env->isManualDeploy()) {
+            $deployment = $deployments->deploy(
+                site: $site,
+                env: $env,
+                branch: $branch,
+                trigger: 'auto',
+                commitHash: $commitHash,
+                commitMessage: $commitMessage,
+            );
+            $this->recordCodePush($site, $env, $repository, $branch, $commitHash, $commitMessage, 'queued', $deployment->id);
+
+            return;
+        }
+
+        $this->recordCodePush($site, $env, $repository, $branch, $commitHash, $commitMessage, 'deploying');
+
+        DeployEnvironmentJob::dispatch(
+            $site,
+            $env,
+            $branch,
+            null,
+            'auto',
+            null,
+            $commitHash,
+            $commitMessage,
+        )->onQueue('deployments');
     }
 
     private function recordCodePush(

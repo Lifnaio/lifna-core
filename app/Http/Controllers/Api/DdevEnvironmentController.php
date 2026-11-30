@@ -35,7 +35,7 @@ class DdevEnvironmentController extends Controller
         return response()->json($this->environmentPayload($site, $env, $token));
     }
 
-    public function pullDatabase(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse
+    public function pullDatabase(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
 
@@ -45,7 +45,7 @@ class DdevEnvironmentController extends Controller
             ], 409);
         }
 
-        $export = $this->exports->createExport($token->user, $site, $env, 'site_db');
+        $export = $this->exports->createExport($token->user, $site, $env, 'site_db', false);
         if (! $export->isReady()) {
             return response()->json(['message' => 'Database export could not be prepared.'], 500);
         }
@@ -56,11 +56,11 @@ class DdevEnvironmentController extends Controller
         return $this->exports->getDownloadResponse($export);
     }
 
-    public function pullFiles(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse
+    public function pullFiles(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
 
-        $export = $this->exports->createExport($token->user, $site, $env, 'site_files');
+        $export = $this->exports->createExport($token->user, $site, $env, 'site_files', false);
         if (! $export->isReady()) {
             return response()->json(['message' => 'Files export could not be prepared.'], 500);
         }
