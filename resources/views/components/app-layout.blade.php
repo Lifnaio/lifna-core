@@ -292,10 +292,7 @@
             : [];
         $contextEnvironment = null;
         if ($contextSite && request()->route('envSlug')) {
-            $contextEnvironment = $contextSite
-                ->environments()
-                ->where('slug', request()->route('envSlug'))
-                ->first();
+            $contextEnvironment = $contextSite->environments()->where('slug', request()->route('envSlug'))->first();
         }
         $contextEnvironment ??= $contextSite?->productionEnvironment;
         $useTopChrome = $topChrome ?? false;
