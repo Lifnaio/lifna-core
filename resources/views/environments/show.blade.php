@@ -29,12 +29,7 @@
     $currentErrorMessage = $env->status === 'failed' ? ($env->health_message ?: ($lastError?->message ?: $lastError?->activity_title)) : null;
     $healthMessage = $env->status !== 'failed' ? $env->health_message : null;
     $lastBackup = $env->backups()->where('status', 'complete')->latest('id')->first();
-    $failedDeploysIn24h = $env
-        ->actions()
-        ->where('type', 'deploy')
-        ->where('status', 'failed')
-        ->where('created_at', '>=', now()->subDay())
-        ->count();
+    $failedDeploysIn24h = $env->actions()->where('type', 'deploy')->where('status', 'failed')->where('created_at', '>=', now()->subDay())->count();
     $isManualDeploy = $env->isManualDeploy();
     $deployModeTone = $isManualDeploy ? 'warning' : 'success';
     $deployModeLabel = $isManualDeploy ? 'Manual' : 'Automatic';
