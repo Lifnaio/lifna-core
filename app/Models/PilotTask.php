@@ -163,6 +163,49 @@ class PilotTask extends Model
             : new Collection($this->finding ? [$this->finding] : []);
     }
 
+    /** Short title for run lists, e.g. "twig/twig + 7 more", led by the most severe package. */
+    public function packageSummary(): string
+    {
+        $packages = $this->advisoryFindings()
+            ->sortBy(fn (SecurityFinding $finding): string => self::severityRank($finding->severity) . $finding->package)
+            ->pluck('package')
+            ->unique()
+            ->values();
+
+        if ($packages->isEmpty()) {
+            return 'Security update';
+        }
+
+        return $packages->count() === 1 ? $packages->first() : $packages->first() . ' + ' . ($packages->count() - 1) . ' more';
+    }
+
+    /** @return array<string, int> severity => advisory count, most severe first */
+    public function severityCounts(): array
+    {
+        return $this->advisoryFindings()
+            ->countBy(fn (SecurityFinding $finding): string => self::normalisedSeverity($finding->severity))
+            ->sortBy(fn (int $count, string $severity): int => self::severityRank($severity))
+            ->all();
+    }
+
+    private static function normalisedSeverity(?string $severity): string
+    {
+        $severity = strtolower(trim((string) $severity));
+
+        return in_array($severity, ['critical', 'high', 'medium', 'low'], true) ? $severity : 'unrated';
+    }
+
+    private static function severityRank(?string $severity): int
+    {
+        return match (self::normalisedSeverity($severity)) {
+            'critical' => 0,
+            'high' => 1,
+            'medium' => 2,
+            'low' => 3,
+            default => 4,
+        };
+    }
+
     /** @return BelongsTo<Environment, $this> */
     public function environment(): BelongsTo
     {

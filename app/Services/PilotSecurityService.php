@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Enums\PilotTaskState;
 use App\Jobs\PreparePilotSecurityUpdateJob;
+use App\Jobs\SecurityUpdateCheckJob;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\SecurityAudit;
 use App\Models\SecurityFinding;
 use App\Models\Site;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -32,8 +34,10 @@ class PilotSecurityService
 
         try {
             $findings = $this->parser->parse($result);
-            DB::transaction(function () use ($audit, $site, $findings, $result, $defaultBranchAdvisories): void {
+            $summary = [];
+            DB::transaction(function () use ($audit, $site, $findings, $result, $defaultBranchAdvisories, &$summary): void {
                 Site::whereKey($site->id)->lockForUpdate()->firstOrFail();
+                $covered = [];
                 $uncovered = [];
                 $awaitingDeploy = [];
                 foreach ($findings as $data) {
@@ -50,15 +54,17 @@ class PilotSecurityService
                     ]);
                     assert($finding instanceof SecurityFinding);
 
-                    $covered = PilotTask::query()
+                    $coveringTaskId = PilotTask::query()
                         ->where('site_id', $site->id)
                         ->where('type', 'security_update')
                         ->whereNotIn('state', [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved])
                         ->where(function ($query) use ($finding): void {
                             $query->where('security_finding_id', $finding->id)
                                 ->orWhereHas('findings', fn ($query) => $query->whereKey($finding->id));
-                        })->exists();
-                    if ($covered) {
+                        })->latest('id')->value('id');
+                    if ($coveringTaskId !== null) {
+                        $covered[$coveringTaskId][] = $finding;
+
                         continue;
                     }
                     if ($defaultBranchAdvisories !== null && ! $this->advisoryPresent($finding, $defaultBranchAdvisories)) {
@@ -69,7 +75,16 @@ class PilotSecurityService
                     $uncovered[$finding->id] = $finding;
                 }
 
+                foreach ($covered as $taskId => $coveredFindings) {
+                    $count = count($coveredFindings);
+                    $summary[] = $count . ' already in run #' . $taskId;
+                    $this->event($site, PilotTask::find($taskId), 'advisories_already_covered', 'covered', $count . ' ' . Str::plural('advisory', $count) . " found by this audit {$this->verb($count)} already being handled by run #{$taskId}.", [
+                        'advisories' => collect($coveredFindings)->pluck('advisory_id')->values()->all(),
+                    ]);
+                }
+
                 if ($awaitingDeploy !== []) {
+                    $summary[] = count($awaitingDeploy) . ' fixed on the default branch awaiting deploy';
                     $packages = collect($awaitingDeploy)->pluck('package')->unique()->implode(', ');
                     $this->event($site, null, 'fixed_on_default_branch', 'awaiting_deploy', "Security fix for {$packages} is already on the default branch. Deploy production to apply it.", [
                         'advisories' => collect($awaitingDeploy)->pluck('advisory_id')->values()->all(),
@@ -85,6 +100,7 @@ class PilotSecurityService
                         'branch' => 'pilot/security/run-' . $audit->id,
                     ]);
                     $task->findings()->sync(array_keys($uncovered));
+                    $summary[] = count($uncovered) . ' in new run #' . $task->id;
                     foreach ($uncovered as $finding) {
                         $this->event($site, $task, 'advisory_detected', 'detected', "Security advisory detected for {$finding->package}.");
                     }
@@ -98,7 +114,10 @@ class PilotSecurityService
                 ]);
             });
             assert($audit instanceof SecurityAudit);
-            $this->event($site, null, 'audit_completed', $audit->status, 'Composer security audit completed.', ['findings' => count($findings)]);
+            $message = $findings === []
+                ? 'Composer security audit completed: no known vulnerabilities.'
+                : 'Composer security audit completed: ' . count($findings) . ' ' . Str::plural('advisory', count($findings)) . ' (' . implode(', ', $summary) . ').';
+            $this->event($site, null, 'audit_completed', $audit->status, $message, ['findings' => count($findings)]);
             Log::info('Pilot security audit completed', ['site_id' => $site->id, 'audit_id' => $audit->id, 'findings' => count($findings)]);
         } catch (\Throwable $exception) {
             $audit->update(['status' => 'failed', 'failure' => $exception->getMessage(), 'completed_at' => now()]);
@@ -110,6 +129,17 @@ class PilotSecurityService
         assert($audit instanceof SecurityAudit);
 
         return $audit;
+    }
+
+    public function queueAudit(Site $site, ?User $user): void
+    {
+        SecurityUpdateCheckJob::dispatch($site)->onQueue('security-updates');
+        $this->event($site, null, 'audit_queued', 'queued', 'Composer security audit queued.', ['user_id' => $user?->id]);
+    }
+
+    private function verb(int $count): string
+    {
+        return $count === 1 ? 'is' : 'are';
     }
 
     /** @param list<array{package: string, advisory_id: string, cve: string|null}> $advisories */

@@ -783,3 +783,112 @@ test('stopped runs mark the stage they reached', function (): void {
         ->and($task->isInProgress())->toBeFalse()
         ->and($task->toArray()['state'])->toBe(PilotTaskState::NeedsReview);
 });
+
+function pilotSecurityOwner(): array
+{
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    return [$user, Site::factory()->create(['user_id' => $user->id])];
+}
+
+test('run titles summarise packages and severity, most severe first', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotSecurityTask($site);
+    foreach ([['twig/twig', 'critical'], ['symfony/routing', 'medium'], ['drupal/coffee', null], ['symfony/routing', 'medium']] as $index => [$package, $severity]) {
+        $task->findings()->attach(SecurityFinding::create([
+            'site_id' => $site->id, 'security_audit_id' => $task->finding->security_audit_id, 'package' => $package, 'advisory_id' => "ADV-{$index}", 'severity' => $severity,
+            'status' => 'actionable', 'detected_at' => now(),
+        ]));
+    }
+    $task->refresh();
+
+    expect($task->packageSummary())->toBe('twig/twig + 2 more')
+        ->and($task->severityCounts())->toBe(['critical' => 1, 'medium' => 2, 'unrated' => 1]);
+});
+
+test('security page highlights the open run and collapses closed runs into history', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $open = pilotSecurityTask($site);
+    $open->transitionTo(PilotTaskState::Planning, 'Pilot selected a targeted Composer update.');
+    $closed = PilotTask::create(['site_id' => $site->id, 'type' => 'security_update']);
+    $closed->findings()->attach($open->security_finding_id);
+    $closed->transitionTo(PilotTaskState::Cancelled, 'Cancelled by reconciliation.');
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertOk()
+        ->assertSee('data-pilot-status="updating"', false)
+        ->assertSee('Update in progress')
+        ->assertSee('data-pilot-open-run="' . $open->id . '"', false)
+        ->assertDontSee('data-pilot-open-run="' . $closed->id . '"', false)
+        ->assertSee('data-pilot-history', false)
+        ->assertSee('1 merged, cancelled or superseded run')
+        ->assertSee('data-poll-url', false);
+});
+
+test('security page status reflects review, attention and secure states', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $page = fn () => $this->actingAs($user)->get(route('security-updates.index', $site->slug));
+
+    $page()->assertSee('data-pilot-status="unknown"', false);
+
+    app(PilotSecurityService::class)->recordAudit($site, 'abc', ['advisories' => []]);
+    $page()->assertSee('data-pilot-status="secure"', false)->assertSee('No known vulnerabilities')->assertDontSee('data-poll-url', false);
+
+    $task = pilotSecurityTask($site);
+    $task->update(['state' => PilotTaskState::ReadyForReview]);
+    $page()->assertSee('data-pilot-status="review"', false)->assertSee('View run #' . $task->id);
+
+    $task->update(['state' => PilotTaskState::NeedsReview]);
+    $page()->assertSee('data-pilot-status="attention"', false)->assertSee('Needs your attention');
+});
+
+test('running an audit shows it as pending until the audit finishes', function (): void {
+    Queue::fake();
+    [$user, $site] = pilotSecurityOwner();
+
+    $this->actingAs($user)->post(route('security-updates.check', $site->slug))->assertSessionHas('success');
+    Queue::assertPushed(SecurityUpdateCheckJob::class);
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertSee('data-pilot-status="auditing"', false)
+        ->assertSee('data-pilot-audit-pending', false);
+    $this->actingAs($user)->getJson(route('security-updates.index', $site->slug))->assertJson(['audit_pending' => true]);
+
+    app(PilotSecurityService::class)->recordAudit($site, 'abc', ['advisories' => []]);
+
+    $this->actingAs($user)->getJson(route('security-updates.index', $site->slug))->assertJson(['audit_pending' => false]);
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertSee('Composer security audit completed: no known vulnerabilities.')
+        ->assertDontSee('data-pilot-audit-pending', false);
+});
+
+test('audits explain when advisories are already handled by an open run', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    $payload = ['advisories' => ['drupal/core' => [['advisoryId' => 'SA-CORE-2026-001', 'title' => 'Core']]]];
+
+    app(PilotSecurityService::class)->recordAudit($site, 'abc', $payload);
+    $task = $site->pilotTasks()->firstOrFail();
+    app(PilotSecurityService::class)->recordAudit($site, 'abc', $payload);
+
+    $covered = $site->pilotEvents()->where('type', 'advisories_already_covered')->firstOrFail();
+    expect($covered->message)->toBe("1 advisory found by this audit is already being handled by run #{$task->id}.")
+        ->and($covered->pilot_task_id)->toBe($task->id)
+        ->and($site->pilotEvents()->where('type', 'audit_completed')->latest('id')->value('message'))
+        ->toBe("Composer security audit completed: 1 advisory (1 already in run #{$task->id}).");
+});
+
+test('long activity messages are truncated with expandable details and a run link', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::NeedsReview, 'Targeted Composer update failed: ' . str_repeat('Problem 1 - root requires drupal/core ', 20) . 'END-OF-OUTPUT');
+
+    $response = $this->actingAs($user)->get(route('security-updates.index', $site->slug))->assertOk()->assertSee('Show details');
+    $html = $response->getContent();
+    $feed = substr($html, strpos($html, 'data-pilot-event="task_state_changed"'));
+
+    expect(substr_count($feed, 'END-OF-OUTPUT'))->toBe(1)
+        ->and($feed)->toContain('<pre')
+        ->and($feed)->toContain(route('security-updates.show', [$site->slug, $task->id]));
+});

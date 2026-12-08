@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\SecurityUpdateCheckJob;
+use App\Enums\PilotTaskState;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\PilotEnvironmentService;
+use App\Services\PilotSecurityService;
+use App\Services\PilotSecurityStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,13 +17,32 @@ use Illuminate\View\View;
 
 class SecurityUpdateController extends Controller
 {
-    public function index(string $slug): View
+    public function index(Request $request, string $slug, PilotSecurityStatus $statuses): View|JsonResponse
     {
         $site = $this->site($slug);
-        $tasks = $site->pilotTasks()->with(['finding', 'findings', 'environment', 'validations'])->paginate(10);
-        $events = $site->pilotEvents()->with('task')->limit(30)->get();
+        $closed = [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved];
+        $openTasks = $site->pilotTasks()->whereNotIn('state', $closed)->with(['finding', 'findings', 'events'])->get();
+        $auditPending = $statuses->auditPending($site);
+        $signature = sha1(json_encode([$auditPending, $openTasks->map(fn (PilotTask $task): array => [$task->id, $task->state->value])->all()]) ?: '');
 
-        return view('security-updates.index', ['site' => $site, 'tasks' => $tasks, 'events' => $events]);
+        if ($request->wantsJson()) {
+            return response()->json(['audit_pending' => $auditPending, 'signature' => $signature]);
+        }
+
+        $latestAudit = $site->securityAudits()->whereNotNull('completed_at')->first();
+        $history = $site->pilotTasks()->whereIn('state', $closed)->with(['finding', 'findings'])->paginate(10, pageName: 'history');
+        $events = $site->pilotEvents()->limit(30)->get();
+
+        return view('security-updates.index', [
+            'site' => $site,
+            'status' => $statuses->summarise($site, $openTasks, $latestAudit, $auditPending),
+            'openTasks' => $openTasks,
+            'history' => $history,
+            'latestAudit' => $latestAudit,
+            'auditPending' => $auditPending,
+            'pollSignature' => $signature,
+            'events' => $events,
+        ]);
     }
 
     public function show(Request $request, string $slug, PilotTask $task): View|JsonResponse
@@ -51,9 +72,9 @@ class SecurityUpdateController extends Controller
             return back()->withErrors(['pilot' => 'Enable Pilot Security Updates before running an audit.']);
         }
 
-        SecurityUpdateCheckJob::dispatch($site)->onQueue('security-updates');
+        app(PilotSecurityService::class)->queueAudit($site, auth()->user());
 
-        return back()->with('success', 'Pilot security audit queued.');
+        return back()->with('success', 'Pilot security audit queued. This page updates when it finishes.');
     }
 
     public function updateSettings(Request $request, string $slug): RedirectResponse
