@@ -43,6 +43,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
     private const int CI_POLL_SECONDS = 120;
 
+    private const array COMMITTABLE_FILES = ['composer.json', 'composer.lock', 'patches.lock.json'];
+
+    private const array RUNTIME_FILES = ['lifna.settings.php', '/drush/drush.yml', 'lifna-healthz', '.lifna-*'];
+
     private const int CI_GRACE_MINUTES = 5;
 
     private const int CI_MAX_WAIT_HOURS = 6;
@@ -154,7 +158,11 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 }
                 $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna Pilot']);
                 $provisioner->runGitCommand($environment, ['config', 'user.email', 'pilot@lifna.io']);
-                $changes = $provisioner->runGitCommand($environment, ['status', '--short']);
+                $this->excludeRuntimeFiles($provisioner, $environment);
+                // The preview container carries Lifna runtime files (lifna.settings.php with
+                // database and mail credentials, drush.yml with the preview URL, a patched
+                // settings.php). Only the dependency files may ever reach the customer's repo.
+                $changes = $provisioner->runGitCommand($environment, ['status', '--porcelain', '--', ...self::COMMITTABLE_FILES]);
                 $this->assertSuccessful($changes, 'Git change detection');
                 if (trim((string) $changes['output']) === '') {
                     // A retry after a later step failed finds the update already committed on the branch.
@@ -162,7 +170,9 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                         throw new PilotNeedsReviewException('Composer completed without changing any files. The selected security update may already be present on the base branch; no pull request was created.');
                     }
                 } else {
-                    $this->assertSuccessful($provisioner->runGitCommand($environment, ['add', '--all']), 'Git stage');
+                    $this->assertSuccessful($provisioner->runGitCommand($environment, ['reset', '--quiet']), 'Git unstage');
+                    $changed = array_values(array_filter(self::COMMITTABLE_FILES, fn (string $file): bool => str_contains((string) $changes['output'], $file)));
+                    $this->assertSuccessful($provisioner->runGitCommand($environment, ['add', '--', ...$changed]), 'Git stage');
                     $staged = $provisioner->runGitCommand($environment, ['diff', '--cached', '--name-status']);
                     $this->assertSuccessful($staged, 'Git staged change detection');
                     if (trim((string) $staged['output']) === '') {
@@ -200,7 +210,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     'output' => trim($audit['output'] . "\n" . $audit['error_output']),
                 ]);
                 foreach ($findings as $finding) {
-                    $this->assertComposerAuditResolved($audit, $finding->package, $finding->advisory_id);
+                    $this->assertComposerAuditResolved($audit, $finding, $provisioner, $environment);
                 }
                 $health = $provisioner->runHealthCheck($environment);
                 $healthResult = ['success' => $health['success'], 'output' => $health['message'], 'exit_code' => $health['success'] ? 0 : 1];
@@ -386,7 +396,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             . 'if [ -z "$sync" ] || ! ls "$sync"/*.yml >/dev/null 2>&1; then echo "lifna:no-config-sync"; exit 0; fi; '
             . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
             . 'for name in ' . $copies . '; do if [ -f "$dest/$name.yml" ]; then cp "$dest/$name.yml" "$sync/$name.yml"; else rm -f "$sync/$name.yml"; fi; done; '
-            . 'rm -rf "$dest"; git add -A -- "$sync"';
+            . 'rm -rf "$dest"; git reset --quiet; git add -A -- "$sync"';
         $export = $provisioner->runBuildCommand($environment, $script);
         $this->assertSuccessful($export, 'Config export');
         $usesConfigSync = preg_match('/^lifna:no-config-sync$/m', (string) $export['output']) !== 1;
@@ -412,6 +422,12 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 'completed_at' => now(),
             ],
         );
+    }
+
+    private function excludeRuntimeFiles(SiteProvisioningService $provisioner, Environment $environment): void
+    {
+        $patterns = implode(' ', array_map(escapeshellarg(...), self::RUNTIME_FILES));
+        $provisioner->runBuildCommand($environment, 'mkdir -p .git/info && for p in ' . $patterns . '; do grep -qxF "$p" .git/info/exclude 2>/dev/null || echo "$p" >> .git/info/exclude; done');
     }
 
     private function hasPendingDatabaseUpdates(string $output): bool
@@ -626,8 +642,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     /** @return list<string> */
     private function updatePackages(string $package): array
     {
-        return $package === 'drupal/core-recommended'
-            ? [$package, 'drupal/core-composer-scaffold', 'drupal/core-project-message']
+        // drupal/core-recommended pins drupal/core exactly, so core only moves when its
+        // companions (recommended, scaffold, project-message, dev) update with it.
+        return in_array($package, ['drupal/core', 'drupal/core-recommended'], true)
+            ? ['drupal/core', 'drupal/core-*']
             : [$package];
     }
 
@@ -658,8 +676,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     }
 
     /** @param array<string, mixed> $result */
-    private function assertComposerAuditResolved(array $result, string $package, string $advisoryId): void
+    private function assertComposerAuditResolved(array $result, SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): void
     {
+        $package = $finding->package;
+        $advisoryId = $finding->advisory_id;
         $rawOutput = $result['output'] ?? '';
         $output = is_scalar($rawOutput) ? (string) $rawOutput : '';
         $data = json_decode($output, true);
@@ -681,8 +701,32 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($stillAffected) {
-            throw new PilotNeedsReviewException("Composer audit still reports {$advisoryId} for {$package}. The update may be blocked by a version constraint in composer.json.");
+            throw new PilotNeedsReviewException($this->blockedUpdateReason($finding, $provisioner, $environment));
         }
+    }
+
+    private function blockedUpdateReason(SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): string
+    {
+        $reason = "Composer audit still reports {$finding->advisory_id} for {$finding->package}";
+        $show = $provisioner->runBuildCommand($environment, 'composer show ' . escapeshellarg($finding->package) . ' --latest --format=json --no-interaction');
+        $data = json_decode($show['output'], true);
+        $installed = is_array($data) && is_array($data['versions'] ?? null) && is_string($data['versions'][0] ?? null) ? ltrim($data['versions'][0], 'v') : null;
+        $latest = is_array($data) && is_string($data['latest'] ?? null) ? ltrim($data['latest'], 'v') : null;
+        if ($installed !== null) {
+            $reason .= " after updating to {$installed}";
+        }
+        if (filled($finding->affected_versions)) {
+            $reason .= " (affected: {$finding->affected_versions})";
+        }
+        $reason .= '.';
+
+        $installedMajor = $installed !== null ? strtok($installed, '.') : false;
+        $latestMajor = $latest !== null ? strtok($latest, '.') : false;
+        if ($installedMajor !== false && $latestMajor !== false && is_numeric($installedMajor) && is_numeric($latestMajor) && (int) $latestMajor > (int) $installedMajor) {
+            return $reason . " This is the newest release composer.json allows, and the fix appears to need a major upgrade (latest is {$latest}). Upgrade {$finding->package} to {$latestMajor}.x by hand.";
+        }
+
+        return $reason . ' A version constraint in composer.json may be blocking the fixed release.';
     }
 
     /** @param list<array{name: string, status: string, conclusion: string|null, required: bool, url: string|null}> $checks */

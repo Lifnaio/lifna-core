@@ -152,7 +152,7 @@ test('preparation creates one branch, updates dependencies, validates and notifi
         ->and($task->pull_request_number)->toBe('42')
         ->and($task->commit_sha)->toBe('updated-sha')
         ->and($task->finding->fresh()->fixed_version)->toBe('11.2.1')
-        ->and($provisioner->composerUpdates)->toBe([['drupal/core']])
+        ->and($provisioner->composerUpdates)->toBe([['drupal/core', 'drupal/core-*']])
         ->and($provider->createdBranches)->toBe([$task->branch])
         ->and($site->environments()->where('slug', 'security-' . $task->id)->exists())->toBeTrue()
         ->and($task->validations()->where('type', 'code_changes')->where('status', 'passed')->whereNotNull('reference_url')->exists())->toBeTrue()
@@ -349,9 +349,9 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null, strin
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.'): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput, $show) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
@@ -359,7 +359,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public array $buildCommands = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show) {}
 
         public function runDrushCommand(Environment $env, string $command): array
         {
@@ -407,7 +407,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
             }
 
             if (str_starts_with($command, 'composer show')) {
-                return ['success' => true, 'output' => json_encode(['versions' => ['11.2.1']]), 'exit_code' => 0];
+                return ['success' => true, 'output' => json_encode($this->show ?? ['versions' => ['11.2.1']]), 'exit_code' => 0];
             }
 
             if (str_starts_with($command, 'vendor/bin/drush config:status')) {
@@ -424,7 +424,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
                 return ['success' => true, 'output' => $env->branch, 'exit_code' => 0];
             }
 
-            if ($args === ['status', '--short']) {
+            if (($args[0] ?? null) === 'status') {
                 return ['success' => true, 'output' => $this->alreadyCommitted ? '' : " M composer.lock\n", 'exit_code' => 0];
             }
 
@@ -782,4 +782,47 @@ test('stopped runs mark the stage they reached', function (): void {
         ->and($progress['preview'])->toBe('pending')
         ->and($task->isInProgress())->toBeFalse()
         ->and($task->toArray()['state'])->toBe(PilotTaskState::NeedsReview);
+});
+
+test('a core fix that needs a major upgrade says so', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $task->finding->update(['affected_versions' => '<11.2.9']);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(
+        audit: ['success' => true, 'output' => json_encode(['advisories' => ['drupal/core' => [['advisoryId' => 'SA-CORE-2026-001']]]]), 'exit_code' => 1, 'error_output' => ''],
+        show: ['versions' => ['10.6.4'], 'latest' => '11.3.1'],
+    ));
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->events()->where('status', 'needs_review')->first()?->message)
+        ->toContain('after updating to 10.6.4')
+        ->toContain('major upgrade')
+        ->toContain('11.x');
+});
+
+test('only dependency files are committed, never Lifna runtime files', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $provisioner = fakePilotProvisioner();
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    $git = collect($provisioner->gitCommands);
+    expect($git->first(fn (array $args): bool => $args[0] === 'status'))->toBe(['status', '--porcelain', '--', 'composer.json', 'composer.lock', 'patches.lock.json'])
+        ->and($git->first(fn (array $args): bool => $args[0] === 'add'))->toBe(['add', '--', 'composer.lock'])
+        ->and($git->contains(fn (array $args): bool => in_array('--all', $args, true) || in_array('-A', $args, true)))->toBeFalse()
+        ->and(collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, '.git/info/exclude')))
+        ->toContain("'lifna.settings.php'")
+        ->toContain("'/drush/drush.yml'");
 });
