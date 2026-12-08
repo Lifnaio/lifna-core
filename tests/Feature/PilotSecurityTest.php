@@ -704,3 +704,43 @@ test('failed or still-pending database updates need review', function (bool $upd
     'updb fails' => [false, '[success] No database updates required.'],
     'updates still pending' => [true, json_encode(['system-update' => ['module' => 'system', 'update_id' => '11201', 'type' => 'hook_update_n']])],
 ]);
+
+test('advisories with long affected version ranges are recorded', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    $ranges = collect(range(2, 8))->flatMap(fn (int $major): array => collect(range(0, 4))->map(fn (int $minor): string => ">={$major}.{$minor}.0,<{$major}." . ($minor + 1) . '.0')->all())->implode('|');
+    expect(strlen($ranges))->toBeGreaterThan(255)
+        ->and(Illuminate\Support\Facades\Schema::getColumnType('security_findings', 'affected_versions'))->toBe('text')
+        ->and(Illuminate\Support\Facades\Schema::getColumnType('security_findings', 'title'))->toBe('text')
+        ->and(Illuminate\Support\Facades\Schema::getColumnType('pilot_events', 'message'))->toBe('text');
+
+    $audit = app(PilotSecurityService::class)->recordAudit($site, 'abc', ['advisories' => ['symfony/http-kernel' => [[
+        'advisoryId' => 'PKSA-k1tg-4k6j-w4xf',
+        'title' => str_repeat('Inline fragments let untrusted forwarded headers change URLs. ', 6),
+        'affectedVersions' => $ranges,
+    ]]]]);
+
+    expect($audit->status)->toBe('findings_detected')
+        ->and($site->securityFindings()->first()?->affected_versions)->toBe($ranges)
+        ->and($site->pilotTasks()->count())->toBe(1);
+});
+
+test('long Pilot event messages are kept', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotSecurityTask($site);
+
+    $task->transitionTo(PilotTaskState::NeedsReview, 'drush updb failed: ' . str_repeat('x', 3000));
+
+    expect(mb_strlen((string) $task->events()->latest('id')->value('message')))->toBeGreaterThan(3000);
+});
+
+test('long text column migrations roll back and migrate again', function (): void {
+    foreach (['2026_12_08_180100_widen_pilot_event_message.php', '2026_12_08_180000_widen_security_finding_text_columns.php'] as $file) {
+        (require database_path('migrations/' . $file))->down();
+    }
+    expect(Illuminate\Support\Facades\Schema::getColumnType('security_findings', 'affected_versions'))->toBe('varchar');
+    foreach (['2026_12_08_180000_widen_security_finding_text_columns.php', '2026_12_08_180100_widen_pilot_event_message.php'] as $file) {
+        (require database_path('migrations/' . $file))->up();
+    }
+    expect(Illuminate\Support\Facades\Schema::getColumnType('pilot_events', 'message'))->toBe('text');
+});
