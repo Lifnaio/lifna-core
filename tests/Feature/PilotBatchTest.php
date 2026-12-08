@@ -34,7 +34,7 @@ test('one audit groups multiple packages and advisories into one preparation', f
     $provisioner = fakePilotProvisioner();
     app()->instance(SiteProvisioningService::class, $provisioner);
     (new PreparePilotSecurityUpdateJob($task->id))->handle(fakeProviderFactory(fakeRepositoryProvider()), $provisioner, app(BackupService::class));
-    expect($provisioner->composerUpdates)->toBe([['drupal/core', 'drupal/pathauto']])
+    expect($provisioner->composerUpdates)->toBe([['drupal/core', 'drupal/core-*', 'drupal/pathauto']])
         ->and($site->environments()->where('type', 'update')->count())->toBe(1)
         ->and($task->refresh()->environment->status)->toBe('paused')
         ->and($task->environment->deploy_mode)->toBe('manual')
