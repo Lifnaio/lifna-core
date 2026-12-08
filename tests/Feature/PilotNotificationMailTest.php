@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\PilotSecurityNeedsReviewNotification;
 use App\Notifications\PilotSecurityReadyNotification;
 
+/** @param array<string, mixed> $attributes */
 function pilotMailTask(Site $site, array $attributes = []): PilotTask
 {
     $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
