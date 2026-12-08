@@ -886,7 +886,7 @@ test('long activity messages are truncated with expandable details and a run lin
 
     $response = $this->actingAs($user)->get(route('security-updates.index', $site->slug))->assertOk()->assertSee('Show details');
     $html = $response->getContent();
-    $feed = substr($html, strpos($html, 'data-pilot-event="task_state_changed"'));
+    $feed = substr((string) $html, strpos((string) $html, 'data-pilot-event="task_state_changed"'));
 
     expect(substr_count($feed, 'END-OF-OUTPUT'))->toBe(1)
         ->and($feed)->toContain('<pre')

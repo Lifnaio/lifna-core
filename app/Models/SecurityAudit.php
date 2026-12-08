@@ -18,9 +18,15 @@ class SecurityAudit extends Model
 
     public function advisoryCount(): int
     {
-        $advisories = is_array($this->result) ? ($this->result['advisories'] ?? []) : [];
+        $result = $this->getAttribute('result');
+        $advisories = is_array($result) && is_array($result['advisories'] ?? null) ? $result['advisories'] : [];
 
-        return is_array($advisories) ? collect($advisories)->sum(fn (mixed $list): int => is_array($list) ? count($list) : 0) : 0;
+        $count = 0;
+        foreach ($advisories as $list) {
+            $count += is_array($list) ? count($list) : 0;
+        }
+
+        return $count;
     }
 
     /** @return BelongsTo<Site, $this> */

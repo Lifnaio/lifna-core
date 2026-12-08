@@ -54,16 +54,17 @@ class PilotSecurityService
                     ]);
                     assert($finding instanceof SecurityFinding);
 
-                    $coveringTaskId = PilotTask::query()
+                    $coveringTask = PilotTask::query()
                         ->where('site_id', $site->id)
                         ->where('type', 'security_update')
                         ->whereNotIn('state', [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved])
                         ->where(function ($query) use ($finding): void {
                             $query->where('security_finding_id', $finding->id)
                                 ->orWhereHas('findings', fn ($query) => $query->whereKey($finding->id));
-                        })->latest('id')->value('id');
-                    if ($coveringTaskId !== null) {
-                        $covered[$coveringTaskId][] = $finding;
+                        })->latest('id')->first();
+                    if ($coveringTask instanceof PilotTask) {
+                        $covered[$coveringTask->id] ??= ['task' => $coveringTask, 'findings' => []];
+                        $covered[$coveringTask->id]['findings'][] = $finding;
 
                         continue;
                     }
@@ -75,10 +76,10 @@ class PilotSecurityService
                     $uncovered[$finding->id] = $finding;
                 }
 
-                foreach ($covered as $taskId => $coveredFindings) {
+                foreach ($covered as ['task' => $coveringTask, 'findings' => $coveredFindings]) {
                     $count = count($coveredFindings);
-                    $summary[] = $count . ' already in run #' . $taskId;
-                    $this->event($site, PilotTask::find($taskId), 'advisories_already_covered', 'covered', $count . ' ' . Str::plural('advisory', $count) . " found by this audit {$this->verb($count)} already being handled by run #{$taskId}.", [
+                    $summary[] = $count . ' already in run #' . $coveringTask->id;
+                    $this->event($site, $coveringTask, 'advisories_already_covered', 'covered', $count . ' ' . Str::plural('advisory', $count) . " found by this audit {$this->verb($count)} already being handled by run #{$coveringTask->id}.", [
                         'advisories' => collect($coveredFindings)->pluck('advisory_id')->values()->all(),
                     ]);
                 }

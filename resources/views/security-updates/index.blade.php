@@ -1,17 +1,42 @@
 <x-app-layout :title="$site->name . ' · Pilot Security'" :currentSite="$site">
     @php
         $statusStyles = [
-            'success' => ['box' => 'border-emerald-200 bg-emerald-50', 'icon' => 'bg-emerald-100 text-emerald-700', 'title' => 'text-emerald-950', 'text' => 'text-emerald-800'],
+            'success' => [
+                'box' => 'border-emerald-200 bg-emerald-50',
+                'icon' => 'bg-emerald-100 text-emerald-700',
+                'title' => 'text-emerald-950',
+                'text' => 'text-emerald-800',
+            ],
             'danger' => ['box' => 'border-red-200 bg-red-50', 'icon' => 'bg-red-100 text-red-700', 'title' => 'text-red-950', 'text' => 'text-red-800'],
-            'warning' => ['box' => 'border-amber-200 bg-amber-50', 'icon' => 'bg-amber-100 text-amber-700', 'title' => 'text-amber-950', 'text' => 'text-amber-800'],
-            'info' => ['box' => 'border-purple-200 bg-purple-50', 'icon' => 'bg-purple-100 text-purple-700', 'title' => 'text-purple-950', 'text' => 'text-purple-800'],
-            'purple' => ['box' => 'border-purple-200 bg-purple-50', 'icon' => 'bg-purple-100 text-purple-700', 'title' => 'text-purple-950', 'text' => 'text-purple-800'],
-            'neutral' => ['box' => 'border-slate-200 bg-white', 'icon' => 'bg-slate-100 text-slate-600', 'title' => 'text-slate-900', 'text' => 'text-slate-600'],
+            'warning' => [
+                'box' => 'border-amber-200 bg-amber-50',
+                'icon' => 'bg-amber-100 text-amber-700',
+                'title' => 'text-amber-950',
+                'text' => 'text-amber-800',
+            ],
+            'info' => [
+                'box' => 'border-purple-200 bg-purple-50',
+                'icon' => 'bg-purple-100 text-purple-700',
+                'title' => 'text-purple-950',
+                'text' => 'text-purple-800',
+            ],
+            'purple' => [
+                'box' => 'border-purple-200 bg-purple-50',
+                'icon' => 'bg-purple-100 text-purple-700',
+                'title' => 'text-purple-950',
+                'text' => 'text-purple-800',
+            ],
+            'neutral' => [
+                'box' => 'border-slate-200 bg-white',
+                'icon' => 'bg-slate-100 text-slate-600',
+                'title' => 'text-slate-900',
+                'text' => 'text-slate-600',
+            ],
         ];
         $style = $statusStyles[$status['tone']] ?? $statusStyles['neutral'];
         $shortStageLabels = ['queued' => 'Queued', 'branch' => 'Branch', 'preview' => 'Update', 'validation' => 'Validate', 'ci' => 'CI', 'done' => 'Review'];
         $severityTones = ['critical' => 'danger', 'high' => 'danger', 'medium' => 'warning', 'low' => 'info', 'unrated' => 'neutral'];
-        $shouldPoll = $auditPending || $openTasks->contains(fn ($task) => $task->isInProgress());
+        $shouldPoll = $auditPending || $openTasks->contains(fn($task) => $task->isInProgress());
     @endphp
 
     <x-page-header title="Pilot Security" icon="lucide:shield-check" :breadcrumbs="[
@@ -69,7 +94,8 @@
         <div class="min-w-0 space-y-5">
             @if (!$site->pilot_security_updates_enabled)
                 <x-card tone="warning">
-                    <p class="text-sm text-amber-900">Pilot Security Updates is disabled. Turn it on in site settings to audit dependencies and prepare updates.</p>
+                    <p class="text-sm text-amber-900">Pilot Security Updates is disabled. Turn it on in site settings to audit dependencies and prepare updates.
+                    </p>
                 </x-card>
             @endif
 
@@ -90,7 +116,8 @@
                                 href="{{ route('security-updates.show', [$site->slug, $task]) }}" data-pilot-open-run="{{ $task->id }}">
                                 <div class="flex items-start justify-between gap-3">
                                     <div class="min-w-0">
-                                        <p class="truncate font-semibold text-slate-900" title="{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }}">
+                                        <p class="truncate font-semibold text-slate-900"
+                                            title="{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }}">
                                             {{ $task->packageSummary() }}</p>
                                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                                             <span>Run #{{ $task->id }} · {{ $findingCount }} {{ Str::plural('advisory', $findingCount) }} · started
@@ -106,8 +133,7 @@
                                     @foreach ($task->progress() as $stage)
                                         <li class="flex min-w-0 items-center gap-1.5 text-xs">
                                             <x-pilot.stage-icon class="flex-shrink-0 text-base" :status="$stage['status']" />
-                                            <span
-                                                class="truncate {{ $stage['status'] === 'pending' ? 'text-slate-400' : 'font-medium text-slate-700' }}"
+                                            <span class="truncate {{ $stage['status'] === 'pending' ? 'text-slate-400' : 'font-medium text-slate-700' }}"
                                                 title="{{ $stage['label'] }}">{{ $task->state === \App\Enums\PilotTaskState::Resolved && $stage['key'] === 'done' ? 'Merged' : $shortStageLabels[$stage['key']] ?? $stage['label'] }}</span>
                                         </li>
                                     @endforeach
@@ -130,7 +156,8 @@
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
                         <div>
                             <h3 class="text-base font-semibold text-slate-900">Run history</h3>
-                            <p class="mt-0.5 text-sm text-slate-500">{{ $history->total() . ' merged, cancelled or superseded ' . Str::plural('run', $history->total()) }}</p>
+                            <p class="mt-0.5 text-sm text-slate-500">
+                                {{ $history->total() . ' merged, cancelled or superseded ' . Str::plural('run', $history->total()) }}</p>
                         </div>
                         <iconify-icon class="text-lg text-slate-400 transition-transform group-open:rotate-180" icon="lucide:chevron-down"></iconify-icon>
                     </summary>
@@ -142,9 +169,11 @@
                             <a class="flex items-center justify-between gap-3 py-3 text-sm hover:bg-slate-50/60"
                                 href="{{ route('security-updates.show', [$site->slug, $task]) }}">
                                 <div class="min-w-0">
-                                    <p class="truncate font-medium text-slate-700" title="{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }}">
+                                    <p class="truncate font-medium text-slate-700"
+                                        title="{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }}">
                                         {{ $task->packageSummary() }}</p>
-                                    <p class="text-xs text-slate-400">Run #{{ $task->id }} · {{ $findingCount }} {{ Str::plural('advisory', $findingCount) }} ·
+                                    <p class="text-xs text-slate-400">Run #{{ $task->id }} · {{ $findingCount }}
+                                        {{ Str::plural('advisory', $findingCount) }} ·
                                         {{ $task->updated_at?->format('j M Y') }}</p>
                                 </div>
                                 <x-badge :tone="$task->state->tone()">{{ $task->state->label() }}</x-badge>
@@ -164,7 +193,10 @@
                     @forelse ($events as $event)
                         @php
                             [$eventIcon, $eventColor] = match (true) {
-                                $event->type === 'audit_failed', in_array($event->status, ['failed', 'needs_review'], true) => ['lucide:circle-alert', 'text-red-500'],
+                                $event->type === 'audit_failed', in_array($event->status, ['failed', 'needs_review'], true) => [
+                                    'lucide:circle-alert',
+                                    'text-red-500',
+                                ],
                                 $event->type === 'audit_completed' && $event->status === 'secure' => ['lucide:shield-check', 'text-emerald-600'],
                                 $event->type === 'audit_completed', $event->type === 'advisory_detected' => ['lucide:shield-alert', 'text-amber-500'],
                                 in_array($event->type, ['audit_queued', 'audit_started'], true) => ['lucide:scan-line', 'text-slate-400'],
@@ -185,7 +217,8 @@
                                 <p class="break-words text-sm font-medium text-slate-800">{{ $headline }}</p>
                                 @if ($details)
                                     <details class="group mt-1">
-                                        <summary class="cursor-pointer list-none text-xs font-medium text-purple-700 hover:text-purple-900 [&::-webkit-details-marker]:hidden">
+                                        <summary
+                                            class="cursor-pointer list-none text-xs font-medium text-purple-700 hover:text-purple-900 [&::-webkit-details-marker]:hidden">
                                             <span class="group-open:hidden">Show details</span><span class="hidden group-open:inline">Hide details</span>
                                         </summary>
                                         <pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-[11px] leading-4 text-slate-100">{{ $details }}</pre>
@@ -195,7 +228,8 @@
                                     {{ $event->created_at->diffForHumans() }}
                                     @if ($event->pilot_task_id)
                                         · <a class="font-medium text-purple-700 hover:text-purple-900"
-                                            href="{{ route('security-updates.show', [$site->slug, $event->pilot_task_id]) }}">Run #{{ $event->pilot_task_id }}</a>
+                                            href="{{ route('security-updates.show', [$site->slug, $event->pilot_task_id]) }}">Run
+                                            #{{ $event->pilot_task_id }}</a>
                                     @endif
                                 </p>
                             </div>

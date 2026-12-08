@@ -167,16 +167,17 @@ class PilotTask extends Model
     public function packageSummary(): string
     {
         $packages = $this->advisoryFindings()
-            ->sortBy(fn (SecurityFinding $finding): string => self::severityRank($finding->severity) . $finding->package)
+            ->sortBy(fn (SecurityFinding $finding): string => $this->severityRank($finding->severity) . $finding->package)
             ->pluck('package')
             ->unique()
             ->values();
 
-        if ($packages->isEmpty()) {
+        $first = $packages->first();
+        if (! is_string($first)) {
             return 'Security update';
         }
 
-        return $packages->count() === 1 ? $packages->first() : $packages->first() . ' + ' . ($packages->count() - 1) . ' more';
+        return $packages->count() === 1 ? $first : $first . ' + ' . ($packages->count() - 1) . ' more';
     }
 
     /** @return array<string, int> severity => advisory count, most severe first */
@@ -184,7 +185,7 @@ class PilotTask extends Model
     {
         return $this->advisoryFindings()
             ->countBy(fn (SecurityFinding $finding): string => self::normalisedSeverity($finding->severity))
-            ->sortBy(fn (int $count, string $severity): int => self::severityRank($severity))
+            ->sortBy(fn (int $count, string $severity): int => $this->severityRank($severity))
             ->all();
     }
 
@@ -195,7 +196,7 @@ class PilotTask extends Model
         return in_array($severity, ['critical', 'high', 'medium', 'low'], true) ? $severity : 'unrated';
     }
 
-    private static function severityRank(?string $severity): int
+    private function severityRank(?string $severity): int
     {
         return match (self::normalisedSeverity($severity)) {
             'critical' => 0,

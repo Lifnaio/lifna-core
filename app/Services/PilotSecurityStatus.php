@@ -26,11 +26,11 @@ class PilotSecurityStatus
             return $this->status('disabled', 'neutral', 'lucide:shield-off', 'Pilot is turned off', 'Advisories are not being checked for this site.');
         }
 
-        if ($task = $first(PilotTaskState::NeedsReview)) {
+        if (($task = $first(PilotTaskState::NeedsReview)) instanceof PilotTask) {
             return $this->status('attention', 'danger', 'lucide:shield-alert', 'Needs your attention', "Pilot stopped run #{$task->id} ({$task->packageSummary()}) and needs someone to look at it.", $task);
         }
 
-        if ($task = $first(PilotTaskState::ReadyForReview)) {
+        if (($task = $first(PilotTaskState::ReadyForReview)) instanceof PilotTask) {
             return $this->status('review', 'purple', 'lucide:git-pull-request', 'Update ready for review', "Run #{$task->id} ({$task->packageSummary()}) passed validation. Review and merge it, then deploy production.", $task);
         }
 
@@ -76,6 +76,6 @@ class PilotSecurityStatus
     /** @return array{key: string, tone: string, icon: string, title: string, detail: string, task: PilotTask|null} */
     private function status(string $key, string $tone, string $icon, string $title, string $detail, ?PilotTask $task = null): array
     {
-        return compact('key', 'tone', 'icon', 'title', 'detail', 'task');
+        return ['key' => $key, 'tone' => $tone, 'icon' => $icon, 'title' => $title, 'detail' => $detail, 'task' => $task];
     }
 }
