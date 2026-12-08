@@ -184,12 +184,12 @@ class PilotTask extends Model
     public function severityCounts(): array
     {
         return $this->advisoryFindings()
-            ->countBy(fn (SecurityFinding $finding): string => self::normalisedSeverity($finding->severity))
+            ->countBy(fn (SecurityFinding $finding): string => $this->normalisedSeverity($finding->severity))
             ->sortBy(fn (int $count, string $severity): int => $this->severityRank($severity))
             ->all();
     }
 
-    private static function normalisedSeverity(?string $severity): string
+    private function normalisedSeverity(?string $severity): string
     {
         $severity = strtolower(trim((string) $severity));
 
@@ -198,7 +198,7 @@ class PilotTask extends Model
 
     private function severityRank(?string $severity): int
     {
-        return match (self::normalisedSeverity($severity)) {
+        return match ($this->normalisedSeverity($severity)) {
             'critical' => 0,
             'high' => 1,
             'medium' => 2,
