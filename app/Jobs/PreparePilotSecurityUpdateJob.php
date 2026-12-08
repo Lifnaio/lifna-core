@@ -242,7 +242,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 if ($this->hasFailedRequiredChecks($checks)) {
                     throw new PilotNeedsReviewException('Required repository CI failed.');
                 }
-                $waitingSince = $task->events()->where('status', PilotTaskState::CiPending->value)->latest('id')->value('created_at');
+                $waitingSince = $task->events()->where('status', PilotTaskState::CiPending->value)->latest('id')->first()?->created_at;
                 $waitedMinutes = $waitingSince ? now()->diffInMinutes($waitingSince, true) : 0;
                 if ($checks === [] && $waitedMinutes >= self::CI_GRACE_MINUTES) {
                     $task->update(['ci_status' => 'not_configured']);
@@ -573,7 +573,9 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $output = is_scalar($rawOutput) ? (string) $rawOutput : '';
         $data = json_decode($output, true);
         if (! ($result['success'] ?? false) || ! is_array($data)) {
-            throw new RuntimeException('Composer audit did not return a report after the update: ' . substr(trim(($result['error_output'] ?? '') . "\n" . $output), 0, 2000));
+            $errorOutput = is_string($result['error_output'] ?? null) ? $result['error_output'] : '';
+
+            throw new RuntimeException('Composer audit did not return a report after the update: ' . substr(trim($errorOutput . "\n" . $output), 0, 2000));
         }
 
         $packageAdvisories = is_array($data['advisories'] ?? null) && is_array($data['advisories'][$package] ?? null)
