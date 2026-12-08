@@ -2,39 +2,24 @@
 
 namespace App\Notifications;
 
-use App\Models\PilotTask;
-use App\Models\SecurityFinding;
-use App\Models\Site;
-use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class PilotSecurityNeedsReviewNotification extends Notification
+class PilotSecurityNeedsReviewNotification extends PilotSecurityNotification
 {
-    use Queueable;
-
-    public function __construct(public readonly PilotTask $task) {}
-
-    /** @return list<string> */
-    public function via(object $notifiable): array
-    {
-        return ['mail'];
-    }
-
     public function toMail(object $notifiable): MailMessage
     {
-        $site = $this->task->site;
-        $finding = $this->task->finding;
-        if (! $site instanceof Site || ! $finding instanceof SecurityFinding) {
-            return (new MailMessage)
-                ->subject('[Lifna] Security update needs review')
-                ->line('A Pilot security update needs manual review.');
-        }
+        $config = $this->task->changedConfiguration();
 
-        return (new MailMessage)
-            ->subject("[Lifna] Security update needs review — {$site->name}")
-            ->line("Pilot could not safely prepare {$finding->package} after a bounded set of attempts.")
-            ->line('Production was not changed. Review the validation evidence before proceeding manually.')
-            ->action('Review evidence', route('security-updates.show', [$site->slug, $this->task]));
+        return $this->pilotMail('needs review', [
+            'heading' => 'A security update needs your review',
+            'intro' => 'Pilot could not finish this security update on its own, so it stopped and is waiting for you.',
+            'reason_label' => 'Why Pilot stopped',
+            'reason' => $this->task->needsReviewReason(),
+            'notes' => array_values(array_filter([
+                $config !== [] ? 'Database updates also changed Drupal configuration, listed below.' : null,
+                'Production was not changed.',
+            ])),
+            'action_text' => 'Open the Pilot run',
+        ]);
     }
 }

@@ -2,42 +2,39 @@
 
 namespace App\Notifications;
 
-use App\Models\PilotTask;
-use App\Models\SecurityFinding;
-use App\Models\Site;
-use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class PilotSecurityReadyNotification extends Notification
+class PilotSecurityReadyNotification extends PilotSecurityNotification
 {
-    use Queueable;
-
-    public function __construct(public readonly PilotTask $task) {}
-
-    /** @return list<string> */
-    public function via(object $notifiable): array
-    {
-        return ['mail'];
-    }
-
     public function toMail(object $notifiable): MailMessage
     {
-        $finding = $this->task->advisoryFindings()->first();
-        $site = $this->task->site;
-        if (! $finding instanceof SecurityFinding || ! $site instanceof Site) {
-            return (new MailMessage)
-                ->subject('[Lifna] Security update ready for review')
-                ->line('A Pilot security update is ready for review.');
+        return $this->pilotMail('ready for review', [
+            'heading' => 'A security update is ready for review',
+            'intro' => 'Pilot prepared and tested this security update. It needs a person to review and merge it.',
+            'reason_label' => 'Why it needs review',
+            'reason' => $this->reviewReason(),
+            'notes' => [
+                'CI: ' . str($this->task->ci_status ?: 'not configured')->headline(),
+                'The preview environment is paused. You can start it from the Pilot run page.',
+                'This update has not been deployed to production.',
+            ],
+            'action_text' => 'Open the Pilot run',
+        ]);
+    }
+
+    private function reviewReason(): string
+    {
+        $event = $this->task->events()
+            ->whereIn('type', ['auto_merge_skipped', 'auto_merge_failed'])
+            ->latest('id')
+            ->value('message');
+
+        if (is_string($event) && $event !== '') {
+            return $event;
         }
 
-        return (new MailMessage)
-            ->subject("[Lifna] Security update ready for review — {$site->name}")
-            ->line('Pilot prepared and tested updates for ' . $this->task->advisoryFindings()->pluck('package')->unique()->implode(', ') . '.')
-            ->line('The preview is inactive. Review and merge the code, or start the preview manually in Lifna.')
-            ->line('Severity: ' . ($finding->severity ?: 'not supplied'))
-            ->line('CI: ' . str($this->task->ci_status ?: 'not configured')->headline())
-            ->line('This update has not been deployed to production.')
-            ->action('Review update', route('security-updates.show', [$site->slug, $this->task]));
+        return $this->task->ci_status === 'passed'
+            ? 'The pull request could not be merged automatically.'
+            : 'Pilot only merges automatically when repository CI passes, and no CI result was available.';
     }
 }
