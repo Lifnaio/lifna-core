@@ -8,6 +8,7 @@ use App\Models\PilotTask;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\PilotEnvironmentService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -23,10 +24,20 @@ class SecurityUpdateController extends Controller
         return view('security-updates.index', ['site' => $site, 'tasks' => $tasks, 'events' => $events]);
     }
 
-    public function show(string $slug, PilotTask $task): View
+    public function show(Request $request, string $slug, PilotTask $task): View|JsonResponse
     {
         $site = $this->site($slug);
         abort_unless($task->site_id === $site->id, 404);
+
+        if ($request->wantsJson()) {
+            $latest = $task->events()->latest('id')->first();
+
+            return response()->json([
+                'state' => $task->state->value,
+                'in_progress' => $task->isInProgress(),
+                'latest_event' => $latest ? ['message' => $latest->message, 'at' => $latest->created_at?->toIso8601String()] : null,
+            ]);
+        }
 
         return view('security-updates.show', ['site' => $site, 'task' => $task->load(['finding', 'findings', 'environment', 'validations', 'events'])]);
     }
