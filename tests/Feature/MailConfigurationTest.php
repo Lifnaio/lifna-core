@@ -146,7 +146,7 @@ test('notification mail renders with the Lifna branded markdown template', funct
     expect($html)
         ->toContain('<h1')
         ->toContain('brand-wordmark')
-        ->toContain('https://app.lifna.io/images/lifna-icon-512.png')
+        ->toContain(asset('images/lifna-icon-512.png'))
         ->not->toContain('brand-eye')
         ->toContain('Lifna')
         ->toContain('The Lifna team')
