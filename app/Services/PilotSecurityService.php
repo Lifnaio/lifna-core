@@ -17,8 +17,11 @@ class PilotSecurityService
 {
     public function __construct(private readonly ComposerAuditParser $parser) {}
 
-    /** @param array<string, mixed>|string $result */
-    public function recordAudit(Site $site, ?string $commitSha, string|array $result): SecurityAudit
+    /**
+     * @param  array<string, mixed>|string  $result
+     * @param  list<array{package: string, advisory_id: string, cve: string|null}>|null  $defaultBranchAdvisories  null when the default branch could not be audited
+     */
+    public function recordAudit(Site $site, ?string $commitSha, string|array $result, ?array $defaultBranchAdvisories = null): SecurityAudit
     {
         $audit = $site->securityAudits()->create([
             'commit_sha' => $commitSha,
@@ -29,9 +32,10 @@ class PilotSecurityService
 
         try {
             $findings = $this->parser->parse($result);
-            DB::transaction(function () use ($audit, $site, $findings, $result): void {
+            DB::transaction(function () use ($audit, $site, $findings, $result, $defaultBranchAdvisories): void {
                 Site::whereKey($site->id)->lockForUpdate()->firstOrFail();
                 $uncovered = [];
+                $awaitingDeploy = [];
                 foreach ($findings as $data) {
                     $finding = SecurityFinding::firstOrCreate([
                         'site_id' => $site->id,
@@ -54,9 +58,22 @@ class PilotSecurityService
                             $query->where('security_finding_id', $finding->id)
                                 ->orWhereHas('findings', fn ($query) => $query->whereKey($finding->id));
                         })->exists();
-                    if (! $covered) {
-                        $uncovered[$finding->id] = $finding;
+                    if ($covered) {
+                        continue;
                     }
+                    if ($defaultBranchAdvisories !== null && ! $this->advisoryPresent($finding, $defaultBranchAdvisories)) {
+                        $awaitingDeploy[] = $finding;
+
+                        continue;
+                    }
+                    $uncovered[$finding->id] = $finding;
+                }
+
+                if ($awaitingDeploy !== []) {
+                    $packages = collect($awaitingDeploy)->pluck('package')->unique()->implode(', ');
+                    $this->event($site, null, 'fixed_on_default_branch', 'awaiting_deploy', "Security fix for {$packages} is already on the default branch. Deploy production to apply it.", [
+                        'advisories' => collect($awaitingDeploy)->pluck('advisory_id')->values()->all(),
+                    ]);
                 }
 
                 if ($uncovered !== []) {
@@ -93,6 +110,18 @@ class PilotSecurityService
         assert($audit instanceof SecurityAudit);
 
         return $audit;
+    }
+
+    /** @param list<array{package: string, advisory_id: string, cve: string|null}> $advisories */
+    private function advisoryPresent(SecurityFinding $finding, array $advisories): bool
+    {
+        foreach ($advisories as $advisory) {
+            if ($advisory['package'] === $finding->package && ($advisory['advisory_id'] === $finding->advisory_id || ($finding->cve && $advisory['cve'] === $finding->cve))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function branchName(string $package, string $advisory): string

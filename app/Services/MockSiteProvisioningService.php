@@ -144,6 +144,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function runComposerAudit(Environment $env): array
+    {
+        Log::info("[MOCK] composer audit on {$env->name}");
+
+        return ['success' => true, 'output' => '{"advisories":[]}', 'exit_code' => 0, 'error_output' => ''];
+    }
+
     /**
      * @return array{success: bool, output: string, exit_code: int}
      */

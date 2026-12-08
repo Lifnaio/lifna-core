@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Enums\PilotTaskState;
+use App\Exceptions\PilotNeedsReviewException;
 use App\Models\Environment;
 use App\Models\PilotTask;
 use App\Models\PilotValidationResult;
@@ -13,6 +14,7 @@ use App\Notifications\PilotSecurityNeedsReviewNotification;
 use App\Notifications\PilotSecurityReadyNotification;
 use App\Services\BackupService;
 use App\Services\DatabaseSanitizerService;
+use App\Services\GitHubService;
 use App\Services\PilotEnvironmentService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
@@ -31,15 +33,30 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
+    // Waiting on repository CI releases the job every poll, and each release counts
+    // as an attempt, so bound the job by time and by real exceptions instead.
+    public int $maxExceptions = PilotTask::MAX_REPAIR_ATTEMPTS;
+
+    public int $backoff = 300;
 
     public int $timeout = 1800;
+
+    private const int CI_POLL_SECONDS = 120;
+
+    private const int CI_GRACE_MINUTES = 5;
+
+    private const int CI_MAX_WAIT_HOURS = 6;
 
     public function __construct(public readonly int $taskId) {}
 
     public function uniqueId(): string
     {
         return "pilot-security-task:{$this->taskId}";
+    }
+
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addHours(self::CI_MAX_WAIT_HOURS + 6);
     }
 
     public function handle(RepositoryProviderFactory $providers, SiteProvisioningService $provisioner, BackupService $backups): void
@@ -140,16 +157,20 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $changes = $provisioner->runGitCommand($environment, ['status', '--short']);
                 $this->assertSuccessful($changes, 'Git change detection');
                 if (trim((string) $changes['output']) === '') {
-                    throw new RuntimeException('Composer completed without changing any files. The selected security update may already be present on the base branch; no pull request was created.');
+                    // A retry after a later step failed finds the update already committed on the branch.
+                    if (! $this->branchDiffersFromBase($task, $provisioner, $environment)) {
+                        throw new PilotNeedsReviewException('Composer completed without changing any files. The selected security update may already be present on the base branch; no pull request was created.');
+                    }
+                } else {
+                    $this->assertSuccessful($provisioner->runGitCommand($environment, ['add', '--all']), 'Git stage');
+                    $staged = $provisioner->runGitCommand($environment, ['diff', '--cached', '--name-status']);
+                    $this->assertSuccessful($staged, 'Git staged change detection');
+                    if (trim((string) $staged['output']) === '') {
+                        throw new PilotNeedsReviewException('Composer changes could not be staged, likely because they are ignored. No pull request was created.');
+                    }
+                    $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Security updates for run {$task->id}"]);
+                    $this->assertSuccessful($commit, 'Git commit');
                 }
-                $this->assertSuccessful($provisioner->runGitCommand($environment, ['add', '--all']), 'Git stage');
-                $staged = $provisioner->runGitCommand($environment, ['diff', '--cached', '--name-status']);
-                $this->assertSuccessful($staged, 'Git staged change detection');
-                if (trim((string) $staged['output']) === '') {
-                    throw new RuntimeException('Composer changes could not be staged, likely because they are ignored. No pull request was created.');
-                }
-                $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Security updates for run {$task->id}"]);
-                $this->assertSuccessful($commit, 'Git commit');
                 $this->assertSuccessful($provisioner->runGitCommand($environment, ['push', 'origin', $branch]), 'Git push');
                 $this->assertReviewableDiff($task, $provisioner, $environment);
                 $sha = $provisioner->runGitCommand($environment, ['rev-parse', 'HEAD']);
@@ -170,8 +191,11 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     $this->assertSuccessful($result, str($type)->headline());
                 }
                 $this->recordConfigChanges($task, $provisioner, $environment);
-                $audit = $provisioner->runBuildCommand($environment, 'composer audit --format=json --no-interaction');
-                $this->validation($task, 'composer_audit_resolved', $audit);
+                $audit = $provisioner->runComposerAudit($environment);
+                $this->validation($task, 'composer_audit_resolved', [
+                    'success' => $audit['success'] && is_array(json_decode($audit['output'], true)),
+                    'output' => trim($audit['output'] . "\n" . $audit['error_output']),
+                ]);
                 foreach ($findings as $finding) {
                     $this->assertComposerAuditResolved($audit, $finding->package, $finding->advisory_id);
                 }
@@ -179,47 +203,69 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $healthResult = ['success' => $health['success'], 'output' => $health['message'], 'exit_code' => $health['success'] ? 0 : 1];
                 $this->validation($task, 'smoke_test', $healthResult);
                 $this->assertSuccessful($healthResult, 'Smoke test');
+                app(PilotEnvironmentService::class)->pause($environment);
 
-                $checks = $provider->checks($task->refresh());
-                foreach ($checks as $check) {
-                    PilotValidationResult::updateOrCreate(
-                        ['pilot_task_id' => $task->id, 'type' => 'repository_ci', 'name' => $check['name']],
-                        ['status' => $check['status'] === 'completed' ? ($check['conclusion'] === 'success' ? 'passed' : 'failed') : 'pending', 'required' => $check['required'], 'reference_url' => $check['url']],
-                    );
+                // Open the review first so pull_request-triggered CI runs before any merge decision.
+                $review = $provider->openReview($task);
+                if ($review) {
+                    $task->update(['pull_request_number' => $review['number'], 'pull_request_url' => $review['url']]);
                 }
-                if ($this->hasPendingChecks($checks)) {
-                    $task->update(['ci_status' => 'pending']);
-                    $task->transitionTo(PilotTaskState::CiPending, 'Required repository CI is pending.');
-
-                    $this->release(60);
+                $checks = $provider->checks($task->refresh());
+                $this->recordChecks($task, $checks);
+                if ($this->hasFailedRequiredChecks($checks)) {
+                    throw new PilotNeedsReviewException('Required repository CI failed.');
+                }
+                if ($review === null && $checks === []) {
+                    $task->update(['ci_status' => 'not_configured']);
+                    $this->ready($task, $provider);
 
                     return;
                 }
-                if ($this->hasFailedRequiredChecks($checks)) {
-                    throw new RuntimeException('Required repository CI failed.');
-                }
-                $task->update(['ci_status' => $checks === [] ? 'not_configured' : 'passed']);
-                app(PilotEnvironmentService::class)->pause($environment);
-                $this->ready($task, $provider);
+                $task->update(['ci_status' => 'pending']);
+                $task->transitionTo(PilotTaskState::CiPending, 'Waiting for repository CI.');
+                $this->release(self::CI_POLL_SECONDS);
+
+                return;
             }
 
             if ($task->state === PilotTaskState::CiPending) {
-                $checks = $provider->checks($task);
-                if ($checks === [] || $this->hasPendingChecks($checks)) {
-                    $this->release(60);
+                try {
+                    $checks = $provider->checks($task);
+                } catch (\Throwable $exception) {
+                    // A GitHub API blip must not restart the whole preparation from scratch.
+                    Log::warning('Pilot could not read repository CI; polling again', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+                    $this->release(self::CI_POLL_SECONDS);
 
                     return;
                 }
+                $this->recordChecks($task, $checks);
                 if ($this->hasFailedRequiredChecks($checks)) {
-                    throw new RuntimeException('Required repository CI failed.');
+                    throw new PilotNeedsReviewException('Required repository CI failed.');
+                }
+                $waitingSince = $task->events()->where('status', PilotTaskState::CiPending->value)->latest('id')->value('created_at');
+                $waitedMinutes = $waitingSince ? now()->diffInMinutes($waitingSince, true) : 0;
+                if ($checks === [] && $waitedMinutes >= self::CI_GRACE_MINUTES) {
+                    $task->update(['ci_status' => 'not_configured']);
+                    $this->ready($task, $provider);
+
+                    return;
+                }
+                if ($checks === [] || $this->hasPendingChecks($checks)) {
+                    if ($waitedMinutes >= self::CI_MAX_WAIT_HOURS * 60) {
+                        throw new PilotNeedsReviewException('Repository CI did not finish within ' . self::CI_MAX_WAIT_HOURS . ' hours.');
+                    }
+                    $this->release(self::CI_POLL_SECONDS);
+
+                    return;
                 }
                 $task->update(['ci_status' => 'passed']);
-                app(PilotEnvironmentService::class)->pause($environment);
                 $this->ready($task, $provider);
             }
         } catch (\Throwable $exception) {
             $task->refresh();
-            $attempts = min(PilotTask::MAX_REPAIR_ATTEMPTS, $task->repair_attempts + 1);
+            $attempts = $exception instanceof PilotNeedsReviewException
+                ? PilotTask::MAX_REPAIR_ATTEMPTS
+                : min(PilotTask::MAX_REPAIR_ATTEMPTS, $task->repair_attempts + 1);
             $task->update(['repair_attempts' => $attempts]);
             $state = $attempts >= PilotTask::MAX_REPAIR_ATTEMPTS ? PilotTaskState::NeedsReview : PilotTaskState::Failed;
             $task->transitionTo($state, $exception->getMessage(), ['repair_attempts' => $attempts]);
@@ -417,16 +463,29 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
     private function ready(PilotTask $task, RepositoryProvider $provider): void
     {
-        $review = $provider->openReview($task);
-        if ($review) {
-            $task->update(['pull_request_number' => $review['number'], 'pull_request_url' => $review['url']]);
+        if (blank($task->pull_request_number)) {
+            $review = $provider->openReview($task);
+            if ($review) {
+                $task->update(['pull_request_number' => $review['number'], 'pull_request_url' => $review['url']]);
+            }
         }
         $task->transitionTo(PilotTaskState::ReadyForReview, 'Security update passed validation and is ready for review.');
         if ($provider->name() === 'github' && $task->ci_status === 'passed') {
-            app(\App\Services\GitHubService::class)->mergeSecurityPullRequest($task->refresh());
-            $task->transitionTo(PilotTaskState::Resolved, 'GitHub CI passed and the security update pull request was merged.');
+            try {
+                app(GitHubService::class)->mergeSecurityPullRequest($task->refresh());
+                $task->transitionTo(PilotTaskState::Resolved, 'GitHub CI passed and the security update pull request was merged.');
 
-            return;
+                return;
+            } catch (\Throwable $exception) {
+                // Branch protection or required reviews can block the merge; the PR stays open for a person.
+                $task->events()->create([
+                    'site_id' => $task->site_id,
+                    'type' => 'auto_merge_failed',
+                    'status' => 'ready_for_review',
+                    'message' => 'Pilot could not merge the pull request automatically, so it is waiting for review. ' . $exception->getMessage(),
+                ]);
+                Log::warning('Pilot security pull request could not be merged automatically', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+            }
         }
         $site = $task->site;
         $user = $site instanceof Site ? $site->user : null;
@@ -436,15 +495,40 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
     }
 
-    private function assertReviewableDiff(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment): void
+    /** @param list<array{name: string, status: string, conclusion: string|null, required: bool, url: string|null}> $checks */
+    private function recordChecks(PilotTask $task, array $checks): void
+    {
+        foreach ($checks as $check) {
+            PilotValidationResult::updateOrCreate(
+                ['pilot_task_id' => $task->id, 'type' => 'repository_ci', 'name' => $check['name']],
+                ['status' => $check['status'] === 'completed' ? ($this->checkPassed($check) ? 'passed' : 'failed') : 'pending', 'required' => $check['required'], 'reference_url' => $check['url']],
+            );
+        }
+    }
+
+    /** @param array{name: string, status: string, conclusion: string|null, required: bool, url: string|null} $check */
+    private function checkPassed(array $check): bool
+    {
+        return in_array($check['conclusion'], ['success', 'neutral', 'skipped'], true);
+    }
+
+    private function branchDiffersFromBase(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment): bool
     {
         $site = $task->site;
         $base = $site instanceof Site && filled($site->git_default_branch) ? $site->git_default_branch : 'main';
         $this->assertSuccessful($provisioner->runGitCommand($environment, ['fetch', 'origin', $base]), 'Git base fetch');
         $diff = $provisioner->runGitCommand($environment, ['diff', '--name-status', "origin/{$base}...HEAD"]);
         $this->assertSuccessful($diff, 'Git base comparison');
-        if (trim((string) $diff['output']) === '') {
-            throw new RuntimeException("The security update branch has no diff from {$base}. No pull request was created.");
+
+        return trim((string) $diff['output']) !== '';
+    }
+
+    private function assertReviewableDiff(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment): void
+    {
+        if (! $this->branchDiffersFromBase($task, $provisioner, $environment)) {
+            $base = $task->site?->git_default_branch ?: 'main';
+
+            throw new PilotNeedsReviewException("The security update branch has no diff from {$base}. No pull request was created.");
         }
     }
 
@@ -488,10 +572,8 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $rawOutput = $result['output'] ?? '';
         $output = is_scalar($rawOutput) ? (string) $rawOutput : '';
         $data = json_decode($output, true);
-        if (! is_array($data)) {
-            $this->assertSuccessful($result, 'Composer audit');
-
-            return;
+        if (! ($result['success'] ?? false) || ! is_array($data)) {
+            throw new RuntimeException('Composer audit did not return a report after the update: ' . substr(trim((string) ($result['error_output'] ?? '') . "\n" . $output), 0, 2000));
         }
 
         $packageAdvisories = is_array($data['advisories'] ?? null) && is_array($data['advisories'][$package] ?? null)
@@ -506,7 +588,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($stillAffected) {
-            throw new RuntimeException("Composer audit still reports {$advisoryId} for {$package}.");
+            throw new PilotNeedsReviewException("Composer audit still reports {$advisoryId} for {$package}. The update may be blocked by a version constraint in composer.json.");
         }
     }
 
@@ -526,7 +608,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     private function hasFailedRequiredChecks(array $checks): bool
     {
         foreach ($checks as $check) {
-            if ($check['required'] && $check['conclusion'] !== 'success') {
+            if ($check['required'] && $check['status'] === 'completed' && ! $this->checkPassed($check)) {
                 return true;
             }
         }

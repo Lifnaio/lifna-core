@@ -14,7 +14,7 @@ Repository operations use `RepositoryProvider`. `LifnaGitRepositoryProvider` and
 
 ## Nightly lifecycle
 
-At 03:00 the scheduler queues one unique audit job for each active, paid/exempt site with `pilot_security_updates_enabled`. The job audits the current production/default-branch checkout with `composer audit --format=json --no-interaction`. Composer's advisory exit code is accepted only when stdout is valid JSON. Invalid output or execution failure creates a failed audit, never a secure result.
+At 03:00 the scheduler queues one unique audit job for each active, paid/exempt site with `pilot_security_updates_enabled`. The job audits the current production/default-branch checkout with `composer audit --format=json --no-interaction`. Composer's advisory exit codes (1–3) are accepted only when stdout is valid JSON; stderr warnings are kept apart from the report. For GitHub sites, advisories that are already fixed on the default branch (for example a merged Pilot PR waiting for a manual production deploy) are recorded but do not start another run. Invalid output or execution failure creates a failed audit, never a secure result.
 
 New advisory identities create exactly one security finding and one `security_update` Pilot task, then queue a unique preparation job. Pilot creates/reuses `pilot/security/<package>-<advisory>` from the default branch, applies only the affected package (`drupal/core-recommended` moves its scaffold/project-message companions), commits lock-file changes, pushes, and creates/reuses a seven-day `security-<task>` environment using the normal site runtime.
 
@@ -26,7 +26,7 @@ Automatic repair is bounded at three recorded attempts. Failures preserve valida
 
 ## Validation and CI
 
-The temporary environment runs targeted Composer update, Composer validation, Drupal bootstrap, database-update status and HTTP health checks. Project-specific build commands continue to run through Lifna's existing environment pipeline. GitHub check runs are stored individually. Required pending checks leave the task in `ci_pending`; failed required checks cannot become ready and Pilot never modifies CI configuration. Once local validation and required CI pass, GitHub receives an idempotent PR containing advisory, validation, environment, no-deployment and rollback sections.
+The temporary environment runs targeted Composer update, Composer validation, Drupal bootstrap, database-update status and HTTP health checks. Project-specific build commands continue to run through Lifna's existing environment pipeline. Once local validation passes, GitHub receives an idempotent PR containing advisory, validation, environment, no-deployment and rollback sections, so `pull_request` workflows run before any merge decision. The task then waits in `ci_pending`, polling check runs every two minutes for up to six hours; the wait is bounded by time, not queue attempts. Check runs are stored individually. Failed checks (anything other than success, neutral or skipped) move the task straight to `needs_review` without rebuilding. If no checks appear within five minutes, CI is recorded as not configured and the PR waits for a person. When every check passes, Pilot merges the PR; if branch protection blocks the merge, the task stays ready for review and the owner is notified. Pilot never modifies CI configuration.
 
 ## Customer controls, notifications and cleanup
 
