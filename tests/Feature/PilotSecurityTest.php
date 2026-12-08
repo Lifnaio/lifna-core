@@ -538,7 +538,7 @@ test('preparation waits for pull request CI before merging', function (): void {
     runPilotPreparation($task);
     expect($task->refresh()->state)->toBe(PilotTaskState::Resolved)
         ->and($task->ci_status)->toBe('passed');
-    Http::assertSent(fn ($request): bool => $request->method() === 'PUT' && str_ends_with($request->url(), '/pulls/42/merge'));
+    Http::assertSent(fn ($request): bool => $request->method() === 'PUT' && str_ends_with((string) $request->url(), '/pulls/42/merge'));
 });
 
 test('a blocked auto-merge leaves the PR ready for review and notifies the owner', function (): void {

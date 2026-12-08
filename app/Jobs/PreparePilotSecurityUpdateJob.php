@@ -573,7 +573,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $output = is_scalar($rawOutput) ? (string) $rawOutput : '';
         $data = json_decode($output, true);
         if (! ($result['success'] ?? false) || ! is_array($data)) {
-            throw new RuntimeException('Composer audit did not return a report after the update: ' . substr(trim((string) ($result['error_output'] ?? '') . "\n" . $output), 0, 2000));
+            throw new RuntimeException('Composer audit did not return a report after the update: ' . substr(trim(($result['error_output'] ?? '') . "\n" . $output), 0, 2000));
         }
 
         $packageAdvisories = is_array($data['advisories'] ?? null) && is_array($data['advisories'][$package] ?? null)
