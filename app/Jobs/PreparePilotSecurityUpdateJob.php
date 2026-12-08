@@ -43,6 +43,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
     private const int CI_POLL_SECONDS = 120;
 
+    private const array COMMITTABLE_FILES = ['composer.json', 'composer.lock', 'patches.lock.json'];
+
+    private const array RUNTIME_FILES = ['lifna.settings.php', '/drush/drush.yml', 'lifna-healthz', '.lifna-*'];
+
     private const int CI_GRACE_MINUTES = 5;
 
     private const int CI_MAX_WAIT_HOURS = 6;
@@ -154,7 +158,11 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 }
                 $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna Pilot']);
                 $provisioner->runGitCommand($environment, ['config', 'user.email', 'pilot@lifna.io']);
-                $changes = $provisioner->runGitCommand($environment, ['status', '--short']);
+                $this->excludeRuntimeFiles($provisioner, $environment);
+                // The preview container carries Lifna runtime files (lifna.settings.php with
+                // database and mail credentials, drush.yml with the preview URL, a patched
+                // settings.php). Only the dependency files may ever reach the customer's repo.
+                $changes = $provisioner->runGitCommand($environment, ['status', '--porcelain', '--', ...self::COMMITTABLE_FILES]);
                 $this->assertSuccessful($changes, 'Git change detection');
                 if (trim((string) $changes['output']) === '') {
                     // A retry after a later step failed finds the update already committed on the branch.
@@ -162,7 +170,9 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                         throw new PilotNeedsReviewException('Composer completed without changing any files. The selected security update may already be present on the base branch; no pull request was created.');
                     }
                 } else {
-                    $this->assertSuccessful($provisioner->runGitCommand($environment, ['add', '--all']), 'Git stage');
+                    $this->assertSuccessful($provisioner->runGitCommand($environment, ['reset', '--quiet']), 'Git unstage');
+                    $changed = array_values(array_filter(self::COMMITTABLE_FILES, fn (string $file): bool => str_contains((string) $changes['output'], $file)));
+                    $this->assertSuccessful($provisioner->runGitCommand($environment, ['add', '--', ...$changed]), 'Git stage');
                     $staged = $provisioner->runGitCommand($environment, ['diff', '--cached', '--name-status']);
                     $this->assertSuccessful($staged, 'Git staged change detection');
                     if (trim((string) $staged['output']) === '') {
@@ -386,7 +396,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             . 'if [ -z "$sync" ] || ! ls "$sync"/*.yml >/dev/null 2>&1; then echo "lifna:no-config-sync"; exit 0; fi; '
             . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
             . 'for name in ' . $copies . '; do if [ -f "$dest/$name.yml" ]; then cp "$dest/$name.yml" "$sync/$name.yml"; else rm -f "$sync/$name.yml"; fi; done; '
-            . 'rm -rf "$dest"; git add -A -- "$sync"';
+            . 'rm -rf "$dest"; git reset --quiet; git add -A -- "$sync"';
         $export = $provisioner->runBuildCommand($environment, $script);
         $this->assertSuccessful($export, 'Config export');
         $usesConfigSync = preg_match('/^lifna:no-config-sync$/m', (string) $export['output']) !== 1;
@@ -412,6 +422,12 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 'completed_at' => now(),
             ],
         );
+    }
+
+    private function excludeRuntimeFiles(SiteProvisioningService $provisioner, Environment $environment): void
+    {
+        $patterns = implode(' ', array_map(escapeshellarg(...), self::RUNTIME_FILES));
+        $provisioner->runBuildCommand($environment, 'mkdir -p .git/info && for p in ' . $patterns . '; do grep -qxF "$p" .git/info/exclude 2>/dev/null || echo "$p" >> .git/info/exclude; done');
     }
 
     private function hasPendingDatabaseUpdates(string $output): bool

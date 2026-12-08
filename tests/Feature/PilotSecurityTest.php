@@ -424,7 +424,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
                 return ['success' => true, 'output' => $env->branch, 'exit_code' => 0];
             }
 
-            if ($args === ['status', '--short']) {
+            if (($args[0] ?? null) === 'status') {
                 return ['success' => true, 'output' => $this->alreadyCommitted ? '' : " M composer.lock\n", 'exit_code' => 0];
             }
 
@@ -804,4 +804,25 @@ test('a core fix that needs a major upgrade says so', function (): void {
         ->toContain('after updating to 10.6.4')
         ->toContain('major upgrade')
         ->toContain('11.x');
+});
+
+test('only dependency files are committed, never Lifna runtime files', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $provisioner = fakePilotProvisioner();
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    $git = collect($provisioner->gitCommands);
+    expect($git->first(fn (array $args): bool => $args[0] === 'status'))->toBe(['status', '--porcelain', '--', 'composer.json', 'composer.lock', 'patches.lock.json'])
+        ->and($git->first(fn (array $args): bool => $args[0] === 'add'))->toBe(['add', '--', 'composer.lock'])
+        ->and($git->contains(fn (array $args): bool => in_array('--all', $args, true) || in_array('-A', $args, true)))->toBeFalse()
+        ->and(collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, '.git/info/exclude')))
+        ->toContain("'lifna.settings.php'")
+        ->toContain("'/drush/drush.yml'");
 });
