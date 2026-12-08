@@ -41,10 +41,11 @@ if [ ! -f composer.json ]; then
     if [ -n "${LIFNA_GIT_URL:-}" ]; then
         # ----- Git import flow -----
         echo "[lifna] First boot — cloning ${LIFNA_GIT_URL}..."
+        # Lifna fetches into a read-only mirror outside this container, so no
+        # git credentials ever exist here. Public repos can still clone directly.
         CLONE_URL="${LIFNA_GIT_URL}"
-        if [ -n "${LIFNA_GIT_TOKEN:-}" ]; then
-            # Inject token for HTTPS URLs (works for both GitHub PATs and GitLab tokens)
-            CLONE_URL=$(echo "${LIFNA_GIT_URL}" | sed -E "s|^https://|https://oauth2:${LIFNA_GIT_TOKEN}@|")
+        if [ -n "${LIFNA_GIT_MIRROR:-}" ] && [ -f "${LIFNA_GIT_MIRROR}/HEAD" ]; then
+            CLONE_URL="${LIFNA_GIT_MIRROR}"
         fi
 
         BRANCH_ARG=""
@@ -53,6 +54,7 @@ if [ ! -f composer.json ]; then
         fi
 
         sudo -u www-data git clone ${BRANCH_ARG} "${CLONE_URL}" /tmp/repo
+        sudo -u www-data git -C /tmp/repo remote set-url origin "${LIFNA_GIT_URL}"
         shopt -s dotglob
         mv /tmp/repo/* /tmp/repo/.[!.]* /var/www/html/ 2>/dev/null || true
         rmdir /tmp/repo
@@ -103,6 +105,13 @@ if [ ! -f composer.json ]; then
             echo "[lifna] Codebase ready. Complete the install in your browser."
         fi
     fi
+fi
+
+# Older containers cloned with the token embedded in the origin URL. Reset it
+# to the plain URL on every boot so it can't linger in .git/config.
+if [ -n "${LIFNA_GIT_URL:-}" ] && [ -d /var/www/html/.git ]; then
+    sudo -u www-data git -C /var/www/html remote set-url origin "${LIFNA_GIT_URL}" 2>/dev/null || true
+    rm -f /var/www/html/.git/FETCH_HEAD
 fi
 
 # Re-assert ownership on every boot in case files were touched as root

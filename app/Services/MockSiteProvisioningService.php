@@ -281,6 +281,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return true;
     }
 
+    public function scrubGitCredentials(Environment $env, bool $recreate = false): array
+    {
+        Log::info("[MOCK] Scrubbing git credentials for {$env->slug}");
+
+        return ['success' => true, 'token_in_container_env' => false, 'recreated' => false, 'output' => '[MOCK] scrubbed'];
+    }
+
     public function runGitCommand(Environment $env, array $args): array
     {
         Log::info('[MOCK] git ' . implode(' ', $args));
