@@ -744,3 +744,42 @@ test('long text column migrations roll back and migrate again', function (): voi
     }
     expect(Illuminate\Support\Facades\Schema::getColumnType('pilot_events', 'message'))->toBe('text');
 });
+
+test('run page shows stage progress and polls while the run is active', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Pilot selected a targeted Composer update.');
+    $task->transitionTo(PilotTaskState::BranchCreated, 'Pilot security branch created.');
+    $task->transitionTo(PilotTaskState::UpdateApplied, 'Targeted dependency update started.');
+
+    $progress = collect($task->refresh()->progress())->pluck('status', 'key')->all();
+    expect($progress)->toBe(['queued' => 'done', 'branch' => 'done', 'preview' => 'current', 'validation' => 'pending', 'ci' => 'pending', 'done' => 'pending']);
+
+    $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
+        ->assertOk()
+        ->assertSee('Updating packages and copying production data')
+        ->assertSee('Targeted dependency update started.')
+        ->assertSee('data-pilot-progress', false)
+        ->assertSee('Update not applied yet')
+        ->assertDontSee('Unknown version');
+
+    $this->actingAs($user)->getJson(route('security-updates.show', [$site->slug, $task]))
+        ->assertOk()
+        ->assertJson(['state' => 'update_applied', 'in_progress' => true, 'latest_event' => ['message' => 'Targeted dependency update started.']]);
+});
+
+test('stopped runs mark the stage they reached', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Planning.');
+    $task->transitionTo(PilotTaskState::NeedsReview, 'Build failed.');
+
+    $progress = collect($task->refresh()->progress())->pluck('status', 'key')->all();
+
+    expect($progress['branch'])->toBe('stopped')
+        ->and($progress['preview'])->toBe('pending')
+        ->and($task->isInProgress())->toBeFalse()
+        ->and($task->toArray()['state'])->toBe(PilotTaskState::NeedsReview);
+});

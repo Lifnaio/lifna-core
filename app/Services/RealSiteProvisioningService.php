@@ -567,6 +567,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
+            // Composer 2.9+ refuses to load locked packages with advisories (e.g. an
+            // outdated drupal/core), which makes any targeted security update unresolvable.
+            '-e', 'COMPOSER_NO_SECURITY_BLOCKING=1',
             $container,
             'composer', 'update',
             ...$packages,

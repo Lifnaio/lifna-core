@@ -641,3 +641,24 @@ test('composer audit reports a crash as unsuccessful', function (): void {
 
     @unlink($fakeDocker);
 });
+
+test('targeted composer updates are not blocked by advisories on other locked packages', function (): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    file_put_contents($fakeDocker, "#!/usr/bin/env sh\nprintf '%s\\n' \"\$@\" > " . escapeshellarg($capturePath) . "\nexit 0\n");
+    chmod($fakeDocker, 0755);
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->runComposerUpdate($env, ['twig/twig']);
+
+    expect($result['success'])->toBeTrue()
+        ->and(file_get_contents($capturePath))->toContain('COMPOSER_NO_SECURITY_BLOCKING=1')
+        ->and(file_get_contents($capturePath))->toContain('--with-all-dependencies');
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+});

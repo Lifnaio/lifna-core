@@ -15,6 +15,16 @@ class PilotTask extends Model
 {
     public const int MAX_REPAIR_ATTEMPTS = 3;
 
+    /** @var array<string, array{label: string, states: list<PilotTaskState>}> */
+    private const array PROGRESS_STAGES = [
+        'queued' => ['label' => 'Queued', 'states' => [PilotTaskState::Detected]],
+        'branch' => ['label' => 'Creating branch', 'states' => [PilotTaskState::Planning, PilotTaskState::BranchCreated]],
+        'preview' => ['label' => 'Updating packages and copying production data', 'states' => [PilotTaskState::UpdateApplied, PilotTaskState::EnvironmentBuilding]],
+        'validation' => ['label' => 'Validating the update', 'states' => [PilotTaskState::Testing]],
+        'ci' => ['label' => 'Waiting for repository CI', 'states' => [PilotTaskState::CiPending]],
+        'done' => ['label' => 'Ready for review', 'states' => [PilotTaskState::ReadyForReview, PilotTaskState::Resolved]],
+    ];
+
     protected $attributes = [
         'state' => 'detected',
     ];
@@ -29,7 +39,6 @@ class PilotTask extends Model
     protected function casts(): array
     {
         return [
-            'state' => PilotTaskState::class,
             'repair_attempts' => 'integer',
             'notified_at' => 'datetime',
             'expires_at' => 'datetime',
@@ -67,6 +76,65 @@ class PilotTask extends Model
                 : PilotTaskState::tryFrom(is_string($value) && $value !== '' ? $value : PilotTaskState::Detected->value) ?? PilotTaskState::Detected,
             set: fn (PilotTaskState|string $value): string => $value instanceof PilotTaskState ? $value->value : $value,
         );
+    }
+
+    public function isInProgress(): bool
+    {
+        return ! in_array($this->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved, PilotTaskState::NeedsReview, PilotTaskState::Cancelled, PilotTaskState::Superseded], true);
+    }
+
+    /**
+     * Stage timeline for the run page, derived from the state-change events.
+     *
+     * @return list<array{key: string, label: string, status: 'done'|'current'|'stopped'|'pending', at: \Carbon\CarbonInterface|null}>
+     */
+    public function progress(): array
+    {
+        $changes = $this->events->where('type', 'task_state_changed')->sortBy('id');
+        $stageOf = function (?string $state): ?int {
+            foreach (array_values(self::PROGRESS_STAGES) as $index => $stage) {
+                foreach ($stage['states'] as $candidate) {
+                    if ($candidate->value === $state) {
+                        return $index;
+                    }
+                }
+            }
+
+            return null;
+        };
+
+        $reached = $stageOf($this->state->value);
+        $stopped = $reached === null && $this->state !== PilotTaskState::Failed;
+        if ($reached === null) {
+            $reached = 0;
+            foreach ($changes as $change) {
+                $reached = $stageOf($change->status) ?? $reached;
+            }
+        }
+        $finished = in_array($this->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved], true);
+
+        $timeline = [];
+        foreach (array_values(self::PROGRESS_STAGES) as $index => $stage) {
+            $states = array_map(fn (PilotTaskState $state): string => $state->value, $stage['states']);
+            $first = $changes->first(fn (PilotEvent $event): bool => in_array($event->status, $states, true));
+            $label = $stage['label'];
+            if ($index === array_key_last(array_values(self::PROGRESS_STAGES)) && $this->state === PilotTaskState::Resolved) {
+                $label = 'Merged';
+            }
+            $timeline[] = [
+                'key' => array_keys(self::PROGRESS_STAGES)[$index],
+                'label' => $label,
+                'status' => match (true) {
+                    $index < $reached, $index === $reached && $finished => 'done',
+                    $index === $reached && $stopped => 'stopped',
+                    $index === $reached => 'current',
+                    default => 'pending',
+                },
+                'at' => $first->created_at ?? ($index === 0 ? $this->created_at : null),
+            ];
+        }
+
+        return $timeline;
     }
 
     /** @return BelongsTo<Site, $this> */
