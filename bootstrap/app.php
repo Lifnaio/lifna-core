@@ -18,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(
             at: '*',
-            headers: Illuminate\Http\Request::HEADER_X_FORWARDED_TRAEFIK,
+            headers: Request::HEADER_X_FORWARDED_TRAEFIK,
         );
 
         $middleware->web(append: [
