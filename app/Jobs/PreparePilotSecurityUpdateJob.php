@@ -200,7 +200,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     'output' => trim($audit['output'] . "\n" . $audit['error_output']),
                 ]);
                 foreach ($findings as $finding) {
-                    $this->assertComposerAuditResolved($audit, $finding->package, $finding->advisory_id);
+                    $this->assertComposerAuditResolved($audit, $finding, $provisioner, $environment);
                 }
                 $health = $provisioner->runHealthCheck($environment);
                 $healthResult = ['success' => $health['success'], 'output' => $health['message'], 'exit_code' => $health['success'] ? 0 : 1];
@@ -626,8 +626,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     /** @return list<string> */
     private function updatePackages(string $package): array
     {
-        return $package === 'drupal/core-recommended'
-            ? [$package, 'drupal/core-composer-scaffold', 'drupal/core-project-message']
+        // drupal/core-recommended pins drupal/core exactly, so core only moves when its
+        // companions (recommended, scaffold, project-message, dev) update with it.
+        return in_array($package, ['drupal/core', 'drupal/core-recommended'], true)
+            ? ['drupal/core', 'drupal/core-*']
             : [$package];
     }
 
@@ -658,8 +660,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     }
 
     /** @param array<string, mixed> $result */
-    private function assertComposerAuditResolved(array $result, string $package, string $advisoryId): void
+    private function assertComposerAuditResolved(array $result, SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): void
     {
+        $package = $finding->package;
+        $advisoryId = $finding->advisory_id;
         $rawOutput = $result['output'] ?? '';
         $output = is_scalar($rawOutput) ? (string) $rawOutput : '';
         $data = json_decode($output, true);
@@ -681,8 +685,32 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($stillAffected) {
-            throw new PilotNeedsReviewException("Composer audit still reports {$advisoryId} for {$package}. The update may be blocked by a version constraint in composer.json.");
+            throw new PilotNeedsReviewException($this->blockedUpdateReason($finding, $provisioner, $environment));
         }
+    }
+
+    private function blockedUpdateReason(SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): string
+    {
+        $reason = "Composer audit still reports {$finding->advisory_id} for {$finding->package}";
+        $show = $provisioner->runBuildCommand($environment, 'composer show ' . escapeshellarg($finding->package) . ' --latest --format=json --no-interaction');
+        $data = json_decode($show['output'], true);
+        $installed = is_array($data) && is_array($data['versions'] ?? null) && is_string($data['versions'][0] ?? null) ? ltrim($data['versions'][0], 'v') : null;
+        $latest = is_array($data) && is_string($data['latest'] ?? null) ? ltrim($data['latest'], 'v') : null;
+        if ($installed !== null) {
+            $reason .= " after updating to {$installed}";
+        }
+        if (filled($finding->affected_versions)) {
+            $reason .= " (affected: {$finding->affected_versions})";
+        }
+        $reason .= '.';
+
+        $installedMajor = $installed !== null ? strtok($installed, '.') : false;
+        $latestMajor = $latest !== null ? strtok($latest, '.') : false;
+        if ($installedMajor !== false && $latestMajor !== false && is_numeric($installedMajor) && is_numeric($latestMajor) && (int) $latestMajor > (int) $installedMajor) {
+            return $reason . " This is the newest release composer.json allows, and the fix appears to need a major upgrade (latest is {$latest}). Upgrade {$finding->package} to {$latestMajor}.x by hand.";
+        }
+
+        return $reason . ' A version constraint in composer.json may be blocking the fixed release.';
     }
 
     /** @param list<array{name: string, status: string, conclusion: string|null, required: bool, url: string|null}> $checks */
