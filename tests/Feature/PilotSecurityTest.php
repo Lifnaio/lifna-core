@@ -679,7 +679,7 @@ test('config changed by database updates is exported into the PR and blocks auto
     $export = collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, 'config:export'));
     expect($export)->toContain("'system.performance'")
         ->and($export)->not->toContain("'system.site'")
-        ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => $args[0] === 'commit' && str_contains($args[2], 'Export config')))->toBeTrue()
+        ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => $args[0] === 'commit' && str_contains((string) $args[2], 'Export config')))->toBeTrue()
         ->and($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
         ->and($task->validations()->where('type', 'config_export')->value('status'))->toBe('needs_review')
         ->and($task->events()->where('type', 'auto_merge_skipped')->exists())->toBeTrue();

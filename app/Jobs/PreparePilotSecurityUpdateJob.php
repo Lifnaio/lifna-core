@@ -381,7 +381,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         $names = array_values(array_unique(array_map(fn (string $change): string => (string) preg_replace('/ \(.*\)$/', '', $change), $changes)));
-        $copies = implode(' ', array_map('escapeshellarg', $names));
+        $copies = implode(' ', array_map(escapeshellarg(...), $names));
         $script = 'set -e; sync=$(vendor/bin/drush php:eval \'echo realpath(\\Drupal\\Core\\Site\\Settings::get("config_sync_directory") ?? "");\'); '
             . 'if [ -z "$sync" ] || ! ls "$sync"/*.yml >/dev/null 2>&1; then echo "lifna:no-config-sync"; exit 0; fi; '
             . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
