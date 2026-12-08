@@ -173,10 +173,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 }
                 $this->assertSuccessful($provisioner->runGitCommand($environment, ['push', 'origin', $branch]), 'Git push');
                 $this->assertReviewableDiff($task, $provisioner, $environment);
+                $this->copyProductionData($task, $provisioner, $backups, $environment);
                 $sha = $provisioner->runGitCommand($environment, ['rev-parse', 'HEAD']);
                 $task->update(['commit_sha' => $sha['success'] ? trim((string) $sha['output']) : null]);
                 $this->recordCodeChanges($task, $provisioner, $environment);
-                $this->copyProductionData($task, $provisioner, $backups, $environment);
                 $task->transitionTo(PilotTaskState::Testing, 'Pilot validation started.');
             }
 
@@ -189,6 +189,9 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     $result = $provisioner->runBuildCommand($environment, $command);
                     $this->validation($task, $type, $result);
                     $this->assertSuccessful($result, str($type)->headline());
+                    if ($type === 'database_updates' && $this->hasPendingDatabaseUpdates((string) $result['output'])) {
+                        throw new PilotNeedsReviewException('Database updates are still pending after drush updb.');
+                    }
                 }
                 $this->recordConfigChanges($task, $provisioner, $environment);
                 $audit = $provisioner->runComposerAudit($environment);
@@ -349,6 +352,77 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     }
 
     /** @return list<string> */
+    private function configStatus(SiteProvisioningService $provisioner, Environment $environment): array
+    {
+        $result = $provisioner->runBuildCommand($environment, 'vendor/bin/drush config:status --format=json');
+        if (! ($result['success'] ?? false)) {
+            throw new RuntimeException('Could not read Drupal config status: ' . substr((string) ($result['output'] ?? ''), 0, 2000));
+        }
+
+        return $this->configChangesFromOutput(trim((string) $result['output']));
+    }
+
+    /**
+     * Deploys run `drush updb` then `drush cim`, so config that an update hook changed
+     * would be reverted from config/sync unless it ships in the PR. Only config the
+     * update changed is exported; existing production drift stays out of the PR.
+     *
+     * @param  list<string>  $changes
+     */
+    private function exportUpdatedConfig(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment, array $changes): void
+    {
+        if ($changes === []) {
+            PilotValidationResult::updateOrCreate(
+                ['pilot_task_id' => $task->id, 'type' => 'config_export', 'name' => null],
+                ['status' => 'passed', 'output' => 'Database updates did not change any Drupal configuration.', 'started_at' => now(), 'completed_at' => now()],
+            );
+
+            return;
+        }
+
+        $names = array_values(array_unique(array_map(fn (string $change): string => (string) preg_replace('/ \(.*\)$/', '', $change), $changes)));
+        $copies = implode(' ', array_map('escapeshellarg', $names));
+        $script = 'set -e; sync=$(vendor/bin/drush php:eval \'echo realpath(\\Drupal\\Core\\Site\\Settings::get("config_sync_directory") ?? "");\'); '
+            . 'if [ -z "$sync" ] || ! ls "$sync"/*.yml >/dev/null 2>&1; then echo "lifna:no-config-sync"; exit 0; fi; '
+            . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
+            . 'for name in ' . $copies . '; do if [ -f "$dest/$name.yml" ]; then cp "$dest/$name.yml" "$sync/$name.yml"; else rm -f "$sync/$name.yml"; fi; done; '
+            . 'rm -rf "$dest"; git add -A -- "$sync"';
+        $export = $provisioner->runBuildCommand($environment, $script);
+        $this->assertSuccessful($export, 'Config export');
+        $usesConfigSync = preg_match('/^lifna:no-config-sync$/m', (string) $export['output']) !== 1;
+
+        if ($usesConfigSync) {
+            $staged = $provisioner->runGitCommand($environment, ['diff', '--cached', '--name-only']);
+            $this->assertSuccessful($staged, 'Config export staging');
+            if (trim((string) $staged['output']) !== '') {
+                $this->assertSuccessful($provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Export config changed by database updates for run {$task->id}"]), 'Config export commit');
+                $branch = (string) $task->branch;
+                $this->assertSuccessful($provisioner->runGitCommand($environment, ['push', 'origin', $branch]), 'Config export push');
+            }
+        }
+
+        PilotValidationResult::updateOrCreate(
+            ['pilot_task_id' => $task->id, 'type' => 'config_export', 'name' => null],
+            [
+                'status' => 'needs_review',
+                'output' => substr(($usesConfigSync
+                    ? "Database updates changed this configuration. It was exported to config sync and committed to the pull request:\n"
+                    : "Database updates changed this configuration. The site has no config sync directory, so nothing was exported:\n") . implode("\n", $changes), 0, 10000),
+                'started_at' => now(),
+                'completed_at' => now(),
+            ],
+        );
+    }
+
+    private function hasPendingDatabaseUpdates(string $output): bool
+    {
+        $start = strcspn($output, '[{');
+        $data = $start < strlen($output) ? json_decode(substr($output, $start), true) : null;
+
+        return is_array($data) && $data !== [];
+    }
+
+    /** @return list<string> */
     private function configChangesFromOutput(string $output): array
     {
         $data = json_decode($output, true);
@@ -443,7 +517,15 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $filesRestore = $provisioner->restoreFiles($target, $snapshot->files_path);
         $this->assertSuccessful($filesRestore, 'Production files restore');
 
-        $provisioner->runDrushCommand($target, 'updb -y');
+        $before = $this->configStatus($provisioner, $target);
+        $updates = $provisioner->runDrushCommand($target, 'updb -y');
+        $this->validation($task, 'database_update_run', $updates);
+        if (! ($updates['success'] ?? false)) {
+            $output = $updates['output'] ?? '';
+
+            throw new PilotNeedsReviewException('drush updb failed on a copy of production: ' . substr(is_scalar($output) ? (string) $output : '', 0, 2000));
+        }
+        $this->exportUpdatedConfig($task, $provisioner, $target, array_values(array_diff($this->configStatus($provisioner, $target), $before)));
         $cache = $provisioner->runDrushCommand($target, 'cache:rebuild');
         $this->assertSuccessful($cache, 'Drupal cache rebuild after production data sync');
 
@@ -470,7 +552,16 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             }
         }
         $task->transitionTo(PilotTaskState::ReadyForReview, 'Security update passed validation and is ready for review.');
-        if ($provider->name() === 'github' && $task->ci_status === 'passed') {
+        $configChanged = $task->validations()->where('type', 'config_export')->where('status', 'needs_review')->exists();
+        if ($configChanged) {
+            $task->events()->create([
+                'site_id' => $task->site_id,
+                'type' => 'auto_merge_skipped',
+                'status' => 'ready_for_review',
+                'message' => 'Database updates changed Drupal configuration, so the pull request is waiting for a person to review it.',
+            ]);
+        }
+        if ($provider->name() === 'github' && $task->ci_status === 'passed' && ! $configChanged) {
             try {
                 app(GitHubService::class)->mergeSecurityPullRequest($task->refresh());
                 $task->transitionTo(PilotTaskState::Resolved, 'GitHub CI passed and the security update pull request was merged.');
