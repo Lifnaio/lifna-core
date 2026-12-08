@@ -8,6 +8,8 @@ use InvalidArgumentException;
 
 class ComposerAuditParser
 {
+    private const int MAX_TEXT = 10000;
+
     /**
      * @param  array<string, mixed>|string  $input
      * @return list<array{package: string, advisory_id: string, title: string|null, affected_versions: string|null, cve: string|null, severity: string|null, advisory_url: string|null, installed_version: string}>
@@ -52,8 +54,8 @@ class ComposerAuditParser
                 $findings[] = [
                     'package' => (string) $package,
                     'advisory_id' => $id,
-                    'title' => is_scalar($title) ? (string) $title : null,
-                    'affected_versions' => is_scalar($affectedVersions) ? (string) $affectedVersions : null,
+                    'title' => is_scalar($title) ? mb_substr((string) $title, 0, self::MAX_TEXT) : null,
+                    'affected_versions' => is_scalar($affectedVersions) ? mb_substr((string) $affectedVersions, 0, self::MAX_TEXT) : null,
                     'cve' => is_scalar($cve) ? (string) $cve : null,
                     'severity' => is_scalar($severity) ? (string) $severity : null,
                     'advisory_url' => is_scalar($link) ? (string) $link : null,
