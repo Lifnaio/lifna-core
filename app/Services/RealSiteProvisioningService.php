@@ -579,6 +579,38 @@ class RealSiteProvisioningService extends SiteProvisioningService
         return $this->runProcess($args, timeout: 1800);
     }
 
+    public function runComposerAudit(Environment $env): array
+    {
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
+            '-w', '/var/www/html',
+            '-e', 'HOME=/tmp',
+            $this->containerNameFor($env),
+            'composer', 'audit', '--format=json', '--no-interaction',
+        ]);
+        $process->setTimeout(300);
+
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'output' => '', 'exit_code' => 1, 'error_output' => $this->sanitiseLogOutput($e->getMessage())];
+        }
+
+        // Composer exits 1/2/3 when it finds vulnerable or abandoned packages, and
+        // writes warnings to stderr. Neither may reach the JSON on stdout, and the
+        // log redactor must not run over it: advisory titles mention "password" and
+        // "token", which the redaction patterns would mangle into invalid JSON.
+        $exitCode = $process->getExitCode() ?? 1;
+
+        return [
+            'success' => in_array($exitCode, [0, 1, 2, 3], true),
+            'output' => $process->getOutput(),
+            'exit_code' => $exitCode,
+            'error_output' => $this->sanitiseLogOutput($process->getErrorOutput()),
+        ];
+    }
+
     /**
      * @param  array<string, string>  $packageVersions
      * @return array{success: bool, output: string, exit_code: int}
