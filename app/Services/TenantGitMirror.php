@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use RuntimeException;
 use Symfony\Component\Process\Process;
 
 /**
@@ -20,7 +22,7 @@ class TenantGitMirror
 {
     public const MIRROR_PATH = '/var/lib/lifna-git';
 
-    private const CHECKOUT_PATH = '/var/www/html';
+    private const string CHECKOUT_PATH = '/var/www/html';
 
     /**
      * @return array{success: bool, output: string, exit_code: int}
@@ -43,13 +45,13 @@ class TenantGitMirror
     public function push(Environment $env, string $tenantVolume, string $image, string $source, string $destination, bool $setUpstream = false): array
     {
         return $this->locked($env, function () use ($env, $tenantVolume, $image, $source, $destination, $setUpstream): array {
-            $this->ensureMirror($env, $image, $tenantVolume);
+            $this->ensureMirror($image, $tenantVolume);
 
             $stage = 'refs/lifna-push/' . $destination;
             // Tenant checkout is mounted read-only and only the mirror's own git
             // process runs here, so tenant repo config can't execute anything.
             $collect = $this->run([
-                ...$this->helperRun($image),
+                ...$this->helperRun(),
                 '-v', $tenantVolume . ':' . self::CHECKOUT_PATH . ':ro',
                 '-v', $this->volumeFor($tenantVolume) . ':' . self::MIRROR_PATH,
                 '--entrypoint', 'git',
@@ -63,14 +65,14 @@ class TenantGitMirror
             }
 
             $push = $this->brokerGit($env, $image, $tenantVolume, [
-                'push', $this->remoteUrl($env->site), $stage . ':refs/heads/' . $destination,
+                'push', static::remoteUrl($this->siteOf($env)), $stage . ':refs/heads/' . $destination,
             ]);
             if (! $push['success']) {
                 return $push;
             }
 
             $this->run([
-                ...$this->helperRun($image),
+                ...$this->helperRun(),
                 '-v', $this->volumeFor($tenantVolume) . ':' . self::MIRROR_PATH,
                 '--entrypoint', 'git',
                 $image,
@@ -80,7 +82,7 @@ class TenantGitMirror
 
             $sync = $this->syncCheckoutFromMirror($env, $tenantVolume, $image, prune: false);
             if ($sync['success'] && $setUpstream) {
-                $this->tenantGit($env, $tenantVolume, $image, [
+                $this->tenantGit($tenantVolume, $image, [
                     'branch', '--set-upstream-to=origin/' . $destination, $source,
                 ]);
             }
@@ -114,7 +116,7 @@ class TenantGitMirror
         $url = (string) $site->git_remote_url;
 
         // Older imports could embed credentials in the URL; never pass those on.
-        return preg_replace('#^(https?://)[^/@]+@#i', '$1', $url);
+        return preg_replace('#^(https?://)[^/@]+@#i', '$1', $url) ?? $url;
     }
 
     /**
@@ -122,10 +124,10 @@ class TenantGitMirror
      */
     private function remoteFetch(Environment $env, string $image, string $tenantVolume): array
     {
-        $this->ensureMirror($env, $image, $tenantVolume);
+        $this->ensureMirror($image, $tenantVolume);
 
         return $this->brokerGit($env, $image, $tenantVolume, [
-            'fetch', '--prune', $this->remoteUrl($env->site),
+            'fetch', '--prune', static::remoteUrl($this->siteOf($env)),
             '+refs/heads/*:refs/heads/*',
             '+refs/tags/*:refs/tags/*',
         ]);
@@ -143,11 +145,11 @@ class TenantGitMirror
         $args[] = self::MIRROR_PATH;
         $args[] = '+refs/heads/*:refs/remotes/origin/*';
 
-        $result = $this->tenantGit($env, $tenantVolume, $image, $args);
+        $result = $this->tenantGit($tenantVolume, $image, $args);
 
         // A local fetch records the mirror path in FETCH_HEAD; drop it so
         // nothing in the checkout points at Lifna internals.
-        $this->tenantShell($env, $tenantVolume, $image, 'rm -f ' . self::CHECKOUT_PATH . '/.git/FETCH_HEAD');
+        $this->tenantShell($tenantVolume, $image, 'rm -f ' . self::CHECKOUT_PATH . '/.git/FETCH_HEAD');
 
         return $result;
     }
@@ -156,12 +158,13 @@ class TenantGitMirror
      * Runs git in the tenant checkout with the mirror mounted read-only. No
      * credentials are present, so tenant hooks/config here can't leak anything.
      *
+     * @param  list<string>  $args
      * @return array{success: bool, output: string, exit_code: int}
      */
-    private function tenantGit(Environment $env, string $tenantVolume, string $image, array $args): array
+    private function tenantGit(string $tenantVolume, string $image, array $args): array
     {
         return $this->run([
-            ...$this->helperRun($image),
+            ...$this->helperRun(),
             '-v', $tenantVolume . ':' . self::CHECKOUT_PATH,
             '-v', $this->volumeFor($tenantVolume) . ':' . self::MIRROR_PATH . ':ro',
             '-w', self::CHECKOUT_PATH,
@@ -171,10 +174,10 @@ class TenantGitMirror
         ]);
     }
 
-    private function tenantShell(Environment $env, string $tenantVolume, string $image, string $script): void
+    private function tenantShell(string $tenantVolume, string $image, string $script): void
     {
         $this->run([
-            ...$this->helperRun($image),
+            ...$this->helperRun(),
             '-v', $tenantVolume . ':' . self::CHECKOUT_PATH,
             '--entrypoint', 'sh',
             $image,
@@ -187,11 +190,12 @@ class TenantGitMirror
      * Lifna-owned mirror and nothing else. The token travels in the docker
      * client's environment (`-e NAME` without a value), never in argv.
      *
+     * @param  list<string>  $args
      * @return array{success: bool, output: string, exit_code: int}
      */
     private function brokerGit(Environment $env, string $image, string $tenantVolume, array $args): array
     {
-        $site = $env->site;
+        $site = $this->siteOf($env);
         $token = $this->tokenFor($site);
         $processEnv = ['GIT_TERMINAL_PROMPT' => '0'];
         $passEnv = ['-e', 'GIT_TERMINAL_PROMPT'];
@@ -199,14 +203,19 @@ class TenantGitMirror
         if ($token) {
             $processEnv += [
                 'GIT_CONFIG_COUNT' => '1',
-                'GIT_CONFIG_KEY_0' => 'http.' . $this->originOf($this->remoteUrl($site)) . '/.extraHeader',
+                'GIT_CONFIG_KEY_0' => 'http.' . $this->originOf(static::remoteUrl($site)) . '/.extraHeader',
                 'GIT_CONFIG_VALUE_0' => 'Authorization: Basic ' . base64_encode('oauth2:' . $token),
             ];
-            array_push($passEnv, '-e', 'GIT_CONFIG_COUNT', '-e', 'GIT_CONFIG_KEY_0', '-e', 'GIT_CONFIG_VALUE_0');
+            $passEnv[] = '-e';
+            $passEnv[] = 'GIT_CONFIG_COUNT';
+            $passEnv[] = '-e';
+            $passEnv[] = 'GIT_CONFIG_KEY_0';
+            $passEnv[] = '-e';
+            $passEnv[] = 'GIT_CONFIG_VALUE_0';
         }
 
         $result = $this->run([
-            ...$this->helperRun($image),
+            ...$this->helperRun(),
             ...$passEnv,
             '-v', $this->volumeFor($tenantVolume) . ':' . self::MIRROR_PATH,
             '--entrypoint', 'git',
@@ -223,10 +232,10 @@ class TenantGitMirror
         return $result;
     }
 
-    private function ensureMirror(Environment $env, string $image, string $tenantVolume): void
+    private function ensureMirror(string $image, string $tenantVolume): void
     {
         $volume = $this->volumeFor($tenantVolume);
-        $docker = config('lifna.docker.binary');
+        $docker = config()->string('lifna.docker.binary');
 
         if ($this->run([$docker, 'volume', 'inspect', $volume], timeout: 10)['success']) {
             return;
@@ -243,25 +252,25 @@ class TenantGitMirror
         ]);
     }
 
-    private function helperRun(string $image): array
+    /**
+     * @return list<string>
+     */
+    private function helperRun(): array
     {
         return [
-            config('lifna.docker.binary'), 'run', '--rm',
-            '--network', config('lifna.docker.network'),
+            config()->string('lifna.docker.binary'), 'run', '--rm',
+            '--network', config()->string('lifna.docker.network'),
             '-u', 'www-data',
             '-e', 'HOME=/tmp',
         ];
     }
 
-    private function tokenFor(?Site $site): ?string
+    private function tokenFor(Site $site): ?string
     {
-        if (! $site) {
-            return null;
-        }
-
         $token = $site->getGitTokenDecrypted();
-        if (! $token && $site->type === 'github') {
-            $token = $site->user?->getGithubTokenDecrypted();
+        $user = $site->user;
+        if (! $token && $site->type === 'github' && $user instanceof User) {
+            $token = $user->getGithubTokenDecrypted();
         }
 
         return $token ?: null;
@@ -279,12 +288,35 @@ class TenantGitMirror
         return str_starts_with($ref, 'refs/') ? $ref : 'refs/heads/' . $ref;
     }
 
+    /**
+     * @param  callable(): array{success: bool, output: string, exit_code: int}  $callback
+     * @return array{success: bool, output: string, exit_code: int}
+     */
     private function locked(Environment $env, callable $callback): array
     {
-        return Cache::lock('lifna:git-mirror:' . $env->id, 600)->block(300, $callback);
+        $lock = Cache::lock('lifna:git-mirror:' . $env->id, 600);
+        $lock->block(300);
+
+        try {
+            return $callback();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function siteOf(Environment $env): Site
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            throw new RuntimeException("Environment {$env->id} has no site.");
+        }
+
+        return $site;
     }
 
     /**
+     * @param  list<string>  $args
+     * @param  array<string, string>  $env
      * @return array{success: bool, output: string, exit_code: int}
      */
     private function run(array $args, array $env = [], int $timeout = 120): array

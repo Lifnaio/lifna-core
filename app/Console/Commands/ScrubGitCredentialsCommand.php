@@ -32,7 +32,7 @@ class ScrubGitCredentialsCommand extends Command
         $failed = 0;
 
         foreach ($envs as $env) {
-            $label = "{$env->site->slug}/{$env->slug}";
+            $label = ($env->site->slug ?? "site {$env->site_id}") . "/{$env->slug}";
             $result = $provisioner->scrubGitCredentials($env, $recreate);
 
             if (! $result['success']) {

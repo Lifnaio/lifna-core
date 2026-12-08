@@ -94,7 +94,7 @@ function hostGit(string $dir, string ...$args): string
 function dockerCalls(string $root): array
 {
     return collect(file($root . '/calls.jsonl', FILE_IGNORE_NEW_LINES))
-        ->map(fn ($line) => json_decode($line, true))
+        ->map(fn ($line): mixed => json_decode($line, true))
         ->all();
 }
 
@@ -219,7 +219,7 @@ test('new git environments mount the mirror read-only and never receive the toke
     // command, which fails, so provisioning stops right after `docker run -d`.
     (new RealSiteProvisioningService)->createEnvironment($site->fresh(), $env->fresh());
 
-    $run = collect(dockerCalls($root))->first(fn ($call) => ($call['argv'][1] ?? null) === '-d');
+    $run = collect(dockerCalls($root))->first(fn ($call): bool => ($call['argv'][1] ?? null) === '-d');
     $argv = implode(' ', $run['argv']);
 
     expect($run['credential'])->toBeNull()
@@ -242,7 +242,7 @@ test('a new git environment fails before starting a container when the repositor
     expect($result)->toBeFalse()
         ->and($env->fresh()->status)->toBe('failed')
         ->and($env->fresh()->health_message)->toStartWith('Could not fetch the git repository')
-        ->and(collect(dockerCalls($root))->contains(fn ($call) => ($call['argv'][1] ?? null) === '-d'))->toBeFalse();
+        ->and(collect(dockerCalls($root))->contains(fn ($call): bool => ($call['argv'][1] ?? null) === '-d'))->toBeFalse();
 
     File::deleteDirectory($root);
 });
@@ -254,7 +254,7 @@ test('scrubbing strips the token from the checkout remote and flags containers t
 
     $result = (new RealSiteProvisioningService)->scrubGitCredentials($env);
 
-    $exec = collect(dockerCalls($root))->first(fn ($call) => $call['argv'][0] === 'exec');
+    $exec = collect(dockerCalls($root))->first(fn ($call): bool => $call['argv'][0] === 'exec');
 
     expect($result['token_in_container_env'])->toBeTrue()
         ->and($result['recreated'])->toBeFalse()

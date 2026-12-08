@@ -117,13 +117,14 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // Git imports clone from the credential-free mirror; the token never
         // enters the tenant container (see TenantGitMirror).
         if ($usesGitImport) {
-            array_push(
-                $args,
-                '-v', $mirror->volumeFor($volume) . ':' . TenantGitMirror::MIRROR_PATH . ':ro',
-                '-e', 'LIFNA_GIT_MIRROR=' . TenantGitMirror::MIRROR_PATH,
-                '-e', 'LIFNA_GIT_URL=' . TenantGitMirror::remoteUrl($site),
-                '-e', 'LIFNA_GIT_BRANCH=' . ($env->branch ?: $site->git_default_branch),
-            );
+            $args[] = '-v';
+            $args[] = $mirror->volumeFor($volume) . ':' . TenantGitMirror::MIRROR_PATH . ':ro';
+            $args[] = '-e';
+            $args[] = 'LIFNA_GIT_MIRROR=' . TenantGitMirror::MIRROR_PATH;
+            $args[] = '-e';
+            $args[] = 'LIFNA_GIT_URL=' . TenantGitMirror::remoteUrl($site);
+            $args[] = '-e';
+            $args[] = 'LIFNA_GIT_BRANCH=' . ($env->branch ?: $site->git_default_branch);
         }
 
         $args[] = $this->runnerImageFor($env);
@@ -1558,6 +1559,9 @@ SH,
      * Recognises `fetch [--prune] origin [...]` and `push [--set-upstream|-u] origin <src>[:<dst>]`.
      * These are the only git calls that talk to the remote, so they're routed
      * through the mirror instead of running in the tenant container.
+     *
+     * @param  array<mixed>  $args
+     * @return array{command: 'fetch', prune: bool}|array{command: 'push', source: string, destination: string, set_upstream: bool}|array{command: 'unsupported'}|null
      */
     private function remoteGitOperation(array $args): ?array
     {
@@ -1569,10 +1573,13 @@ SH,
         $flags = [];
         $positional = [];
         foreach (array_slice($args, 1) as $arg) {
-            if (str_starts_with((string) $arg, '-')) {
+            if (! is_string($arg)) {
+                return ['command' => 'unsupported'];
+            }
+            if (str_starts_with($arg, '-')) {
                 $flags[] = $arg;
             } else {
-                $positional[] = (string) $arg;
+                $positional[] = $arg;
             }
         }
 
@@ -1593,11 +1600,15 @@ SH,
         return [
             'command' => 'push',
             'source' => $source,
-            'destination' => preg_replace('#^refs/heads/#', '', $destination),
+            'destination' => str_starts_with($destination, 'refs/heads/') ? substr($destination, strlen('refs/heads/')) : $destination,
             'set_upstream' => in_array('--set-upstream', $flags, true) || in_array('-u', $flags, true),
         ];
     }
 
+    /**
+     * @param  array{command: 'fetch', prune: bool}|array{command: 'push', source: string, destination: string, set_upstream: bool}|array{command: 'unsupported'}  $op
+     * @return array{success: bool, output: string, exit_code: int}
+     */
     private function runRemoteGitOperation(Environment $env, array $op): array
     {
         $site = $env->site;
