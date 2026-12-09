@@ -16,6 +16,19 @@ class SecurityAudit extends Model
         return ['result' => 'array', 'started_at' => 'datetime', 'completed_at' => 'datetime'];
     }
 
+    public function advisoryCount(): int
+    {
+        $result = $this->getAttribute('result');
+        $advisories = is_array($result) && is_array($result['advisories'] ?? null) ? $result['advisories'] : [];
+
+        $count = 0;
+        foreach ($advisories as $list) {
+            $count += is_array($list) ? count($list) : 0;
+        }
+
+        return $count;
+    }
+
     /** @return BelongsTo<Site, $this> */
     public function site(): BelongsTo
     {

@@ -86,6 +86,16 @@ class PilotTask extends Model
         return ! in_array($this->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved, PilotTaskState::NeedsReview, PilotTaskState::Cancelled, PilotTaskState::Superseded], true);
     }
 
+    public function canBeCancelled(): bool
+    {
+        return ! $this->state->isClosed();
+    }
+
+    public function canBeRerun(): bool
+    {
+        return in_array($this->state, [PilotTaskState::Failed, PilotTaskState::NeedsReview, PilotTaskState::Cancelled], true);
+    }
+
     /**
      * Stage timeline for the run page, derived from the state-change events.
      *
@@ -164,6 +174,53 @@ class PilotTask extends Model
         return $this->findings->isNotEmpty()
             ? $this->findings
             : new Collection($this->finding ? [$this->finding] : []);
+    }
+
+    /** Short title for run lists, e.g. "twig/twig + 7 more", led by the most severe package. */
+    public function packageSummary(): string
+    {
+        $packages = $this->advisoryFindings()
+            ->sortBy(fn (SecurityFinding $finding): string => $this->severityRank($finding->severity) . $finding->package)
+            ->pluck('package')
+            ->unique()
+            ->values();
+
+        $first = $packages->first();
+        if (! is_string($first)) {
+            return 'Security update';
+        }
+
+        return $packages->count() === 1 ? $first : $first . ' + ' . ($packages->count() - 1) . ' more';
+    }
+
+    /** @return array<string, int> severity => advisory count, most severe first */
+    public function severityCounts(): array
+    {
+        return $this->advisoryFindings()
+            ->countBy(fn (SecurityFinding $finding): string => $this->normalisedSeverity($finding->severity))
+            ->sortBy(fn (int $count, string $severity): int => $this->severityRank($severity))
+            ->all();
+    }
+
+    private function normalisedSeverity(?string $severity): string
+    {
+        $severity = strtolower(trim((string) $severity));
+        if ($severity === 'moderate') {
+            return 'medium';
+        }
+
+        return isset(self::SEVERITY_RANK[$severity]) ? $severity : 'unrated';
+    }
+
+    private function severityRank(?string $severity): int
+    {
+        return match ($this->normalisedSeverity($severity)) {
+            'critical' => 0,
+            'high' => 1,
+            'medium' => 2,
+            'low' => 3,
+            default => 4,
+        };
     }
 
     public function highestSeverity(): ?string

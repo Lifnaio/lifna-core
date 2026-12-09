@@ -12,12 +12,6 @@
     ]" />
     @php
         $latestEvent = $task->events->sortByDesc('id')->first();
-        $stageStyles = [
-            'done' => ['icon' => 'lucide:circle-check', 'class' => 'text-emerald-600'],
-            'current' => ['icon' => 'lucide:loader-circle', 'class' => 'text-purple-600 animate-spin'],
-            'stopped' => ['icon' => 'lucide:circle-alert', 'class' => 'text-amber-600'],
-            'pending' => ['icon' => 'lucide:circle', 'class' => 'text-slate-300'],
-        ];
     @endphp
     <div class="space-y-5">
         @if ($majorUpgrades = $task->majorUpgrades())
@@ -41,8 +35,7 @@
                 data-state="{{ $task->state->value }}" data-in-progress="{{ $task->isInProgress() ? '1' : '0' }}">
                 @foreach ($task->progress() as $stage)
                     <li class="flex items-start gap-3 text-sm">
-                        <iconify-icon class="mt-0.5 text-lg {{ $stageStyles[$stage['status']]['class'] }}"
-                            icon="{{ $stageStyles[$stage['status']]['icon'] }}"></iconify-icon>
+                        <x-pilot.stage-icon class="mt-0.5 text-lg" :status="$stage['status']" />
                         <div>
                             <p class="{{ $stage['status'] === 'pending' ? 'text-slate-400' : 'font-medium text-slate-900' }}">{{ $stage['label'] }}</p>
                             @if ($stage['at'])
@@ -53,6 +46,7 @@
                     </li>
                 @endforeach
             </ol>
+            <x-pilot.run-actions class="mt-4" :site="$site" :task="$task" />
             @if ($task->state === \App\Enums\PilotTaskState::Failed)
                 <p class="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The last attempt failed. Pilot retries automatically (attempt
                     {{ $task->repair_attempts }} of

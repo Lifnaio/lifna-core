@@ -20,6 +20,40 @@ enum PilotTaskState: string
     case Resolved = 'resolved';
     case Superseded = 'superseded';
 
+    public function label(): string
+    {
+        return match ($this) {
+            self::Detected => 'Queued',
+            self::BranchCreated => 'Branch created',
+            self::UpdateApplied => 'Updating packages',
+            self::EnvironmentBuilding => 'Building preview',
+            self::Testing => 'Validating',
+            self::CiPending => 'Waiting for CI',
+            self::ReadyForReview => 'Ready for review',
+            self::NeedsReview => 'Needs attention',
+            self::Failed => 'Retrying',
+            self::Resolved => 'Merged',
+            default => str($this->value)->headline()->toString(),
+        };
+    }
+
+    /** Badge tone for the x-badge component. */
+    public function tone(): string
+    {
+        return match ($this) {
+            self::ReadyForReview, self::Resolved => 'success',
+            self::NeedsReview => 'danger',
+            self::Failed => 'warning',
+            self::Cancelled, self::Superseded => 'neutral',
+            default => 'purple',
+        };
+    }
+
+    public function isClosed(): bool
+    {
+        return in_array($this, [self::Cancelled, self::Superseded, self::Resolved], true);
+    }
+
     public function canTransitionTo(self $next): bool
     {
         if ($this === $next) {
