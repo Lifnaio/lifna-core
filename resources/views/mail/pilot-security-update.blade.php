@@ -27,6 +27,18 @@
 {{ $reason }}
 @endif
 
+@if ($major_upgrades !== [])
+## Major version upgrade
+
+Only a new major version fixes this advisory, so Pilot upgraded:
+
+@foreach ($major_upgrades as $upgrade)
+- {{ $upgrade }}
+@endforeach
+
+Major versions can change behaviour. Check the upgrade notes and test the affected features before merging. This pull request will not be merged automatically.
+@endif
+
 @if ($config_changes !== [])
 ## Configuration changes
 

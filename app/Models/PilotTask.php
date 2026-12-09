@@ -222,6 +222,17 @@ class PilotTask extends Model
         return $this->hasMany(PilotValidationResult::class);
     }
 
+    /** @return list<string> */
+    public function majorUpgrades(): array
+    {
+        $validation = $this->validations()->where('type', 'major_upgrade')->where('status', 'needs_review')->first();
+        if (! $validation instanceof PilotValidationResult || blank($validation->output)) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(trim(...), explode("\n", (string) $validation->output))));
+    }
+
     public function githubCompareUrl(): ?string
     {
         $site = $this->site;

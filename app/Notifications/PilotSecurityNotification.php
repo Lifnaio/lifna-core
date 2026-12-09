@@ -29,7 +29,10 @@ abstract class PilotSecurityNotification extends Notification
         $site = $this->task->site;
         $severity = $this->task->highestSeverity();
         $severityLabel = $severity ? str($severity)->headline()->toString() : null;
-        $subject = trim(($severityLabel ?? '') . ' security update ' . $status);
+        // Major upgrades lead with the warning; the severity moves after it so both stay visible.
+        $subject = str_starts_with($status, 'major upgrade')
+            ? ucfirst($status) . ' — ' . trim(($severityLabel ?? '') . ' security update')
+            : trim(($severityLabel ?? '') . ' security update ' . $status);
 
         if (! $site instanceof Site) {
             return (new MailMessage)
@@ -40,7 +43,7 @@ abstract class PilotSecurityNotification extends Notification
         $runUrl = route('security-updates.show', [$site->slug, $this->task]);
 
         return (new MailMessage)
-            ->subject('[Lifna] ' . ucfirst($subject) . ' — ' . $site->name)
+            ->subject('[Lifna] ' . ucfirst($subject) . (str_starts_with($status, 'major upgrade') ? ' for ' : ' — ') . $site->name)
             ->markdown('mail.pilot-security-update', [
                 ...$content,
                 'site' => $site,
@@ -57,6 +60,7 @@ abstract class PilotSecurityNotification extends Notification
                 'severity_label' => $severityLabel,
                 'urgent' => $this->task->isUrgent(),
                 'config_changes' => $this->task->changedConfiguration(),
+                'major_upgrades' => $this->task->majorUpgrades(),
                 'pull_request_url' => $this->task->pull_request_url,
                 'run_url' => $runUrl,
             ]);

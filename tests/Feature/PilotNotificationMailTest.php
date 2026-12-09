@@ -119,3 +119,17 @@ test('highest severity ranks advisories case insensitively', function (): void {
     expect($task->highestSeverity())->toBe('critical')
         ->and($task->isUrgent())->toBeTrue();
 });
+
+test('ready email for a major upgrade leads with the warning and keeps severity and site', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'name' => 'Acme Shop']);
+    $task = pilotMailTask($site);
+    $task->validations()->create(['type' => 'major_upgrade', 'status' => 'needs_review', 'output' => 'twig/twig: 3.10.0 → 4.0.1 (composer.json constraint added as ^4.0)']);
+
+    $mail = (new PilotSecurityReadyNotification($task))->toMail($user);
+
+    expect($mail->subject)->toBe('[Lifna] Major upgrade needs careful review — Critical security update for Acme Shop')
+        ->and((string) $mail->render())->toContain('Major version upgrade')
+        ->toContain('twig/twig: 3.10.0 → 4.0.1')
+        ->toContain('will not be merged automatically');
+});

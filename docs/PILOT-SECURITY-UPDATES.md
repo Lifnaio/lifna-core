@@ -18,6 +18,8 @@ At 03:00 the scheduler queues one unique audit job for each active, paid/exempt 
 
 New advisory identities create exactly one security finding and one `security_update` Pilot task, then queue a unique preparation job. Pilot creates/reuses `pilot/security/<package>-<advisory>` from the default branch, applies only the affected package (`drupal/core-recommended` moves its scaffold/project-message companions), commits lock-file changes, pushes, and creates/reuses a seven-day `security-<task>` environment using the normal site runtime.
 
+When the targeted update leaves the advisory in place because only a newer major version fixes it, Pilot raises the constraint itself (`composer require <package>:^<major>.0 --no-update`, which adds a root requirement for a transitive package) and updates again with all dependencies. If another package pins the old major, the run stops in `needs_review` with `composer why-not` output. Drupal core majors are never upgraded automatically. A successful major upgrade is recorded as a `major_upgrade` validation, flagged in the PR title and body, the ready email and the run page, and never auto-merged.
+
 ## State machine and retries
 
 The explicit enum permits `detected → planning → branch_created → update_applied → environment_building → testing → ci_pending → ready_for_review → resolved`. Terminal/exception exits are `needs_review`, `failed`, `cancelled`, and `superseded`. Invalid skips throw; same-state transitions are retry-safe. Unique queue jobs, `firstOrCreate`, stable branch/environment names, unique database identities, and idempotent PR lookup prevent duplicate workers, findings, branches, environments, reviews and notifications.

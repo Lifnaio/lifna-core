@@ -226,7 +226,7 @@ class GitHubService
         }
 
         $response = $this->api($token)->post(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls', [
-            'title' => 'Security: update ' . $task->advisoryFindings()->pluck('package')->unique()->implode(', '),
+            'title' => ($task->majorUpgrades() !== [] ? '⚠️ Major upgrade — Security: update ' : 'Security: update ') . $task->advisoryFindings()->pluck('package')->unique()->implode(', '),
             'head' => $task->branch,
             'base' => $site->git_default_branch,
             'body' => $this->securityPullRequestBody($task),
@@ -385,9 +385,14 @@ class GitHubService
         $environment = $task->environment;
         $environmentUrl = $environment instanceof \App\Models\Environment ? 'Inactive by default. Start the preview from Lifna when needed.' : 'Unavailable';
         $advisories = $task->advisoryFindings()->map(fn (SecurityFinding $item): string => "- {$item->package}: {$item->advisory_id} ({$item->installed_version} → {$item->fixed_version})")->implode("\n");
+        $majorUpgrades = $task->majorUpgrades();
+        $majorSection = $majorUpgrades === [] ? '' : "## ⚠️ Major version upgrade: review carefully\n\n"
+            . "Only a new major version fixes this advisory, so Pilot raised the constraint in composer.json and upgraded:\n\n"
+            . collect($majorUpgrades)->map(fn (string $line): string => "- {$line}")->implode("\n")
+            . "\n\nMajor versions can remove or change APIs. The preview built, Drupal bootstrapped and database updates ran, but check the package's upgrade notes and test the features that use it before merging. Pilot will not merge this pull request automatically.\n\n";
 
         return <<<MARKDOWN
-## Security advisory
+{$majorSection}## Security advisory
 
 {$advisories}
 

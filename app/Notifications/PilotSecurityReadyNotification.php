@@ -8,7 +8,9 @@ class PilotSecurityReadyNotification extends PilotSecurityNotification
 {
     public function toMail(object $notifiable): MailMessage
     {
-        return $this->pilotMail('ready for review', [
+        $major = $this->task->majorUpgrades() !== [];
+
+        return $this->pilotMail($major ? 'major upgrade needs careful review' : 'ready for review', [
             'heading' => 'A security update is ready for review',
             'intro' => 'Pilot prepared and tested this security update. It needs a person to review and merge it.',
             'reason_label' => 'Why it needs review',
