@@ -825,7 +825,7 @@ function pilotSecurityOwner(): array
 test('run titles summarise packages and severity, most severe first', function (): void {
     $site = Site::factory()->create();
     $task = pilotSecurityTask($site);
-    foreach ([['twig/twig', 'critical'], ['symfony/routing', 'medium'], ['drupal/coffee', null], ['symfony/routing', 'medium']] as $index => [$package, $severity]) {
+    foreach ([['twig/twig', 'critical'], ['symfony/routing', 'moderate'], ['drupal/coffee', null], ['symfony/routing', 'medium']] as $index => [$package, $severity]) {
         $task->findings()->attach(SecurityFinding::create([
             'site_id' => $site->id, 'security_audit_id' => $task->finding->security_audit_id, 'package' => $package, 'advisory_id' => "ADV-{$index}", 'severity' => $severity,
             'status' => 'actionable', 'detected_at' => now(),
@@ -1073,7 +1073,7 @@ test('pilot upgrades to a new major when only that fixes the advisory and flags 
         $mail = $notification->toMail($user);
 
         return str_contains((string) $mail->subject, 'Major upgrade needs careful review')
-            && str_contains(implode("\n", $mail->introLines), 'phpmailer/phpmailer: 6.12.0 → 7.4.1');
+            && str_contains((string) $mail->render(), 'phpmailer/phpmailer: 6.12.0 → 7.4.1');
     });
 
     $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
