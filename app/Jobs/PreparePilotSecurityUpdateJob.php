@@ -742,7 +742,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 continue;
             }
             $versions = $this->installedAndLatest($finding->package, $provisioner, $environment);
-            if ($versions === null || $versions['latest_major'] <= $versions['installed_major']) {
+            if ($versions === null) {
+                continue;
+            }
+            if ($versions['latest_major'] <= $versions['installed_major']) {
                 continue;
             }
 

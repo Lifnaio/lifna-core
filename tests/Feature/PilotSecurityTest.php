@@ -950,11 +950,9 @@ test('major upgrade pull requests are flagged in the title and body', function (
 
     app(App\Services\GitHubService::class)->createSecurityPullRequest($task);
 
-    Http::assertSent(function (Illuminate\Http\Client\Request $request): bool {
-        return $request->method() === 'POST'
-            && str_starts_with((string) $request['title'], '⚠️ Major upgrade')
-            && str_contains((string) $request['body'], 'Major version upgrade: review carefully')
-            && str_contains((string) $request['body'], 'phpmailer/phpmailer: 6.12.0 → 7.4.1')
-            && str_contains((string) $request['body'], 'will not merge this pull request automatically');
-    });
+    Http::assertSent(fn (Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST'
+        && str_starts_with((string) $request['title'], '⚠️ Major upgrade')
+        && str_contains((string) $request['body'], 'Major version upgrade: review carefully')
+        && str_contains((string) $request['body'], 'phpmailer/phpmailer: 6.12.0 → 7.4.1')
+        && str_contains((string) $request['body'], 'will not merge this pull request automatically'));
 });
