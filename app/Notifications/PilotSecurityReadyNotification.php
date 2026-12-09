@@ -31,9 +31,16 @@ class PilotSecurityReadyNotification extends Notification
                 ->line('A Pilot security update is ready for review.');
         }
 
-        return (new MailMessage)
-            ->subject("[Lifna] Security update ready for review — {$site->name}")
-            ->line('Pilot prepared and tested updates for ' . $this->task->advisoryFindings()->pluck('package')->unique()->implode(', ') . '.')
+        $majorUpgrades = $this->task->majorUpgrades();
+        $message = (new MailMessage)
+            ->subject(($majorUpgrades !== [] ? '[Lifna] Major upgrade needs careful review — ' : '[Lifna] Security update ready for review — ') . $site->name)
+            ->line('Pilot prepared and tested updates for ' . $this->task->advisoryFindings()->pluck('package')->unique()->implode(', ') . '.');
+        if ($majorUpgrades !== []) {
+            $message->line('Only a new major version fixes this advisory, so Pilot upgraded: ' . implode('; ', $majorUpgrades) . '.')
+                ->line('Major versions can change behaviour. Check the upgrade notes and test the affected features before merging. This pull request will not be merged automatically.');
+        }
+
+        return $message
             ->line('The preview is inactive. Review and merge the code, or start the preview manually in Lifna.')
             ->line('Severity: ' . ($finding->severity ?: 'not supplied'))
             ->line('CI: ' . str($this->task->ci_status ?: 'not configured')->headline())

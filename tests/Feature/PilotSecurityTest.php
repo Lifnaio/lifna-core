@@ -349,17 +349,19 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null, strin
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []]): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput, $show) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
+
+        public array $constraintUpdates = [];
 
         public array $gitCommands = [];
 
         public array $buildCommands = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson) {}
 
         public function runDrushCommand(Environment $env, string $command): array
         {
@@ -372,6 +374,10 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public function runComposerAudit(Environment $env): array
         {
+            if ($this->auditSequence !== []) {
+                return array_shift($this->auditSequence);
+            }
+
             return $this->audit ?? ['success' => true, 'output' => '{"advisories":[]}', 'exit_code' => 0, 'error_output' => ''];
         }
 
@@ -391,6 +397,9 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
         public function runComposerUpdate(Environment $env, array $packages): array
         {
             $this->composerUpdates[] = $packages;
+            if (! $this->majorUpdateSucceeds && $this->constraintUpdates !== []) {
+                return ['success' => false, 'output' => 'Your requirements could not be resolved to an installable set of packages.', 'exit_code' => 2];
+            }
 
             return ['success' => true, 'output' => 'Updated ' . implode(', ', $packages), 'exit_code' => 0];
         }
@@ -406,8 +415,22 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
                 return ['success' => true, 'output' => array_shift($this->configStatusSequence), 'exit_code' => 0];
             }
 
+            if (str_starts_with($command, 'composer show') && $this->showSequence !== []) {
+                $show = count($this->showSequence) > 1 ? array_shift($this->showSequence) : $this->showSequence[0];
+
+                return ['success' => true, 'output' => json_encode($show), 'exit_code' => 0];
+            }
+
             if (str_starts_with($command, 'composer show')) {
                 return ['success' => true, 'output' => json_encode($this->show ?? ['versions' => ['11.2.1']]), 'exit_code' => 0];
+            }
+
+            if ($command === 'cat composer.json') {
+                return ['success' => true, 'output' => json_encode($this->composerJson), 'exit_code' => 0];
+            }
+
+            if (str_starts_with($command, 'composer why-not')) {
+                return ['success' => true, 'output' => 'drupal/symfony_mailer 1.6.0 requires phpmailer/phpmailer (^6.9)', 'exit_code' => 0];
             }
 
             if (str_starts_with($command, 'vendor/bin/drush config:status')) {
@@ -415,6 +438,13 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
             }
 
             return ['success' => true, 'output' => $command . ' passed.', 'exit_code' => 0];
+        }
+
+        public function updateComposerConstraints(Environment $env, array $packageVersions): array
+        {
+            $this->constraintUpdates[] = $packageVersions;
+
+            return ['success' => true, 'output' => './composer.json has been updated', 'exit_code' => 0];
         }
 
         public function runGitCommand(Environment $env, array $args): array
@@ -825,4 +855,104 @@ test('only dependency files are committed, never Lifna runtime files', function 
         ->and(collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, '.git/info/exclude')))
         ->toContain("'lifna.settings.php'")
         ->toContain("'/drush/drush.yml'");
+});
+
+function phpmailerMajorUpgradeTask(Site $site): PilotTask
+{
+    $task = pilotSecurityTask($site);
+    $task->finding->update(['package' => 'phpmailer/phpmailer', 'advisory_id' => 'PKSA-b33s-bn63-h4tb', 'installed_version' => '6.11.1', 'affected_versions' => '<7.4.0']);
+
+    return $task;
+}
+
+function phpmailerAudit(bool $affected): array
+{
+    $advisories = $affected ? ['phpmailer/phpmailer' => [['advisoryId' => 'PKSA-b33s-bn63-h4tb']]] : [];
+
+    return ['success' => true, 'output' => json_encode(['advisories' => $advisories]), 'exit_code' => $affected ? 1 : 0, 'error_output' => ''];
+}
+
+test('pilot upgrades to a new major when only that fixes the advisory and flags it for review', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = phpmailerMajorUpgradeTask($site);
+    $provisioner = fakePilotProvisioner(
+        auditSequence: [phpmailerAudit(true), phpmailerAudit(false)],
+        showSequence: [['versions' => ['6.12.0'], 'latest' => '7.4.1'], ['versions' => ['7.4.1'], 'latest' => '7.4.1']],
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(
+        checks: [['name' => 'tests', 'status' => 'completed', 'conclusion' => 'success', 'required' => true, 'url' => null]],
+        review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42'],
+        name: 'github',
+    )));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    Http::fake();
+
+    runPilotPreparation($task);
+    runPilotPreparation($task);
+
+    expect($provisioner->constraintUpdates)->toBe([['phpmailer/phpmailer' => '^7.0']])
+        ->and($provisioner->composerUpdates)->toBe([['phpmailer/phpmailer'], ['phpmailer/phpmailer']])
+        ->and($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and($task->majorUpgrades())->toBe(['phpmailer/phpmailer: 6.12.0 → 7.4.1 (composer.json constraint added as ^7.0)'])
+        ->and($task->finding->refresh()->fixed_version)->toBe('7.4.1')
+        ->and($task->events()->where('type', 'auto_merge_skipped')->value('message'))->toContain('major version upgrade');
+    Http::assertNothingSent();
+    Notification::assertSentTo($user, PilotSecurityReadyNotification::class, function (PilotSecurityReadyNotification $notification) use ($user): bool {
+        $mail = $notification->toMail($user);
+
+        return str_contains((string) $mail->subject, 'Major upgrade needs careful review')
+            && str_contains(implode("\n", $mail->introLines), 'phpmailer/phpmailer: 6.12.0 → 7.4.1');
+    });
+
+    $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
+        ->assertOk()
+        ->assertSee('Major version upgrade: review carefully')
+        ->assertSee('phpmailer/phpmailer: 6.12.0 → 7.4.1', false);
+});
+
+test('a major upgrade blocked by other packages explains why and needs review', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = phpmailerMajorUpgradeTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(
+        auditSequence: [phpmailerAudit(true)],
+        showSequence: [['versions' => ['6.12.0'], 'latest' => '7.4.1']],
+        majorUpdateSucceeds: false,
+        composerJson: ['require' => ['phpmailer/phpmailer' => '^6.9']],
+    ));
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->events()->where('status', 'needs_review')->first()?->message)
+        ->toContain('only fixed in 7.x')
+        ->toContain('drupal/symfony_mailer 1.6.0 requires phpmailer/phpmailer (^6.9)')
+        ->and($task->validations()->where('type', 'major_upgrade')->value('status'))->toBe('failed')
+        ->and($task->pull_request_number)->toBeNull();
+});
+
+test('major upgrade pull requests are flagged in the title and body', function (): void {
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    $task = phpmailerMajorUpgradeTask($site);
+    $task->update(['branch' => 'pilot/security/phpmailer']);
+    $task->validations()->create(['type' => 'major_upgrade', 'status' => 'needs_review', 'output' => 'phpmailer/phpmailer: 6.12.0 → 7.4.1 (composer.json constraint changed as ^7.0)']);
+    Http::fake([
+        'api.github.com/repos/acme/site/pulls?*' => Http::response([]),
+        'api.github.com/repos/acme/site/pulls' => Http::response(['number' => 7, 'html_url' => 'https://github.com/acme/site/pull/7']),
+    ]);
+
+    app(App\Services\GitHubService::class)->createSecurityPullRequest($task);
+
+    Http::assertSent(fn (Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST'
+        && str_starts_with((string) $request['title'], '⚠️ Major upgrade')
+        && str_contains((string) $request['body'], 'Major version upgrade: review carefully')
+        && str_contains((string) $request['body'], 'phpmailer/phpmailer: 6.12.0 → 7.4.1')
+        && str_contains((string) $request['body'], 'will not merge this pull request automatically'));
 });
