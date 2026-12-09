@@ -197,9 +197,12 @@ test('paused status rollback retains inactive environments', function (): void {
 
 test('grouped finding schema can roll back and migrate again', function (): void {
     $migration = require database_path('migrations/2026_09_06_000001_group_pilot_security_findings.php');
+    $sharedAudit = require database_path('migrations/2026_12_10_000000_allow_reruns_to_share_pilot_audit.php');
+    $sharedAudit->down();
     $migration->down();
     expect(Illuminate\Support\Facades\Schema::hasColumn('pilot_tasks', 'security_audit_id'))->toBeFalse();
     $migration->up();
+    $sharedAudit->up();
     expect(Illuminate\Support\Facades\Schema::hasTable('pilot_task_findings'))->toBeTrue()
         ->and(Illuminate\Support\Facades\Schema::hasColumn('pilot_tasks', 'security_audit_id'))->toBeTrue();
 });
