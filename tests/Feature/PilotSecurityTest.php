@@ -905,7 +905,7 @@ test('pilot upgrades to a new major when only that fixes the advisory and flags 
         $mail = $notification->toMail($user);
 
         return str_contains((string) $mail->subject, 'Major upgrade needs careful review')
-            && str_contains(implode("\n", $mail->introLines), 'phpmailer/phpmailer: 6.12.0 → 7.4.1');
+            && str_contains((string) $mail->render(), 'phpmailer/phpmailer: 6.12.0 → 7.4.1');
     });
 
     $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))

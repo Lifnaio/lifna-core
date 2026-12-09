@@ -15,6 +15,9 @@ class PilotTask extends Model
 {
     public const int MAX_REPAIR_ATTEMPTS = 3;
 
+    /** @var array<string, int> */
+    private const array SEVERITY_RANK = ['critical' => 4, 'high' => 3, 'medium' => 2, 'moderate' => 2, 'low' => 1];
+
     /** @var array<string, array{label: string, states: list<PilotTaskState>}> */
     private const array PROGRESS_STAGES = [
         'queued' => ['label' => 'Queued', 'states' => [PilotTaskState::Detected]],
@@ -161,6 +164,44 @@ class PilotTask extends Model
         return $this->findings->isNotEmpty()
             ? $this->findings
             : new Collection($this->finding ? [$this->finding] : []);
+    }
+
+    public function highestSeverity(): ?string
+    {
+        $severities = $this->advisoryFindings()
+            ->map(fn (SecurityFinding $finding): string => strtolower(trim((string) $finding->severity)))
+            ->filter(fn (string $severity): bool => isset(self::SEVERITY_RANK[$severity]));
+
+        return $severities->sortByDesc(fn (string $severity): int => self::SEVERITY_RANK[$severity])->first();
+    }
+
+    public function isUrgent(): bool
+    {
+        return in_array($this->highestSeverity(), ['critical', 'high'], true);
+    }
+
+    public function needsReviewReason(): ?string
+    {
+        $message = $this->events()
+            ->where('type', 'task_state_changed')
+            ->where('status', PilotTaskState::NeedsReview->value)
+            ->latest('id')
+            ->value('message');
+
+        return is_string($message) && $message !== '' ? $message : null;
+    }
+
+    /** @return list<string> */
+    public function changedConfiguration(): array
+    {
+        $output = $this->validations()->where('type', 'config_export')->where('status', 'needs_review')->value('output')
+            ?? $this->validations()->where('type', 'config_changes')->where('status', 'needs_review')->value('output');
+        if (! is_string($output)) {
+            return [];
+        }
+
+        // The first line is a human summary; the rest is one config name per line.
+        return array_values(array_filter(array_map(trim(...), array_slice(explode("\n", $output), 1)), fn (string $line): bool => $line !== ''));
     }
 
     /** @return BelongsTo<Environment, $this> */
