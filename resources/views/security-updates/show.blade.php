@@ -20,6 +20,20 @@
         ];
     @endphp
     <div class="space-y-5">
+        @if ($majorUpgrades = $task->majorUpgrades())
+            <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" data-major-upgrade>
+                <div class="flex items-center gap-2 font-semibold">
+                    <iconify-icon icon="lucide:triangle-alert"></iconify-icon> Major version upgrade: review carefully
+                </div>
+                <p class="mt-1">Only a new major version fixes this advisory, so Pilot changed composer.json and upgraded:</p>
+                <ul class="mt-2 list-disc pl-5">
+                    @foreach ($majorUpgrades as $upgrade)
+                        <li>{{ $upgrade }}</li>
+                    @endforeach
+                </ul>
+                <p class="mt-2">Check the package's upgrade notes and test the features that use it. Pilot will not merge this automatically.</p>
+            </div>
+        @endif
         <x-card title="Progress" :subtitle="$task->isInProgress()
             ? 'This page updates automatically while the run is in progress.'
             : 'Current state: ' . str($task->state->value)->headline() . '.'">
