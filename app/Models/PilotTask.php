@@ -83,6 +83,16 @@ class PilotTask extends Model
         return ! in_array($this->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved, PilotTaskState::NeedsReview, PilotTaskState::Cancelled, PilotTaskState::Superseded], true);
     }
 
+    public function canBeCancelled(): bool
+    {
+        return ! $this->state->isClosed();
+    }
+
+    public function canBeRerun(): bool
+    {
+        return in_array($this->state, [PilotTaskState::Failed, PilotTaskState::NeedsReview, PilotTaskState::Cancelled], true);
+    }
+
     /**
      * Stage timeline for the run page, derived from the state-change events.
      *

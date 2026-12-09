@@ -32,6 +32,7 @@
                     </li>
                 @endforeach
             </ol>
+            <x-pilot.run-actions class="mt-4" :site="$site" :task="$task" />
             @if ($task->state === \App\Enums\PilotTaskState::Failed)
                 <p class="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The last attempt failed. Pilot retries automatically (attempt
                     {{ $task->repair_attempts }} of

@@ -935,3 +935,62 @@ test('only dependency files are committed, never Lifna runtime files', function 
         ->toContain("'lifna.settings.php'")
         ->toContain("'/drush/drush.yml'");
 });
+
+test('owners can cancel an open Pilot run from the UI', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Planning.');
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertSee(route('security-updates.cancel', [$site->slug, $task]), false);
+    $this->actingAs($user)->post(route('security-updates.cancel', [$site->slug, $task]))->assertSessionHas('success');
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::Cancelled)
+        ->and($task->events()->latest('id')->value('message'))->toBe("Run cancelled by {$user->name}.");
+    $this->actingAs($user)->post(route('security-updates.cancel', [$site->slug, $task]))->assertStatus(409);
+});
+
+test('rerunning a stopped Pilot run starts a fresh run for the same advisories', function (): void {
+    Queue::fake();
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::NeedsReview, 'Composer could not resolve.');
+
+    $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
+        ->assertSee(route('security-updates.rerun', [$site->slug, $task]), false);
+    $response = $this->actingAs($user)->post(route('security-updates.rerun', [$site->slug, $task]));
+
+    $replacement = $site->pilotTasks()->whereKeyNot($task->id)->firstOrFail();
+    $response->assertRedirect(route('security-updates.show', [$site->slug, $replacement]));
+    expect($task->refresh()->state)->toBe(PilotTaskState::Superseded)
+        ->and($replacement->state)->toBe(PilotTaskState::Detected)
+        ->and($replacement->findings()->pluck('security_findings.id')->all())->toBe([$task->security_finding_id])
+        ->and($replacement->branch)->not->toBe($task->branch);
+    Queue::assertPushed(PreparePilotSecurityUpdateJob::class, fn (PreparePilotSecurityUpdateJob $job): bool => $job->taskId === $replacement->id);
+});
+
+test('rerun is refused for active runs and advisories another run already covers', function (): void {
+    Queue::fake();
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Planning.');
+
+    $this->actingAs($user)->post(route('security-updates.rerun', [$site->slug, $task]))->assertStatus(409);
+
+    $task->transitionTo(PilotTaskState::Cancelled, 'Cancelled.');
+    $other = PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'branch' => 'pilot/security/other']);
+    $other->findings()->attach($task->security_finding_id);
+
+    $this->actingAs($user)->post(route('security-updates.rerun', [$site->slug, $task]))->assertStatus(409);
+    expect($site->pilotTasks()->count())->toBe(2);
+});
+
+test('other customers cannot cancel or rerun a Pilot run', function (): void {
+    [, $site] = pilotSecurityOwner();
+    [$intruder] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+
+    $this->actingAs($intruder)->post(route('security-updates.cancel', [$site->slug, $task]))->assertForbidden();
+    $this->actingAs($intruder)->post(route('security-updates.rerun', [$site->slug, $task]))->assertForbidden();
+    expect($task->refresh()->state)->toBe(PilotTaskState::Detected);
+});

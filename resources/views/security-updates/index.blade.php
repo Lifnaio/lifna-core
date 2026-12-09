@@ -112,39 +112,43 @@
                                 $latestTaskEvent = $task->events->sortByDesc('id')->first();
                                 $findingCount = $task->advisoryFindings()->count();
                             @endphp
-                            <a class="block rounded-xl border border-purple-200 bg-white p-4 shadow-sm transition-colors hover:border-purple-300 hover:bg-purple-50/40"
-                                href="{{ route('security-updates.show', [$site->slug, $task]) }}" data-pilot-open-run="{{ $task->id }}">
-                                <div class="flex items-start justify-between gap-3">
-                                    <div class="min-w-0">
-                                        <p class="truncate font-semibold text-slate-900"
-                                            title="{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }}">
-                                            {{ $task->packageSummary() }}</p>
-                                        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                                            <span>Run #{{ $task->id }} · {{ $findingCount }} {{ Str::plural('advisory', $findingCount) }} · started
-                                                {{ $task->created_at?->diffForHumans() }}</span>
-                                            @foreach ($task->severityCounts() as $severity => $count)
-                                                <x-badge class="!px-2 !py-0.5" :tone="$severityTones[$severity]">{{ $count }} {{ $severity }}</x-badge>
-                                            @endforeach
+                            <div class="overflow-hidden rounded-xl border border-purple-200 bg-white shadow-sm transition-colors hover:border-purple-300"
+                                data-pilot-open-run="{{ $task->id }}">
+                                <a class="block p-4 hover:bg-purple-50/40" href="{{ route('security-updates.show', [$site->slug, $task]) }}">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <p class="truncate font-semibold text-slate-900"
+                                                title="{{ $task->advisoryFindings()->pluck('package')->unique()->implode(', ') }}">
+                                                {{ $task->packageSummary() }}</p>
+                                            <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                                                <span>Run #{{ $task->id }} · {{ $findingCount }} {{ Str::plural('advisory', $findingCount) }} · started
+                                                    {{ $task->created_at?->diffForHumans() }}</span>
+                                                @foreach ($task->severityCounts() as $severity => $count)
+                                                    <x-badge class="!px-2 !py-0.5" :tone="$severityTones[$severity]">{{ $count }} {{ $severity }}</x-badge>
+                                                @endforeach
+                                            </div>
                                         </div>
+                                        <x-badge class="flex-shrink-0 whitespace-nowrap" :tone="$task->state->tone()"
+                                            :pulse="$task->isInProgress()">{{ $task->state->label() }}</x-badge>
                                     </div>
-                                    <x-badge class="flex-shrink-0 whitespace-nowrap" :tone="$task->state->tone()" :pulse="$task->isInProgress()">{{ $task->state->label() }}</x-badge>
-                                </div>
-                                <ol class="mt-4 grid grid-cols-3 gap-x-2 gap-y-2 sm:grid-cols-6">
-                                    @foreach ($task->progress() as $stage)
-                                        <li class="flex min-w-0 items-center gap-1.5 text-xs">
-                                            <x-pilot.stage-icon class="flex-shrink-0 text-base" :status="$stage['status']" />
-                                            <span class="truncate {{ $stage['status'] === 'pending' ? 'text-slate-400' : 'font-medium text-slate-700' }}"
-                                                title="{{ $stage['label'] }}">{{ $task->state === \App\Enums\PilotTaskState::Resolved && $stage['key'] === 'done' ? 'Merged' : $shortStageLabels[$stage['key']] ?? $stage['label'] }}</span>
-                                        </li>
-                                    @endforeach
-                                </ol>
-                                @if ($latestTaskEvent)
-                                    <p class="mt-3 truncate rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                                        <span class="text-slate-400">{{ $latestTaskEvent->created_at?->diffForHumans() }} ·</span>
-                                        {{ Str::limit(strtok($latestTaskEvent->message, "\n") ?: $latestTaskEvent->message, 160) }}
-                                    </p>
-                                @endif
-                            </a>
+                                    <ol class="mt-4 grid grid-cols-3 gap-x-2 gap-y-2 sm:grid-cols-6">
+                                        @foreach ($task->progress() as $stage)
+                                            <li class="flex min-w-0 items-center gap-1.5 text-xs">
+                                                <x-pilot.stage-icon class="flex-shrink-0 text-base" :status="$stage['status']" />
+                                                <span class="truncate {{ $stage['status'] === 'pending' ? 'text-slate-400' : 'font-medium text-slate-700' }}"
+                                                    title="{{ $stage['label'] }}">{{ $task->state === \App\Enums\PilotTaskState::Resolved && $stage['key'] === 'done' ? 'Merged' : $shortStageLabels[$stage['key']] ?? $stage['label'] }}</span>
+                                            </li>
+                                        @endforeach
+                                    </ol>
+                                    @if ($latestTaskEvent)
+                                        <p class="mt-3 truncate rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                                            <span class="text-slate-400">{{ $latestTaskEvent->created_at?->diffForHumans() }} ·</span>
+                                            {{ Str::limit(strtok($latestTaskEvent->message, "\n") ?: $latestTaskEvent->message, 160) }}
+                                        </p>
+                                    @endif
+                                </a>
+                                <x-pilot.run-actions class="border-t border-purple-100 bg-slate-50/60 px-4 py-2" :site="$site" :task="$task" />
+                            </div>
                         @endforeach
                     </div>
                 @endif

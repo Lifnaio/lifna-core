@@ -204,6 +204,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/security-updates/check', [SecurityUpdateController::class, 'checkNow'])->name('security-updates.check');
     Route::post('/sites/{slug}/security-updates/settings', [SecurityUpdateController::class, 'updateSettings'])->name('security-updates.settings');
     Route::post('/sites/{slug}/security-updates/{task}/start', [SecurityUpdateController::class, 'startPreview'])->name('security-updates.start');
+    Route::post('/sites/{slug}/security-updates/{task}/cancel', [SecurityUpdateController::class, 'cancel'])->name('security-updates.cancel');
+    Route::post('/sites/{slug}/security-updates/{task}/rerun', [SecurityUpdateController::class, 'rerun'])->name('security-updates.rerun');
     Route::get('/sites/{slug}/security-updates/{task}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
 
     // Data exports (DDEV/local dev support)

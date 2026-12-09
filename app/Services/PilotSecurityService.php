@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\PilotTaskState;
 use App\Jobs\PreparePilotSecurityUpdateJob;
 use App\Jobs\SecurityUpdateCheckJob;
+use App\Models\Environment;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\SecurityAudit;
@@ -136,6 +137,72 @@ class PilotSecurityService
     {
         SecurityUpdateCheckJob::dispatch($site)->onQueue('security-updates');
         $this->event($site, null, 'audit_queued', 'queued', 'Composer security audit queued.', ['user_id' => $user?->id]);
+    }
+
+    public function cancel(PilotTask $task, User $user): void
+    {
+        DB::transaction(function () use ($task, $user): void {
+            $task = PilotTask::whereKey($task->id)->lockForUpdate()->firstOrFail();
+            abort_unless($task->canBeCancelled(), 409, 'This Pilot run has already finished.');
+            $task->transitionTo(PilotTaskState::Cancelled, "Run cancelled by {$user->name}.", ['user_id' => $user->id]);
+        });
+
+        $this->pauseEnvironment($task->refresh());
+    }
+
+    /** Replaces a stuck run with a fresh one (new branch and preview) for the same advisories. */
+    public function rerun(PilotTask $task, User $user): PilotTask
+    {
+        $replacement = DB::transaction(function () use ($task, $user): PilotTask {
+            $site = Site::whereKey($task->site_id)->lockForUpdate()->firstOrFail();
+            $task = PilotTask::with(['finding', 'findings'])->whereKey($task->id)->lockForUpdate()->firstOrFail();
+            abort_unless($task->canBeRerun(), 409, 'Only failed, stopped or cancelled Pilot runs can be rerun.');
+
+            $findingIds = $task->advisoryFindings()->modelKeys();
+            $coveredElsewhere = PilotTask::query()
+                ->where('site_id', $task->site_id)
+                ->whereKeyNot($task->id)
+                ->whereNotIn('state', [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved])
+                ->where(fn ($query) => $query->whereIn('security_finding_id', $findingIds)
+                    ->orWhereHas('findings', fn ($query) => $query->whereKey($findingIds)))
+                ->first();
+            abort_if($coveredElsewhere instanceof PilotTask, 409, 'These advisories are already being handled by run #' . $coveredElsewhere?->id . '.');
+
+            $replacement = PilotTask::create([
+                'site_id' => $task->site_id,
+                'type' => 'security_update',
+                'security_audit_id' => $task->security_audit_id,
+                'state' => PilotTaskState::Detected,
+                'branch' => 'pilot/security/rerun-' . $task->id . '-' . now()->format('YmdHis'),
+            ]);
+            $replacement->findings()->sync($findingIds);
+
+            if ($task->state !== PilotTaskState::Cancelled) {
+                $task->transitionTo(PilotTaskState::Superseded, "Replaced by run #{$replacement->id}, rerun by {$user->name}.", ['user_id' => $user->id, 'replacement_id' => $replacement->id]);
+            }
+            $this->event($site, $replacement, 'task_rerun', 'detected', "Run #{$replacement->id} started by {$user->name} to retry run #{$task->id}.", ['user_id' => $user->id, 'previous_task_id' => $task->id]);
+            PreparePilotSecurityUpdateJob::dispatch($replacement->id)->onQueue('security-updates')->afterCommit();
+
+            return $replacement;
+        });
+
+        $this->pauseEnvironment($task->refresh());
+
+        return $replacement;
+    }
+
+    private function pauseEnvironment(PilotTask $task): void
+    {
+        $environment = $task->environment;
+        if (! $environment instanceof Environment || $environment->status === 'paused') {
+            return;
+        }
+
+        try {
+            app(PilotEnvironmentService::class)->pause($environment);
+        } catch (\Throwable $exception) {
+            Log::warning('Could not pause Pilot environment after a manual run change', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+        }
     }
 
     private function verb(int $count): string

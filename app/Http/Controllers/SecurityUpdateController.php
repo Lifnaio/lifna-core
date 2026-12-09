@@ -107,6 +107,30 @@ class SecurityUpdateController extends Controller
         return back()->with('success', 'Pilot preview startup queued.');
     }
 
+    public function cancel(Request $request, string $slug, PilotTask $task, PilotSecurityService $pilot): RedirectResponse
+    {
+        $site = $this->site($slug);
+        $this->authorize('update', $site);
+        abort_unless($task->site_id === $site->id, 404);
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $pilot->cancel($task, $user);
+
+        return back()->with('success', "Pilot run #{$task->id} cancelled.");
+    }
+
+    public function rerun(Request $request, string $slug, PilotTask $task, PilotSecurityService $pilot): RedirectResponse
+    {
+        $site = $this->site($slug);
+        $this->authorize('update', $site);
+        abort_unless($task->site_id === $site->id, 404);
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $replacement = $pilot->rerun($task, $user);
+
+        return redirect()->route('security-updates.show', [$site->slug, $replacement])->with('success', "Pilot run #{$replacement->id} started to retry run #{$task->id}.");
+    }
+
     private function site(string $slug): Site
     {
         $site = Site::where('slug', $slug)->firstOrFail();
