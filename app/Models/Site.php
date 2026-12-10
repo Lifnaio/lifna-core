@@ -63,6 +63,47 @@ class Site extends Model
         ];
     }
 
+    public function starterPackage(): string
+    {
+        return $this->drupal_package ?: 'drupal/cms';
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public static function starters(): array
+    {
+        $starters = config('lifna.site_starters');
+        if (! is_array($starters)) {
+            return [];
+        }
+
+        /** @var array<string, array<string, mixed>> $starters */
+        return $starters;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function starter(): ?array
+    {
+        return self::starters()[$this->starterPackage()] ?? null;
+    }
+
+    public function starterInstallProfile(): string
+    {
+        $profile = $this->starter()['install_profile'] ?? null;
+
+        return is_string($profile) && $profile !== '' ? $profile : 'standard';
+    }
+
+    public function starterVersion(): string
+    {
+        $version = $this->starter()['version'] ?? null;
+
+        return is_string($version) ? $version : '';
+    }
+
     public function accessAllowedIps(): array
     {
         return array_values(array_filter($this->access_allowed_ips ?? []));

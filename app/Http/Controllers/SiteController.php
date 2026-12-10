@@ -59,6 +59,7 @@ class SiteController extends Controller
             'githubRepositories' => $githubRepositories,
             'githubError' => $githubError,
             'phpVersions' => config('lifna.supported_php_versions'),
+            'starters' => Site::starters(),
         ]);
     }
 
@@ -66,14 +67,24 @@ class SiteController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        // The create form submits a single `starter` choice; `type` and
+        // `drupal_package` stay accepted so API-style posts keep working.
+        if (filled($request->input('starter'))) {
+            $starter = $request->string('starter')->toString();
+            $request->merge($starter === 'github'
+                ? ['type' => 'github']
+                : ['type' => 'new', 'drupal_package' => $starter]);
+        }
+
         $validated = $request->validate([
+            'starter' => ['nullable', 'string', Rule::in(['github', ...array_keys(Site::starters())])],
             'name' => ['required', 'string', 'max:80'],
             'slug' => ['required', 'string', 'max:63', 'unique:sites', 'regex:/^[a-z0-9\-]+$/'],
             'type' => ['required', 'in:new,github'],
             'github_repository' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/'],
             'git_default_branch' => ['nullable', 'string', 'max:100'],
             'git_develop_branch' => ['nullable', 'string', 'max:100'],
-            'drupal_package' => ['nullable', 'in:drupal/cms,drupal/recommended-project'],
+            'drupal_package' => ['nullable', Rule::in(array_keys(Site::starters()))],
             'php_version' => ['nullable', Rule::in(config('lifna.supported_php_versions'))],
         ]);
 

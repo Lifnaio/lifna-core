@@ -313,7 +313,7 @@ test('production behind bunny sends a public page max-age once the pull zone is 
         'email_use_platform_relay' => false,
     ]);
     $production = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production']);
-    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview']);
+    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'preview', 'name' => 'Preview']);
     $line = "\$config['system.performance']['cache']['page']['max_age'] = 3600;";
 
     expect((new SiteSettingsGenerator)->generate($production->fresh()->load('site')))->not->toContain($line);
