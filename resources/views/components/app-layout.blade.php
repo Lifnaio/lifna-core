@@ -247,7 +247,7 @@
             ->filter()
             ->sortByDesc(fn($severity) => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$severity])
             ->first();
-        $pendingDeployEnvCount = $contextSite ? $contextSite->environments()->whereHas('queuedDeployments')->count() : 0;
+        $pendingDeployEnvCount = $contextSite ? $contextSite->environments()->where('type', '!=', 'update')->whereHas('pendingDeployments')->count() : 0;
 
         $primaryNav = [
             ['label' => 'Overview', 'icon' => 'lucide:layout-dashboard', 'route' => 'dashboard', 'matches' => ['dashboard']],
