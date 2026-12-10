@@ -20,6 +20,7 @@ class InterestRegistration extends Model
         'message',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [
