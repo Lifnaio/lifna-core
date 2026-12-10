@@ -84,12 +84,12 @@ class RealSiteProvisioningService extends SiteProvisioningService
             // real env URL instead of "default".
             '-e', 'DRUSH_OPTIONS_URI=' . $this->urlFor($host),
             '-e', 'LIFNA_DRUPAL_PACKAGE=' . $site->starterPackage(),
-            '-e', 'LIFNA_DRUPAL_VERSION=' . ($site->starter()['version'] ?? ''),
+            '-e', 'LIFNA_DRUPAL_VERSION=' . $site->starterVersion(),
             '-e', 'LIFNA_ADMIN_USER=admin',
             '-e', 'LIFNA_ADMIN_PASS=' . $this->generateAdminPassword($env),
             '-e', 'LIFNA_ADMIN_EMAIL=admin@lifna.local',
             '-e', 'LIFNA_AUTO_INSTALL=0',
-            '-e', 'LIFNA_INSTALL_PROFILE=' . ($site->starter()['install_profile'] ?? 'standard'),
+            '-e', 'LIFNA_INSTALL_PROFILE=' . $site->starterInstallProfile(),
         ];
 
         // User-defined env vars (Stripe keys, third-party API tokens, etc.) — encrypted at rest.

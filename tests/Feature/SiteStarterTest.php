@@ -41,7 +41,7 @@ test('customer can start a site from Commerce Kickstart', function (): void {
     expect($site->type)->toBe('new')
         ->and($site->drupal_package)->toBe('centarro/commerce-kickstart-project')
         ->and($site->php_version)->toBe('8.3')
-        ->and($site->starter()['install_profile'])->toBe('commerce_kickstart');
+        ->and($site->starterInstallProfile())->toBe('commerce_kickstart');
 
     Queue::assertPushed(ProvisionSiteJob::class);
 });
@@ -74,8 +74,8 @@ test('unknown starters are rejected', function (): void {
 test('site starter resolves install profile and version pin', function (?string $package, string $profile, string $version): void {
     $site = Site::factory()->make(['drupal_package' => $package]);
 
-    expect($site->starter()['install_profile'])->toBe($profile)
-        ->and($site->starter()['version'])->toBe($version);
+    expect($site->starterInstallProfile())->toBe($profile)
+        ->and($site->starterVersion())->toBe($version);
 })->with([
     [null, 'drupal_cms_installer', '^2.1.0'],
     ['drupal/cms', 'drupal_cms_installer', '^2.1.0'],
@@ -88,8 +88,8 @@ test('real provisioner passes the starter profile and version to the runner', fu
 
     expect($source)
         ->toContain("'LIFNA_DRUPAL_PACKAGE=' . \$site->starterPackage()")
-        ->toContain("'LIFNA_DRUPAL_VERSION=' . (\$site->starter()['version'] ?? '')")
-        ->toContain("'LIFNA_INSTALL_PROFILE=' . (\$site->starter()['install_profile'] ?? 'standard')");
+        ->toContain("'LIFNA_DRUPAL_VERSION=' . \$site->starterVersion()")
+        ->toContain("'LIFNA_INSTALL_PROFILE=' . \$site->starterInstallProfile()");
 });
 
 test('runner entrypoint picks a create-project spec and profile per package', function (array $env, string $spec, string $profile): void {
