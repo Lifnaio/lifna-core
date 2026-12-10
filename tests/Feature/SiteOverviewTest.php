@@ -618,3 +618,20 @@ test('environment branch promotion endpoint is removed', function (): void {
         ->post("/sites/{$site->slug}/environments/{$develop->slug}/promote")
         ->assertNotFound();
 });
+
+test('site overview reloads itself when provisioning completes', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $provisioning = Site::factory()->for($user)->create(['slug' => 'still-provisioning', 'status' => 'provisioning']);
+    $active = Site::factory()->for($user)->create(['slug' => 'already-active', 'status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $provisioning->slug))
+        ->assertOk()
+        ->assertSee('const reloadWhenProvisioned = true;', false)
+        ->assertSee('if (releasedFromBanner || reloadWhenProvisioned) window.location.reload();', false);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $active->slug))
+        ->assertOk()
+        ->assertSee('const reloadWhenProvisioned = false;', false);
+});
