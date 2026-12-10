@@ -1,0 +1,155 @@
+<?php
+
+use App\Models\Deployment;
+use App\Models\Environment;
+use App\Models\Site;
+use App\Models\User;
+use App\Services\DeploymentService;
+use Illuminate\Support\Facades\Http;
+
+function pendingDeploySite(User $user): array
+{
+    $site = Site::factory()->for($user)->create([
+        'name' => 'Penrith Canoe Club',
+        'slug' => 'penrith-canoe-club',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/penrith.git',
+        'github_webhook_checked_at' => now(),
+    ]);
+    $prod = Environment::factory()->for($site)->create([
+        'name' => 'main', 'slug' => 'main', 'type' => 'production', 'branch' => 'main', 'deploy_mode' => 'manual',
+    ]);
+
+    return [$site, $prod];
+}
+
+function queueDeploy(Site $site, Environment $env, string $hash, string $message): Deployment
+{
+    return Deployment::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'branch' => $env->branch,
+        'commit_hash' => $hash,
+        'commit_message' => $message,
+        'status' => 'queued',
+        'trigger' => 'auto',
+        'steps' => [],
+    ]);
+}
+
+test('commit summary skips the github merge line and finds the pull request number', function (string $message, string $summary, ?int $pr): void {
+    $deployment = new Deployment(['commit_message' => $message, 'branch' => 'main']);
+
+    expect($deployment->commitSummary())->toBe($summary)
+        ->and($deployment->pullRequestNumber())->toBe($pr);
+})->with([
+    'merge commit' => ["Merge pull request #189 from acme/fix\n\nMake second member optional", 'Make second member optional', 189],
+    'squash merge' => ['Fix membership expiry (#188)', 'Fix membership expiry (#188)', 188],
+    'plain commit' => ['Tidy footer', 'Tidy footer', null],
+    'empty message' => ['', 'main', null],
+]);
+
+test('site overview shows a deploy ready banner with commits, pull request links and a deploy now button', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    [$site, $prod] = pendingDeploySite($user);
+    queueDeploy($site, $prod, 'a41c9e2f0b11', 'Fix membership expiry (#188)');
+    queueDeploy($site, $prod, '5e439bb1aa22', "Merge pull request #189 from acme/fix\n\nMake second member optional");
+    Http::fake();
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('data-pending-deploy="main"', false)
+        ->assertSee('Deploy ready · Production')
+        ->assertSee('2 changes on main not yet live')
+        ->assertSeeInOrder(['Make second member optional', 'Fix membership expiry'])
+        ->assertSee('href="https://github.com/acme/penrith/pull/189"', false)
+        ->assertSee('href="https://github.com/acme/penrith/commit/5e439bb1aa22"', false)
+        ->assertSee(route('deployments.release-queue', [$site->slug, 'main']), false)
+        ->assertSee('Deploy now')
+        ->assertSee('2 changes on main waiting to deploy')
+        ->assertSee('data-nav-deploy-ready', false)
+        ->assertSee('1 environment has a deploy ready');
+});
+
+test('site overview shows deploy ready for non-production environments too', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    [$site, $prod] = pendingDeploySite($user);
+    $staging = Environment::factory()->for($site)->create([
+        'name' => 'staging', 'slug' => 'staging', 'type' => 'development', 'branch' => 'develop',
+        'deploy_mode' => 'manual', 'source_environment_id' => $prod->id,
+    ]);
+    queueDeploy($site, $staging, '9d0e11f2ab00', 'Add cancelled membership state');
+    Http::fake();
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertDontSee('data-pending-deploy="main"', false)
+        ->assertSee('data-pending-deploy="staging"', false)
+        ->assertSee('1 change on develop not yet on staging')
+        ->assertSee(route('deployments.release-queue', [$site->slug, 'staging']), false);
+});
+
+test('site overview hides the deploy banner when nothing is queued', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    [$site] = pendingDeploySite($user);
+    Http::fake();
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertDontSee('data-pending-deploy=', false)
+        ->assertDontSee('data-env-pending-deploy', false)
+        ->assertDontSee('data-nav-deploy-ready', false);
+});
+
+test('sites list flags sites with a deploy waiting', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    [$site, $prod] = pendingDeploySite($user);
+    queueDeploy($site, $prod, 'a41c9e2f0b11', 'Fix membership expiry');
+    Site::factory()->for($user)->create(['name' => 'Settle Railway', 'slug' => 'settle-railway']);
+
+    $this->actingAs($user)
+        ->get(route('sites.index'))
+        ->assertOk()
+        ->assertSee('Deploy ready · 1 change waiting')
+        ->assertSee('data-site-deploy-ready', false);
+});
+
+test('site overview collapses unprovisioned github branches into a disclosure', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    [$site] = pendingDeploySite($user);
+    $site->git_token = 'gho_site_token';
+    $site->save();
+
+    Http::fake([
+        'https://api.github.com/repos/acme/penrith/branches*' => Http::response([
+            ['name' => 'main'],
+            ['name' => 'codex/one'],
+            ['name' => 'codex/two'],
+        ]),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('<details data-inactive-branches', false)
+        ->assertSee('2 unprovisioned')
+        ->assertSee('branches')
+        ->assertSee('codex/one');
+});
+
+test('a successful deploy clears queued pushes it already includes', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main', 'deploy_mode' => 'manual']);
+    $covered = queueDeploy($site, $env, 'abc1234', 'Earlier push');
+    $covered->forceFill(['created_at' => now()->subMinute()])->save();
+
+    app(DeploymentService::class)->deploy($site, $env, 'main', null, 'manual');
+
+    expect($covered->fresh()->status)->toBe('cancelled')
+        ->and($covered->fresh()->log)->toContain('Included in deployment #')
+        ->and($env->queuedDeployments()->count())->toBe(0);
+});

@@ -55,6 +55,36 @@ class Deployment extends Model
         return $this->status === 'failed';
     }
 
+    /** Headline for the commit, skipping GitHub's "Merge pull request #N from …" line. */
+    public function commitSummary(): string
+    {
+        $lines = array_values(array_filter(
+            array_map('trim', preg_split('/\R/', (string) $this->commit_message) ?: []),
+            fn (string $line): bool => $line !== '',
+        ));
+
+        if ($lines === []) {
+            return $this->branch ?? '';
+        }
+
+        if (preg_match('/^Merge pull request #\d+/', $lines[0]) && isset($lines[1])) {
+            return $lines[1];
+        }
+
+        return $lines[0];
+    }
+
+    public function pullRequestNumber(): ?int
+    {
+        $firstLine = trim(strtok((string) $this->commit_message, "\n") ?: '');
+
+        if (preg_match('/^Merge pull request #(\d+)/', $firstLine, $m) || preg_match('/\(#(\d+)\)$/', $firstLine, $m)) {
+            return (int) $m[1];
+        }
+
+        return null;
+    }
+
     public function getDurationFormattedAttribute(): ?string
     {
         if (! $this->duration_seconds) {

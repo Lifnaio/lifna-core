@@ -349,6 +349,7 @@ class DeploymentService
             $deployment->appendLog('Deployment completed (Drupal install still pending).');
             $action->succeed("Code deployed to {$env->name}. Complete the Drupal installer at {$env->url}.");
             $this->updateCodePushAction($deployment, 'deployed');
+            $this->supersedeQueuedCoveredBy($deployment);
 
             $env->update([
                 'status' => 'active',
@@ -444,6 +445,7 @@ class DeploymentService
         $action->update(['log' => $deployment->log]);
         $action->succeed("Deploy {$deployment->branch} to {$env->name} completed in {$duration}s.");
         $this->updateCodePushAction($deployment, 'deployed');
+        $this->supersedeQueuedCoveredBy($deployment);
 
         $env->update([
             'status' => 'active',
@@ -453,6 +455,25 @@ class DeploymentService
         ]);
 
         $site->update(['last_deploy_at' => $finished]);
+    }
+
+    /**
+     * A deploy resets to origin/{branch}, so any push queued before it started is now live.
+     * Without this, a plain "Deploy" on a manual env leaves those rows saying "ready to deploy".
+     */
+    private function supersedeQueuedCoveredBy(Deployment $deployment): void
+    {
+        Deployment::query()
+            ->where('environment_id', $deployment->environment_id)
+            ->where('status', 'queued')
+            ->where('id', '!=', $deployment->id)
+            ->where('created_at', '<=', $deployment->started_at)
+            ->get()
+            ->each(function (Deployment $queued) use ($deployment): void {
+                $queued->update(['status' => 'cancelled', 'finished_at' => now()]);
+                $queued->appendLog('Included in deployment #' . $deployment->id);
+                $this->updateCodePushAction($queued, 'deployed');
+            });
     }
 
     private function failDeployment(Deployment $deployment, Environment $env, string $reason): void
