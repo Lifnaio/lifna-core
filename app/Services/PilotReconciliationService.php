@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\PilotTaskState;
+use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Models\Environment;
 use App\Models\PilotTask;
 use App\Models\Site;
@@ -27,6 +28,7 @@ class PilotReconciliationService
             if (! $lock->get()) {
                 throw new RuntimeException('Pilot task is busy; reconciliation will retry.');
             }
+            $resolved = false;
             try {
                 $task->refresh();
                 if (in_array($task->state, [PilotTaskState::Cancelled, PilotTaskState::Resolved, PilotTaskState::Superseded], true)) {
@@ -48,8 +50,13 @@ class PilotReconciliationService
                     throw new RuntimeException('Default branch changed during audit; reconciliation will retry.');
                 }
                 $this->resolve($task, $sha);
+                $resolved = true;
             } finally {
                 $lock->release();
+            }
+            // Dispatched after the lock is released: the discard job needs the same lock.
+            if ($resolved && $task->environment_id !== null) {
+                DiscardPilotEnvironmentJob::dispatch($task->id, 'Temporary security environment deleted now that the update is on the default branch.')->onQueue('provisioning');
             }
         }
     }
@@ -72,7 +79,7 @@ class PilotReconciliationService
                 'site_id' => $task->site_id,
                 'type' => 'resolved_on_default_branch',
                 'status' => 'complete',
-                'message' => 'All run advisories resolved on default branch commit ' . $sha . '. PR closed and preview inactive; branch and data retained.',
+                'message' => 'All run advisories resolved on default branch commit ' . $sha . '. PR closed and preview stopped; it is deleted next.',
             ]);
             $action->succeed('Pilot update resolved on the default branch.');
         } catch (\Throwable $exception) {
