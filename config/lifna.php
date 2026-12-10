@@ -141,7 +141,7 @@ return [
         'disk' => env('LIFNA_BACKUP_OFFSITE_DISK'),
         'prefix' => env('LIFNA_BACKUP_OFFSITE_PREFIX', 'lifna-backups'),
     ],
-    'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 24),
+    'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),
 
     // Default Drupal DB sanitize ruleset, applied when copying prod → non-prod.

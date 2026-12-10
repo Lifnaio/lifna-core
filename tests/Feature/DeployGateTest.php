@@ -200,3 +200,99 @@ test('queue status endpoint is restricted to users who can view the site', funct
         ->get(route('deployments.queue-status', [$site->slug, $env->slug]))
         ->assertForbidden();
 });
+
+test('release queue opens the deploy action up front so the progress card renders immediately', function (): void {
+    Queue::fake();
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id, 'deploy_mode' => 'manual', 'status' => 'active']);
+    app(DeploymentService::class)->deploy($site, $env, 'main', null, 'auto');
+
+    $response = $this->actingAs($user)
+        ->withHeaders(['Accept' => 'application/json'])
+        ->post(route('deployments.release-queue', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertJsonPath('message', 'Deployment accepted. Progress will appear below.');
+
+    $action = Action::find($response->json('action_id'));
+
+    expect($action->type)->toBe('deploy')
+        ->and($action->status)->toBe('pending')
+        ->and($action->metadata['trigger'])->toBe('manual')
+        ->and($env->fresh()->status)->toBe('deploying')
+        ->and($response->json('status_html'))->toContain('data-live-action')
+        ->and($response->json('status_html'))->toContain('Creating pre-deployment backup');
+    Queue::assertPushedOn('deployments', ReleaseDeploymentQueueJob::class);
+});
+
+test('release queue refuses to start a second deployment while one is active', function (): void {
+    Queue::fake();
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id, 'deploy_mode' => 'manual']);
+    app(DeploymentService::class)->deploy($site, $env, 'main', null, 'auto');
+    Action::create(['site_id' => $site->id, 'environment_id' => $env->id, 'type' => 'deploy', 'status' => 'running', 'started_at' => now()]);
+
+    $this->actingAs($user)
+        ->withHeaders(['Accept' => 'application/json'])
+        ->post(route('deployments.release-queue', [$site->slug, $env->slug]))
+        ->assertConflict()
+        ->assertJsonPath('message', 'A deployment is already in progress.');
+
+    Queue::assertNotPushed(ReleaseDeploymentQueueJob::class);
+});
+
+test('flushQueue runs the release on the action opened by the controller', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id, 'deploy_mode' => 'manual', 'type' => 'production']);
+    $svc = app(DeploymentService::class);
+    $svc->deploy($site, $env, 'main', null, 'auto', commitHash: 'abc1234');
+    $action = Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'deploy',
+        'status' => 'pending',
+        'metadata' => ['branch' => 'main', 'trigger' => 'manual'],
+        'started_at' => now(),
+    ]);
+
+    $svc->flushQueue($env, null, $action->id);
+
+    expect($site->actions()->where('type', 'deploy')->count())->toBe(1)
+        ->and($action->fresh()->status)->not->toBe('pending')
+        ->and($action->fresh()->metadata['trigger'])->toBe('manual');
+});
+
+test('flushQueue cancels the opened action when the queue was already emptied', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id, 'status' => 'deploying']);
+    $action = Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'deploy',
+        'status' => 'pending',
+        'started_at' => now(),
+    ]);
+
+    expect(app(DeploymentService::class)->flushQueue($env, null, $action->id))->toBeNull()
+        ->and($action->fresh()->status)->toBe('cancelled')
+        ->and($env->fresh()->status)->toBe('active');
+});
+
+test('queued deploy button is disabled while a deployment is running', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $env = Environment::factory()->create(['site_id' => $site->id, 'deploy_mode' => 'manual']);
+    app(DeploymentService::class)->deploy($site, $env, 'main', null, 'auto');
+
+    $this->actingAs($user)
+        ->get(route('deployments.queue-status', [$site->slug, $env->slug]))
+        ->assertSee('data-deploy-form', false)
+        ->assertSee('Deploy now');
+
+    Action::create(['site_id' => $site->id, 'environment_id' => $env->id, 'type' => 'deploy', 'status' => 'running', 'started_at' => now()]);
+
+    $this->get(route('deployments.queue-status', [$site->slug, $env->slug]))
+        ->assertSee('Deploy in progress')
+        ->assertDontSee('Deploy now');
+});

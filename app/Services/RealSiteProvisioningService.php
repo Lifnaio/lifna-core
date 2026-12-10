@@ -135,7 +135,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         if ($docroot === null) {
             $logs = $this->containerLogs($container);
             $message = "Container {$container} did not create a Drupal document root. " . $logs;
-            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
             Log::error("[REAL] {$message}");
 
             return false;
@@ -152,7 +152,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         if (! $healthy) {
             $logs = $this->containerLogs($container);
             $message = "Container {$container} did not become healthy. " . $logs;
-            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
             Log::error("[REAL] {$message}");
         }
 
@@ -567,6 +567,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
+            // Composer 2.9+ refuses to load locked packages with advisories (e.g. an
+            // outdated drupal/core), which makes any targeted security update unresolvable.
+            '-e', 'COMPOSER_NO_SECURITY_BLOCKING=1',
             $container,
             'composer', 'update',
             ...$packages,
@@ -577,6 +580,38 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ];
 
         return $this->runProcess($args, timeout: 1800);
+    }
+
+    public function runComposerAudit(Environment $env): array
+    {
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
+            '-w', '/var/www/html',
+            '-e', 'HOME=/tmp',
+            $this->containerNameFor($env),
+            'composer', 'audit', '--format=json', '--no-interaction',
+        ]);
+        $process->setTimeout(300);
+
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'output' => '', 'exit_code' => 1, 'error_output' => $this->sanitiseLogOutput($e->getMessage())];
+        }
+
+        // Composer exits 1/2/3 when it finds vulnerable or abandoned packages, and
+        // writes warnings to stderr. Neither may reach the JSON on stdout, and the
+        // log redactor must not run over it: advisory titles mention "password" and
+        // "token", which the redaction patterns would mangle into invalid JSON.
+        $exitCode = $process->getExitCode() ?? 1;
+
+        return [
+            'success' => in_array($exitCode, [0, 1, 2, 3], true),
+            'output' => $process->getOutput(),
+            'exit_code' => $exitCode,
+            'error_output' => $this->sanitiseLogOutput($process->getErrorOutput()),
+        ];
     }
 
     /**
@@ -975,8 +1010,65 @@ SH,
             '--exclude=./sites/default/files',
             '--exclude=./.git',
             '--exclude=./vendor',
+            '--exclude=.env',
+            '--exclude=.env.*',
+            '--exclude=*.pem',
+            '--exclude=*.key',
+            '--exclude=id_rsa',
+            '--exclude=id_ed25519',
+            '--exclude=settings.php',
+            '--exclude=settings.local.php',
+            '--exclude=lifna.settings.php',
             '-C', '/var/www/html', '.',
         ], $outputPath, timeout: 1800);
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    public function streamExportComponent(Environment $env, string $type, callable $consumer): array
+    {
+        $site = $env->site;
+        $container = $this->containerName($site, $env);
+        $input = null;
+        if ($type === 'database' && $site->usesMariadb() && $env->db_name && $env->db_user) {
+            $password = $env->getDbPasswordDecrypted();
+            if (! $password) {
+                return ['success' => false, 'output' => 'Database credentials unavailable.', 'exit_code' => 1];
+            }
+            $command = sprintf('set -o pipefail; IFS= read -r MYSQL_PWD; export MYSQL_PWD; dump_client="$(command -v mariadb-dump || command -v mysqldump || true)"; test -n "$dump_client" || exit 1; "$dump_client" --single-transaction --quick --no-tablespaces --routines --triggers -u%s %s | gzip -c',
+                escapeshellarg($env->db_user), escapeshellarg($env->db_name));
+            $input = $password . "\n";
+            $args = [config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db', 'bash', '-c', $command];
+        } elseif ($type === 'database') {
+            $path = $this->resolveDatabasePath($env);
+            if ($path === '' || $path === '0') {
+                return ['success' => false, 'output' => 'Database unavailable.', 'exit_code' => 1];
+            }
+            $args = [config('lifna.docker.binary'), 'exec', $container, 'sh', '-c', 'gzip -c ' . escapeshellarg($path)];
+        } elseif ($type === 'files') {
+            $dir = escapeshellarg($this->drupalDocrootFor($env) . '/sites/default');
+            $args = [config('lifna.docker.binary'), 'exec', $container, 'sh', '-c', "if [ -d {$dir}/files ]; then tar -czf - -C {$dir} files; else tar -czf - --files-from /dev/null; fi"];
+        } elseif ($type === 'code') {
+            $args = [config('lifna.docker.binary'), 'exec', $container, 'tar', '-czf', '-', '--exclude=./db', '--exclude=./web/sites/default/files', '--exclude=./public_html/sites/default/files', '--exclude=./sites/default/files', '--exclude=./.git', '--exclude=./vendor', '--exclude=.env', '--exclude=.env.*', '--exclude=.ssh', '--exclude=.aws', '--exclude=.netrc', '--exclude=.htpasswd', '--exclude=auth.json', '--exclude=private', '--exclude=private_files', '--exclude=*.pem', '--exclude=*.key', '--exclude=*.p12', '--exclude=*.pfx', '--exclude=id_rsa', '--exclude=id_ed25519', '--exclude=settings.php', '--exclude=settings.*.php', '--exclude=lifna.settings.php', '-C', '/var/www/html', '.'];
+        } else {
+            return ['success' => false, 'output' => 'Unsupported export component.', 'exit_code' => 1];
+        }
+
+        $process = new Process($args);
+        $process->setTimeout(1800);
+        $process->disableOutput();
+        if ($input !== null) {
+            $process->setInput($input);
+        }
+        $stderr = '';
+        $process->run(function ($type, string $buffer) use ($consumer, &$stderr): void {
+            if ($type === Process::OUT) {
+                $consumer($buffer);
+            } else {
+                $stderr .= substr($buffer, 0, max(0, 16384 - strlen($stderr)));
+            }
+        });
+
+        return ['success' => $process->isSuccessful(), 'output' => $this->sanitiseLogOutput($stderr), 'exit_code' => $process->getExitCode() ?? 1];
     }
 
     public function restoreDatabase(Environment $env, string $inputPath): array
@@ -1071,10 +1163,7 @@ SH,
             'chown', 'www-data:www-data', '/var/www/html/composer.json', '/var/www/html/composer.lock',
         ], timeout: 10);
 
-        return $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html', $targetContainer,
-            'composer', 'install', '--no-interaction', '--prefer-dist', '--optimize-autoloader',
-        ], timeout: 1800);
+        return $this->runComposerInstall($target);
     }
 
     /** Pipe one process's stdout to another's stdin (in-PHP, no shell pipe needed). */
@@ -1801,15 +1890,25 @@ SH,
     private function containerLogs(string $container): string
     {
         $logs = $this->runProcess([
-            config('lifna.docker.binary'), 'logs', '--tail', '80', $container,
+            config('lifna.docker.binary'), 'logs', '--tail', '2000', $container,
         ], timeout: 10);
 
-        $output = trim((string) $logs['output']);
-        if ($output === '') {
+        return $this->summariseContainerLogs((string) $logs['output']);
+    }
+
+    // Health-check requests arrive every 10 seconds and would push the first-boot
+    // error out of any tail, so only Lifna and error output is kept.
+    public function summariseContainerLogs(string $output): string
+    {
+        $lines = array_values(array_filter(
+            preg_split('/\R/', $output) ?: [],
+            fn (string $line): bool => trim($line) !== '' && ! str_contains($line, 'lifna-healthz') && ! preg_match('/"(GET|HEAD|POST) \//', $line),
+        ));
+        if ($lines === []) {
             return 'No container logs were available.';
         }
 
-        return "Recent container logs:\n" . $output;
+        return "Recent container logs:\n" . implode("\n", array_slice($lines, -40));
     }
 
     private function composerAuditPackages(string $container): array

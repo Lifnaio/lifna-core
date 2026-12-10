@@ -34,7 +34,12 @@ class DataExportController extends Controller
 
         $selectedEnvironment ??= $site->environments()->where('status', 'active')->first();
 
-        return view('sites.export', ['site' => $site, 'selectedEnvironment' => $selectedEnvironment]);
+        $exports = DataExportRequest::where('site_id', $site->id)
+            ->where('user_id', auth()->id())
+            ->with(['user', 'environment'])
+            ->latest()->paginate(15);
+
+        return view('sites.export', ['site' => $site, 'selectedEnvironment' => $selectedEnvironment, 'exports' => $exports]);
     }
 
     public function store(Request $request, string $slug)
@@ -48,29 +53,52 @@ class DataExportController extends Controller
             'gdpr_acknowledged' => ['accepted'],
         ]);
 
-        $env = $site->environments()->findOrFail($validated['environment_id']);
+        $env = $site->environments()->where('status', 'active')->findOrFail($validated['environment_id']);
+        if ($validated['type'] === 'local_dev_kit' && ! $site->usesMariadb()) {
+            return back()->withErrors(['type' => 'The local development kit requires a MariaDB site.'])->withInput();
+        }
         $export = $this->exportService->createExport($request->user(), $site, $env, $validated['type']);
 
         return redirect()->route('exports.show', $export->id)
             ->with('success', 'Export is being prepared.');
     }
 
-    public function show(DataExportRequest $export)
+    public function show(Request $request, DataExportRequest $export)
     {
-        if ($export->user_id !== auth()->id() && ! auth()->user()->isAdmin()) {
-            abort(403);
+        $this->authorizeExport($export);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'status' => $export->isExpired() ? 'expired' : $export->status,
+                'stage' => $export->stage,
+                'download_url' => $export->isReady() ? $export->downloadUrl() : null,
+            ])->header('Cache-Control', 'private, no-store');
         }
 
         return view('sites.export-show', ['export' => $export]);
+    }
+
+    public function destroy(DataExportRequest $export): \Illuminate\Http\RedirectResponse
+    {
+        $this->authorizeExport($export);
+        abort_if(in_array($export->status, ['pending', 'processing'], true), 409);
+        $site = $export->site()->firstOrFail();
+        if ($export->file_path && is_file($export->file_path)) {
+            abort_unless(\Illuminate\Support\Facades\File::delete($export->file_path), 500, 'Unable to delete export.');
+        }
+        app(\App\Services\ActionRecorder::class)
+            ->start('audit', $site, $export->environment()->first(), auth()->user(), 'Deleted data export')
+            ->succeed('Export deleted.');
+        $export->delete();
+
+        return redirect()->route('exports.create', $site->slug)->with('success', 'Export deleted.');
     }
 
     public function download(string $token)
     {
         $export = DataExportRequest::where('download_token', $token)->firstOrFail();
 
-        if ($export->user_id !== auth()->id() && ! auth()->user()->isAdmin()) {
-            abort(403);
-        }
+        $this->authorizeExport($export);
 
         if (! $export->isReady()) {
             return back()->withErrors(['error' => 'Export not available or has expired.']);
@@ -83,5 +111,12 @@ class DataExportController extends Controller
         }
 
         return $this->exportService->getDownloadResponse($export);
+    }
+
+    private function authorizeExport(DataExportRequest $export): void
+    {
+        $site = $export->site()->first();
+        abort_unless($site && ($export->user_id === auth()->id() || auth()->user()->isAdmin()), 403);
+        $this->authorize('update', $site);
     }
 }

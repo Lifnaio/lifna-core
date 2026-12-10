@@ -49,6 +49,13 @@ abstract class SiteProvisioningService
 
     abstract public function runComposerUpdate(Environment $env, array $packages): array;
 
+    /**
+     * Output is Composer's raw stdout so the JSON report stays parseable.
+     *
+     * @return array{success: bool, output: string, exit_code: int, error_output: string}
+     */
+    abstract public function runComposerAudit(Environment $env): array;
+
     abstract public function runHealthCheck(Environment $env): array;
 
     abstract public function availableDrupalUpdates(Site $site, string $policy): array;
@@ -99,6 +106,9 @@ abstract class SiteProvisioningService
 
     /** Stream a tar.gz of the codebase (excluding generated DB/files state) to $outputPath. */
     abstract public function dumpCodebase(Environment $env, string $outputPath): array;
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    abstract public function streamExportComponent(Environment $env, string $type, callable $consumer): array;
 
     /** List remote git branches available in the env's repo. Returns array of branch names. */
     abstract public function listBranches(Environment $env): array;

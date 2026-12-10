@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Enums\PilotTaskState;
+use App\Jobs\SecurityUpdateCheckJob;
+use App\Models\PilotEvent;
+use App\Models\PilotTask;
+use App\Models\SecurityAudit;
+use App\Models\Site;
+use Illuminate\Database\Eloquent\Collection;
+
+class PilotSecurityStatus
+{
+    /**
+     * @param  Collection<int, PilotTask>  $openTasks
+     * @return array{key: string, tone: string, icon: string, title: string, detail: string, task: PilotTask|null}
+     */
+    public function summarise(Site $site, Collection $openTasks, ?SecurityAudit $latestAudit, bool $auditPending): array
+    {
+        $first = fn (PilotTaskState ...$states): ?PilotTask => $openTasks->first(fn (PilotTask $task): bool => in_array($task->state, $states, true));
+
+        if (! $site->pilot_security_updates_enabled) {
+            return $this->status('disabled', 'neutral', 'lucide:shield-off', 'Pilot is turned off', 'Advisories are not being checked for this site.');
+        }
+
+        if (($task = $first(PilotTaskState::NeedsReview)) instanceof PilotTask) {
+            return $this->status('attention', 'danger', 'lucide:shield-alert', 'Needs your attention', "Pilot stopped run #{$task->id} ({$task->packageSummary()}) and needs someone to look at it.", $task);
+        }
+
+        if (($task = $first(PilotTaskState::ReadyForReview)) instanceof PilotTask) {
+            return $this->status('review', 'purple', 'lucide:git-pull-request', 'Update ready for review', "Run #{$task->id} ({$task->packageSummary()}) passed validation. Review and merge it, then deploy production.", $task);
+        }
+
+        if ($task = $openTasks->first(fn (PilotTask $task): bool => $task->isInProgress())) {
+            return $this->status('updating', 'info', 'lucide:loader-circle', 'Update in progress', "Pilot is preparing run #{$task->id} ({$task->packageSummary()}).", $task);
+        }
+
+        if ($auditPending) {
+            return $this->status('auditing', 'info', 'lucide:scan-line', 'Audit running', 'Pilot is checking Composer dependencies against known advisories.');
+        }
+
+        if (! $latestAudit instanceof SecurityAudit) {
+            return $this->status('unknown', 'neutral', 'lucide:shield-question', 'Not audited yet', 'Pilot checks nightly, or run an audit now.');
+        }
+
+        if ($latestAudit->status === 'failed') {
+            return $this->status('audit_failed', 'warning', 'lucide:circle-alert', 'Last audit failed', 'Pilot could not check dependencies. See the activity log for details.');
+        }
+
+        if ($latestAudit->status === 'findings_detected') {
+            return $this->status('outstanding', 'warning', 'lucide:shield-alert', 'Advisories outstanding', 'The last audit found advisories with no open update run. If a fix is already on the default branch, deploy production to apply it.');
+        }
+
+        return $this->status('secure', 'success', 'lucide:shield-check', 'No known vulnerabilities', 'The last audit found no Composer advisories.');
+    }
+
+    /**
+     * An audit counts as pending from the moment it is queued until it completes or fails,
+     * bounded by the job's uniqueness window so a dropped job doesn't spin forever.
+     */
+    public function auditPending(Site $site): bool
+    {
+        $latest = PilotEvent::query()
+            ->where('site_id', $site->id)
+            ->whereIn('type', ['audit_queued', 'audit_completed', 'audit_failed'])
+            ->latest('id')
+            ->first();
+
+        return $latest?->type === 'audit_queued'
+            && $latest->created_at?->gt(now()->subSeconds((new SecurityUpdateCheckJob($site))->uniqueFor));
+    }
+
+    /** @return array{key: string, tone: string, icon: string, title: string, detail: string, task: PilotTask|null} */
+    private function status(string $key, string $tone, string $icon, string $title, string $detail, ?PilotTask $task = null): array
+    {
+        return ['key' => $key, 'tone' => $tone, 'icon' => $icon, 'title' => $title, 'detail' => $detail, 'task' => $task];
+    }
+}

@@ -130,14 +130,25 @@ class BackupService
         $dbPath = $basePath . '/db_' . $timestamp . '.sql.gz';
         $filesPath = $basePath . '/files_' . $timestamp . '.tar.gz';
 
-        $dbResult = $this->provisioner->dumpDatabase($env, $dbPath);
-        if (! $dbResult['success']) {
-            throw new \RuntimeException('Database dump failed: ' . trim((string) $dbResult['output']));
-        }
+        try {
+            $dbResult = $this->provisioner->dumpDatabase($env, $dbPath);
+            if (! $dbResult['success']) {
+                throw new \RuntimeException('Database dump failed: ' . trim((string) $dbResult['output']));
+            }
 
-        $filesResult = $this->provisioner->dumpFiles($env, $filesPath);
-        if (! $filesResult['success']) {
-            throw new \RuntimeException('Files dump failed: ' . trim((string) $filesResult['output']));
+            $filesResult = $this->provisioner->dumpFiles($env, $filesPath);
+            if (! $filesResult['success']) {
+                throw new \RuntimeException('Files dump failed: ' . trim((string) $filesResult['output']));
+            }
+        } catch (\Throwable $e) {
+            // A failed backup never records its paths, so retention can't find these later.
+            foreach ([$dbPath, $filesPath] as $partial) {
+                if (file_exists($partial)) {
+                    @unlink($partial);
+                }
+            }
+
+            throw $e;
         }
 
         if (config('lifna.backup.enabled')) {
@@ -200,13 +211,25 @@ class BackupService
             return $this->deleteBackupsOutsideRetentionWindow();
         }
 
+        // Site deletion and orphaned archives aren't recovery points, so they're
+        // cleaned up regardless of the pruning gate below.
+        $count = 0;
+        $markedDeleted = Backup::withTrashed()
+            ->where('status', 'deleted')
+            ->whereNull('deleted_at_storage')
+            ->get();
+        foreach ($markedDeleted as $backup) {
+            $this->discardBackup($backup);
+            $count++;
+        }
+        $this->deleteOrphanedBackupFiles($this->retentionWindowCutoff());
+
         // Tiered pruning stays gated until an actual disposable-environment
         // restore has been recorded. Backups must not be the first recovery test.
         if (! config('lifna.backup.pruning_enabled') || ! Backup::whereNotNull('restore_tested_at')->exists()) {
-            return 0;
+            return $count;
         }
 
-        $count = 0;
         $candidates = Backup::where('status', 'complete')
             ->where('offsite_status', 'complete')
             ->whereNotNull('verified_at')
@@ -218,12 +241,10 @@ class BackupService
             $keep = $this->retentionPointIds($environmentBackups);
 
             foreach ($environmentBackups->whereNotIn('id', $keep) as $backup) {
-                $this->deleteBackupFiles($backup);
                 foreach ($backup->offsite_paths ?? [] as $remotePath) {
                     Storage::disk($backup->storage_disk)->delete($remotePath);
                 }
-                $backup->update(['status' => 'deleted', 'deleted_at_storage' => now()]);
-                $backup->delete();
+                $this->discardBackup($backup);
                 $count++;
             }
         }
@@ -234,26 +255,93 @@ class BackupService
     private function deleteBackupsOutsideRetentionWindow(): int
     {
         $count = 0;
-        $configuredRetention = config('lifna.backup_retention_days', 5);
-        $retentionDays = is_numeric($configuredRetention) ? (int) $configuredRetention : 5;
-        $retentionCutoff = now()->subDays($retentionDays);
-        $expired = Backup::where('status', '!=', 'deleted')
-            ->whereNull('deleted_at')
+        $retentionCutoff = $this->retentionWindowCutoff();
+        // Site deletion marks rows 'deleted' without removing their files, so match on
+        // deleted_at_storage rather than status.
+        $expired = Backup::whereNull('deleted_at_storage')
             ->where(function ($query) use ($retentionCutoff): void {
                 $query
-                    ->where('expires_at', '<', now())
+                    ->where('status', 'deleted')
+                    ->orWhere('expires_at', '<', now())
                     ->orWhere('created_at', '<', $retentionCutoff);
             })
+            ->withTrashed()
             ->get();
 
         foreach ($expired as $backup) {
-            $this->deleteBackupFiles($backup);
-            $backup->update(['status' => 'deleted', 'deleted_at_storage' => now()]);
-            $backup->delete();
+            $this->discardBackup($backup);
             $count++;
         }
 
+        $this->deleteOrphanedBackupFiles($retentionCutoff);
+
         return $count;
+    }
+
+    private function retentionWindowCutoff(): \Carbon\CarbonInterface
+    {
+        $configuredRetention = config('lifna.backup_retention_days', 5);
+        $retentionDays = is_numeric($configuredRetention) ? (int) $configuredRetention : 5;
+
+        return now()->subDays($retentionDays);
+    }
+
+    public function discardBackup(Backup $backup): void
+    {
+        $this->deleteBackupFiles($backup);
+        $backup->update(['status' => 'deleted', 'deleted_at_storage' => now()]);
+        if (! $backup->trashed()) {
+            $backup->delete();
+        }
+    }
+
+    /**
+     * Archives whose Backup row is gone (force-deleted sites, crashed jobs) are
+     * invisible to the row-based cleanup above and would otherwise stay forever.
+     */
+    public function deleteOrphanedBackupFiles(\DateTimeInterface $olderThan): int
+    {
+        $root = config('lifna.backups_path');
+        if (! is_string($root) || $root === '' || ! is_dir($root)) {
+            return 0;
+        }
+
+        $referenced = [];
+        Backup::query()
+            ->whereNull('deleted_at_storage')
+            ->select(['id', 'db_path', 'files_path', 'private_files_path'])
+            ->chunkById(500, function ($backups) use (&$referenced): void {
+                foreach ($backups as $backup) {
+                    foreach ($this->backupArchivePaths($backup) as $path) {
+                        if (is_string($path) && $path !== '') {
+                            $referenced[$path] = true;
+                        }
+                    }
+                }
+            });
+
+        $deleted = 0;
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            /** @var \SplFileInfo $file */
+            if (! $file->isFile()) {
+                continue;
+            }
+            if (! preg_match('/^(db|files|private_files)_\d{14}\.(sql|tar)\.gz(\.enc)?$/', $file->getFilename())) {
+                continue;
+            }
+            if (isset($referenced[$file->getPathname()])) {
+                continue;
+            }
+            if ($file->getMTime() >= $olderThan->getTimestamp()) {
+                continue;
+            }
+            if (@unlink($file->getPathname())) {
+                $deleted++;
+            }
+        }
+
+        return $deleted;
     }
 
     private function deleteBackupFiles(Backup $backup): void

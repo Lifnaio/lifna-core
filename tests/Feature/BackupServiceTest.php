@@ -172,6 +172,98 @@ test('backup cleanup keeps the configured retention window while offsite backups
         ->and(Backup::find($recentFailed->id))->not->toBeNull();
 });
 
+test('backup cleanup removes archives of backups marked deleted by site deletion', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $basePath = storage_path('framework/testing/backups-marked');
+    config()->set('lifna.backups_path', $basePath);
+    @mkdir($basePath, 0755, true);
+    $dbPath = $basePath . '/db_20261201000000.sql.gz';
+    file_put_contents($dbPath, 'dump');
+
+    $backup = Backup::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'automated',
+        'status' => 'deleted',
+        'storage_disk' => 'local',
+        'db_path' => $dbPath,
+        'expires_at' => now(),
+    ]);
+
+    $deleted = app(BackupService::class)->deleteExpiredBackups();
+
+    expect($deleted)->toBe(1)
+        ->and(file_exists($dbPath))->toBeFalse()
+        ->and(Backup::withTrashed()->find($backup->id)->deleted_at_storage)->not->toBeNull();
+});
+
+test('backup cleanup removes old archives no backup row points at', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $basePath = storage_path('framework/testing/backups-orphans');
+    config()->set('lifna.backups_path', $basePath);
+    config()->set('lifna.backup_retention_days', 5);
+    @mkdir($basePath . '/gone-site/live', 0755, true);
+    @mkdir($basePath . '/kept-site/live', 0755, true);
+
+    $orphan = $basePath . '/gone-site/live/files_20261101000000.tar.gz';
+    $recentOrphan = $basePath . '/gone-site/live/db_20261209000000.sql.gz';
+    $referenced = $basePath . '/kept-site/live/db_20261101000000.sql.gz';
+    $unrelated = $basePath . '/gone-site/live/notes.txt';
+    foreach ([$orphan, $recentOrphan, $referenced, $unrelated] as $path) {
+        file_put_contents($path, 'x');
+    }
+    touch($orphan, now()->subDays(10)->getTimestamp());
+    touch($referenced, now()->subDays(10)->getTimestamp());
+    touch($unrelated, now()->subDays(10)->getTimestamp());
+
+    Backup::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'type' => 'manual',
+        'status' => 'complete',
+        'storage_disk' => 'local',
+        'db_path' => $referenced,
+        'expires_at' => now()->addDays(3),
+    ]);
+
+    app(BackupService::class)->deleteExpiredBackups();
+
+    expect(file_exists($orphan))->toBeFalse()
+        ->and(file_exists($recentOrphan))->toBeTrue()
+        ->and(file_exists($referenced))->toBeTrue()
+        ->and(file_exists($unrelated))->toBeTrue();
+});
+
+test('failed backups remove the partial archives they wrote', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $basePath = storage_path('framework/testing/backups-partial');
+    config()->set('lifna.backups_path', $basePath);
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function dumpDatabase(Environment $env, string $outputPath): array
+        {
+            file_put_contents($outputPath, 'dump');
+
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+
+        public function dumpFiles(Environment $env, string $outputPath): array
+        {
+            file_put_contents($outputPath, 'partial');
+
+            return ['success' => false, 'output' => 'No space left on device', 'exit_code' => 1];
+        }
+    });
+
+    $backup = app(BackupService::class)->createPreDeployBackup($site, $env);
+
+    expect($backup->status)->toBe('failed')
+        ->and(glob($basePath . '/' . $site->slug . '/' . $env->slug . '/*.gz'))->toBe([]);
+});
+
 test('nightly site backups keep running while offsite backups are disabled', function (): void {
     Queue::fake();
     config()->set('lifna.backup.enabled', false);
@@ -239,4 +331,33 @@ test('tiered pruning keeps one recovery point per retained period', function ():
     Storage::disk('s3')->assertMissing('old/db');
 
     Carbon::setTestNow();
+});
+
+test('with offsite backups on, deleted-site archives and encrypted orphans are cleaned before the pruning gate', function (): void {
+    config()->set('lifna.backup.enabled', true);
+    config()->set('lifna.backup.pruning_enabled', false);
+    config()->set('lifna.backup_retention_days', 5);
+    $env = Environment::factory()->create();
+    $basePath = storage_path('framework/testing/backups-enabled-cleanup');
+    config()->set('lifna.backups_path', $basePath);
+    @mkdir($basePath . '/gone-site/live', 0755, true);
+    $markedPath = $basePath . '/gone-site/live/db_20261201000000.sql.gz.enc';
+    $orphan = $basePath . '/gone-site/live/files_20261101000000.tar.gz.enc';
+    file_put_contents($markedPath, 'x');
+    file_put_contents($orphan, 'x');
+    touch($orphan, now()->subDays(10)->getTimestamp());
+
+    $marked = Backup::create([
+        'site_id' => $env->site_id,
+        'environment_id' => $env->id,
+        'type' => 'automated',
+        'status' => 'deleted',
+        'storage_disk' => 'local',
+        'db_path' => $markedPath,
+    ]);
+
+    expect(app(BackupService::class)->deleteExpiredBackups())->toBe(1)
+        ->and(file_exists($markedPath))->toBeFalse()
+        ->and(file_exists($orphan))->toBeFalse()
+        ->and(Backup::withTrashed()->find($marked->id)->deleted_at_storage)->not->toBeNull();
 });

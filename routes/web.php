@@ -204,13 +204,16 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/security-updates/check', [SecurityUpdateController::class, 'checkNow'])->name('security-updates.check');
     Route::post('/sites/{slug}/security-updates/settings', [SecurityUpdateController::class, 'updateSettings'])->name('security-updates.settings');
     Route::post('/sites/{slug}/security-updates/{task}/start', [SecurityUpdateController::class, 'startPreview'])->name('security-updates.start');
+    Route::post('/sites/{slug}/security-updates/{task}/cancel', [SecurityUpdateController::class, 'cancel'])->name('security-updates.cancel');
+    Route::post('/sites/{slug}/security-updates/{task}/rerun', [SecurityUpdateController::class, 'rerun'])->name('security-updates.rerun');
     Route::get('/sites/{slug}/security-updates/{task}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
 
     // Data exports (DDEV/local dev support)
     Route::get('/sites/{slug}/export', [DataExportController::class, 'create'])->name('exports.create');
-    Route::post('/sites/{slug}/export', [DataExportController::class, 'store'])->name('exports.store');
+    Route::post('/sites/{slug}/export', [DataExportController::class, 'store'])->middleware('throttle:6,1')->name('exports.store');
     Route::get('/exports/{export}', [DataExportController::class, 'show'])->name('exports.show');
-    Route::get('/exports/download/{token}', [DataExportController::class, 'download'])->name('exports.download');
+    Route::delete('/exports/{export}', [DataExportController::class, 'destroy'])->name('exports.destroy');
+    Route::get('/exports/download/{token}', [DataExportController::class, 'download'])->middleware('signed')->name('exports.download');
 
     // Support tickets
     Route::get('/support', [SupportTicketController::class, 'index'])->name('support.index');

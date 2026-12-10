@@ -144,6 +144,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function runComposerAudit(Environment $env): array
+    {
+        Log::info("[MOCK] composer audit on {$env->name}");
+
+        return ['success' => true, 'output' => '{"advisories":[]}', 'exit_code' => 0, 'error_output' => ''];
+    }
+
     /**
      * @return array{success: bool, output: string, exit_code: int}
      */
@@ -365,6 +372,14 @@ class MockSiteProvisioningService extends SiteProvisioningService
         @mkdir(dirname($outputPath), 0755, true);
         $siteSlug = $env->site instanceof Site ? $env->site->slug : 'unknown-site';
         file_put_contents($outputPath, "[MOCK CODE EXPORT] {$siteSlug}/{$env->slug}");
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    public function streamExportComponent(Environment $env, string $type, callable $consumer): array
+    {
+        $consumer("[MOCK {$type} EXPORT] {$env->site->slug}/{$env->slug}");
 
         return ['success' => true, 'output' => '', 'exit_code' => 0];
     }

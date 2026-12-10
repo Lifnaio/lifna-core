@@ -322,20 +322,17 @@
         {{-- Right: plan, essentials, and low-frequency controls --}}
         <aside class="space-y-5">
             @if ($site->isFree())
-                <section class="overflow-hidden rounded-2xl border border-purple-300 bg-white shadow-lg shadow-purple-900/10 ring-1 ring-purple-100">
-                    <div class="bg-purple-700 px-5 py-4 text-white">
+                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                    <div class="border-b border-slate-100 px-5 py-4 text-slate-900">
                         <div class="flex items-start justify-between gap-3">
                             <div>
-                                <h3 class="text-base font-extrabold">{{ $planCardTitle }}</h3>
-                                <p class="mt-1 text-sm leading-5 text-purple-100">{{ $planCardSubtitle }}</p>
+                                <h3 class="text-base font-semibold">{{ $planCardTitle }}</h3>
+                                <p class="mt-1 text-sm leading-5 text-slate-600">{{ $planCardSubtitle }}</p>
                             </div>
-                            <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
-                                <iconify-icon icon="lucide:sparkles" class="text-lg"></iconify-icon>
-                            </span>
                         </div>
                     </div>
                     <div class="space-y-4 p-5">
-                        <div class="rounded-2xl border border-purple-200 bg-purple-50 p-4">
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
                                     <p class="text-3xl font-extrabold tracking-tight text-slate-950">{{ $planPriceLabel }}</p>
@@ -349,7 +346,7 @@
                             <p class="mt-3 text-sm leading-6 text-slate-700">{{ $planFeatureCopy }}</p>
                         </div>
                         <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
-                            class="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-purple-700 px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-purple-900/20 hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
+                            class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-purple-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
                             <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
                             Activate Live plan
                         </button>

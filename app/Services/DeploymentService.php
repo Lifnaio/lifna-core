@@ -25,7 +25,7 @@ class DeploymentService
      * The newest queued deployment (highest id) becomes the "live" one; older queued
      * rows are marked superseded so the audit trail still shows what was waiting.
      */
-    public function flushQueue(Environment $env, ?User $user = null): ?Deployment
+    public function flushQueue(Environment $env, ?User $user = null, ?int $actionId = null): ?Deployment
     {
         $latest = DB::transaction(function () use ($env, $user): ?Deployment {
             $queued = $env->queuedDeployments()->lockForUpdate()->get();
@@ -56,12 +56,26 @@ class DeploymentService
             return $latest;
         });
 
+        $action = $actionId ? Action::find($actionId) : null;
+
         if (! $latest instanceof Deployment) {
+            if ($action?->isRunning()) {
+                $action->update(['status' => 'cancelled', 'finished_at' => now(), 'message' => 'Nothing left in the queue to deploy.']);
+                if ($env->fresh()?->status === 'deploying') {
+                    $env->update(['status' => 'active']);
+                }
+            }
+
             return null;
         }
 
-        $action = $this->recorder->start('deploy', $env->site, $env, $user, "Deploy {$latest->branch} to {$env->name} (queue release)");
-        $action->update(['metadata' => ['branch' => $latest->branch]]);
+        if ($action) {
+            $action->update(['status' => 'running', 'started_at' => $action->started_at ?? now(), 'message' => "Deploy {$latest->branch} to {$env->name}"]);
+            $action->appendLog('Picked up by worker.');
+        } else {
+            $action = $this->recorder->start('deploy', $env->site, $env, $user, "Deploy {$latest->branch} to {$env->name} (queue release)");
+        }
+        $action->update(['metadata' => [...($action->metadata ?? []), 'branch' => $latest->branch, 'trigger' => 'manual']]);
 
         try {
             $this->runDeployment($latest, $env, $env->site, $action);

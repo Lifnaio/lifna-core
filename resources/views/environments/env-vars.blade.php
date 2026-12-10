@@ -1,5 +1,5 @@
 @if (request()->boolean('modal'))
-    @include('environments.partials.env-vars-content', compact('site', 'env', 'envVars', 'resolvedVars'))
+    @include('environments.partials.env-vars-content', compact('site', 'env', 'envVars', 'resolvedVars', 'editKey'))
 @else
     <x-app-layout :title="$env->name . ' — Environment variables'" :currentSite="$site">
         <div class="max-w-3xl mx-auto space-y-6">
@@ -13,7 +13,7 @@
 
             <h1 class="text-2xl font-bold text-gray-900">Environment variables</h1>
 
-            @include('environments.partials.env-vars-content', compact('site', 'env', 'envVars', 'resolvedVars'))
+            @include('environments.partials.env-vars-content', compact('site', 'env', 'envVars', 'resolvedVars', 'editKey'))
         </div>
     </x-app-layout>
 @endif

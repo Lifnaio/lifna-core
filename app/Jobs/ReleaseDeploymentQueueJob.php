@@ -24,10 +24,11 @@ class ReleaseDeploymentQueueJob implements ShouldQueue
     public function __construct(
         private readonly Environment $environment,
         private readonly ?User $triggeredBy = null,
+        private readonly ?int $actionId = null,
     ) {}
 
     public function handle(DeploymentService $deploymentService): void
     {
-        $deploymentService->flushQueue($this->environment, $this->triggeredBy);
+        $deploymentService->flushQueue($this->environment, $this->triggeredBy, $this->actionId);
     }
 }

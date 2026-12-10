@@ -6,6 +6,7 @@ on:
       - main
   pull_request:
     branches:
+      - develop
       - main
   workflow_dispatch:
     inputs:
@@ -405,6 +406,31 @@ jobs:
               } > docker/traefik/dynamic/nginx.yml
             }
 
+            # Every deploy writes a DB dump and rebuilds the runner images, and nothing
+            # ever removed them, so the disk filled up and took every tenant site down.
+            reclaim_disk() {
+              local backup_dir
+              backup_dir="$(dirname "$APP_DIR")/deploy-backups"
+              if [ -d "$backup_dir" ]; then
+                ls -1t "$backup_dir"/lifna-*.sql.gz 2>/dev/null | tail -n +6 | xargs -r rm -f --
+              fi
+              docker image prune -f >/dev/null 2>&1 || true
+              docker builder prune -f --filter until=72h >/dev/null 2>&1 || true
+            }
+
+            require_free_disk() {
+              local free_kb min_kb
+              min_kb=$((3 * 1024 * 1024))
+              free_kb="$(df -Pk "$APP_DIR" | awk 'NR == 2 { print $4 }')"
+              echo "==> Free disk: $((free_kb / 1024)) MB"
+              if [ "${free_kb:-0}" -lt "$min_kb" ]; then
+                echo "Less than 3 GB free on the production host after cleanup. Free space before deploying:" >&2
+                df -h >&2
+                docker system df >&2 || true
+                exit 1
+              fi
+            }
+
             fetch_main() {
               if [ -z "${GH_REPO_TOKEN:-}" ]; then
                 git fetch origin main
@@ -416,6 +442,10 @@ jobs:
               git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_header}" \
                 fetch https://github.com/c-archer/Lifna.git main:refs/remotes/origin/main
             }
+
+            echo "==> Reclaiming disk space"
+            reclaim_disk
+            require_free_disk
 
             echo "==> Fetching latest main"
             fetch_main
@@ -461,6 +491,7 @@ jobs:
             echo "==> Rebuilding Drupal runner"
             cd "$APP_DIR/docker/drupal-runner"
             ./build.sh
+            docker image prune -f >/dev/null 2>&1 || true
 
             ensure_docker_access
 

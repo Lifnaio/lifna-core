@@ -30,7 +30,7 @@ Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverla
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping();
 
 // Purge expired data export files after their short download window
-Schedule::command('lifna:expire-exports')->dailyAt('04:30')->withoutOverlapping();
+Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping();
 
 // Auto-clean actions left running by killed workers (every 5 minutes). Keep the
 // window longer than queue job timeouts so legitimate long deploy/sync steps

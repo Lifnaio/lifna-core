@@ -15,6 +15,19 @@ class PilotTask extends Model
 {
     public const int MAX_REPAIR_ATTEMPTS = 3;
 
+    /** @var array<string, int> */
+    private const array SEVERITY_RANK = ['critical' => 4, 'high' => 3, 'medium' => 2, 'moderate' => 2, 'low' => 1];
+
+    /** @var array<string, array{label: string, states: list<PilotTaskState>}> */
+    private const array PROGRESS_STAGES = [
+        'queued' => ['label' => 'Queued', 'states' => [PilotTaskState::Detected]],
+        'branch' => ['label' => 'Creating branch', 'states' => [PilotTaskState::Planning, PilotTaskState::BranchCreated]],
+        'preview' => ['label' => 'Updating packages and copying production data', 'states' => [PilotTaskState::UpdateApplied, PilotTaskState::EnvironmentBuilding]],
+        'validation' => ['label' => 'Validating the update', 'states' => [PilotTaskState::Testing]],
+        'ci' => ['label' => 'Waiting for repository CI', 'states' => [PilotTaskState::CiPending]],
+        'done' => ['label' => 'Ready for review', 'states' => [PilotTaskState::ReadyForReview, PilotTaskState::Resolved]],
+    ];
+
     protected $attributes = [
         'state' => 'detected',
     ];
@@ -29,7 +42,6 @@ class PilotTask extends Model
     protected function casts(): array
     {
         return [
-            'state' => PilotTaskState::class,
             'repair_attempts' => 'integer',
             'notified_at' => 'datetime',
             'expires_at' => 'datetime',
@@ -69,6 +81,75 @@ class PilotTask extends Model
         );
     }
 
+    public function isInProgress(): bool
+    {
+        return ! in_array($this->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved, PilotTaskState::NeedsReview, PilotTaskState::Cancelled, PilotTaskState::Superseded], true);
+    }
+
+    public function canBeCancelled(): bool
+    {
+        return ! $this->state->isClosed();
+    }
+
+    public function canBeRerun(): bool
+    {
+        return in_array($this->state, [PilotTaskState::Failed, PilotTaskState::NeedsReview, PilotTaskState::Cancelled], true);
+    }
+
+    /**
+     * Stage timeline for the run page, derived from the state-change events.
+     *
+     * @return list<array{key: string, label: string, status: 'done'|'current'|'stopped'|'pending', at: \Carbon\CarbonInterface|null}>
+     */
+    public function progress(): array
+    {
+        $changes = $this->events->where('type', 'task_state_changed')->sortBy('id');
+        $stageOf = function (?string $state): ?int {
+            foreach (array_values(self::PROGRESS_STAGES) as $index => $stage) {
+                foreach ($stage['states'] as $candidate) {
+                    if ($candidate->value === $state) {
+                        return $index;
+                    }
+                }
+            }
+
+            return null;
+        };
+
+        $reached = $stageOf($this->state->value);
+        $stopped = $reached === null && $this->state !== PilotTaskState::Failed;
+        if ($reached === null) {
+            $reached = 0;
+            foreach ($changes as $change) {
+                $reached = $stageOf($change->status) ?? $reached;
+            }
+        }
+        $finished = in_array($this->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved], true);
+
+        $timeline = [];
+        foreach (array_values(self::PROGRESS_STAGES) as $index => $stage) {
+            $states = array_map(fn (PilotTaskState $state): string => $state->value, $stage['states']);
+            $first = $changes->first(fn (PilotEvent $event): bool => in_array($event->status, $states, true));
+            $label = $stage['label'];
+            if ($index === array_key_last(array_values(self::PROGRESS_STAGES)) && $this->state === PilotTaskState::Resolved) {
+                $label = 'Merged';
+            }
+            $timeline[] = [
+                'key' => array_keys(self::PROGRESS_STAGES)[$index],
+                'label' => $label,
+                'status' => match (true) {
+                    $index < $reached, $index === $reached && $finished => 'done',
+                    $index === $reached && $stopped => 'stopped',
+                    $index === $reached => 'current',
+                    default => 'pending',
+                },
+                'at' => $first->created_at ?? ($index === 0 ? $this->created_at : null),
+            ];
+        }
+
+        return $timeline;
+    }
+
     /** @return BelongsTo<Site, $this> */
     public function site(): BelongsTo
     {
@@ -95,6 +176,91 @@ class PilotTask extends Model
             : new Collection($this->finding ? [$this->finding] : []);
     }
 
+    /** Short title for run lists, e.g. "twig/twig + 7 more", led by the most severe package. */
+    public function packageSummary(): string
+    {
+        $packages = $this->advisoryFindings()
+            ->sortBy(fn (SecurityFinding $finding): string => $this->severityRank($finding->severity) . $finding->package)
+            ->pluck('package')
+            ->unique()
+            ->values();
+
+        $first = $packages->first();
+        if (! is_string($first)) {
+            return 'Security update';
+        }
+
+        return $packages->count() === 1 ? $first : $first . ' + ' . ($packages->count() - 1) . ' more';
+    }
+
+    /** @return array<string, int> severity => advisory count, most severe first */
+    public function severityCounts(): array
+    {
+        return $this->advisoryFindings()
+            ->countBy(fn (SecurityFinding $finding): string => $this->normalisedSeverity($finding->severity))
+            ->sortBy(fn (int $count, string $severity): int => $this->severityRank($severity))
+            ->all();
+    }
+
+    private function normalisedSeverity(?string $severity): string
+    {
+        $severity = strtolower(trim((string) $severity));
+        if ($severity === 'moderate') {
+            return 'medium';
+        }
+
+        return isset(self::SEVERITY_RANK[$severity]) ? $severity : 'unrated';
+    }
+
+    private function severityRank(?string $severity): int
+    {
+        return match ($this->normalisedSeverity($severity)) {
+            'critical' => 0,
+            'high' => 1,
+            'medium' => 2,
+            'low' => 3,
+            default => 4,
+        };
+    }
+
+    public function highestSeverity(): ?string
+    {
+        $severities = $this->advisoryFindings()
+            ->map(fn (SecurityFinding $finding): string => strtolower(trim((string) $finding->severity)))
+            ->filter(fn (string $severity): bool => isset(self::SEVERITY_RANK[$severity]));
+
+        return $severities->sortByDesc(fn (string $severity): int => self::SEVERITY_RANK[$severity])->first();
+    }
+
+    public function isUrgent(): bool
+    {
+        return in_array($this->highestSeverity(), ['critical', 'high'], true);
+    }
+
+    public function needsReviewReason(): ?string
+    {
+        $message = $this->events()
+            ->where('type', 'task_state_changed')
+            ->where('status', PilotTaskState::NeedsReview->value)
+            ->latest('id')
+            ->value('message');
+
+        return is_string($message) && $message !== '' ? $message : null;
+    }
+
+    /** @return list<string> */
+    public function changedConfiguration(): array
+    {
+        $output = $this->validations()->where('type', 'config_export')->where('status', 'needs_review')->value('output')
+            ?? $this->validations()->where('type', 'config_changes')->where('status', 'needs_review')->value('output');
+        if (! is_string($output)) {
+            return [];
+        }
+
+        // The first line is a human summary; the rest is one config name per line.
+        return array_values(array_filter(array_map(trim(...), array_slice(explode("\n", $output), 1)), fn (string $line): bool => $line !== ''));
+    }
+
     /** @return BelongsTo<Environment, $this> */
     public function environment(): BelongsTo
     {
@@ -111,6 +277,17 @@ class PilotTask extends Model
     public function validations(): HasMany
     {
         return $this->hasMany(PilotValidationResult::class);
+    }
+
+    /** @return list<string> */
+    public function majorUpgrades(): array
+    {
+        $validation = $this->validations()->where('type', 'major_upgrade')->where('status', 'needs_review')->first();
+        if (! $validation instanceof PilotValidationResult || blank($validation->output)) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(trim(...), explode("\n", (string) $validation->output))));
     }
 
     public function githubCompareUrl(): ?string

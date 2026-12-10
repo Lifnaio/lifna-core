@@ -502,9 +502,15 @@ sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan queue:restart'
 supervisorctl restart lifna-queue:*
 ```
 
-## GitHub Actions production deploy
+## Git workflow and production deploy
 
-Pull requests into `main` run CI through `.github/workflows/deploy-production.yml`.
+Feature branches are created from `develop` and merge back into `develop` by
+pull request. CI runs for every pull request into `develop`. When a release is
+ready, open a release pull request from `develop` into `main`; CI runs again on
+that pull request before it can be merged. Only a successful merge into `main`
+triggers production deployment.
+
+CI runs through `.github/workflows/deploy-production.yml`.
 The workflow installs PHP dependencies, builds frontend assets, runs Pint,
 Larastan/PHPStan, ESLint, Blade formatting checks, and the Pest suite with a
 20% minimum coverage threshold. It uploads the coverage artifact and builds the
@@ -530,12 +536,15 @@ To roll production back manually from GitHub Actions, run **CI and deploy
 production** with `workflow_dispatch` and set `rollback_sha` to a known good
 commit. That skips the normal deploy and switches the server back to that SHA.
 
-Enable branch protection for `main` in GitHub:
+Enable branch protection for both `develop` and `main` in GitHub:
 
 - Require a pull request before merging
 - Require status checks to pass
 - Select `Test application` and `Build Drupal runner`
 - Require branches to be up to date before merging
+
+Use `develop` as the integration branch: feature PRs target `develop`; release
+PRs target `main`. Do not merge feature branches directly into `main`.
 
 Required repository or environment secrets:
 
