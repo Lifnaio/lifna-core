@@ -219,10 +219,8 @@ class BackupService
 
             foreach ($environmentBackups->whereNotIn('id', $keep) as $backup) {
                 $this->deleteBackupFiles($backup);
-                foreach (is_array($backup->offsite_paths) ? $backup->offsite_paths : [] as $remotePath) {
-                    if (is_string($remotePath)) {
-                        Storage::disk($backup->storage_disk)->delete($remotePath);
-                    }
+                foreach ($backup->offsite_paths ?? [] as $remotePath) {
+                    Storage::disk($backup->storage_disk)->delete($remotePath);
                 }
                 $backup->update(['status' => 'deleted', 'deleted_at_storage' => now()]);
                 $backup->delete();
@@ -417,7 +415,7 @@ class BackupService
         $temporaryPaths = [];
         if (! is_string($path) || ! is_file($path)) {
             $remote = $backup->offsite_paths[$kind] ?? null;
-            if (! is_string($remote) || $remote === '' || ! $backup->storage_disk) {
+            if ($remote === null || $remote === '' || ! $backup->storage_disk) {
                 throw new \RuntimeException("No {$kind} archive is available for backup #{$backup->id}.");
             }
             $path = tempnam(sys_get_temp_dir(), 'lifna-offsite-');

@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * @property array<string, string>|null $offsite_paths
+ */
 class Backup extends Model
 {
     use HasFactory, SoftDeletes;
