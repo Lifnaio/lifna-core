@@ -78,10 +78,11 @@ test('discard refuses to delete an environment that is not a Pilot preview', fun
 });
 
 test('cleanup removes previews of cancelled and replaced runs and orphaned previews', function (): void {
+    // One task per site: the finding helper creates the same advisory each time.
     $site = Site::factory()->create();
     [$cancelled, $cancelledEnv] = pilotTaskWithPreview($site, PilotTaskState::Cancelled);
-    [$superseded, $supersededEnv] = pilotTaskWithPreview($site, PilotTaskState::Superseded);
-    [$open, $openEnv] = pilotTaskWithPreview($site, PilotTaskState::ReadyForReview);
+    [, $supersededEnv] = pilotTaskWithPreview(Site::factory()->create(), PilotTaskState::Superseded);
+    [$open, $openEnv] = pilotTaskWithPreview(Site::factory()->create(), PilotTaskState::ReadyForReview);
     $orphan = Environment::factory()->create(['site_id' => $site->id, 'type' => 'update', 'slug' => 'security-999', 'created_at' => now()->subDays(2)]);
     $fresh = Environment::factory()->create(['site_id' => $site->id, 'type' => 'update', 'slug' => 'security-1000']);
 
