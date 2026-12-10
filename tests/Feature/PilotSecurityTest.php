@@ -349,9 +349,9 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null, strin
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configSnapshotSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = ''): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configSnapshotSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = '', string $buildFailure = 'Build container failed.'): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configSnapshotSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configSnapshotSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput, $buildFailure) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
@@ -361,7 +361,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public array $buildCommands = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configSnapshotSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configSnapshotSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput, private readonly string $buildFailure) {}
 
         public function runDrushCommand(Environment $env, string $command): array
         {
@@ -384,7 +384,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
         public function createEnvironment(Site $site, Environment $env): bool
         {
             if (! $this->environmentBuilds) {
-                $env->update(['status' => 'failed', 'health_message' => 'Build container failed.']);
+                $env->update(['status' => 'failed', 'health_message' => $this->buildFailure]);
 
                 return false;
             }
@@ -411,10 +411,13 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
                 return ['success' => true, 'output' => $this->updateStatusOutput, 'exit_code' => 0];
             }
 
-            if (str_contains($command, 'sha1sum') && $this->configSnapshotSequence !== []) {
-                $snapshot = array_shift($this->configSnapshotSequence);
+            if (str_contains($command, 'FROM {config}')) {
+                $snapshot = $this->configSnapshotSequence !== [] ? array_shift($this->configSnapshotSequence) : ['system.site' => 'name: Site'];
+                if (is_array($snapshot)) {
+                    $snapshot = collect($snapshot)->map(fn (string $content, string $name): string => sha1($content) . "  {$name}")->implode("\n");
+                }
 
-                return ['success' => true, 'output' => collect($snapshot)->map(fn (string $content, string $name): string => sha1($content) . "  ./{$name}.yml")->implode("\n"), 'exit_code' => 0];
+                return ['success' => $snapshot !== '', 'output' => $snapshot, 'exit_code' => $snapshot !== '' ? 0 : 1];
             }
 
             if (str_starts_with($command, 'composer show') && $this->showSequence !== []) {
@@ -744,6 +747,41 @@ test('config untouched by database updates is not exported even when production 
 
     expect(collect($provisioner->buildCommands)->contains(fn (string $command): bool => str_contains($command, 'cp "$dest/')))->toBeFalse()
         ->and($task->refresh()->validations()->where('type', 'config_export')->value('status'))->toBe('passed');
+});
+
+test('a config snapshot that fails says why instead of an empty message', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(configSnapshotSequence: ['']));
+
+    try {
+        runPilotPreparation($task);
+    } catch (RuntimeException) {
+    }
+
+    expect($task->refresh()->events()->latest('id')->value('message'))->toContain('Could not read Drupal config: drush exited with code 1 and no output.');
+});
+
+test('a composer patch that no longer applies needs review straight away with the patch named', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(environmentBuilds: false, buildFailure: "Container lifna-settle-security-1 did not become healthy. Recent container logs:\nIn Patches.php line 331:\nCannot apply patch 3267366 - Add customer-facing order comments (https://gi\nt.drupalcode.org/project/commerce/-/merge_requests/637.diff)!\n- Removing drupal/commerce (3.3.14)"));
+
+    runPilotPreparation($task);
+
+    $message = (string) $task->refresh()->events()->latest('id')->value('message');
+    expect($task->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->repair_attempts)->toBe(PilotTask::MAX_REPAIR_ATTEMPTS)
+        ->and($message)->toContain('3267366 - Add customer-facing order comments')
+        ->and($message)->toContain('https://git.drupalcode.org/project/commerce/-/merge_requests/637.diff');
 });
 
 test('failed or still-pending database updates need review', function (bool $updbSucceeds, string $updateStatus): void {

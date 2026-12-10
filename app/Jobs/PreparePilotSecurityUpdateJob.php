@@ -132,6 +132,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $task->transitionTo(PilotTaskState::EnvironmentBuilding, 'Temporary security environment is building.');
                 if (! $provisioner->createEnvironment($site, $environment)) {
                     $freshEnvironment = $environment->fresh();
+                    $this->assertPatchesApply($freshEnvironment instanceof Environment ? (string) $freshEnvironment->health_message : '');
                     throw new RuntimeException($freshEnvironment instanceof Environment && filled($freshEnvironment->health_message) ? $freshEnvironment->health_message : 'Environment build failed.');
                 }
 
@@ -365,22 +366,27 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * Fingerprints the full active config. Comparing `config:status` lines instead missed
-     * update hooks that changed config production had already drifted on, because the
-     * item read "Different" both before and after; deploy's `cim` then reverted the hook.
+     * Fingerprints every stored config object, collections included, straight from the
+     * config table. Comparing `config:status` lines missed update hooks that changed config
+     * production had already drifted on, and a full `config:export` per snapshot failed on
+     * some sites.
      *
      * @return array<string, string>
      */
     private function configSnapshot(SiteProvisioningService $provisioner, Environment $environment): array
     {
-        $script = 'set -e; dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
-            . 'cd "$dest"; find . -type f -name "*.yml" | sort | xargs -r sha1sum; cd /; rm -rf "$dest"';
-        $result = $provisioner->runBuildCommand($environment, $script);
+        $php = 'foreach (\\Drupal::database()->query("SELECT collection, name, data FROM {config}") as $row) { '
+            . 'echo sha1($row->data), "  ", $row->collection === "" ? "" : str_replace(".", "/", $row->collection) . "/", $row->name, PHP_EOL; }';
+        $result = $provisioner->runBuildCommand($environment, "vendor/bin/drush php:eval '{$php}' 2>&1");
+        $output = trim((string) ($result['output'] ?? ''));
         if (! ($result['success'] ?? false)) {
-            throw new RuntimeException('Could not export Drupal config: ' . substr((string) ($result['output'] ?? ''), 0, 2000));
+            throw new RuntimeException('Could not read Drupal config: ' . ($output !== '' ? substr($output, 0, 2000) : 'drush exited with code ' . ($result['exit_code'] ?? 'unknown') . ' and no output.'));
         }
 
-        preg_match_all('/^([0-9a-f]{40})\s+\.\/(.+)\.yml$/m', (string) $result['output'], $matches, PREG_SET_ORDER);
+        preg_match_all('/^([0-9a-f]{40})  (\S+)$/m', $output, $matches, PREG_SET_ORDER);
+        if ($matches === []) {
+            throw new RuntimeException('Could not read Drupal config: the config table returned no rows. ' . substr($output, 0, 2000));
+        }
 
         return collect($matches)->mapWithKeys(fn (array $match): array => [$match[2] => $match[1]])->all();
     }
@@ -429,7 +435,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $copies = implode(' ', array_map(escapeshellarg(...), $names));
         $script = 'set -e; sync=$(vendor/bin/drush php:eval \'echo realpath(\\Drupal\\Core\\Site\\Settings::get("config_sync_directory") ?? "");\'); '
             . 'if [ -z "$sync" ] || ! ls "$sync"/*.yml >/dev/null 2>&1; then echo "lifna:no-config-sync"; exit 0; fi; '
-            . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
+            . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null; '
             . 'for name in ' . $copies . '; do if [ -f "$dest/$name.yml" ]; then mkdir -p "$(dirname "$sync/$name.yml")"; cp "$dest/$name.yml" "$sync/$name.yml"; else rm -f "$sync/$name.yml"; fi; done; '
             . 'rm -rf "$dest"; git reset --quiet; git add -A -- "$sync"';
         $export = $provisioner->runBuildCommand($environment, $script);
@@ -1050,7 +1056,23 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     {
         if (! ($result['success'] ?? false)) {
             $output = $result['output'] ?? '';
+            $this->assertPatchesApply(is_scalar($output) ? (string) $output : '');
             throw new RuntimeException("{$step} failed: " . substr(is_scalar($output) ? (string) $output : '', 0, 2000));
         }
+    }
+
+    /**
+     * A composer-patches failure means the site no longer builds from its own composer
+     * files (usually a patch URL whose content changed upstream). Retrying cannot fix it,
+     * and Pilot must not drop a patch the site relies on.
+     */
+    private function assertPatchesApply(string $output): void
+    {
+        if (preg_match('/Cannot apply patch\s+(.+?)\s*\((https?:\/\/[^)]+)\)/s', $output, $match) !== 1) {
+            return;
+        }
+
+        $url = (string) preg_replace('/\s+/', '', $match[2]);
+        throw new PilotNeedsReviewException("Composer could not apply the patch \"{$match[1]}\" from {$url}, so the site does not build from its own composer files. Production would fail the same way on its next build. Pin the patch (for example, commit the .diff to the repository) or remove it, then rerun Pilot.");
     }
 }
