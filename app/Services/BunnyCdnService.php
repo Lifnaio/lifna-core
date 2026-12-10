@@ -30,7 +30,7 @@ class BunnyCdnService
         $originHost = parse_url($origin, PHP_URL_HOST);
         $name = $this->zoneName($site);
 
-        $response = $this->request()->post($this->url('/pullzone'), [
+        $response = $this->request()->post($this->url('/pullzone'), array_merge([
             'Name' => $name,
             'OriginUrl' => $origin,
             'OriginHostHeader' => $originHost,
@@ -38,7 +38,7 @@ class BunnyCdnService
             'LoggingIPAnonymizationEnabled' => true,
             'DisableCookies' => false,
             'VerifyOriginSSL' => parse_url($origin, PHP_URL_SCHEME) === 'https',
-        ]);
+        ], $this->cachingDefaults($site)));
 
         if (! $response->successful()) {
             throw new RuntimeException($this->errorMessage($response, 'Bunny pull zone creation failed.'));
@@ -56,6 +56,7 @@ class BunnyCdnService
             'bunny_pull_zone_name' => $payload['Name'] ?? $payload['name'] ?? $name,
             'bunny_cdn_hostname' => $this->hostnameFromPayload($payload, $name),
             'bunny_last_synced_at' => now(),
+            'bunny_cache_defaults_at' => now(),
             'bunny_last_error' => null,
         ]);
 
@@ -115,6 +116,7 @@ class BunnyCdnService
 
         $pullZone = $this->pullZone($site);
         $changed = $this->syncCookieForwarding($site, $pullZone);
+        $changed = $this->maintainCachingDefaults($site, $pullZone) || $changed;
         $existingRules = $this->edgeRulesFromPayload($pullZone);
 
         foreach ($this->drupalDynamicBypassRules() as $description => $rule) {
@@ -140,6 +142,159 @@ class BunnyCdnService
                 'bunny_last_synced_at' => now(),
                 'bunny_last_error' => null,
             ]);
+        }
+    }
+
+    /**
+     * Pull zone settings that let Bunny cache anonymous Drupal pages safely.
+     *
+     * @return array<string, mixed>
+     */
+    public function cachingDefaults(Site $site): array
+    {
+        $defaults = [
+            // Smart Cache never caches text/html, which would leave every Drupal page a miss.
+            'EnableSmartCache' => false,
+            'CacheControlMaxAgeOverride' => -1,
+            // Bunny ignores query strings by default, which would serve /search?keys=a for every search.
+            'IgnoreQueryStrings' => false,
+            'EnableQueryStringOrdering' => true,
+            // Logged-in visitors get their own cache key, so they never see a cached anonymous page.
+            'CookieVaryParameters' => $this->drupalSessionCookieNames($site),
+            'UseStaleWhileUpdating' => true,
+            'UseStaleWhileOffline' => true,
+            'CacheErrorResponses' => false,
+        ];
+
+        $shieldZone = config('lifna.bunny.origin_shield_zone');
+        if (is_string($shieldZone) && $shieldZone !== '') {
+            $defaults['EnableOriginShield'] = true;
+            $defaults['OriginShieldZoneCode'] = $shieldZone;
+        }
+
+        return $defaults;
+    }
+
+    /**
+     * @return array<string, mixed> settings whose live value differs from the defaults
+     */
+    public function cachingDefaultsDiff(Site $site, ?array $pullZone = null): array
+    {
+        $this->assertConfigured();
+        $this->assertPullZone($site);
+
+        $pullZone ??= $this->pullZone($site);
+        $diff = [];
+
+        foreach ($this->cachingDefaults($site) as $key => $desired) {
+            $current = $pullZone[$key] ?? $pullZone[lcfirst($key)] ?? null;
+
+            if (is_array($desired)) {
+                $currentList = is_array($current) ? array_values(array_filter($current, 'is_string')) : [];
+                sort($currentList);
+                $desiredList = $desired;
+                sort($desiredList);
+                if ($currentList !== $desiredList) {
+                    $diff[$key] = $desired;
+                }
+
+                continue;
+            }
+
+            if (is_int($desired) && is_numeric($current) && (int) $current === $desired) {
+                continue;
+            }
+
+            if ($current !== $desired) {
+                $diff[$key] = $desired;
+            }
+        }
+
+        return $diff;
+    }
+
+    /**
+     * Applies the caching defaults to an existing pull zone and opts the site in
+     * to the Drupal page max-age that relies on them.
+     *
+     * @return array<string, mixed> the settings that were changed
+     */
+    public function applyCachingDefaults(Site $site): array
+    {
+        $diff = $this->cachingDefaultsDiff($site);
+        $this->updatePullZone($site, $diff);
+
+        $site->update([
+            'bunny_cache_defaults_at' => now(),
+            'bunny_last_synced_at' => now(),
+            'bunny_last_error' => null,
+        ]);
+
+        return $diff;
+    }
+
+    /**
+     * Drupal names its session cookie after the request host (see
+     * SessionConfiguration::getUnprefixedName), so list every host the site answers on.
+     *
+     * @return array<int, string>
+     */
+    public function drupalSessionCookieNames(Site $site): array
+    {
+        $hosts = [];
+        $domain = config('lifna.domain');
+        $candidates = [
+            $site->productionEnvironment()->value('url'),
+            $site->bunny_cdn_hostname,
+            $site->custom_domain,
+            is_string($domain) && $domain !== '' ? "{$site->slug}.{$domain}" : null,
+            ...$site->domains()->pluck('domain')->all(),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (! is_string($candidate) || $candidate === '') {
+                continue;
+            }
+
+            $host = parse_url(str_contains($candidate, '://') ? $candidate : "https://{$candidate}", PHP_URL_HOST);
+            if (is_string($host) && $host !== '') {
+                $hosts[strtolower($host)] = true;
+            }
+        }
+
+        $names = [];
+        foreach (array_keys($hosts) as $host) {
+            $hash = substr(hash('sha256', $host), 0, 32);
+            $names[] = 'SSESS' . $hash;
+            $names[] = 'SESS' . $hash;
+        }
+
+        return $names;
+    }
+
+    /** @param array<string, mixed> $pullZone */
+    private function maintainCachingDefaults(Site $site, array $pullZone): bool
+    {
+        if (! $site->bunny_cache_defaults_at) {
+            return false;
+        }
+
+        $diff = $this->cachingDefaultsDiff($site, $pullZone);
+        $this->updatePullZone($site, $diff);
+
+        return $diff !== [];
+    }
+
+    /** @param array<string, mixed> $settings */
+    private function updatePullZone(Site $site, array $settings): void
+    {
+        if ($settings === []) {
+            return;
+        }
+
+        $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}"), $settings);
+        if (! $response->successful()) {
+            throw new RuntimeException($this->errorMessage($response, 'Bunny cache settings update failed.'));
         }
     }
 
@@ -309,6 +464,7 @@ class BunnyCdnService
 
         $pullZone = $this->pullZone($site);
         $changed = $this->syncCookieForwarding($site, $pullZone);
+        $changed = $this->maintainCachingDefaults($site, $pullZone) || $changed;
         $changed = $this->syncOriginHostHeader($site, $pullZone, $canonicalHost) || $changed;
 
         $existingRules = $this->edgeRulesFromPayload($pullZone);
