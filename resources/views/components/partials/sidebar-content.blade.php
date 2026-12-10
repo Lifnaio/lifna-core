@@ -124,9 +124,17 @@
                         </span>
                         <span class="truncate">{{ $item['label'] }}</span>
                         @if (($item['badge'] ?? 0) > 0)
-                            <span
-                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800 ring-1 ring-purple-200"
-                                aria-label="{{ $item['badge'] }} updates found">{{ $item['badge'] }}</span>
+                            @if (($item['badgeTone'] ?? null) === 'deploy')
+                                <span data-nav-deploy-ready title="{{ $item['badgeLabel'] }}"
+                                    class="ml-auto inline-flex items-center gap-1 rounded-full bg-purple-700 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white"
+                                    aria-label="{{ $item['badgeLabel'] }}">
+                                    <iconify-icon icon="lucide:rocket" class="text-[11px]"></iconify-icon>{{ $item['badge'] }}
+                                </span>
+                            @else
+                                <span
+                                    class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800 ring-1 ring-purple-200"
+                                    aria-label="{{ $item['badgeLabel'] ?? $item['badge'] . ' updates found' }}">{{ $item['badge'] }}</span>
+                            @endif
                         @endif
                     </a>
                 @endforeach

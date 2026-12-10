@@ -2161,12 +2161,6 @@ parameters:
 			path: app/Models/Deployment.php
 
 		-
-			message: '#^Method App\\Models\\Deployment\:\:environment\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/Models/Deployment.php
-
-		-
 			message: '#^Method App\\Models\\Deployment\:\:site\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1

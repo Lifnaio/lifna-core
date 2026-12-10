@@ -229,6 +229,7 @@
                 ])
                 ->count()
             : 0;
+        $pendingDeployEnvCount = $contextSite ? $contextSite->environments()->whereHas('queuedDeployments')->count() : 0;
 
         $primaryNav = [
             ['label' => 'Overview', 'icon' => 'lucide:layout-dashboard', 'route' => 'dashboard', 'matches' => ['dashboard']],
@@ -257,6 +258,12 @@
                     'icon' => 'lucide:git-branch',
                     'href' => route('sites.show', $contextSite->slug),
                     'active' => request()->routeIs('sites.show') || request()->routeIs('environments.show'),
+                    'badge' => $pendingDeployEnvCount,
+                    'badgeTone' => 'deploy',
+                    'badgeLabel' => trans_choice(
+                        '{1} :count environment has a deploy ready|[2,*] :count environments have a deploy ready',
+                        $pendingDeployEnvCount,
+                    ),
                 ],
                 ...config('lifna.features.site_tasks')
                     ? [
@@ -332,7 +339,7 @@
                                             <iconify-icon icon="{{ $item['icon'] }}" class="text-base"></iconify-icon>
                                             <span>{{ $item['label'] }}</span>
                                             @if (($item['badge'] ?? 0) > 0)
-                                                <span aria-label="{{ $item['badge'] }} updates found"
+                                                <span aria-label="{{ $item['badgeLabel'] ?? $item['badge'] . ' updates found' }}"
                                                     class="rounded-full {{ $item['active'] ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800' }} px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
                                                     {{ $item['badge'] }}
                                                 </span>

@@ -20,6 +20,7 @@
     $previewCount = $site->relationLoaded('environments') ? $site->environments->where('type', 'preview')->count() : $site->preview_env_count ?? 0;
     $envCount = $site->environments_count ?? ($site->relationLoaded('environments') ? $site->environments->count() : null);
     $prodEnv = $site->relationLoaded('environments') ? $site->environments->firstWhere('type', 'production') : null;
+    $queuedDeployCount = $site->queued_deployments_count ?? $site->queuedDeployments()->count();
     $usagePct = null;
     if ($site->currentUsage && method_exists($site->currentUsage, 'visitsPercent')) {
         $usagePct = (int) min(100, $site->currentUsage->visitsPercent());
@@ -35,6 +36,13 @@
         </div>
         <x-badge :tone="$statusTone" :pulse="$site->status === 'provisioning'">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
     </div>
+
+    @if ($queuedDeployCount > 0)
+        <div data-site-deploy-ready class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-purple-700 px-2.5 py-1 text-xs font-semibold text-white">
+            <iconify-icon icon="lucide:rocket"></iconify-icon>
+            Deploy ready · {{ $queuedDeployCount }} {{ \Illuminate\Support\Str::plural('change', $queuedDeployCount) }} waiting
+        </div>
+    @endif
 
     @if ($site->currentUsage && $site->currentUsage->over_limit)
         <div class="mt-3 text-xs text-red-700 font-medium flex items-center gap-1.5">

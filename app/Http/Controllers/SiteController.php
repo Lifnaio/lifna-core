@@ -33,7 +33,7 @@ class SiteController extends Controller
 
         $sites = ($isAdmin ? Site::query() : $user->sites())
             ->with(['currentUsage', 'environments', 'user', 'agency'])
-            ->withCount('environments')
+            ->withCount(['environments', 'queuedDeployments'])
             ->latest()
             ->paginate(12);
 
