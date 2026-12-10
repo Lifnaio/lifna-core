@@ -59,7 +59,7 @@ class Deployment extends Model
     public function commitSummary(): string
     {
         $lines = array_values(array_filter(
-            array_map('trim', preg_split('/\R/', (string) $this->commit_message) ?: []),
+            array_map(trim(...), preg_split('/\R/', (string) $this->commit_message) ?: []),
             fn (string $line): bool => $line !== '',
         ));
 
