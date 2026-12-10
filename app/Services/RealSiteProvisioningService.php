@@ -353,9 +353,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
     }
 
     /** Removing the container leaves the env's database on the shared sidecar volume; drop it so the disk is actually freed. */
-    private function dropMariadbDatabaseAndUser(Site $site, Environment $env): void
+    private function dropMariadbDatabaseAndUser(Environment $env): void
     {
-        if (! $site->usesMariadb() || ! $env->db_name) {
+        $site = $env->site;
+        if (! $site instanceof Site || ! $site->usesMariadb() || ! $env->db_name) {
             return;
         }
         $others = Environment::query()->where('site_id', $site->id)->whereKeyNot($env->id);
@@ -427,7 +428,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
-        $this->dropMariadbDatabaseAndUser($site, $env);
+        $this->dropMariadbDatabaseAndUser($env);
 
         // Drop the route from the Traefik file provider.
         app(TraefikRouter::class)->regenerate();
