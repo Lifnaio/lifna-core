@@ -50,6 +50,7 @@ test('site overview shows one production deploy card with a single deploy button
         ->assertOk()
         ->assertSee('data-site-pending-deploy', false)
         ->assertSee('1 change ready to deploy')
+        ->assertDontSee('bg-amber-600', false)
         ->assertSee('913bb51')
         ->assertSee(route('deployments.release-queue', [$site->slug, 'main']), false)
         ->assertSee('data-env-deploy-ready', false)
