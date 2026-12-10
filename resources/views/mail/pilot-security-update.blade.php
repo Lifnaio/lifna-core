@@ -9,24 +9,33 @@
 **Severity:** {{ $severity_label ?? 'Not rated by the advisory' }}@if ($urgent) — review this as soon as you can.@endif
 </x-mail::panel>
 
-@if ($findings !== [])
-## Advisories
-
-<x-mail::table>
-| Package | Update | Severity | Advisory |
-| :------ | :----- | :------- | :------- |
-@foreach ($findings as $finding)
-| {{ $finding['package'] }} | {{ $finding['from'] ?: '?' }} → {{ $finding['to'] ?: 'latest safe' }} | {{ $finding['severity'] }} | @if ($finding['advisory_url'])[{{ $finding['advisory'] }}]({{ $finding['advisory_url'] }})@else{{ $finding['advisory'] }}@endif @if ($finding['title'] !== '')<br>{{ $finding['title'] }}@endif |
-@endforeach
-</x-mail::table>
-@endif
-
 @if ($reason)
 ## {{ $reason_label }}
 
-{{ $reason }}
+{{ $reason }}@if ($reason_trimmed) The full details are on the Pilot run page.@endif
+
+@endif
+@if ($packages !== [])
+## {{ count($packages) === 1 ? 'Affected package' : 'Affected packages' }}
+
+@foreach ($packages as $package)
+### {{ $package['name'] }}
+
+**{{ $package['count'] }} {{ Str::plural('advisory', $package['count']) }}:** {{ $package['breakdown'] }}@if ($package['from'] && $package['to'])<br>
+Update: {{ $package['from'] }} → {{ $package['to'] }}@elseif ($package['from'])<br>
+Installed: {{ $package['from'] }}@elseif ($package['to'])<br>
+Fixed in: {{ $package['to'] }}@endif
+
+
+@foreach ($package['advisories'] as $advisory)
+- **{{ $advisory['severity'] }}:** {{ $advisory['title'] !== '' ? $advisory['title'] : 'Security advisory' }} (@if ($advisory['url'])[{{ $advisory['label'] }}]({{ $advisory['url'] }})@else{{ $advisory['label'] }}@endif)
+@endforeach
+@if ($package['more'] > 0)
+- {{ $package['more'] }} more {{ Str::plural('advisory', $package['more']) }} on the Pilot run page
 @endif
 
+@endforeach
+@endif
 @if ($major_upgrades !== [])
 ## Major version upgrade
 

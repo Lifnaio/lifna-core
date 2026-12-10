@@ -19,6 +19,57 @@ class SecurityFinding extends Model
         return ['detected_at' => 'datetime'];
     }
 
+    // Drupal.org advisories reach composer audit without a severity; their titles carry the risk level instead.
+    private const string DRUPAL_TITLE_PATTERN = '/^(?<project>.+?) - (?<risk>highly critical|moderately critical|less critical|not critical|critical) - (?<issue>.+?)(?: - SA-[A-Z]+-\d{4}-\d+)?$/i';
+
+    private const array DRUPAL_RISK_SEVERITY = [
+        'highly critical' => 'critical',
+        'critical' => 'critical',
+        'moderately critical' => 'medium',
+        'less critical' => 'low',
+        'not critical' => 'low',
+    ];
+
+    private const array SEVERITY_RANK = ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1];
+
+    /** One of critical, high, medium, low or unrated. */
+    public function normalisedSeverity(): string
+    {
+        $severity = strtolower(trim((string) $this->severity));
+        if ($severity === 'moderate') {
+            $severity = 'medium';
+        }
+        if (isset(self::SEVERITY_RANK[$severity])) {
+            return $severity;
+        }
+
+        $risk = $this->drupalTitleParts()['risk'] ?? null;
+
+        return $risk !== null ? self::DRUPAL_RISK_SEVERITY[strtolower($risk)] : 'unrated';
+    }
+
+    /** Higher is more severe; unrated is 0. */
+    public function severityRank(): int
+    {
+        return self::SEVERITY_RANK[$this->normalisedSeverity()] ?? 0;
+    }
+
+    /** The vulnerability alone, e.g. "Cross-site scripting" from "Webform - Critical - Cross-site scripting - SA-CONTRIB-2026-0396". */
+    public function shortTitle(): string
+    {
+        return $this->drupalTitleParts()['issue'] ?? trim((string) $this->title);
+    }
+
+    /** @return array{risk?: string, issue?: string} */
+    private function drupalTitleParts(): array
+    {
+        if (! preg_match(self::DRUPAL_TITLE_PATTERN, trim((string) $this->title), $matches)) {
+            return [];
+        }
+
+        return ['risk' => $matches['risk'], 'issue' => $matches['issue']];
+    }
+
     /** @return BelongsTo<SecurityAudit, $this> */
     public function audit(): BelongsTo
     {
