@@ -190,8 +190,11 @@ class Site extends Model
     /** @return HasMany<Deployment, $this> */
     public function queuedDeployments(): HasMany
     {
-        // whereHas drops rows left behind by soft-deleted environments.
-        return $this->hasMany(Deployment::class)->where('status', 'queued')->whereHas('environment');
+        // Pilot manages deploys to its own update environments, so they never need a person.
+        // whereHas also drops rows left behind by soft-deleted environments.
+        return $this->hasMany(Deployment::class)
+            ->awaitingRelease()
+            ->whereHas('environment', fn ($query) => $query->where('type', '!=', 'update'));
     }
 
     public function actions(): HasMany
@@ -422,15 +425,6 @@ class Site extends Model
         }
 
         return $this->git_repository_url . '/commit/' . $commitHash;
-    }
-
-    public function gitPullRequestUrl(?int $number): ?string
-    {
-        if ($number === null || ! $this->git_repository_url) {
-            return null;
-        }
-
-        return $this->git_repository_url . '/pull/' . $number;
     }
 
     public function getPreviewUrl(string $branch): string

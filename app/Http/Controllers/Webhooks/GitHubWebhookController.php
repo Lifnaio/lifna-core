@@ -37,6 +37,11 @@ class GitHubWebhookController extends Controller
 
         $repository = strtolower((string) $payload['repository']['full_name']);
         $commitHash = isset($payload['after']) ? (string) $payload['after'] : null;
+
+        // Deleting a branch sends a push whose "after" is all zeros; there is nothing to deploy.
+        if ($request->boolean('deleted') || ($commitHash !== null && $commitHash !== '' && trim($commitHash, '0') === '')) {
+            return response()->json(['ok' => true, 'ignored' => true]);
+        }
         $commitMessage = isset($payload['head_commit']['message'])
             ? substr((string) $payload['head_commit']['message'], 0, 255)
             : null;

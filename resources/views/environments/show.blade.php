@@ -11,7 +11,7 @@
     $envDiff = $env->envVarPendingDiff();
     $hasPendingEnv = $env->getPendingEnvVarsDecrypted() !== null;
     $pendingEnvChangeCount = count($envDiff['added']) + count($envDiff['changed']) + count($envDiff['removed']);
-    $queued = $env->queuedDeployments()->with('triggeredBy')->get();
+    $queued = $env->pendingDeployments()->with('triggeredBy')->get();
     $actions = $env
         ->actions()
         ->with(['user', 'environment', 'site'])

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,18 @@ class Deployment extends Model
             'finished_at' => 'datetime',
             'steps' => 'array',
         ];
+    }
+
+    /**
+     * Queued pushes a person still needs to release. Branch-deletion pushes carry an
+     * all-zero hash and were queued before the webhook ignored them.
+     *
+     * @param  Builder<Deployment>  $query
+     */
+    public function scopeAwaitingRelease(Builder $query): void
+    {
+        $query->where('status', 'queued')
+            ->where(fn (Builder $q) => $q->whereNull('commit_hash')->orWhere('commit_hash', 'not like', '0000000%'));
     }
 
     public function site()
@@ -55,36 +68,6 @@ class Deployment extends Model
     public function isFailed(): bool
     {
         return $this->status === 'failed';
-    }
-
-    /** Headline for the commit, skipping GitHub's "Merge pull request #N from …" line. */
-    public function commitSummary(): string
-    {
-        $lines = array_values(array_filter(
-            array_map(trim(...), preg_split('/\R/', (string) $this->commit_message) ?: []),
-            fn (string $line): bool => $line !== '',
-        ));
-
-        if ($lines === []) {
-            return $this->branch ?? '';
-        }
-
-        if (preg_match('/^Merge pull request #\d+/', $lines[0]) && isset($lines[1])) {
-            return $lines[1];
-        }
-
-        return $lines[0];
-    }
-
-    public function pullRequestNumber(): ?int
-    {
-        $firstLine = trim(strtok((string) $this->commit_message, "\n") ?: '');
-
-        if (preg_match('/^Merge pull request #(\d+)/', $firstLine, $m) || preg_match('/\(#(\d+)\)$/', $firstLine, $m)) {
-            return (int) $m[1];
-        }
-
-        return null;
     }
 
     public function getDurationFormattedAttribute(): ?string

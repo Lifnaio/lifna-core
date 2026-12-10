@@ -6,12 +6,9 @@
         ->first();
     $hasActiveAction = (bool) $activeAction;
     $deployCount = $site->deployments()->count();
-    $envs = $site->environments->load('queuedDeployments');
-    $pendingDeployEnvs = $envs
-        ->filter(fn($env) => $env->queuedDeployments->isNotEmpty())
-        ->sortBy(fn($env) => sprintf('%02d-%s', ['production' => 0, 'development' => 1, 'preview' => 2][$env->type] ?? 9, $env->name))
-        ->values();
+    $envs = $site->environments->load('pendingDeployments');
     $prodEnv = $envs->firstWhere('type', 'production');
+    $prodPendingDeploys = $prodEnv?->pendingDeployments ?? collect();
     $devEnv = $envs->firstWhere('type', 'development');
     $previews = $envs->where('type', 'preview')->sortBy('name')->values();
     $pilotUpdateEnvs = $envs->where('type', 'update')->sortBy('name')->values();
@@ -192,11 +189,16 @@
         @endif
     </div>
 
-    @if ($pendingDeployEnvs->isNotEmpty())
-        <div class="mb-5 space-y-3">
-            @foreach ($pendingDeployEnvs as $pendingEnv)
-                @include('sites._pending_deploy_banner', ['env' => $pendingEnv, 'site' => $site])
-            @endforeach
+    {{-- One release point: Pilot deploys its own update environments, and other test
+         environments only get a badge on their card. --}}
+    @if ($prodEnv && $prodPendingDeploys->isNotEmpty())
+        <div class="mb-5" data-site-pending-deploy>
+            @include('environments.partials.deployment-queue', [
+                'site' => $site,
+                'env' => $prodEnv,
+                'queued' => $prodPendingDeploys,
+                'deployInProgress' => $prodEnv->status === 'deploying',
+            ])
         </div>
     @endif
 
