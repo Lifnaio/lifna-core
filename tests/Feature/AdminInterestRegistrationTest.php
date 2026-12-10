@@ -44,6 +44,9 @@ test('admin can mark an interest registration as spam and it leaves the inbox', 
 
     expect($spam->fresh()->isSpam())->toBeTrue();
 
+    // The "Marked … as spam." flash names the email, so clear it before checking the inbox list.
+    $this->flushSession();
+
     $this->actingAs($this->admin)
         ->get(route('admin.interest'))
         ->assertOk()
