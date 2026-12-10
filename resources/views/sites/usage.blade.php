@@ -94,7 +94,9 @@
             [
                 'label' => 'Current storage',
                 'value' => $storageSeries->isNotEmpty() ? number_format($stats['current_storage_mb'], 1) . ' MB' : '—',
-                'sub' => $storageSeries->isNotEmpty() ? 'DB + files, of ' . number_format($storage['quota_mb'] / 1024, 1) . ' GB allowance' : 'not available yet',
+                'sub' => $storageSeries->isNotEmpty()
+                    ? 'DB + files, of ' . number_format($storage['quota_mb'] / 1024, 1) . ' GB allowance'
+                    : 'not available yet',
                 'icon' => 'lucide:hard-drive',
                 'tone' => 'purple',
             ],

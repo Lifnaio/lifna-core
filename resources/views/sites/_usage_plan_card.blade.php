@@ -1,12 +1,19 @@
 @php
-    $gb = fn (float $mb): string => number_format($mb / 1024, 1) . ' GB';
-    $money = fn (int $pence): string => '£' . number_format($pence / 100, 2);
+    $gb = fn(float $mb): string => number_format($mb / 1024, 1) . ' GB';
+    $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
     $includedMb = $storage['included_mb'];
     $blockGb = number_format($storage['block_mb'] / 1024, 0);
     $visitorsUsed = $stats['current_unique_visitors'];
     $visitorAllowance = $stats['visitor_allowance'];
     $bandwidthAllowanceMb = $cdnBillingEstimate['enabled'] ? $cdnBillingEstimate['included_gb'] * 1024 : $stats['bandwidth_allowance_mb'];
     $canManage = auth()->user()?->can('update', $site);
+    $allowanceLine =
+        'One shared allowance: ' .
+        $gb($includedMb) .
+        ' included' .
+        ($storage['addon_blocks'] > 0 ? ' + ' . $gb($storage['addon_mb']) . ' from add-ons = ' . $gb($storage['quota_mb']) : '') .
+        '.';
+    $addLabel = 'Add ' . $blockGb . ' GB (' . $money($storage['block_price_pence']) . '/mo)';
 @endphp
 <x-card id="plan" class="mb-6 scroll-mt-6" title="Plan limits & add-ons"
     subtitle="What this site's plan includes, how much of it is used this month, and the storage you've added.">
@@ -18,7 +25,7 @@
                     ['label' => 'Files', 'value' => $storage['files_mb'], 'tone' => 'secondary'],
                 ]" />
                 <p class="mt-1.5 text-xs text-slate-500">
-                    One shared allowance: {{ $gb($includedMb) }} included{{ $storage['addon_blocks'] > 0 ? ' + ' . $gb($storage['addon_mb']) . ' from add-ons = ' . $gb($storage['quota_mb']) : '' }}.
+                    {{ $allowanceLine }}
                     Deploys pause at {{ number_format(config('lifna.storage.hard_block_at', 1.1) * 100) }}%.
                 </p>
             </div>
@@ -56,7 +63,8 @@
                 <iconify-icon icon="lucide:hard-drive-download" class="text-lg text-purple-700"></iconify-icon>
                 <p class="text-sm font-semibold text-slate-900">Storage add-ons</p>
             </div>
-            <p class="mt-1 text-xs text-slate-600">Each add-on adds {{ $blockGb }} GB to this site's storage for {{ $money($storage['block_price_pence']) }}/mo.</p>
+            <p class="mt-1 text-xs text-slate-600">Each add-on adds {{ $blockGb }} GB to this site's storage for
+                {{ $money($storage['block_price_pence']) }}/mo.</p>
 
             <dl class="mt-4 space-y-2 text-sm">
                 <div class="flex justify-between">
@@ -81,7 +89,7 @@
                 <form method="POST" action="{{ route('sites.storage.buy', $site->slug) }}" class="mt-4">
                     @csrf
                     <input type="hidden" name="blocks" value="1">
-                    <x-button variant="primary" size="sm" class="w-full">Add {{ $blockGb }} GB ({{ $money($storage['block_price_pence']) }}/mo)</x-button>
+                    <x-button variant="primary" size="sm" class="w-full">{{ $addLabel }}</x-button>
                 </form>
                 @if ($storage['addon_blocks'] > 0)
                     <form method="POST" action="{{ route('sites.storage.remove', $site->slug) }}" class="mt-2"
@@ -98,7 +106,8 @@
                     <span>Redis cache <span class="text-emerald-700">free</span></span>
                     <span class="font-medium text-slate-900">{{ $site->redis_enabled ? 'On' : 'Off' }}</span>
                 </div>
-                <a href="{{ route('sites.settings', $site->slug) }}#add-ons" class="mt-1 inline-block font-medium text-purple-700 hover:text-purple-900">Manage service add-ons in Settings</a>
+                <a href="{{ route('sites.settings', $site->slug) }}#add-ons" class="mt-1 inline-block font-medium text-purple-700 hover:text-purple-900">Manage
+                    service add-ons in Settings</a>
             </div>
         </div>
     </div>

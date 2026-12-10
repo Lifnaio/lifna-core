@@ -108,7 +108,7 @@ test('usage page shows plan limits and storage add-ons together', function (): v
         ->assertSee('Add 10 GB (£5.00/mo)')
         ->assertSee('Remove an add-on')
         ->assertSee(route('sites.storage.buy', $site->slug), false)
-        ->assertSee('Manage service add-ons in Settings');
+        ->assertSee(route('sites.settings', $site->slug) . '#add-ons', false);
 });
 
 test('usage page hides add-on purchase controls from users who cannot update the site', function (): void {
