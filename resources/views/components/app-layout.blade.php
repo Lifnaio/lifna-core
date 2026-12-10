@@ -258,12 +258,16 @@
                     'href' => route('sites.show', $contextSite->slug),
                     'active' => request()->routeIs('sites.show') || request()->routeIs('environments.show'),
                 ],
-                ...(config('lifna.features.site_tasks') ? [[
-                    'label' => 'Tasks',
-                    'icon' => 'lucide:list-checks',
-                    'href' => route('sites.tasks.index', $contextSite->slug),
-                    'active' => request()->routeIs('sites.tasks.*'),
-                ]] : []),
+                ...config('lifna.features.site_tasks')
+                    ? [
+                        [
+                            'label' => 'Tasks',
+                            'icon' => 'lucide:list-checks',
+                            'href' => route('sites.tasks.index', $contextSite->slug),
+                            'active' => request()->routeIs('sites.tasks.*'),
+                        ],
+                    ]
+                    : [],
                 [
                     'label' => 'Deployments',
                     'icon' => 'lucide:rocket',
