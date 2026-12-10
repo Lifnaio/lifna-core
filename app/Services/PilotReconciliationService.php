@@ -28,7 +28,6 @@ class PilotReconciliationService
             if (! $lock->get()) {
                 throw new RuntimeException('Pilot task is busy; reconciliation will retry.');
             }
-            $resolved = false;
             try {
                 $task->refresh();
                 if (in_array($task->state, [PilotTaskState::Cancelled, PilotTaskState::Resolved, PilotTaskState::Superseded], true)) {
@@ -50,12 +49,11 @@ class PilotReconciliationService
                     throw new RuntimeException('Default branch changed during audit; reconciliation will retry.');
                 }
                 $this->resolve($task, $sha);
-                $resolved = true;
             } finally {
                 $lock->release();
             }
-            // Dispatched after the lock is released: the discard job needs the same lock.
-            if ($resolved && $task->environment_id !== null) {
+            // Only reached when the task was resolved (every skip above `continue`s); dispatched after the lock is released because the discard job needs it.
+            if ($task->environment_id !== null) {
                 DiscardPilotEnvironmentJob::dispatch($task->id, 'Temporary security environment deleted now that the update is on the default branch.')->onQueue('provisioning');
             }
         }
