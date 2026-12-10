@@ -85,7 +85,7 @@ abstract class PilotSecurityNotification extends Notification
             }
             $installed = $this->knownVersions($findings, 'installed_version');
             $fixed = $this->knownVersions($findings, 'fixed_version');
-            usort($fixed, version_compare(...));
+            usort($fixed, fn (string $a, string $b): int => version_compare($a, $b));
 
             $packages[] = [
                 'rank' => $findings[0]->severityRank(),
