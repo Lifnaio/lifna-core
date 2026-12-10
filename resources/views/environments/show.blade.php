@@ -157,7 +157,7 @@
                         <iconify-icon icon="lucide:eraser" class="text-base"></iconify-icon>
                         Clear caches
                     </button>
-                    <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form>
+                    <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
                         @csrf
                         <button type="submit" class="{{ $quickPrimary }}" @disabled($hasActiveAction)>
                             @if ($hasActiveAction)
@@ -266,7 +266,10 @@
                         @endif
 
                         <div data-deployment-queue data-poll-url="{{ route('deployments.queue-status', [$site->slug, $env->slug]) }}">
-                            @include('environments.partials.deployment-queue', ['queued' => $queued])
+                            @include('environments.partials.deployment-queue', [
+                                'queued' => $queued,
+                                'deployInProgress' => $hasActiveAction && $activeAction->type === 'deploy',
+                            ])
                         </div>
 
                         <div class="divide-y divide-slate-100">
@@ -606,14 +609,27 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const deployForm = document.querySelector('[data-deploy-form]');
             const actionSlot = document.querySelector('[data-live-action-slot]');
 
             document.addEventListener('lifna:action-complete', () => window.location.reload());
 
-            deployForm?.addEventListener('submit', async event => {
+            const showDeployInProgress = () => {
+                const primaryButton = document.querySelector('[data-primary-deploy-form] button[type="submit"]');
+                if (primaryButton) {
+                    primaryButton.setAttribute('disabled', 'disabled');
+                    primaryButton.innerHTML = '<iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon> Deploying…';
+                }
+                document.querySelectorAll('[data-deployment-queue] [data-deploy-form] button[type="submit"]').forEach(button => {
+                    button.setAttribute('disabled', 'disabled');
+                    button.textContent = 'Deploy in progress';
+                });
+            };
+
+            // Delegated because the queued-deploy card is re-rendered by the queue poller.
+            document.addEventListener('submit', async event => {
+                const deployForm = event.target.closest?.('[data-deploy-form]');
+                if (!deployForm || !actionSlot) return;
                 event.preventDefault();
-                if (!actionSlot) return;
 
                 const button = deployForm.querySelector('button[type="submit"]');
                 const originalContent = button?.innerHTML;
@@ -633,7 +649,14 @@
 
                     actionSlot.innerHTML = payload.status_html;
                     const panel = actionSlot.querySelector('[data-live-action]');
-                    panel?.focus();
+                    showDeployInProgress();
+                    panel?.scrollIntoView({
+                        block: 'nearest',
+                        behavior: 'smooth'
+                    });
+                    panel?.focus({
+                        preventScroll: true
+                    });
                     window.lifnaPollLiveAction?.(panel);
                 } catch (error) {
                     button?.removeAttribute('disabled');

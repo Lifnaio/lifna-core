@@ -988,6 +988,8 @@ test('rerunning a stopped Pilot run starts a fresh run for the same advisories',
     Queue::fake();
     [$user, $site] = pilotSecurityOwner();
     $task = pilotSecurityTask($site);
+    // Grouped runs carry the audit that created them, as in production.
+    $task->update(['security_audit_id' => $task->finding->security_audit_id]);
     $task->transitionTo(PilotTaskState::NeedsReview, 'Composer could not resolve.');
 
     $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
@@ -999,7 +1001,8 @@ test('rerunning a stopped Pilot run starts a fresh run for the same advisories',
     expect($task->refresh()->state)->toBe(PilotTaskState::Superseded)
         ->and($replacement->state)->toBe(PilotTaskState::Detected)
         ->and($replacement->findings()->pluck('security_findings.id')->all())->toBe([$task->security_finding_id])
-        ->and($replacement->branch)->not->toBe($task->branch);
+        ->and($replacement->branch)->not->toBe($task->branch)
+        ->and($replacement->security_audit_id)->toBe($task->security_audit_id);
     Queue::assertPushed(PreparePilotSecurityUpdateJob::class, fn (PreparePilotSecurityUpdateJob $job): bool => $job->taskId === $replacement->id);
 });
 
@@ -1194,3 +1197,17 @@ test('advisories another run is handling, or that a normal update cannot fix, ar
     expect($task->refresh()->advisoryFindings()->pluck('package')->all())->toBe(['drupal/core'])
         ->and($provisioner->composerUpdates)->toBe($otherRun ? [['drupal/core', 'drupal/core-*']] : [['drupal/core', 'drupal/core-*'], ['drupal/webform']]);
 })->with(['handled by another run' => true, 'not fixed by a normal update' => false]);
+
+test('pilot audit link migration rolls back and migrates again', function (): void {
+    $migration = require database_path('migrations/2026_12_10_000000_allow_reruns_to_share_pilot_audit.php');
+
+    $migration->down();
+    $migration->up();
+
+    $site = Site::factory()->create();
+    $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_audit_id' => $audit->id, 'branch' => 'pilot/a']);
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_audit_id' => $audit->id, 'branch' => 'pilot/b']);
+
+    expect(PilotTask::where('security_audit_id', $audit->id)->count())->toBe(2);
+});
