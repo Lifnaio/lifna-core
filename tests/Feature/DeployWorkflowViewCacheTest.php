@@ -1,6 +1,6 @@
 <?php
 
-test('production deploy retries view caching instead of failing on a raced compiled view', function () {
+test('production deploy retries view caching instead of failing on a raced compiled view', function (): void {
     $workflow = file_get_contents(base_path('.github/workflows/deploy-production.yml'));
 
     expect($workflow)
