@@ -6,7 +6,11 @@
         ->first();
     $hasActiveAction = (bool) $activeAction;
     $deployCount = $site->deployments()->count();
-    $envs = $site->environments;
+    $envs = $site->environments->load('queuedDeployments');
+    $pendingDeployEnvs = $envs
+        ->filter(fn($env) => $env->queuedDeployments->isNotEmpty())
+        ->sortBy(fn($env) => sprintf('%02d-%s', ['production' => 0, 'development' => 1, 'preview' => 2][$env->type] ?? 9, $env->name))
+        ->values();
     $prodEnv = $envs->firstWhere('type', 'production');
     $devEnv = $envs->firstWhere('type', 'development');
     $previews = $envs->where('type', 'preview')->sortBy('name')->values();
@@ -180,10 +184,19 @@
         </x-card>
     @endif
 
-    {{-- Live action strip — visible during provisioning, deploys, syncs, etc. --}}
-    @if ($hasActiveAction)
-        <div class="mb-5">
+    {{-- Live action strip — visible during provisioning, deploys, syncs, etc.
+         "Deploy now" drops its progress card into this slot. --}}
+    <div data-live-action-slot @class(['mb-5' => $hasActiveAction])>
+        @if ($hasActiveAction)
             <x-live-action-strip :action="$activeAction" :site="$site" />
+        @endif
+    </div>
+
+    @if ($pendingDeployEnvs->isNotEmpty())
+        <div class="mb-5 space-y-3">
+            @foreach ($pendingDeployEnvs as $pendingEnv)
+                @include('sites._pending_deploy_banner', ['env' => $pendingEnv, 'site' => $site])
+            @endforeach
         </div>
     @endif
 
@@ -576,4 +589,58 @@
     </div>
 
     @include('components.action-log-modal')
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const actionSlot = document.querySelector('[data-live-action-slot]');
+            let releasedFromBanner = false;
+
+            // The banner is stale once its deploy finishes; the progress card keeps the result visible after reload.
+            document.addEventListener('lifna:action-complete', () => {
+                if (releasedFromBanner) window.location.reload();
+            });
+
+            document.addEventListener('submit', async event => {
+                const deployForm = event.target.closest?.('[data-deploy-form]');
+                if (!deployForm || !actionSlot) return;
+                event.preventDefault();
+
+                const button = deployForm.querySelector('button[type="submit"]');
+                const originalContent = button?.innerHTML;
+                button?.setAttribute('disabled', 'disabled');
+
+                try {
+                    const response = await fetch(deployForm.action, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                        },
+                    });
+                    const payload = await response.json();
+                    if (!response.ok) throw new Error(payload.message || 'Could not start the deployment.');
+
+                    releasedFromBanner = true;
+                    actionSlot.classList.add('mb-5');
+                    actionSlot.innerHTML = payload.status_html;
+                    document.querySelectorAll('[data-deploy-form] button[type="submit"]').forEach(other => {
+                        other.setAttribute('disabled', 'disabled');
+                        other.innerHTML =
+                            '<iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon> Deploying…';
+                    });
+                    const panel = actionSlot.querySelector('[data-live-action]');
+                    panel?.scrollIntoView({
+                        block: 'nearest',
+                        behavior: 'smooth'
+                    });
+                    window.lifnaPollLiveAction?.(panel);
+                } catch (error) {
+                    button?.removeAttribute('disabled');
+                    if (button && originalContent) button.innerHTML = originalContent;
+                    window.alert(error instanceof Error ? error.message : 'Could not start the deployment.');
+                }
+            });
+        });
+    </script>
 </x-app-layout>

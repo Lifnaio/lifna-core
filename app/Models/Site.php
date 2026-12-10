@@ -63,6 +63,47 @@ class Site extends Model
         ];
     }
 
+    public function starterPackage(): string
+    {
+        return $this->drupal_package ?: 'drupal/cms';
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public static function starters(): array
+    {
+        $starters = config('lifna.site_starters');
+        if (! is_array($starters)) {
+            return [];
+        }
+
+        /** @var array<string, array<string, mixed>> $starters */
+        return $starters;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function starter(): ?array
+    {
+        return self::starters()[$this->starterPackage()] ?? null;
+    }
+
+    public function starterInstallProfile(): string
+    {
+        $profile = $this->starter()['install_profile'] ?? null;
+
+        return is_string($profile) && $profile !== '' ? $profile : 'standard';
+    }
+
+    public function starterVersion(): string
+    {
+        $version = $this->starter()['version'] ?? null;
+
+        return is_string($version) ? $version : '';
+    }
+
     public function accessAllowedIps(): array
     {
         return array_values(array_filter($this->access_allowed_ips ?? []));
@@ -144,6 +185,13 @@ class Site extends Model
     public function deployments(): HasMany
     {
         return $this->hasMany(Deployment::class)->latest();
+    }
+
+    /** @return HasMany<Deployment, $this> */
+    public function queuedDeployments(): HasMany
+    {
+        // whereHas drops rows left behind by soft-deleted environments.
+        return $this->hasMany(Deployment::class)->where('status', 'queued')->whereHas('environment');
     }
 
     public function actions(): HasMany
@@ -374,6 +422,15 @@ class Site extends Model
         }
 
         return $this->git_repository_url . '/commit/' . $commitHash;
+    }
+
+    public function gitPullRequestUrl(?int $number): ?string
+    {
+        if ($number === null || ! $this->git_repository_url) {
+            return null;
+        }
+
+        return $this->git_repository_url . '/pull/' . $number;
     }
 
     public function getPreviewUrl(string $branch): string

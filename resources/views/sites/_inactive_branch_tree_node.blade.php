@@ -9,7 +9,7 @@
         <span class="absolute left-0 top-7 h-px w-5 bg-slate-200"></span>
     @endif
 
-    <div class="flex flex-col gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-col gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
                 <span

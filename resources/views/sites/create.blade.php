@@ -1,240 +1,313 @@
-<x-app-layout title="Create a new site">
-    <x-page-header title="Create a new site" subtitle="Provisioning takes about 60 seconds." icon="lucide:plus-circle" :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'New site']]" />
+@php
+    $isFirstSite = $isFirstSite ?? false;
+    $githubRepositories = $githubRepositories ?? [];
+    $githubError = $githubError ?? null;
+    $githubConnected = auth()->user()?->hasGithubConnection();
+    $phpVersions = $phpVersions ?? config('lifna.supported_php_versions');
+    $starters = $starters ?? config('lifna.site_starters');
+    $choices = $starters + [
+        'github' => [
+            'label' => 'Import from GitHub',
+            'icon' => 'lucide:github',
+            'tagline' => 'Existing project',
+            'description' => 'Bring an existing Drupal repository. Lifna clones it and runs composer install.',
+            'highlights' => ['Deploys when you push', 'Production and test branches', 'Private repositories supported'],
+        ],
+    ];
+    $selectedStarter = old('starter') ?: (old('type') === 'github' ? 'github' : old('drupal_package', 'drupal/cms'));
+    $selectedStarter = array_key_exists($selectedStarter, $choices) ? $selectedStarter : 'drupal/cms';
+    $selectedGithubRepository = old('github_repository');
+    $selectedPhp = old('php_version', config('lifna.default_php_version'));
+    $readyForDetails = $selectedStarter !== 'github' || ($githubConnected && filled($selectedGithubRepository));
+    $inputClass = 'block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700';
+@endphp
 
-    <div class="max-w-2xl">
-        @php
-            $isFirstSite = $isFirstSite ?? false;
-            $githubRepositories = $githubRepositories ?? [];
-            $githubError = $githubError ?? null;
-            $githubConnected = auth()->user()?->hasGithubConnection();
-            $selectedType = old('type', 'new');
-            $selectedGithubRepository = old('github_repository');
-            $readyForDetails = $selectedType !== 'github' || ($githubConnected && filled($selectedGithubRepository));
-            $phpVersions = $phpVersions ?? config('lifna.supported_php_versions');
-        @endphp
-        @if ($isFirstSite)
-            <x-card padding="px-6 py-5" class="mb-5 bg-purple-50 border-purple-200">
-                <div class="flex items-start gap-3">
-                    <div class="w-10 h-10 rounded-full bg-purple-700 flex items-center justify-center flex-shrink-0">
-                        <iconify-icon icon="lucide:wand-sparkles" class="text-white text-xl"></iconify-icon>
-                    </div>
-                    <div>
+<x-app-layout title="Create a new site">
+    <x-page-header title="Create a new site" subtitle="Pick a starting point, name it, and Lifna has it running in about a minute." icon="lucide:plus-circle"
+        :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'New site']]" />
+
+    <form method="POST" action="{{ route('sites.store') }}" class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr),340px]" data-create-site-form>
+        @csrf
+
+        <div class="min-w-0 space-y-5">
+            @if ($isFirstSite)
+                <div class="flex items-start gap-3 rounded-xl border border-purple-200 bg-purple-50/70 px-5 py-4">
+                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-700 text-white">
+                        <iconify-icon class="text-lg" icon="lucide:wand-sparkles"></iconify-icon>
+                    </span>
+                    <div class="text-sm">
                         <p class="font-semibold text-slate-900">Quick start picked for you</p>
-                        <p class="text-sm text-slate-700 mt-1">
-                            For your first site we've defaulted to <strong>New Drupal CMS</strong> on a free <code
-                                class="bg-white px-1 rounded">.lifna.io</code> URL. Just give it a name and click create — you can add a custom domain later.
+                        <p class="mt-0.5 text-slate-600">We've selected <strong class="font-semibold text-slate-900">Drupal CMS</strong> on a free
+                            <code class="rounded bg-white px-1 text-xs">.{{ config('lifna.domain') }}</code> URL. Give it a name and create it. You can add a
+                            custom domain later.
                         </p>
                     </div>
                 </div>
-            </x-card>
-        @endif
+            @endif
 
-        <form method="POST" action="{{ route('sites.store') }}" class="space-y-5">
-            @csrf
-
-            <x-card title="How would you like to start?">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    @foreach ([['new', 'lucide:sparkles', 'New Drupal site', 'Drupal CMS with best-practice setup'], ['github', 'lucide:github', 'Import from GitHub', 'Existing Drupal repo']] as [$value, $icon, $label, $desc])
-                        <label class="relative cursor-pointer">
-                            <input type="radio" name="type" value="{{ $value }}" class="sr-only peer"
-                                {{ old('type', 'new') === $value ? 'checked' : '' }}>
-                            <div
-                                class="border-2 border-slate-200 rounded-xl p-4 peer-checked:border-purple-700 peer-checked:bg-purple-50 hover:border-slate-300 transition-colors">
-                                <iconify-icon icon="{{ $icon }}" class="text-2xl text-purple-700 block mb-2"></iconify-icon>
-                                <div class="text-sm font-semibold text-slate-900">{{ $label }}</div>
-                                <div class="text-xs text-slate-500 mt-1">{{ $desc }}</div>
-                            </div>
-                        </label>
-                    @endforeach
-                </div>
-            </x-card>
-
-            <div id="github-import-step" class="{{ $selectedType === 'github' ? '' : 'hidden' }}">
-                <x-card title="GitHub repository" subtitle="Connect GitHub first, then choose the repository Lifna should import.">
-                    <div class="space-y-4">
-                        @if ($githubConnected)
-                            <div>
-                                <label for="github_repository" class="block text-sm font-medium text-slate-700 mb-1">Repository</label>
-                                <select id="github_repository" name="github_repository"
-                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                                    <option value="">Choose a repository</option>
-                                    @foreach ($githubRepositories as $repo)
-                                        <option value="{{ $repo['full_name'] }}" data-default-branch="{{ $repo['default_branch'] }}"
-                                            @selected($selectedGithubRepository === $repo['full_name'])>
-                                            {{ $repo['full_name'] }}{{ $repo['private'] ? ' · private' : '' }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                @if ($githubError)
-                                    <p class="mt-1 text-xs text-amber-700">{{ $githubError }}</p>
-                                @elseif (empty($githubRepositories))
-                                    <p class="mt-1 text-xs text-slate-500">No repositories were returned by GitHub.</p>
-                                @else
-                                    <p class="mt-1 text-xs text-slate-500">Private repositories use your encrypted GitHub connection.</p>
-                                @endif
-                            </div>
-                        @else
-                            <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                    <div class="text-sm text-slate-600">
-                                        <p class="font-semibold text-slate-900">Connect GitHub to choose a repository</p>
-                                        <p class="mt-0.5 text-xs">You will come back here before entering the site name.</p>
-                                    </div>
-                                    @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-                                        <x-button :href="route('github.connect', ['return_to' => 'sites.create'])" variant="secondary" icon="lucide:github" class="whitespace-nowrap">
-                                            Connect GitHub
-                                        </x-button>
-                                    @else
-                                        <span class="text-xs font-medium text-amber-700">GitHub is not configured.</span>
-                                    @endif
-                                </div>
-                            </div>
-                        @endif
+            <x-card title="Choose a starting point" subtitle="Start fresh from a Drupal starter, or bring a repository you already have.">
+                <fieldset>
+                    <legend class="sr-only">Starting point</legend>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        @foreach ($choices as $value => $choice)
+                            <label class="relative block cursor-pointer" data-starter-option="{{ $value }}">
+                                <input type="radio" name="starter" value="{{ $value }}" class="peer sr-only" @checked($selectedStarter === $value)>
+                                <span
+                                    class="flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40">
+                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                                        <iconify-icon class="text-lg" icon="{{ $choice['icon'] }}"></iconify-icon>
+                                    </span>
+                                    <span class="min-w-0 flex-1 pr-5">
+                                        <span class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-semibold text-slate-900">{{ $choice['label'] }}</span>
+                                            <x-badge class="!px-2 !py-0.5" :tone="$loop->first ? 'purple' : 'neutral'">{{ $choice['tagline'] }}</x-badge>
+                                        </span>
+                                        <span class="mt-1 block text-xs leading-relaxed text-slate-500">{{ $choice['description'] }}</span>
+                                    </span>
+                                </span>
+                                <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
+                                    icon="lucide:circle-check"></iconify-icon>
+                            </label>
+                        @endforeach
                     </div>
+                    @error('starter')
+                        <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                    @enderror
+                    @error('drupal_package')
+                        <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                    @enderror
+                </fieldset>
+            </x-card>
+
+            <div id="github-import-step" class="{{ $selectedStarter === 'github' ? '' : 'hidden' }}">
+                <x-card title="GitHub repository" subtitle="Choose the repository Lifna should import.">
+                    @if ($githubConnected)
+                        <label for="github_repository" class="mb-1 block text-sm font-medium text-slate-700">Repository</label>
+                        <select id="github_repository" name="github_repository" class="{{ $inputClass }}">
+                            <option value="">Choose a repository</option>
+                            @foreach ($githubRepositories as $repo)
+                                <option value="{{ $repo['full_name'] }}" data-default-branch="{{ $repo['default_branch'] }}" @selected($selectedGithubRepository === $repo['full_name'])>
+                                    {{ $repo['full_name'] }}{{ $repo['private'] ? ' · private' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('github_repository')
+                            <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                        @enderror
+                        @if ($githubError)
+                            <p class="mt-1 text-xs text-amber-700">{{ $githubError }}</p>
+                        @elseif (empty($githubRepositories))
+                            <p class="mt-1 text-xs text-slate-500">No repositories were returned by GitHub.</p>
+                        @else
+                            <p class="mt-1 text-xs text-slate-500">Private repositories use your encrypted GitHub connection.</p>
+                        @endif
+                    @else
+                        <div
+                            class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div class="text-sm text-slate-600">
+                                <p class="font-semibold text-slate-900">Connect GitHub to choose a repository</p>
+                                <p class="mt-0.5 text-xs">You will come back here before entering the site name.</p>
+                            </div>
+                            @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
+                                <x-button :href="route('github.connect', ['return_to' => 'sites.create'])" variant="secondary" icon="lucide:github" class="whitespace-nowrap">
+                                    Connect GitHub
+                                </x-button>
+                            @else
+                                <span class="text-xs font-medium text-amber-700">GitHub is not configured.</span>
+                            @endif
+                        </div>
+                    @endif
                 </x-card>
             </div>
 
             <div data-site-details class="{{ $readyForDetails ? '' : 'hidden' }}">
                 <x-card title="Site details">
                     <div class="space-y-5">
-                        <div>
-                            <label for="name" class="block text-sm font-medium text-slate-700 mb-1">Site name</label>
-                            <input id="name" name="name" type="text" required placeholder="My Drupal Site" value="{{ old('name') }}"
-                                data-slug-source="name"
-                                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                        </div>
-
-                        <div>
-                            <label for="slug" class="block text-sm font-medium text-slate-700 mb-1">
-                                Site URL <span class="text-slate-400 font-normal text-xs">(generated from the site name)</span>
-                            </label>
-                            <div class="flex rounded-lg shadow-sm">
-                                <span
-                                    class="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">https://</span>
-                                <input id="slug" name="slug" type="text" required readonly value="{{ old('slug') }}" data-slug-target="slug"
-                                    class="flex-1 rounded-none border-slate-300 bg-slate-50 text-slate-700 shadow-sm text-sm cursor-not-allowed font-mono"
-                                    pattern="[a-z0-9\-]+">
-                                <span
-                                    class="inline-flex items-center px-3 rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm">.{{ config('lifna.domain') }}</span>
+                        <div class="grid gap-4 md:grid-cols-2">
+                            <div>
+                                <label for="name" class="mb-1 block text-sm font-medium text-slate-700">Site name</label>
+                                <input id="name" name="name" type="text" required placeholder="My Drupal Site" value="{{ old('name') }}"
+                                    data-slug-source="name" autocomplete="off" class="{{ $inputClass }}">
+                                @error('name')
+                                    <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                                @enderror
                             </div>
-                        </div>
-
-                        <div id="drupal-flavor-block">
-                            <label class="block text-sm font-medium text-slate-700 mb-1">Drupal flavor</label>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                @foreach ([['drupal/cms', 'Drupal CMS', 'Curated distribution with admin UI, recipes, ready-made content types'], ['drupal/recommended-project', 'Drupal core', 'Bare Drupal — start from scratch, add only what you need']] as [$value, $label, $desc])
-                                    <label class="relative cursor-pointer">
-                                        <input type="radio" name="drupal_package" value="{{ $value }}" class="sr-only peer"
-                                            {{ old('drupal_package', 'drupal/cms') === $value ? 'checked' : '' }}>
-                                        <div
-                                            class="border-2 border-slate-200 rounded-xl p-3 peer-checked:border-purple-700 peer-checked:bg-purple-50 hover:border-slate-300 transition-colors">
-                                            <div class="text-sm font-semibold text-slate-900">{{ $label }}</div>
-                                            <div class="text-xs text-slate-500 mt-0.5">{{ $desc }}</div>
-                                        </div>
-                                    </label>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        <div id="import-fields" class="space-y-4 hidden">
-                            <div class="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label for="git_default_branch" class="block text-sm font-medium text-slate-700 mb-1">Production branch</label>
-                                    <input id="git_default_branch" name="git_default_branch" type="text" placeholder="main"
-                                        value="{{ old('git_default_branch', 'main') }}"
-                                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
+                            <div>
+                                <label for="slug" class="mb-1 block text-sm font-medium text-slate-700">
+                                    Site URL <span class="text-xs font-normal text-slate-400">(from the site name)</span>
+                                </label>
+                                <div class="flex rounded-lg shadow-sm">
+                                    <input id="slug" name="slug" type="text" required readonly value="{{ old('slug') }}" data-slug-target="slug"
+                                        pattern="[a-z0-9\-]+" placeholder="my-drupal-site"
+                                        class="min-w-0 flex-1 cursor-not-allowed rounded-l-lg rounded-r-none border-slate-300 bg-slate-50 font-mono text-sm text-slate-700 shadow-sm">
+                                    <span
+                                        class="inline-flex items-center rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 px-3 text-sm text-slate-500">.{{ config('lifna.domain') }}</span>
                                 </div>
-                                <div>
-                                    <label for="git_develop_branch" class="block text-sm font-medium text-slate-700 mb-1">Test branch</label>
-                                    <input id="git_develop_branch" name="git_develop_branch" type="text" placeholder="develop"
-                                        value="{{ old('git_develop_branch', 'develop') }}"
-                                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
-                                </div>
+                                @error('slug')
+                                    <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                                @enderror
                             </div>
                         </div>
+
+                        <div id="import-fields" class="grid gap-4 md:grid-cols-2 {{ $selectedStarter === 'github' ? '' : 'hidden' }}">
+                            <div>
+                                <label for="git_default_branch" class="mb-1 block text-sm font-medium text-slate-700">Production branch</label>
+                                <input id="git_default_branch" name="git_default_branch" type="text" placeholder="main"
+                                    value="{{ old('git_default_branch', 'main') }}" class="{{ $inputClass }} font-mono">
+                            </div>
+                            <div>
+                                <label for="git_develop_branch" class="mb-1 block text-sm font-medium text-slate-700">Test branch</label>
+                                <input id="git_develop_branch" name="git_develop_branch" type="text" placeholder="develop"
+                                    value="{{ old('git_develop_branch', 'develop') }}" class="{{ $inputClass }} font-mono">
+                            </div>
+                        </div>
+
+                        <fieldset class="border-t border-slate-100 pt-5">
+                            <legend class="sr-only">PHP version</legend>
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-700">PHP version</p>
+                                    <p class="mt-0.5 text-xs text-slate-500">You can change this later in site settings.</p>
+                                </div>
+                                <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+                                    @foreach ($phpVersions as $version)
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="php_version" value="{{ $version }}" class="peer sr-only"
+                                                @checked($selectedPhp === $version)>
+                                            <span
+                                                class="block rounded-md px-4 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900 peer-checked:bg-white peer-checked:text-purple-700 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40">PHP
+                                                {{ $version }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </fieldset>
                     </div>
                 </x-card>
-
-                <x-card title="Runtime" class="mt-5">
-                    <label class="block">
-                        <span class="block text-sm font-medium text-slate-700 mb-1">PHP version</span>
-                        <select name="php_version"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                            @foreach ($phpVersions as $version)
-                                <option value="{{ $version }}" @selected(old('php_version', config('lifna.default_php_version')) === $version)>PHP {{ $version }}</option>
-                            @endforeach
-                        </select>
-                    </label>
-                </x-card>
             </div>
+        </div>
 
-            <x-card padding="px-6 py-5" class="bg-purple-50 border-purple-200 {{ $readyForDetails ? '' : 'hidden' }}" data-create-ready-only>
-                <p class="text-sm font-semibold text-slate-900 mb-2">Included free during development</p>
-                <ul class="grid grid-cols-2 sm:grid-cols-3 gap-y-1.5 gap-x-4 text-sm text-slate-700">
-                    @foreach (['Lifna preview URL', 'Git-managed code', 'Deploy pipeline', '60-day free trial', 'Backups', 'Security updates'] as $perk)
+        <aside class="min-w-0 space-y-5 lg:sticky lg:top-6">
+            <x-card title="Summary">
+                @foreach ($choices as $value => $choice)
+                    <div data-starter-summary="{{ $value }}" class="{{ $selectedStarter === $value ? '' : 'hidden' }}">
+                        <div class="flex items-center gap-3">
+                            <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                                <iconify-icon class="text-lg" icon="{{ $choice['icon'] }}"></iconify-icon>
+                            </span>
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-slate-900">{{ $choice['label'] }}</p>
+                                <p class="text-xs text-slate-500">{{ $choice['tagline'] }}</p>
+                            </div>
+                        </div>
+                        <ul class="mt-4 space-y-1.5 text-sm text-slate-700">
+                            @foreach ($choice['highlights'] as $highlight)
+                                <li class="flex items-start gap-2">
+                                    <iconify-icon class="mt-0.5 flex-shrink-0 text-emerald-600" icon="lucide:check"></iconify-icon>
+                                    {{ $highlight }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endforeach
+
+                <dl class="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm">
+                    <div class="flex items-center justify-between gap-3">
+                        <dt class="text-slate-500">URL</dt>
+                        <dd class="min-w-0 truncate font-mono text-xs text-slate-900" data-summary-url>
+                            {{ old('slug') ?: 'your-site' }}.{{ config('lifna.domain') }}</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <dt class="text-slate-500">Runtime</dt>
+                        <dd class="text-slate-900" data-summary-php>PHP {{ $selectedPhp }}</dd>
+                    </div>
+                </dl>
+
+                <p class="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600" data-summary-next>
+                    <iconify-icon class="mt-px flex-shrink-0 text-sm text-slate-400" icon="lucide:info"></iconify-icon>
+                    <span data-next-new class="{{ $selectedStarter === 'github' ? 'hidden' : '' }}">After provisioning you'll finish setup in the Drupal
+                        installer, where you choose
+                        the admin account and any optional recipes.</span>
+                    <span data-next-github class="{{ $selectedStarter === 'github' ? '' : 'hidden' }}">After cloning, install Drupal in the browser or import
+                        a database from your
+                        current host.</span>
+                </p>
+
+                <div class="mt-5 space-y-2 {{ $readyForDetails ? '' : 'hidden' }}" data-create-ready-only>
+                    <x-button variant="primary" iconRight="lucide:arrow-right" class="w-full justify-center">Create site</x-button>
+                    <x-button :href="route('dashboard')" variant="ghost" class="w-full justify-center">Cancel</x-button>
+                </div>
+            </x-card>
+
+            <div class="rounded-xl border border-purple-200 bg-purple-50/60 px-5 py-4">
+                <p class="text-sm font-semibold text-slate-900">Included free during development</p>
+                <ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-slate-700">
+                    @foreach (['Lifna preview URL', 'Git-managed code', 'Deploy pipeline', config('lifna.free_trial_days') . '-day free trial', 'Backups', 'Security updates'] as $perk)
                         <li class="flex items-center gap-1.5">
-                            <iconify-icon icon="lucide:check-circle-2" class="text-emerald-600"></iconify-icon> {{ $perk }}
+                            <iconify-icon class="flex-shrink-0 text-emerald-600" icon="lucide:check-circle-2"></iconify-icon> {{ $perk }}
                         </li>
                     @endforeach
                 </ul>
-                <p class="mt-3 text-xs text-slate-500">£25/month when you add a custom domain and go live.</p>
-            </x-card>
-
-            <div class="flex gap-3 {{ $readyForDetails ? '' : 'hidden' }}" data-create-ready-only>
-                <x-button :href="route('dashboard')" variant="secondary" class="flex-1 justify-center">Cancel</x-button>
-                <x-button variant="primary" iconRight="lucide:arrow-right" class="flex-1 justify-center">Create site</x-button>
+                <p class="mt-3 text-xs text-slate-500">£{{ number_format(config('lifna.base_price_pence') / 100, 0) }}/month when you add a custom domain and
+                    go live.</p>
             </div>
-        </form>
-    </div>
+        </aside>
+    </form>
 
     <script>
-        const slugifySiteName = s => s.toString().toLowerCase().trim()
-            .replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
-
-        function syncTypeUI() {
-            const checked = document.querySelector('input[name="type"]:checked');
-            const type = checked ? checked.value : 'new';
-            const isNew = type === 'new';
-            const isGithub = type === 'github';
-            const repo = document.getElementById('github_repository');
-            const repoSelected = Boolean(repo && repo.value);
-            const readyForDetails = isNew || (isGithub && repoSelected);
-
-            document.getElementById('github-import-step')?.classList.toggle('hidden', !isGithub);
-            document.querySelector('[data-site-details]')?.classList.toggle('hidden', !readyForDetails);
-            document.querySelectorAll('[data-create-ready-only]').forEach(el => el.classList.toggle('hidden', !readyForDetails));
-            document.getElementById('import-fields')?.classList.toggle('hidden', !isGithub);
-            document.getElementById('drupal-flavor-block')?.classList.toggle('hidden', !isNew);
-        }
-        document.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener('change', syncTypeUI));
-        syncTypeUI();
         (function() {
+            const domain = @json(config('lifna.domain'));
+            const slugifySiteName = s => s.toString().toLowerCase().trim()
+                .replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
+            const name = document.getElementById('name');
+            const slug = document.getElementById('slug');
             const repo = document.getElementById('github_repository');
             const branch = document.getElementById('git_default_branch');
-            if (!repo) return;
-            const syncRepoFields = () => {
+            const toggle = (el, hidden) => el?.classList.toggle('hidden', hidden);
+
+            function syncSummary() {
+                document.querySelector('[data-summary-url]').textContent = (slug.value || 'your-site') + '.' + domain;
+                const php = document.querySelector('input[name="php_version"]:checked');
+                document.querySelector('[data-summary-php]').textContent = php ? 'PHP ' + php.value : '';
+            }
+
+            function syncStarterUI() {
+                const starter = document.querySelector('input[name="starter"]:checked')?.value || 'drupal/cms';
+                const isGithub = starter === 'github';
+                const readyForDetails = !isGithub || Boolean(repo && repo.value);
+
+                toggle(document.getElementById('github-import-step'), !isGithub);
+                toggle(document.getElementById('import-fields'), !isGithub);
+                toggle(document.querySelector('[data-site-details]'), !readyForDetails);
+                document.querySelectorAll('[data-create-ready-only]').forEach(el => toggle(el, !readyForDetails));
+                document.querySelectorAll('[data-starter-summary]').forEach(el => toggle(el, el.dataset.starterSummary !== starter));
+                toggle(document.querySelector('[data-next-new]'), isGithub);
+                toggle(document.querySelector('[data-next-github]'), !isGithub);
+            }
+
+            document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListener('change', syncStarterUI));
+            document.querySelectorAll('input[name="php_version"]').forEach(r => r.addEventListener('change', syncSummary));
+            name?.addEventListener('input', () => {
+                slug.value = slugifySiteName(name.value);
+                syncSummary();
+            });
+
+            repo?.addEventListener('change', () => {
                 const selected = repo.options[repo.selectedIndex];
-                const name = document.getElementById('name');
-                const slug = document.getElementById('slug');
                 if (repo.value && selected) {
                     if (branch && selected.dataset.defaultBranch) branch.value = selected.dataset.defaultBranch;
                     if (name && !name.value) {
                         name.value = repo.value.split('/').pop().replace(/[-_]+/g, ' ');
-                        if (slug) slug.value = slugifySiteName(name.value);
+                        slug.value = slugifySiteName(name.value);
                     }
                 }
-                syncTypeUI();
-            };
-            repo.addEventListener('change', syncRepoFields);
-            syncRepoFields();
-        })();
-        (function() {
-            const name = document.getElementById('name');
-            const slug = document.getElementById('slug');
-            if (!name || !slug) return;
-            name.addEventListener('input', () => {
-                slug.value = slugifySiteName(name.value);
+                syncStarterUI();
+                syncSummary();
             });
+
+            if (repo?.value) repo.dispatchEvent(new Event('change'));
+            syncStarterUI();
+            syncSummary();
         })();
     </script>
 </x-app-layout>

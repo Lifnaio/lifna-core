@@ -5,7 +5,8 @@
         <a href="{{ route('admin.interest') }}"
             class="rounded-lg px-3 py-1.5 font-semibold {{ $showSpam ? 'text-slate-600 hover:bg-slate-100' : 'bg-purple-50 text-purple-800' }}">Inbox</a>
         <a href="{{ route('admin.interest', ['spam' => 1]) }}"
-            class="rounded-lg px-3 py-1.5 font-semibold {{ $showSpam ? 'bg-purple-50 text-purple-800' : 'text-slate-600 hover:bg-slate-100' }}">{{ 'Spam (' . $spamCount . ')' }}</a>
+            class="rounded-lg px-3 py-1.5 font-semibold {{ $showSpam ? 'bg-purple-50 text-purple-800' : 'text-slate-600 hover:bg-slate-100' }}">Spam
+            ({{ $spamCount }})</a>
     </div>
 
     <x-card padding="p-0">

@@ -13,6 +13,38 @@ return [
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
     'default_php_version' => env('LIFNA_DEFAULT_PHP_VERSION', '8.4'),
     'supported_php_versions' => ['8.3', '8.4'],
+    // Composer project templates a new site can start from. `version` pins the
+    // create-project constraint so tenant installs stay reproducible; recipe
+    // wreckage from untracked upgrades is far harder to heal than a stale pin.
+    'site_starters' => [
+        'drupal/cms' => [
+            'label' => 'Drupal CMS',
+            'icon' => 'lucide:sparkles',
+            'tagline' => 'Recommended',
+            'description' => 'Drupal with a modern admin, smart defaults and site templates you pick in the installer.',
+            'highlights' => ['Pick a site template in the installer', 'SEO, forms and media recipes', 'Modern admin experience'],
+            'install_profile' => 'drupal_cms_installer',
+            'version' => '^2.1.0',
+        ],
+        'centarro/commerce-kickstart-project' => [
+            'label' => 'Commerce Kickstart',
+            'icon' => 'lucide:shopping-cart',
+            'tagline' => 'Online store',
+            'description' => 'Drupal Commerce with a storefront theme, product catalogue, cart and checkout ready to go.',
+            'highlights' => ['Products, cart and checkout', 'Optional shipping recipe', 'Demo store recipe included'],
+            'install_profile' => 'commerce_kickstart',
+            'version' => '^5.2',
+        ],
+        'drupal/recommended-project' => [
+            'label' => 'Drupal core',
+            'icon' => 'lucide:box',
+            'tagline' => 'Start from scratch',
+            'description' => 'Bare Drupal with the standard profile. Add only the modules you need.',
+            'highlights' => ['Standard install profile', 'Smallest codebase', 'Full control over modules'],
+            'install_profile' => 'standard',
+            'version' => '',
+        ],
+    ],
     'legal' => [
         'company_name' => env('LIFNA_LEGAL_COMPANY_NAME', 'Lifna'),
         'trading_name' => env('LIFNA_LEGAL_TRADING_NAME', 'Lifna'),
