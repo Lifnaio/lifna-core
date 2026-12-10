@@ -28,11 +28,19 @@ class InterestRegistration extends Model
         ];
     }
 
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopeNotSpam(Builder $query): Builder
     {
         return $query->whereNull('spam_at');
     }
 
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopeSpam(Builder $query): Builder
     {
         return $query->whereNotNull('spam_at');
