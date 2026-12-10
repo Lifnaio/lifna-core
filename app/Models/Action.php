@@ -294,6 +294,53 @@ class Action extends Model
         };
     }
 
+    public function getCommitSubjectAttribute(): ?string
+    {
+        $raw = match ($this->type) {
+            'code_push' => $this->message,
+            'deploy' => $this->metadata['commit_message'] ?? null,
+            default => null,
+        };
+        if (! is_string($raw) || trim($raw) === '' || $raw === 'Push received from GitHub.') {
+            return null;
+        }
+
+        $lines = array_values(array_filter(array_map(trim(...), preg_split('/\R/', $raw) ?: []), fn (string $line): bool => $line !== ''));
+        $subject = $lines[0];
+
+        // GitHub merge commits lead with "Merge pull request #N from owner/branch"; the PR title on the next line is what people recognise.
+        if (preg_match('/^Merge pull request (#\d+) from \S+$/', $subject, $m) && isset($lines[1])) {
+            return $m[1] . ' ' . $lines[1];
+        }
+
+        return $subject;
+    }
+
+    public function getDurationLabelAttribute(): ?string
+    {
+        if ($this->duration_seconds === null || $this->type === 'code_push') {
+            return null;
+        }
+
+        return $this->duration_seconds < 60
+            ? $this->duration_seconds . 's'
+            : intdiv($this->duration_seconds, 60) . 'm ' . ($this->duration_seconds % 60) . 's';
+    }
+
+    /** Extra line under the title; null when the message only repeats what the title and meta row already say. */
+    public function getActivityDetailAttribute(): ?string
+    {
+        $message = is_string($this->message) ? trim($this->message) : '';
+        if ($message === '' || strcasecmp(rtrim($message, '.'), $this->activity_title) === 0 || $this->type === 'code_push') {
+            return null;
+        }
+        if ($this->status === 'success' && in_array($this->type, ['deploy', 'cron'], true)) {
+            return null;
+        }
+
+        return $message;
+    }
+
     /**
      * Human-friendly title — stronger than the raw `message`. We try to make a
      * verb phrase out of the type ("Cache rebuild", "Deploy") and append the

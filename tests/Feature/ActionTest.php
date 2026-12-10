@@ -195,3 +195,37 @@ test('activity index shows all site activity and filters server side', function 
         ->assertSee('drush cron failed.')
         ->assertDontSee('Deploy completed successfully.');
 });
+
+test('commit subject uses the pull request title for github merge commits', function (): void {
+    $action = new Action([
+        'type' => 'code_push',
+        'status' => 'success',
+        'message' => "Merge pull request #3 from c-archer/pilot/security/run-549\n\nSecurity: update twig/twig, drupal/core",
+    ]);
+
+    expect($action->commit_subject)->toBe('#3 Security: update twig/twig, drupal/core');
+});
+
+test('commit subject keeps the first line of an ordinary commit message', function (): void {
+    $action = new Action(['type' => 'deploy', 'status' => 'success', 'metadata' => ['commit_message' => "Fix footer\n\nLonger body"]]);
+
+    expect($action->commit_subject)->toBe('Fix footer');
+});
+
+test('activity detail hides messages that repeat the title and meta row', function (): void {
+    $deploy = new Action(['type' => 'deploy', 'status' => 'success', 'message' => 'Deploy main to main completed in 63s.']);
+    $cron = new Action(['type' => 'cron', 'status' => 'success', 'message' => 'Cron ran for jane/main.']);
+    $failed = new Action(['type' => 'cron', 'status' => 'failed', 'message' => 'Drush command terminated abnormally.']);
+    $backup = new Action(['type' => 'backup', 'status' => 'success', 'message' => 'Backup completed.']);
+
+    expect($deploy->activity_detail)->toBeNull()
+        ->and($cron->activity_detail)->toBeNull()
+        ->and($backup->activity_detail)->toBeNull()
+        ->and($failed->activity_detail)->toBe('Drush command terminated abnormally.');
+});
+
+test('duration label formats seconds and minutes and skips code pushes', function (): void {
+    expect((new Action(['type' => 'deploy', 'duration_seconds' => 63]))->duration_label)->toBe('1m 3s')
+        ->and((new Action(['type' => 'cron', 'duration_seconds' => 4]))->duration_label)->toBe('4s')
+        ->and((new Action(['type' => 'code_push', 'duration_seconds' => 0]))->duration_label)->toBeNull();
+});

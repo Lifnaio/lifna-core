@@ -638,3 +638,44 @@ test('failed environment page surfaces the current issue', function (): void {
         ->assertSee('View error log')
         ->assertDontSee('Last health check');
 });
+
+test('recent activity shows type icons, collapses cron runs and trims commit messages', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['name' => 'main', 'slug' => 'main', 'status' => 'active']);
+
+    $make = fn (array $attrs, int $minutesAgo) => Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'status' => 'success',
+        'created_at' => now()->subMinutes($minutesAgo),
+        'updated_at' => now()->subMinutes($minutesAgo),
+        ...$attrs,
+    ]);
+
+    $make(['type' => 'deploy', 'message' => 'Deploy main to main completed in 63s.', 'duration_seconds' => 63, 'metadata' => ['branch' => 'main']], 2);
+    $make(['type' => 'cron', 'message' => 'Cron ran for jane/main.'], 7);
+    $make(['type' => 'code_push', 'message' => "Merge pull request #3 from c-archer/run-549\n\nSecurity: update twig/twig", 'metadata' => [
+        'branch' => 'main', 'commit_hash' => '75c09d77f9abcdef', 'commit_url' => 'https://github.com/c-archer/jane/commit/75c09d77f9abcdef', 'deployment_status' => 'deployed',
+    ]], 19);
+    foreach ([31, 46, 60] as $minutes) {
+        $make(['type' => 'cron', 'message' => 'Cron ran for jane/main.'], $minutes);
+    }
+
+    $response = $this->actingAs($user)->get(route('environments.show', [$site->slug, $env->slug]))->assertOk();
+
+    $response->assertSee('icon="lucide:rocket"', false)
+        ->assertSee('icon="lucide:clock-3"', false)
+        ->assertSee('icon="lucide:github"', false)
+        ->assertSee('1m 3s')
+        ->assertDontSee('completed in 63s.')
+        ->assertDontSee('Cron ran for jane/main.')
+        ->assertSee('#3 Security: update twig/twig')
+        ->assertSee('75c09d7')
+        ->assertSee('Deployed')
+        ->assertSee('3 runs')
+        ->assertSee('Show all 3 runs')
+        ->assertSee('View all activity');
+
+    expect(substr_count((string) $response->getContent(), 'data-activity-row'))->toBe(4);
+});
