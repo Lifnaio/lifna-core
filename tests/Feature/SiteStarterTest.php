@@ -165,7 +165,7 @@ SH);
         ->and($calls)->toContain('--no-install')
         ->and($calls)->toContain('bin-dir vendor/bin');
 
-    exec('rm -rf ' . escapeshellarg($root));
+    exec('rm -rf ' . escapeshellarg((string) $root));
 });
 
 test('runner reports the real composer error and leaves no scratch behind', function (): void {
@@ -181,5 +181,5 @@ SH);
         ->and(glob("{$root}/tmp/lifna-scaffold.*"))->toBe([])
         ->and(file_exists("{$root}/html/composer.json"))->toBeFalse();
 
-    exec('rm -rf ' . escapeshellarg($root));
+    exec('rm -rf ' . escapeshellarg((string) $root));
 });
