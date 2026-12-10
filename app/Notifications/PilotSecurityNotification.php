@@ -85,7 +85,12 @@ abstract class PilotSecurityNotification extends Notification
             }
             $installed = $this->knownVersions($findings, 'installed_version');
             $fixed = $this->knownVersions($findings, 'fixed_version');
-            usort($fixed, fn (string $a, string $b): int => version_compare($a, $b));
+            $highestFixed = null;
+            foreach ($fixed as $version) {
+                if ($highestFixed === null || version_compare($version, $highestFixed, '>')) {
+                    $highestFixed = $version;
+                }
+            }
 
             $packages[] = [
                 'rank' => $findings[0]->severityRank(),
@@ -95,7 +100,7 @@ abstract class PilotSecurityNotification extends Notification
                     'severity' => $this->severityLabel($findings[0]),
                     'breakdown' => implode(', ', array_map(fn (string $label, int $count): string => $count . ' ' . strtolower($label), array_keys($breakdown), $breakdown)),
                     'from' => count($installed) === 1 ? $installed[0] : null,
-                    'to' => $fixed === [] ? null : $fixed[count($fixed) - 1],
+                    'to' => $highestFixed,
                     'advisories' => array_map(fn (SecurityFinding $finding): array => [
                         'severity' => $this->severityLabel($finding),
                         'title' => $finding->shortTitle(),
