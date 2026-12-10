@@ -5,7 +5,8 @@
         <a href="{{ route('admin.interest') }}"
             class="rounded-lg px-3 py-1.5 font-semibold {{ $showSpam ? 'text-slate-600 hover:bg-slate-100' : 'bg-purple-50 text-purple-800' }}">Inbox</a>
         <a href="{{ route('admin.interest', ['spam' => 1]) }}"
-            class="rounded-lg px-3 py-1.5 font-semibold {{ $showSpam ? 'bg-purple-50 text-purple-800' : 'text-slate-600 hover:bg-slate-100' }}">Spam ({{ $spamCount }})</a>
+            class="rounded-lg px-3 py-1.5 font-semibold {{ $showSpam ? 'bg-purple-50 text-purple-800' : 'text-slate-600 hover:bg-slate-100' }}">Spam
+            ({{ $spamCount }})</a>
     </div>
 
     <x-card padding="p-0">
@@ -59,14 +60,16 @@
                                         onsubmit="return confirm('Delete this request permanently? This cannot be undone.')">
                                         @csrf
                                         @method('DELETE')
-                                        <x-button size="sm" variant="ghost" icon="lucide:trash-2" aria-label="Delete request from {{ $registration->email }}">Delete</x-button>
+                                        <x-button size="sm" variant="ghost" icon="lucide:trash-2"
+                                            aria-label="Delete request from {{ $registration->email }}">Delete</x-button>
                                     </form>
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-5 py-12 text-center text-sm text-slate-500">{{ $showSpam ? 'No requests marked as spam.' : 'No interest registrations yet.' }}</td>
+                            <td colspan="7" class="px-5 py-12 text-center text-sm text-slate-500">
+                                {{ $showSpam ? 'No requests marked as spam.' : 'No interest registrations yet.' }}</td>
                         </tr>
                     @endforelse
                 </tbody>
