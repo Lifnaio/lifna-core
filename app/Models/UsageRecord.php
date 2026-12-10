@@ -5,9 +5,6 @@ namespace App\Models;
 use App\Services\UsageService;
 use Illuminate\Database\Eloquent\Model;
 
-/**
- * @property-read Site|null $site
- */
 class UsageRecord extends Model
 {
     protected $fillable = [
@@ -106,7 +103,7 @@ class UsageRecord extends Model
 
     private function storageQuotaBytes(): float
     {
-        $site = $this->site;
+        $site = $this->getRelationValue('site');
         if (! $site instanceof Site) {
             return 0.0;
         }
