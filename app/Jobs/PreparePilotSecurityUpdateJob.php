@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Notifications\PilotSecurityNeedsReviewNotification;
 use App\Notifications\PilotSecurityReadyNotification;
 use App\Services\BackupService;
+use App\Services\ComposerAuditParser;
 use App\Services\DatabaseSanitizerService;
 use App\Services\GitHubService;
 use App\Services\PilotEnvironmentService;
@@ -153,6 +154,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $update = $provisioner->runComposerUpdate($environment, $packages);
                 $this->validation($task, 'composer_update', $update);
                 $this->assertSuccessful($update, 'Targeted Composer update');
+                $findings = $this->includeOtherFixableAdvisories($task, $findings, $provisioner, $environment);
                 $this->applyMajorUpgrades($task, $findings, $provisioner, $environment);
                 foreach ($findings as $finding) {
                     $this->recordUpdatedVersion($finding, $provisioner, $environment);
@@ -725,9 +727,8 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
      */
     private function applyMajorUpgrades(PilotTask $task, \Illuminate\Support\Collection $findings, SiteProvisioningService $provisioner, Environment $environment): void
     {
-        $audit = $provisioner->runComposerAudit($environment);
-        $report = json_decode(is_scalar($audit['output'] ?? null) ? (string) $audit['output'] : '', true);
-        if (! ($audit['success'] ?? false) || ! is_array($report)) {
+        $report = $this->auditReport($provisioner, $environment);
+        if ($report === null) {
             // The Testing stage audits again and reports a missing report properly.
             return;
         }
@@ -751,9 +752,29 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
             $major = $versions['latest_major'];
             $direct = $this->isRootRequirement($finding->package, $provisioner, $environment);
+            $dependents = $this->dependentsOf($finding->package, $provisioner, $environment);
+            if ($dependents !== []) {
+                // A dependent such as drupal/smtp often has a newer release that already
+                // allows the fixed major, which needs no composer.json change at all.
+                $before = $this->installedVersions($dependents, $provisioner, $environment);
+                $update = $provisioner->runComposerUpdate($environment, [$finding->package, ...$dependents]);
+                $recheck = ($update['success'] ?? false) ? $this->auditReport($provisioner, $environment) : null;
+                if ($recheck !== null && ! $this->advisoryStillReported($recheck, $finding)) {
+                    $installed = $this->installedAndLatest($finding->package, $provisioner, $environment)['installed'] ?? "{$major}.x";
+                    $after = $this->installedVersions($dependents, $provisioner, $environment);
+                    $moved = collect($dependents)
+                        ->filter(fn (string $dependent): bool => ($before[$dependent] ?? null) !== ($after[$dependent] ?? null))
+                        ->map(fn (string $dependent): string => "{$dependent} " . ($before[$dependent] ?? '?') . ' → ' . ($after[$dependent] ?? '?'))
+                        ->implode(', ');
+                    $upgrades[] = "{$finding->package}: {$versions['installed']} → {$installed} (" . ($moved !== '' ? "by updating {$moved}; " : '') . 'composer.json unchanged)';
+
+                    continue;
+                }
+            }
+
             $constraint = $provisioner->updateComposerConstraints($environment, [$finding->package => "^{$major}.0"]);
             $this->assertSuccessful($constraint, "Composer constraint change for {$finding->package}");
-            $update = $provisioner->runComposerUpdate($environment, [$finding->package]);
+            $update = $provisioner->runComposerUpdate($environment, [$finding->package, ...$dependents]);
             if (! ($update['success'] ?? false)) {
                 $whyNot = $provisioner->runBuildCommand($environment, 'composer why-not ' . escapeshellarg($finding->package) . ' ' . escapeshellarg("{$major}.0") . ' --no-interaction');
                 $blockers = trim(is_scalar($whyNot['output'] ?? null) ? (string) $whyNot['output'] : '');
@@ -778,6 +799,86 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 'message' => 'Only a new major version fixes this advisory, so Pilot upgraded it: ' . implode('; ', $upgrades),
             ]);
         }
+    }
+
+    /**
+     * Advisories can reach a site after its run was created, so the preview's own audit
+     * picks up any other package that a normal update fixes and no other run handles.
+     *
+     * @param  \Illuminate\Support\Collection<int, SecurityFinding>  $findings
+     * @return \Illuminate\Support\Collection<int, SecurityFinding>
+     */
+    private function includeOtherFixableAdvisories(PilotTask $task, \Illuminate\Support\Collection $findings, SiteProvisioningService $provisioner, Environment $environment): \Illuminate\Support\Collection
+    {
+        $report = $this->auditReport($provisioner, $environment);
+        $auditId = $task->security_audit_id ?? $findings->first()?->security_audit_id;
+        if ($report === null || $auditId === null) {
+            return $findings;
+        }
+
+        $handled = $findings->pluck('package')->all();
+        $extra = [];
+        foreach (app(ComposerAuditParser::class)->parse($report) as $data) {
+            if (in_array($data['package'], $handled, true)) {
+                continue;
+            }
+            if (str_starts_with($data['package'], 'drupal/core')) {
+                continue;
+            }
+            $finding = SecurityFinding::query()
+                ->where('site_id', $task->site_id)
+                ->where('package', $data['package'])
+                ->where('advisory_id', $data['advisory_id'])
+                ->latest('id')
+                ->first() ?? SecurityFinding::create([
+                    ...$data,
+                    'site_id' => $task->site_id,
+                    'security_audit_id' => $auditId,
+                    'status' => 'actionable',
+                    'detected_at' => now(),
+                ]);
+            if (! $this->handledByAnotherRun($task, $finding)) {
+                $extra[$finding->id] = $finding;
+            }
+        }
+        if ($extra === []) {
+            return $findings;
+        }
+
+        $packages = collect($extra)->pluck('package')->unique()->values()->all();
+        $update = $provisioner->runComposerUpdate($environment, collect($packages)->flatMap(fn (string $package): array => $this->updatePackages($package))->unique()->values()->all());
+        $recheck = ($update['success'] ?? false) ? $this->auditReport($provisioner, $environment) : null;
+        if ($recheck === null) {
+            return $findings;
+        }
+        // Only keep what the update actually fixed; anything harder stays for its own run.
+        $fixed = collect($extra)->reject(fn (SecurityFinding $finding): bool => $this->advisoryStillReported($recheck, $finding));
+        if ($fixed->isEmpty()) {
+            return $findings;
+        }
+
+        $legacy = $task->findings()->exists() ? [] : $findings->pluck('id')->all();
+        $task->findings()->syncWithoutDetaching([...$legacy, ...$fixed->keys()->all()]);
+        $task->events()->create([
+            'site_id' => $task->site_id,
+            'type' => 'advisories_included',
+            'status' => $task->state->value,
+            'message' => 'Pilot also fixed ' . $fixed->count() . ' ' . str('advisory')->plural($fixed->count()) . ' for ' . $fixed->pluck('package')->unique()->implode(', ') . ' that the preview audit found.',
+        ]);
+
+        return $task->refresh()->advisoryFindings();
+    }
+
+    private function handledByAnotherRun(PilotTask $task, SecurityFinding $finding): bool
+    {
+        return PilotTask::query()
+            ->where('site_id', $task->site_id)
+            ->whereKeyNot($task->id)
+            ->where('type', 'security_update')
+            ->whereNotIn('state', [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved])
+            ->where(fn ($query) => $query->where('security_finding_id', $finding->id)
+                ->orWhereHas('findings', fn ($query) => $query->whereKey($finding->id)))
+            ->exists();
     }
 
     /** @return array{installed: string, latest: string, installed_major: int, latest_major: int}|null */
@@ -806,14 +907,61 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
     private function isRootRequirement(string $package, SiteProvisioningService $provisioner, Environment $environment): bool
     {
-        $file = $provisioner->runBuildCommand($environment, 'cat composer.json');
-        $json = json_decode(is_scalar($file['output'] ?? null) ? (string) $file['output'] : '', true);
-        if (! is_array($json)) {
-            return false;
-        }
+        $json = $this->rootComposerJson($provisioner, $environment);
 
         return (is_array($json['require'] ?? null) && array_key_exists($package, $json['require']))
             || (is_array($json['require-dev'] ?? null) && array_key_exists($package, $json['require-dev']));
+    }
+
+    /** @return array<mixed> */
+    private function rootComposerJson(SiteProvisioningService $provisioner, Environment $environment): array
+    {
+        $file = $provisioner->runBuildCommand($environment, 'cat composer.json');
+        $json = json_decode(is_scalar($file['output'] ?? null) ? (string) $file['output'] : '', true);
+
+        return is_array($json) ? $json : [];
+    }
+
+    /** @return list<string> */
+    private function dependentsOf(string $package, SiteProvisioningService $provisioner, Environment $environment): array
+    {
+        $result = $provisioner->runBuildCommand($environment, 'composer depends ' . escapeshellarg($package) . ' --no-interaction');
+        if (! ($result['success'] ?? false)) {
+            return [];
+        }
+        $root = $this->rootComposerJson($provisioner, $environment)['name'] ?? null;
+        preg_match_all('/^\s*([a-z0-9_.-]+\/[a-z0-9_.-]+)\s+\S+\s+requires\b/mi', is_scalar($result['output'] ?? null) ? (string) $result['output'] : '', $matches);
+
+        return array_values(array_unique(array_filter(
+            $matches[1],
+            fn (string $name): bool => $name !== $root && $name !== $package && ! str_starts_with($name, 'drupal/core'),
+        )));
+    }
+
+    /**
+     * @param  list<string>  $packages
+     * @return array<string, string>
+     */
+    private function installedVersions(array $packages, SiteProvisioningService $provisioner, Environment $environment): array
+    {
+        $versions = [];
+        foreach ($packages as $package) {
+            $installed = $this->installedAndLatest($package, $provisioner, $environment)['installed'] ?? null;
+            if ($installed !== null) {
+                $versions[$package] = $installed;
+            }
+        }
+
+        return $versions;
+    }
+
+    /** @return array<mixed>|null */
+    private function auditReport(SiteProvisioningService $provisioner, Environment $environment): ?array
+    {
+        $audit = $provisioner->runComposerAudit($environment);
+        $report = json_decode(is_scalar($audit['output'] ?? null) ? (string) $audit['output'] : '', true);
+
+        return ($audit['success'] ?? false) && is_array($report) ? $report : null;
     }
 
     private function blockedUpdateReason(SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): string
