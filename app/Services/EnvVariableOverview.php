@@ -28,7 +28,7 @@ class EnvVariableOverview
             'label' => 'Project',
             'url' => route('sites.env-vars', $site->slug),
             'count' => count($site->getEnvVarsDecrypted()),
-            'active' => $current === null,
+            'active' => ! $current instanceof Environment,
         ]];
 
         foreach ($this->environments($site) as $env) {
