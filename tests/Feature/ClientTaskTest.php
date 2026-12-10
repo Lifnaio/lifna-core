@@ -16,6 +16,7 @@ use Spatie\Permission\Models\Role;
 beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'agency', 'guard_name' => 'web']);
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
+    config(['lifna.features.site_tasks' => true]);
 });
 
 test('agency owner can create a client task with a draft preview environment', function (): void {
@@ -246,4 +247,40 @@ test('site owner can approve a client-pay task directly', function (): void {
 
     expect($task->fresh()->approved_by)->toBe($client->id);
     expect($task->fresh()->status)->toBe('approved');
+});
+
+test('site tasks page and nav link are hidden when the feature is off', function (): void {
+    config(['lifna.features.site_tasks' => false]);
+    $owner = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->create(['user_id' => $owner->id, 'slug' => 'settle-railway']);
+    Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'is_primary' => true,
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertDontSee(route('sites.tasks.index', $site->slug));
+
+    $this->actingAs($owner)
+        ->get(route('sites.tasks.index', $site->slug))
+        ->assertNotFound();
+
+    $this->actingAs($owner)
+        ->post(route('sites.tasks.store', $site->slug), [
+            'title' => 'Fix slow checkout',
+            'prompt' => 'We found a bottleneck in custom code causing checkout to be slow.',
+        ])
+        ->assertNotFound();
+
+    expect(ClientTask::count())->toBe(0);
+});
+
+test('site tasks feature is off by default', function (): void {
+    $config = require base_path('config/lifna.php');
+
+    expect($config['features']['site_tasks'])->toBeFalse();
 });

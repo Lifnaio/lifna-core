@@ -34,6 +34,9 @@ return [
         'openai_base_url' => env('LIFNA_OPENAI_BASE_URL', 'https://api.openai.com/v1'),
         'client_task_model' => env('LIFNA_CLIENT_TASK_AI_MODEL', 'gpt-5.6-terra'),
     ],
+    'features' => [
+        'site_tasks' => (bool) env('LIFNA_SITE_TASKS_ENABLED', false),
+    ],
     'admin' => [
         'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
         'password' => env('ADMIN_PASSWORD'),
