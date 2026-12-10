@@ -19,9 +19,12 @@
                     @endif
                 </ul>
             </div>
-            <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $env->slug]) }}" class="w-full pl-14 sm:w-auto sm:pl-0">
+            <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $env->slug]) }}" class="w-full pl-14 sm:w-auto sm:pl-0"
+                data-deploy-form>
                 @csrf
-                <x-button variant="warning">Deploy {{ $queued->count() === 1 ? 'now' : $queued->count() . ' changes' }}</x-button>
+                <x-button variant="warning" :disabled="$deployInProgress ?? false">
+                    {{ $deployInProgress ?? false ? 'Deploy in progress' : 'Deploy ' . ($queued->count() === 1 ? 'now' : $queued->count() . ' changes') }}
+                </x-button>
             </form>
         </div>
     </x-card>
