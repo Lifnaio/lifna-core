@@ -5,6 +5,9 @@ namespace App\Models;
 use App\Services\UsageService;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property-read Site|null $site
+ */
 class UsageRecord extends Model
 {
     protected $fillable = [
