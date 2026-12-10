@@ -135,7 +135,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         if ($docroot === null) {
             $logs = $this->containerLogs($container);
             $message = "Container {$container} did not create a Drupal document root. " . $logs;
-            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
             Log::error("[REAL] {$message}");
 
             return false;
@@ -152,7 +152,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         if (! $healthy) {
             $logs = $this->containerLogs($container);
             $message = "Container {$container} did not become healthy. " . $logs;
-            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
             Log::error("[REAL] {$message}");
         }
 
@@ -1890,15 +1890,25 @@ SH,
     private function containerLogs(string $container): string
     {
         $logs = $this->runProcess([
-            config('lifna.docker.binary'), 'logs', '--tail', '80', $container,
+            config('lifna.docker.binary'), 'logs', '--tail', '2000', $container,
         ], timeout: 10);
 
-        $output = trim((string) $logs['output']);
-        if ($output === '') {
+        return $this->summariseContainerLogs((string) $logs['output']);
+    }
+
+    // Health-check requests arrive every 10 seconds and would push the first-boot
+    // error out of any tail, so only Lifna and error output is kept.
+    public function summariseContainerLogs(string $output): string
+    {
+        $lines = array_values(array_filter(
+            preg_split('/\R/', $output) ?: [],
+            fn (string $line): bool => trim($line) !== '' && ! str_contains($line, 'lifna-healthz') && ! preg_match('/"(GET|HEAD|POST) \//', $line),
+        ));
+        if ($lines === []) {
             return 'No container logs were available.';
         }
 
-        return "Recent container logs:\n" . $output;
+        return "Recent container logs:\n" . implode("\n", array_slice($lines, -40));
     }
 
     private function composerAuditPackages(string $container): array
