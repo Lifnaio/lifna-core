@@ -123,6 +123,17 @@
                 height: 48px;
             }
 
+            #desktop-sidebar.sidebar-collapsed [data-nav-badge] {
+                position: absolute;
+                top: 2px;
+                right: 0;
+                height: 18px;
+                min-width: 18px;
+                padding: 0 4px;
+                font-size: 10px;
+                box-shadow: 0 0 0 2px #fff;
+            }
+
             #desktop-sidebar.sidebar-collapsed [data-account-toggle],
             #desktop-sidebar.sidebar-collapsed [data-account-toggle]:hover {
                 padding: 0;
@@ -213,7 +224,7 @@
             ->get(['id', 'slug', 'name']);
         $isSitePage = $currentSite || request()->route('slug');
         $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
-        $securityUpdateCount = $contextSite
+        $openSecurityTasks = $contextSite
             ? $contextSite
                 ->pilotTasks()
                 ->whereIn('state', [
@@ -227,8 +238,15 @@
                     'ready_for_review',
                     'needs_review',
                 ])
-                ->count()
-            : 0;
+                ->with(['finding', 'findings'])
+                ->get()
+            : collect();
+        $securityUpdateCount = $openSecurityTasks->count();
+        $securityUpdateSeverity = $openSecurityTasks
+            ->map(fn ($task) => $task->highestSeverity())
+            ->filter()
+            ->sortByDesc(fn ($severity) => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$severity])
+            ->first();
 
         $primaryNav = [
             ['label' => 'Overview', 'icon' => 'lucide:layout-dashboard', 'route' => 'dashboard', 'matches' => ['dashboard']],
@@ -242,11 +260,19 @@
         $pilotNav = $contextSite
             ? [
                 [
-                    'label' => 'Drupal security updates',
+                    'label' => 'Security',
                     'icon' => 'lucide:shield-check',
                     'href' => route('security-updates.index', $contextSite->slug),
                     'active' => request()->routeIs('security-updates.*'),
                     'badge' => $securityUpdateCount,
+                    'severity' => $securityUpdateSeverity,
+                    'badgeTone' => match ($securityUpdateSeverity) {
+                        'critical', 'high' => 'bg-red-600 text-white shadow-red-900/20',
+                        'medium' => 'bg-amber-500 text-white shadow-amber-900/20',
+                        default => 'bg-purple-600 text-white shadow-purple-900/20',
+                    },
+                    'badgeLabel' => $securityUpdateCount . ' ' . str('security update')->plural($securityUpdateCount) . ' pending'
+                        . (in_array($securityUpdateSeverity, ['critical', 'high'], true) ? ', ' . $securityUpdateSeverity . ' severity' : ''),
                 ],
             ]
             : [];

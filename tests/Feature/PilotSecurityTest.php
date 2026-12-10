@@ -932,7 +932,7 @@ test('audits explain when advisories are already handled by an open run', functi
     app(PilotSecurityService::class)->recordAudit($site, 'abc', $payload);
 
     $covered = $site->pilotEvents()->where('type', 'advisories_already_covered')->firstOrFail();
-    expect($covered->message)->toBe("1 advisory found by this audit is already being handled by run #{$task->id}.")
+    expect($covered->message)->toBe('A new audit found 1 advisory that this run already covers.')
         ->and($covered->pilot_task_id)->toBe($task->id)
         ->and($site->pilotEvents()->where('type', 'audit_completed')->latest('id')->value('message'))
         ->toBe("Composer security audit completed: 1 advisory (1 already in run #{$task->id}).");
@@ -1235,4 +1235,48 @@ test('pilot audit link migration rolls back and migrates again', function (): vo
     PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_audit_id' => $audit->id, 'branch' => 'pilot/b']);
 
     expect(PilotTask::where('security_audit_id', $audit->id)->count())->toBe(2);
+});
+
+test('run page leads with review actions and groups advisories by package', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
+    $task = pilotSecurityTask($site);
+    $make = fn (string $package, string $advisory, string $severity) => SecurityFinding::create([
+        'site_id' => $site->id, 'security_audit_id' => $task->finding->security_audit_id, 'package' => $package, 'advisory_id' => $advisory,
+        'severity' => $severity, 'installed_version' => '3.0.0', 'fixed_version' => '3.0.1', 'status' => 'actionable', 'detected_at' => now(),
+    ]);
+    $task->findings()->sync([$task->security_finding_id, $make('twig/twig', 'GHSA-1', 'medium')->id, $make('twig/twig', 'GHSA-2', 'critical')->id]);
+    $task->forceFill(['state' => PilotTaskState::ReadyForReview])->save();
+    $task->validations()->create(['type' => 'code_changes', 'status' => 'passed', 'output' => 'composer.lock | 4 ++--']);
+    $task->validations()->create(['type' => 'config_changes', 'status' => 'needs_review', 'output' => 'system.site (Different)']);
+    $task->validations()->create(['type' => 'drush_status', 'name' => 'Drush status', 'status' => 'passed', 'output' => 'ok']);
+
+    $html = (string) $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))->assertOk()->getContent();
+
+    expect(strpos($html, 'Compare changes'))->toBeLessThan(strpos($html, 'data-pilot-progress'))
+        ->and(substr_count($html, 'data-pilot-package="twig/twig"'))->toBe(1)
+        ->and(substr_count($html, 'data-pilot-package="drupal/core"'))->toBe(1)
+        ->and(strpos($html, 'data-pilot-package="twig/twig"'))->toBeLessThan(strpos($html, 'data-pilot-package="drupal/core"'))
+        ->and($html)->toContain('3 advisories in 2 packages')
+        ->and($html)->toContain('1 of 1 passed')
+        ->and($html)->toMatch('/<details class="group" data-pilot-code-changes>/')
+        ->and($html)->toMatch('/data-pilot-config-changes\s+open/');
+});
+
+test('covered advisory events are reworded so a run does not point at itself', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotSecurityTask($site);
+    $own = $site->pilotEvents()->create(['pilot_task_id' => $task->id, 'type' => 'advisories_already_covered', 'status' => 'covered', 'message' => "23 advisories found by this audit are already being handled by run #{$task->id}."]);
+    $single = $site->pilotEvents()->create(['pilot_task_id' => $task->id, 'type' => 'advisories_already_covered', 'status' => 'covered', 'message' => "1 advisory found by this audit is already being handled by run #{$task->id}."]);
+
+    $migration = require database_path('migrations/2026_12_10_140000_reword_self_referencing_covered_advisory_events.php');
+    $migration->up();
+
+    expect($own->refresh()->message)->toBe('A new audit found 23 advisories that this run already covers.')
+        ->and($single->refresh()->message)->toBe('A new audit found 1 advisory that this run already covers.');
+
+    $migration->down();
+
+    expect($own->refresh()->message)->toBe("23 advisories found by this audit are already being handled by run #{$task->id}.");
 });

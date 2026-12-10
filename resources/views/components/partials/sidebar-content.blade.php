@@ -132,15 +132,16 @@
                 @endforeach
                 @foreach ($pilotNav as $item)
                     <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
+                        title="{{ $item['badge'] > 0 ? $item['label'] . ': ' . $item['badgeLabel'] : $item['label'] }}"
                         class="{{ $navLinkBase }} {{ $item['active'] ? $navLinkActive : $navLinkInactive }}">
                         <span class="{{ $navIconBase }} {{ $item['active'] ? $navIconActive : $navIconInactive }}">
-                            <iconify-icon icon="lucide:shield-check" class="text-lg"></iconify-icon>
+                            <iconify-icon icon="{{ $item['icon'] }}" class="text-lg"></iconify-icon>
                         </span>
-                        <span class="truncate">Security updates</span>
-                        @if (($item['badge'] ?? 0) > 0)
-                            <span
-                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800"
-                                aria-label="{{ $item['badge'] }} updates found">{{ $item['badge'] }}</span>
+                        <span class="truncate">{{ $item['label'] }}</span>
+                        @if ($item['badge'] > 0)
+                            <span data-nav-badge data-severity="{{ $item['severity'] ?? 'unrated' }}"
+                                class="ml-auto inline-flex h-5 min-w-5 flex-shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none shadow-sm {{ $item['badgeTone'] }}"
+                                aria-label="{{ $item['badgeLabel'] }}">{{ $item['badge'] > 99 ? '99+' : $item['badge'] }}</span>
                         @endif
                     </a>
                 @endforeach

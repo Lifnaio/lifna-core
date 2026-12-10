@@ -18,12 +18,12 @@ class PilotTask extends Model
     /** @var array<string, int> */
     /** @var array<string, array{label: string, states: list<PilotTaskState>}> */
     private const array PROGRESS_STAGES = [
-        'queued' => ['label' => 'Queued', 'states' => [PilotTaskState::Detected]],
-        'branch' => ['label' => 'Creating branch', 'states' => [PilotTaskState::Planning, PilotTaskState::BranchCreated]],
-        'preview' => ['label' => 'Updating packages and copying production data', 'states' => [PilotTaskState::UpdateApplied, PilotTaskState::EnvironmentBuilding]],
-        'validation' => ['label' => 'Validating the update', 'states' => [PilotTaskState::Testing]],
-        'ci' => ['label' => 'Waiting for repository CI', 'states' => [PilotTaskState::CiPending]],
-        'done' => ['label' => 'Ready for review', 'states' => [PilotTaskState::ReadyForReview, PilotTaskState::Resolved]],
+        'queued' => ['label' => 'Queued', 'short' => 'Queued', 'states' => [PilotTaskState::Detected]],
+        'branch' => ['label' => 'Creating branch', 'short' => 'Branch', 'states' => [PilotTaskState::Planning, PilotTaskState::BranchCreated]],
+        'preview' => ['label' => 'Updating packages and copying production data', 'short' => 'Update', 'states' => [PilotTaskState::UpdateApplied, PilotTaskState::EnvironmentBuilding]],
+        'validation' => ['label' => 'Validating the update', 'short' => 'Validate', 'states' => [PilotTaskState::Testing]],
+        'ci' => ['label' => 'Waiting for repository CI', 'short' => 'CI', 'states' => [PilotTaskState::CiPending]],
+        'done' => ['label' => 'Ready for review', 'short' => 'Review', 'states' => [PilotTaskState::ReadyForReview, PilotTaskState::Resolved]],
     ];
 
     protected $attributes = [
@@ -97,7 +97,7 @@ class PilotTask extends Model
     /**
      * Stage timeline for the run page, derived from the state-change events.
      *
-     * @return list<array{key: string, label: string, status: 'done'|'current'|'stopped'|'pending', at: \Carbon\CarbonInterface|null}>
+     * @return list<array{key: string, label: string, short: string, status: 'done'|'current'|'stopped'|'pending', at: \Carbon\CarbonInterface|null}>
      */
     public function progress(): array
     {
@@ -129,12 +129,14 @@ class PilotTask extends Model
             $states = array_map(fn (PilotTaskState $state): string => $state->value, $stage['states']);
             $first = $changes->first(fn (PilotEvent $event): bool => in_array($event->status, $states, true));
             $label = $stage['label'];
+            $short = $stage['short'];
             if ($index === array_key_last(array_values(self::PROGRESS_STAGES)) && $this->state === PilotTaskState::Resolved) {
-                $label = 'Merged';
+                $label = $short = 'Merged';
             }
             $timeline[] = [
                 'key' => array_keys(self::PROGRESS_STAGES)[$index],
                 'label' => $label,
+                'short' => $short,
                 'status' => match (true) {
                     $index < $reached, $index === $reached && $finished => 'done',
                     $index === $reached && $stopped => 'stopped',
