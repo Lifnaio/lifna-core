@@ -2167,12 +2167,6 @@ parameters:
 			path: app/Models/Deployment.php
 
 		-
-			message: '#^Method App\\Models\\Deployment\:\:triggeredBy\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/Models/Deployment.php
-
-		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:getEnvVarsDecrypted\(\)\.$#'
 			identifier: method.notFound
 			count: 2

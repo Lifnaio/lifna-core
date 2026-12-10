@@ -50,7 +50,8 @@ class Deployment extends Model
         return $this->belongsTo(Environment::class);
     }
 
-    public function triggeredBy()
+    /** @return BelongsTo<User, $this> */
+    public function triggeredBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'triggered_by');
     }
