@@ -244,7 +244,7 @@ class Environment extends Model
      * Source environments from root to immediate parent (excluding self).
      * Cycle-safe via visited-id guard.
      */
-    private function ancestorChain(): array
+    public function ancestorChain(): array
     {
         $chain = [];
         $visited = [$this->id => true];

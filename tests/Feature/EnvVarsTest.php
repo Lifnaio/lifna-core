@@ -67,7 +67,7 @@ test('environment variable editor can override an inherited value without JavaSc
             'edit' => 'PROJECT_KEY',
         ]))
         ->assertOk()
-        ->assertSee('Edit PROJECT_KEY')
+        ->assertSee('Override PROJECT_KEY')
         ->assertSee('value="PROJECT_KEY"', false)
         ->assertSee('readonly', false)
         ->assertSee('New value (current is encrypted)');
