@@ -176,6 +176,7 @@ class BunnyCdnService
     }
 
     /**
+     * @param  array<string, mixed>|null  $pullZone
      * @return array<string, mixed> settings whose live value differs from the defaults
      */
     public function cachingDefaultsDiff(Site $site, ?array $pullZone = null): array
