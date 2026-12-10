@@ -79,15 +79,39 @@ if [ ! -f composer.json ]; then
     else
         # ----- New site scaffold flow (Drupal CMS, core or Commerce Kickstart) -----
         echo "[lifna] First boot — scaffolding ${PACKAGE_SPEC}..."
+        # Each attempt gets a fresh scratch directory. A restart keeps the
+        # container's /tmp, so a reused fixed path left by a failed attempt made
+        # every retry die with "Project directory is not empty" and pushed the
+        # original composer error out of the logs Lifna shows.
+        rm -rf /tmp/drupal /tmp/lifna-scaffold.*
+        SCAFFOLD_ROOT="$(mktemp -d /tmp/lifna-scaffold.XXXXXX)"
+        chown www-data:www-data "${SCAFFOLD_ROOT}"
+        SCAFFOLD_DIR="${SCAFFOLD_ROOT}/project"
         # --no-cache: bypass any stale packagist metadata so we always resolve
         #             against current packagist when no version is pinned.
         # --prefer-dist: skip git history when downloading.
+        # --no-install: bin-dir must be normalised before dependencies install.
         # No global stability flag set, so without a pinned version composer
         # picks the highest *stable* match.
-        sudo -u www-data -E composer create-project --no-interaction --no-cache --prefer-dist "${PACKAGE_SPEC}" /tmp/drupal
+        if ! sudo -u www-data -E composer create-project --no-interaction --no-cache --prefer-dist --no-install "${PACKAGE_SPEC}" "${SCAFFOLD_DIR}"; then
+            echo "[lifna] ERROR: composer create-project ${PACKAGE_SPEC} failed; see the composer output above."
+            rm -rf "${SCAFFOLD_ROOT}"
+            exit 1
+        fi
+        # Lifna, the heal script and exports all call vendor/bin/drush, but
+        # Commerce Kickstart sets bin-dir to bin/.
+        if [ "$(sudo -u www-data composer config --working-dir="${SCAFFOLD_DIR}" bin-dir 2>/dev/null)" != "vendor/bin" ]; then
+            sudo -u www-data composer config --working-dir="${SCAFFOLD_DIR}" bin-dir vendor/bin
+            echo "[lifna] Set Composer bin-dir to vendor/bin."
+        fi
+        if ! sudo -u www-data -E composer install --no-interaction --no-cache --prefer-dist --working-dir="${SCAFFOLD_DIR}"; then
+            echo "[lifna] ERROR: composer install for ${PACKAGE_SPEC} failed; see the composer output above."
+            rm -rf "${SCAFFOLD_ROOT}"
+            exit 1
+        fi
         shopt -s dotglob
-        mv /tmp/drupal/* /var/www/html/
-        rmdir /tmp/drupal
+        mv "${SCAFFOLD_DIR}"/* /var/www/html/
+        rm -rf "${SCAFFOLD_ROOT}"
 
         # Drupal CMS and Commerce Kickstart ship drush; only add it if missing
         if [ ! -f vendor/bin/drush ]; then
