@@ -160,9 +160,9 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
-        $rows = $overview->environmentRows($env);
+        $rows = $overview->environmentRows($site, $env);
         $ownKeys = array_column($rows['own'], 'key');
         $editKey = $request->string('edit')->toString();
         $editable = array_merge($ownKeys, array_column($rows['inherited'], 'key'));

@@ -11,7 +11,7 @@ class EnvVariableOverview
     /** @return Collection<int, Environment> */
     public function environments(Site $site): Collection
     {
-        return $site->environments()->get()
+        return Environment::query()->whereBelongsTo($site)->get()
             ->sortBy(fn (Environment $env): array => [$env->isProduction() ? 0 : 1, $env->id])
             ->values();
     }
@@ -74,9 +74,8 @@ class EnvVariableOverview
      *
      * @return array{own: list<array<string, mixed>>, inherited: list<array<string, mixed>>}
      */
-    public function environmentRows(Environment $env): array
+    public function environmentRows(Site $site, Environment $env): array
     {
-        $site = $env->site;
         $inherited = [];
         foreach ($site->getEnvVarsDecrypted() as $key => $value) {
             $inherited[$key] = ['value' => $value, 'from' => 'project', 'reveal_url' => route('sites.reveal-env-var', [$site->slug, $key])];
