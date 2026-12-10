@@ -69,7 +69,13 @@ test('site owner can enable bunny cdn for a site', function (): void {
         && $request['Name'] === 'lifna-test-demo-site-' . $site->id
         && $request['OriginUrl'] === 'https://demo-site.lifna.io'
         && $request['OriginHostHeader'] === 'demo-site.lifna.io'
-        && $request['DisableCookies'] === false);
+        && $request['DisableCookies'] === false
+        && $request['EnableSmartCache'] === false
+        && $request['IgnoreQueryStrings'] === false
+        && $request['CacheControlMaxAgeOverride'] === -1
+        && in_array('SSESS' . substr(hash('sha256', 'demo-site.lifna.io'), 0, 32), $request['CookieVaryParameters'], true));
+
+    expect($site->bunny_cache_defaults_at)->not->toBeNull();
 });
 
 test('site owner must activate billing before enabling bunny cdn', function (): void {
@@ -308,6 +314,173 @@ test('bunny cdn sync keeps cookies and bypasses drupal dynamic paths', function 
             '*://*/cart*',
             '*://*/checkout*',
         ]);
+});
+
+test('applying cache defaults updates only the pull zone settings that differ', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+        'lifna.bunny.origin_shield_zone' => 'FR',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+    $bunny = app(App\Services\BunnyCdnService::class);
+    $live = array_merge($bunny->cachingDefaults($site), [
+        'EnableSmartCache' => true,
+        'IgnoreQueryStrings' => true,
+        'CookieVaryParameters' => [],
+    ]);
+
+    Http::fake(function ($request) use ($live) {
+        if ($request->method() === 'GET') {
+            return Http::response($live);
+        }
+
+        return Http::response([], 204);
+    });
+
+    $diff = $bunny->applyCachingDefaults($site);
+
+    expect(array_keys($diff))->toBe(['EnableSmartCache', 'IgnoreQueryStrings', 'CookieVaryParameters'])
+        ->and($site->fresh()->bunny_cache_defaults_at)->not->toBeNull();
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345'
+        && $request['EnableSmartCache'] === false
+        && $request['IgnoreQueryStrings'] === false
+        && ! isset($request['EnableOriginShield'])
+        && in_array('SSESS' . substr(hash('sha256', 'demo.b-cdn.net'), 0, 32), $request['CookieVaryParameters'], true));
+});
+
+test('drupal session cookie names cover every host the site answers on', function (): void {
+    config(['lifna.domain' => 'lifna.io']);
+
+    $site = Site::factory()->create([
+        'slug' => 'demo',
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+        'custom_domain' => 'www.example.com',
+    ]);
+
+    $names = app(App\Services\BunnyCdnService::class)->drupalSessionCookieNames($site);
+
+    foreach (['demo.lifna.io', 'demo.b-cdn.net', 'www.example.com'] as $host) {
+        expect($names)->toContain('SSESS' . substr(hash('sha256', $host), 0, 32))
+            ->toContain('SESS' . substr(hash('sha256', $host), 0, 32));
+    }
+});
+
+test('routine cdn sync leaves caching settings alone until the site opts in', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake(function ($request) {
+        if ($request->method() === 'GET') {
+            return Http::response(['DisableCookies' => false, 'IgnoreQueryStrings' => true, 'EdgeRules' => []]);
+        }
+
+        return Http::response([], 204);
+    });
+
+    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+
+    Http::assertNotSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345'
+        && $request->method() === 'POST');
+
+    $site->update(['bunny_cache_defaults_at' => now()]);
+    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site->fresh());
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345'
+        && $request->method() === 'POST'
+        && $request['IgnoreQueryStrings'] === false);
+});
+
+test('cdn cache defaults command dry run changes nothing', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'slug' => 'demo',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake(fn () => Http::response(['IgnoreQueryStrings' => true]));
+
+    $this->artisan('lifna:cdn-cache-defaults', ['--site' => 'demo', '--dry-run' => true])
+        ->expectsOutputToContain('IgnoreQueryStrings: false')
+        ->assertSuccessful();
+
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    expect($site->fresh()->bunny_cache_defaults_at)->toBeNull();
+});
+
+test('cdn cache defaults command applies settings and refreshes drupal', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'slug' => 'demo',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        /** @var array<int, string> */
+        public array $calls = [];
+
+        public function repairRuntimeConfig(Environment $env): array
+        {
+            $this->calls[] = 'repair';
+
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->calls[] = $command;
+
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    Http::fake(function ($request) {
+        if ($request->method() === 'GET') {
+            return Http::response(['DisableCookies' => false, 'IgnoreQueryStrings' => true, 'EdgeRules' => []]);
+        }
+
+        return Http::response([], 204);
+    });
+
+    $this->artisan('lifna:cdn-cache-defaults', ['--site' => 'demo'])->assertSuccessful();
+
+    expect($site->fresh()->bunny_cache_defaults_at)->not->toBeNull()
+        ->and($provisioner->calls)->toBe(['repair', 'cache:rebuild']);
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
 });
 
 function bunnyLogLine(string $ip, string $userAgent, string $path = '/', int $status = 200): string

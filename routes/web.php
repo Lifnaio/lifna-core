@@ -248,6 +248,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
         Route::get('/interest', [AdminInterestRegistrationController::class, 'index'])->name('interest');
         Route::post('/interest/{registration}/create-user', [AdminUserController::class, 'createFromInterest'])->name('interest.create-user');
+        Route::post('/interest/{registration}/spam', [AdminInterestRegistrationController::class, 'markSpam'])->name('interest.spam');
+        Route::delete('/interest/{registration}/spam', [AdminInterestRegistrationController::class, 'unmarkSpam'])->name('interest.not-spam');
+        Route::delete('/interest/{registration}', [AdminInterestRegistrationController::class, 'destroy'])->name('interest.destroy');
         Route::get('/sites', [AdminSiteController::class, 'index'])->name('sites');
         Route::get('/sites/{site}/delete', [AdminSiteController::class, 'confirmDelete'])->name('sites.confirm-delete');
         Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');

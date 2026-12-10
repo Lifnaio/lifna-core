@@ -30,7 +30,7 @@ class Site extends Model
         'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
         'hide_from_search_engines', 'access_allowed_ips',
         'bunny_cdn_enabled', 'bunny_pull_zone_id', 'bunny_pull_zone_name', 'bunny_cdn_hostname',
-        'bunny_last_synced_at', 'bunny_last_error',
+        'bunny_last_synced_at', 'bunny_last_error', 'bunny_cache_defaults_at',
         'db_driver', 'db_root_password',
     ];
 
@@ -56,6 +56,7 @@ class Site extends Model
             'access_allowed_ips' => 'array',
             'bunny_cdn_enabled' => 'boolean',
             'bunny_last_synced_at' => 'datetime',
+            'bunny_cache_defaults_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',
             'payment_failed_at' => 'datetime',
             'storage_alert_level' => 'integer',

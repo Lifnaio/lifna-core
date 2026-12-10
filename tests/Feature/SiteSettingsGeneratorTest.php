@@ -303,6 +303,31 @@ test('bunny cdn purge settings are emitted for tenant integration', function ():
         ->and($out)->toContain("\$settings['trusted_host_patterns']");
 });
 
+test('production behind bunny sends a public page max-age once the pull zone is ready', function (): void {
+    config()->set('lifna.bunny.page_max_age', 3600);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+        'email_use_platform_relay' => false,
+    ]);
+    $production = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production']);
+    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview']);
+    $line = "\$config['system.performance']['cache']['page']['max_age'] = 3600;";
+
+    expect((new SiteSettingsGenerator)->generate($production->fresh()->load('site')))->not->toContain($line);
+
+    $site->update(['bunny_cache_defaults_at' => now()]);
+
+    expect((new SiteSettingsGenerator)->generate($production->fresh()->load('site')))->toContain($line)
+        ->and((new SiteSettingsGenerator)->generate($preview->fresh()->load('site')))->not->toContain($line);
+
+    config()->set('lifna.bunny.page_max_age', 0);
+
+    expect((new SiteSettingsGenerator)->generate($production->fresh()->load('site')))->not->toContain('max_age');
+});
+
 test('mariadb block emitted only when site uses mariadb AND env has db creds', function (): void {
     $site = Site::factory()->create([
         'slug' => 'acme',
