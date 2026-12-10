@@ -530,11 +530,17 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             throw new RuntimeException('Production data sync failed: source snapshot did not include database and files archives.');
         }
 
-        $dbRestore = $provisioner->restoreDatabase($target, $snapshot->db_path);
-        $this->assertSuccessful($dbRestore, 'Production database restore');
+        // The snapshot only exists to seed this preview; kept for the full retention
+        // window, one full production copy per Pilot run filled the disk.
+        try {
+            $dbRestore = $provisioner->restoreDatabase($target, $snapshot->db_path);
+            $this->assertSuccessful($dbRestore, 'Production database restore');
 
-        $filesRestore = $provisioner->restoreFiles($target, $snapshot->files_path);
-        $this->assertSuccessful($filesRestore, 'Production files restore');
+            $filesRestore = $provisioner->restoreFiles($target, $snapshot->files_path);
+            $this->assertSuccessful($filesRestore, 'Production files restore');
+        } finally {
+            $backups->discardBackup($snapshot);
+        }
 
         $before = $this->configStatus($provisioner, $target);
         $updates = $provisioner->runDrushCommand($target, 'updb -y');
