@@ -66,7 +66,7 @@ test('site export navigation links to the current site and marks the export page
     expect(preg_match_all('/href="' . $href . '"\s+aria-current="page"/', (string) $html))->toBe(2);
 });
 
-test('project variables page is active under env variables, not settings', function (): void {
+test('project variables page is active under variables, not settings', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'name' => 'Jane',
@@ -81,10 +81,10 @@ test('project variables page is active under env variables, not settings', funct
     $envVarsHref = preg_quote(route('sites.env-vars', $site->slug), '/');
     $settingsHref = preg_quote(route('sites.settings', $site->slug), '/');
 
-    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(2)
-        ->and(preg_match_all('/href="' . $envVarsHref . '"\s+aria-current="page"/', (string) $html))->toBe(2)
+    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(3)
+        ->and(preg_match_all('/href="' . $envVarsHref . '"\s+aria-current="page"/', (string) $html))->toBe(3)
         ->and(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBe(0)
-        ->and($html)->toContain('Env variables')
+        ->and($html)->toContain('>Variables<')
         ->and($html)->toContain('Project variables');
 });
 

@@ -311,10 +311,10 @@
                     'active' => request()->routeIs('sites.usage'),
                 ],
                 [
-                    'label' => 'Env variables',
+                    'label' => 'Variables',
                     'icon' => 'lucide:key-round',
                     'href' => route('sites.env-vars', $contextSite->slug),
-                    'active' => request()->routeIs('sites.env-vars'),
+                    'active' => request()->routeIs('sites.env-vars', 'environments.env-vars'),
                 ],
                 [
                     'label' => 'Settings',

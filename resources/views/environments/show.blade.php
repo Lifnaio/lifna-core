@@ -247,10 +247,9 @@
                                         </p>
                                     </div>
                                     <div class="flex flex-wrap gap-2">
-                                        <button type="button" data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
-                                            data-feature-modal-title="Environment variables — {{ $env->name }}" class="{{ $quickButton }}">
+                                        <a href="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}" class="{{ $quickButton }}">
                                             View diff
-                                        </button>
+                                        </a>
                                         <form method="POST" action="{{ route('environments.apply-pending-env-vars', [$site->slug, $env->slug]) }}">
                                             @csrf
                                             <button type="submit" class="{{ $quickPrimary }}" @disabled($hasActiveAction)>Deploy staged change</button>
@@ -527,17 +526,16 @@
                             <p class="mt-1 text-sm text-slate-500">Runtime utilities for this environment.</p>
                         </div>
                         @if ($envCount > 0)
-                            <x-badge tone="purple">{{ $envCount }} vars</x-badge>
+                            <x-badge tone="purple">{{ $envCount }} {{ Str::plural('variable', $envCount) }}</x-badge>
                         @endif
                     </div>
                     <div class="mt-4 grid grid-cols-2 gap-2">
                         <button form="run-cron-{{ $env->slug }}" type="submit" class="{{ $quickButton }}" @disabled($hasActiveAction)>
                             <span>Run cron</span>
                         </button>
-                        <button type="button" data-feature-modal-url="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-title="Environment variables — {{ $env->name }}" class="{{ $quickButton }}">
+                        <a href="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}" class="{{ $quickButton }}">
                             Variables
-                        </button>
+                        </a>
                         <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
                             data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $quickButton }}">
                             Shell

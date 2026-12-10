@@ -9,6 +9,7 @@ use App\Models\SiteDomain;
 use App\Models\User;
 use App\Services\BillingService;
 use App\Services\DomainVerifier;
+use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\ResendDomainService;
 use App\Services\SiteProvisioningService;
@@ -850,18 +851,25 @@ class SiteController extends Controller
         }
     }
 
-    public function envVars(Request $request, string $slug)
+    public function envVars(Request $request, string $slug, EnvVariableOverview $overview)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        $envVars = $site->getEnvVarsDecrypted();
+        $rows = $overview->projectRows($site);
         $editKey = $request->string('edit')->toString();
 
-        return view('sites.env-vars', [
+        return view('env-vars.index', [
             'site' => $site,
-            'envVars' => $envVars,
-            'editKey' => array_key_exists($editKey, $envVars) ? $editKey : null,
+            'env' => null,
+            'scopes' => $overview->scopes($site),
+            'ownRows' => $rows,
+            'inheritedRows' => [],
+            'editKey' => in_array($editKey, array_column($rows, 'key'), true) ? $editKey : null,
+            'editIsOverride' => false,
+            'formAction' => route('sites.set-env-var', $site->slug),
+            'editUrl' => fn (string $key): string => route('sites.env-vars', ['slug' => $site->slug, 'edit' => $key]),
+            'deleteUrl' => fn (string $key): string => route('sites.delete-env-var', [$site->slug, $key]),
         ]);
     }
 

@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Environment;
+use App\Models\Site;
+use Illuminate\Support\Collection;
+
+class EnvVariableOverview
+{
+    /** @return Collection<int, Environment> */
+    public function environments(Site $site): Collection
+    {
+        return Environment::query()->whereBelongsTo($site)->get()
+            ->sortBy(fn (Environment $env): array => [$env->isProduction() ? 0 : 1, $env->id])
+            ->values();
+    }
+
+    /**
+     * One tab per scope: the project, then each environment.
+     *
+     * @return list<array{key: string, label: string, url: string, count: int, active: bool}>
+     */
+    public function scopes(Site $site, ?Environment $current = null): array
+    {
+        $scopes = [[
+            'key' => 'project',
+            'label' => 'Project',
+            'url' => route('sites.env-vars', $site->slug),
+            'count' => count($site->getEnvVarsDecrypted()),
+            'active' => ! $current instanceof Environment,
+        ]];
+
+        foreach ($this->environments($site) as $env) {
+            $scopes[] = [
+                'key' => $env->slug,
+                'label' => $env->name,
+                'url' => route('environments.env-vars', [$site->slug, $env->slug]),
+                'count' => count($env->getEnvVarsDecrypted()),
+                'active' => $current?->is($env) ?? false,
+            ];
+        }
+
+        return $scopes;
+    }
+
+    /**
+     * @return list<array{key: string, masked: string, reveal_url: string, editable: bool, note: ?string}>
+     */
+    public function projectRows(Site $site): array
+    {
+        $environments = $this->environments($site);
+        $rows = [];
+
+        foreach ($site->getEnvVarsDecrypted() as $key => $value) {
+            $overriddenIn = $environments
+                ->filter(fn (Environment $env): bool => array_key_exists($key, $env->getEnvVarsDecrypted()))
+                ->pluck('name');
+
+            $rows[] = [
+                'key' => $key,
+                'masked' => $this->mask($value),
+                'reveal_url' => route('sites.reveal-env-var', [$site->slug, $key]),
+                'editable' => true,
+                'note' => $overriddenIn->isEmpty() ? null : 'Overridden in ' . $overriddenIn->implode(', '),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Variables set on this environment, and variables it inherits without overriding.
+     *
+     * @return array{own: list<array<string, mixed>>, inherited: list<array<string, mixed>>}
+     */
+    public function environmentRows(Site $site, Environment $env): array
+    {
+        $inherited = [];
+        foreach ($site->getEnvVarsDecrypted() as $key => $value) {
+            $inherited[$key] = ['value' => $value, 'from' => 'project', 'reveal_url' => route('sites.reveal-env-var', [$site->slug, $key])];
+        }
+        foreach ($env->ancestorChain() as $ancestor) {
+            foreach ($ancestor->getEnvVarsDecrypted() as $key => $value) {
+                $inherited[$key] = [
+                    'value' => $value,
+                    'from' => $ancestor->name,
+                    'reveal_url' => route('environments.reveal-env-var', [$site->slug, $ancestor->slug, $key]),
+                ];
+            }
+        }
+
+        $own = [];
+        foreach ($env->getEnvVarsDecrypted() as $key => $value) {
+            $own[] = [
+                'key' => $key,
+                'masked' => $this->mask($value),
+                'reveal_url' => route('environments.reveal-env-var', [$site->slug, $env->slug, $key]),
+                'editable' => true,
+                'note' => isset($inherited[$key]) ? 'Overrides ' . $inherited[$key]['from'] : null,
+            ];
+            unset($inherited[$key]);
+        }
+
+        $inheritedRows = [];
+        foreach ($inherited as $key => $info) {
+            $inheritedRows[] = [
+                'key' => $key,
+                'masked' => $this->mask($info['value']),
+                'reveal_url' => $info['reveal_url'],
+                'editable' => false,
+                'note' => 'From ' . $info['from'],
+            ];
+        }
+
+        return ['own' => $own, 'inherited' => $inheritedRows];
+    }
+
+    private function mask(string $value): string
+    {
+        return '••••' . mb_substr($value, -4);
+    }
+}
