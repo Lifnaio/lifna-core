@@ -325,6 +325,7 @@ jobs:
                 return
               fi
               if [ -z "$CURRENT_SHA" ] || [ "$ROLLBACK_STARTED" -eq 1 ]; then
+                php artisan up || true
                 exit "$status"
               fi
 
@@ -337,6 +338,7 @@ jobs:
               git reset --hard "$CURRENT_SHA"
               rm -f public/index.html public/index.htm
               refresh_app
+              php artisan up
               smoke_check
               echo "!! Rollback complete; original deploy error still reported."
               exit "$status"
@@ -481,6 +483,22 @@ jobs:
             fi
 
             DEPLOY_TARGET_SHA="$(git rev-parse origin/main)"
+
+            # Build from the target commit while the old code still serves traffic,
+            # so the slowest step stays outside the maintenance window.
+            echo "==> Rebuilding Drupal runner"
+            RUNNER_BUILD_DIR="$(mktemp -d)"
+            git archive "$DEPLOY_TARGET_SHA" docker/drupal-runner | tar -x -C "$RUNNER_BUILD_DIR"
+            "$RUNNER_BUILD_DIR/docker/drupal-runner/build.sh"
+            rm -rf "$RUNNER_BUILD_DIR"
+            docker image prune -f >/dev/null 2>&1 || true
+
+            # Between the code reset and the cache rebuild, new code runs against old
+            # caches and an unmigrated schema, which surfaces as bare 500s. Serve the
+            # pre-rendered "updating" page instead; it auto-refreshes until we're back.
+            echo "==> Entering maintenance mode"
+            php artisan down --render=errors::503 --retry=15 --refresh=15
+
             git reset --hard "$DEPLOY_TARGET_SHA"
             rm -f public/index.html public/index.htm
 
@@ -504,11 +522,6 @@ jobs:
             echo "==> Deactivating legacy per-advisory Pilot previews"
             php artisan lifna:deactivate-legacy-pilot
 
-            echo "==> Rebuilding Drupal runner"
-            cd "$APP_DIR/docker/drupal-runner"
-            ./build.sh
-            docker image prune -f >/dev/null 2>&1 || true
-
             ensure_docker_access
 
             echo "==> Refreshing shell broker and verifying Docker socket access"
@@ -525,6 +538,9 @@ jobs:
             php artisan route:cache
             cache_views
             sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
+
+            echo "==> Leaving maintenance mode"
+            php artisan up
 
             echo "==> Verifying custom domains"
             php artisan lifna:verify-domains
