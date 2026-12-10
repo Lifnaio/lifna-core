@@ -117,7 +117,7 @@ test('usage page hides add-on purchase controls from users who cannot update the
     $site = Site::factory()->for($owner)->create();
     usageLimitRecord($site, 100);
 
-    Gate::before(fn (User $user, string $ability) => $user->is($viewer) ? $ability === 'view' : null);
+    Gate::before(fn (User $user, string $ability): ?bool => $user->is($viewer) ? $ability === 'view' : null);
 
     $this->actingAs($viewer)
         ->get(route('sites.usage', $site->slug))
