@@ -21,13 +21,13 @@ class DeployFailedNotification extends Notification
     public function toMail($notifiable): MailMessage
     {
         $site = $this->deployment->site;
-        $env = $this->deployment->environment;
+        $envName = $this->deployment->environment->name ?? $this->deployment->branch;
 
         return (new MailMessage)
             ->error()
-            ->subject("[Lifna] Deploy failed — {$site->name} / {$env->name}")
+            ->subject("[Lifna] Deploy failed — {$site->name} / {$envName}")
             ->greeting("Hi {$notifiable->name},")
-            ->line("A deployment to **{$site->name} / {$env->name}** failed.")
+            ->line("A deployment to **{$site->name} / {$envName}** failed.")
             ->line('Branch: ' . $this->deployment->branch)
             ->line('Click below to view the deploy log and retry.')
             ->action('View deployment', url("/sites/{$site->slug}/deployments/{$this->deployment->id}"));

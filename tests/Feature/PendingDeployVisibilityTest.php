@@ -4,6 +4,7 @@ use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Notifications\DeployFailedNotification;
 use App\Services\DeploymentService;
 use Illuminate\Support\Facades\Http;
 
@@ -152,4 +153,16 @@ test('a successful deploy clears queued pushes it already includes', function ()
     expect($covered->fresh()->status)->toBe('cancelled')
         ->and($covered->fresh()->log)->toContain('Included in deployment #')
         ->and($env->queuedDeployments()->count())->toBe(0);
+});
+
+test('deploy failed email falls back to the branch when the environment is gone', function (): void {
+    $user = User::factory()->create(['name' => 'Chris']);
+    $site = Site::factory()->for($user)->create(['name' => 'Penrith']);
+    $env = Environment::factory()->for($site)->create(['name' => 'staging', 'branch' => 'develop']);
+    $deployment = queueDeploy($site, $env, 'abc1234', 'Push');
+    $env->delete();
+
+    $mail = (new DeployFailedNotification($deployment->fresh()))->toMail($user);
+
+    expect($mail->subject)->toBe('[Lifna] Deploy failed — Penrith / develop');
 });
