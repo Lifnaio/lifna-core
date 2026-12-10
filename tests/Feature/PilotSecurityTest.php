@@ -349,9 +349,9 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null, strin
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []]): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = ''): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
@@ -361,7 +361,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public array $buildCommands = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput) {}
 
         public function runDrushCommand(Environment $env, string $command): array
         {
@@ -427,6 +427,10 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
             if ($command === 'cat composer.json') {
                 return ['success' => true, 'output' => json_encode($this->composerJson), 'exit_code' => 0];
+            }
+
+            if (str_starts_with($command, 'composer depends')) {
+                return ['success' => true, 'output' => $this->dependsOutput, 'exit_code' => 0];
             }
 
             if (str_starts_with($command, 'composer why-not')) {
@@ -1048,7 +1052,7 @@ test('pilot upgrades to a new major when only that fixes the advisory and flags 
     Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
     $task = phpmailerMajorUpgradeTask($site);
     $provisioner = fakePilotProvisioner(
-        auditSequence: [phpmailerAudit(true), phpmailerAudit(false)],
+        auditSequence: [phpmailerAudit(true), phpmailerAudit(true), phpmailerAudit(false)],
         showSequence: [['versions' => ['6.12.0'], 'latest' => '7.4.1'], ['versions' => ['7.4.1'], 'latest' => '7.4.1']],
     );
     app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(
@@ -1090,7 +1094,7 @@ test('a major upgrade blocked by other packages explains why and needs review', 
     $task = phpmailerMajorUpgradeTask($site);
     app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
     app()->instance(SiteProvisioningService::class, fakePilotProvisioner(
-        auditSequence: [phpmailerAudit(true)],
+        auditSequence: [phpmailerAudit(true), phpmailerAudit(true)],
         showSequence: [['versions' => ['6.12.0'], 'latest' => '7.4.1']],
         majorUpdateSucceeds: false,
         composerJson: ['require' => ['phpmailer/phpmailer' => '^6.9']],
@@ -1124,3 +1128,69 @@ test('major upgrade pull requests are flagged in the title and body', function (
         && str_contains((string) $request['body'], 'phpmailer/phpmailer: 6.12.0 → 7.4.1')
         && str_contains((string) $request['body'], 'will not merge this pull request automatically'));
 });
+
+test('a transitive major is reached by updating the package that pins it, without touching composer.json', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = phpmailerMajorUpgradeTask($site);
+    $provisioner = fakePilotProvisioner(
+        auditSequence: [phpmailerAudit(true), phpmailerAudit(true), phpmailerAudit(false)],
+        showSequence: [['versions' => ['6.12.0'], 'latest' => '7.5.0'], ['versions' => ['1.4.0']], ['versions' => ['7.5.0']], ['versions' => ['1.6.0']], ['versions' => ['7.5.0']]],
+        composerJson: ['name' => 'acme/site', 'require' => ['drupal/smtp' => '^1.4']],
+        dependsOutput: "acme/site    dev-main  requires drupal/smtp (^1.4)\ndrupal/smtp  1.4.0     requires phpmailer/phpmailer (^6.1.7)\n",
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($provisioner->constraintUpdates)->toBe([])
+        ->and($provisioner->composerUpdates)->toBe([['phpmailer/phpmailer'], ['phpmailer/phpmailer', 'drupal/smtp']])
+        ->and($task->majorUpgrades())->toBe(['phpmailer/phpmailer: 6.12.0 → 7.5.0 (by updating drupal/smtp 1.4.0 → 1.6.0; composer.json unchanged)'])
+        ->and($task->refresh()->state)->not->toBe(PilotTaskState::NeedsReview);
+});
+
+function webformAudit(): array
+{
+    return ['success' => true, 'output' => json_encode(['advisories' => ['drupal/webform' => [['advisoryId' => 'SA-CONTRIB-2026-050', 'title' => 'Webform access bypass', 'affectedVersions' => '<6.3.2']]]]), 'exit_code' => 1, 'error_output' => ''];
+}
+
+test('advisories the preview audit finds for other packages are fixed in the same run', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $provisioner = fakePilotProvisioner(auditSequence: [webformAudit()]);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($provisioner->composerUpdates)->toBe([['drupal/core', 'drupal/core-*'], ['drupal/webform']])
+        ->and($task->refresh()->advisoryFindings()->pluck('package')->all())->toEqualCanonicalizing(['drupal/core', 'drupal/webform'])
+        ->and($task->events()->where('type', 'advisories_included')->value('message'))->toContain('drupal/webform');
+});
+
+test('advisories another run is handling, or that a normal update cannot fix, are left out', function (bool $otherRun): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    if ($otherRun) {
+        $other = PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_audit_id' => $task->finding->security_audit_id, 'state' => PilotTaskState::NeedsReview, 'branch' => 'pilot/security/other']);
+        $webform = SecurityFinding::create(['site_id' => $site->id, 'security_audit_id' => $task->finding->security_audit_id, 'package' => 'drupal/webform', 'advisory_id' => 'SA-CONTRIB-2026-050', 'installed_version' => '6.3.1', 'status' => 'actionable', 'detected_at' => now()]);
+        $other->findings()->sync([$webform->id]);
+    }
+    $provisioner = fakePilotProvisioner(auditSequence: $otherRun ? [webformAudit()] : [webformAudit(), webformAudit()]);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->advisoryFindings()->pluck('package')->all())->toBe(['drupal/core'])
+        ->and($provisioner->composerUpdates)->toBe($otherRun ? [['drupal/core', 'drupal/core-*']] : [['drupal/core', 'drupal/core-*'], ['drupal/webform']]);
+})->with(['handled by another run' => true, 'not fixed by a normal update' => false]);
