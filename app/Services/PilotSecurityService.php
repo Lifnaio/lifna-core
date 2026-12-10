@@ -205,11 +205,6 @@ class PilotSecurityService
         }
     }
 
-    private function verb(int $count): string
-    {
-        return $count === 1 ? 'is' : 'are';
-    }
-
     /** @param list<array{package: string, advisory_id: string, cve: string|null}> $advisories */
     private function advisoryPresent(SecurityFinding $finding, array $advisories): bool
     {
