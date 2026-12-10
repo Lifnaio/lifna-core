@@ -24,8 +24,8 @@ class PilotReasonSummarizer
             ];
         }
 
-        $summary = trim(preg_split('/\R\s*\R/', $reason, 2)[0] ?? $reason);
-        $summary = trim(preg_split('/\s*Recent container logs:/', $summary, 2)[0]);
+        $summary = $this->before('/\R\s*\R/', $reason);
+        $summary = $this->before('/\s*Recent container logs:/', $summary);
 
         // "Step failed: <command output>" keeps the step and drops the output.
         if ((str_contains($summary, "\n") || mb_strlen($summary) > self::MAX_LENGTH)
@@ -33,11 +33,18 @@ class PilotReasonSummarizer
             $summary = rtrim($matches['lead'], '.') . '.';
         }
 
-        $summary = trim(preg_split('/\R/', $summary, 2)[0]);
+        $summary = $this->before('/\R/', $summary);
         if (mb_strlen($summary) > self::MAX_LENGTH) {
             $summary = rtrim(mb_substr($summary, 0, self::MAX_LENGTH - 1)) . '…';
         }
 
         return ['summary' => $summary, 'trimmed' => $summary !== $reason];
+    }
+
+    private function before(string $pattern, string $text): string
+    {
+        $parts = preg_split($pattern, $text, 2);
+
+        return trim(is_array($parts) ? $parts[0] : $text);
     }
 }

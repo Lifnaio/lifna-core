@@ -45,7 +45,7 @@ class SecurityFinding extends Model
 
         $risk = $this->drupalTitleParts()['risk'] ?? null;
 
-        return $risk !== null ? self::DRUPAL_RISK_SEVERITY[strtolower($risk)] : 'unrated';
+        return $risk !== null ? (self::DRUPAL_RISK_SEVERITY[strtolower($risk)] ?? 'unrated') : 'unrated';
     }
 
     /** Higher is more severe; unrated is 0. */

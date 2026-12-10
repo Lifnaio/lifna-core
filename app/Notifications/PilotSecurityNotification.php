@@ -6,7 +6,6 @@ use App\Models\PilotTask;
 use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Services\PilotReasonSummarizer;
-use Illuminate\Support\Collection;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -71,36 +70,46 @@ abstract class PilotSecurityNotification extends Notification
      */
     private function packages(): array
     {
-        return $this->task->advisoryFindings()
-            ->groupBy('package')
-            ->map(function (Collection $findings, string $package): array {
-                $sorted = $findings->sortByDesc(fn (SecurityFinding $finding): int => $finding->severityRank())->values();
-                $top = $sorted->first();
-                assert($top instanceof SecurityFinding);
+        $groups = [];
+        foreach ($this->task->advisoryFindings() as $finding) {
+            $groups[$finding->package][] = $finding;
+        }
 
-                return [
-                    'name' => $package,
-                    'count' => $sorted->count(),
-                    'rank' => $top->severityRank(),
-                    'severity' => $this->severityLabel($top),
-                    'breakdown' => $sorted->countBy(fn (SecurityFinding $finding): string => $this->severityLabel($finding))
-                        ->map(fn (int $count, string $label): string => $count . ' ' . strtolower($label))
-                        ->implode(', '),
-                    'from' => $this->singleVersion($sorted->pluck('installed_version')),
-                    'to' => $this->highestVersion($sorted->pluck('fixed_version')),
-                    'advisories' => $sorted->take(self::ADVISORIES_PER_PACKAGE)->map(fn (SecurityFinding $finding): array => [
+        $packages = [];
+        foreach ($groups as $package => $findings) {
+            usort($findings, fn (SecurityFinding $a, SecurityFinding $b): int => $b->severityRank() <=> $a->severityRank());
+            $breakdown = [];
+            foreach ($findings as $finding) {
+                $label = $this->severityLabel($finding);
+                $breakdown[$label] = ($breakdown[$label] ?? 0) + 1;
+            }
+            $installed = $this->knownVersions($findings, 'installed_version');
+            $fixed = $this->knownVersions($findings, 'fixed_version');
+            usort($fixed, version_compare(...));
+
+            $packages[] = [
+                'rank' => $findings[0]->severityRank(),
+                'entry' => [
+                    'name' => (string) $package,
+                    'count' => count($findings),
+                    'severity' => $this->severityLabel($findings[0]),
+                    'breakdown' => implode(', ', array_map(fn (string $label, int $count): string => $count . ' ' . strtolower($label), array_keys($breakdown), $breakdown)),
+                    'from' => count($installed) === 1 ? $installed[0] : null,
+                    'to' => $fixed === [] ? null : $fixed[count($fixed) - 1],
+                    'advisories' => array_map(fn (SecurityFinding $finding): array => [
                         'severity' => $this->severityLabel($finding),
                         'title' => $finding->shortTitle(),
-                        'label' => $finding->cve ?: $finding->advisory_id,
+                        'label' => (string) ($finding->cve ?: $finding->advisory_id),
                         'url' => $finding->advisory_url,
-                    ])->all(),
-                    'more' => max(0, $sorted->count() - self::ADVISORIES_PER_PACKAGE),
-                ];
-            })
-            ->sortBy(fn (array $package): string => (4 - $package['rank']) . $package['name'])
-            ->map(fn (array $package): array => collect($package)->except('rank')->all())
-            ->values()
-            ->all();
+                    ], array_slice($findings, 0, self::ADVISORIES_PER_PACKAGE)),
+                    'more' => max(0, count($findings) - self::ADVISORIES_PER_PACKAGE),
+                ],
+            ];
+        }
+
+        usort($packages, fn (array $a, array $b): int => [$b['rank'], $a['entry']['name']] <=> [$a['rank'], $b['entry']['name']]);
+
+        return array_column($packages, 'entry');
     }
 
     private function severityLabel(SecurityFinding $finding): string
@@ -110,19 +119,20 @@ abstract class PilotSecurityNotification extends Notification
         return $severity === 'unrated' ? 'Not rated' : ucfirst($severity);
     }
 
-    /** @param Collection<int, mixed> $versions */
-    private function singleVersion(Collection $versions): ?string
+    /**
+     * @param  list<SecurityFinding>  $findings
+     * @return list<string>
+     */
+    private function knownVersions(array $findings, string $column): array
     {
-        $known = $versions->filter(fn (mixed $version): bool => is_string($version) && $version !== '')->unique();
+        $versions = [];
+        foreach ($findings as $finding) {
+            $version = $finding->getAttribute($column);
+            if (is_string($version) && $version !== '') {
+                $versions[] = $version;
+            }
+        }
 
-        return $known->count() === 1 ? $known->first() : null;
-    }
-
-    /** @param Collection<int, mixed> $versions */
-    private function highestVersion(Collection $versions): ?string
-    {
-        $known = $versions->filter(fn (mixed $version): bool => is_string($version) && $version !== '');
-
-        return $known->sort(fn (string $a, string $b): int => version_compare($a, $b))->last();
+        return array_values(array_unique($versions));
     }
 }
