@@ -84,7 +84,7 @@ class BackupService
 
             if ($this->shouldNotifyBackupFailure($backup->type)) {
                 $recipients = User::administrators();
-                if ($site->user) {
+                if ($site->user instanceof User) {
                     $recipients->push($site->user);
                 }
                 Notification::send($recipients->unique('id'), new \App\Notifications\BackupFailedNotification($backup));
@@ -219,7 +219,7 @@ class BackupService
 
             foreach ($environmentBackups->whereNotIn('id', $keep) as $backup) {
                 $this->deleteBackupFiles($backup);
-                foreach ($backup->offsite_paths ?? [] as $remotePath) {
+                foreach (is_array($backup->offsite_paths) ? $backup->offsite_paths : [] as $remotePath) {
                     if (is_string($remotePath)) {
                         Storage::disk($backup->storage_disk)->delete($remotePath);
                     }
@@ -278,7 +278,7 @@ class BackupService
         $disk = config('lifna.backup_offsite.disk');
         $prefix = trim((string) config('lifna.backup_offsite.prefix', 'lifna-backups'), '/');
 
-        if (! $disk) {
+        if (! is_string($disk) || $disk === '') {
             return [
                 'synced' => 0,
                 'skipped' => 0,

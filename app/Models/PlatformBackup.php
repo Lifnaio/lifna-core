@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class PlatformBackup extends Model
 {
-    use HasFactory;
-
     protected $fillable = [
         'type', 'status', 'retention_tier', 'storage_disk', 'local_path', 'offsite_path',
         'encryption_algorithm', 'size_bytes', 'checksum', 'integrity_checksum', 'notes',
