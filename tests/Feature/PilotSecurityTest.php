@@ -349,9 +349,9 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null, strin
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = ''): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configSnapshotSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = ''): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configSnapshotSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
@@ -361,7 +361,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public array $buildCommands = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configSnapshotSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput) {}
 
         public function runDrushCommand(Environment $env, string $command): array
         {
@@ -411,8 +411,10 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
                 return ['success' => true, 'output' => $this->updateStatusOutput, 'exit_code' => 0];
             }
 
-            if (str_starts_with($command, 'vendor/bin/drush config:status') && $this->configStatusSequence !== []) {
-                return ['success' => true, 'output' => array_shift($this->configStatusSequence), 'exit_code' => 0];
+            if (str_contains($command, 'sha1sum') && $this->configSnapshotSequence !== []) {
+                $snapshot = array_shift($this->configSnapshotSequence);
+
+                return ['success' => true, 'output' => collect($snapshot)->map(fn (string $content, string $name): string => sha1($content) . "  ./{$name}.yml")->implode("\n"), 'exit_code' => 0];
             }
 
             if (str_starts_with($command, 'composer show') && $this->showSequence !== []) {
@@ -694,11 +696,11 @@ test('config changed by database updates is exported into the PR and blocks auto
     $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
     Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
     $task = pilotSecurityTask($site);
-    $drift = ['system.site' => ['name' => 'system.site', 'state' => 'Different']];
-    $provisioner = fakePilotProvisioner(configStatusSequence: [
-        json_encode($drift),
-        json_encode([...$drift, 'system.performance' => ['name' => 'system.performance', 'state' => 'Different']]),
-    ]);
+    $before = ['system.site' => 'name: Prod', 'system.performance' => 'cache: 0', 'webform.settings' => 'drifted: prod'];
+    $provisioner = fakePilotProvisioner(
+        configStatusOutput: json_encode(['webform.settings' => ['name' => 'webform.settings', 'state' => 'Different']]),
+        configSnapshotSequence: [$before, [...$before, 'system.performance' => 'cache: 1', 'webform.settings' => "drifted: prod\nnew_key: true", 'webform.webform.contact' => 'id: contact']],
+    );
     app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(
         checks: [['name' => 'tests', 'status' => 'completed', 'conclusion' => 'success', 'required' => true, 'url' => null]],
         review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42'],
@@ -710,8 +712,10 @@ test('config changed by database updates is exported into the PR and blocks auto
     runPilotPreparation($task);
     runPilotPreparation($task);
 
-    $export = collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, 'config:export'));
+    $export = collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, 'cp "$dest/'));
     expect($export)->toContain("'system.performance'")
+        ->and($export)->toContain("'webform.settings'")
+        ->and($export)->toContain("'webform.webform.contact'")
         ->and($export)->not->toContain("'system.site'")
         ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => $args[0] === 'commit' && str_contains((string) $args[2], 'Export config')))->toBeTrue()
         ->and($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
@@ -719,6 +723,27 @@ test('config changed by database updates is exported into the PR and blocks auto
         ->and($task->events()->where('type', 'auto_merge_skipped')->exists())->toBeTrue();
     Http::assertNothingSent();
     Notification::assertSentTo($user, PilotSecurityReadyNotification::class);
+});
+
+test('config untouched by database updates is not exported even when production has drifted', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $snapshot = ['system.site' => 'name: Prod', 'webform.settings' => 'drifted: prod'];
+    $provisioner = fakePilotProvisioner(
+        configStatusOutput: json_encode(['webform.settings' => ['name' => 'webform.settings', 'state' => 'Different']]),
+        configSnapshotSequence: [$snapshot, $snapshot],
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(name: 'github')));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    Http::fake();
+
+    runPilotPreparation($task);
+
+    expect(collect($provisioner->buildCommands)->contains(fn (string $command): bool => str_contains($command, 'cp "$dest/')))->toBeFalse()
+        ->and($task->refresh()->validations()->where('type', 'config_export')->value('status'))->toBe('passed');
 });
 
 test('failed or still-pending database updates need review', function (bool $updbSucceeds, string $updateStatus): void {

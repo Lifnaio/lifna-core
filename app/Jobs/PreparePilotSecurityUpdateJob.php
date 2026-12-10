@@ -364,15 +364,47 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         );
     }
 
-    /** @return list<string> */
-    private function configStatus(SiteProvisioningService $provisioner, Environment $environment): array
+    /**
+     * Fingerprints the full active config. Comparing `config:status` lines instead missed
+     * update hooks that changed config production had already drifted on, because the
+     * item read "Different" both before and after; deploy's `cim` then reverted the hook.
+     *
+     * @return array<string, string>
+     */
+    private function configSnapshot(SiteProvisioningService $provisioner, Environment $environment): array
     {
-        $result = $provisioner->runBuildCommand($environment, 'vendor/bin/drush config:status --format=json');
+        $script = 'set -e; dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
+            . 'cd "$dest"; find . -type f -name "*.yml" | sort | xargs -r sha1sum; cd /; rm -rf "$dest"';
+        $result = $provisioner->runBuildCommand($environment, $script);
         if (! ($result['success'] ?? false)) {
-            throw new RuntimeException('Could not read Drupal config status: ' . substr((string) ($result['output'] ?? ''), 0, 2000));
+            throw new RuntimeException('Could not export Drupal config: ' . substr((string) ($result['output'] ?? ''), 0, 2000));
         }
 
-        return $this->configChangesFromOutput(trim((string) $result['output']));
+        preg_match_all('/^([0-9a-f]{40})\s+\.\/(.+)\.yml$/m', (string) $result['output'], $matches, PREG_SET_ORDER);
+
+        return collect($matches)->mapWithKeys(fn (array $match): array => [$match[2] => $match[1]])->all();
+    }
+
+    /**
+     * @param  array<string, string>  $before
+     * @param  array<string, string>  $after
+     * @return list<string>
+     */
+    private function configSnapshotChanges(array $before, array $after): array
+    {
+        $changes = [];
+        foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $name) {
+            $changes[] = match (true) {
+                ! isset($before[$name]) => "{$name} (added)",
+                ! isset($after[$name]) => "{$name} (removed)",
+                $before[$name] !== $after[$name] => "{$name} (changed)",
+                default => null,
+            };
+        }
+        $changes = array_values(array_filter($changes));
+        sort($changes);
+
+        return $changes;
     }
 
     /**
@@ -398,7 +430,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $script = 'set -e; sync=$(vendor/bin/drush php:eval \'echo realpath(\\Drupal\\Core\\Site\\Settings::get("config_sync_directory") ?? "");\'); '
             . 'if [ -z "$sync" ] || ! ls "$sync"/*.yml >/dev/null 2>&1; then echo "lifna:no-config-sync"; exit 0; fi; '
             . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
-            . 'for name in ' . $copies . '; do if [ -f "$dest/$name.yml" ]; then cp "$dest/$name.yml" "$sync/$name.yml"; else rm -f "$sync/$name.yml"; fi; done; '
+            . 'for name in ' . $copies . '; do if [ -f "$dest/$name.yml" ]; then mkdir -p "$(dirname "$sync/$name.yml")"; cp "$dest/$name.yml" "$sync/$name.yml"; else rm -f "$sync/$name.yml"; fi; done; '
             . 'rm -rf "$dest"; git reset --quiet; git add -A -- "$sync"';
         $export = $provisioner->runBuildCommand($environment, $script);
         $this->assertSuccessful($export, 'Config export');
@@ -542,7 +574,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             $backups->discardBackup($snapshot);
         }
 
-        $before = $this->configStatus($provisioner, $target);
+        $before = $this->configSnapshot($provisioner, $target);
         $updates = $provisioner->runDrushCommand($target, 'updb -y');
         $this->validation($task, 'database_update_run', $updates);
         if (! ($updates['success'] ?? false)) {
@@ -550,7 +582,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
             throw new PilotNeedsReviewException('drush updb failed on a copy of production: ' . substr(is_scalar($output) ? (string) $output : '', 0, 2000));
         }
-        $this->exportUpdatedConfig($task, $provisioner, $target, array_values(array_diff($this->configStatus($provisioner, $target), $before)));
+        $this->exportUpdatedConfig($task, $provisioner, $target, $this->configSnapshotChanges($before, $this->configSnapshot($provisioner, $target)));
         $cache = $provisioner->runDrushCommand($target, 'cache:rebuild');
         $this->assertSuccessful($cache, 'Drupal cache rebuild after production data sync');
 
