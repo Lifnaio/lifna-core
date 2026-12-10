@@ -190,7 +190,7 @@ class BunnyCdnService
             $current = $pullZone[$key] ?? $pullZone[lcfirst($key)] ?? null;
 
             if (is_array($desired)) {
-                $currentList = is_array($current) ? array_values(array_filter($current, 'is_string')) : [];
+                $currentList = is_array($current) ? array_values(array_filter($current, is_string(...))) : [];
                 sort($currentList);
                 $desiredList = $desired;
                 sort($desiredList);
@@ -252,7 +252,10 @@ class BunnyCdnService
         ];
 
         foreach ($candidates as $candidate) {
-            if (! is_string($candidate) || $candidate === '') {
+            if (! is_string($candidate)) {
+                continue;
+            }
+            if ($candidate === '') {
                 continue;
             }
 
