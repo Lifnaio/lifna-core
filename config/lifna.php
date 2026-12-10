@@ -119,8 +119,6 @@ return [
 
     'usage_limits' => [
         'visits' => 20000,
-        'db_mb' => 1024,
-        'files_mb' => 10240,
         'bandwidth_mb' => 102400,
         'preview_envs' => 5,
     ],

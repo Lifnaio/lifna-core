@@ -27,7 +27,7 @@ class UsageOverLimitNotification extends Notification
             ->subject('[Lifna] ' . ($this->isWarning ? 'Usage warning' : 'Usage over limit') . " — {$site->name}")
             ->greeting("Hi {$notifiable->name},")
             ->line("**{$site->name}** has {$level}.")
-            ->action('View usage', url("/sites/{$site->slug}"));
+            ->action('View usage', route('sites.usage', $site->slug) . '#plan');
 
         if (! $this->isWarning) {
             $msg->error()->line('Please contact support to discuss an upgrade.');

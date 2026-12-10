@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\UsageService;
 use Illuminate\Database\Eloquent\Model;
 
 class UsageRecord extends Model
@@ -9,7 +10,7 @@ class UsageRecord extends Model
     protected $fillable = [
         'site_id', 'environment_id', 'period',
         'visits', 'unique_visitors', 'db_size_bytes', 'files_size_bytes', 'bandwidth_bytes',
-        'visits_warning', 'db_warning', 'files_warning', 'bandwidth_warning',
+        'visits_warning', 'db_warning', 'files_warning', 'bandwidth_warning', 'storage_warning',
         'over_limit', 'recorded_at',
     ];
 
@@ -22,6 +23,7 @@ class UsageRecord extends Model
             'db_warning' => 'boolean',
             'files_warning' => 'boolean',
             'bandwidth_warning' => 'boolean',
+            'storage_warning' => 'boolean',
             'over_limit' => 'boolean',
             'recorded_at' => 'datetime',
         ];
@@ -44,20 +46,6 @@ class UsageRecord extends Model
         return $limit > 0 ? min(($this->visitorCountForLimit() / $limit) * 100, 999) : 0;
     }
 
-    public function getDbPercentAttribute(): float
-    {
-        $limit = config('lifna.usage_limits.db_mb') * 1024 * 1024;
-
-        return $limit > 0 ? min(($this->db_size_bytes / $limit) * 100, 999) : 0;
-    }
-
-    public function getFilesPercentAttribute(): float
-    {
-        $limit = config('lifna.usage_limits.files_mb') * 1024 * 1024;
-
-        return $limit > 0 ? min(($this->files_size_bytes / $limit) * 100, 999) : 0;
-    }
-
     public function getBandwidthPercentAttribute(): float
     {
         $limit = config('lifna.usage_limits.bandwidth_mb') * 1024 * 1024;
@@ -67,34 +55,26 @@ class UsageRecord extends Model
 
     public function hasAnyWarning(): bool
     {
-        return $this->visits_warning || $this->db_warning
-            || $this->files_warning || $this->bandwidth_warning;
+        return $this->visits_warning || $this->storage_warning || $this->bandwidth_warning;
     }
 
     /** @return array<int, array{label: string, percent: float, used_label: string, limit_label: string, summary: string}> */
     public function activeLimitDetails(): array
     {
         return array_values(array_filter([
-            $this->limitDetail('Visitors', (float) $this->visitorCountForLimit(), $this->configFloat('lifna.usage_limits.visits'), $this->visits_warning),
+            $this->limitDetail('Visitors', (float) $this->visitorCountForLimit(), $this->configFloat('lifna.usage_limits.visits'), (bool) $this->visits_warning),
             $this->limitDetail(
-                'Database',
-                (float) $this->db_size_bytes,
-                $this->configFloat('lifna.usage_limits.db_mb') * 1024 * 1024,
-                $this->db_warning,
-                'bytes',
-            ),
-            $this->limitDetail(
-                'File storage',
-                (float) $this->files_size_bytes,
-                $this->configFloat('lifna.usage_limits.files_mb') * 1024 * 1024,
-                $this->files_warning,
+                'Storage',
+                (float) ($this->db_size_bytes + $this->files_size_bytes),
+                $this->storageQuotaBytes(),
+                (bool) $this->storage_warning,
                 'bytes',
             ),
             $this->limitDetail(
                 'Bandwidth',
                 (float) $this->bandwidth_bytes,
                 $this->configFloat('lifna.usage_limits.bandwidth_mb') * 1024 * 1024,
-                $this->bandwidth_warning,
+                (bool) $this->bandwidth_warning,
                 'bytes',
             ),
         ]));
@@ -119,6 +99,16 @@ class UsageRecord extends Model
             'limit_label' => $limitLabel,
             'summary' => sprintf('%s %s%% (%s / %s)', $label, number_format(min($percent, 999), 0), $usedLabel, $limitLabel),
         ];
+    }
+
+    private function storageQuotaBytes(): float
+    {
+        $site = $this->getRelationValue('site');
+        if (! $site instanceof Site) {
+            return 0.0;
+        }
+
+        return app(UsageService::class)->storageQuotaMb($site) * 1024.0 * 1024.0;
     }
 
     private function visitorCountForLimit(): int

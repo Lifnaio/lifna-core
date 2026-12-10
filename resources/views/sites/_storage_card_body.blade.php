@@ -32,7 +32,7 @@
     <p class="text-xs text-slate-500 mt-2">{{ number_format($includedGb, 1) }} GB included + {{ number_format($addonGb, 1) }} GB add-ons
         ({{ '£' . number_format(($site->storage_addon_blocks * config('lifna.storage.block_price_pence')) / 100, 2) }}/mo).</p>
 @else
-    <p class="text-xs text-slate-500 mt-2">{{ number_format($includedGb, 1) }} GB included. Add 10 GB blocks when this site grows.</p>
+    <p class="text-xs text-slate-500 mt-2">{{ number_format($includedGb, 1) }} GB included for database and files combined.</p>
 @endif
 
 @if ($storage['recorded_at'])

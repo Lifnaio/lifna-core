@@ -8,6 +8,7 @@ use App\Models\SiteVisitorDay;
 use App\Models\UsageRecord;
 use App\Models\UsageSnapshot;
 use App\Services\BillingService;
+use App\Services\UsageService;
 use Illuminate\Http\Request;
 
 /**
@@ -16,7 +17,10 @@ use Illuminate\Http\Request;
  */
 class SiteUsageController extends Controller
 {
-    public function __construct(private readonly BillingService $billing) {}
+    public function __construct(
+        private readonly BillingService $billing,
+        private readonly UsageService $usage,
+    ) {}
 
     public function show(Request $request, string $slug)
     {
@@ -194,10 +198,12 @@ class SiteUsageController extends Controller
             'cacheHitSeries' => $cacheHitSeries,
             'deploySeries' => $deploySeries,
             'cdnBillingEstimate' => $this->billing->getCdnBillingEstimate($site),
+            'storage' => $this->usage->storageStatus($site),
             'stats' => [
                 'current_visits' => $currentVisits,
                 'current_unique_visitors' => $currentVisitors,
                 'visitor_allowance' => config()->integer('lifna.usage_limits.visits'),
+                'bandwidth_allowance_mb' => config()->integer('lifna.usage_limits.bandwidth_mb'),
                 'period_visits' => $periodVisits,
                 'period_unique_visitors' => $hasVisitorData ? $periodVisitors : null,
                 'current_bandwidth_mb' => $currentBandwidthMb,
