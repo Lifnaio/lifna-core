@@ -195,6 +195,12 @@ class Site extends Model
         return $this->hasMany(UsageRecord::class);
     }
 
+    /** @return HasMany<SiteVisitorDay, $this> */
+    public function visitorDays(): HasMany
+    {
+        return $this->hasMany(SiteVisitorDay::class);
+    }
+
     public function currentUsage(): HasOne
     {
         return $this->hasOne(UsageRecord::class)

@@ -123,7 +123,7 @@ class UsageRecord extends Model
 
     private function visitorCountForLimit(): int
     {
-        return (int) ($this->unique_visitors ?? $this->visits);
+        return (int) ($this->unique_visitors ?? 0);
     }
 
     private function formatBytes(float $bytes): string

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Action;
 use App\Models\Site;
+use App\Models\SiteVisitorDay;
 use App\Models\UsageRecord;
 use App\Models\UsageSnapshot;
 use App\Services\BillingService;
@@ -40,6 +41,15 @@ class SiteUsageController extends Controller
             ->orderByDesc('recorded_at')
             ->first(['recorded_at', 'visits', 'unique_visitors']);
 
+        // Visitors come from Bunny's raw logs (one per IP + user agent per day);
+        // snapshots only carry CDN request totals for Bunny sites.
+        $visitorDays = $site->hasBunnyCdn()
+            ? SiteVisitorDay::where('site_id', $site->id)
+                ->whereDate('date', '>=', $since->toDateString())
+                ->get(['date', 'unique_visitors'])
+                ->mapWithKeys(fn (SiteVisitorDay $day): array => [$day->date->format('Y-m-d') => $day->unique_visitors])
+            : collect();
+
         $storageSeries = $snapshots->map(fn ($s): array => [
             'date' => $s->recorded_at->format('Y-m-d'),
             'db_mb' => round($s->db_size_bytes / 1024 / 1024, 2),
@@ -55,17 +65,20 @@ class SiteUsageController extends Controller
                 ? max(0, (int) $snapshot->visits - (int) $previous->visits)
                 : (int) $snapshot->visits;
             $snapshotVisitors = $snapshot->unique_visitors ?? ($site->hasBunnyCdn() ? null : $snapshot->visits);
-            $previousVisitors = $previous
-                ? ($previous->unique_visitors ?? ($site->hasBunnyCdn() ? null : $previous->visits))
-                : null;
-            $dailyVisitors = $snapshotVisitors === null
-                ? null
-                : ($sameMonth && $previousVisitors !== null
-                    ? max(0, (int) $snapshotVisitors - (int) $previousVisitors)
-                    : (int) $snapshotVisitors);
+            $snapshotDate = $snapshot->recorded_at->format('Y-m-d');
+            if ($site->hasBunnyCdn()) {
+                $dailyVisitors = $visitorDays->get($snapshotDate);
+            } else {
+                $previousVisitors = $previous ? ($previous->unique_visitors ?? $previous->visits) : null;
+                $dailyVisitors = $snapshotVisitors === null
+                    ? null
+                    : ($sameMonth && $previousVisitors !== null
+                        ? max(0, (int) $snapshotVisitors - (int) $previousVisitors)
+                        : (int) $snapshotVisitors);
+            }
 
             $visitorSeries[] = [
-                'date' => $snapshot->recorded_at->format('Y-m-d'),
+                'date' => $snapshotDate,
                 'visits' => $dailyVisits,
                 'unique_visitors' => $dailyVisitors,
                 'month_total' => (int) $snapshot->visits,
@@ -155,7 +168,10 @@ class SiteUsageController extends Controller
         $periodVisitors = 0;
         $hasVisitorData = false;
         $peakUniqueVisitorDay = null;
-        foreach ($visitorSeries as $day) {
+        $visitorDaySeries = $site->hasBunnyCdn()
+            ? $visitorDays->map(fn (int $visitors, string $date): array => ['date' => $date, 'unique_visitors' => $visitors])->values()
+            : $visitorSeries;
+        foreach ($visitorDaySeries as $day) {
             if ($day['unique_visitors'] === null) {
                 continue;
             }
@@ -181,6 +197,7 @@ class SiteUsageController extends Controller
             'stats' => [
                 'current_visits' => $currentVisits,
                 'current_unique_visitors' => $currentVisitors,
+                'visitor_allowance' => config()->integer('lifna.usage_limits.visits'),
                 'period_visits' => $periodVisits,
                 'period_unique_visitors' => $hasVisitorData ? $periodVisitors : null,
                 'current_bandwidth_mb' => $currentBandwidthMb,

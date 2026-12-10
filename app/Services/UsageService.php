@@ -21,6 +21,7 @@ class UsageService
     public function __construct(
         private readonly BunnyCdnService $bunnyCdn,
         private readonly BillingService $billing,
+        private readonly VisitorCountService $visitorCounts,
     ) {
         $this->limits = config('lifna.usage_limits');
         $this->warnThreshold = config('lifna.warning_threshold', 0.80);
@@ -37,7 +38,9 @@ class UsageService
             ? $this->measureRealUsage($site)
             : $this->getMockUsage($site);
 
-        $visitorCount = $usage['unique_visitors'] ?? $usage['visits'];
+        // Plans are sold on visitors, never CDN requests: one page view pulls
+        // dozens of assets, so requests would put every site over its allowance.
+        $visitorCount = $usage['unique_visitors'] ?? 0;
         $visitsPct = $this->percent($visitorCount, $this->limits['visits']);
         $dbPct = $this->percent($usage['db_mb'] * 1024 * 1024, $this->limits['db_mb'] * 1024 * 1024);
         $filesPct = $this->percent($usage['files_mb'] * 1024 * 1024, $this->limits['files_mb'] * 1024 * 1024);
@@ -155,11 +158,11 @@ class UsageService
 
         return [
             'visits' => random_int(1000, 22000),
-            'unique_visitors' => null,
             'db_mb' => random_int(50, 1100) / 10,
             'files_mb' => random_int(100, 11000) / 10,
             'bandwidth_mb' => random_int(1000, 110000) / 10,
             'cache_hit_ratio' => null,
+            'unique_visitors' => random_int(500, 22000),
         ];
     }
 
@@ -207,10 +210,11 @@ class UsageService
                     'bunny_last_synced_at' => now(),
                     'bunny_last_error' => null,
                 ]);
+                $this->visitorCounts->syncRecentDays($site);
 
                 return [
                     'visits' => $usage['visits'],
-                    'unique_visitors' => $usage['unique_visitors'],
+                    'unique_visitors' => $this->visitorCounts->monthlyVisitors($site),
                     'bandwidth_mb' => $usage['bandwidth_bytes'] / 1024 / 1024,
                     'cache_hit_ratio' => $usage['cache_hit_ratio'],
                 ];
@@ -228,7 +232,7 @@ class UsageService
 
         return [
             'visits' => $visits,
-            'unique_visitors' => $current ? (int) ($current->unique_visitors ?? $visits) : 0,
+            'unique_visitors' => $current?->unique_visitors,
             'bandwidth_mb' => $current ? $current->bandwidth_bytes / 1024 / 1024 : 0.0,
             'cache_hit_ratio' => null,
         ];

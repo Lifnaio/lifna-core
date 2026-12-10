@@ -3,11 +3,13 @@
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteVisitorDay;
 use App\Models\UsageSnapshot;
 use App\Models\User;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use App\Services\UsageService;
+use App\Services\VisitorCountService;
 use Illuminate\Support\Facades\Http;
 
 test('site owner can enable bunny cdn for a site', function (): void {
@@ -308,13 +310,38 @@ test('bunny cdn sync keeps cookies and bypasses drupal dynamic paths', function 
         ]);
 });
 
-test('real usage collection uses bunny statistics for visits bandwidth and cache hit ratio', function (): void {
+function bunnyLogLine(string $ip, string $userAgent, string $path = '/', int $status = 200): string
+{
+    return implode('|', ['MISS', (string) $status, '1765324800000', '4096', '12345', $ip, '-', "https://demo.b-cdn.net{$path}", 'DE', $userAgent, bin2hex(random_bytes(8)), 'GB']);
+}
+
+function bunnyVisitorLog(int $visitors): string
+{
+    $lines = [];
+    foreach (range(1, $visitors) as $i) {
+        $ip = '10.' . intdiv($i, 250) . '.' . ($i % 250) . '.0';
+        $lines[] = bunnyLogLine($ip, 'Mozilla/5.0 (Macintosh) Safari/605.1.15');
+        $lines[] = bunnyLogLine($ip, 'Mozilla/5.0 (Macintosh) Safari/605.1.15', '/about');
+        $lines[] = bunnyLogLine($ip, 'Mozilla/5.0 (Macintosh) Safari/605.1.15', '/themes/custom/site/css/style.css');
+    }
+
+    return implode("\n", $lines);
+}
+
+function configureBunnyForUsage(): void
+{
     config([
         'lifna.provisioning_driver' => 'real',
         'lifna.bunny.enabled' => true,
         'lifna.bunny.api_key' => 'test-bunny-key',
         'lifna.bunny.base_url' => 'https://api.bunny.net',
+        'lifna.bunny.logging_url' => 'https://logging.bunnycdn.com',
     ]);
+}
+
+test('real usage collection uses bunny statistics for requests bandwidth and cache hit ratio and logs for visitors', function (): void {
+    $this->travelTo(now()->startOfMonth()->addDays(15)->setTime(12, 0));
+    configureBunnyForUsage();
 
     $site = Site::factory()->create([
         'bunny_cdn_enabled' => true,
@@ -325,31 +352,33 @@ test('real usage collection uses bunny statistics for visits bandwidth and cache
     Http::fake([
         'https://api.bunny.net/statistics*' => Http::response([
             'TotalRequestsServed' => 4321,
-            'UniqueVisitors' => 987,
             'TotalBandwidthUsed' => 10485760,
             'CacheHitRate' => 84.35,
         ]),
+        'https://logging.bunnycdn.com/' . now()->format('m-d-y') . '/12345.log' => Http::response(bunnyVisitorLog(7)),
+        'https://logging.bunnycdn.com/*' => Http::response(bunnyVisitorLog(3)),
     ]);
 
     $record = app(UsageService::class)->collectUsage($site);
     $snapshot = UsageSnapshot::where('site_id', $site->id)->first();
 
     expect($record->visits)->toBe(4321)
-        ->and($record->unique_visitors)->toBe(987)
+        ->and($record->unique_visitors)->toBe(13)
         ->and($record->bandwidth_bytes)->toBe(10485760)
         ->and($snapshot->visits)->toBe(4321)
-        ->and($snapshot->unique_visitors)->toBe(987)
+        ->and($snapshot->unique_visitors)->toBe(13)
         ->and($snapshot->bandwidth_bytes)->toBe(10485760)
-        ->and($snapshot->cache_hit_ratio)->toBe(84.35);
+        ->and($snapshot->cache_hit_ratio)->toBe(84.35)
+        ->and(SiteVisitorDay::where('site_id', $site->id)->count())->toBe(3)
+        ->and(SiteVisitorDay::where('site_id', $site->id)->whereDate('date', now()->toDateString())->value('page_views'))->toBe(14);
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://logging.bunnycdn.com/' . now()->format('m-d-y') . '/12345.log'
+        && $request->hasHeader('AccessKey', 'test-bunny-key'));
 });
 
 test('bunny usage limits are based on unique visitors instead of cdn requests', function (): void {
-    config([
-        'lifna.provisioning_driver' => 'real',
-        'lifna.bunny.enabled' => true,
-        'lifna.bunny.api_key' => 'test-bunny-key',
-        'lifna.bunny.base_url' => 'https://api.bunny.net',
-    ]);
+    $this->travelTo(now()->startOfMonth()->addDays(15)->setTime(12, 0));
+    configureBunnyForUsage();
 
     $site = Site::factory()->create([
         'status' => 'active',
@@ -361,19 +390,128 @@ test('bunny usage limits are based on unique visitors instead of cdn requests', 
     Http::fake([
         'https://api.bunny.net/statistics*' => Http::response([
             'TotalRequestsServed' => config('lifna.usage_limits.visits') + 15000,
-            'UniqueVisitors' => 1000,
             'TotalBandwidthUsed' => 10485760,
             'CacheHitRate' => 84.35,
         ]),
+        'https://logging.bunnycdn.com/*' => Http::response(bunnyVisitorLog(10)),
     ]);
 
     $record = app(UsageService::class)->collectUsage($site);
 
     expect($record->visits)->toBe(config('lifna.usage_limits.visits') + 15000)
-        ->and($record->unique_visitors)->toBe(1000)
+        ->and($record->unique_visitors)->toBe(30)
         ->and($record->visits_warning)->toBeFalse()
         ->and($record->over_limit)->toBeFalse()
         ->and($site->fresh()->status)->toBe('active');
+});
+
+test('bunny sites without visitor data are not put over their visitor allowance by requests', function (): void {
+    configureBunnyForUsage();
+
+    $site = Site::factory()->create([
+        'status' => 'active',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/statistics*' => Http::response([
+            'TotalRequestsServed' => config('lifna.usage_limits.visits') * 3,
+            'TotalBandwidthUsed' => 0,
+        ]),
+        'https://logging.bunnycdn.com/*' => Http::response('Unauthorized', 401),
+    ]);
+
+    $record = app(UsageService::class)->collectUsage($site);
+
+    expect($record->unique_visitors)->toBeNull()
+        ->and($record->visits_warning)->toBeFalse()
+        ->and($record->over_limit)->toBeFalse()
+        ->and($site->fresh()->status)->toBe('active');
+});
+
+test('bunny sites over their visitor allowance are flagged over limit', function (): void {
+    $this->travelTo(now()->startOfMonth()->addDays(15)->setTime(12, 0));
+    configureBunnyForUsage();
+    config(['lifna.usage_limits.visits' => 100]);
+
+    $site = Site::factory()->create([
+        'status' => 'active',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+    SiteVisitorDay::create([
+        'site_id' => $site->id,
+        'date' => now()->subDays(5)->toDateString(),
+        'unique_visitors' => 90,
+        'synced_at' => now()->subDays(4),
+    ]);
+
+    Http::fake([
+        'https://api.bunny.net/statistics*' => Http::response(['TotalRequestsServed' => 50, 'TotalBandwidthUsed' => 0]),
+        'https://logging.bunnycdn.com/*' => Http::response(bunnyVisitorLog(5)),
+    ]);
+
+    $record = app(UsageService::class)->collectUsage($site);
+
+    expect($record->unique_visitors)->toBe(105)
+        ->and($record->visits_warning)->toBeTrue()
+        ->and($record->over_limit)->toBeTrue();
+});
+
+test('bunny log parsing counts one visitor per ip and user agent and skips bots assets and errors', function (): void {
+    $chrome = 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0';
+    $log = implode("\n", [
+        bunnyLogLine('81.2.69.0', $chrome),
+        bunnyLogLine('81.2.69.0', $chrome, '/contact'),
+        bunnyLogLine('81.2.69.0', 'Mozilla/5.0 (iPhone) Safari/604.1'),
+        bunnyLogLine('92.40.1.0', $chrome, '/news?page=2'),
+        bunnyLogLine('92.40.2.0', $chrome, '/sites/default/files/hero.jpg'),
+        bunnyLogLine('92.40.3.0', $chrome, '/core/misc/drupal.js'),
+        bunnyLogLine('92.40.4.0', $chrome, '/logo.svg'),
+        bunnyLogLine('92.40.5.0', $chrome, '/missing', 404),
+        bunnyLogLine('92.40.6.0', $chrome, '/broken', 503),
+        bunnyLogLine('66.249.66.0', 'Mozilla/5.0 (compatible; Googlebot/2.1)'),
+        bunnyLogLine('92.40.7.0', 'curl/8.4.0'),
+        bunnyLogLine('92.40.8.0', '-'),
+        'not a log line',
+        '',
+    ]);
+
+    expect(app(App\Services\BunnyCdnService::class)->countVisitorsInLog($log))
+        ->toBe(['unique_visitors' => 3, 'page_views' => 4]);
+});
+
+test('visitor sync records zero for days bunny has no log and skips finalised days', function (): void {
+    $this->travelTo(now()->startOfMonth()->addDays(15)->setTime(12, 0));
+    configureBunnyForUsage();
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+    $finalDate = now()->subDays(2)->startOfDay();
+    SiteVisitorDay::create([
+        'site_id' => $site->id,
+        'date' => $finalDate->toDateString(),
+        'unique_visitors' => 42,
+        'synced_at' => $finalDate->copy()->addDay()->addHours(3),
+    ]);
+
+    Http::fake([
+        'https://logging.bunnycdn.com/*' => Http::response('', 404),
+    ]);
+
+    app(VisitorCountService::class)->syncRecentDays($site);
+
+    Http::assertSentCount(2);
+    Http::assertNotSent(fn ($request): bool => str_contains((string) $request->url(), $finalDate->format('m-d-y')));
+
+    expect(SiteVisitorDay::where('site_id', $site->id)->orderBy('date')->pluck('unique_visitors')->all())->toBe([42, 0, 0])
+        ->and(app(VisitorCountService::class)->monthlyVisitors($site))->toBe(42);
 });
 
 test('usage page labels bunny traffic as cdn requests', function (): void {
@@ -406,6 +544,8 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
         'bandwidth_bytes' => 12 * 1024 * 1024,
         'cache_hit_ratio' => 82.4,
     ]);
+    SiteVisitorDay::create(['site_id' => $site->id, 'date' => now()->subDay()->toDateString(), 'unique_visitors' => 40]);
+    SiteVisitorDay::create(['site_id' => $site->id, 'date' => now()->toDateString(), 'unique_visitors' => 55]);
     $site->usageRecords()->create([
         'period' => now()->format('Y-m'),
         'visits' => 250,
@@ -426,8 +566,9 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
         ->assertSee('150')
         ->assertSee('Visitors this month')
         ->assertSee('95')
+        ->assertSee('0% of 20,000 in plan')
         ->assertSee('Visitors in range')
-        ->assertSee('55')
+        ->assertSee('peak 55 visitors on ' . now()->toDateString())
         ->assertSee('Cache hit ratio')
         ->assertSee('82.4%')
         ->assertSee('lifna-cache-hit-chart', false);
