@@ -101,11 +101,19 @@
         ];
 
         if ($site->hasBunnyCdn()) {
-            array_splice($statCards, 2, 0, [
+            array_splice($statCards, 0, 0, [
                 [
                     'label' => 'Visitors this month',
                     'value' => $stats['current_unique_visitors'] === null ? '—' : number_format($stats['current_unique_visitors']),
-                    'sub' => $stats['current_unique_visitors'] === null ? 'not reported by CDN' : 'unique visitors',
+                    'sub' =>
+                        $stats['current_unique_visitors'] === null
+                            ? 'counted daily from CDN logs, first count pending'
+                            : ($stats['visitor_allowance'] > 0
+                                ? number_format(($stats['current_unique_visitors'] / $stats['visitor_allowance']) * 100, 0) .
+                                    '% of ' .
+                                    number_format($stats['visitor_allowance']) .
+                                    ' in plan'
+                                : 'unique visitors'),
                     'icon' => 'lucide:user-round-check',
                     'tone' => 'info',
                 ],

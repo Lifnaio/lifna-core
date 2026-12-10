@@ -349,7 +349,7 @@ class BunnyCdnService
     }
 
     /**
-     * @return array{visits: int, unique_visitors: int|null, bandwidth_bytes: int, cache_hit_ratio: float|null}
+     * @return array{visits: int, bandwidth_bytes: int, cache_hit_ratio: float|null}
      */
     public function usage(Site $site, CarbonInterface $from, CarbonInterface $to): array
     {
@@ -374,10 +374,101 @@ class BunnyCdnService
 
         return [
             'visits' => (int) ($payload['TotalRequestsServed'] ?? $payload['totalRequestsServed'] ?? 0),
-            'unique_visitors' => $this->intFromPayload($payload, 'UniqueVisitors', 'uniqueVisitors', 'TotalVisitors', 'totalVisitors'),
             'bandwidth_bytes' => (int) ($payload['TotalBandwidthUsed'] ?? $payload['totalBandwidthUsed'] ?? 0),
             'cache_hit_ratio' => $this->ratioFromPayload($payload, 'CacheHitRate', 'cacheHitRate'),
         ];
+    }
+
+    /**
+     * Bunny's statistics API has no visitor metric, so visitors are counted from
+     * the raw access log: one visitor per distinct IP + user agent per UTC day,
+     * the same "visit" definition managed WordPress/Drupal hosts bill on. Only
+     * successful page requests from non-bot user agents count. Logs are kept
+     * for 3 days, so this must run at least daily.
+     *
+     * @return array{unique_visitors: int, page_views: int}
+     */
+    public function dailyVisitors(Site $site, CarbonInterface $date): array
+    {
+        $this->assertConfigured();
+        $this->assertPullZone($site);
+
+        $url = rtrim(config()->string('lifna.bunny.logging_url'), '/')
+            . '/' . $date->format('m-d-y') . '/' . $site->bunny_pull_zone_id . '.log';
+
+        $response = $this->request()
+            ->withHeaders(['Accept-Encoding' => 'gzip'])
+            ->timeout(max(60, config()->integer('lifna.bunny.timeout', 15)))
+            ->get($url);
+
+        // Bunny answers 404 for a day with no logged requests.
+        if ($response->status() === 404) {
+            return ['unique_visitors' => 0, 'page_views' => 0];
+        }
+
+        if (! $response->successful()) {
+            throw new RuntimeException($this->errorMessage($response, 'Bunny log download failed.'));
+        }
+
+        return $this->countVisitorsInLog($response->body());
+    }
+
+    /**
+     * @return array{unique_visitors: int, page_views: int}
+     */
+    public function countVisitorsInLog(string $log): array
+    {
+        $visitors = [];
+        $pageViews = 0;
+
+        foreach (preg_split('/\r\n|\n|\r/', $log) ?: [] as $line) {
+            $fields = explode('|', $line);
+            if (count($fields) < 10) {
+                continue;
+            }
+
+            $status = (int) $fields[1];
+            $ip = trim($fields[5]);
+            $url = trim($fields[7]);
+            $userAgent = trim($fields[9]);
+            if ($status < 200) {
+                continue;
+            }
+            if ($status >= 400) {
+                continue;
+            }
+            if (! $this->isPageRequest($url)) {
+                continue;
+            }
+            if ($this->isBot($userAgent)) {
+                continue;
+            }
+
+            $pageViews++;
+            $visitors[$ip . '|' . $userAgent] = true;
+        }
+
+        return ['unique_visitors' => count($visitors), 'page_views' => $pageViews];
+    }
+
+    private function isPageRequest(string $url): bool
+    {
+        $path = strtolower((string) parse_url($url, PHP_URL_PATH));
+
+        if (str_starts_with($path, '/core/') || str_starts_with($path, '/sites/') || str_starts_with($path, '/modules/') || str_starts_with($path, '/themes/') || str_starts_with($path, '/libraries/')) {
+            return false;
+        }
+
+        return preg_match('/\.(?:css|js|mjs|map|json|xml|txt|ico|png|jpe?g|gif|svg|webp|avif|bmp|woff2?|ttf|otf|eot|mp4|webm|mp3|wav|ogg|pdf|zip|gz)$/', $path) !== 1;
+    }
+
+    private function isBot(string $userAgent): bool
+    {
+        if ($userAgent === '' || $userAgent === '-') {
+            return true;
+        }
+
+        return preg_match('/bot|crawl|spider|slurp|scrape|curl|wget|python|httpclient|okhttp|go-http|java\/|libwww|headless|lighthouse|pingdom|uptime|monitor|statuscake|facebookexternalhit|preview|feed|validator/i', $userAgent) === 1;
     }
 
     /**
@@ -392,22 +483,6 @@ class BunnyCdnService
         }
 
         return max(0.0, min(100.0, round((float) $value, 2)));
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function intFromPayload(array $payload, string ...$keys): ?int
-    {
-        foreach ($keys as $key) {
-            $value = $payload[$key] ?? null;
-
-            if (is_numeric($value)) {
-                return max(0, (int) $value);
-            }
-        }
-
-        return null;
     }
 
     public function originUrl(Site $site): string

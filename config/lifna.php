@@ -60,6 +60,7 @@ return [
         'enabled' => (bool) env('LIFNA_BUNNY_ENABLED', false),
         'api_key' => env('LIFNA_BUNNY_API_KEY'),
         'base_url' => env('LIFNA_BUNNY_BASE_URL', 'https://api.bunny.net'),
+        'logging_url' => env('LIFNA_BUNNY_LOGGING_URL', 'https://logging.bunnycdn.com'),
         'zone_prefix' => env('LIFNA_BUNNY_ZONE_PREFIX', 'lifna'),
         'hostname_suffix' => env('LIFNA_BUNNY_HOSTNAME_SUFFIX', 'b-cdn.net'),
         'timeout' => (int) env('LIFNA_BUNNY_TIMEOUT', 15),
