@@ -1,0 +1,127 @@
+<?php
+
+use App\Models\Site;
+use App\Models\UsageRecord;
+use App\Models\User;
+use App\Services\UsageService;
+use Illuminate\Support\Facades\Gate;
+
+function usageLimitRecord(Site $site, int $dbMb, int $filesMb = 0, array $overrides = []): UsageRecord
+{
+    return UsageRecord::create(array_merge([
+        'site_id' => $site->id,
+        'period' => now()->format('Y-m'),
+        'visits' => 0,
+        'db_size_bytes' => $dbMb * 1024 * 1024,
+        'files_size_bytes' => $filesMb * 1024 * 1024,
+        'bandwidth_bytes' => 0,
+        'recorded_at' => now(),
+    ], $overrides));
+}
+
+test('a large database inside the combined storage allowance does not trip a usage limit', function (): void {
+    config()->set('lifna.storage.included_mb', 11264);
+    config()->set('lifna.usage_limits.visits', 1_000_000_000);
+    config()->set('lifna.usage_limits.bandwidth_mb', 1_000_000_000);
+    config()->set('lifna.provisioning_driver', 'mock');
+    $site = Site::factory()->create(['status' => 'active', 'storage_addon_blocks' => 0]);
+
+    $record = app(UsageService::class)->collectUsage($site);
+
+    // Mock usage tops out around 110 MB db + 1.1 GB files: well inside 11 GB.
+    expect($record->over_limit)->toBeFalse()
+        ->and($record->storage_warning)->toBeFalse()
+        ->and($record->db_warning)->toBeFalse()
+        ->and($record->activeLimitDetails())->toBe([]);
+});
+
+test('storage over the combined allowance marks the site over limit', function (): void {
+    config()->set('lifna.storage.included_mb', 1);
+    config()->set('lifna.usage_limits.visits', 1_000_000_000);
+    config()->set('lifna.usage_limits.bandwidth_mb', 1_000_000_000);
+    config()->set('lifna.provisioning_driver', 'mock');
+    $site = Site::factory()->create(['status' => 'active', 'storage_addon_blocks' => 0]);
+
+    $record = app(UsageService::class)->collectUsage($site);
+
+    expect($record->over_limit)->toBeTrue()
+        ->and($record->storage_warning)->toBeTrue()
+        ->and(collect($record->activeLimitDetails())->pluck('label')->all())->toBe(['Storage']);
+});
+
+test('storage limit details count add-on blocks in the allowance', function (): void {
+    config()->set('lifna.storage.included_mb', 1024);
+    config()->set('lifna.storage.block_mb', 1024);
+    $site = Site::factory()->create(['storage_addon_blocks' => 1]);
+
+    $record = usageLimitRecord($site, 1800, 200, ['storage_warning' => true]);
+
+    expect($record->activeLimitDetails()[0]['summary'])->toBe('Storage 98% (2.0 GB / 2.0 GB)');
+});
+
+test('site overview no longer reports a separate database cap', function (): void {
+    config()->set('lifna.storage.included_mb', 11264);
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    usageLimitRecord($site, 4017);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertDontSee('This site has exceeded its usage limits.')
+        ->assertDontSee('Database 392%')
+        ->assertSee(route('sites.usage', $site->slug) . '#plan', false)
+        ->assertSee('Plan limits &amp; storage add-ons', false);
+});
+
+test('site overview storage banner names the shared allowance and links to add storage', function (): void {
+    config()->set('lifna.storage.included_mb', 1024);
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    usageLimitRecord($site, 1024, 256, ['storage_warning' => true, 'over_limit' => true]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('This site has exceeded its usage limits.')
+        ->assertSee('Storage 125% (1.3 GB / 1.0 GB)')
+        ->assertSee('Add storage');
+});
+
+test('usage page shows plan limits and storage add-ons together', function (): void {
+    config()->set('lifna.storage.included_mb', 11264);
+    config()->set('lifna.storage.block_mb', 10240);
+    config()->set('lifna.storage.block_price_pence', 500);
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['storage_addon_blocks' => 2]);
+    usageLimitRecord($site, 4017);
+
+    $this->actingAs($user)
+        ->get(route('sites.usage', $site->slug))
+        ->assertOk()
+        ->assertSee('Plan limits &amp; add-ons', false)
+        ->assertSee('Storage (database + files)')
+        ->assertSee('11.0 GB included')
+        ->assertSee('2 × 10 GB')
+        ->assertSee('31.0 GB')
+        ->assertSee('£10.00/mo')
+        ->assertSee('Add 10 GB (£5.00/mo)')
+        ->assertSee('Remove an add-on')
+        ->assertSee(route('sites.storage.buy', $site->slug), false)
+        ->assertSee('Manage service add-ons in Settings');
+});
+
+test('usage page hides add-on purchase controls from users who cannot update the site', function (): void {
+    $owner = User::factory()->create();
+    $viewer = User::factory()->create();
+    $site = Site::factory()->for($owner)->create();
+    usageLimitRecord($site, 100);
+
+    Gate::before(fn (User $user, string $ability) => $user->is($viewer) ? $ability === 'view' : null);
+
+    $this->actingAs($viewer)
+        ->get(route('sites.usage', $site->slug))
+        ->assertOk()
+        ->assertSee('Storage add-ons')
+        ->assertDontSee(route('sites.storage.buy', $site->slug), false);
+});

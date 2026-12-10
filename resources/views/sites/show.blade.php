@@ -62,6 +62,8 @@
     $currentUsage = $site->currentUsage;
     $usageLimitDetails = $currentUsage?->activeLimitDetails() ?? [];
     $usageLimitSummary = collect($usageLimitDetails)->pluck('summary')->join(', ', ' and ');
+    $storageLimitHit = collect($usageLimitDetails)->contains('label', 'Storage');
+    $usagePlanUrl = route('sites.usage', $site->slug) . '#plan';
 @endphp
 <x-app-layout :title="$site->name" :currentSite="$site" :topChrome="false">
     {{-- The live-action-strip below polls actions.json directly. Only fall
@@ -158,7 +160,10 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-3 text-sm sm:justify-end">
-                    <a href="{{ route('sites.usage', $site->slug) }}" class="font-medium text-red-900 underline whitespace-nowrap">View usage</a>
+                    @if ($storageLimitHit)
+                        <a href="{{ $usagePlanUrl }}" class="font-medium text-red-900 underline whitespace-nowrap">Add storage</a>
+                    @endif
+                    <a href="{{ $usagePlanUrl }}" class="font-medium text-red-900 underline whitespace-nowrap">View usage</a>
                     <a href="{{ route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id]) }}"
                         class="font-medium text-red-900 underline whitespace-nowrap">Contact support</a>
                 </div>
@@ -176,7 +181,12 @@
                         </p>
                     </div>
                 </div>
-                <a href="{{ route('sites.usage', $site->slug) }}" class="text-sm font-medium text-amber-900 underline whitespace-nowrap">View usage</a>
+                <div class="flex flex-wrap gap-3 text-sm sm:justify-end">
+                    @if ($storageLimitHit)
+                        <a href="{{ $usagePlanUrl }}" class="font-medium text-amber-900 underline whitespace-nowrap">Add storage</a>
+                    @endif
+                    <a href="{{ $usagePlanUrl }}" class="font-medium text-amber-900 underline whitespace-nowrap">View usage</a>
+                </div>
             </div>
         </x-card>
     @endif
@@ -492,20 +502,11 @@
                 <div data-storage-body>
                     @include('sites._storage_card_body', ['site' => $site, 'storage' => $storage])
                 </div>
-                <form method="POST" action="{{ route('sites.storage.buy', $site->slug) }}" class="mt-3">
-                    @csrf
-                    <input type="hidden" name="blocks" value="1">
-                    <x-button variant="primary" size="sm" class="w-full">Add 10 GB
-                        (£{{ number_format(config('lifna.storage.block_price_pence') / 100, 2) }}/mo)</x-button>
-                </form>
-                @if ($site->storage_addon_blocks > 0)
-                    <form method="POST" action="{{ route('sites.storage.remove', $site->slug) }}" class="mt-2"
-                        onsubmit="return confirm('Remove a 10 GB storage addon block?')">
-                        @csrf
-                        <input type="hidden" name="blocks" value="1">
-                        <button type="submit" class="text-xs text-slate-500 hover:text-slate-900 w-full text-center">Remove a block</button>
-                    </form>
-                @endif
+                <a href="{{ $usagePlanUrl }}"
+                    class="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                    <iconify-icon icon="lucide:gauge"></iconify-icon>
+                    Plan limits &amp; storage add-ons
+                </a>
             </x-card>
             @once
                 <script>

@@ -42,13 +42,13 @@ class UsageService
         // dozens of assets, so requests would put every site over its allowance.
         $visitorCount = $usage['unique_visitors'] ?? 0;
         $visitsPct = $this->percent($visitorCount, $this->limits['visits']);
-        $dbPct = $this->percent($usage['db_mb'] * 1024 * 1024, $this->limits['db_mb'] * 1024 * 1024);
-        $filesPct = $this->percent($usage['files_mb'] * 1024 * 1024, $this->limits['files_mb'] * 1024 * 1024);
+        // Database and files share one allowance (included + add-on blocks),
+        // the same number the storage card and add-on purchases use.
+        $storagePct = $this->percent($usage['db_mb'] + $usage['files_mb'], $this->storageQuotaMb($site));
         $bwPct = $this->percent($usage['bandwidth_mb'] * 1024 * 1024, $this->limits['bandwidth_mb'] * 1024 * 1024);
 
         $overLimit = $visitsPct >= $this->limitThreshold
-            || $dbPct >= $this->limitThreshold
-            || $filesPct >= $this->limitThreshold
+            || $storagePct >= $this->limitThreshold
             || $bwPct >= $this->limitThreshold;
 
         $record = UsageRecord::updateOrCreate(
@@ -60,8 +60,9 @@ class UsageService
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
                 'visits_warning' => $visitsPct >= $this->warnThreshold,
-                'db_warning' => $dbPct >= $this->warnThreshold,
-                'files_warning' => $filesPct >= $this->warnThreshold,
+                'db_warning' => false,
+                'files_warning' => false,
+                'storage_warning' => $storagePct >= $this->warnThreshold,
                 'bandwidth_warning' => $bwPct >= $this->warnThreshold,
                 'over_limit' => $overLimit,
                 'recorded_at' => now(),
@@ -79,7 +80,7 @@ class UsageService
         // Email the owner once on entering warning OR over-limit (idempotent: track on the record)
         $user = $site->user;
         if ($user instanceof User && ($record->wasChanged('over_limit') || $record->wasRecentlyCreated)) {
-            $anyWarning = $record->visits_warning || $record->db_warning || $record->files_warning || $record->bandwidth_warning;
+            $anyWarning = $record->hasAnyWarning();
             if ($overLimit || $anyWarning) {
                 $user->notify(new \App\Notifications\UsageOverLimitNotification($record, isWarning: ! $overLimit));
             }
@@ -302,7 +303,7 @@ class UsageService
     }
 
     /**
-     * @return array{used_mb: float, db_mb: float, files_mb: float, quota_mb: int, included_mb: int, addon_blocks: int, addon_mb: int, percent: float, db_percent: float, files_percent: float, soft_warn: bool, hard_block: bool, recorded_at: ?\Carbon\Carbon}
+     * @return array{used_mb: float, db_mb: float, files_mb: float, quota_mb: int, included_mb: int, addon_blocks: int, addon_mb: int, block_mb: int, block_price_pence: int, addon_price_pence: int, percent: float, db_percent: float, files_percent: float, soft_warn: bool, hard_block: bool, recorded_at: ?\Carbon\Carbon}
      */
     public function storageStatus(Site $site): array
     {
@@ -341,6 +342,9 @@ class UsageService
             'included_mb' => (int) config('lifna.storage.included_mb'),
             'addon_blocks' => (int) $site->storage_addon_blocks,
             'addon_mb' => (int) $site->storage_addon_blocks * (int) config('lifna.storage.block_mb'),
+            'block_mb' => (int) config('lifna.storage.block_mb'),
+            'block_price_pence' => (int) config('lifna.storage.block_price_pence'),
+            'addon_price_pence' => (int) $site->storage_addon_blocks * (int) config('lifna.storage.block_price_pence'),
             'percent' => $pct,
             'db_percent' => $quota > 0 ? $dbMb / $quota : 0,
             'files_percent' => $quota > 0 ? $filesMb / $quota : 0,
