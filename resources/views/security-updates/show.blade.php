@@ -2,18 +2,18 @@
     @php
         $findings = $task->advisoryFindings();
         $packages = $findings
-            ->sortByDesc(fn ($finding) => $finding->severityRank())
+            ->sortByDesc(fn($finding) => $finding->severityRank())
             ->groupBy('package')
-            ->sortByDesc(fn ($group) => $group->max(fn ($finding) => $finding->severityRank()));
+            ->sortByDesc(fn($group) => $group->max(fn($finding) => $finding->severityRank()));
         $codeChanges = $task->validations->firstWhere('type', 'code_changes');
         $configChanges = $task->validations->firstWhere('type', 'config_changes');
-        $checks = $task->validations->reject(fn ($validation) => in_array($validation->type, ['code_changes', 'config_changes'], true));
+        $checks = $task->validations->reject(fn($validation) => in_array($validation->type, ['code_changes', 'config_changes'], true));
         $failedChecks = $checks->whereIn('status', ['failed', 'error'])->count();
         $reviewChecks = $checks->where('status', 'needs_review')->count();
         $githubReviewUrl = $task->pull_request_url ?: $task->githubCompareUrl();
         $latestEvent = $task->events->sortByDesc('id')->first();
         $progress = $task->progress();
-        $activeStage = collect($progress)->first(fn ($stage) => in_array($stage['status'], ['current', 'stopped'], true));
+        $activeStage = collect($progress)->first(fn($stage) => in_array($stage['status'], ['current', 'stopped'], true));
         $severityTones = ['critical' => 'danger', 'high' => 'danger', 'medium' => 'warning', 'low' => 'info', 'unrated' => 'neutral'];
         $stateTone = match ($task->state) {
             \App\Enums\PilotTaskState::ReadyForReview, \App\Enums\PilotTaskState::Resolved => 'success',
@@ -21,7 +21,7 @@
             \App\Enums\PilotTaskState::Cancelled, \App\Enums\PilotTaskState::Superseded => 'neutral',
             default => 'purple',
         };
-        $statusPill = fn (?string $status) => match ($status) {
+        $statusPill = fn(?string $status) => match ($status) {
             'passed' => 'bg-emerald-100 text-emerald-800',
             'needs_review' => 'bg-amber-100 text-amber-900',
             'failed', 'error' => 'bg-rose-100 text-rose-800',
@@ -126,11 +126,13 @@
                     <summary class="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
                         <iconify-icon icon="lucide:activity" class="mt-0.5 flex-shrink-0 text-slate-400"></iconify-icon>
                         <span class="min-w-0 flex-1">
-                            <span class="text-xs text-slate-500">Latest activity · <span data-pilot-latest-at>{{ $latestEvent->created_at?->diffForHumans() }}</span></span>
+                            <span class="text-xs text-slate-500">Latest activity · <span
+                                    data-pilot-latest-at>{{ $latestEvent->created_at?->diffForHumans() }}</span></span>
                             <span class="mt-0.5 block whitespace-pre-line break-words text-slate-700 line-clamp-2 group-open:line-clamp-none"
                                 data-pilot-latest-message>{{ $latestEvent->message }}</span>
                         </span>
-                        <iconify-icon icon="lucide:chevron-down" class="mt-0.5 flex-shrink-0 text-slate-400 transition-transform group-open:rotate-180"></iconify-icon>
+                        <iconify-icon icon="lucide:chevron-down"
+                            class="mt-0.5 flex-shrink-0 text-slate-400 transition-transform group-open:rotate-180"></iconify-icon>
                     </summary>
                 </details>
             @endif
@@ -162,7 +164,8 @@
                 </div>
             </dl>
             @if ($task->environment && $task->environment->status !== 'active')
-                <p class="mt-3 text-xs text-slate-500">Previews stay inactive after preparation. You can review and merge the code without starting a preview.</p>
+                <p class="mt-3 text-xs text-slate-500">Previews stay inactive after preparation. You can review and merge the code without starting a preview.
+                </p>
             @endif
         </x-card>
 
@@ -173,7 +176,8 @@
                 <ul class="divide-y divide-slate-100 border-t border-slate-100">
                     @foreach ($packages as $package => $packageFindings)
                         @php($first = $packageFindings->first())
-                        <li class="grid gap-2 px-5 py-3 text-sm sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:items-start" data-pilot-package="{{ $package }}">
+                        <li class="grid gap-2 px-5 py-3 text-sm sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:items-start"
+                            data-pilot-package="{{ $package }}">
                             <div class="min-w-0">
                                 <p class="truncate font-mono text-xs font-semibold text-slate-900" title="{{ $package }}">{{ $package }}</p>
                                 <p class="text-xs text-slate-500">
@@ -191,7 +195,8 @@
                                             <x-badge class="!px-2 !py-0.5" :tone="$tone">{{ $finding->advisory_id }}</x-badge>
                                         </a>
                                     @else
-                                        <x-badge class="!px-2 !py-0.5" :tone="$tone" title="{{ $finding->shortTitle() }}">{{ $finding->advisory_id }}</x-badge>
+                                        <x-badge class="!px-2 !py-0.5" :tone="$tone"
+                                            title="{{ $finding->shortTitle() }}">{{ $finding->advisory_id }}</x-badge>
                                     @endif
                                 @endforeach
                             </div>
@@ -208,7 +213,8 @@
                         <iconify-icon icon="lucide:file-diff" class="text-slate-500"></iconify-icon>
                         <span class="flex-1 font-medium text-slate-900">Code changes</span>
                         @if ($codeChanges?->reference_url)
-                            <a class="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:text-purple-900" href="{{ $codeChanges->reference_url }}">
+                            <a class="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:text-purple-900"
+                                href="{{ $codeChanges->reference_url }}">
                                 <iconify-icon icon="lucide:git-compare"></iconify-icon> View full diff
                             </a>
                         @endif
@@ -232,7 +238,8 @@
                         <iconify-icon icon="lucide:chevron-down" class="text-slate-400 transition-transform group-open:rotate-180"></iconify-icon>
                     </summary>
                     <div class="px-5 pb-4">
-                        <p class="mb-2 text-xs text-slate-500">Pilot checks whether the dependency update leaves active configuration different from exported config.</p>
+                        <p class="mb-2 text-xs text-slate-500">Pilot checks whether the dependency update leaves active configuration different from exported
+                            config.</p>
                         @if ($configChanges)
                             <pre class="max-h-80 overflow-auto rounded-lg bg-slate-50 p-4 text-xs leading-5 text-slate-700">{{ $configChanges->output }}</pre>
                         @else
@@ -263,7 +270,8 @@
                         @forelse ($checks as $validation)
                             <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm last:border-0">
                                 <span>{{ $validation->name ?: str($validation->type)->headline() }}</span>
-                                <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $statusPill($validation->status) }}">{{ str($validation->status)->headline() }}</span>
+                                <span
+                                    class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $statusPill($validation->status) }}">{{ str($validation->status)->headline() }}</span>
                             </div>
                         @empty
                             <p class="text-sm text-slate-500">Validation has not started.</p>

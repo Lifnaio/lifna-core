@@ -243,9 +243,9 @@
             : collect();
         $securityUpdateCount = $openSecurityTasks->count();
         $securityUpdateSeverity = $openSecurityTasks
-            ->map(fn ($task) => $task->highestSeverity())
+            ->map(fn($task) => $task->highestSeverity())
             ->filter()
-            ->sortByDesc(fn ($severity) => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$severity])
+            ->sortByDesc(fn($severity) => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$severity])
             ->first();
 
         $primaryNav = [
@@ -271,8 +271,12 @@
                         'medium' => 'bg-amber-500 text-white shadow-amber-900/20',
                         default => 'bg-purple-600 text-white shadow-purple-900/20',
                     },
-                    'badgeLabel' => $securityUpdateCount . ' ' . str('security update')->plural($securityUpdateCount) . ' pending'
-                        . (in_array($securityUpdateSeverity, ['critical', 'high'], true) ? ', ' . $securityUpdateSeverity . ' severity' : ''),
+                    'badgeLabel' =>
+                        $securityUpdateCount .
+                        ' ' .
+                        str('security update')->plural($securityUpdateCount) .
+                        ' pending' .
+                        (in_array($securityUpdateSeverity, ['critical', 'high'], true) ? ', ' . $securityUpdateSeverity . ' severity' : ''),
                 ],
             ]
             : [];
