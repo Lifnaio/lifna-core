@@ -116,11 +116,14 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites', [SiteController::class, 'index'])->name('sites.index');
     Route::get('/sites/create', [SiteController::class, 'create'])->name('sites.create');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
-    Route::get('/sites/{slug}/tasks', [SiteClientTaskController::class, 'index'])->name('sites.tasks.index');
-    Route::post('/sites/{slug}/tasks', [SiteClientTaskController::class, 'store'])->name('sites.tasks.store');
-    Route::post('/sites/{slug}/tasks/{task}/spin-up', [SiteClientTaskController::class, 'spinUp'])->name('sites.tasks.spin-up');
-    Route::post('/sites/{slug}/tasks/{task}/approve', [SiteClientTaskController::class, 'approve'])->name('sites.tasks.approve');
-    Route::post('/sites/{slug}/tasks/{task}/archive', [SiteClientTaskController::class, 'archive'])->name('sites.tasks.archive');
+    // Site tasks are hidden until the feature is ready; flip LIFNA_SITE_TASKS_ENABLED to restore.
+    Route::middleware('feature:site_tasks')->group(function (): void {
+        Route::get('/sites/{slug}/tasks', [SiteClientTaskController::class, 'index'])->name('sites.tasks.index');
+        Route::post('/sites/{slug}/tasks', [SiteClientTaskController::class, 'store'])->name('sites.tasks.store');
+        Route::post('/sites/{slug}/tasks/{task}/spin-up', [SiteClientTaskController::class, 'spinUp'])->name('sites.tasks.spin-up');
+        Route::post('/sites/{slug}/tasks/{task}/approve', [SiteClientTaskController::class, 'approve'])->name('sites.tasks.approve');
+        Route::post('/sites/{slug}/tasks/{task}/archive', [SiteClientTaskController::class, 'archive'])->name('sites.tasks.archive');
+    });
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');

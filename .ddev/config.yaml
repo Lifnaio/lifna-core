@@ -108,6 +108,7 @@ web_environment:
   - LIFNA_OPENAI_API_KEY=
   - LIFNA_OPENAI_BASE_URL=https://api.openai.com/v1
   - LIFNA_CLIENT_TASK_AI_MODEL=gpt-5.6-terra
+  - LIFNA_SITE_TASKS_ENABLED=false
   - LIFNA_GITHUB_WEBHOOK_SECRET=ddev-github-webhook-secret-change-in-prod
   - ADMIN_EMAIL=admin@lifna.io
   - ADMIN_PASSWORD=Local-admin-password1!
