@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Notifications\QueuedResetPasswordNotification;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Crypt;
 use Laravel\Cashier\Billable;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
@@ -88,6 +90,17 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->hasRole('admin');
+    }
+
+    /** @return Collection<int, self> */
+    public static function administrators(): Collection
+    {
+        // Spatie's role() scope throws when the role hasn't been seeded yet.
+        if (! Role::where('name', 'admin')->exists()) {
+            return new Collection;
+        }
+
+        return self::role('admin')->get();
     }
 
     public function isAgency(): bool
