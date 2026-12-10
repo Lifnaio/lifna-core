@@ -1,11 +1,11 @@
-@props(['site', 'task', 'size' => 'sm'])
+@props(['site', 'task', 'size' => 'sm', 'rerunVariant' => 'primary'])
 @can('update', $site)
     @if ($task->canBeRerun() || $task->canBeCancelled())
         <div {{ $attributes->merge(['class' => 'flex flex-wrap items-center gap-2']) }} data-pilot-run-actions="{{ $task->id }}">
             @if ($task->canBeRerun())
                 <form method="POST" action="{{ route('security-updates.rerun', [$site->slug, $task]) }}">
                     @csrf
-                    <x-button :size="$size" icon="lucide:rotate-ccw">Rerun</x-button>
+                    <x-button :size="$size" :variant="$rerunVariant" icon="lucide:rotate-ccw">Rerun</x-button>
                 </form>
             @endif
             @if ($task->canBeCancelled())

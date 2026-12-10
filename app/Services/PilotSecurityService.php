@@ -80,7 +80,7 @@ class PilotSecurityService
                 foreach ($covered as ['task' => $coveringTask, 'findings' => $coveredFindings]) {
                     $count = count($coveredFindings);
                     $summary[] = $count . ' already in run #' . $coveringTask->id;
-                    $this->event($site, $coveringTask, 'advisories_already_covered', 'covered', $count . ' ' . Str::plural('advisory', $count) . " found by this audit {$this->verb($count)} already being handled by run #{$coveringTask->id}.", [
+                    $this->event($site, $coveringTask, 'advisories_already_covered', 'covered', 'A new audit found ' . $count . ' ' . Str::plural('advisory', $count) . ' that this run already covers.', [
                         'advisories' => collect($coveredFindings)->pluck('advisory_id')->values()->all(),
                     ]);
                 }
@@ -203,11 +203,6 @@ class PilotSecurityService
         } catch (\Throwable $exception) {
             Log::warning('Could not pause Pilot environment after a manual run change', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
         }
-    }
-
-    private function verb(int $count): string
-    {
-        return $count === 1 ? 'is' : 'are';
     }
 
     /** @param list<array{package: string, advisory_id: string, cve: string|null}> $advisories */
