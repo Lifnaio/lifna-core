@@ -39,42 +39,49 @@ function queueDeploy(Site $site, Environment $env, string $hash, string $message
     ]);
 }
 
-test('commit summary skips the github merge line and finds the pull request number', function (string $message, string $summary, ?int $pr): void {
-    $deployment = new Deployment(['commit_message' => $message, 'branch' => 'main']);
-
-    expect($deployment->commitSummary())->toBe($summary)
-        ->and($deployment->pullRequestNumber())->toBe($pr);
-})->with([
-    'merge commit' => ["Merge pull request #189 from acme/fix\n\nMake second member optional", 'Make second member optional', 189],
-    'squash merge' => ['Fix membership expiry (#188)', 'Fix membership expiry (#188)', 188],
-    'plain commit' => ['Tidy footer', 'Tidy footer', null],
-    'empty message' => ['', 'main', null],
-]);
-
-test('site overview shows a deploy ready banner with commits, pull request links and a deploy now button', function (): void {
+test('site overview shows one production deploy card with a single deploy button', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     [$site, $prod] = pendingDeploySite($user);
-    queueDeploy($site, $prod, 'a41c9e2f0b11', 'Fix membership expiry (#188)');
-    queueDeploy($site, $prod, '5e439bb1aa22', "Merge pull request #189 from acme/fix\n\nMake second member optional");
+    queueDeploy($site, $prod, '913bb512dd00', 'Merge pull request #106 from acme/pilot/security Security: update drupal/webform');
+    Http::fake();
+
+    $response = $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('data-site-pending-deploy', false)
+        ->assertSee('1 change ready to deploy')
+        ->assertSee('913bb51')
+        ->assertSee(route('deployments.release-queue', [$site->slug, 'main']), false)
+        ->assertSee('data-env-deploy-ready', false)
+        ->assertSee('1 environment has a deploy ready');
+
+    expect(substr_count((string) $response->getContent(), route('deployments.release-queue', [$site->slug, 'main'])))->toBe(1);
+});
+
+test('pilot update environments and branch deletion pushes never show as deploy ready', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    [$site, $prod] = pendingDeploySite($user);
+    $update = Environment::factory()->for($site)->create([
+        'name' => 'security-115', 'slug' => 'security-115', 'type' => 'update', 'branch' => 'pilot/security/run-535',
+        'deploy_mode' => 'manual', 'source_environment_id' => $prod->id,
+    ]);
+    queueDeploy($site, $update, 'd416ae3aa000', 'Pilot | Security updates for run 129');
+    queueDeploy($site, $prod, str_repeat('0', 40), 'main');
     Http::fake();
 
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('data-pending-deploy="main"', false)
-        ->assertSee('Deploy ready · Production')
-        ->assertSee('2 changes on main not yet live')
-        ->assertSeeInOrder(['Make second member optional', 'Fix membership expiry'])
-        ->assertSee('href="https://github.com/acme/penrith/pull/189"', false)
-        ->assertSee('href="https://github.com/acme/penrith/commit/5e439bb1aa22"', false)
-        ->assertSee(route('deployments.release-queue', [$site->slug, 'main']), false)
-        ->assertSee('Deploy now')
-        ->assertSee('2 changes on main waiting to deploy')
-        ->assertSee('data-nav-deploy-ready', false)
-        ->assertSee('1 environment has a deploy ready');
+        ->assertDontSee('data-site-pending-deploy', false)
+        ->assertDontSee('data-env-deploy-ready', false)
+        ->assertDontSee('data-nav-deploy-ready', false)
+        ->assertDontSee(route('deployments.release-queue', [$site->slug, 'security-115']), false);
+
+    expect($site->queuedDeployments()->count())->toBe(0)
+        ->and($prod->pendingDeployments()->count())->toBe(0);
 });
 
-test('site overview shows deploy ready for non-production environments too', function (): void {
+test('non-production environments with a deploy waiting only get a badge', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     [$site, $prod] = pendingDeploySite($user);
     $staging = Environment::factory()->for($site)->create([
@@ -87,10 +94,9 @@ test('site overview shows deploy ready for non-production environments too', fun
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertDontSee('data-pending-deploy="main"', false)
-        ->assertSee('data-pending-deploy="staging"', false)
-        ->assertSee('1 change on develop not yet on staging')
-        ->assertSee(route('deployments.release-queue', [$site->slug, 'staging']), false);
+        ->assertDontSee('data-site-pending-deploy', false)
+        ->assertSee('data-env-deploy-ready', false)
+        ->assertDontSee(route('deployments.release-queue', [$site->slug, 'staging']), false);
 });
 
 test('site overview hides the deploy banner when nothing is queued', function (): void {
@@ -101,8 +107,8 @@ test('site overview hides the deploy banner when nothing is queued', function ()
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertDontSee('data-pending-deploy=', false)
-        ->assertDontSee('data-env-pending-deploy', false)
+        ->assertDontSee('data-site-pending-deploy', false)
+        ->assertDontSee('data-env-deploy-ready', false)
         ->assertDontSee('data-nav-deploy-ready', false);
 });
 
