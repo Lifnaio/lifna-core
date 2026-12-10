@@ -241,10 +241,16 @@ class BackupService
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
         foreach ($files as $file) {
             /** @var \SplFileInfo $file */
-            if (! $file->isFile() || ! preg_match('/^(db|files|private_files)_\d{14}\.(sql|tar)\.gz$/', $file->getFilename())) {
+            if (! $file->isFile()) {
                 continue;
             }
-            if (isset($referenced[$file->getPathname()]) || $file->getMTime() >= $olderThan->getTimestamp()) {
+            if (! preg_match('/^(db|files|private_files)_\d{14}\.(sql|tar)\.gz$/', $file->getFilename())) {
+                continue;
+            }
+            if (isset($referenced[$file->getPathname()])) {
+                continue;
+            }
+            if ($file->getMTime() >= $olderThan->getTimestamp()) {
                 continue;
             }
             if (@unlink($file->getPathname())) {
