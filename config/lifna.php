@@ -67,6 +67,9 @@ return [
         'included_bandwidth_gb' => (int) env('LIFNA_BUNNY_INCLUDED_BANDWIDTH_GB', 100),
         'overage_price_pence_per_gb' => (int) env('LIFNA_BUNNY_OVERAGE_PRICE_PENCE_PER_GB', 5),
         'overage_stripe_price_id' => env('LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID'),
+        // Seconds Drupal lets Bunny (and browsers) cache anonymous pages. 0 keeps pages uncached.
+        'page_max_age' => (int) env('LIFNA_BUNNY_PAGE_MAX_AGE', 3600),
+        'origin_shield_zone' => env('LIFNA_BUNNY_ORIGIN_SHIELD_ZONE', 'FR'),
     ],
 
     // Real provisioning (Docker)

@@ -436,3 +436,54 @@ test('export page can preselect an environment from environment page links', fun
 
     expect(substr_count((string) $response->getContent(), 'value="' . $develop->id . '" selected'))->toBe(2);
 });
+
+test('export requests describe their size, type and status for display', function (): void {
+    $export = new DataExportRequest(['type' => 'site_files', 'status' => 'ready', 'file_size' => 41_343_078]);
+
+    expect($export->formattedFileSize())->toBe('39.4 MB')
+        ->and($export->typeLabel())->toBe('Public files')
+        ->and($export->displayStatus())->toBe('ready')
+        ->and($export->statusTone())->toBe('success');
+
+    $export->expires_at = now()->subMinute();
+    expect($export->displayStatus())->toBe('expired')
+        ->and($export->statusTone())->toBe('neutral');
+
+    $processing = new DataExportRequest(['type' => 'site_db', 'status' => 'processing', 'stage' => 'packaging']);
+    expect($processing->displayStatus())->toBe('packaging')
+        ->and($processing->statusTone())->toBe('info')
+        ->and($processing->formattedFileSize())->toBeNull();
+});
+
+test('export history shows readable sizes and hides view links for expired exports', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'demo']);
+    $environment = Environment::factory()->for($site)->create(['status' => 'active']);
+    $expired = DataExportRequest::create([
+        'user_id' => $user->id,
+        'site_id' => $site->id,
+        'environment_id' => $environment->id,
+        'type' => 'site_files',
+        'status' => 'ready',
+        'file_size' => 41_343_078,
+        'expires_at' => now()->subDay(),
+    ]);
+    $pending = DataExportRequest::create([
+        'user_id' => $user->id,
+        'site_id' => $site->id,
+        'environment_id' => $environment->id,
+        'type' => 'site_db',
+        'status' => 'pending',
+        'expires_at' => now()->addDay(),
+    ]);
+
+    $this->actingAs($user)->get(route('exports.create', $site->slug))
+        ->assertOk()
+        ->assertSee('39.4 MB')
+        ->assertDontSee('40,374.1 KB')
+        ->assertSee('Expired')
+        ->assertSee('href="' . route('exports.show', $pending) . '"', false)
+        ->assertDontSee('href="' . route('exports.show', $expired) . '"', false)
+        ->assertSee('data-export-type="local_dev_kit"', false)
+        ->assertSee('data-gdpr-notice', false);
+});

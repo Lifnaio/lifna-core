@@ -49,7 +49,7 @@
                 @if ($export->file_size)
                     <div class="flex justify-between">
                         <dt class="text-slate-500">Size</dt>
-                        <dd class="font-medium text-slate-900 font-mono">{{ number_format($export->file_size / 1024, 1) }} KB</dd>
+                        <dd class="font-medium text-slate-900 font-mono">{{ $export->formattedFileSize() }}</dd>
                     </div>
                 @endif
             </dl>
