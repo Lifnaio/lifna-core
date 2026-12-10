@@ -11,6 +11,8 @@ use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 test('manual backup failures notify the site owner and store the error', function (): void {
     Notification::fake();
@@ -108,7 +110,8 @@ test('new backups receive a GFS retention expiry', function (): void {
     Carbon::setTestNow();
 });
 
-test('backup cleanup is disabled until pruning is explicitly enabled after a restore test', function (): void {
+test('backup cleanup keeps the configured retention window while offsite backups are disabled', function (): void {
+    config()->set('lifna.backup.enabled', false);
     $site = Site::factory()->create();
     $env = Environment::factory()->create(['site_id' => $site->id]);
     $basePath = storage_path('framework/testing/backups');
@@ -162,17 +165,78 @@ test('backup cleanup is disabled until pruning is explicitly enabled after a res
 
     $deleted = app(BackupService::class)->deleteExpiredBackups();
 
-    expect($deleted)->toBe(0)
-        ->and(file_exists($dbPath))->toBeTrue()
-        ->and(Backup::find($oldComplete->id))->not->toBeNull()
-        ->and(Backup::find($oldFailed->id))->not->toBeNull()
+    expect($deleted)->toBe(2)
+        ->and(file_exists($dbPath))->toBeFalse()
+        ->and(Backup::find($oldComplete->id))->toBeNull()
+        ->and(Backup::find($oldFailed->id))->toBeNull()
         ->and(Backup::find($recentFailed->id))->not->toBeNull();
 });
 
-test('automated production backups stay disabled until recovery review enables them', function (): void {
+test('nightly site backups keep running while offsite backups are disabled', function (): void {
+    Queue::fake();
     config()->set('lifna.backup.enabled', false);
+    $site = Site::factory()->create(['status' => 'active']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production']);
 
-    $this->artisan('lifna:backup-sites')
-        ->assertSuccessful()
-        ->expectsOutputToContain('disabled pending recovery-plan review');
+    $this->artisan('lifna:backup-sites')->assertSuccessful();
+
+    Queue::assertPushed(CreateBackupJob::class);
+});
+
+function verifiedOffsiteBackup(Environment $env, Carbon $createdAt, array $attributes = []): Backup
+{
+    $backup = Backup::create(array_merge([
+        'site_id' => $env->site_id,
+        'environment_id' => $env->id,
+        'type' => 'automated',
+        'status' => 'complete',
+        'storage_disk' => 's3',
+        'offsite_status' => 'complete',
+        'verified_at' => $createdAt,
+    ], $attributes));
+    $backup->timestamps = false;
+    $backup->forceFill(['created_at' => $createdAt, 'updated_at' => $createdAt])->save();
+
+    return $backup;
+}
+
+test('tiered pruning waits for an explicit opt-in and a recorded restore test', function (): void {
+    config()->set('lifna.backup.enabled', true);
+    $env = Environment::factory()->create();
+    foreach (range(1, 3) as $hours) {
+        verifiedOffsiteBackup($env, now()->subHours($hours));
+    }
+
+    config()->set('lifna.backup.pruning_enabled', false);
+    expect(app(BackupService::class)->deleteExpiredBackups())->toBe(0);
+
+    config()->set('lifna.backup.pruning_enabled', true);
+    expect(app(BackupService::class)->deleteExpiredBackups())->toBe(0)
+        ->and(Backup::count())->toBe(3);
+});
+
+test('tiered pruning keeps one recovery point per retained period', function (): void {
+    Storage::fake('s3');
+    Carbon::setTestNow('2026-11-25 12:00:00');
+    config()->set('lifna.backup.enabled', true);
+    config()->set('lifna.backup.pruning_enabled', true);
+    config()->set('lifna.backup.retention', ['daily' => 7, 'weekly' => 4, 'monthly' => 3]);
+    $env = Environment::factory()->create();
+    Storage::disk('s3')->put('old/db', 'x');
+
+    $newest = verifiedOffsiteBackup($env, now()->subHour(), ['restore_tested_at' => now()]);
+    $sameDay = verifiedOffsiteBackup($env, now()->subHours(2), ['offsite_paths' => ['db' => 'old/db']]);
+    $yesterday = verifiedOffsiteBackup($env, now()->subDay());
+    $unverified = verifiedOffsiteBackup($env, now()->subHours(3), ['verified_at' => null]);
+
+    $deleted = app(BackupService::class)->deleteExpiredBackups();
+
+    expect($deleted)->toBe(1)
+        ->and(Backup::find($sameDay->id))->toBeNull()
+        ->and(Backup::find($newest->id))->not->toBeNull()
+        ->and(Backup::find($yesterday->id))->not->toBeNull()
+        ->and(Backup::find($unverified->id))->not->toBeNull();
+    Storage::disk('s3')->assertMissing('old/db');
+
+    Carbon::setTestNow();
 });

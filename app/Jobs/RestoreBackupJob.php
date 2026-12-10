@@ -6,6 +6,7 @@ use App\Models\Action;
 use App\Models\Backup;
 use App\Models\Environment;
 use App\Services\ActionRecorder;
+use App\Services\BackupService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,7 +30,7 @@ class RestoreBackupJob implements ShouldQueue
         private readonly ?int $actionId = null,
     ) {}
 
-    public function handle(SiteProvisioningService $provisioner, ActionRecorder $recorder, \App\Services\BackupService $backups): void
+    public function handle(SiteProvisioningService $provisioner, ActionRecorder $recorder, BackupService $backups): void
     {
         $action = $this->actionId ? Action::find($this->actionId) : null;
         $action?->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
@@ -39,8 +40,7 @@ class RestoreBackupJob implements ShouldQueue
         try {
             $action?->progress(10, 'Backing up target before overwrite (rollback safety)...');
             // Take a fresh pre-restore backup of the target so the user can roll back
-            app(\App\Services\BackupService::class)
-                ->createPreSyncBackup($this->target->site, $this->target);
+            $backups->createPreSyncBackup($this->target->site, $this->target);
 
             $action?->progress(35, 'Verifying and materializing isolated restore archives...');
             $backups->verifyBackupIntegrity($this->backup);
@@ -84,6 +84,11 @@ class RestoreBackupJob implements ShouldQueue
                 'status' => 'active',
                 'health_message' => 'Restored from backup #' . $this->backup->id,
             ]);
+            // A clean restore into a non-production environment is the recovery exercise
+            // that unlocks tiered pruning (see docs/production-backup-recovery-plan.md).
+            if ($cache['success'] && ! $this->target->isProduction()) {
+                $this->backup->update(['restore_tested_at' => now()]);
+            }
             $action?->succeed('Restore complete from backup #' . $this->backup->id . '.');
         } catch (\Throwable $e) {
             Log::error('Restore failed', ['backup_id' => $this->backup->id, 'error' => $e->getMessage()]);

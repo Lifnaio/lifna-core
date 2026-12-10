@@ -15,11 +15,6 @@ class BackupSitesCommand extends Command
 
     public function handle(BackupService $backupService): int
     {
-        if (! config('lifna.backup.enabled')) {
-            $this->warn('Production backups are disabled pending recovery-plan review.');
-
-            return self::SUCCESS;
-        }
         $query = Site::where('status', 'active');
 
         if ($siteSlug = $this->option('site')) {

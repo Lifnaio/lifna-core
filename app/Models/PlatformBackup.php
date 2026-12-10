@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +17,7 @@ class PlatformBackup extends Model
         'verified_at', 'restore_tested_at', 'expires_at',
     ];
 
+    #[\Override]
     protected function casts(): array
     {
         return [

@@ -3,6 +3,10 @@
 This plan is deliberately not enabled by the application default. Review it before
 setting `LIFNA_BACKUPS_ENABLED=true` in production.
 
+While the flag is off, nightly tenant backups, the offsite mirror and the
+`LIFNA_BACKUP_RETENTION_DAYS` cleanup keep running exactly as before. The flag adds
+encryption, isolated verification, the control-plane snapshot and tiered retention.
+
 ## Read-only investigation
 
 Run these on the production host. They do not alter containers, volumes, databases,
@@ -56,8 +60,10 @@ Do not print `.env` or access keys. The final command is a read-only bucket list
    Only then may the separately gated `LIFNA_BACKUP_PRUNING_ENABLED=true` be reviewed.
 
 The application retains recovery-point tiers of 7 daily, 4 weekly, and 3 monthly.
-Historical backups are intentionally not pruned by this rollout until the recovery
-exercise is signed off.
+Once the flag is on, backups are not pruned until the recovery exercise is signed
+off. A successful restore into a non-production environment records
+`restore_tested_at` on that backup automatically; the control-plane exercise must be
+recorded by hand.
 
 `verified_at` records an isolated archive test: encrypted data is authenticated,
 decrypted to a temporary file, and the gzip/tar payload is read without touching a

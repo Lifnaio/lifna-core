@@ -36,7 +36,7 @@ test('corrupted encrypted archives and missing keys are rejected without plainte
     expect(fn () => app(BackupArchiveCryptor::class)->decryptToTemporaryFile($encrypted))
         ->toThrow(RuntimeException::class);
 
-    config()->set('lifna.backup.encryption_key', null);
+    config()->set('lifna.backup.encryption_key');
     expect(fn () => app(BackupArchiveCryptor::class)->decryptToTemporaryFile($encrypted))
         ->toThrow(RuntimeException::class);
     @unlink($encrypted);
@@ -69,4 +69,51 @@ test('remote-only encrypted archives are materialized and released safely', func
     foreach ($archive['temporary_paths'] as $path) {
         expect(file_exists($path))->toBeFalse();
     }
+});
+
+function writeTarGzArchive(): string
+{
+    $directory = sys_get_temp_dir() . '/lifna-tar-' . bin2hex(random_bytes(4));
+    mkdir($directory . '/files', 0755, true);
+    file_put_contents($directory . '/files/index.txt', 'public file');
+    $archive = $directory . '.tar.gz';
+    exec('tar -czf ' . escapeshellarg($archive) . ' -C ' . escapeshellarg($directory) . ' files', result_code: $exitCode);
+    expect($exitCode)->toBe(0);
+
+    return $archive;
+}
+
+function encryptedBackupFor(string $filesPlain): Backup
+{
+    $db = tempnam(sys_get_temp_dir(), 'lifna-db-');
+    file_put_contents($db, gzencode('CREATE TABLE test (id int);'));
+    $environment = Environment::factory()->create();
+
+    return Backup::create([
+        'site_id' => $environment->site_id,
+        'environment_id' => $environment->id,
+        'status' => 'complete',
+        'storage_disk' => 'local',
+        'db_path' => app(BackupArchiveCryptor::class)->encrypt($db),
+        'files_path' => app(BackupArchiveCryptor::class)->encrypt($filesPlain),
+    ]);
+}
+
+test('encrypted database and files archives pass isolated verification', function (): void {
+    $backup = encryptedBackupFor(writeTarGzArchive());
+
+    app(BackupService::class)->verifyBackupIntegrity($backup);
+
+    expect($backup->fresh()->verified_at)->not->toBeNull()
+        ->and($backup->fresh()->integrity_checksum)->toHaveLength(64);
+});
+
+test('a files archive that is not a gzipped tar fails verification', function (): void {
+    $notTar = tempnam(sys_get_temp_dir(), 'lifna-files-');
+    file_put_contents($notTar, gzencode('not a tar archive'));
+    $backup = encryptedBackupFor($notTar);
+
+    expect(fn () => app(BackupService::class)->verifyBackupIntegrity($backup))
+        ->toThrow(RuntimeException::class, 'files archive failed');
+    expect($backup->fresh()->verified_at)->toBeNull();
 });

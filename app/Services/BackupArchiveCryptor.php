@@ -6,9 +6,9 @@ use RuntimeException;
 
 class BackupArchiveCryptor
 {
-    private const MAGIC = "LIFNA-BK1\0";
+    private const string MAGIC = "LIFNA-BK1\0";
 
-    private const HEADER_BYTES = 24;
+    private const int HEADER_BYTES = 24;
 
     public function encrypt(string $source): string
     {
@@ -77,14 +77,17 @@ class BackupArchiveCryptor
             $final = false;
             while (! feof($input)) {
                 $chunk = fread($input, 1024 * 1024 + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES);
-                if ($chunk === false || $chunk === '') {
+                if ($chunk === false) {
+                    throw new RuntimeException('Could not read encrypted backup archive.');
+                }
+                if ($chunk === '') {
                     continue;
                 }
                 $pulled = sodium_crypto_secretstream_xchacha20poly1305_pull($state, $chunk);
                 if ($pulled === false) {
                     throw new RuntimeException('Encrypted backup authentication failed.');
                 }
-                fwrite($output, $pulled[0]);
+                $this->write($output, (string) $pulled[0]);
                 if ($pulled[1] === SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL) {
                     if (! feof($input)) {
                         throw new RuntimeException('Encrypted backup has trailing data.');

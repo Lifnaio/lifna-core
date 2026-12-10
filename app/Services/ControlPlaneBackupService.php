@@ -6,6 +6,7 @@ use App\Models\PlatformBackup;
 use App\Models\User;
 use App\Notifications\PlatformBackupFailedNotification;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -17,9 +18,9 @@ class ControlPlaneBackupService
             'status' => 'running',
             'retention_tier' => $tier = $this->retentionTier(),
             'expires_at' => match ($tier) {
-                'monthly' => now()->addMonths((int) config('lifna.backup.retention.monthly', 3)),
-                'weekly' => now()->addWeeks((int) config('lifna.backup.retention.weekly', 4)),
-                default => now()->addDays((int) config('lifna.backup.retention.daily', 7)),
+                'monthly' => now()->addMonths(config()->integer('lifna.backup.retention.monthly', 3)),
+                'weekly' => now()->addWeeks(config()->integer('lifna.backup.retention.weekly', 4)),
+                default => now()->addDays(config()->integer('lifna.backup.retention.daily', 7)),
             },
         ]);
 
@@ -42,13 +43,10 @@ class ControlPlaneBackupService
         } catch (\Throwable $e) {
             $backup->update(['status' => 'failed', 'notes' => $e->getMessage()]);
             Log::error('Control-plane backup failed', ['backup_id' => $backup->id, 'error' => $e->getMessage()]);
-            $recipients = \Spatie\Permission\Models\Role::where('name', 'admin')->exists()
-                ? User::role('admin')->get()
-                : collect();
-            $recipients->each->notify(new PlatformBackupFailedNotification($backup));
+            Notification::send(User::administrators(), new PlatformBackupFailedNotification($backup));
         }
 
-        return $backup->fresh();
+        return $backup->refresh();
     }
 
     public function prune(): int
@@ -59,11 +57,11 @@ class ControlPlaneBackupService
         $backups = PlatformBackup::where('status', 'complete')->whereNotNull('verified_at')->latest('created_at')->get();
         $keep = $backups->take(1)->pluck('id');
         foreach ([
-            'daily' => fn (PlatformBackup $item): string => $item->created_at->toDateString(),
-            'weekly' => fn (PlatformBackup $item): string => $item->created_at->format('o-W'),
-            'monthly' => fn (PlatformBackup $item): string => $item->created_at->format('Y-m'),
+            'daily' => fn (PlatformBackup $item): string => (string) $item->created_at?->toDateString(),
+            'weekly' => fn (PlatformBackup $item): string => (string) $item->created_at?->format('o-W'),
+            'monthly' => fn (PlatformBackup $item): string => (string) $item->created_at?->format('Y-m'),
         ] as $period => $bucket) {
-            $keep = $keep->merge($backups->unique($bucket)->take((int) config("lifna.backup.retention.{$period}"))->pluck('id'));
+            $keep = $keep->merge($backups->unique($bucket)->take(config()->integer("lifna.backup.retention.{$period}"))->pluck('id'));
         }
         $removed = 0;
         foreach ($backups->whereNotIn('id', $keep) as $backup) {
@@ -82,7 +80,7 @@ class ControlPlaneBackupService
 
     private function dumpDatabase(PlatformBackup $backup): string
     {
-        $directory = config('lifna.backups_path') . '/control-plane';
+        $directory = config()->string('lifna.backups_path') . '/control-plane';
         if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
             throw new RuntimeException('Could not create protected control-plane backup directory.');
         }
@@ -92,26 +90,32 @@ class ControlPlaneBackupService
             throw new RuntimeException('Could not create control-plane backup archive.');
         }
 
-        $connection = config('database.connections.' . config('lifna.backup.control_plane_connection', config('database.default')));
+        $connectionName = config('lifna.backup.control_plane_connection');
+        $connection = config('database.connections.' . (is_string($connectionName) && $connectionName !== '' ? $connectionName : config()->string('database.default')));
+        $connection = is_array($connection) ? $connection : [];
         $database = $connection['database'] ?? null;
         $password = $connection['password'] ?? null;
-        if (! is_string($database) || $database === '' || ! is_string($password)) {
+        $host = $connection['host'] ?? '127.0.0.1';
+        $port = $connection['port'] ?? 3306;
+        $username = $connection['username'] ?? '';
+        if (! is_string($database) || $database === '' || ! is_string($password)
+            || ! is_string($host) || ! is_scalar($port) || ! is_string($username)) {
             gzclose($output);
             @unlink($path);
             throw new RuntimeException('Control-plane database credentials are incomplete.');
         }
 
         $command = [
-            config('lifna.backup.control_plane_dump_binary', 'mariadb-dump'),
+            config()->string('lifna.backup.control_plane_dump_binary', 'mariadb-dump'),
             '--single-transaction', '--quick', '--routines', '--events', '--triggers', '--add-drop-table', '--databases',
             '--no-tablespaces', '--hex-blob',
-            '--host=' . ($connection['host'] ?? '127.0.0.1'),
-            '--port=' . ($connection['port'] ?? 3306),
-            '--user=' . ($connection['username'] ?? ''),
+            '--host=' . $host,
+            '--port=' . $port,
+            '--user=' . $username,
             $database,
         ];
         $pipes = [];
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['MYSQL_PWD' => $password], ['bypass_shell' => true]);
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, [...getenv(), 'MYSQL_PWD' => $password], ['bypass_shell' => true]);
         if (! is_resource($process)) {
             gzclose($output);
             @unlink($path);
@@ -120,12 +124,16 @@ class ControlPlaneBackupService
 
         try {
             stream_set_blocking($pipes[1], false);
-            $deadline = microtime(true) + (int) config('lifna.backup.control_plane_timeout_seconds', 1800);
+            // Drain stderr as we go: a full stderr pipe would block the dump forever.
+            stream_set_blocking($pipes[2], false);
+            $stderr = '';
+            $deadline = microtime(true) + config()->integer('lifna.backup.control_plane_timeout_seconds', 1800);
             while (true) {
                 $chunk = fread($pipes[1], 1024 * 1024);
                 if ($chunk !== false && $chunk !== '') {
                     gzwrite($output, $chunk);
                 }
+                $stderr = substr($stderr . (fread($pipes[2], 65536) ?: ''), -4096);
                 $status = proc_get_status($process);
                 if (! $status['running']) {
                     break;
@@ -136,8 +144,11 @@ class ControlPlaneBackupService
                 }
                 usleep(10000);
             }
-            stream_copy_to_stream($pipes[1], $output);
-            $stderr = stream_get_contents($pipes[2]) ?: '';
+            stream_set_blocking($pipes[1], true);
+            while (($chunk = fread($pipes[1], 1024 * 1024)) !== false && $chunk !== '') {
+                gzwrite($output, $chunk);
+            }
+            $stderr .= stream_get_contents($pipes[2]) ?: '';
             $exit = proc_close($process);
             if ($exit !== 0) {
                 throw new RuntimeException('Control-plane database dump failed: ' . substr(trim($stderr), -500));
@@ -183,11 +194,14 @@ class ControlPlaneBackupService
     private function upload(PlatformBackup $backup, string $path): string
     {
         $disk = config('lifna.backup_offsite.disk');
-        if (! $disk) {
+        if (! is_string($disk) || $disk === '') {
             throw new RuntimeException('Offsite backup disk is not configured.');
         }
-        $remote = trim((string) config('lifna.backup_offsite.prefix', 'lifna-backups'), '/') . '/control-plane/' . $backup->id . '/' . basename($path);
+        $remote = trim(config()->string('lifna.backup_offsite.prefix', 'lifna-backups'), '/') . '/control-plane/' . $backup->id . '/' . basename($path);
         $stream = fopen($path, 'rb');
+        if ($stream === false) {
+            throw new RuntimeException('Could not read encrypted control-plane backup for upload.');
+        }
         try {
             Storage::disk($disk)->put($remote, $stream);
             if (Storage::disk($disk)->size($remote) !== filesize($path)) {

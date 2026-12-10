@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Notifications;
 
 use App\Models\PlatformBackup;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -13,12 +16,13 @@ class PlatformBackupFailedNotification extends Notification
 
     public function __construct(public PlatformBackup $backup) {}
 
-    public function via($notifiable): array
+    /** @return array<int, string> */
+    public function via(User $notifiable): array
     {
         return ['mail'];
     }
 
-    public function toMail($notifiable): MailMessage
+    public function toMail(User $notifiable): MailMessage
     {
         return (new MailMessage)
             ->error()
