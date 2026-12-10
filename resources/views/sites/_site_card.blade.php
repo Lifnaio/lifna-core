@@ -21,6 +21,7 @@
     $envCount = $site->environments_count ?? ($site->relationLoaded('environments') ? $site->environments->count() : null);
     $prodEnv = $site->relationLoaded('environments') ? $site->environments->firstWhere('type', 'production') : null;
     $queuedDeployCount = $site->queued_deployments_count ?? $site->queuedDeployments()->count();
+    $openSecurityCount = $site->open_pilot_tasks_count ?? $site->openPilotTasks()->count();
     $usagePct = null;
     if ($site->currentUsage && method_exists($site->currentUsage, 'visitsPercent')) {
         $usagePct = (int) min(100, $site->currentUsage->visitsPercent());
@@ -37,10 +38,21 @@
         <x-badge :tone="$statusTone" :pulse="$site->status === 'provisioning'">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
     </div>
 
-    @if ($queuedDeployCount > 0)
-        <div data-site-deploy-ready class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-purple-700 px-2.5 py-1 text-xs font-semibold text-white">
-            <iconify-icon icon="lucide:rocket"></iconify-icon>
-            Deploy ready · {{ $queuedDeployCount }} {{ \Illuminate\Support\Str::plural('change', $queuedDeployCount) }} waiting
+    @if ($queuedDeployCount > 0 || $openSecurityCount > 0)
+        <div class="mt-3 flex flex-wrap gap-1.5">
+            @if ($queuedDeployCount > 0)
+                <span data-site-deploy-ready class="inline-flex items-center gap-1.5 rounded-full bg-purple-700 px-2.5 py-1 text-xs font-semibold text-white">
+                    <iconify-icon icon="lucide:rocket"></iconify-icon>
+                    Deploy ready · {{ $queuedDeployCount }} {{ \Illuminate\Support\Str::plural('change', $queuedDeployCount) }} waiting
+                </span>
+            @endif
+            @if ($openSecurityCount > 0)
+                <span data-site-security-updates
+                    class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                    <iconify-icon icon="lucide:shield-alert"></iconify-icon>
+                    {{ $openSecurityCount }} security {{ \Illuminate\Support\Str::plural('update', $openSecurityCount) }}
+                </span>
+            @endif
         </div>
     @endif
 
