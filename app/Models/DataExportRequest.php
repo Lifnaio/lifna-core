@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 
 class DataExportRequest extends Model
@@ -62,6 +63,41 @@ class DataExportRequest extends Model
     public function isReady(): bool
     {
         return $this->status === 'ready' && ! $this->isExpired();
+    }
+
+    public function typeLabel(): string
+    {
+        return [
+            'site_db' => 'Database',
+            'site_files' => 'Public files',
+            'site_code' => 'Source code',
+            'full_site' => 'Complete site',
+            'local_dev_kit' => 'Local dev kit',
+        ][$this->type] ?? Str::headline($this->type);
+    }
+
+    public function displayStatus(): string
+    {
+        if ($this->isExpired()) {
+            return 'expired';
+        }
+
+        return $this->status === 'processing' && $this->stage ? $this->stage : $this->status;
+    }
+
+    public function statusTone(): string
+    {
+        return match ($this->isExpired() ? 'expired' : $this->status) {
+            'ready' => 'success',
+            'pending', 'processing' => 'info',
+            'failed' => 'danger',
+            default => 'neutral',
+        };
+    }
+
+    public function formattedFileSize(): ?string
+    {
+        return $this->file_size ? Number::fileSize((int) $this->file_size, maxPrecision: 1) : null;
     }
 
     public function downloadUrl(): string
