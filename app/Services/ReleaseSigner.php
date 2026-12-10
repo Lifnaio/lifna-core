@@ -50,7 +50,7 @@ class ReleaseSigner
         return sodium_crypto_sign_verify_detached($decoded, $payload, $publicKey);
     }
 
-    /** @return array<string, string> key id => raw public key */
+    /** @return array<string, non-empty-string> key id => raw public key */
     private function trustedPublicKeys(): array
     {
         $keys = [];
@@ -65,7 +65,7 @@ class ReleaseSigner
             [$id, $encoded] = array_pad(explode(':', $entry, 2), 2, '');
             $public = base64_decode($encoded, true);
             // The id must match the key so a config typo can't make an unrelated key trusted under another id.
-            if ($public !== false && strlen($public) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES && self::keyIdFor($public) === $id) {
+            if ($public !== false && $public !== '' && strlen($public) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES && self::keyIdFor($public) === $id) {
                 $keys[$id] = $public;
             }
         }
@@ -73,6 +73,7 @@ class ReleaseSigner
         return $keys;
     }
 
+    /** @return non-empty-string */
     private function secretKey(): string
     {
         $configured = config('lifna.releases.signing_key');

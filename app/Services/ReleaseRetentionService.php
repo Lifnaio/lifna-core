@@ -21,7 +21,7 @@ class ReleaseRetentionService
     /** @return array{expired: int, failed: int} */
     public function prune(bool $dryRun = false): array
     {
-        $keep = max(1, (int) config('lifna.releases.keep_per_site', 5));
+        $keep = max(1, config()->integer('lifna.releases.keep_per_site', 5));
         $protected = $this->protectedReleaseIds();
         $result = ['expired' => 0, 'failed' => 0];
 
@@ -35,7 +35,7 @@ class ReleaseRetentionService
             ->each(function (Collection $releases) use ($keep, $protected, $dryRun, &$result): void {
                 foreach ($releases->slice($keep) as $release) {
                     /** @var Release $release */
-                    if ($protected->contains($release->id)) {
+                    if (in_array($release->id, $protected, true)) {
                         continue;
                     }
                     if ($dryRun) {
@@ -62,9 +62,9 @@ class ReleaseRetentionService
      * Releases live on an environment (its latest successful deployment) or referenced
      * by a deployment that has not finished yet.
      *
-     * @return Collection<int, int>
+     * @return list<int>
      */
-    public function protectedReleaseIds(): Collection
+    public function protectedReleaseIds(): array
     {
         $inFlight = Deployment::query()
             ->whereNotNull('release_id')
@@ -80,6 +80,6 @@ class ReleaseRetentionService
             ->whereNotNull('release_id')
             ->pluck('release_id');
 
-        return $inFlight->merge($live)->map(fn (mixed $id): int => (int) $id)->unique()->values();
+        return array_values($inFlight->merge($live)->map(fn (mixed $id): int => is_numeric($id) ? (int) $id : 0)->unique()->all());
     }
 }

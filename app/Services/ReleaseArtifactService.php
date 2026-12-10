@@ -104,14 +104,14 @@ class ReleaseArtifactService
             $this->createArchive($root, $files, $tempDir . '/files.list', $archive);
 
             $size = (int) filesize($archive);
-            if ($size > (int) config('lifna.releases.max_artifact_bytes')) {
+            if ($size > config()->integer('lifna.releases.max_artifact_bytes')) {
                 throw new ReleaseArtifactException('The release archive is larger than LIFNA_RELEASES_MAX_ARTIFACT_BYTES.');
             }
             $digest = 'sha256:' . hash_file('sha256', $archive);
 
             $composer = $this->composerMetadata($root);
             $builtAt = now();
-            $basePath = trim((string) config('lifna.releases.prefix', 'releases'), '/') . '/' . $site->id . '/' . $release->uid;
+            $basePath = trim(config()->string('lifna.releases.prefix', 'releases'), '/') . '/' . $site->id . '/' . $release->uid;
             $artifactPath = $basePath . '.tar.gz';
 
             $manifest = [
@@ -293,8 +293,8 @@ class ReleaseArtifactService
     {
         $files = [];
         $excluded = [];
-        $skipScan = array_map(fn (mixed $p): string => (string) $p, (array) config('lifna.releases.content_scan_skip', []));
-        $maxScanBytes = (int) config('lifna.releases.content_scan_max_bytes', 2 * 1024 * 1024);
+        $skipScan = array_values(array_filter(config()->array('lifna.releases.content_scan_skip', []), is_string(...)));
+        $maxScanBytes = config()->integer('lifna.releases.content_scan_max_bytes', 2 * 1024 * 1024);
 
         $directory = new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_FILEINFO);
         $filter = new RecursiveCallbackFilterIterator($directory, function (SplFileInfo $file) use ($root, &$excluded, $skipScan): bool {
@@ -552,7 +552,7 @@ class ReleaseArtifactService
 
     private function diskName(): string
     {
-        return (string) config('lifna.releases.disk', 'releases');
+        return config()->string('lifna.releases.disk', 'releases');
     }
 
     private function disk(): Filesystem
