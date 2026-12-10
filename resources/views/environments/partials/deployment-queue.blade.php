@@ -1,8 +1,8 @@
 @if ($queued->isNotEmpty())
-    <x-card tone="warning" padding="p-5 sm:px-6">
+    <x-card tone="accent" padding="p-5 sm:px-6">
         <div class="flex flex-wrap items-start gap-4 sm:flex-nowrap sm:items-center">
-            <div class="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
-                <iconify-icon icon="lucide:hourglass" class="text-amber-700 text-xl"></iconify-icon>
+            <div class="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center flex-shrink-0">
+                <iconify-icon icon="lucide:rocket" class="text-purple-700 text-xl"></iconify-icon>
             </div>
             <div class="min-w-0 flex-1">
                 <p class="font-semibold text-slate-900">{{ $queued->count() }} change{{ $queued->count() === 1 ? '' : 's' }} ready to deploy</p>
@@ -22,7 +22,7 @@
             <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $env->slug]) }}" class="w-full pl-14 sm:w-auto sm:pl-0"
                 data-deploy-form>
                 @csrf
-                <x-button variant="warning" :disabled="$deployInProgress ?? false">
+                <x-button variant="primary" icon="lucide:rocket" :disabled="$deployInProgress ?? false">
                     {{ $deployInProgress ?? false ? 'Deploy in progress' : 'Deploy ' . ($queued->count() === 1 ? 'now' : $queued->count() . ' changes') }}
                 </x-button>
             </form>
