@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Services\CdnPurgeService;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvironmentService;
+use App\Services\EnvVariableOverview;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
 use Illuminate\Http\JsonResponse;
@@ -155,22 +156,28 @@ class EnvironmentController extends Controller
         return response()->json(['key' => $key, 'value' => $vars[$key]]);
     }
 
-    public function envVars(Request $request, string $slug, string $envSlug)
+    public function envVars(Request $request, string $slug, string $envSlug, EnvVariableOverview $overview)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        $envVars = $env->getEnvVarsDecrypted();
-        $resolvedVars = $env->resolvedEnvVarsWithSource();
+        $rows = $overview->environmentRows($env);
+        $ownKeys = array_column($rows['own'], 'key');
         $editKey = $request->string('edit')->toString();
+        $editable = array_merge($ownKeys, array_column($rows['inherited'], 'key'));
 
-        return view('environments.env-vars', [
+        return view('env-vars.index', [
             'site' => $site,
             'env' => $env,
-            'envVars' => $envVars,
-            'resolvedVars' => $resolvedVars,
-            'editKey' => array_key_exists($editKey, $resolvedVars) ? $editKey : null,
+            'scopes' => $overview->scopes($site, $env),
+            'ownRows' => $rows['own'],
+            'inheritedRows' => $rows['inherited'],
+            'editKey' => in_array($editKey, $editable, true) ? $editKey : null,
+            'editIsOverride' => $editKey !== '' && ! in_array($editKey, $ownKeys, true),
+            'formAction' => route('environments.set-env-var', [$site->slug, $env->slug]),
+            'editUrl' => fn (string $key): string => route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]),
+            'deleteUrl' => fn (string $key): string => route('environments.delete-env-var', [$site->slug, $env->slug, $key]),
         ]);
     }
 
