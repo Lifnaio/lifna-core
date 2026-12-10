@@ -53,7 +53,8 @@
                         <td class="px-4 py-3">
                             <x-badge :tone="$statusTone" :pulse="$backup->status === 'running'">{{ ucfirst($backup->status) }}</x-badge>
                         </td>
-                        <td class="px-4 py-3 text-xs text-slate-600">{{ ucfirst($backup->retention_tier ?? 'daily') }} · {{ $backup->verified_at ? 'verified' : 'pending' }} · {{ $backup->offsite_status ?? 'local' }}</td>
+                        <td class="px-4 py-3 text-xs text-slate-600">{{ ucfirst($backup->retention_tier ?? 'daily') }} ·
+                            {{ $backup->verified_at ? 'verified' : 'pending' }} · {{ $backup->offsite_status ?? 'local' }}</td>
                         <td class="px-4 py-3 text-sm text-slate-600 tabular-nums">{{ $backup->size_formatted }}</td>
                         <td class="px-4 py-3 text-sm text-slate-600" title="{{ $backup->created_at->toDayDateTimeString() }}">
                             {{ $backup->created_at->diffForHumans() }}</td>

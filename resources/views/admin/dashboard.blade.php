@@ -163,7 +163,8 @@
             <div class="px-5 py-3 border-b border-slate-100 text-xs text-slate-600">
                 Control plane:
                 @if ($controlPlaneBackup)
-                    <span class="font-medium {{ $controlPlaneBackup->status === 'complete' ? 'text-emerald-700' : 'text-red-700' }}">{{ $controlPlaneBackup->status }}</span>
+                    <span
+                        class="font-medium {{ $controlPlaneBackup->status === 'complete' ? 'text-emerald-700' : 'text-red-700' }}">{{ $controlPlaneBackup->status }}</span>
                     · {{ $controlPlaneBackup->verified_at ? 'integrity verified' : 'not verified' }}
                     · {{ $controlPlaneBackup->created_at->diffForHumans() }}
                 @else
@@ -178,7 +179,8 @@
                         <li class="px-5 py-2.5 text-sm flex items-center justify-between gap-3">
                             <div class="min-w-0">
                                 <p class="font-medium text-slate-900 truncate">{{ $backup->site?->name }} / {{ $backup->environment?->name }}</p>
-                                <p class="text-xs text-slate-500">{{ ucfirst($backup->retention_tier) }} · {{ $backup->verified_at ? 'integrity verified' : 'not verified' }} · {{ $backup->created_at->diffForHumans() }}</p>
+                                <p class="text-xs text-slate-500">{{ ucfirst($backup->retention_tier) }} ·
+                                    {{ $backup->verified_at ? 'integrity verified' : 'not verified' }} · {{ $backup->created_at->diffForHumans() }}</p>
                             </div>
                             <x-badge :tone="$backup->status === 'complete' && $backup->offsite_status === 'complete' ? 'success' : 'danger'">{{ $backup->status === 'complete' ? $backup->offsite_status : $backup->status }}</x-badge>
                         </li>
