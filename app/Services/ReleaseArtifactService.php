@@ -50,7 +50,7 @@ class ReleaseArtifactService
     /** @var array<string, string> label => pattern */
     private const array SECRET_PATTERNS = [
         'private key' => '/-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----/',
-        'GitHub token' => '/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b/',
+        'GitHub token' => '/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{50,})\b/',
         'GitLab token' => '/\bglpat-[A-Za-z0-9_\-]{20,}\b/',
         'AWS access key' => '/\bAKIA[0-9A-Z]{16}\b/',
         'Stripe secret key' => '/\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/',
@@ -520,7 +520,10 @@ class ReleaseArtifactService
     {
         $parts = [];
         foreach (explode('/', $path) as $part) {
-            if ($part === '' || $part === '.') {
+            if ($part === '') {
+                continue;
+            }
+            if ($part === '.') {
                 continue;
             }
             if ($part === '..') {

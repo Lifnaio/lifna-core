@@ -26,7 +26,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    exec('rm -rf ' . escapeshellarg($this->workspace));
+    exec('rm -rf ' . escapeshellarg((string) $this->workspace));
     Str::createUlidsNormally();
 });
 
@@ -132,7 +132,7 @@ test('a committed token blocks publishing and leaves no artifact or workspace be
     file_put_contents($this->workspace . '/web/modules/custom/shop/shop.module', '<?php $token = "ghp_' . str_repeat('a', 36) . '";');
     $site = Site::factory()->create();
 
-    expect(fn () => releaseTestPackage($site, $this->workspace))
+    expect(fn (): Release => releaseTestPackage($site, $this->workspace))
         ->toThrow(ReleaseArtifactException::class, 'Possible GitHub token found in web/modules/custom/shop/shop.module');
 
     $release = Release::query()->sole();
@@ -145,7 +145,7 @@ test('a committed token blocks publishing and leaves no artifact or workspace be
 test('the build credential is rejected anywhere in the artifact, including vendor code', function (): void {
     file_put_contents($this->workspace . '/vendor/autoload.php', '<?php // leaked secret-build-token');
 
-    expect(fn () => releaseTestPackage(Site::factory()->create(), $this->workspace, ['secret-build-token']))
+    expect(fn (): Release => releaseTestPackage(Site::factory()->create(), $this->workspace, ['secret-build-token']))
         ->toThrow(ReleaseArtifactException::class, 'Build credential found in vendor/autoload.php');
 
     expect(Release::query()->sole()->failure_reason)->not->toContain('secret-build-token');
@@ -154,14 +154,14 @@ test('the build credential is rejected anywhere in the artifact, including vendo
 test('a hard-coded database password in settings.php blocks publishing', function (): void {
     file_put_contents($this->workspace . '/web/sites/default/settings.php', "<?php \$databases['default']['default'] = ['password' => 'hunter2'];");
 
-    expect(fn () => releaseTestPackage(Site::factory()->create(), $this->workspace))
+    expect(fn (): Release => releaseTestPackage(Site::factory()->create(), $this->workspace))
         ->toThrow(ReleaseArtifactException::class, 'Hard-coded database password found in web/sites/default/settings.php');
 });
 
 test('symlinks that escape the workspace are rejected', function (): void {
     symlink('/etc/passwd', $this->workspace . '/web/passwd');
 
-    expect(fn () => releaseTestPackage(Site::factory()->create(), $this->workspace))
+    expect(fn (): Release => releaseTestPackage(Site::factory()->create(), $this->workspace))
         ->toThrow(ReleaseArtifactException::class, 'Symlink web/passwd points outside the release.');
 });
 
@@ -179,7 +179,7 @@ test('published release objects are never overwritten', function (): void {
     $uid = strtolower((string) $ulid);
     Storage::disk('releases')->put("releases/{$site->id}/{$uid}.tar.gz", 'existing');
 
-    expect(fn () => releaseTestPackage($site, $this->workspace))
+    expect(fn (): Release => releaseTestPackage($site, $this->workspace))
         ->toThrow(ReleaseArtifactException::class, 'Refusing to overwrite');
 
     expect(Storage::disk('releases')->get("releases/{$site->id}/{$uid}.tar.gz"))->toBe('existing');
@@ -346,9 +346,9 @@ test('the prune command reports without deleting in dry-run mode', function (): 
 });
 
 test('signing fails clearly when no signing key is configured', function (): void {
-    config()->set('lifna.releases.signing_key', null);
+    config()->set('lifna.releases.signing_key');
 
-    expect(fn () => releaseTestPackage(Site::factory()->create(), $this->workspace))
+    expect(fn (): Release => releaseTestPackage(Site::factory()->create(), $this->workspace))
         ->toThrow(ReleaseArtifactException::class, 'LIFNA_RELEASE_SIGNING_KEY is missing or invalid');
 
     expect(Release::query()->sole()->status)->toBe('failed')
