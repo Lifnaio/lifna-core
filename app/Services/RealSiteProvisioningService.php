@@ -376,6 +376,13 @@ class RealSiteProvisioningService extends SiteProvisioningService
         } catch (\Throwable $e) {
             Log::warning('Failed to write lifna.settings.php', ['env' => $env->slug, 'error' => $e->getMessage()]);
         }
+
+        // Matches the config_sync_directory default in lifna.settings.php, so
+        // running containers built before the runner created it still install.
+        $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
+            'mkdir', '-p', "{$docroot}/../config/sync",
+        ], timeout: 15);
     }
 
     public function deleteEnvironment(Environment $env): bool

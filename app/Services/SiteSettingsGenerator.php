@@ -102,6 +102,12 @@ PHP;
 if (! isset(\$settings['hash_salt']) || trim((string) \$settings['hash_salt']) === '') {
     \$settings['hash_salt'] = '{$hashSalt}';
 }
+// Drupal's installer only trusts settings.php's database when a config sync
+// directory exists; without one it asks for the database again, with an
+// empty password field. The runner creates ../config/sync on boot.
+if (empty(\$settings['config_sync_directory'])) {
+    \$settings['config_sync_directory'] = '../config/sync';
+}
 \$settings['reverse_proxy'] = true;
 \$settings['reverse_proxy_addresses'] = [\$_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'];
 \$settings['reverse_proxy_trusted_headers'] = 30;

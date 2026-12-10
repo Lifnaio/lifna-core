@@ -147,6 +147,7 @@ test('runner scaffolds into a fresh directory and normalises bin-dir', function 
     [$root, $process] = runScaffoldBlock(<<<'SH'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
+[ "$1" = "install" ] && echo "cache-dir=${COMPOSER_CACHE_DIR:-unset}" >> "$CALLS"
 dir="${!#}"
 case "$1" in
   create-project) [ -e "$dir" ] && { echo "Project directory $dir is not empty"; exit 1; }; mkdir -p "$dir"; echo '{"config":{"bin-dir":"bin"}}' > "$dir/composer.json" ;;
@@ -163,7 +164,10 @@ SH);
         ->and(is_dir("{$root}/tmp/drupal"))->toBeFalse()
         ->and(glob("{$root}/tmp/lifna-scaffold.*"))->toBe([])
         ->and($calls)->toContain('--no-install')
-        ->and($calls)->toContain('bin-dir vendor/bin');
+        ->and($calls)->toContain('bin-dir vendor/bin')
+        ->and($calls)->toMatch('/^install .*--working-dir=/m')
+        ->and($calls)->not->toMatch('/^install .*--no-cache/m')
+        ->and($calls)->toMatch('#^cache-dir=.*/tmp/lifna-scaffold\.[^/]+/cache$#m');
 
     exec('rm -rf ' . escapeshellarg((string) $root));
 });

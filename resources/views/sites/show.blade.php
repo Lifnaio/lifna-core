@@ -596,10 +596,13 @@
         document.addEventListener('DOMContentLoaded', () => {
             const actionSlot = document.querySelector('[data-live-action-slot]');
             let releasedFromBanner = false;
+            // Environments, the status badge and the URL are rendered server-side, so a page
+            // opened mid-provisioning still says "No environments yet" until it reloads.
+            const reloadWhenProvisioned = @json($site->status === 'provisioning');
 
             // The banner is stale once its deploy finishes; the progress card keeps the result visible after reload.
             document.addEventListener('lifna:action-complete', () => {
-                if (releasedFromBanner) window.location.reload();
+                if (releasedFromBanner || reloadWhenProvisioned) window.location.reload();
             });
 
             document.addEventListener('submit', async event => {
