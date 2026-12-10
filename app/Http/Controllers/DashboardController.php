@@ -13,7 +13,7 @@ class DashboardController extends Controller
         $user = $request->user();
         $sites = $user->sites()
             ->with(['environments', 'currentUsage'])
-            ->withCount(['environments', 'deployments', 'queuedDeployments'])
+            ->withCount(['environments', 'deployments', 'queuedDeployments', 'openPilotTasks'])
             ->latest()
             ->get();
 

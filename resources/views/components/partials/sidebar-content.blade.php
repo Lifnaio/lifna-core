@@ -69,9 +69,27 @@
                         <iconify-icon icon="lucide:globe"
                             class="flex-shrink-0 text-base {{ $isCurrentProject ? 'text-purple-600' : 'text-slate-400' }}"></iconify-icon>
                         <span class="truncate">{{ $s->name }}</span>
-                        @if ($s->id === $contextSite->id)
-                            <iconify-icon icon="lucide:check" class="ml-auto flex-shrink-0 text-purple-700"></iconify-icon>
-                        @endif
+                        <span class="ml-auto flex flex-shrink-0 items-center gap-1">
+                            @if ($s->open_pilot_tasks_count > 0)
+                                <span data-switcher-security
+                                    title="{{ $s->open_pilot_tasks_count }} security {{ \Illuminate\Support\Str::plural('update', $s->open_pilot_tasks_count) }} open"
+                                    class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                                    <iconify-icon icon="lucide:shield-alert" class="text-xs" aria-hidden="true"></iconify-icon>
+                                    <span class="sr-only">{{ $s->open_pilot_tasks_count }} security
+                                        {{ \Illuminate\Support\Str::plural('update', $s->open_pilot_tasks_count) }} open</span>
+                                </span>
+                            @endif
+                            @if ($s->queued_deployments_count > 0)
+                                <span data-switcher-deploy title="Deploy ready"
+                                    class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-purple-700 text-white">
+                                    <iconify-icon icon="lucide:rocket" class="text-xs" aria-hidden="true"></iconify-icon>
+                                    <span class="sr-only">Deploy ready</span>
+                                </span>
+                            @endif
+                            @if ($isCurrentProject)
+                                <iconify-icon icon="lucide:check" class="text-purple-700"></iconify-icon>
+                            @endif
+                        </span>
                     </a>
                 @endforeach
                 <div class="border-t border-slate-100">

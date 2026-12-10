@@ -221,23 +221,13 @@
             ->user()
             ->sites()
             ->orderBy('name')
+            ->withCount(['queuedDeployments', 'openPilotTasks'])
             ->get(['id', 'slug', 'name']);
         $isSitePage = $currentSite || request()->route('slug');
         $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
         $openSecurityTasks = $contextSite
             ? $contextSite
-                ->pilotTasks()
-                ->whereIn('state', [
-                    'detected',
-                    'planning',
-                    'branch_created',
-                    'update_applied',
-                    'environment_building',
-                    'testing',
-                    'ci_pending',
-                    'ready_for_review',
-                    'needs_review',
-                ])
+                ->openPilotTasks()
                 ->with(['finding', 'findings'])
                 ->get()
             : collect();

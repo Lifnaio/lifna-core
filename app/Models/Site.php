@@ -230,6 +230,27 @@ class Site extends Model
         return $this->hasMany(PilotTask::class)->latest();
     }
 
+    /**
+     * Security updates still in flight or waiting on a person; failed, cancelled and
+     * resolved tasks drop out of the sidebar and Sites list markers.
+     *
+     * @return HasMany<PilotTask, $this>
+     */
+    public function openPilotTasks(): HasMany
+    {
+        return $this->hasMany(PilotTask::class)->whereIn('state', [
+            'detected',
+            'planning',
+            'branch_created',
+            'update_applied',
+            'environment_building',
+            'testing',
+            'ci_pending',
+            'ready_for_review',
+            'needs_review',
+        ]);
+    }
+
     /** @return HasMany<PilotEvent, $this> */
     public function pilotEvents(): HasMany
     {
