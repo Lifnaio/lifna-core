@@ -55,7 +55,7 @@ test('site overview shows one production deploy card with a single deploy button
         ->assertSee('data-env-deploy-ready', false)
         ->assertSee('1 environment has a deploy ready');
 
-    expect(substr_count($response->getContent(), route('deployments.release-queue', [$site->slug, 'main'])))->toBe(1);
+    expect(substr_count((string) $response->getContent(), route('deployments.release-queue', [$site->slug, 'main'])))->toBe(1);
 });
 
 test('pilot update environments and branch deletion pushes never show as deploy ready', function (): void {
