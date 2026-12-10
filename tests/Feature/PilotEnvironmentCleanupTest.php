@@ -3,7 +3,6 @@
 use App\Enums\PilotTaskState;
 use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Models\Environment;
-use App\Models\PilotTask;
 use App\Models\Site;
 use App\Services\PilotEnvironmentService;
 use Illuminate\Support\Facades\Cache;
