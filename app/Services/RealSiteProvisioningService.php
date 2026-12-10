@@ -152,7 +152,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         if ($docroot === null) {
             $logs = $this->containerLogs($container);
             $message = "Container {$container} did not create a Drupal document root. " . $logs;
-            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
             Log::error("[REAL] {$message}");
 
             return false;
@@ -169,7 +169,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         if (! $healthy) {
             $logs = $this->containerLogs($container);
             $message = "Container {$container} did not become healthy. " . $logs;
-            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+            $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
             Log::error("[REAL] {$message}");
         }
 
@@ -585,6 +585,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
+            // Composer 2.9+ refuses to load locked packages with advisories (e.g. an
+            // outdated drupal/core), which makes any targeted security update unresolvable.
+            '-e', 'COMPOSER_NO_SECURITY_BLOCKING=1',
             $container,
             'composer', 'update',
             ...$packages,
@@ -595,6 +598,38 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ];
 
         return $this->runProcess($args, timeout: 1800);
+    }
+
+    public function runComposerAudit(Environment $env): array
+    {
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
+            '-w', '/var/www/html',
+            '-e', 'HOME=/tmp',
+            $this->containerNameFor($env),
+            'composer', 'audit', '--format=json', '--no-interaction',
+        ]);
+        $process->setTimeout(300);
+
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'output' => '', 'exit_code' => 1, 'error_output' => $this->sanitiseLogOutput($e->getMessage())];
+        }
+
+        // Composer exits 1/2/3 when it finds vulnerable or abandoned packages, and
+        // writes warnings to stderr. Neither may reach the JSON on stdout, and the
+        // log redactor must not run over it: advisory titles mention "password" and
+        // "token", which the redaction patterns would mangle into invalid JSON.
+        $exitCode = $process->getExitCode() ?? 1;
+
+        return [
+            'success' => in_array($exitCode, [0, 1, 2, 3], true),
+            'output' => $process->getOutput(),
+            'exit_code' => $exitCode,
+            'error_output' => $this->sanitiseLogOutput($process->getErrorOutput()),
+        ];
     }
 
     /**
@@ -1990,15 +2025,25 @@ SH,
     private function containerLogs(string $container): string
     {
         $logs = $this->runProcess([
-            config('lifna.docker.binary'), 'logs', '--tail', '80', $container,
+            config('lifna.docker.binary'), 'logs', '--tail', '2000', $container,
         ], timeout: 10);
 
-        $output = trim((string) $logs['output']);
-        if ($output === '') {
+        return $this->summariseContainerLogs((string) $logs['output']);
+    }
+
+    // Health-check requests arrive every 10 seconds and would push the first-boot
+    // error out of any tail, so only Lifna and error output is kept.
+    public function summariseContainerLogs(string $output): string
+    {
+        $lines = array_values(array_filter(
+            preg_split('/\R/', $output) ?: [],
+            fn (string $line): bool => trim($line) !== '' && ! str_contains($line, 'lifna-healthz') && ! preg_match('/"(GET|HEAD|POST) \//', $line),
+        ));
+        if ($lines === []) {
             return 'No container logs were available.';
         }
 
-        return "Recent container logs:\n" . $output;
+        return "Recent container logs:\n" . implode("\n", array_slice($lines, -40));
     }
 
     private function composerAuditPackages(string $container): array

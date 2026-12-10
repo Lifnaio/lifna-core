@@ -49,6 +49,13 @@ abstract class SiteProvisioningService
 
     abstract public function runComposerUpdate(Environment $env, array $packages): array;
 
+    /**
+     * Output is Composer's raw stdout so the JSON report stays parseable.
+     *
+     * @return array{success: bool, output: string, exit_code: int, error_output: string}
+     */
+    abstract public function runComposerAudit(Environment $env): array;
+
     abstract public function runHealthCheck(Environment $env): array;
 
     abstract public function availableDrupalUpdates(Site $site, string $policy): array;

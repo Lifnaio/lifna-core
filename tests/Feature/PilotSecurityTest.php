@@ -17,7 +17,9 @@ use App\Services\PilotSecurityService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
 use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 
@@ -136,14 +138,21 @@ test('preparation creates one branch, updates dependencies, validates and notifi
     app()->instance(RepositoryProviderFactory::class, fakeProviderFactory($provider));
     app()->instance(SiteProvisioningService::class, $provisioner);
 
-    app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class), app(BackupService::class));
+    runPilotPreparation($task);
+    expect($task->refresh()->state)->toBe(PilotTaskState::CiPending)
+        ->and($task->pull_request_number)->toBe('42');
+    Notification::assertNothingSent();
+
+    $this->travel(6)->minutes();
+    runPilotPreparation($task);
 
     $task->refresh();
     expect($task->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and($task->ci_status)->toBe('not_configured')
         ->and($task->pull_request_number)->toBe('42')
         ->and($task->commit_sha)->toBe('updated-sha')
         ->and($task->finding->fresh()->fixed_version)->toBe('11.2.1')
-        ->and($provisioner->composerUpdates)->toBe([['drupal/core']])
+        ->and($provisioner->composerUpdates)->toBe([['drupal/core', 'drupal/core-*']])
         ->and($provider->createdBranches)->toBe([$task->branch])
         ->and($site->environments()->where('slug', 'security-' . $task->id)->exists())->toBeTrue()
         ->and($task->validations()->where('type', 'code_changes')->where('status', 'passed')->whereNotNull('reference_url')->exists())->toBeTrue()
@@ -257,6 +266,11 @@ test('failed environment builds become needs review after bounded repair attempt
     Notification::assertSentTo($user, PilotSecurityNeedsReviewNotification::class);
 });
 
+function runPilotPreparation(PilotTask $task): void
+{
+    app(PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])->handle(app(RepositoryProviderFactory::class), app(SiteProvisioningService::class), app(BackupService::class));
+}
+
 function pilotSecurityTask(Site $site): PilotTask
 {
     $audit = $site->securityAudits()->create([
@@ -298,17 +312,17 @@ function fakeProviderFactory(RepositoryProvider $provider): RepositoryProviderFa
     };
 }
 
-function fakeRepositoryProvider(array $checks = [], ?array $review = null): RepositoryProvider
+function fakeRepositoryProvider(array $checks = [], ?array $review = null, string $name = 'fake'): RepositoryProvider
 {
-    return new class($checks, $review) implements RepositoryProvider
+    return new class($checks, $review, $name) implements RepositoryProvider
     {
         public array $createdBranches = [];
 
-        public function __construct(private readonly array $checks, private readonly ?array $review) {}
+        public function __construct(public array $checks, private readonly ?array $review, private readonly string $name) {}
 
         public function name(): string
         {
-            return 'fake';
+            return $this->name;
         }
 
         public function branchExists(Site $site, string $branch): bool
@@ -335,13 +349,37 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null): Repo
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]'): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = ''): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput) {}
+        public array $constraintUpdates = [];
+
+        public array $gitCommands = [];
+
+        public array $buildCommands = [];
+
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput) {}
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            if ($command === 'updb -y' && ! $this->updbSucceeds) {
+                return ['success' => false, 'output' => 'Update failed: system_post_update_example', 'exit_code' => 1];
+            }
+
+            return parent::runDrushCommand($env, $command);
+        }
+
+        public function runComposerAudit(Environment $env): array
+        {
+            if ($this->auditSequence !== []) {
+                return array_shift($this->auditSequence);
+            }
+
+            return $this->audit ?? ['success' => true, 'output' => '{"advisories":[]}', 'exit_code' => 0, 'error_output' => ''];
+        }
 
         public function createEnvironment(Site $site, Environment $env): bool
         {
@@ -359,18 +397,44 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
         public function runComposerUpdate(Environment $env, array $packages): array
         {
             $this->composerUpdates[] = $packages;
+            if (! $this->majorUpdateSucceeds && $this->constraintUpdates !== []) {
+                return ['success' => false, 'output' => 'Your requirements could not be resolved to an installable set of packages.', 'exit_code' => 2];
+            }
 
             return ['success' => true, 'output' => 'Updated ' . implode(', ', $packages), 'exit_code' => 0];
         }
 
         public function runBuildCommand(Environment $env, string $command): array
         {
-            if (str_starts_with($command, 'composer show')) {
-                return ['success' => true, 'output' => json_encode(['versions' => ['11.2.1']]), 'exit_code' => 0];
+            $this->buildCommands[] = $command;
+            if (str_starts_with($command, 'vendor/bin/drush updatedb:status')) {
+                return ['success' => true, 'output' => $this->updateStatusOutput, 'exit_code' => 0];
             }
 
-            if (str_starts_with($command, 'composer audit')) {
-                return ['success' => true, 'output' => json_encode(['advisories' => []]), 'exit_code' => 0];
+            if (str_starts_with($command, 'vendor/bin/drush config:status') && $this->configStatusSequence !== []) {
+                return ['success' => true, 'output' => array_shift($this->configStatusSequence), 'exit_code' => 0];
+            }
+
+            if (str_starts_with($command, 'composer show') && $this->showSequence !== []) {
+                $show = count($this->showSequence) > 1 ? array_shift($this->showSequence) : $this->showSequence[0];
+
+                return ['success' => true, 'output' => json_encode($show), 'exit_code' => 0];
+            }
+
+            if (str_starts_with($command, 'composer show')) {
+                return ['success' => true, 'output' => json_encode($this->show ?? ['versions' => ['11.2.1']]), 'exit_code' => 0];
+            }
+
+            if ($command === 'cat composer.json') {
+                return ['success' => true, 'output' => json_encode($this->composerJson), 'exit_code' => 0];
+            }
+
+            if (str_starts_with($command, 'composer depends')) {
+                return ['success' => true, 'output' => $this->dependsOutput, 'exit_code' => 0];
+            }
+
+            if (str_starts_with($command, 'composer why-not')) {
+                return ['success' => true, 'output' => 'drupal/symfony_mailer 1.6.0 requires phpmailer/phpmailer (^6.9)', 'exit_code' => 0];
             }
 
             if (str_starts_with($command, 'vendor/bin/drush config:status')) {
@@ -380,18 +444,30 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
             return ['success' => true, 'output' => $command . ' passed.', 'exit_code' => 0];
         }
 
+        public function updateComposerConstraints(Environment $env, array $packageVersions): array
+        {
+            $this->constraintUpdates[] = $packageVersions;
+
+            return ['success' => true, 'output' => './composer.json has been updated', 'exit_code' => 0];
+        }
+
         public function runGitCommand(Environment $env, array $args): array
         {
+            $this->gitCommands[] = $args;
             if ($args === ['branch', '--show-current']) {
                 return ['success' => true, 'output' => $env->branch, 'exit_code' => 0];
             }
 
-            if ($args === ['status', '--short']) {
-                return ['success' => true, 'output' => " M composer.lock\n", 'exit_code' => 0];
+            if (($args[0] ?? null) === 'status') {
+                return ['success' => true, 'output' => $this->alreadyCommitted ? '' : " M composer.lock\n", 'exit_code' => 0];
             }
 
             if ($args === ['diff', '--cached', '--name-status']) {
                 return ['success' => true, 'output' => "M\tcomposer.lock", 'exit_code' => 0];
+            }
+
+            if ($args === ['diff', '--cached', '--name-only']) {
+                return ['success' => true, 'output' => 'config/sync/system.performance.yml', 'exit_code' => 0];
             }
 
             if (($args[0] ?? null) === 'rev-parse') {
@@ -410,3 +486,728 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
         }
     };
 }
+
+function noisyAuditProvisioner(array $report, int $exitCode = 1): SiteProvisioningService
+{
+    return new class($report, $exitCode) extends App\Services\MockSiteProvisioningService
+    {
+        public function __construct(private readonly array $report, private readonly int $exitCode) {}
+
+        public function runComposerAudit(Environment $env): array
+        {
+            return ['success' => true, 'output' => json_encode($this->report), 'exit_code' => $this->exitCode, 'error_output' => 'Warning: The lock file is not up to date with the latest changes in composer.json.'];
+        }
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            return ['success' => true, 'output' => str_repeat('c', 40), 'exit_code' => 0];
+        }
+    };
+}
+
+function passwordAdvisoryReport(): array
+{
+    return ['advisories' => ['drupal/core' => [[
+        'advisoryId' => 'SA-CORE-2026-001',
+        'title' => 'Drupal core - Access bypass via password reset token',
+        'affectedVersions' => '<11.2.1',
+    ]]]];
+}
+
+test('nightly audit records advisories when composer exits non-zero and writes warnings', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    app()->instance(SiteProvisioningService::class, noisyAuditProvisioner(passwordAdvisoryReport()));
+
+    (new SecurityUpdateCheckJob($site))->handle(app(PilotSecurityService::class), app(SiteProvisioningService::class));
+
+    $audit = $site->securityAudits()->latest('id')->firstOrFail();
+    expect($audit->status)->toBe('findings_detected')
+        ->and($site->securityFindings()->first()?->title)->toContain('password reset token')
+        ->and($site->pilotTasks()->count())->toBe(1);
+    Queue::assertPushed(PreparePilotSecurityUpdateJob::class, 1);
+});
+
+test('nightly audit records a failure when composer does not produce a report', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    app()->instance(SiteProvisioningService::class, new class extends App\Services\MockSiteProvisioningService
+    {
+        public function runComposerAudit(Environment $env): array
+        {
+            return ['success' => false, 'output' => '', 'exit_code' => 125, 'error_output' => 'Error: No such container'];
+        }
+    });
+
+    (new SecurityUpdateCheckJob($site))->handle(app(PilotSecurityService::class), app(SiteProvisioningService::class));
+
+    $audit = $site->securityAudits()->latest('id')->firstOrFail();
+    expect($audit->status)->toBe('failed')
+        ->and($audit->failure)->toContain('No such container');
+    Queue::assertNothingPushed();
+});
+
+test('nightly audit does not start a new run for a fix already on the default branch', function (bool $stillOnMain): void {
+    Queue::fake();
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    app()->instance(SiteProvisioningService::class, noisyAuditProvisioner(passwordAdvisoryReport()));
+    Http::fake([
+        'api.github.com/repos/acme/site/commits/main' => Http::response(['sha' => str_repeat('a', 40)]),
+        'api.github.com/repos/acme/site/contents/composer.lock*' => Http::response(['encoding' => 'base64', 'content' => base64_encode('{"packages":[],"packages-dev":[]}')]),
+    ]);
+    $mainReport = $stillOnMain ? passwordAdvisoryReport() : ['advisories' => []];
+    Process::fake(['*' => Process::result(output: json_encode($mainReport), exitCode: $stillOnMain ? 1 : 0)]);
+
+    (new SecurityUpdateCheckJob($site))->handle(app(PilotSecurityService::class), app(SiteProvisioningService::class));
+
+    expect($site->securityAudits()->latest('id')->first()?->status)->toBe('findings_detected')
+        ->and($site->pilotTasks()->count())->toBe($stillOnMain ? 1 : 0)
+        ->and($site->pilotEvents()->where('type', 'fixed_on_default_branch')->exists())->toBe(! $stillOnMain);
+})->with(['fixed on main, awaiting deploy' => [false], 'still vulnerable on main' => [true]]);
+
+test('preparation waits for pull request CI before merging', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $provider = fakeRepositoryProvider(
+        checks: [['name' => 'push-lint', 'status' => 'completed', 'conclusion' => 'success', 'required' => true, 'url' => null]],
+        review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42'],
+        name: 'github',
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory($provider));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner());
+    Http::fake(['api.github.com/repos/acme/site/pulls/42/merge' => Http::response(['merged' => true])]);
+
+    runPilotPreparation($task);
+    expect($task->refresh()->state)->toBe(PilotTaskState::CiPending);
+    Http::assertNothingSent();
+
+    $provider->checks[] = ['name' => 'pr-tests', 'status' => 'in_progress', 'conclusion' => null, 'required' => true, 'url' => null];
+    runPilotPreparation($task);
+    expect($task->refresh()->state)->toBe(PilotTaskState::CiPending);
+    Http::assertNothingSent();
+
+    $provider->checks[1] = ['name' => 'pr-tests', 'status' => 'completed', 'conclusion' => 'success', 'required' => true, 'url' => null];
+    runPilotPreparation($task);
+    expect($task->refresh()->state)->toBe(PilotTaskState::Resolved)
+        ->and($task->ci_status)->toBe('passed');
+    Http::assertSent(fn ($request): bool => $request->method() === 'PUT' && str_ends_with((string) $request->url(), '/pulls/42/merge'));
+});
+
+test('a blocked auto-merge leaves the PR ready for review and notifies the owner', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(
+        checks: [['name' => 'tests', 'status' => 'completed', 'conclusion' => 'success', 'required' => true, 'url' => null]],
+        review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42'],
+        name: 'github',
+    )));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner());
+    Http::fake(['api.github.com/repos/acme/site/pulls/42/merge' => Http::response(['message' => 'At least 1 approving review is required'], 405)]);
+
+    runPilotPreparation($task);
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and($task->repair_attempts)->toBe(0)
+        ->and($task->events()->where('type', 'auto_merge_failed')->first()?->message)->toContain('approving review');
+    Notification::assertSentTo($user, PilotSecurityReadyNotification::class);
+});
+
+test('failed repository CI goes straight to needs review without rebuilding', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(checks: [
+        ['name' => 'tests', 'status' => 'completed', 'conclusion' => 'failure', 'required' => true, 'url' => null],
+        ['name' => 'optional-docs', 'status' => 'completed', 'conclusion' => 'skipped', 'required' => true, 'url' => null],
+    ])));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner());
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->repair_attempts)->toBe(PilotTask::MAX_REPAIR_ATTEMPTS)
+        ->and($task->validations()->where('type', 'repository_ci')->where('name', 'optional-docs')->value('status'))->toBe('passed');
+    Notification::assertSentTo($user, PilotSecurityNeedsReviewNotification::class);
+});
+
+test('a retry after the update was committed continues instead of failing on a clean tree', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $task->update(['state' => PilotTaskState::Failed, 'repair_attempts' => 1]);
+    $provisioner = fakePilotProvisioner(alreadyCommitted: true);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => $args[0] === 'commit'))->toBeFalse()
+        ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => $args === ['push', 'origin', $task->branch]))->toBeTrue();
+});
+
+test('an update that composer cannot apply needs review instead of retrying', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(audit: [
+        'success' => true, 'output' => json_encode(passwordAdvisoryReport()), 'exit_code' => 1, 'error_output' => '',
+    ]));
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->events()->where('status', 'needs_review')->first()?->message)->toContain('version constraint');
+});
+
+test('waiting on CI is bounded by time rather than by queue attempts', function (): void {
+    $job = new PreparePilotSecurityUpdateJob(1);
+
+    expect(property_exists($job, 'tries'))->toBeFalse()
+        ->and($job->maxExceptions)->toBe(PilotTask::MAX_REPAIR_ATTEMPTS)
+        ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addHours(6)->getTimestamp());
+});
+
+test('config changed by database updates is exported into the PR and blocks auto-merge', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $drift = ['system.site' => ['name' => 'system.site', 'state' => 'Different']];
+    $provisioner = fakePilotProvisioner(configStatusSequence: [
+        json_encode($drift),
+        json_encode([...$drift, 'system.performance' => ['name' => 'system.performance', 'state' => 'Different']]),
+    ]);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(
+        checks: [['name' => 'tests', 'status' => 'completed', 'conclusion' => 'success', 'required' => true, 'url' => null]],
+        review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42'],
+        name: 'github',
+    )));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    Http::fake();
+
+    runPilotPreparation($task);
+    runPilotPreparation($task);
+
+    $export = collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, 'config:export'));
+    expect($export)->toContain("'system.performance'")
+        ->and($export)->not->toContain("'system.site'")
+        ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => $args[0] === 'commit' && str_contains((string) $args[2], 'Export config')))->toBeTrue()
+        ->and($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and($task->validations()->where('type', 'config_export')->value('status'))->toBe('needs_review')
+        ->and($task->events()->where('type', 'auto_merge_skipped')->exists())->toBeTrue();
+    Http::assertNothingSent();
+    Notification::assertSentTo($user, PilotSecurityReadyNotification::class);
+});
+
+test('failed or still-pending database updates need review', function (bool $updbSucceeds, string $updateStatus): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(updbSucceeds: $updbSucceeds, updateStatusOutput: $updateStatus));
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->repair_attempts)->toBe(PilotTask::MAX_REPAIR_ATTEMPTS);
+})->with([
+    'updb fails' => [false, '[success] No database updates required.'],
+    'updates still pending' => [true, json_encode(['system-update' => ['module' => 'system', 'update_id' => '11201', 'type' => 'hook_update_n']])],
+]);
+
+test('advisories with long affected version ranges are recorded', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    $ranges = collect(range(2, 8))->flatMap(fn (int $major): array => collect(range(0, 4))->map(fn (int $minor): string => ">={$major}.{$minor}.0,<{$major}." . ($minor + 1) . '.0')->all())->implode('|');
+    expect(strlen($ranges))->toBeGreaterThan(255)
+        ->and(Illuminate\Support\Facades\Schema::getColumnType('security_findings', 'affected_versions'))->toBe('text')
+        ->and(Illuminate\Support\Facades\Schema::getColumnType('security_findings', 'title'))->toBe('text')
+        ->and(Illuminate\Support\Facades\Schema::getColumnType('pilot_events', 'message'))->toBe('text');
+
+    $audit = app(PilotSecurityService::class)->recordAudit($site, 'abc', ['advisories' => ['symfony/http-kernel' => [[
+        'advisoryId' => 'PKSA-k1tg-4k6j-w4xf',
+        'title' => str_repeat('Inline fragments let untrusted forwarded headers change URLs. ', 6),
+        'affectedVersions' => $ranges,
+    ]]]]);
+
+    expect($audit->status)->toBe('findings_detected')
+        ->and($site->securityFindings()->first()?->affected_versions)->toBe($ranges)
+        ->and($site->pilotTasks()->count())->toBe(1);
+});
+
+test('long Pilot event messages are kept', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotSecurityTask($site);
+
+    $task->transitionTo(PilotTaskState::NeedsReview, 'drush updb failed: ' . str_repeat('x', 3000));
+
+    expect(mb_strlen((string) $task->events()->latest('id')->value('message')))->toBeGreaterThan(3000);
+});
+
+test('long text column migrations roll back and migrate again', function (): void {
+    foreach (['2026_12_08_180100_widen_pilot_event_message.php', '2026_12_08_180000_widen_security_finding_text_columns.php'] as $file) {
+        (require database_path('migrations/' . $file))->down();
+    }
+    expect(Illuminate\Support\Facades\Schema::getColumnType('security_findings', 'affected_versions'))->toBe('varchar');
+    foreach (['2026_12_08_180000_widen_security_finding_text_columns.php', '2026_12_08_180100_widen_pilot_event_message.php'] as $file) {
+        (require database_path('migrations/' . $file))->up();
+    }
+    expect(Illuminate\Support\Facades\Schema::getColumnType('pilot_events', 'message'))->toBe('text');
+});
+
+test('run page shows stage progress and polls while the run is active', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Pilot selected a targeted Composer update.');
+    $task->transitionTo(PilotTaskState::BranchCreated, 'Pilot security branch created.');
+    $task->transitionTo(PilotTaskState::UpdateApplied, 'Targeted dependency update started.');
+
+    $progress = collect($task->refresh()->progress())->pluck('status', 'key')->all();
+    expect($progress)->toBe(['queued' => 'done', 'branch' => 'done', 'preview' => 'current', 'validation' => 'pending', 'ci' => 'pending', 'done' => 'pending']);
+
+    $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
+        ->assertOk()
+        ->assertSee('Updating packages and copying production data')
+        ->assertSee('Targeted dependency update started.')
+        ->assertSee('data-pilot-progress', false)
+        ->assertSee('Update not applied yet')
+        ->assertDontSee('Unknown version');
+
+    $this->actingAs($user)->getJson(route('security-updates.show', [$site->slug, $task]))
+        ->assertOk()
+        ->assertJson(['state' => 'update_applied', 'in_progress' => true, 'latest_event' => ['message' => 'Targeted dependency update started.']]);
+});
+
+test('stopped runs mark the stage they reached', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Planning.');
+    $task->transitionTo(PilotTaskState::NeedsReview, 'Build failed.');
+
+    $progress = collect($task->refresh()->progress())->pluck('status', 'key')->all();
+
+    expect($progress['branch'])->toBe('stopped')
+        ->and($progress['preview'])->toBe('pending')
+        ->and($task->isInProgress())->toBeFalse()
+        ->and($task->toArray()['state'])->toBe(PilotTaskState::NeedsReview);
+});
+
+function pilotSecurityOwner(): array
+{
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    return [$user, Site::factory()->create(['user_id' => $user->id])];
+}
+
+test('run titles summarise packages and severity, most severe first', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotSecurityTask($site);
+    foreach ([['twig/twig', 'critical'], ['symfony/routing', 'moderate'], ['drupal/coffee', null], ['symfony/routing', 'medium']] as $index => [$package, $severity]) {
+        $task->findings()->attach(SecurityFinding::create([
+            'site_id' => $site->id, 'security_audit_id' => $task->finding->security_audit_id, 'package' => $package, 'advisory_id' => "ADV-{$index}", 'severity' => $severity,
+            'status' => 'actionable', 'detected_at' => now(),
+        ]));
+    }
+    $task->refresh();
+
+    expect($task->packageSummary())->toBe('twig/twig + 2 more')
+        ->and($task->severityCounts())->toBe(['critical' => 1, 'medium' => 2, 'unrated' => 1]);
+});
+
+test('security page highlights the open run and collapses closed runs into history', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $open = pilotSecurityTask($site);
+    $open->transitionTo(PilotTaskState::Planning, 'Pilot selected a targeted Composer update.');
+    $closed = PilotTask::create(['site_id' => $site->id, 'type' => 'security_update']);
+    $closed->findings()->attach($open->security_finding_id);
+    $closed->transitionTo(PilotTaskState::Cancelled, 'Cancelled by reconciliation.');
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertOk()
+        ->assertSee('data-pilot-status="updating"', false)
+        ->assertSee('Update in progress')
+        ->assertSee('data-pilot-open-run="' . $open->id . '"', false)
+        ->assertDontSee('data-pilot-open-run="' . $closed->id . '"', false)
+        ->assertSee('data-pilot-history', false)
+        ->assertSee('1 merged, cancelled or superseded run')
+        ->assertSee('data-poll-url', false);
+});
+
+test('security page status reflects review, attention and secure states', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $page = fn () => $this->actingAs($user)->get(route('security-updates.index', $site->slug));
+
+    $page()->assertSee('data-pilot-status="unknown"', false);
+
+    app(PilotSecurityService::class)->recordAudit($site, 'abc', ['advisories' => []]);
+    $page()->assertSee('data-pilot-status="secure"', false)->assertSee('No known vulnerabilities')->assertDontSee('data-poll-url', false);
+
+    $task = pilotSecurityTask($site);
+    $task->update(['state' => PilotTaskState::ReadyForReview]);
+    $page()->assertSee('data-pilot-status="review"', false)->assertSee('View run #' . $task->id);
+
+    $task->update(['state' => PilotTaskState::NeedsReview]);
+    $page()->assertSee('data-pilot-status="attention"', false)->assertSee('Needs your attention');
+});
+
+test('running an audit shows it as pending until the audit finishes', function (): void {
+    Queue::fake();
+    [$user, $site] = pilotSecurityOwner();
+
+    $this->actingAs($user)->post(route('security-updates.check', $site->slug))->assertSessionHas('success');
+    Queue::assertPushed(SecurityUpdateCheckJob::class);
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertSee('data-pilot-status="auditing"', false)
+        ->assertSee('data-pilot-audit-pending', false);
+    $this->actingAs($user)->getJson(route('security-updates.index', $site->slug))->assertJson(['audit_pending' => true]);
+
+    app(PilotSecurityService::class)->recordAudit($site, 'abc', ['advisories' => []]);
+
+    $this->actingAs($user)->getJson(route('security-updates.index', $site->slug))->assertJson(['audit_pending' => false]);
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertSee('Composer security audit completed: no known vulnerabilities.')
+        ->assertDontSee('data-pilot-audit-pending', false);
+});
+
+test('audits explain when advisories are already handled by an open run', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    $payload = ['advisories' => ['drupal/core' => [['advisoryId' => 'SA-CORE-2026-001', 'title' => 'Core']]]];
+
+    app(PilotSecurityService::class)->recordAudit($site, 'abc', $payload);
+    $task = $site->pilotTasks()->firstOrFail();
+    app(PilotSecurityService::class)->recordAudit($site, 'abc', $payload);
+
+    $covered = $site->pilotEvents()->where('type', 'advisories_already_covered')->firstOrFail();
+    expect($covered->message)->toBe("1 advisory found by this audit is already being handled by run #{$task->id}.")
+        ->and($covered->pilot_task_id)->toBe($task->id)
+        ->and($site->pilotEvents()->where('type', 'audit_completed')->latest('id')->value('message'))
+        ->toBe("Composer security audit completed: 1 advisory (1 already in run #{$task->id}).");
+});
+
+test('long activity messages are truncated with expandable details and a run link', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::NeedsReview, 'Targeted Composer update failed: ' . str_repeat('Problem 1 - root requires drupal/core ', 20) . 'END-OF-OUTPUT');
+
+    $response = $this->actingAs($user)->get(route('security-updates.index', $site->slug))->assertOk()->assertSee('Show details');
+    $html = $response->getContent();
+    $feed = substr((string) $html, strpos((string) $html, 'data-pilot-event="task_state_changed"'));
+
+    expect(substr_count($feed, 'END-OF-OUTPUT'))->toBe(1)
+        ->and($feed)->toContain('<pre')
+        ->and($feed)->toContain(route('security-updates.show', [$site->slug, $task->id]));
+});
+
+test('a core fix that needs a major upgrade says so', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $task->finding->update(['affected_versions' => '<11.2.9']);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(
+        audit: ['success' => true, 'output' => json_encode(['advisories' => ['drupal/core' => [['advisoryId' => 'SA-CORE-2026-001']]]]), 'exit_code' => 1, 'error_output' => ''],
+        show: ['versions' => ['10.6.4'], 'latest' => '11.3.1'],
+    ));
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->events()->where('status', 'needs_review')->first()?->message)
+        ->toContain('after updating to 10.6.4')
+        ->toContain('major upgrade')
+        ->toContain('11.x');
+});
+
+test('only dependency files are committed, never Lifna runtime files', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $provisioner = fakePilotProvisioner();
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    $git = collect($provisioner->gitCommands);
+    expect($git->first(fn (array $args): bool => $args[0] === 'status'))->toBe(['status', '--porcelain', '--', 'composer.json', 'composer.lock', 'patches.lock.json'])
+        ->and($git->first(fn (array $args): bool => $args[0] === 'add'))->toBe(['add', '--', 'composer.lock'])
+        ->and($git->contains(fn (array $args): bool => in_array('--all', $args, true) || in_array('-A', $args, true)))->toBeFalse()
+        ->and(collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, '.git/info/exclude')))
+        ->toContain("'lifna.settings.php'")
+        ->toContain("'/drush/drush.yml'");
+});
+
+test('owners can cancel an open Pilot run from the UI', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Planning.');
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertSee(route('security-updates.cancel', [$site->slug, $task]), false);
+    $this->actingAs($user)->post(route('security-updates.cancel', [$site->slug, $task]))->assertSessionHas('success');
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::Cancelled)
+        ->and($task->events()->latest('id')->value('message'))->toBe("Run cancelled by {$user->name}.");
+    $this->actingAs($user)->post(route('security-updates.cancel', [$site->slug, $task]))->assertStatus(409);
+});
+
+test('rerunning a stopped Pilot run starts a fresh run for the same advisories', function (): void {
+    Queue::fake();
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    // Grouped runs carry the audit that created them, as in production.
+    $task->update(['security_audit_id' => $task->finding->security_audit_id]);
+    $task->transitionTo(PilotTaskState::NeedsReview, 'Composer could not resolve.');
+
+    $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
+        ->assertSee(route('security-updates.rerun', [$site->slug, $task]), false);
+    $response = $this->actingAs($user)->post(route('security-updates.rerun', [$site->slug, $task]));
+
+    $replacement = $site->pilotTasks()->whereKeyNot($task->id)->firstOrFail();
+    $response->assertRedirect(route('security-updates.show', [$site->slug, $replacement]));
+    expect($task->refresh()->state)->toBe(PilotTaskState::Superseded)
+        ->and($replacement->state)->toBe(PilotTaskState::Detected)
+        ->and($replacement->findings()->pluck('security_findings.id')->all())->toBe([$task->security_finding_id])
+        ->and($replacement->branch)->not->toBe($task->branch)
+        ->and($replacement->security_audit_id)->toBe($task->security_audit_id);
+    Queue::assertPushed(PreparePilotSecurityUpdateJob::class, fn (PreparePilotSecurityUpdateJob $job): bool => $job->taskId === $replacement->id);
+});
+
+test('rerun is refused for active runs and advisories another run already covers', function (): void {
+    Queue::fake();
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Planning.');
+
+    $this->actingAs($user)->post(route('security-updates.rerun', [$site->slug, $task]))->assertStatus(409);
+
+    $task->transitionTo(PilotTaskState::Cancelled, 'Cancelled.');
+    $other = PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'branch' => 'pilot/security/other']);
+    $other->findings()->attach($task->security_finding_id);
+
+    $this->actingAs($user)->post(route('security-updates.rerun', [$site->slug, $task]))->assertStatus(409);
+    expect($site->pilotTasks()->count())->toBe(2);
+});
+
+test('other customers cannot cancel or rerun a Pilot run', function (): void {
+    [, $site] = pilotSecurityOwner();
+    [$intruder] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+
+    $this->actingAs($intruder)->post(route('security-updates.cancel', [$site->slug, $task]))->assertForbidden();
+    $this->actingAs($intruder)->post(route('security-updates.rerun', [$site->slug, $task]))->assertForbidden();
+    expect($task->refresh()->state)->toBe(PilotTaskState::Detected);
+});
+
+function phpmailerMajorUpgradeTask(Site $site): PilotTask
+{
+    $task = pilotSecurityTask($site);
+    $task->finding->update(['package' => 'phpmailer/phpmailer', 'advisory_id' => 'PKSA-b33s-bn63-h4tb', 'installed_version' => '6.11.1', 'affected_versions' => '<7.4.0']);
+
+    return $task;
+}
+
+function phpmailerAudit(bool $affected): array
+{
+    $advisories = $affected ? ['phpmailer/phpmailer' => [['advisoryId' => 'PKSA-b33s-bn63-h4tb']]] : [];
+
+    return ['success' => true, 'output' => json_encode(['advisories' => $advisories]), 'exit_code' => $affected ? 1 : 0, 'error_output' => ''];
+}
+
+test('pilot upgrades to a new major when only that fixes the advisory and flags it for review', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = phpmailerMajorUpgradeTask($site);
+    $provisioner = fakePilotProvisioner(
+        auditSequence: [phpmailerAudit(true), phpmailerAudit(true), phpmailerAudit(false)],
+        showSequence: [['versions' => ['6.12.0'], 'latest' => '7.4.1'], ['versions' => ['7.4.1'], 'latest' => '7.4.1']],
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(
+        checks: [['name' => 'tests', 'status' => 'completed', 'conclusion' => 'success', 'required' => true, 'url' => null]],
+        review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42'],
+        name: 'github',
+    )));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    Http::fake();
+
+    runPilotPreparation($task);
+    runPilotPreparation($task);
+
+    expect($provisioner->constraintUpdates)->toBe([['phpmailer/phpmailer' => '^7.0']])
+        ->and($provisioner->composerUpdates)->toBe([['phpmailer/phpmailer'], ['phpmailer/phpmailer']])
+        ->and($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and($task->majorUpgrades())->toBe(['phpmailer/phpmailer: 6.12.0 → 7.4.1 (composer.json constraint added as ^7.0)'])
+        ->and($task->finding->refresh()->fixed_version)->toBe('7.4.1')
+        ->and($task->events()->where('type', 'auto_merge_skipped')->value('message'))->toContain('major version upgrade');
+    Http::assertNothingSent();
+    Notification::assertSentTo($user, PilotSecurityReadyNotification::class, function (PilotSecurityReadyNotification $notification) use ($user): bool {
+        $mail = $notification->toMail($user);
+
+        return str_contains((string) $mail->subject, 'Major upgrade needs careful review')
+            && str_contains((string) $mail->render(), 'phpmailer/phpmailer: 6.12.0 → 7.4.1');
+    });
+
+    $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
+        ->assertOk()
+        ->assertSee('Major version upgrade: review carefully')
+        ->assertSee('phpmailer/phpmailer: 6.12.0 → 7.4.1', false);
+});
+
+test('a major upgrade blocked by other packages explains why and needs review', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = phpmailerMajorUpgradeTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(
+        auditSequence: [phpmailerAudit(true), phpmailerAudit(true)],
+        showSequence: [['versions' => ['6.12.0'], 'latest' => '7.4.1']],
+        majorUpdateSucceeds: false,
+        composerJson: ['require' => ['phpmailer/phpmailer' => '^6.9']],
+    ));
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->events()->where('status', 'needs_review')->first()?->message)
+        ->toContain('only fixed in 7.x')
+        ->toContain('drupal/symfony_mailer 1.6.0 requires phpmailer/phpmailer (^6.9)')
+        ->and($task->validations()->where('type', 'major_upgrade')->value('status'))->toBe('failed')
+        ->and($task->pull_request_number)->toBeNull();
+});
+
+test('major upgrade pull requests are flagged in the title and body', function (): void {
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    $task = phpmailerMajorUpgradeTask($site);
+    $task->update(['branch' => 'pilot/security/phpmailer']);
+    $task->validations()->create(['type' => 'major_upgrade', 'status' => 'needs_review', 'output' => 'phpmailer/phpmailer: 6.12.0 → 7.4.1 (composer.json constraint changed as ^7.0)']);
+    Http::fake([
+        'api.github.com/repos/acme/site/pulls?*' => Http::response([]),
+        'api.github.com/repos/acme/site/pulls' => Http::response(['number' => 7, 'html_url' => 'https://github.com/acme/site/pull/7']),
+    ]);
+
+    app(App\Services\GitHubService::class)->createSecurityPullRequest($task);
+
+    Http::assertSent(fn (Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST'
+        && str_starts_with((string) $request['title'], '⚠️ Major upgrade')
+        && str_contains((string) $request['body'], 'Major version upgrade: review carefully')
+        && str_contains((string) $request['body'], 'phpmailer/phpmailer: 6.12.0 → 7.4.1')
+        && str_contains((string) $request['body'], 'will not merge this pull request automatically'));
+});
+
+test('a transitive major is reached by updating the package that pins it, without touching composer.json', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = phpmailerMajorUpgradeTask($site);
+    $provisioner = fakePilotProvisioner(
+        auditSequence: [phpmailerAudit(true), phpmailerAudit(true), phpmailerAudit(false)],
+        showSequence: [['versions' => ['6.12.0'], 'latest' => '7.5.0'], ['versions' => ['1.4.0']], ['versions' => ['7.5.0']], ['versions' => ['1.6.0']], ['versions' => ['7.5.0']]],
+        composerJson: ['name' => 'acme/site', 'require' => ['drupal/smtp' => '^1.4']],
+        dependsOutput: "acme/site    dev-main  requires drupal/smtp (^1.4)\ndrupal/smtp  1.4.0     requires phpmailer/phpmailer (^6.1.7)\n",
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($provisioner->constraintUpdates)->toBe([])
+        ->and($provisioner->composerUpdates)->toBe([['phpmailer/phpmailer'], ['phpmailer/phpmailer', 'drupal/smtp']])
+        ->and($task->majorUpgrades())->toBe(['phpmailer/phpmailer: 6.12.0 → 7.5.0 (by updating drupal/smtp 1.4.0 → 1.6.0; composer.json unchanged)'])
+        ->and($task->refresh()->state)->not->toBe(PilotTaskState::NeedsReview);
+});
+
+function webformAudit(): array
+{
+    return ['success' => true, 'output' => json_encode(['advisories' => ['drupal/webform' => [['advisoryId' => 'SA-CONTRIB-2026-050', 'title' => 'Webform access bypass', 'affectedVersions' => '<6.3.2']]]]), 'exit_code' => 1, 'error_output' => ''];
+}
+
+test('advisories the preview audit finds for other packages are fixed in the same run', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $provisioner = fakePilotProvisioner(auditSequence: [webformAudit()]);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($provisioner->composerUpdates)->toBe([['drupal/core', 'drupal/core-*'], ['drupal/webform']])
+        ->and($task->refresh()->advisoryFindings()->pluck('package')->all())->toEqualCanonicalizing(['drupal/core', 'drupal/webform'])
+        ->and($task->events()->where('type', 'advisories_included')->value('message'))->toContain('drupal/webform');
+});
+
+test('advisories another run is handling, or that a normal update cannot fix, are left out', function (bool $otherRun): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    if ($otherRun) {
+        $other = PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_audit_id' => $task->finding->security_audit_id, 'state' => PilotTaskState::NeedsReview, 'branch' => 'pilot/security/other']);
+        $webform = SecurityFinding::create(['site_id' => $site->id, 'security_audit_id' => $task->finding->security_audit_id, 'package' => 'drupal/webform', 'advisory_id' => 'SA-CONTRIB-2026-050', 'installed_version' => '6.3.1', 'status' => 'actionable', 'detected_at' => now()]);
+        $other->findings()->sync([$webform->id]);
+    }
+    $provisioner = fakePilotProvisioner(auditSequence: $otherRun ? [webformAudit()] : [webformAudit(), webformAudit()]);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->advisoryFindings()->pluck('package')->all())->toBe(['drupal/core'])
+        ->and($provisioner->composerUpdates)->toBe($otherRun ? [['drupal/core', 'drupal/core-*']] : [['drupal/core', 'drupal/core-*'], ['drupal/webform']]);
+})->with(['handled by another run' => true, 'not fixed by a normal update' => false]);
+
+test('pilot audit link migration rolls back and migrates again', function (): void {
+    $migration = require database_path('migrations/2026_12_10_000000_allow_reruns_to_share_pilot_audit.php');
+
+    $migration->down();
+    $migration->up();
+
+    $site = Site::factory()->create();
+    $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_audit_id' => $audit->id, 'branch' => 'pilot/a']);
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_audit_id' => $audit->id, 'branch' => 'pilot/b']);
+
+    expect(PilotTask::where('security_audit_id', $audit->id)->count())->toBe(2);
+});

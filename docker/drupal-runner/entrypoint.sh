@@ -114,6 +114,15 @@ if [ -n "${LIFNA_GIT_URL:-}" ] && [ -d /var/www/html/.git ]; then
     rm -f /var/www/html/.git/FETCH_HEAD
 fi
 
+# The block above only runs while composer.json is missing. If the first boot's
+# install was interrupted (error, OOM kill, container removed), the restart would
+# skip it forever and leave no vendor/ or core, so finish the install here.
+if [ -f composer.json ] && [ ! -f vendor/autoload.php ]; then
+    echo "[lifna] composer.json present but vendor/autoload.php missing; re-running composer install..."
+    chown -R www-data:www-data /var/www/html
+    sudo -u www-data -E composer install --no-interaction --prefer-dist --working-dir=/var/www/html
+fi
+
 # Re-assert ownership on every boot in case files were touched as root
 chown -R www-data:www-data /var/www/html 2>/dev/null || true
 

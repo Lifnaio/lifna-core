@@ -34,7 +34,7 @@ test('one audit groups multiple packages and advisories into one preparation', f
     $provisioner = fakePilotProvisioner();
     app()->instance(SiteProvisioningService::class, $provisioner);
     (new PreparePilotSecurityUpdateJob($task->id))->handle(fakeProviderFactory(fakeRepositoryProvider()), $provisioner, app(BackupService::class));
-    expect($provisioner->composerUpdates)->toBe([['drupal/core', 'drupal/pathauto']])
+    expect($provisioner->composerUpdates)->toBe([['drupal/core', 'drupal/core-*', 'drupal/pathauto']])
         ->and($site->environments()->where('type', 'update')->count())->toBe(1)
         ->and($task->refresh()->environment->status)->toBe('paused')
         ->and($task->environment->deploy_mode)->toBe('manual')
@@ -197,9 +197,12 @@ test('paused status rollback retains inactive environments', function (): void {
 
 test('grouped finding schema can roll back and migrate again', function (): void {
     $migration = require database_path('migrations/2026_09_06_000001_group_pilot_security_findings.php');
+    $sharedAudit = require database_path('migrations/2026_12_10_000000_allow_reruns_to_share_pilot_audit.php');
+    $sharedAudit->down();
     $migration->down();
     expect(Illuminate\Support\Facades\Schema::hasColumn('pilot_tasks', 'security_audit_id'))->toBeFalse();
     $migration->up();
+    $sharedAudit->up();
     expect(Illuminate\Support\Facades\Schema::hasTable('pilot_task_findings'))->toBeTrue()
         ->and(Illuminate\Support\Facades\Schema::hasColumn('pilot_tasks', 'security_audit_id'))->toBeTrue();
 });

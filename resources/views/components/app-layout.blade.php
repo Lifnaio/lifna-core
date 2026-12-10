@@ -8,6 +8,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title }} — Lifna</title>
     <x-favicon />
+    <x-session-guard />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com?plugins=forms,typography,line-clamp"></script>
@@ -291,10 +292,7 @@
             : [];
         $contextEnvironment = null;
         if ($contextSite && request()->route('envSlug')) {
-            $contextEnvironment = $contextSite
-                ->environments()
-                ->where('slug', request()->route('envSlug'))
-                ->first();
+            $contextEnvironment = $contextSite->environments()->where('slug', request()->route('envSlug'))->first();
         }
         $contextEnvironment ??= $contextSite?->productionEnvironment;
         $useTopChrome = $topChrome ?? false;
