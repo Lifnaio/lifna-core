@@ -29,8 +29,8 @@ class InterestRegistration extends Model
     }
 
     /**
-     * @param  Builder<InterestRegistration>  $query
-     * @return Builder<InterestRegistration>
+     * @param  Builder<self>  $query
+     * @return Builder<self>
      */
     public function scopeNotSpam(Builder $query): Builder
     {
@@ -38,8 +38,8 @@ class InterestRegistration extends Model
     }
 
     /**
-     * @param  Builder<InterestRegistration>  $query
-     * @return Builder<InterestRegistration>
+     * @param  Builder<self>  $query
+     * @return Builder<self>
      */
     public function scopeSpam(Builder $query): Builder
     {
