@@ -180,6 +180,21 @@ return [
         'disk' => env('LIFNA_BACKUP_OFFSITE_DISK'),
         'prefix' => env('LIFNA_BACKUP_OFFSITE_PREFIX', 'lifna-backups'),
     ],
+    // Build-once, deploy-many release artifacts. Off until the artifact deploy path is verified.
+    'releases' => [
+        'enabled' => (bool) env('LIFNA_ARTIFACT_DEPLOYS', false),
+        'disk' => env('LIFNA_RELEASES_DISK', 'releases'),
+        'prefix' => env('LIFNA_RELEASES_PREFIX', 'releases'),
+        // Base64 Ed25519 secret key (64 bytes). Generate with `artisan lifna:release-signing-key`.
+        'signing_key' => env('LIFNA_RELEASE_SIGNING_KEY'),
+        // Retired public keys that may still verify older releases: "id:base64,id:base64".
+        'previous_public_keys' => env('LIFNA_RELEASE_PREVIOUS_PUBLIC_KEYS', ''),
+        'keep_per_site' => (int) env('LIFNA_RELEASES_KEEP_PER_SITE', 5),
+        'max_artifact_bytes' => (int) env('LIFNA_RELEASES_MAX_ARTIFACT_BYTES', 1024 * 1024 * 1024),
+        // Third-party code is too large and too full of test fixtures to content-scan usefully.
+        'content_scan_skip' => ['vendor/', 'web/core/', 'core/', 'web/modules/contrib/', 'web/themes/contrib/', 'web/profiles/contrib/', 'web/libraries/', 'node_modules/'],
+        'content_scan_max_bytes' => 2 * 1024 * 1024,
+    ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),
 

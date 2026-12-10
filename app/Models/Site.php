@@ -187,6 +187,12 @@ class Site extends Model
         return $this->hasMany(Deployment::class)->latest();
     }
 
+    /** @return HasMany<Release, $this> */
+    public function releases(): HasMany
+    {
+        return $this->hasMany(Release::class);
+    }
+
     /** @return HasMany<Deployment, $this> */
     public function queuedDeployments(): HasMany
     {
