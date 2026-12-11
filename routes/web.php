@@ -176,6 +176,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/environments/{envSlug}/db-console', [App\Http\Controllers\DatabaseConsoleController::class, 'show'])->name('environments.db-console');
     Route::post('/sites/{slug}/environments/{envSlug}/db-console/run', [App\Http\Controllers\DatabaseConsoleController::class, 'run'])->name('environments.db-console.run');
     Route::post('/sites/{slug}/environments/{envSlug}/run-cron', [EnvironmentController::class, 'runCron'])->name('environments.run-cron');
+    Route::post('/sites/{slug}/environments/{envSlug}/restart-installer', [EnvironmentController::class, 'restartInstaller'])->name('environments.restart-installer');
     Route::get('/sites/{slug}/environments/{envSlug}/drupal-logs', [EnvironmentController::class, 'drupalLogs'])->name('environments.drupal-logs');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'setEnvVar'])->name('environments.set-env-var');

@@ -113,7 +113,18 @@
                         <p class="mt-1 text-sm text-slate-600">After the site is installed, add a test environment and configure production settings.</p>
                     </div>
                 </div>
-                <x-button variant="primary" icon="lucide:external-link" :href="$prodEnv ? route('environments.open', [$site->slug, $prodEnv->slug]) : $site->main_url" target="_blank" rel="noopener">Open installer</x-button>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($prodEnv)
+                        <form method="POST" action="{{ route('environments.restart-installer', [$site->slug, $prodEnv->slug]) }}"
+                            onsubmit="return confirm('Start the Drupal installer over? Anything the installer has already set up is removed.')">
+                            @csrf
+                            <x-button type="submit" variant="secondary" icon="lucide:rotate-ccw"
+                                title="Use this if the installer says it can only be continued in the browser session that started it">Start installer
+                                over</x-button>
+                        </form>
+                    @endif
+                    <x-button variant="primary" icon="lucide:external-link" :href="$prodEnv ? route('environments.open', [$site->slug, $prodEnv->slug]) : $site->main_url" target="_blank" rel="noopener">Open installer</x-button>
+                </div>
             </div>
         </x-card>
     @endif
