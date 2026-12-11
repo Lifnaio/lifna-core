@@ -1,4 +1,4 @@
-{{-- Pre-rendered by `php artisan down --render` and served before the framework boots, so it must stay self-contained: no CDN assets, no session, no auth. --}}
+{{-- Pre-rendered by `php artisan down --render` and served before the framework boots, so it must stay self-contained: no CDN assets, no session, no auth. The logo is inlined as a data URI for the same reason. --}}
 <!DOCTYPE html>
 <html lang="en">
 
@@ -47,10 +47,10 @@
         }
 
         .mark {
+            display: block;
             width: 32px;
             height: 32px;
             border-radius: 8px;
-            background: linear-gradient(135deg, #a855f7, #7c3aed);
         }
 
         .spinner {
@@ -98,7 +98,8 @@
 
 <body>
     <main class="card">
-        <div class="brand"><span class="mark" aria-hidden="true"></span>Lifna</div>
+        <div class="brand"><img class="mark" alt="" aria-hidden="true"
+                src="data:image/png;base64,{{ base64_encode((string) file_get_contents(public_path('images/lifna-icon-512.png'))) }}">Lifna</div>
         <div class="spinner" role="status" aria-label="Updating"></div>
         <h1>We're shipping an update</h1>
         <p>Lifna will be back in a minute or two. Your sites and data are safe.</p>
