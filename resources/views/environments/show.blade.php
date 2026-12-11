@@ -306,8 +306,13 @@
                     </div>
                     @php
                         // Only list commands that work today; SSH and Drush arrive with the Lifna CLI.
+                        $cliTarget = $site->slug . '.' . $env->slug;
+                        $canUseCli = auth()->user()?->can('update', $site) ?? false;
                         $connectionCommands = array_filter([
                             'Clone repository' => $site->git_repository_url ? 'git clone ' . $site->git_repository_url . '.git' : null,
+                            'Open a shell' => $canUseCli ? 'lifna shell ' . $cliTarget : null,
+                            'Run Drush' => $canUseCli ? 'lifna drush ' . $cliTarget . ' status' : null,
+                            'Download the database' => $canUseCli ? 'lifna db pull ' . $cliTarget : null,
                         ]);
                         $runtimeDetails = [
                             'PHP' => $env->php_version ?: $site->php_version,
@@ -334,12 +339,15 @@
                                         </div>
                                     </div>
                                 @endforeach
-                                <div
-                                    class="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-500">
-                                    <iconify-icon icon="lucide:terminal" class="mt-0.5 shrink-0 text-base text-slate-400"></iconify-icon>
-                                    <span>SSH and Drush access from your terminal are coming soon. Until then, use <span
-                                            class="font-medium text-slate-700">Shell</span> in Tools.</span>
-                                </div>
+                                @if ($canUseCli)
+                                    <div
+                                        class="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-500">
+                                        <iconify-icon icon="lucide:terminal" class="mt-0.5 shrink-0 text-base text-slate-400"></iconify-icon>
+                                        <span>Needs the Lifna CLI: <code class="font-mono text-xs text-slate-700">brew install lifnaio/tap/lifna</code>, then <code
+                                                class="font-mono text-xs text-slate-700">lifna login</code>. <a href="https://github.com/Lifnaio/lifna-cli#install"
+                                                target="_blank" rel="noopener" class="font-medium text-purple-700 hover:text-purple-800">Other install options</a></span>
+                                    </div>
+                                @endif
                             </div>
                         </div>
                         <div class="p-5">
