@@ -713,3 +713,65 @@ test('database tab is labelled for what it opens', function (): void {
     expect($html)->toMatch('/data-feature-modal-title="Database console[^"]*"[^>]*>\s*Database\s*<\/a>/')
         ->and($html)->not->toMatch('/Database &amp; files\s*<\/a>/');
 });
+
+test('restarting the installer resets a pending install and records the action', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['name' => 'main', 'slug' => 'main', 'type' => 'production', 'status' => 'active']);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $resets = 0;
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return true;
+        }
+
+        public function restartBrowserInstall(Environment $env): array
+        {
+            $this->resets++;
+
+            return parent::restartBrowserInstall($env);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)
+        ->from(route('sites.show', $site->slug))
+        ->post(route('environments.restart-installer', [$site->slug, $env->slug]))
+        ->assertRedirect(route('sites.show', $site->slug))
+        ->assertSessionHas('success');
+
+    $action = $site->actions()->where('type', 'installer_reset')->first();
+
+    expect($provisioner->resets)->toBe(1)
+        ->and($action?->status)->toBe('success')
+        ->and($action?->type_label)->toBe('Installer reset');
+});
+
+test('restarting the installer leaves an installed site alone', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['name' => 'main', 'slug' => 'main', 'type' => 'production', 'status' => 'active']);
+
+    $this->actingAs($user)
+        ->from(route('sites.show', $site->slug))
+        ->post(route('environments.restart-installer', [$site->slug, $env->slug]))
+        ->assertSessionHasErrors(['error']);
+
+    expect($site->actions()->where('type', 'installer_reset')->first()?->status)->toBe('failed');
+});
+
+test('only site owners can restart the installer', function (): void {
+    $owner = User::factory()->create(['account_type' => 'customer']);
+    $stranger = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($owner)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main']);
+
+    $this->actingAs($stranger)
+        ->post(route('environments.restart-installer', [$site->slug, $env->slug]))
+        ->assertForbidden();
+
+    expect($site->actions()->where('type', 'installer_reset')->exists())->toBeFalse();
+});

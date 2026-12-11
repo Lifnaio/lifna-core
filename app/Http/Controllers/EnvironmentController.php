@@ -102,6 +102,32 @@ class EnvironmentController extends Controller
         return back();
     }
 
+    public function restartInstaller(Request $request, string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        if (! $env instanceof Environment) {
+            abort(404);
+        }
+
+        $action = app(\App\Services\ActionRecorder::class)
+            ->start('installer_reset', $site, $env, $request->user(), "Restart the Drupal installer on {$env->name}");
+
+        $result = $this->provisioner->restartBrowserInstall($env);
+        $action->appendLog($result['message']);
+
+        if (! $result['success']) {
+            $action->fail($result['message']);
+
+            return back()->withErrors(['error' => $result['message']]);
+        }
+
+        $action->succeed($result['message']);
+
+        return back()->with('success', $result['message']);
+    }
+
     public function drupalLogs(string $slug, string $envSlug, DrupalWatchdogLogParser $logs)
     {
         $site = $this->getSiteForUser($slug);
