@@ -15,7 +15,7 @@ test('the sidebar shows the live release version linked to its notes', function 
 });
 
 test('the sidebar shows no version when none was deployed', function (): void {
-    config()->set('lifna.app_version', null);
+    config()->set('lifna.app_version');
 
     $this->actingAs(User::factory()->create())
         ->get(route('dashboard'))
