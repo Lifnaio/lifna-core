@@ -29,8 +29,10 @@ class UsageOverLimitNotification extends Notification
             ->line("**{$site->name}** has {$level}.")
             ->action('View usage', route('sites.usage', $site->slug) . '#plan');
 
-        if (! $this->isWarning) {
-            $msg->error()->line('Please contact support to discuss an upgrade.');
+        if ($this->isWarning) {
+            $msg->line('You can add more storage or visitors from the usage page in one click.');
+        } else {
+            $msg->error()->line('Your site keeps running. Add more storage or visitors from the usage page in one click.');
         }
 
         return $msg;

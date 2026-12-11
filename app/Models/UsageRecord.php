@@ -41,7 +41,7 @@ class UsageRecord extends Model
 
     public function getVisitsPercentAttribute(): float
     {
-        $limit = config('lifna.usage_limits.visits');
+        $limit = $this->visitorAllowance();
 
         return $limit > 0 ? min(($this->visitorCountForLimit() / $limit) * 100, 999) : 0;
     }
@@ -62,7 +62,7 @@ class UsageRecord extends Model
     public function activeLimitDetails(): array
     {
         return array_values(array_filter([
-            $this->limitDetail('Visitors', (float) $this->visitorCountForLimit(), $this->configFloat('lifna.usage_limits.visits'), (bool) $this->visits_warning),
+            $this->limitDetail('Visitors', (float) $this->visitorCountForLimit(), (float) $this->visitorAllowance(), (bool) $this->visits_warning),
             $this->limitDetail(
                 'Storage',
                 (float) ($this->db_size_bytes + $this->files_size_bytes),
@@ -109,6 +109,16 @@ class UsageRecord extends Model
         }
 
         return app(UsageService::class)->storageQuotaMb($site) * 1024.0 * 1024.0;
+    }
+
+    private function visitorAllowance(): int
+    {
+        $site = $this->getRelationValue('site');
+        if (! $site instanceof Site) {
+            return config()->integer('lifna.usage_limits.visits');
+        }
+
+        return app(UsageService::class)->visitorAllowance($site);
     }
 
     private function visitorCountForLimit(): int

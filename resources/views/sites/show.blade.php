@@ -62,7 +62,12 @@
     $currentUsage = $site->currentUsage;
     $usageLimitDetails = $currentUsage?->activeLimitDetails() ?? [];
     $usageLimitSummary = collect($usageLimitDetails)->pluck('summary')->join(', ', ' and ');
-    $storageLimitHit = collect($usageLimitDetails)->contains('label', 'Storage');
+    $limitLabels = collect($usageLimitDetails)->pluck('label');
+    $canBuyAddons = auth()->user()?->can('update', $site) ?? false;
+    $bannerAddons = collect([
+        'storage' => $limitLabels->contains('Storage') ? 'Add ' . number_format(config()->integer('lifna.storage.block_mb') / 1024) . ' GB' : null,
+        'visitors' => $limitLabels->contains('Visitors') ? 'Add ' . number_format(config()->integer('lifna.visitors.block_size')) . ' visitors' : null,
+    ])->filter();
     $usagePlanUrl = route('sites.usage', $site->slug) . '#plan';
 @endphp
 <x-app-layout :title="$site->name" :currentSite="$site" :topChrome="false">
@@ -171,8 +176,13 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-3 text-sm sm:justify-end">
-                    @if ($storageLimitHit)
-                        <a href="{{ $usagePlanUrl }}" class="font-medium text-red-900 underline whitespace-nowrap">Add storage</a>
+                    @if ($canBuyAddons)
+                        @foreach ($bannerAddons as $addon => $label)
+                            <form method="POST" action="{{ route('sites.addon-blocks.add', [$site->slug, $addon]) }}">
+                                @csrf
+                                <button type="submit" class="font-medium text-red-900 underline whitespace-nowrap">{{ $label }}</button>
+                            </form>
+                        @endforeach
                     @endif
                     <a href="{{ $usagePlanUrl }}" class="font-medium text-red-900 underline whitespace-nowrap">View usage</a>
                     <a href="{{ route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id]) }}"
@@ -193,8 +203,13 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-3 text-sm sm:justify-end">
-                    @if ($storageLimitHit)
-                        <a href="{{ $usagePlanUrl }}" class="font-medium text-amber-900 underline whitespace-nowrap">Add storage</a>
+                    @if ($canBuyAddons)
+                        @foreach ($bannerAddons as $addon => $label)
+                            <form method="POST" action="{{ route('sites.addon-blocks.add', [$site->slug, $addon]) }}">
+                                @csrf
+                                <button type="submit" class="font-medium text-amber-900 underline whitespace-nowrap">{{ $label }}</button>
+                            </form>
+                        @endforeach
                     @endif
                     <a href="{{ $usagePlanUrl }}" class="font-medium text-amber-900 underline whitespace-nowrap">View usage</a>
                 </div>

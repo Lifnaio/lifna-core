@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Site;
+use App\Services\SiteAddonService;
 use Illuminate\Http\Request;
 
 /**
@@ -51,15 +52,11 @@ class StorageController extends Controller
 
         $request->validate(['blocks' => ['required', 'integer', 'min:1', 'max:50']]);
 
-        $newQty = $site->storage_addon_blocks + (int) $request->input('blocks');
-        $site->update(['storage_addon_blocks' => $newQty]);
-        $stripeSynced = $this->syncStripeQuantity($site->fresh(['user']), $newQty);
+        $newQty = $site->storage_addon_blocks + $request->integer('blocks');
+        $extra = ($newQty * config()->integer('lifna.storage.block_mb')) / 1024;
+        $result = app(SiteAddonService::class)->setBlocks($site, SiteAddonService::STORAGE, $newQty, "Storage updated. You now have +{$extra} GB on top of the included allowance.");
 
-        $blockMb = (int) config('lifna.storage.block_mb');
-        $extra = ($newQty * $blockMb) / 1024;
-        $message = "Storage updated. You now have +{$extra} GB on top of the included allowance.";
-
-        return back()->with($stripeSynced ? 'success' : 'warning', $stripeSynced ? $message : $message . ' Stripe billing sync is pending.');
+        return back()->with($result['level'], $result['message']);
     }
 
     public function remove(Request $request, string $slug)
@@ -69,45 +66,9 @@ class StorageController extends Controller
 
         $request->validate(['blocks' => ['required', 'integer', 'min:1', 'max:50']]);
 
-        $newQty = max(0, $site->storage_addon_blocks - (int) $request->input('blocks'));
-        $site->update(['storage_addon_blocks' => $newQty]);
-        $stripeSynced = $this->syncStripeQuantity($site->fresh(['user']), $newQty);
+        $newQty = max(0, $site->storage_addon_blocks - $request->integer('blocks'));
+        $result = app(SiteAddonService::class)->setBlocks($site, SiteAddonService::STORAGE, $newQty, "Storage addon adjusted to {$newQty} block(s).");
 
-        return back()->with($stripeSynced ? 'success' : 'warning', $stripeSynced
-            ? "Storage addon adjusted to {$newQty} block(s)."
-            : "Storage addon adjusted to {$newQty} block(s). Stripe billing sync is pending.");
-    }
-
-    private function syncStripeQuantity(Site $site, int $blocks): bool
-    {
-        $priceId = config('lifna.storage.stripe_price_id');
-        if ($site->isBillingExempt() || ! $priceId || ! $site->user?->subscribed('default')) {
-            // Either not configured yet, or the site owner doesn't have a base
-            // subscription. The local count still updates so UI/admin can see intent.
-            return true;
-        }
-
-        try {
-            $subscription = $site->user->subscription('default');
-            if ($blocks === 0) {
-                if ($subscription->hasPrice($priceId)) {
-                    $subscription->removePrice($priceId);
-                }
-
-                return true;
-            }
-
-            if ($subscription->hasPrice($priceId)) {
-                $subscription->updateQuantity($blocks, $priceId);
-            } else {
-                $subscription->addPrice($priceId, $blocks);
-            }
-
-            return true;
-        } catch (\Throwable $e) {
-            report($e);
-
-            return false;
-        }
+        return back()->with($result['level'], $result['message']);
     }
 }
