@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\CdnPurgeController;
 use App\Http\Controllers\Api\Cli\CliAuthController;
 use App\Http\Controllers\Api\Cli\CliSiteController;
 use App\Http\Controllers\Api\DdevEnvironmentController;
+use App\Http\Controllers\Mcp\McpController;
+use App\Http\Controllers\Mcp\McpOAuthController;
 use App\Http\Controllers\Webhooks\GitHubWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -46,3 +48,9 @@ Route::prefix('cli/v1')->name('api.cli.')->group(function (): void {
         Route::post('sites/{slug}/environments/{envSlug}/shell', [CliSiteController::class, 'shell'])->name('environments.shell');
     });
 });
+
+// Remote MCP server for AI assistants (OAuth 2.1 + PKCE, streamable HTTP).
+Route::post('mcp', [McpController::class, 'handle'])->middleware(['mcp.grant', 'throttle:120,1'])->name('api.mcp');
+Route::get('mcp', [McpController::class, 'stream'])->name('api.mcp.stream');
+Route::post('oauth/register', [McpOAuthController::class, 'register'])->middleware('throttle:10,1')->name('mcp.oauth.register');
+Route::post('oauth/token', [McpOAuthController::class, 'token'])->middleware('throttle:60,1')->name('mcp.oauth.token');

@@ -77,6 +77,11 @@ class User extends Authenticatable
         return $this->hasMany(LocalAccessToken::class);
     }
 
+    public function mcpGrants()
+    {
+        return $this->hasMany(McpGrant::class);
+    }
+
     public function deletionRequests()
     {
         return $this->hasMany(DeletionRequest::class);

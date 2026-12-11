@@ -209,6 +209,7 @@ class Action extends Model
             'cdn' => 'CDN',
             'ssl' => 'SSL',
             'code_push' => 'Code push',
+            'drush' => 'Drush',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -271,6 +272,7 @@ class Action extends Model
             'cdn' => 'lucide:cloud',
             'ssl' => 'lucide:shield-check',
             'code_push' => 'lucide:github',
+            'drush' => 'lucide:square-terminal',
             default => $this->getStatusIconAttribute(),
         };
     }

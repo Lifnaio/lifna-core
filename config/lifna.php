@@ -240,4 +240,13 @@ return [
         'token_ttl_days' => (int) env('LIFNA_CLI_TOKEN_TTL_DAYS', 90),
         'min_version' => env('LIFNA_CLI_MIN_VERSION', '0.1.0'),
     ],
+
+    // Remote MCP endpoint (/api/mcp) for AI assistants, authorised with OAuth 2.1 + PKCE.
+    'mcp' => [
+        'enabled' => (bool) env('LIFNA_MCP_ENABLED', true),
+        'access_token_ttl_minutes' => (int) env('LIFNA_MCP_ACCESS_TOKEN_TTL_MINUTES', 60),
+        'refresh_token_ttl_days' => (int) env('LIFNA_MCP_REFRESH_TOKEN_TTL_DAYS', 30),
+        'reads_per_minute' => (int) env('LIFNA_MCP_READS_PER_MINUTE', 60),
+        'writes_per_minute' => (int) env('LIFNA_MCP_WRITES_PER_MINUTE', 10),
+    ],
 ];
