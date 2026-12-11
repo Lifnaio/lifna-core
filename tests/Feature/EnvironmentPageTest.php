@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Action;
+use App\Models\Agency;
 use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\Site;
@@ -107,10 +108,12 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Connection info')
         ->assertSee('Commands')
         ->assertSee('Runtime')
-        ->assertSee('SSH and Drush access from your terminal are coming soon.')
+        ->assertSee('data-copy-command="lifna shell ' . $site->slug . '.' . $env->slug . '"', false)
+        ->assertSee('data-copy-command="lifna drush ' . $site->slug . '.' . $env->slug . ' status"', false)
+        ->assertSee('brew install lifnaio/tap/lifna')
         ->assertDontSee('ssh lifna@')
         ->assertDontSee('drush @main status')
-        ->assertDontSee('data-copy-command=', false)
+        ->assertDontSee('coming soon')
         ->assertSee('Environment health')
         ->assertSee('Deployment mode')
         ->assertSee('Tools')
@@ -774,4 +777,19 @@ test('only site owners can restart the installer', function (): void {
         ->assertForbidden();
 
     expect($site->actions()->where('type', 'installer_reset')->exists())->toBeFalse();
+});
+
+test('connection info hides CLI commands from people who cannot manage the site', function (): void {
+    $owner = User::factory()->create(['account_type' => 'customer']);
+    $agency = Agency::factory()->create();
+    $member = User::factory()->create(['account_type' => 'customer']);
+    $agency->members()->attach($member->id, ['role' => 'member']);
+    $site = Site::factory()->for($owner)->create(['agency_id' => $agency->id]);
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $this->actingAs($member)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertDontSee('lifna shell')
+        ->assertDontSee('brew install lifnaio/tap/lifna');
 });
