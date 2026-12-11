@@ -12,11 +12,16 @@
     $hasPendingEnv = $env->getPendingEnvVarsDecrypted() !== null;
     $pendingEnvChangeCount = count($envDiff['added']) + count($envDiff['changed']) + count($envDiff['removed']);
     $queued = $env->pendingDeployments()->with('triggeredBy')->get();
-    $actions = $env
-        ->actions()
-        ->with(['user', 'environment', 'site'])
-        ->take(6)
-        ->get();
+    // Over-fetch so collapsed cron runs don't leave the card short of entries.
+    $activity = app(\App\Services\ActivityTimeline::class)->collapse(
+        $env
+            ->actions()
+            ->with(['user', 'environment', 'site'])
+            ->when($activeActionId, fn($query) => $query->whereKeyNot($activeActionId))
+            ->take(30)
+            ->get(),
+        6,
+    );
 
     $statusTone = match (true) {
         $env->status === 'active' => 'success',
@@ -272,70 +277,22 @@
                         </div>
 
                         <div class="divide-y divide-slate-100">
-                            @forelse ($actions->reject(fn ($action) => $action->id === $activeActionId) as $action)
-                                @php
-                                    $actionTone = $action->tone;
-                                    $dotClass = match ($actionTone) {
-                                        'failed' => 'bg-red-500 ring-red-100',
-                                        'running' => 'bg-purple-600 ring-purple-100',
-                                        'warning' => 'bg-amber-500 ring-amber-100',
-                                        'success' => 'bg-emerald-500 ring-emerald-100',
-                                        default => 'bg-slate-400 ring-slate-100',
-                                    };
-                                    $metadata = $action->metadata ?? [];
-                                    $commitHash = is_string($metadata['commit_hash'] ?? null) ? substr($metadata['commit_hash'], 0, 10) : null;
-                                    $bodyText = $action->message && $action->message !== $action->activity_title ? $action->message : null;
-                                @endphp
-                                <div class="grid gap-3 py-4 sm:grid-cols-[44px,minmax(0,1fr)] sm:items-start">
-                                    <div class="hidden pt-2 sm:flex sm:justify-center">
-                                        <span class="h-3 w-3 rounded-full ring-8 {{ $dotClass }}"></span>
-                                    </div>
-                                    <div class="min-w-0">
-                                        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                                            <div class="flex min-w-0 items-center gap-2">
-                                                <span class="h-3 w-3 flex-shrink-0 rounded-full ring-8 sm:hidden {{ $dotClass }}"></span>
-                                                <p class="font-semibold text-slate-950">{{ $action->activity_title }}</p>
-                                            </div>
-                                            <div class="flex flex-wrap items-center gap-2 sm:justify-end">
-                                                <a href="{{ route('actions.show', [$site->slug, $action->id]) }}"
-                                                    class="inline-flex items-center gap-1 text-sm font-semibold {{ $actionTone === 'failed' ? 'text-red-700 hover:text-red-900' : 'text-slate-700 hover:text-slate-950' }}">
-                                                    <iconify-icon icon="lucide:file-text" class="text-sm"></iconify-icon>
-                                                    {{ $actionTone === 'failed' ? 'View technical log' : 'Build logs' }}
-                                                </a>
-                                                @if ($actionTone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true))
-                                                    <form method="POST" action="{{ route('actions.retry', [$site->slug, $action->id]) }}">
-                                                        @csrf
-                                                        <button type="submit"
-                                                            class="inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:text-purple-900">
-                                                            <iconify-icon icon="lucide:rotate-cw" class="text-sm"></iconify-icon>
-                                                            Retry
-                                                        </button>
-                                                    </form>
-                                                @elseif ($commitHash)
-                                                    <span class="text-slate-300">|</span>
-                                                    <span class="inline-flex items-center gap-1 text-sm font-semibold text-slate-700">
-                                                        <iconify-icon icon="lucide:file-diff" class="text-sm"></iconify-icon>
-                                                        Diff
-                                                    </span>
-                                                @endif
-                                            </div>
-                                        </div>
-                                        <p class="mt-1 text-sm text-slate-500">
-                                            @if ($commitHash)
-                                                <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600">{{ $commitHash }}</code>
-                                            @endif
-                                            @if ($bodyText)
-                                                {{ $bodyText }},
-                                            @endif
-                                            {{ $action->created_at->diffForHumans() }}
-                                        </p>
-                                    </div>
-                                </div>
+                            @forelse ($activity as $entry)
+                                @include('environments.partials.activity-row', ['action' => $entry['action'], 'runs' => $entry['runs']])
                             @empty
                                 <x-empty-state icon="lucide:activity" title="No activity yet"
                                     description="Deploys, syncs, and cron runs will appear here." />
                             @endforelse
                         </div>
+                        @if ($activity->isNotEmpty())
+                            <div class="border-t border-slate-100 pt-4">
+                                <a href="{{ route('actions.index', $site->slug) }}"
+                                    class="inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:text-purple-900">
+                                    View all activity
+                                    <iconify-icon icon="lucide:arrow-right" class="text-sm"></iconify-icon>
+                                </a>
+                            </div>
+                        @endif
                     </div>
                 </section>
 
