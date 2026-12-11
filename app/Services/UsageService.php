@@ -297,7 +297,8 @@ class UsageService
     public function visitorStatus(Site $site): array
     {
         $blocks = (int) $site->visitor_addon_blocks;
-        $used = $site->currentUsage?->unique_visitors;
+        $record = $site->currentUsage;
+        $used = $record instanceof UsageRecord ? $record->unique_visitors : null;
 
         return [
             'used' => $used === null ? null : (int) $used,

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Site;
+use App\Models\UsageRecord;
+use App\Models\User;
 
 /**
  * Storage and visitor add-on blocks. Each block is a Stripe subscription item
@@ -21,7 +23,7 @@ class SiteAddonService
 
     public function blocks(Site $site, string $addon): int
     {
-        return (int) $site->getAttribute($this->column($addon));
+        return $addon === self::STORAGE ? (int) $site->storage_addon_blocks : (int) $site->visitor_addon_blocks;
     }
 
     /**
@@ -44,7 +46,8 @@ class SiteAddonService
             return null;
         }
 
-        $used = (int) ($site->currentUsage?->unique_visitors ?? 0);
+        $record = $site->currentUsage;
+        $used = $record instanceof UsageRecord ? (int) $record->unique_visitors : 0;
         $newAllowance = $this->usage->visitorAllowance($site) - config()->integer('lifna.visitors.block_size');
         if ($used > $newAllowance) {
             return sprintf('This site has had %s visitors this month, more than the %s it would have left.', number_format($used), number_format($newAllowance));
@@ -120,14 +123,15 @@ class SiteAddonService
 
     private function syncStripeQuantity(Site $site, ?string $priceId, int $blocks): bool
     {
-        if ($site->isBillingExempt() || $priceId === null || ! $site->user?->subscribed('default')) {
+        $user = $site->user;
+        if ($site->isBillingExempt() || $priceId === null || ! $user instanceof User || ! $user->subscribed('default')) {
             // Not configured yet, or no base subscription. The local count still
             // updates so the UI and admin see the intent.
             return true;
         }
 
         try {
-            $subscription = $site->user->subscription('default');
+            $subscription = $user->subscription('default');
             if ($subscription === null) {
                 return true;
             }
