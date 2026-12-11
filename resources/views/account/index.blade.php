@@ -116,7 +116,8 @@
         <x-card title="AI assistants" subtitle="AI apps connected to Lifna over MCP, such as Claude.">
             @if ($mcpGrants->isEmpty())
                 <p class="text-sm text-slate-500">No AI assistants are connected. Add <code
-                        class="font-mono text-xs bg-slate-100 rounded px-1.5 py-0.5">{{ route('api.mcp') }}</code> as a custom connector or MCP server in your AI app.</p>
+                        class="font-mono text-xs bg-slate-100 rounded px-1.5 py-0.5">{{ route('api.mcp') }}</code> as a custom connector or MCP server in your
+                    AI app.</p>
             @else
                 <ul class="divide-y divide-slate-100">
                     @foreach ($mcpGrants as $mcpGrant)
@@ -125,7 +126,8 @@
                                 <p class="text-sm font-medium text-slate-900 truncate">{{ $mcpGrant->client?->name ?? 'AI assistant' }}</p>
                                 <p class="text-xs text-slate-500">
                                     Can {{ $mcpGrant->scopeLabel() }}
-                                    · {{ is_array($mcpGrant->site_ids) ? count($mcpGrant->site_ids) . ' ' . Str::plural('site', count($mcpGrant->site_ids)) : 'all sites' }}
+                                    ·
+                                    {{ is_array($mcpGrant->site_ids) ? count($mcpGrant->site_ids) . ' ' . Str::plural('site', count($mcpGrant->site_ids)) : 'all sites' }}
                                     · production {{ $mcpGrant->allow_production ? 'changes allowed' : 'read-only' }}
                                     · last used {{ $mcpGrant->last_used_at?->diffForHumans() ?? 'never' }}
                                 </p>

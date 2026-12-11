@@ -44,11 +44,14 @@
                                 <span><span class="font-medium text-slate-900">Read</span> sites, environments, deployments, backups, logs and activity.</span>
                             </label>
                             <label class="flex items-start gap-2">
-                                <input type="checkbox" name="scopes[]" value="mcp:write" @checked(in_array('mcp:write', $requestedScopes)) class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                <span><span class="font-medium text-slate-900">Deploy and maintain:</span> deploy, take backups, clear caches, purge the CDN.</span>
+                                <input type="checkbox" name="scopes[]" value="mcp:write" @checked(in_array('mcp:write', $requestedScopes))
+                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <span><span class="font-medium text-slate-900">Deploy and maintain:</span> deploy, take backups, clear caches, purge the
+                                    CDN.</span>
                             </label>
                             <label class="flex items-start gap-2">
-                                <input type="checkbox" name="scopes[]" value="mcp:exec" @checked(in_array('mcp:exec', $requestedScopes)) class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <input type="checkbox" name="scopes[]" value="mcp:exec" @checked(in_array('mcp:exec', $requestedScopes))
+                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                                 <span><span class="font-medium text-slate-900">Run Drush</span> from a fixed list of safe commands.</span>
                             </label>
                         </div>
@@ -58,18 +61,21 @@
                         <legend class="text-sm font-semibold text-slate-900 mb-2">Which sites</legend>
                         <div class="space-y-2 text-sm">
                             <label class="flex items-center gap-2">
-                                <input type="radio" name="site_mode" value="all" @checked(old('site_mode', 'all') === 'all') class="border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <input type="radio" name="site_mode" value="all" @checked(old('site_mode', 'all') === 'all')
+                                    class="border-slate-300 text-purple-700 focus:ring-purple-700">
                                 <span>All my sites, including ones I add later</span>
                             </label>
                             <label class="flex items-center gap-2">
-                                <input type="radio" name="site_mode" value="selected" @checked(old('site_mode') === 'selected') class="border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <input type="radio" name="site_mode" value="selected" @checked(old('site_mode') === 'selected')
+                                    class="border-slate-300 text-purple-700 focus:ring-purple-700">
                                 <span>Only the sites ticked below</span>
                             </label>
                         </div>
                         <div class="mt-3 ml-6 space-y-1 max-h-48 overflow-y-auto">
                             @forelse ($sites as $site)
                                 <label class="flex items-center gap-2 text-sm">
-                                    <input type="checkbox" name="site_ids[]" value="{{ $site->id }}" @checked(in_array($site->id, old('site_ids', []))) class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                    <input type="checkbox" name="site_ids[]" value="{{ $site->id }}" @checked(in_array($site->id, old('site_ids', [])))
+                                        class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                                     <span>{{ $site->name }} <span class="text-slate-400 font-mono">{{ $site->slug }}</span></span>
                                 </label>
                             @empty
@@ -84,13 +90,16 @@
                     <fieldset class="mb-5">
                         <legend class="text-sm font-semibold text-slate-900 mb-2">Production</legend>
                         <label class="flex items-start gap-2 text-sm">
-                            <input type="checkbox" name="allow_production" value="1" class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                            <span>Allow changes on production environments. Each one still needs your confirmation in the AI app before it runs. Without this, production is read-only.</span>
+                            <input type="checkbox" name="allow_production" value="1"
+                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                            <span>Allow changes on production environments. Each one still needs your confirmation in the AI app before it runs. Without this,
+                                production is read-only.</span>
                         </label>
                     </fieldset>
 
                     <p class="text-sm text-slate-600 mb-5">
-                        It never sees passwords, environment variable values, database credentials or Git tokens, and every action is shown in the site's activity.
+                        It never sees passwords, environment variable values, database credentials or Git tokens, and every action is shown in the site's
+                        activity.
                         You can disconnect it at any time from your account settings.
                     </p>
 
