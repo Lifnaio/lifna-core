@@ -106,7 +106,7 @@ test('usage page shows plan limits and storage add-ons together', function (): v
         ->assertSee('31.0 GB')
         ->assertSee('£10.00/mo')
         ->assertSee('Add 10 GB (£5.00/mo)')
-        ->assertSee('Remove an add-on')
+        ->assertSee('Remove a storage add-on')
         ->assertSee(route('sites.storage.buy', $site->slug), false)
         ->assertSee(route('sites.settings', $site->slug) . '#add-ons', false);
 });
@@ -124,4 +124,46 @@ test('usage page hides add-on purchase controls from users who cannot update the
         ->assertOk()
         ->assertSee('Storage add-ons')
         ->assertDontSee(route('sites.storage.buy', $site->slug), false);
+});
+
+test('usage page shows how to raise each plan limit', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['name' => 'Last Editions']);
+    usageLimitRecord($site, 100, 0, ['unique_visitors' => 700]);
+
+    $this->actingAs($user)
+        ->get(route('sites.usage', $site->slug))
+        ->assertOk()
+        ->assertSee('data-raise="storage"', false)
+        ->assertSee('data-raise="visitors"', false)
+        ->assertSee('data-raise="bandwidth"', false)
+        ->assertSee('Request a higher limit')
+        ->assertSee(e(route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id, 'subject' => 'Raise visitor limit for Last Editions'])), false)
+        ->assertSee('Turn on Redis cache');
+});
+
+test('usage page explains bandwidth overage is billed automatically on cdn sites', function (): void {
+    config()->set('lifna.bunny.overage_price_pence_per_gb', 5);
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+    usageLimitRecord($site, 100, 0, ['unique_visitors' => 700]);
+
+    $this->actingAs($user)
+        ->get(route('sites.usage', $site->slug))
+        ->assertOk()
+        ->assertSee('Extra bandwidth is billed automatically at')
+        ->assertDontSee('Raise bandwidth limit');
+});
+
+test('support form prefills the subject from the link', function (): void {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('support.create', ['type' => 'billing_issue', 'subject' => 'Raise visitor limit for Atlas']))
+        ->assertOk()
+        ->assertSee('value="Raise visitor limit for Atlas"', false);
 });
