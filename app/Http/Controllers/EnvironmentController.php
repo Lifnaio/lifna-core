@@ -102,7 +102,7 @@ class EnvironmentController extends Controller
         return back();
     }
 
-    public function restartInstaller(Request $request, string $slug, string $envSlug)
+    public function restartInstaller(Request $request, string $slug, string $envSlug): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
