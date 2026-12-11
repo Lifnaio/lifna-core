@@ -42,6 +42,7 @@ class ApplyCdnCacheDefaultsCommand extends Command
 
         foreach ($sites as $site) {
             $this->line("{$site->slug} (pull zone {$site->bunny_pull_zone_id})");
+            $alreadyOptedIn = $site->bunny_cache_defaults_at !== null;
 
             try {
                 $diff = $dryRun ? $bunny->cachingDefaultsDiff($site) : $bunny->applyCachingDefaults($site);
@@ -61,6 +62,11 @@ class ApplyCdnCacheDefaultsCommand extends Command
             }
 
             if ($dryRun) {
+                continue;
+            }
+
+            // Deploys run this for every site; only refresh Drupal and purge the first time.
+            if ($alreadyOptedIn && $diff === []) {
                 continue;
             }
 

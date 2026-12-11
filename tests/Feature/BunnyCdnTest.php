@@ -483,6 +483,44 @@ test('cdn cache defaults command applies settings and refreshes drupal', functio
     Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
 });
 
+test('cdn cache defaults command leaves sites that already match alone', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'slug' => 'demo',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+        'bunny_cache_defaults_at' => now()->subDay(),
+    ]);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
+    $live = app(App\Services\BunnyCdnService::class)->cachingDefaults($site);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public bool $repaired = false;
+
+        public function repairRuntimeConfig(Environment $env): array
+        {
+            $this->repaired = true;
+
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    Http::fake(fn () => Http::response($live));
+
+    $this->artisan('lifna:cdn-cache-defaults')->assertSuccessful();
+
+    expect($provisioner->repaired)->toBeFalse();
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+});
+
 function bunnyLogLine(string $ip, string $userAgent, string $path = '/', int $status = 200): string
 {
     return implode('|', ['MISS', (string) $status, '1765324800000', '4096', '12345', $ip, '-', "https://demo.b-cdn.net{$path}", 'DE', $userAgent, bin2hex(random_bytes(8)), 'GB']);
