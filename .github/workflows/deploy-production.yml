@@ -609,6 +609,9 @@ jobs:
             echo "==> Leaving maintenance mode"
             php artisan up
 
+            echo "==> Applying Bunny CDN cache defaults"
+            php artisan lifna:cdn-cache-defaults || echo "WARNING: Bunny CDN cache defaults failed for some sites; see output above."
+
             echo "==> Verifying custom domains"
             php artisan lifna:verify-domains
 
