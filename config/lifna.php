@@ -178,6 +178,10 @@ return [
         'disk' => env('LIFNA_BACKUP_OFFSITE_DISK'),
         'prefix' => env('LIFNA_BACKUP_OFFSITE_PREFIX', 'lifna-backups'),
     ],
+    // Written by the production deploy from the GitHub Release tag; empty in dev.
+    'app_version' => env('LIFNA_APP_VERSION'),
+    'app_version_url' => env('LIFNA_APP_VERSION_URL'),
+
     // Build-once, deploy-many release artifacts. Off until the artifact deploy path is verified.
     'releases' => [
         'enabled' => (bool) env('LIFNA_ARTIFACT_DEPLOYS', false),
