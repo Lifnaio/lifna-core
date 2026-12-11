@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\PilotTaskState;
+use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Models\Environment;
 use App\Models\PilotTask;
 use App\Models\Site;
@@ -51,6 +52,10 @@ class PilotReconciliationService
             } finally {
                 $lock->release();
             }
+            // Only reached when the task was resolved (every skip above `continue`s); dispatched after the lock is released because the discard job needs it.
+            if ($task->environment_id !== null) {
+                DiscardPilotEnvironmentJob::dispatch($task->id, 'Temporary security environment deleted now that the update is on the default branch.')->onQueue('provisioning');
+            }
         }
     }
 
@@ -72,7 +77,7 @@ class PilotReconciliationService
                 'site_id' => $task->site_id,
                 'type' => 'resolved_on_default_branch',
                 'status' => 'complete',
-                'message' => 'All run advisories resolved on default branch commit ' . $sha . '. PR closed and preview inactive; branch and data retained.',
+                'message' => 'All run advisories resolved on default branch commit ' . $sha . '. PR closed and preview stopped; it is deleted next.',
             ]);
             $action->succeed('Pilot update resolved on the default branch.');
         } catch (\Throwable $exception) {

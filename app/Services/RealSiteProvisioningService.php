@@ -352,6 +352,38 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
     }
 
+    /** Removing the container leaves the env's database on the shared sidecar volume; drop it so the disk is actually freed. */
+    private function dropMariadbDatabaseAndUser(Environment $env): void
+    {
+        $site = $env->site;
+        if (! $site instanceof Site || ! $site->usesMariadb() || ! $env->db_name) {
+            return;
+        }
+        $others = Environment::query()->where('site_id', $site->id)->whereKeyNot($env->id);
+        // db_user is truncated from the slug, so two envs can share one; never drop what a live env still uses.
+        if ((clone $others)->where('db_name', $env->db_name)->exists()) {
+            return;
+        }
+        $sql = sprintf('DROP DATABASE IF EXISTS `%s`; ', str_replace('`', '', $env->db_name));
+        if ($env->db_user && ! (clone $others)->where('db_user', $env->db_user)->exists()) {
+            $sql .= sprintf("DROP USER IF EXISTS '%s'@'%%'; ", str_replace("'", '', $env->db_user));
+        }
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db',
+            'mariadb', '-uroot', '-p' . $site->getDbRootPasswordDecrypted(),
+        ]);
+        $process->setTimeout(60);
+        $process->setInput($sql . 'FLUSH PRIVILEGES;');
+        try {
+            $process->run();
+            if (! $process->isSuccessful()) {
+                Log::warning('MariaDB DB+user drop failed', ['env' => $env->slug, 'error' => $process->getErrorOutput()]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('MariaDB DB+user drop failed', ['env' => $env->slug, 'error' => $e->getMessage()]);
+        }
+    }
+
     /**
      * Write the generated `lifna.settings.php` into the env's container, then bounce
      * the OPcache so Drupal sees the new config. The runner image's settings.php
@@ -403,6 +435,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
+        $this->dropMariadbDatabaseAndUser($env);
 
         // Drop the route from the Traefik file provider.
         app(TraefikRouter::class)->regenerate();
