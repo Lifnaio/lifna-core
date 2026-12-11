@@ -333,6 +333,12 @@ if [ -f /var/www/html/vendor/bin/drush ] && [ -f "${DRUPAL_DOCROOT}/sites/defaul
                 sleep 60
             fi
         done
+        # Lifna's health check can clear the marker before the loop's next pass,
+        # and the loop skips repairs while the installer runs. Without this pass
+        # a fresh site keeps CSS/JS aggregation on until its next restart.
+        if [ "$passes" -gt 0 ]; then
+            /usr/local/bin/lifna-heal --force >> /var/log/lifna-heal.log 2>&1 || true
+        fi
     ) &
 fi
 
