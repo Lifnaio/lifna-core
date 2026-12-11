@@ -193,7 +193,7 @@
                 <a href="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
                     data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
                     data-feature-modal-title="Database console — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
-                    Database &amp; files
+                    Database
                 </a>
                 <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
                     data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
@@ -304,36 +304,51 @@
                         </div>
                         <x-badge tone="neutral">Technical</x-badge>
                     </div>
-                    <div class="grid gap-4 bg-slate-50 p-5 lg:grid-cols-[minmax(0,1fr),220px]">
-                        <div class="space-y-2 font-mono text-sm leading-6 text-slate-700">
-                            @foreach (['git clone ' . ($site->git_remote_url ?: 'ssh://git@lifna/' . $site->slug . '.git'), 'ssh lifna@' . $env->slug . '.' . $site->slug, 'drush @' . $env->slug . ' status'] as $command)
-                                <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-                                    <code class="min-w-0 flex-1 break-all">{{ $command }}</code>
-                                    <button type="button" data-copy-command="{{ $command }}"
-                                        class="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Copy command">
-                                        <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
-                                    </button>
+                    @php
+                        // Only list commands that work today; SSH and Drush arrive with the Lifna CLI.
+                        $connectionCommands = array_filter([
+                            'Clone repository' => $site->git_repository_url ? 'git clone ' . $site->git_repository_url . '.git' : null,
+                        ]);
+                        $runtimeDetails = [
+                            'PHP' => $env->php_version ?: $site->php_version,
+                            'Database' => 'MariaDB',
+                            'Redis' => 'Off',
+                            'Email' => 'Lifna relay',
+                        ];
+                    @endphp
+                    <div class="divide-y divide-slate-200 bg-slate-50">
+                        <div class="p-5" data-connection-commands>
+                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Commands</h3>
+                            <div class="mt-3 space-y-3">
+                                @foreach ($connectionCommands as $label => $command)
+                                    <div>
+                                        <span class="mb-1 block text-sm font-medium text-slate-700">{{ $label }}</span>
+                                        <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm leading-6 text-slate-700">
+                                            <code class="min-w-0 flex-1 break-all">{{ $command }}</code>
+                                            <button type="button" data-copy-command="{{ $command }}"
+                                                class="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Copy {{ strtolower($label) }} command">
+                                                <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
+                                            </button>
+                                        </div>
+                                    </div>
+                                @endforeach
+                                <div class="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-500">
+                                    <iconify-icon icon="lucide:terminal" class="mt-0.5 shrink-0 text-base text-slate-400"></iconify-icon>
+                                    <span>SSH and Drush access from your terminal are coming soon. Until then, use <span class="font-medium text-slate-700">Shell</span> in Tools.</span>
                                 </div>
-                            @endforeach
+                            </div>
                         </div>
-                        <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm lg:grid-cols-1">
-                            <div>
-                                <dt class="text-slate-500">Database</dt>
-                                <dd class="mt-0.5 font-medium text-slate-900">MariaDB</dd>
-                            </div>
-                            <div>
-                                <dt class="text-slate-500">PHP</dt>
-                                <dd class="mt-0.5 font-medium text-slate-900">{{ $env->php_version ?: $site->php_version }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-slate-500">Redis</dt>
-                                <dd class="mt-0.5 font-medium text-slate-900">Off</dd>
-                            </div>
-                            <div>
-                                <dt class="text-slate-500">Email</dt>
-                                <dd class="mt-0.5 font-medium text-slate-900">Lifna relay</dd>
-                            </div>
-                        </dl>
+                        <div class="p-5">
+                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Runtime</h3>
+                            <dl class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                @foreach ($runtimeDetails as $label => $value)
+                                    <div class="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                                        <dt class="text-xs text-slate-500">{{ $label }}</dt>
+                                        <dd class="mt-0.5 text-sm font-medium text-slate-900">{{ $value }}</dd>
+                                    </div>
+                                @endforeach
+                            </dl>
+                        </div>
                     </div>
                 </section>
 
