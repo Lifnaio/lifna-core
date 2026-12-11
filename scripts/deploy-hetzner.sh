@@ -76,6 +76,10 @@ fi
 echo "==> composer install (no dev)"
 sudo -u ${LIFNA_USER} bash -c "cd ${LIFNA_DIR} && composer install --no-dev --optimize-autoloader"
 
+# There is no Node on this host. CSS is built in CI and installed into
+# public/build by the deploy workflow; Laravel errors on a missing Vite manifest until the
+# first "CI and deploy production" run completes.
+
 echo "==> Laravel writable directories"
 mkdir -p "${LIFNA_DIR}/storage/framework"/{cache,sessions,views} "${LIFNA_DIR}/storage/logs" "${LIFNA_DIR}/bootstrap/cache"
 chown -R ${LIFNA_USER}:${PHP_FPM_USER} "${LIFNA_DIR}/storage" "${LIFNA_DIR}/bootstrap/cache"

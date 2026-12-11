@@ -21,7 +21,7 @@ class SecureResponseHeaders
         $response->headers->set('X-Download-Options', 'noopen');
         $response->headers->set('Content-Security-Policy', implode('; ', [
             "default-src 'self' https: data: blob:",
-            "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://code.iconify.design https://cdn.jsdelivr.net",
+            "script-src 'self' 'unsafe-inline' https://code.iconify.design https://cdn.jsdelivr.net",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
             "font-src 'self' https://fonts.gstatic.com data:",
             "img-src 'self' data: https:",
