@@ -8,10 +8,14 @@ on:
     branches:
       - develop
       - main
+  # Production deploys only from a published GitHub Release. Merging to main runs CI only.
+  release:
+    types:
+      - published
   workflow_dispatch:
     inputs:
       rollback_sha:
-        description: 'Optional commit SHA to roll production back to instead of deploying main'
+        description: 'Optional commit SHA to roll production back to. Leave empty to redeploy the release tag picked in "Use workflow from".'
         required: false
         type: string
 
@@ -139,8 +143,15 @@ jobs:
       - test
       - build-runner
       - build-shell-broker
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    # A pre-release never deploys. A manual run must start from a release tag, so every
+    # deploy (including a rollback) is a version people can see in the app.
+    if: >-
+      (github.event_name == 'release' && ! github.event.release.prerelease)
+      || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/'))
     environment: production
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     timeout-minutes: 30
 
     steps:
@@ -207,6 +218,10 @@ jobs:
           SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT || '22' }}
           APP_DIR: ${{ secrets.PRODUCTION_APP_DIR || '/home/lifna/app' }}
           ROLLBACK_SHA: ${{ github.event.inputs.rollback_sha || '' }}
+          DEPLOY_REF: ${{ github.ref }}
+          DEPLOY_SHA: ${{ github.sha }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
           GH_REPO_TOKEN: ${{ github.token }}
           ASSET_SHA: ${{ github.event.inputs.rollback_sha || github.sha }}
         run: |
@@ -216,7 +231,7 @@ jobs:
             -p "$SSH_PORT" \
             -o ServerAliveInterval=15 \
             -o ServerAliveCountMax=6 \
-            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' ROLLBACK_SHA='$ROLLBACK_SHA' GH_REPO_TOKEN='$GH_REPO_TOKEN' ASSET_SHA='$ASSET_SHA' bash -se" <<'REMOTE'
+            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' ROLLBACK_SHA='$ROLLBACK_SHA' DEPLOY_REF='$DEPLOY_REF' DEPLOY_SHA='$DEPLOY_SHA' RELEASE_TAG='$RELEASE_TAG' RELEASE_URL='$RELEASE_URL' GH_REPO_TOKEN='$GH_REPO_TOKEN' ASSET_SHA='$ASSET_SHA' bash -se" <<'REMOTE'
             set -euo pipefail
 
             cd "$APP_DIR"
@@ -396,12 +411,16 @@ jobs:
               git reset --hard "$CURRENT_SHA"
               rm -f public/index.html public/index.htm
               restore_previous_assets
+              record_release_version "$CURRENT_VERSION" "$CURRENT_VERSION_URL"
               refresh_app
               php artisan up
               smoke_check
               echo "!! Rollback complete; original deploy error still reported."
               exit "$status"
             }
+
+            CURRENT_VERSION="$(env_value LIFNA_APP_VERSION 2>/dev/null || true)"
+            CURRENT_VERSION_URL="$(env_value LIFNA_APP_VERSION_URL 2>/dev/null || true)"
 
             trap rollback_to_current_sha EXIT
 
@@ -511,24 +530,44 @@ jobs:
               fi
             }
 
-            fetch_main() {
+            # Fetches the release tag (or main) so hotfix releases cut from a branch
+            # other than main still resolve on the server.
+            fetch_release() {
+              local refspecs=("main:refs/remotes/origin/main" "+${DEPLOY_REF}:refs/remotes/origin/deploy-target")
               if [ -z "${GH_REPO_TOKEN:-}" ]; then
-                git fetch origin main
+                git fetch --no-tags origin "${refspecs[@]}"
                 return
               fi
 
               local auth_header
               auth_header="$(printf 'x-access-token:%s' "$GH_REPO_TOKEN" | base64 | tr -d '\n')"
               git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_header}" \
-                fetch https://github.com/c-archer/Lifna.git main:refs/remotes/origin/main
+                fetch --no-tags https://github.com/c-archer/Lifna.git "${refspecs[@]}"
+            }
+
+            # The sidebar shows this, linked to the release notes.
+            record_release_version() {
+              local version="$1" url="$2" tmp key value
+              for key in LIFNA_APP_VERSION LIFNA_APP_VERSION_URL; do
+                value="$version"
+                [ "$key" = LIFNA_APP_VERSION_URL ] && value="$url"
+                tmp="$(mktemp)"
+                awk -F= -v key="$key" -v line="${key}=${value}" '
+                  $1 == key { print line; found = 1; next }
+                  { print }
+                  END { if (! found) print line }
+                ' .env > "$tmp"
+                cat "$tmp" > .env
+                rm -f "$tmp"
+              done
             }
 
             echo "==> Reclaiming disk space"
             reclaim_disk
             require_free_disk
 
-            echo "==> Fetching latest main"
-            fetch_main
+            echo "==> Fetching release ${RELEASE_TAG}"
+            fetch_release
             git checkout main
 
             if [ -n "${ROLLBACK_SHA}" ]; then
@@ -537,6 +576,7 @@ jobs:
               git reset --hard "$ROLLBACK_SHA"
               rm -f public/index.html public/index.htm
               install_assets "$ROLLBACK_SHA"
+              record_release_version "rollback-${ROLLBACK_SHA:0:12}" ""
               refresh_app
               write_edge_routes
               smoke_check
@@ -545,8 +585,16 @@ jobs:
               exit 0
             fi
 
+            DEPLOY_TARGET_SHA="$(git rev-parse 'refs/remotes/origin/deploy-target^{commit}')"
+            if [ "$DEPLOY_TARGET_SHA" != "$DEPLOY_SHA" ]; then
+              echo "Release ${RELEASE_TAG} resolves to ${DEPLOY_TARGET_SHA}, but the workflow ran on ${DEPLOY_SHA}. Was the tag moved?" >&2
+              exit 1
+            fi
             # Deploy the commit CI built and tested, so the CSS matches the views.
-            DEPLOY_TARGET_SHA="$(git rev-parse "${ASSET_SHA}^{commit}")"
+            if [ "$ASSET_SHA" != "$DEPLOY_TARGET_SHA" ]; then
+              echo "Frontend assets were built for ${ASSET_SHA}, not ${DEPLOY_TARGET_SHA}." >&2
+              exit 1
+            fi
 
             # Build from the target commit while the old code still serves traffic,
             # so the slowest step stays outside the maintenance window.
@@ -574,6 +622,7 @@ jobs:
 
             echo "==> Syncing new production env keys"
             bash scripts/sync-env-defaults.sh .env.production.example .env
+            record_release_version "$RELEASE_TAG" "$RELEASE_URL"
 
             echo "==> Refreshing production edge routing"
             write_edge_routes

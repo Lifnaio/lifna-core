@@ -303,6 +303,11 @@
                     icon="lucide:log-out"></iconify-icon>Sign out</button>
         </form>
     </div>
+    @if (filled(config('lifna.app_version')))
+        <a href="{{ config('lifna.app_version_url') ?: '#' }}" target="_blank" rel="noopener" title="Release notes" data-sidebar-label data-app-version
+            class="mt-1 block px-2 text-[11px] font-medium text-slate-400 hover:text-purple-700">Lifna
+            {{ config('lifna.app_version') }}</a>
+    @endif
 </div>
 
 <script>

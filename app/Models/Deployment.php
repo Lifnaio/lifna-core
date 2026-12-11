@@ -14,7 +14,7 @@ class Deployment extends Model
     protected $fillable = [
         'site_id', 'environment_id', 'triggered_by', 'branch', 'commit_hash',
         'commit_message', 'status', 'trigger', 'log', 'started_at', 'finished_at',
-        'duration_seconds', 'pre_deploy_backup_id', 'steps',
+        'duration_seconds', 'pre_deploy_backup_id', 'steps', 'release_id',
     ];
 
     #[\Override]
@@ -48,6 +48,12 @@ class Deployment extends Model
     public function environment(): BelongsTo
     {
         return $this->belongsTo(Environment::class);
+    }
+
+    /** @return BelongsTo<Release, $this> */
+    public function release(): BelongsTo
+    {
+        return $this->belongsTo(Release::class);
     }
 
     /** @return BelongsTo<User, $this> */
