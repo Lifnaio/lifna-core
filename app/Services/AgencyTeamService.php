@@ -60,7 +60,7 @@ class AgencyTeamService
 
     public function syncSeatBilling(Agency $agency): bool
     {
-        $priceId = config('lifna.agency_seat_stripe_price_id');
+        $priceId = (string) config('lifna.agency_seat_stripe_price_id');
         if ($agency->owner?->isBillingExempt() || ! $priceId || ! $agency->owner?->subscribed('default')) {
             return true;
         }
