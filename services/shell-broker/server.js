@@ -263,10 +263,9 @@ wss.on('connection', (ws, req) => {
         console.log(`[broker] pty exit jti=${payload.jti} code=${exitCode} signal=${signal} closed=${closed}`);
         ptyExitCode = exitCode;
         if (closed) return;
-        if (payload.cmd) {
-            closeReason = 'command_finished';
-            try { ws.send(JSON.stringify({ type: 'exit', code: exitCode })); } catch { ignoreExpectedCloseError(); }
-        }
+        if (payload.cmd) closeReason = 'command_finished';
+        // The CLI exits with the remote code; the browser ignores unknown types.
+        try { ws.send(JSON.stringify({ type: 'exit', code: exitCode })); } catch { ignoreExpectedCloseError(); }
         if (closeReason === 'unknown' && exitCode !== 0 && exitCode !== null) {
             closeReason = 'container_died';
         }
