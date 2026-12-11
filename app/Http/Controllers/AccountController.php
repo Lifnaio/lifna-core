@@ -22,7 +22,7 @@ class AccountController extends Controller
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->latest()
             ->get()
-            ->filter(fn ($token) => in_array('shell', $token->abilities ?? [], true))
+            ->filter(fn ($token): bool => in_array('shell', $token->abilities ?? [], true))
             ->values();
 
         return view('account.index', ['user' => $user, 'cliTokens' => $cliTokens]);

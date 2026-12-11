@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\LocalAccessToken;
 use App\Services\LocalAccessTokenService;
 use Closure;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class AuthenticateCliToken
         $plain = $request->bearerToken();
         $token = $plain ? $this->tokens->findValidCliToken($plain, LocalAccessTokenService::ABILITY_READ) : null;
 
-        if ($token === null) {
+        if (! $token instanceof LocalAccessToken) {
             return response()->json(['error' => 'Not signed in, or your session expired. Run `lifna login`.'], 401);
         }
 
