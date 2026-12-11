@@ -662,3 +662,43 @@ test('targeted composer updates are not blocked by advisories on other locked pa
     @unlink($fakeDocker);
     @unlink($capturePath);
 });
+
+test('browser install stays pending while drush bootstraps a half-finished install', function (string $uid1, bool $pending): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    // Drush bootstraps fine; the sidecar query reports whether uid 1 is still the installer placeholder.
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
+case "\$*" in
+  *"--field=bootstrap"*) echo Successful ;;
+  *information_schema*) printf '{$uid1}' ;;
+esac
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'half', 'db_driver' => 'mariadb']);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'server_path' => 'lifna-half-main-1-data',
+        'db_name' => 'drupal_main',
+        'db_user' => 'drupal_main',
+        'db_password' => 'secret',
+    ]);
+
+    $result = (new RealSiteProvisioningService)->browserInstallPending($env);
+    $captured = file_get_contents($capturePath);
+
+    expect($result)->toBe($pending)
+        ->and(str_contains($captured, 'rm -f /var/www/html/.lifna-install-pending'))->toBe(! $pending);
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+})->with([
+    'installer mid-batch' => ['0', true],
+    'admin account configured' => ['1', false],
+]);

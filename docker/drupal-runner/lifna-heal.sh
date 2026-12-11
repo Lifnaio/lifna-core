@@ -84,6 +84,12 @@ if [ -f /var/www/html/.lifna-install-pending ]; then
     if [ "$ADMIN_READY" = "1" ]; then
         rm -f /var/www/html/.lifna-install-pending
         echo "[lifna] Drupal installer completed; removed installer redirect marker."
+    elif [ "${1:-}" != "--force" ]; then
+        # The browser installer is still running its batch. Saving config or
+        # installing themes from here races it and can leave modules enabled
+        # without their tables. Repairs run once the admin account exists, or
+        # on the --force pass at container start and deploy.
+        exit 0
     fi
 fi
 

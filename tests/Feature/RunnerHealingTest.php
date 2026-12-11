@@ -62,3 +62,47 @@ BASH;
     'completed after transient failure' => [true, 4, 4, 2, 0],
     'slow installation' => [true, 124, 124, 120, 2],
 ]);
+
+test('heal leaves a running browser install alone unless forced', function (bool $adminReady, bool $force, bool $expectRepairs, bool $expectMarker): void {
+    $directory = sys_get_temp_dir() . '/lifna-heal-install-' . bin2hex(random_bytes(6));
+    File::ensureDirectoryExists($directory . '/html/vendor/bin');
+    File::ensureDirectoryExists($directory . '/bin');
+    touch($directory . '/html/.lifna-install-pending');
+
+    File::put($directory . '/bin/sudo', "#!/usr/bin/env bash\n[ \"\$1\" = \"-u\" ] && shift 2\nexec \"\$@\"\n");
+    File::put($directory . '/html/vendor/bin/drush', <<<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  "status --field=bootstrap") echo "Successful" ;;
+  *placeholder-for-uid-1*) echo "$ADMIN_READY" ;;
+  *) echo "$*" >> "$FIXTURE/repairs" ;;
+esac
+SH);
+    chmod($directory . '/bin/sudo', 0755);
+    chmod($directory . '/html/vendor/bin/drush', 0755);
+
+    $script = str_replace(
+        ['/var/www/html', '/var/log/lifna-heal.log'],
+        [$directory . '/html', $directory . '/heal.log'],
+        file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh')),
+    );
+    File::put($directory . '/heal.sh', $script);
+
+    try {
+        $process = new Process(array_filter(['bash', $directory . '/heal.sh', $force ? '--force' : null]), null, [
+            'PATH' => $directory . '/bin:' . getenv('PATH'),
+            'FIXTURE' => $directory,
+            'ADMIN_READY' => $adminReady ? '1' : '0',
+        ]);
+        $process->setTimeout(20)->run();
+
+        expect(file_exists($directory . '/repairs'))->toBe($expectRepairs)
+            ->and(file_exists($directory . '/html/.lifna-install-pending'))->toBe($expectMarker);
+    } finally {
+        File::deleteDirectory($directory);
+    }
+})->with([
+    'installer still running' => [false, false, false, true],
+    'installer still running, forced pass' => [false, true, true, true],
+    'installer finished' => [true, false, true, false],
+]);
