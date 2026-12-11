@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Agency;
 use App\Models\DeletionRequest;
 use App\Models\Environment;
 use App\Models\InterestRegistration;
@@ -103,20 +104,91 @@ test('admin can return an exempt user to standard billing', function (): void {
     expect($site->trial_ends_at)->not->toBeNull();
 });
 
-test('admin users screen renders no billing as a toggle', function (): void {
+test('admin users screen offers the billing switch from the row actions menu', function (): void {
     $admin = adminUser();
-    $user = User::factory()->create([
-        'email' => 'toggle@example.com',
-        'billing_exempt' => true,
-    ]);
+    $exempt = User::factory()->create(['email' => 'exempt@example.com', 'billing_exempt' => true]);
+    $standard = User::factory()->create(['email' => 'standard@example.com', 'billing_exempt' => false]);
 
     $this->actingAs($admin)
         ->get(route('admin.users'))
         ->assertOk()
-        ->assertSee('Billing')
-        ->assertSee(route('admin.users.billing-exemption', $user), false)
-        ->assertSee('role="switch"', false)
-        ->assertSee('Set no billing for toggle@example.com', false);
+        ->assertSee('data-user-actions', false)
+        ->assertSee('Actions for exempt@example.com', false)
+        ->assertSee(route('admin.users.billing-exemption', $exempt), false)
+        ->assertSee(route('admin.users.billing-exemption', $standard), false)
+        ->assertSee('Switch to standard billing')
+        ->assertSee('Switch to no billing')
+        ->assertDontSee('role="switch"', false);
+});
+
+test('admin users screen hides the add user form behind a button', function (): void {
+    $admin = adminUser();
+
+    $this->actingAs($admin)
+        ->get(route('admin.users'))
+        ->assertOk()
+        ->assertSee('data-add-user-open', false)
+        ->assertSee('<dialog id="add-user-dialog"', false)
+        ->assertSee('data-open-on-load="false"', false);
+});
+
+test('add user drawer reopens when creation fails validation', function (): void {
+    $admin = adminUser();
+
+    $this->actingAs($admin)
+        ->from(route('admin.users'))
+        ->followingRedirects()
+        ->post(route('admin.users.store'), [
+            'name' => 'Weak Password',
+            'email' => 'weak@example.com',
+            'account_type' => 'customer',
+            'password' => 'short',
+        ])
+        ->assertOk()
+        ->assertSee('data-open-on-load="true"', false);
+});
+
+test('admin users screen sends delete through the confirmation page and hides self actions', function (): void {
+    $admin = adminUser();
+    $other = User::factory()->create();
+
+    $this->actingAs($admin)
+        ->get(route('admin.users'))
+        ->assertOk()
+        ->assertSee(route('admin.users.confirm-delete', $other), false)
+        ->assertDontSee(route('admin.users.confirm-delete', $admin), false)
+        ->assertDontSee(route('admin.users.block', $admin), false)
+        ->assertDontSee('<form method="POST" action="'.route('admin.users.destroy', $other).'"', false);
+});
+
+test('admin users screen shows the agency a user owns or belongs to', function (): void {
+    $admin = adminUser();
+    $owner = User::factory()->create(['account_type' => 'agency']);
+    $agency = Agency::factory()->create(['owner_id' => $owner->id, 'name' => 'Owned Studio']);
+    $member = User::factory()->create(['account_type' => 'agency']);
+    $agency->memberships()->create(['user_id' => $member->id, 'role' => 'admin', 'joined_at' => now()]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.users'))
+        ->assertOk()
+        ->assertSeeInOrder(['Owned Studio', 'Admin'])
+        ->assertSeeInOrder(['Owned Studio', 'Owner']);
+});
+
+test('admin sidebar links to the users page for admins only', function (): void {
+    $admin = adminUser();
+    $customer = User::factory()->create();
+    $customer->assignRole('customer');
+
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('href="'.route('admin.users').'"', false);
+
+    $this->actingAs($customer)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertDontSee('href="'.route('admin.users').'"', false);
 });
 
 test('admin user creation form shows a strength indicator', function (): void {

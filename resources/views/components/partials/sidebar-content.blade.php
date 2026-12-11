@@ -250,6 +250,15 @@
                 </span>
                 <span class="truncate">Admin Panel</span>
             </a>
+            @php($adminUsersActive = request()->routeIs('admin.users*'))
+            <a href="{{ route('admin.users') }}" @if ($adminUsersActive) aria-current="page" @endif
+                class="{{ $navLinkBase }} {{ $adminUsersActive ? $navLinkActive : $navLinkInactive }}">
+                <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $adminUsersActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                <span class="{{ $navIconBase }} {{ $adminUsersActive ? $navIconActive : $navIconInactive }}">
+                    <iconify-icon icon="lucide:users" class="text-lg"></iconify-icon>
+                </span>
+                <span class="truncate">Users</span>
+            </a>
             @php($adminInterestActive = request()->routeIs('admin.interest'))
             <a href="{{ route('admin.interest') }}" @if ($adminInterestActive) aria-current="page" @endif
                 class="{{ $navLinkBase }} {{ $adminInterestActive ? $navLinkActive : $navLinkInactive }}">
