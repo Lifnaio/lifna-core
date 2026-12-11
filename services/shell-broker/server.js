@@ -63,6 +63,8 @@ function verifyToken(token) {
     try { payload = JSON.parse(base64UrlDecode(body).toString('utf8')); }
     catch { return null; }
     if (!payload.exp || !payload.jti || !payload.container) return null;
+    if (payload.cmd !== undefined
+        && (!Array.isArray(payload.cmd) || payload.cmd.length === 0 || !payload.cmd.every((a) => typeof a === 'string'))) return null;
     if (payload.exp < Math.floor(Date.now() / 1000)) return null;
     return payload;
 }
@@ -110,6 +112,94 @@ function dumpBashHistory(container, cb) {
     proc.on('close', () => cb(out));
 }
 
+// `bash --login` puts vendor/bin (drush) on PATH. A command is passed as
+// positional args to `exec "$@"`, so it is never re-parsed by a shell.
+function loginShellArgs(cmd) {
+    return cmd ? ['/bin/bash', '--login', '-c', 'exec "$@"', 'lifna', ...cmd] : ['/bin/bash', '--login'];
+}
+
+// Non-interactive exec for the CLI: no PTY, so output is byte-exact and can be
+// piped or redirected (e.g. `lifna exec site.main -- drush sql-dump > db.sql`).
+// Frames: binary from client = stdin; {"type":"eof"} closes stdin. Binary to
+// client is prefixed with one channel byte (1 = stdout, 2 = stderr); the last
+// message is {"type":"exit","code":N}.
+function runPipedExec(ws, payload) {
+    const { spawn } = require('child_process');
+    const startedAt = Date.now();
+    let closeReason = 'unknown';
+    let exitCode = null;
+    let finished = false;
+
+    const proc = spawn(DOCKER_BIN, [
+        'exec', '-i', '-u', SHELL_USER, '-w', WORKDIR, payload.container,
+        ...loginShellArgs(payload.cmd),
+    ], { env: process.env });
+
+    postEvent({ jti: payload.jti, event: 'connected' });
+
+    let idleTimer = setTimeout(killForIdle, IDLE_TIMEOUT_MS);
+    function bumpIdle() {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(killForIdle, IDLE_TIMEOUT_MS);
+    }
+    function killForIdle() {
+        closeReason = 'idle_timeout';
+        try { proc.kill(); } catch { ignoreExpectedCloseError(); }
+    }
+
+    function forward(channel) {
+        return (chunk) => {
+            bumpIdle();
+            try { ws.send(Buffer.concat([Buffer.from([channel]), chunk]), { binary: true }); } catch { ignoreExpectedCloseError(); }
+        };
+    }
+    proc.stdout.on('data', forward(1));
+    proc.stderr.on('data', forward(2));
+    proc.stdin.on('error', ignoreExpectedCloseError);
+
+    proc.on('error', (e) => {
+        console.error(`[broker] exec spawn failed jti=${payload.jti}: ${e.message}`);
+        closeReason = 'container_died';
+    });
+
+    proc.on('close', (code) => {
+        clearTimeout(idleTimer);
+        exitCode = code;
+        if (closeReason === 'unknown') closeReason = 'command_finished';
+        try { ws.send(JSON.stringify({ type: 'exit', code })); } catch { ignoreExpectedCloseError(); }
+        try { ws.close(1000, closeReason); } catch { ignoreExpectedCloseError(); }
+        finish();
+    });
+
+    ws.on('message', (raw, isBinary) => {
+        bumpIdle();
+        if (isBinary) { proc.stdin.write(raw); return; }
+        try {
+            const msg = JSON.parse(raw.toString('utf8'));
+            if (msg.type === 'eof') proc.stdin.end();
+        } catch { ignoreExpectedCloseError(); }
+    });
+
+    ws.on('close', (code, reasonBuf) => {
+        if (reasonBuf?.toString?.('utf8') === 'user_quit' && closeReason === 'unknown') closeReason = 'user_quit';
+        try { proc.kill(); } catch { ignoreExpectedCloseError(); }
+        finish();
+    });
+
+    function finish() {
+        if (finished) return;
+        finished = true;
+        postEvent({
+            jti: payload.jti,
+            event: 'ended',
+            close_reason: closeReason,
+            duration_seconds: Math.round((Date.now() - startedAt) / 1000),
+            bash_history: null,
+            exit_code: exitCode,
+        });
+    }
+}
+
 const server = http.createServer((req, res) => {
     if (req.url === '/healthz') { res.writeHead(200); res.end('ok'); return; }
     res.writeHead(404); res.end();
@@ -123,7 +213,12 @@ wss.on('connection', (ws, req) => {
     if (!payload) { console.log('[broker] reject: invalid_token'); ws.close(4401, 'invalid_token'); return; }
     if (!claimJti(payload.jti, payload.exp)) { console.log('[broker] reject: jti_used', payload.jti); ws.close(4409, 'token_already_used'); return; }
 
-    console.log(`[broker] connect jti=${payload.jti} container=${payload.container} user=${payload.sub}`);
+    console.log(`[broker] connect jti=${payload.jti} container=${payload.container} user=${payload.sub}${payload.cmd ? ' exec' : ''}`);
+
+    if (payload.cmd && payload.tty === false) {
+        runPipedExec(ws, payload);
+        return;
+    }
 
     const startedAt = Date.now();
     // Default to "unknown" — only flip to user_quit if the client actually sends it.
@@ -136,7 +231,7 @@ wss.on('connection', (ws, req) => {
     // /bin/bash --login picks up /etc/profile so $PATH includes vendor/bin/drush.
     const ptyProc = pty.spawn(DOCKER_BIN, [
         'exec', '-i', '-t', '-u', SHELL_USER, '-w', WORKDIR, payload.container,
-        '/bin/bash', '--login',
+        ...loginShellArgs(payload.cmd),
     ], {
         name: 'xterm-256color',
         cols: 80,
@@ -163,9 +258,15 @@ wss.on('connection', (ws, req) => {
         try { ws.send(data); } catch { ignoreExpectedCloseError(); }
     });
 
+    let ptyExitCode = null;
     ptyProc.onExit(({ exitCode, signal }) => {
         console.log(`[broker] pty exit jti=${payload.jti} code=${exitCode} signal=${signal} closed=${closed}`);
+        ptyExitCode = exitCode;
         if (closed) return;
+        if (payload.cmd) {
+            closeReason = 'command_finished';
+            try { ws.send(JSON.stringify({ type: 'exit', code: exitCode })); } catch { ignoreExpectedCloseError(); }
+        }
         if (closeReason === 'unknown' && exitCode !== 0 && exitCode !== null) {
             closeReason = 'container_died';
         }
@@ -206,6 +307,20 @@ wss.on('connection', (ws, req) => {
         try { ptyProc.kill(); } catch { ignoreExpectedCloseError(); }
 
         const duration = Math.round((Date.now() - startedAt) / 1000);
+
+        if (payload.cmd) {
+            // A one-off command leaves no interactive history; the command itself is
+            // already in the Action log Laravel wrote when it minted the token.
+            postEvent({
+                jti: payload.jti,
+                event: 'ended',
+                close_reason: closeReason,
+                duration_seconds: duration,
+                bash_history: null,
+                exit_code: ptyExitCode,
+            });
+            return;
+        }
 
         dumpBashHistory(payload.container, (history) => {
             postEvent({

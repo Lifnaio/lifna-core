@@ -17,6 +17,12 @@ class LocalAccessTokenService
 
     public const ABILITY_LIFECYCLE = 'lifecycle';
 
+    public const ABILITY_READ = 'read';
+
+    public const ABILITY_SHELL = 'shell';
+
+    public const CLI_ABILITIES = [self::ABILITY_READ, self::ABILITY_SHELL, self::ABILITY_PULL];
+
     public function issue(
         User $user,
         ?Site $site,
@@ -67,6 +73,21 @@ class LocalAccessTokenService
         return $token;
     }
 
+    public function findValidCliToken(string $plainToken, string $ability): ?LocalAccessToken
+    {
+        $token = LocalAccessToken::with('user')
+            ->where('token_hash', $this->hash($plainToken))
+            ->first();
+
+        if (! $token?->allows($ability) || ! $token->user instanceof User) {
+            return null;
+        }
+
+        $token->forceFill(['last_used_at' => now()])->save();
+
+        return $token;
+    }
+
     public function revoke(LocalAccessToken $token): void
     {
         $token->forceFill(['revoked_at' => now()])->save();
@@ -78,6 +99,8 @@ class LocalAccessTokenService
             self::ABILITY_PULL,
             self::ABILITY_PUSH,
             self::ABILITY_LIFECYCLE,
+            self::ABILITY_READ,
+            self::ABILITY_SHELL,
         ];
 
         return array_values(array_intersect($allowed, array_unique($abilities)));

@@ -35,6 +35,7 @@ class ShellEventController extends Controller
             'close_reason' => ['nullable', 'string', 'max:40'],
             'duration_seconds' => ['nullable', 'integer', 'min:0'],
             'bash_history' => ['nullable', 'string', 'max:65536'],
+            'exit_code' => ['nullable', 'integer'],
         ]);
 
         $session = ShellSession::where('jti', $validated['jti'])->first();
@@ -66,6 +67,9 @@ class ShellEventController extends Controller
         if ($action = $session->action) {
             $duration = $validated['duration_seconds'] ?? 0;
             $logBody = "Session closed ({$session->close_reason}), duration {$duration}s.\n";
+            if (isset($validated['exit_code'])) {
+                $logBody .= "Command exited with code {$validated['exit_code']}.\n";
+            }
             if ($redacted) {
                 $logBody .= "\n--- bash history (redacted) ---\n" . $redacted . "\n";
             }

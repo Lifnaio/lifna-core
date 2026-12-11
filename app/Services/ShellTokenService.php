@@ -18,7 +18,10 @@ use Illuminate\Support\Str;
  */
 class ShellTokenService
 {
-    public function mint(User $user, Environment $env, string $container, ?int $ttl = null): array
+    /**
+     * @param  list<string>|null  $command  Run this argv instead of an interactive login shell.
+     */
+    public function mint(User $user, Environment $env, string $container, ?int $ttl = null, ?array $command = null, bool $tty = true): array
     {
         $jti = (string) Str::uuid();
         $exp = now()->addSeconds($ttl ?? config('lifna.shell.session_ttl_seconds', 300))->timestamp;
@@ -32,6 +35,15 @@ class ShellTokenService
             'iat' => now()->timestamp,
             'exp' => $exp,
         ];
+
+        // Only non-default sessions carry these claims, so tokens for the browser
+        // shell stay byte-for-byte what older brokers expect.
+        if ($command !== null) {
+            $payload['cmd'] = array_values(array_map(strval(...), $command));
+        }
+        if (! $tty) {
+            $payload['tty'] = false;
+        }
 
         $body = $this->base64UrlEncode(json_encode($payload, JSON_UNESCAPED_SLASHES));
         $sig = $this->base64UrlEncode(hash_hmac('sha256', $body, $this->secret(), true));

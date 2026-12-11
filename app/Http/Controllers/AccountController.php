@@ -16,7 +16,16 @@ class AccountController extends Controller
         $user = $request->user();
         $user->dataExportRequests ?? collect();
 
-        return view('account.index', ['user' => $user]);
+        $cliTokens = $user->localAccessTokens()
+            ->whereNull('site_id')
+            ->whereNull('revoked_at')
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->latest()
+            ->get()
+            ->filter(fn ($token) => in_array('shell', $token->abilities ?? [], true))
+            ->values();
+
+        return view('account.index', ['user' => $user, 'cliTokens' => $cliTokens]);
     }
 
     public function updateProfile(Request $request)

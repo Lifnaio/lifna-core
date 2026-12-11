@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\CdnPurgeController;
+use App\Http\Controllers\Api\Cli\CliAuthController;
+use App\Http\Controllers\Api\Cli\CliSiteController;
 use App\Http\Controllers\Api\DdevEnvironmentController;
 use App\Http\Controllers\Webhooks\GitHubWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -30,3 +32,17 @@ Route::prefix('ddev/v1/sites/{siteSlug}/environments/{envSlug}')
         Route::post('/spinup', [DdevEnvironmentController::class, 'spinup'])->name('spinup');
         Route::post('/pause', [DdevEnvironmentController::class, 'pause'])->name('pause');
     });
+
+Route::prefix('cli/v1')->name('api.cli.')->group(function (): void {
+    Route::get('version', [CliAuthController::class, 'version'])->name('version');
+    Route::post('auth/device', [CliAuthController::class, 'device'])->middleware('throttle:10,1')->name('auth.device');
+    Route::post('auth/token', [CliAuthController::class, 'token'])->middleware('throttle:40,1')->name('auth.token');
+
+    Route::middleware(['cli.token', 'throttle:120,1'])->group(function (): void {
+        Route::delete('auth/token', [CliAuthController::class, 'logout'])->name('auth.logout');
+        Route::get('me', [CliAuthController::class, 'me'])->name('me');
+        Route::get('sites', [CliSiteController::class, 'index'])->name('sites.index');
+        Route::get('sites/{slug}', [CliSiteController::class, 'show'])->name('sites.show');
+        Route::post('sites/{slug}/environments/{envSlug}/shell', [CliSiteController::class, 'shell'])->name('environments.shell');
+    });
+});
