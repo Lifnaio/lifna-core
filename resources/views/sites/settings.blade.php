@@ -26,6 +26,7 @@
         ]);
     }
     $domainsNeedingDns = $siteDomains->filter(fn($domain) => $domain->domain_status !== 'verified');
+    $domainsNeedingDnsLabel = $domainsNeedingDns->count() === 1 ? '1 domain needs DNS' : $domainsNeedingDns->count() . ' domains need DNS';
     $relaySenderDomain = $site->relaySenderSiteDomain($site->relay_from_address);
     $relaySenderDomain ??= $site->domains->first(fn($domain) => filled($domain->resend_domain_id) || filled($domain->resend_dns_records));
     $relayRecords = $relaySenderDomain?->resend_dns_records ?? [];
@@ -37,15 +38,17 @@
         'preview' => 'Preview',
     ];
     $sectionGroups = [
-        'General' => [
-            ['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null],
-        ],
+        'General' => [['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null]],
         'Domains and email' => [
             [
                 'id' => 'domains',
                 'label' => 'Domains',
                 'icon' => 'lucide:globe',
-                'hint' => $domainsNeedingDns->isNotEmpty() ? $domainsNeedingDns->count() . ' need DNS' : ($siteDomains->isEmpty() ? 'None' : $siteDomains->count()),
+                'hint' => $domainsNeedingDns->isNotEmpty()
+                    ? $domainsNeedingDns->count() . ' need DNS'
+                    : ($siteDomains->isEmpty()
+                        ? 'None'
+                        : $siteDomains->count()),
                 'attention' => $domainsNeedingDns->isNotEmpty(),
             ],
             ['id' => 'cdn', 'label' => 'CDN', 'icon' => 'lucide:cloud', 'hint' => $site->hasBunnyCdn() ? 'Bunny' : 'Off'],
@@ -53,7 +56,12 @@
         ],
         'Build and runtime' => [
             ['id' => 'runtime', 'label' => 'Runtime', 'icon' => 'lucide:cpu', 'hint' => 'PHP ' . $site->php_version],
-            ['id' => 'build-commands', 'label' => 'Build commands', 'icon' => 'lucide:hammer', 'hint' => $buildCommands->isEmpty() ? 'None' : $buildCommands->count()],
+            [
+                'id' => 'build-commands',
+                'label' => 'Build commands',
+                'icon' => 'lucide:hammer',
+                'hint' => $buildCommands->isEmpty() ? 'None' : $buildCommands->count(),
+            ],
             ['id' => 'add-ons', 'label' => 'Add-ons', 'icon' => 'lucide:puzzle', 'hint' => $site->redis_enabled ? 'Redis' : 'None'],
         ],
         'Security and access' => [
@@ -151,7 +159,7 @@
                 <x-card id="domains" class="scroll-mt-6" title="Domains" subtitle="Production hostnames, DNS verification, and the default public URL.">
                     @if ($domainsNeedingDns->isNotEmpty())
                         <x-slot:actions>
-                            <x-badge tone="warning">{{ $domainsNeedingDns->count() }} {{ str('domain')->plural($domainsNeedingDns->count()) }} need DNS</x-badge>
+                            <x-badge tone="warning">{{ $domainsNeedingDnsLabel }}</x-badge>
                         </x-slot:actions>
                     @elseif ($siteDomains->isNotEmpty())
                         <x-slot:actions>
@@ -180,7 +188,10 @@
                                                 // Only the domain Drupal sends from has a meaningful email state; a failed
                                                 // relay lookup on any other hostname (e.g. www) is noise, not a problem.
                                                 $sendsEmail =
-                                                    $domain->id && $relaySenderDomain && $relaySenderDomain->id === $domain->id && $site->email_use_platform_relay;
+                                                    $domain->id &&
+                                                    $relaySenderDomain &&
+                                                    $relaySenderDomain->id === $domain->id &&
+                                                    $site->email_use_platform_relay;
                                                 $relayTone =
                                                     [
                                                         'verified' => 'success',
@@ -188,7 +199,7 @@
                                                         'not_started' => 'warning',
                                                         'failed' => 'danger',
                                                     ][$domain->resend_domain_status] ?? 'neutral';
-                                                $relayStatus = $domain->resend_domain_status ?: 'not configured';
+                                                $relayLabel = 'Email ' . str($domain->resend_domain_status ?: 'not configured')->headline();
                                             @endphp
                                             <div class="bg-white p-4">
                                                 <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -202,7 +213,7 @@
                                                             <x-badge :tone="$dnsTone">DNS {{ ucfirst($domain->domain_status) }}</x-badge>
                                                             <x-badge :tone="$sslTone">SSL {{ ucfirst($domain->ssl_status) }}</x-badge>
                                                             @if ($sendsEmail)
-                                                                <x-badge :tone="$relayTone" icon="lucide:mail">Email {{ str($relayStatus)->headline() }}</x-badge>
+                                                                <x-badge :tone="$relayTone" icon="lucide:mail">{{ $relayLabel }}</x-badge>
                                                             @endif
                                                         </div>
                                                         @if ($domain->check_error)
@@ -248,7 +259,8 @@
                             <details class="group rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700"
                                 @if ($domainsNeedingDns->isNotEmpty() || $siteDomains->isEmpty()) open @endif>
                                 <summary class="flex cursor-pointer list-none items-center gap-2 px-4 py-3">
-                                    <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400 transition-transform group-open:rotate-90"></iconify-icon>
+                                    <iconify-icon icon="lucide:chevron-right"
+                                        class="text-base text-slate-400 transition-transform group-open:rotate-90"></iconify-icon>
                                     <span class="font-semibold text-slate-900">Point your DNS here</span>
                                     @if ($siteDomains->isNotEmpty() && $domainsNeedingDns->isEmpty())
                                         <span class="text-xs text-slate-500">All domains already point to Lifna.</span>
@@ -266,7 +278,8 @@
                                                 <code
                                                     class="break-all px-3 py-2 font-mono text-slate-800">{{ $domainsNeedingDns->pluck('domain')->implode(', ') }}</code>
                                             @elseif ($siteDomains->isNotEmpty())
-                                                <code class="break-all px-3 py-2 font-mono text-slate-800">{{ $siteDomains->pluck('domain')->implode(', ') }}</code>
+                                                <code
+                                                    class="break-all px-3 py-2 font-mono text-slate-800">{{ $siteDomains->pluck('domain')->implode(', ') }}</code>
                                             @else
                                                 <span class="px-3 py-2 text-slate-500">The domain you add below</span>
                                             @endif
@@ -315,7 +328,8 @@
                                     </div>
                                 </div>
                                 <p class="mt-3 text-xs text-slate-500">Your domains reach the CDN through the CNAME shown under
-                                    <a href="#domains" class="font-medium text-purple-700 hover:text-purple-900">Domains</a>.</p>
+                                    <a href="#domains" class="font-medium text-purple-700 hover:text-purple-900">Domains</a>.
+                                </p>
                                 @if ($site->bunny_last_synced_at)
                                     <p class="mt-1 text-xs text-slate-500">Last synced {{ $site->bunny_last_synced_at->diffForHumans() }}</p>
                                 @endif
@@ -366,7 +380,8 @@
                         </label>
 
                         <div class="grid sm:grid-cols-2 gap-3">
-                            <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
+                            <label
+                                class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
                                 <input type="radio" name="mode" value="platform" @checked($emailMode === 'platform')
                                     class="mt-1 text-purple-700 focus:ring-purple-700">
                                 <span>
@@ -375,7 +390,8 @@
                                         emails/month included.</span>
                                 </span>
                             </label>
-                            <label class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
+                            <label
+                                class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
                                 <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom')
                                     class="mt-1 text-purple-700 focus:ring-purple-700">
                                 <span>
@@ -385,7 +401,8 @@
                             </label>
                         </div>
 
-                        <div data-email-platform-details class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
+                        <div data-email-platform-details
+                            class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
                             <h3 class="text-sm font-semibold text-slate-900">Lifna relay sender</h3>
                             <div class="grid sm:grid-cols-2 gap-3">
                                 <label class="block">
@@ -464,17 +481,20 @@
                                                     'not_started' => 'warning',
                                                     'failed' => 'danger',
                                                 ][$relaySenderDomain->resend_domain_status] ?? 'neutral';
+                                            $senderLabel = 'Email ' . str($relaySenderDomain->resend_domain_status ?: 'not configured')->headline();
                                         @endphp
-                                        <x-badge :tone="$senderTone">Email {{ str($relaySenderDomain->resend_domain_status ?: 'not configured')->headline() }}</x-badge>
+                                        <x-badge :tone="$senderTone">{{ $senderLabel }}</x-badge>
                                     </div>
                                     <p class="text-xs text-slate-500">
-                                        Add these records for <code class="font-mono">{{ $relaySenderDomain->domain }}</code> at your DNS provider, then verify.
+                                        Add these records for <code class="font-mono">{{ $relaySenderDomain->domain }}</code> at your DNS provider, then
+                                        verify.
                                     </p>
                                     @if ($relaySenderDomain->resend_check_error)
                                         <p class="text-xs text-red-600">{{ $relaySenderDomain->resend_check_error }}</p>
                                     @endif
                                     @if ($relaySenderDomain->resend_last_checked_at)
-                                        <p class="text-xs text-slate-400">Email DNS checked {{ $relaySenderDomain->resend_last_checked_at->diffForHumans() }}</p>
+                                        <p class="text-xs text-slate-400">Email DNS checked {{ $relaySenderDomain->resend_last_checked_at->diffForHumans() }}
+                                        </p>
                                     @endif
                                 </div>
                                 <div class="flex shrink-0 flex-wrap gap-2">
@@ -486,15 +506,18 @@
                                     @endif
                                     <form method="POST" action="{{ route('sites.domains.relay.setup', [$site->slug, $relaySenderDomain->id]) }}">
                                         @csrf
-                                        <x-button variant="ghost" size="sm" icon="lucide:mail-check">{{ $relaySenderDomain->resend_domain_id ? 'Refresh Email DNS' : 'Set up Email DNS' }}</x-button>
+                                        <x-button variant="ghost" size="sm"
+                                            icon="lucide:mail-check">{{ $relaySenderDomain->resend_domain_id ? 'Refresh Email DNS' : 'Set up Email DNS' }}</x-button>
                                     </form>
                                 </div>
                             </div>
 
                             @if ($relayRecords)
-                                <details class="group overflow-hidden rounded-lg border border-slate-200" @unless ($relayRecordsVerified) open @endunless>
+                                <details class="group overflow-hidden rounded-lg border border-slate-200"
+                                    @unless ($relayRecordsVerified) open @endunless>
                                     <summary class="flex cursor-pointer list-none items-center gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
-                                        <iconify-icon icon="lucide:chevron-right" class="text-sm text-slate-400 transition-transform group-open:rotate-90"></iconify-icon>
+                                        <iconify-icon icon="lucide:chevron-right"
+                                            class="text-sm text-slate-400 transition-transform group-open:rotate-90"></iconify-icon>
                                         @if ($relayRecordsVerified)
                                             All {{ count($relayRecords) }} DNS records verified
                                         @else
@@ -592,7 +615,8 @@
                     </details>
                 </x-card>
 
-                <x-card id="build-commands" class="scroll-mt-6" title="Build commands" subtitle="Site build steps run during deploy for the environment types you choose.">
+                <x-card id="build-commands" class="scroll-mt-6" title="Build commands"
+                    subtitle="Site build steps run during deploy for the environment types you choose.">
                     <div class="space-y-4">
                         @if ($buildCommands->isNotEmpty())
                             <div class="space-y-3">
@@ -701,8 +725,8 @@
                                     </label>
                                     <label class="block">
                                         <span class="text-xs font-medium text-slate-600">Command</span>
-                                        <input type="text" name="command"
-                                            value="{{ old('command') }}" placeholder="{{ 'cd web/themes/custom/custom_theme && npm install && npm run css' }}"
+                                        <input type="text" name="command" value="{{ old('command') }}"
+                                            placeholder="{{ 'cd web/themes/custom/custom_theme && npm install && npm run css' }}"
                                             class="mt-1 w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
                                     </label>
                                     <label class="block">
@@ -733,7 +757,8 @@
                         </details>
                     </div>
                 </x-card>
-                <x-card id="add-ons" class="scroll-mt-6" title="Add-ons" subtitle="Site-wide services are applied by restarting provisioned environments.">
+                <x-card id="add-ons" class="scroll-mt-6" title="Add-ons"
+                    subtitle="Site-wide services are applied by restarting provisioned environments.">
                     <form method="POST" action="{{ route('sites.addons', $site->slug) }}" class="space-y-4">
                         @csrf
                         <input type="hidden" name="redis_enabled" value="0">
@@ -833,7 +858,9 @@
                 if (visible.length) {
                     setActive(visible[0].target.id);
                 }
-            }, { rootMargin: '0px 0px -60% 0px' });
+            }, {
+                rootMargin: '0px 0px -60% 0px'
+            });
             sections.forEach((section) => observer.observe(section));
             setActive(location.hash.slice(1) || sections[0]?.id);
         });

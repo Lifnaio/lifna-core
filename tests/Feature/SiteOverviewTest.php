@@ -410,7 +410,7 @@ test('site settings asks for dns on unverified domains and collapses it once all
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee('1 domain need DNS')
+        ->assertSee('1 domain needs DNS')
         ->assertSeeInOrder(['Point your DNS here', 'Host', 'www.customer.test', 'CNAME']);
 
     $domain->update(['domain_status' => 'verified', 'verified' => true]);
