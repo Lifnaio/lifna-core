@@ -323,18 +323,22 @@
                                 @foreach ($connectionCommands as $label => $command)
                                     <div>
                                         <span class="mb-1 block text-sm font-medium text-slate-700">{{ $label }}</span>
-                                        <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm leading-6 text-slate-700">
+                                        <div
+                                            class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm leading-6 text-slate-700">
                                             <code class="min-w-0 flex-1 break-all">{{ $command }}</code>
                                             <button type="button" data-copy-command="{{ $command }}"
-                                                class="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Copy {{ strtolower($label) }} command">
+                                                class="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                                                aria-label="Copy {{ strtolower($label) }} command">
                                                 <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
                                             </button>
                                         </div>
                                     </div>
                                 @endforeach
-                                <div class="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-500">
+                                <div
+                                    class="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-500">
                                     <iconify-icon icon="lucide:terminal" class="mt-0.5 shrink-0 text-base text-slate-400"></iconify-icon>
-                                    <span>SSH and Drush access from your terminal are coming soon. Until then, use <span class="font-medium text-slate-700">Shell</span> in Tools.</span>
+                                    <span>SSH and Drush access from your terminal are coming soon. Until then, use <span
+                                            class="font-medium text-slate-700">Shell</span> in Tools.</span>
                                 </div>
                             </div>
                         </div>
