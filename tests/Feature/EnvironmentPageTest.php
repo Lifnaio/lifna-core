@@ -90,7 +90,6 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Deploy')
         ->assertSee('Overview')
         ->assertSee('GitHub')
-        ->assertSee('Database &amp; files', false)
         ->assertSee('href="' . route('environments.db-console', [$site->slug, $env->slug]) . '"', false)
         ->assertSee('Logs')
         ->assertSee('href="' . route('environments.drupal-logs', [$site->slug, $env->slug]) . '"', false)
@@ -106,7 +105,12 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('View technical log')
         ->assertSee('Retry')
         ->assertSee('Connection info')
-        ->assertSee('data-copy-command=', false)
+        ->assertSee('Commands')
+        ->assertSee('Runtime')
+        ->assertSee('SSH and Drush access from your terminal are coming soon.')
+        ->assertDontSee('ssh lifna@')
+        ->assertDontSee('drush @main status')
+        ->assertDontSee('data-copy-command=', false)
         ->assertSee('Environment health')
         ->assertSee('Deployment mode')
         ->assertSee('Tools')
@@ -678,4 +682,34 @@ test('recent activity shows type icons, collapses cron runs and trims commit mes
         ->assertSee('View all activity');
 
     expect(substr_count((string) $response->getContent(), 'data-activity-row'))->toBe(4);
+});
+
+test('connection info lists a labelled clone command for GitHub sites', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'git_provider' => 'github',
+        'git_remote_url' => 'git@github.com:acme/shop.git',
+    ]);
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSeeInOrder(['Commands', 'Clone repository', 'git clone https://github.com/acme/shop.git', 'Runtime', 'PHP', 'Database', 'Redis', 'Email'])
+        ->assertSee('data-copy-command="git clone https://github.com/acme/shop.git"', false)
+        ->assertSee('aria-label="Copy clone repository command"', false);
+});
+
+test('database tab is labelled for what it opens', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $html = $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->getContent();
+
+    expect($html)->toMatch('/data-feature-modal-title="Database console[^"]*"[^>]*>\s*Database\s*<\/a>/')
+        ->and($html)->not->toMatch('/Database &amp; files\s*<\/a>/');
 });

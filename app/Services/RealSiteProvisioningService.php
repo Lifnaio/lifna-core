@@ -793,7 +793,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $drush = $this->runDrushCommand($env, 'status --field=bootstrap');
         $drushOk = $drush['success'] && stripos((string) $drush['output'], 'Successful') !== false;
 
-        if ($drushOk) {
+        if ($drushOk && $this->drupalInstallLooksComplete($env)) {
             $this->clearInstallPendingMarker($env);
         }
 
@@ -827,13 +827,31 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $drush = $this->runDrushCommand($env, 'status --field=bootstrap');
         $drushOk = $drush['success'] && stripos((string) $drush['output'], 'Successful') !== false;
-        if ($drushOk) {
+        // Drush bootstraps as soon as the installer has created the system
+        // tables, long before it finishes. Treating that as installed let
+        // scheduled cron run against a half-installed site mid-batch.
+        if ($drushOk && $this->drupalInstallLooksComplete($env)) {
             $this->clearInstallPendingMarker($env);
 
             return false;
         }
 
         return true;
+    }
+
+    // Drupal creates uid 1 as "placeholder-for-uid-1" at the start of every
+    // install and only renames it when the admin account is configured.
+    private function drupalInstallLooksComplete(Environment $env): bool
+    {
+        if ($env->site instanceof Site && $env->site->usesMariadb()) {
+            return $this->mariadbDrupalInstallLooksComplete($env);
+        }
+
+        $check = $this->runDrushCommand($env, 'php:eval ' . escapeshellarg(
+            '$a = \\Drupal::entityTypeManager()->getStorage("user")->load(1); echo ($a && $a->getAccountName() !== "placeholder-for-uid-1") ? 1 : 0;',
+        ));
+
+        return $check['success'] && str_ends_with(trim((string) $check['output']), '1');
     }
 
     public function fetchGitLog(Site $site, string $branch): array
