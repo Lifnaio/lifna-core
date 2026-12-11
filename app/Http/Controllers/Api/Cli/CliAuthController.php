@@ -7,6 +7,7 @@ use App\Models\LocalAccessToken;
 use App\Models\User;
 use App\Services\CliDeviceAuthService;
 use App\Services\LocalAccessTokenService;
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -70,7 +71,7 @@ class CliAuthController extends Controller
             'user' => ['name' => $user->name, 'email' => $user->email],
             'token' => [
                 'name' => $token->name,
-                'expires_at' => $token->expires_at?->toIso8601String(),
+                'expires_at' => $token->expires_at instanceof CarbonInterface ? $token->expires_at->toIso8601String() : null,
             ],
             'min_version' => config('lifna.cli.min_version'),
         ]);
