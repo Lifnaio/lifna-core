@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Foundation\Vite;
 use Illuminate\Support\Facades\File;
 
 beforeEach(function (): void {
@@ -17,7 +18,7 @@ beforeEach(function (): void {
     File::put(public_path("{$this->buildDirectory}/manifest.json"), json_encode($manifest));
 
     $this->withVite();
-    app(\Illuminate\Foundation\Vite::class)->useBuildDirectory($this->buildDirectory);
+    app(Vite::class)->useBuildDirectory($this->buildDirectory);
 });
 
 afterEach(function (): void {
