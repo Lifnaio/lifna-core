@@ -11,34 +11,8 @@
     <x-session-guard />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com?plugins=forms,typography,line-clamp"></script>
+    @vite('resources/css/app.css')
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif']
-                    },
-                    colors: {
-                        // Lock the platform purple to #6D28D9 (Tailwind purple-700).
-                        purple: {
-                            50: '#faf5ff',
-                            100: '#f3e8ff',
-                            200: '#e9d5ff',
-                            300: '#d8b4fe',
-                            400: '#c084fc',
-                            500: '#a855f7',
-                            600: '#9333ea',
-                            700: '#6D28D9',
-                            800: '#5b21b6',
-                            900: '#4c1d95'
-                        }
-                    }
-                }
-            }
-        }
-    </script>
     <style>
         :root {
             --lifna-ui-bg: #f7f8fa;

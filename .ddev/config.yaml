@@ -35,6 +35,10 @@ web_extra_daemons:
     # idempotently on container start so node-pty's native build only happens once.
     command: "bash /var/www/html/.ddev/scripts/ensure-docker-access.sh && bash /var/www/html/.ddev/scripts/install-shell-broker.sh && node /var/www/html/services/shell-broker/server.js"
     directory: /var/www/html/services/shell-broker
+  - name: assets
+    # Pages load CSS through @vite, so public/build must exist before anything renders.
+    command: "bash /var/www/html/.ddev/scripts/watch-assets.sh"
+    directory: /var/www/html
 
 # Expose the shell-broker's WS port to the host so the browser can reach it directly.
 # Browser → wss://lifna.ddev.site:9223 → broker (which then exec's into tenant containers).

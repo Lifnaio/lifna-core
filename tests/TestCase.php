@@ -38,6 +38,9 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        // Pages load CSS through @vite; tests shouldn't need `npm run build` first.
+        $this->withoutVite();
+
         // Always use the in-memory mock provisioner in tests, regardless of the
         // developer's .env. Tests must never reach for Docker / external systems.
         $this->app->singleton(

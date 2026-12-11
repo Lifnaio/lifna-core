@@ -4,7 +4,7 @@ Always-loaded essentials. The full specialist agent is at `.claude/agents/lifna.
 
 ## Stack
 
-Laravel 11 · PHP 8.3 · MySQL 8 · Pest tests · Tailwind (CDN in dev) · Stripe/Cashier · Spatie Permission.
+Laravel 11 · PHP 8.3 · MySQL 8 · Pest tests · Tailwind 3 (built by Vite) · Stripe/Cashier · Spatie Permission.
 
 Lifna is a managed Drupal hosting platform. Tenant Drupal sites run as Docker containers on `lifna-net`, one per environment.
 
@@ -19,6 +19,7 @@ There is no host PHP/Composer/Node. Use:
 - `ddev mysql` for the DB shell
 - Mailpit catches all mail at `https://lifna.ddev.site:8026`
 - `ddev restart` after editing `.ddev/config.yaml`
+- CSS is built by the `assets` daemon (`vite build --watch`) into `public/build`; there is no Tailwind CDN script, so a class must appear in full in a Blade, JS or PHP file to be generated (no `bg-{{ $colour }}-100`)
 
 DDEV mounts the host docker socket into the web container, so Lifna spawns tenant Drupal containers as siblings on the host's `lifna-net` network. The shell-broker runs as a `web_extra_daemons` entry in the same web container.
 

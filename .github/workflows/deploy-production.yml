@@ -157,6 +157,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.rollback_sha || github.sha }}
+
+      # The production host has no Node, so CSS is built here and shipped as an
+      # archive named after the exact commit the server will deploy.
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Build frontend assets
+        run: |
+          npm ci
+          npm run build
+          tar -czf "$RUNNER_TEMP/lifna-assets.tgz" -C public/build .
 
       - name: Configure SSH
         env:
@@ -182,6 +198,19 @@ jobs:
             sleep 3
           done
 
+      - name: Upload frontend assets
+        env:
+          SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+          SSH_USER: ${{ secrets.PRODUCTION_SSH_USER || 'lifna' }}
+          SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT || '22' }}
+          APP_DIR: ${{ secrets.PRODUCTION_APP_DIR || '/home/lifna/app' }}
+          ASSET_SHA: ${{ github.event.inputs.rollback_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/lifna_deploy -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" \
+            "set -e; dir=\"\$(dirname '$APP_DIR')/asset-builds\"; mkdir -p \"\$dir\"; cat > \"\$dir/lifna-assets-$ASSET_SHA.tgz\"" \
+            < "$RUNNER_TEMP/lifna-assets.tgz"
+
       - name: Deploy
         env:
           SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
@@ -194,6 +223,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
           GH_REPO_TOKEN: ${{ github.token }}
+          ASSET_SHA: ${{ github.event.inputs.rollback_sha || github.sha }}
         run: |
           set -euo pipefail
           ssh \
@@ -201,7 +231,7 @@ jobs:
             -p "$SSH_PORT" \
             -o ServerAliveInterval=15 \
             -o ServerAliveCountMax=6 \
-            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' ROLLBACK_SHA='$ROLLBACK_SHA' DEPLOY_REF='$DEPLOY_REF' DEPLOY_SHA='$DEPLOY_SHA' RELEASE_TAG='$RELEASE_TAG' RELEASE_URL='$RELEASE_URL' GH_REPO_TOKEN='$GH_REPO_TOKEN' bash -se" <<'REMOTE'
+            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' ROLLBACK_SHA='$ROLLBACK_SHA' DEPLOY_REF='$DEPLOY_REF' DEPLOY_SHA='$DEPLOY_SHA' RELEASE_TAG='$RELEASE_TAG' RELEASE_URL='$RELEASE_URL' GH_REPO_TOKEN='$GH_REPO_TOKEN' ASSET_SHA='$ASSET_SHA' bash -se" <<'REMOTE'
             set -euo pipefail
 
             cd "$APP_DIR"
@@ -210,6 +240,34 @@ jobs:
             DEPLOY_TARGET_SHA=""
             DB_BACKUP_PATH=""
             ROLLBACK_STARTED=0
+            ASSETS_INSTALLED=0
+            ASSET_DIR="$(dirname "$APP_DIR")/asset-builds"
+
+            # public/build is gitignored, so git reset leaves it alone. Swap it
+            # explicitly and keep the old copy for a rollback.
+            install_assets() {
+              local archive="${ASSET_DIR}/lifna-assets-${1}.tgz"
+              if [ ! -f "$archive" ]; then
+                echo "Frontend asset archive ${archive} is missing." >&2
+                exit 1
+              fi
+              rm -rf public/build.next
+              mkdir -p public/build.next
+              tar -xzf "$archive" -C public/build.next
+              rm -rf public/build.previous
+              if [ -d public/build ]; then
+                mv public/build public/build.previous
+              fi
+              mv public/build.next public/build
+              ASSETS_INSTALLED=1
+            }
+
+            restore_previous_assets() {
+              if [ "$ASSETS_INSTALLED" -eq 1 ] && [ -d public/build.previous ]; then
+                rm -rf public/build
+                mv public/build.previous public/build
+              fi
+            }
 
             env_value() {
               awk -F= -v key="$1" '$1 == key { value = substr($0, index($0, "=") + 1); gsub(/^"|"$/, "", value); print value }' .env | tail -n 1
@@ -352,6 +410,7 @@ jobs:
 
               git reset --hard "$CURRENT_SHA"
               rm -f public/index.html public/index.htm
+              restore_previous_assets
               record_release_version "$CURRENT_VERSION" "$CURRENT_VERSION_URL"
               refresh_app
               php artisan up
@@ -451,6 +510,9 @@ jobs:
               if [ -d "$backup_dir" ]; then
                 ls -1t "$backup_dir"/lifna-*.sql.gz 2>/dev/null | tail -n +6 | xargs -r rm -f --
               fi
+              if [ -d "$ASSET_DIR" ]; then
+                ls -1t "$ASSET_DIR"/lifna-assets-*.tgz 2>/dev/null | tail -n +6 | xargs -r rm -f --
+              fi
               docker image prune -f >/dev/null 2>&1 || true
               docker builder prune -f --filter until=72h >/dev/null 2>&1 || true
             }
@@ -513,6 +575,7 @@ jobs:
               git cat-file -e "${ROLLBACK_SHA}^{commit}"
               git reset --hard "$ROLLBACK_SHA"
               rm -f public/index.html public/index.htm
+              install_assets "$ROLLBACK_SHA"
               record_release_version "rollback-${ROLLBACK_SHA:0:12}" ""
               refresh_app
               write_edge_routes
@@ -525,6 +588,11 @@ jobs:
             DEPLOY_TARGET_SHA="$(git rev-parse 'refs/remotes/origin/deploy-target^{commit}')"
             if [ "$DEPLOY_TARGET_SHA" != "$DEPLOY_SHA" ]; then
               echo "Release ${RELEASE_TAG} resolves to ${DEPLOY_TARGET_SHA}, but the workflow ran on ${DEPLOY_SHA}. Was the tag moved?" >&2
+              exit 1
+            fi
+            # Deploy the commit CI built and tested, so the CSS matches the views.
+            if [ "$ASSET_SHA" != "$DEPLOY_TARGET_SHA" ]; then
+              echo "Frontend assets were built for ${ASSET_SHA}, not ${DEPLOY_TARGET_SHA}." >&2
               exit 1
             fi
 
@@ -545,6 +613,9 @@ jobs:
 
             git reset --hard "$DEPLOY_TARGET_SHA"
             rm -f public/index.html public/index.htm
+
+            echo "==> Installing frontend assets"
+            install_assets "$ASSET_SHA"
 
             echo "==> Installing PHP dependencies"
             composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist

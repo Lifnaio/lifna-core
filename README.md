@@ -13,7 +13,7 @@ A Laravel 11 SaaS MVP for hosting small Drupal CMS sites with automatic security
 - **Redis** (optional — database driver by default)
 - **Stripe / Laravel Cashier** for payments
 - **Spatie Permission** for roles
-- **Tailwind CSS** (CDN in development, build process available)
+- **Tailwind CSS 3** built by Vite (`npm run build`); the palette lives in `tailwind.config.js`
 - **Pest PHP** for tests
 
 ---
