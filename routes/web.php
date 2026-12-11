@@ -137,6 +137,10 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::delete('/sites/{slug}/domains/{domain}', [SiteController::class, 'removeSiteDomain'])->name('sites.domains.remove');
     Route::post('/sites/{slug}/storage/buy', [App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');
     Route::post('/sites/{slug}/storage/remove', [App\Http\Controllers\StorageController::class, 'remove'])->name('sites.storage.remove');
+    Route::post('/sites/{slug}/add-ons/{addon}/add', [App\Http\Controllers\SiteAddonController::class, 'add'])
+        ->whereIn('addon', ['storage', 'visitors'])->name('sites.addon-blocks.add');
+    Route::post('/sites/{slug}/add-ons/{addon}/remove', [App\Http\Controllers\SiteAddonController::class, 'remove'])
+        ->whereIn('addon', ['storage', 'visitors'])->name('sites.addon-blocks.remove');
     Route::post('/sites/{slug}/storage/refresh', [App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');
     Route::post('/sites/{slug}/cdn/enable', [SiteCdnController::class, 'enable'])->name('sites.cdn.enable');
     Route::post('/sites/{slug}/cdn/purge', [SiteCdnController::class, 'purge'])->name('sites.cdn.purge');

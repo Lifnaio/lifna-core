@@ -41,7 +41,7 @@ class UsageService
         // Plans are sold on visitors, never CDN requests: one page view pulls
         // dozens of assets, so requests would put every site over its allowance.
         $visitorCount = $usage['unique_visitors'] ?? 0;
-        $visitsPct = $this->percent($visitorCount, $this->limits['visits']);
+        $visitsPct = $this->percent($visitorCount, $this->visitorAllowance($site));
         // Database and files share one allowance (included + add-on blocks),
         // the same number the storage card and add-on purchases use.
         $storagePct = $this->percent($usage['db_mb'] + $usage['files_mb'], $this->storageQuotaMb($site));
@@ -71,10 +71,6 @@ class UsageService
 
         if (! $this->billing->syncCdnOverageUsage($site->fresh(['currentUsage', 'user']))) {
             Log::info('Bunny CDN overage sync failed', ['site' => $site->slug]);
-        }
-
-        if ($overLimit && $site->status === 'active' && ! $site->isBillingExempt()) {
-            $site->update(['status' => 'billing_required']);
         }
 
         // Email the owner once on entering warning OR over-limit (idempotent: track on the record)
@@ -287,6 +283,31 @@ class UsageService
     {
         return (int) config('lifna.storage.included_mb')
             + ($site->storage_addon_blocks * (int) config('lifna.storage.block_mb'));
+    }
+
+    public function visitorAllowance(Site $site): int
+    {
+        return config()->integer('lifna.usage_limits.visits')
+            + ((int) $site->visitor_addon_blocks * config()->integer('lifna.visitors.block_size'));
+    }
+
+    /**
+     * @return array{used: int|null, allowance: int, included: int, addon_blocks: int, block_size: int, block_price_pence: int, addon_price_pence: int}
+     */
+    public function visitorStatus(Site $site): array
+    {
+        $blocks = (int) $site->visitor_addon_blocks;
+        $used = $site->currentUsage?->unique_visitors;
+
+        return [
+            'used' => $used === null ? null : (int) $used,
+            'allowance' => $this->visitorAllowance($site),
+            'included' => config()->integer('lifna.usage_limits.visits'),
+            'addon_blocks' => $blocks,
+            'block_size' => config()->integer('lifna.visitors.block_size'),
+            'block_price_pence' => config()->integer('lifna.visitors.block_price_pence'),
+            'addon_price_pence' => $blocks * config()->integer('lifna.visitors.block_price_pence'),
+        ];
     }
 
     /**

@@ -134,6 +134,14 @@ return [
         'hard_block_at' => 1.10,
     ],
 
+    // Visitor upsell, mirrors storage: each block raises the monthly visitor
+    // allowance on top of usage_limits.visits.
+    'visitors' => [
+        'block_size' => (int) env('LIFNA_VISITOR_BLOCK_SIZE', 10000),
+        'block_price_pence' => (int) env('LIFNA_VISITOR_BLOCK_PRICE', 500),
+        'stripe_price_id' => env('LIFNA_VISITOR_STRIPE_PRICE_ID'),
+    ],
+
     'redis' => [
         'image' => env('LIFNA_REDIS_IMAGE', 'redis:7-alpine'),
     ],

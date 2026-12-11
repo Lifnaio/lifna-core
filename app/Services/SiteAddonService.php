@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Site;
+
+/**
+ * Storage and visitor add-on blocks. Each block is a Stripe subscription item
+ * quantity; Cashier prorates quantity changes, so adding charges the rest of
+ * the month and removing credits it.
+ */
+class SiteAddonService
+{
+    public const STORAGE = 'storage';
+
+    public const VISITORS = 'visitors';
+
+    public const MAX_BLOCKS = 50;
+
+    public function __construct(private readonly UsageService $usage) {}
+
+    public function blocks(Site $site, string $addon): int
+    {
+        return (int) $site->getAttribute($this->column($addon));
+    }
+
+    /**
+     * Why removing one block isn't allowed right now, or null when it is.
+     */
+    public function removalBlockedReason(Site $site, string $addon): ?string
+    {
+        $blocks = $this->blocks($site, $addon);
+        if ($blocks === 0) {
+            return 'This site has no ' . $this->noun($addon) . ' add-ons.';
+        }
+
+        if ($addon === self::STORAGE) {
+            $usedMb = $this->usage->storageUsedMb($site);
+            $newQuotaMb = $this->usage->storageQuotaMb($site) - config()->integer('lifna.storage.block_mb');
+            if ($usedMb > $newQuotaMb) {
+                return sprintf('This site uses %s GB, more than the %s GB it would have left.', number_format($usedMb / 1024, 1), number_format($newQuotaMb / 1024, 1));
+            }
+
+            return null;
+        }
+
+        $used = (int) ($site->currentUsage?->unique_visitors ?? 0);
+        $newAllowance = $this->usage->visitorAllowance($site) - config()->integer('lifna.visitors.block_size');
+        if ($used > $newAllowance) {
+            return sprintf('This site has had %s visitors this month, more than the %s it would have left.', number_format($used), number_format($newAllowance));
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{level: 'success'|'warning'|'error', message: string}
+     */
+    public function add(Site $site, string $addon): array
+    {
+        $blocks = $this->blocks($site, $addon);
+        if ($blocks >= self::MAX_BLOCKS) {
+            return ['level' => 'error', 'message' => 'This site already has the most ' . $this->noun($addon) . ' add-ons we offer. Contact support for more.'];
+        }
+
+        return $this->setBlocks($site, $addon, $blocks + 1, 'Added ' . $this->blockLabel($addon) . '.');
+    }
+
+    /**
+     * @return array{level: 'success'|'warning'|'error', message: string}
+     */
+    public function remove(Site $site, string $addon): array
+    {
+        $site->loadMissing('currentUsage');
+        $reason = $this->removalBlockedReason($site, $addon);
+        if ($reason !== null) {
+            return ['level' => 'error', 'message' => $reason];
+        }
+
+        return $this->setBlocks($site, $addon, $this->blocks($site, $addon) - 1, 'Removed ' . $this->blockLabel($addon) . '.');
+    }
+
+    /**
+     * @return array{level: 'success'|'warning', message: string}
+     */
+    public function setBlocks(Site $site, string $addon, int $blocks, string $message): array
+    {
+        $blocks = max(0, min(self::MAX_BLOCKS, $blocks));
+        $site->update([$this->column($addon) => $blocks]);
+        $synced = $this->syncStripeQuantity($site->fresh(['user']) ?? $site, $this->priceId($addon), $blocks);
+
+        return $synced
+            ? ['level' => 'success', 'message' => $message]
+            : ['level' => 'warning', 'message' => $message . ' Stripe billing sync is pending.'];
+    }
+
+    public function blockLabel(string $addon): string
+    {
+        return $addon === self::STORAGE
+            ? number_format(config()->integer('lifna.storage.block_mb') / 1024) . ' GB of storage'
+            : number_format(config()->integer('lifna.visitors.block_size')) . ' visitors a month';
+    }
+
+    private function noun(string $addon): string
+    {
+        return $addon === self::STORAGE ? 'storage' : 'visitor';
+    }
+
+    private function column(string $addon): string
+    {
+        return $addon === self::STORAGE ? 'storage_addon_blocks' : 'visitor_addon_blocks';
+    }
+
+    private function priceId(string $addon): ?string
+    {
+        $priceId = config($addon === self::STORAGE ? 'lifna.storage.stripe_price_id' : 'lifna.visitors.stripe_price_id');
+
+        return is_string($priceId) && $priceId !== '' ? $priceId : null;
+    }
+
+    private function syncStripeQuantity(Site $site, ?string $priceId, int $blocks): bool
+    {
+        if ($site->isBillingExempt() || $priceId === null || ! $site->user?->subscribed('default')) {
+            // Not configured yet, or no base subscription. The local count still
+            // updates so the UI and admin see the intent.
+            return true;
+        }
+
+        try {
+            $subscription = $site->user->subscription('default');
+            if ($subscription === null) {
+                return true;
+            }
+
+            if ($blocks === 0) {
+                if ($subscription->hasPrice($priceId)) {
+                    $subscription->removePrice($priceId);
+                }
+
+                return true;
+            }
+
+            if ($subscription->hasPrice($priceId)) {
+                $subscription->updateQuantity($blocks, $priceId);
+            } else {
+                $subscription->addPrice($priceId, $blocks);
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+}

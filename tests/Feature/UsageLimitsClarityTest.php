@@ -76,6 +76,7 @@ test('site overview no longer reports a separate database cap', function (): voi
 
 test('site overview storage banner names the shared allowance and links to add storage', function (): void {
     config()->set('lifna.storage.included_mb', 1024);
+    config()->set('lifna.storage.block_mb', 10240);
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     usageLimitRecord($site, 1024, 256, ['storage_warning' => true, 'over_limit' => true]);
@@ -85,7 +86,8 @@ test('site overview storage banner names the shared allowance and links to add s
         ->assertOk()
         ->assertSee('This site has exceeded its usage limits.')
         ->assertSee('Storage 125% (1.3 GB / 1.0 GB)')
-        ->assertSee('Add storage');
+        ->assertSee('Add 10 GB')
+        ->assertSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false);
 });
 
 test('usage page shows plan limits and storage add-ons together', function (): void {
@@ -106,8 +108,9 @@ test('usage page shows plan limits and storage add-ons together', function (): v
         ->assertSee('31.0 GB')
         ->assertSee('£10.00/mo')
         ->assertSee('Add 10 GB (£5.00/mo)')
-        ->assertSee('Remove a storage add-on')
-        ->assertSee(route('sites.storage.buy', $site->slug), false)
+        ->assertSee('Remove 10 GB')
+        ->assertSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false)
+        ->assertSee(route('sites.addon-blocks.remove', [$site->slug, 'storage']), false)
         ->assertSee(route('sites.settings', $site->slug) . '#add-ons', false);
 });
 
@@ -123,7 +126,8 @@ test('usage page hides add-on purchase controls from users who cannot update the
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
         ->assertSee('Storage add-ons')
-        ->assertDontSee(route('sites.storage.buy', $site->slug), false);
+        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false)
+        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'visitors']), false);
 });
 
 test('usage page shows how to raise each plan limit', function (): void {
@@ -134,11 +138,12 @@ test('usage page shows how to raise each plan limit', function (): void {
     $this->actingAs($user)
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('data-raise="storage"', false)
-        ->assertSee('data-raise="visitors"', false)
+        ->assertSee('data-addon-stepper="storage"', false)
+        ->assertSee('data-addon-stepper="visitors"', false)
         ->assertSee('data-raise="bandwidth"', false)
-        ->assertSee('Request a higher limit')
-        ->assertSee(e(route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id, 'subject' => 'Raise visitor limit for Last Editions'])), false)
+        ->assertSee('Add 10,000 visitors (£5.00/mo)')
+        ->assertSee(route('sites.addon-blocks.add', [$site->slug, 'visitors']), false)
+        ->assertDontSee('Raise visitor limit')
         ->assertSee('Turn on Redis cache');
 });
 

@@ -24,7 +24,7 @@ class Site extends Model
         'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'pilot_security_updates_enabled', 'update_policy',
         'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
-        'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'storage_alert_level',
+        'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'visitor_addon_blocks', 'storage_alert_level',
         'redis_enabled',
         'email_use_platform_relay', 'email_sending_enabled', 'relay_from_address', 'relay_from_name',
         'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
@@ -60,6 +60,7 @@ class Site extends Model
             'domain_last_checked_at' => 'datetime',
             'payment_failed_at' => 'datetime',
             'storage_alert_level' => 'integer',
+            'visitor_addon_blocks' => 'integer',
         ];
     }
 
