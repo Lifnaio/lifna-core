@@ -55,7 +55,7 @@
 
                     <div>
                         <label for="subject" class="block text-sm font-medium text-slate-700 mb-1">Subject</label>
-                        <input id="subject" name="subject" type="text" required value="{{ old('subject') }}"
+                        <input id="subject" name="subject" type="text" required value="{{ old('subject', $subject ?? '') }}"
                             class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                     </div>
 

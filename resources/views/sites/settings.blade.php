@@ -409,6 +409,8 @@
                     </label>
                     <x-button variant="primary" size="sm">Save add-ons</x-button>
                 </form>
+                <p class="mt-3 text-xs text-slate-500">Extra storage and higher plan limits are on the <a href="{{ route('sites.usage', $site->slug) }}#plan"
+                        class="font-medium text-purple-700 hover:text-purple-900">Usage page</a>.</p>
             </x-card>
 
             <x-card id="cdn" title="Bunny CDN" subtitle="Per-site pull zone, cache purge, and visitor usage reporting.">

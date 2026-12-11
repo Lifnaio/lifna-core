@@ -21,9 +21,10 @@ class SupportTicketController extends Controller
         $siteId = $request->query('site_id');
         $envId = $request->query('environment_id');
         $type = $request->query('type', 'general');
+        $subject = mb_substr((string) $request->query('subject', ''), 0, 255);
         $sites = $request->user()->sites()->with(['environments:id,site_id,name,slug,branch,url,type'])->get(['id', 'name', 'slug']);
 
-        return view('support.create', ['sites' => $sites, 'siteId' => $siteId, 'envId' => $envId, 'type' => $type]);
+        return view('support.create', ['sites' => $sites, 'siteId' => $siteId, 'envId' => $envId, 'type' => $type, 'subject' => $subject]);
     }
 
     public function store(Request $request)
