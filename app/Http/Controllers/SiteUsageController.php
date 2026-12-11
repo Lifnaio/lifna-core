@@ -8,6 +8,7 @@ use App\Models\SiteVisitorDay;
 use App\Models\UsageRecord;
 use App\Models\UsageSnapshot;
 use App\Services\BillingService;
+use App\Services\SiteAddonService;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
 
@@ -20,6 +21,7 @@ class SiteUsageController extends Controller
     public function __construct(
         private readonly BillingService $billing,
         private readonly UsageService $usage,
+        private readonly SiteAddonService $addons,
     ) {}
 
     public function show(Request $request, string $slug)
@@ -199,10 +201,15 @@ class SiteUsageController extends Controller
             'deploySeries' => $deploySeries,
             'cdnBillingEstimate' => $this->billing->getCdnBillingEstimate($site),
             'storage' => $this->usage->storageStatus($site),
+            'visitorAddon' => $this->usage->visitorStatus($site),
+            'removalBlocked' => [
+                SiteAddonService::STORAGE => $this->addons->removalBlockedReason($site, SiteAddonService::STORAGE),
+                SiteAddonService::VISITORS => $this->addons->removalBlockedReason($site, SiteAddonService::VISITORS),
+            ],
             'stats' => [
                 'current_visits' => $currentVisits,
                 'current_unique_visitors' => $currentVisitors,
-                'visitor_allowance' => config()->integer('lifna.usage_limits.visits'),
+                'visitor_allowance' => $this->usage->visitorAllowance($site),
                 'bandwidth_allowance_mb' => config()->integer('lifna.usage_limits.bandwidth_mb'),
                 'period_visits' => $periodVisits,
                 'period_unique_visitors' => $hasVisitorData ? $periodVisitors : null,

@@ -22,6 +22,7 @@ class AdminUserController extends Controller
     public function index(): View
     {
         $users = User::withCount('sites')
+            ->with(['ownedAgency', 'agencies'])
             ->latest()
             ->paginate(25);
 

@@ -64,6 +64,14 @@ abstract class SiteProvisioningService
 
     abstract public function clearInstallPendingMarker(Environment $env): void;
 
+    /**
+     * Empty the database of a site whose browser install never finished, so
+     * the installer can start again from its first screen.
+     *
+     * @return array{success: bool, message: string}
+     */
+    abstract public function restartBrowserInstall(Environment $env): array;
+
     abstract public function fetchGitLog(Site $site, string $branch): array;
 
     abstract public function createBranch(Site $site, string $branch, string $from = 'main'): bool;

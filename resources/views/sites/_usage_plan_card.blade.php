@@ -13,16 +13,24 @@
         ' included' .
         ($storage['addon_blocks'] > 0 ? ' + ' . $gb($storage['addon_mb']) . ' from add-ons = ' . $gb($storage['quota_mb']) : '') .
         '.';
-    $addLabel = 'Add ' . $blockGb . ' GB (' . $money($storage['block_price_pence']) . '/mo)';
     $requestUrl = fn(string $subject): string => route('support.create', [
         'type' => 'billing_issue',
         'site_id' => $site->id,
         'subject' => $subject . ' for ' . $site->name,
     ]);
     $requestLabel = 'Request a higher limit';
+    $visitorLine =
+        number_format($visitorAddon['included']) .
+        ' included' .
+        ($visitorAddon['addon_blocks'] > 0
+            ? ' + ' .
+                number_format($visitorAddon['addon_blocks'] * $visitorAddon['block_size']) .
+                ' from add-ons = ' .
+                number_format($visitorAddon['allowance'])
+            : '') .
+        '. Unique visitors, not page requests. Resets on the 1st.';
+    $addonTotalPence = $storage['addon_price_pence'] + $visitorAddon['addon_price_pence'];
     $raise = [
-        'storage' => 'Buy storage add-ons, ' . $blockGb . ' GB for ' . $money($storage['block_price_pence']) . '/mo each.',
-        'visitors' => "Higher visitor limits are set up by our team, there's no add-on to buy.",
         'bandwidth' => $cdnBillingEstimate['enabled']
             ? 'Nothing to buy. Extra bandwidth is billed automatically at ' .
                 $money($cdnBillingEstimate['price_pence_per_gb']) .
@@ -43,16 +51,13 @@
                     {{ $allowanceLine }}
                     Deploys pause at {{ number_format(config('lifna.storage.hard_block_at', 1.1) * 100) }}%.
                 </p>
-                <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs" data-raise="storage">
-                    <span class="text-slate-600"><span class="font-medium text-slate-800">Need more?</span> {{ $raise['storage'] }}</span>
-                    @if ($canManage)
-                        <form method="POST" action="{{ route('sites.storage.buy', $site->slug) }}">
-                            @csrf
-                            <input type="hidden" name="blocks" value="1">
-                            <button type="submit" class="font-semibold text-purple-700 hover:text-purple-900">{{ $addLabel }}</button>
-                        </form>
-                    @endif
-                </div>
+                @include('sites._addon_stepper', [
+                    'addon' => 'storage',
+                    'blocks' => $storage['addon_blocks'],
+                    'unit' => $blockGb . ' GB',
+                    'pricePence' => $storage['block_price_pence'],
+                    'blockedReason' => $removalBlocked['storage'],
+                ])
             </div>
 
             @if ($visitorAllowance > 0)
@@ -65,12 +70,15 @@
                         <p class="mt-1.5 text-xs text-slate-500">Counted daily once the CDN is connected.</p>
                     @else
                         <x-usage-meter label="Visitors this month" unit="visitors" :used="(float) $visitorsUsed" :quota="(float) $visitorAllowance" :decimals="0" />
-                        <p class="mt-1.5 text-xs text-slate-500">Unique visitors, not page requests. Resets on the 1st.</p>
+                        <p class="mt-1.5 text-xs text-slate-500">{{ $visitorLine }}</p>
                     @endif
-                    <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs" data-raise="visitors">
-                        <span class="text-slate-600"><span class="font-medium text-slate-800">Need more?</span> {{ $raise['visitors'] }}</span>
-                        <a href="{{ $requestUrl('Raise visitor limit') }}" class="font-semibold text-purple-700 hover:text-purple-900">{{ $requestLabel }}</a>
-                    </div>
+                    @include('sites._addon_stepper', [
+                        'addon' => 'visitors',
+                        'blocks' => $visitorAddon['addon_blocks'],
+                        'unit' => number_format($visitorAddon['block_size']) . ' visitors',
+                        'pricePence' => $visitorAddon['block_price_pence'],
+                        'blockedReason' => $removalBlocked['visitors'],
+                    ])
                 </div>
             @endif
 
@@ -81,8 +89,7 @@
                     <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs" data-raise="bandwidth">
                         <span class="text-slate-600"><span class="font-medium text-slate-800">Need more?</span> {{ $raise['bandwidth'] }}</span>
                         @unless ($cdnBillingEstimate['enabled'])
-                            <a href="{{ $requestUrl('Raise bandwidth limit') }}"
-                                class="font-semibold text-purple-700 hover:text-purple-900">{{ $requestLabel }}</a>
+                            <a href="{{ $requestUrl('Raise bandwidth limit') }}" class="font-semibold text-purple-700 hover:text-purple-900">{{ $requestLabel }}</a>
                         @endunless
                     </div>
                 </div>
@@ -91,41 +98,25 @@
 
         <div class="rounded-2xl border border-purple-100 bg-purple-50/60 p-4" data-storage-addons>
             <div class="flex items-center gap-2">
-                <iconify-icon icon="lucide:hard-drive-download" class="text-lg text-purple-700"></iconify-icon>
+                <iconify-icon icon="lucide:package-plus" class="text-lg text-purple-700"></iconify-icon>
                 <p class="text-sm font-semibold text-slate-900">Your add-ons</p>
             </div>
-            <p class="mt-1 text-xs text-slate-600">Each add-on adds {{ $blockGb }} GB to this site's storage for
-                {{ $money($storage['block_price_pence']) }}/mo.</p>
+            <p class="mt-1 text-xs text-slate-600">Add or remove them next to each limit. Changes apply straight away and are prorated on your next invoice.</p>
 
             <dl class="mt-4 space-y-2 text-sm">
-                <div class="flex justify-between">
-                    <dt class="text-slate-600">Included in plan</dt>
-                    <dd class="font-medium text-slate-900">{{ $gb($includedMb) }}</dd>
-                </div>
                 <div class="flex justify-between">
                     <dt class="text-slate-600">Storage add-ons</dt>
                     <dd class="font-medium text-slate-900">{{ $storage['addon_blocks'] }} × {{ $blockGb }} GB</dd>
                 </div>
-                <div class="flex justify-between border-t border-purple-100 pt-2">
-                    <dt class="text-slate-600">Total allowance</dt>
-                    <dd class="font-semibold text-slate-900">{{ $gb($storage['quota_mb']) }}</dd>
-                </div>
                 <div class="flex justify-between">
+                    <dt class="text-slate-600">Visitor add-ons</dt>
+                    <dd class="font-medium text-slate-900">{{ $visitorAddon['addon_blocks'] }} × {{ number_format($visitorAddon['block_size']) }}</dd>
+                </div>
+                <div class="flex justify-between border-t border-purple-100 pt-2">
                     <dt class="text-slate-600">Add-on cost</dt>
-                    <dd class="font-medium text-slate-900">{{ $money($storage['addon_price_pence']) }}/mo</dd>
+                    <dd class="font-semibold text-slate-900">{{ $money($addonTotalPence) }}/mo</dd>
                 </div>
             </dl>
-
-            @if ($canManage)
-                @if ($storage['addon_blocks'] > 0)
-                    <form method="POST" action="{{ route('sites.storage.remove', $site->slug) }}" class="mt-2"
-                        onsubmit="return confirm('Remove a {{ $blockGb }} GB storage add-on?')">
-                        @csrf
-                        <input type="hidden" name="blocks" value="1">
-                        <button type="submit" class="w-full text-center text-xs text-slate-500 hover:text-slate-900">Remove a storage add-on</button>
-                    </form>
-                @endif
-            @endif
 
             <div class="mt-4 border-t border-purple-100 pt-3 text-xs text-slate-600">
                 <div class="flex items-center justify-between">

@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Notifications\QueuedResetPasswordNotification;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -50,7 +52,8 @@ class User extends Authenticatable
         return $this->hasMany(Site::class);
     }
 
-    public function ownedAgency()
+    /** @return HasOne<Agency, $this> */
+    public function ownedAgency(): HasOne
     {
         return $this->hasOne(Agency::class, 'owner_id');
     }
@@ -60,7 +63,8 @@ class User extends Authenticatable
         return $this->hasMany(AgencyMembership::class);
     }
 
-    public function agencies()
+    /** @return BelongsToMany<Agency, $this> */
+    public function agencies(): BelongsToMany
     {
         return $this->belongsToMany(Agency::class, 'agency_memberships')
             ->withPivot('role')

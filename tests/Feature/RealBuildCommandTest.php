@@ -702,3 +702,44 @@ SH);
     'installer mid-batch' => ['0', true],
     'admin account configured' => ['1', false],
 ]);
+
+test('restarting the browser installer recreates the database only while the install is pending', function (string $uid1, bool $reset): void {
+    $capturePath = storage_path('framework/testing/docker-args-' . Str::random(8) . '.txt');
+    $fakeDocker = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($fakeDocker));
+    $escapedCapturePath = escapeshellarg($capturePath);
+    file_put_contents($fakeDocker, <<<SH
+#!/usr/bin/env sh
+printf '%s\n---\n' "\$*" >> {$escapedCapturePath}
+case "\$*" in
+  *"--field=bootstrap"*) echo Successful ;;
+  *information_schema*) printf '{$uid1}' ;;
+  *"exec -i lifna-redo-db mariadb"*) cat >> {$escapedCapturePath} ;;
+esac
+exit 0
+SH);
+    chmod($fakeDocker, 0755);
+    config(['lifna.docker.binary' => $fakeDocker]);
+
+    $site = Site::factory()->create(['slug' => 'redo', 'db_driver' => 'mariadb', 'db_root_password' => 'rootpw']);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'server_path' => 'lifna-redo-main-1-data',
+        'db_name' => 'drupal_main',
+        'db_user' => 'drupal_main',
+        'db_password' => 'secret',
+    ]);
+
+    $result = (new RealSiteProvisioningService)->restartBrowserInstall($env);
+    $captured = (string) file_get_contents($capturePath);
+
+    expect($result['success'])->toBe($reset)
+        ->and(str_contains($captured, 'DROP DATABASE IF EXISTS `drupal_main`; CREATE DATABASE `drupal_main`'))->toBe($reset)
+        ->and(str_contains($captured, "GRANT ALL ON `drupal_main`.* TO 'drupal_main'@'%'"))->toBe($reset);
+
+    @unlink($fakeDocker);
+    @unlink($capturePath);
+})->with([
+    'installer stuck mid-batch' => ['0', true],
+    'site already installed' => ['1', false],
+]);

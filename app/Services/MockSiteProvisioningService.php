@@ -223,6 +223,17 @@ class MockSiteProvisioningService extends SiteProvisioningService
         Log::info("[MOCK] Clearing install marker on {$env->name}");
     }
 
+    public function restartBrowserInstall(Environment $env): array
+    {
+        if (! $this->browserInstallPending($env)) {
+            return ['success' => false, 'message' => "Drupal is already installed on {$env->name}."];
+        }
+
+        Log::info("[MOCK] Restarting browser install on {$env->name}");
+
+        return ['success' => true, 'message' => "Installer reset on {$env->name}."];
+    }
+
     public function availableDrupalUpdates(Site $site, string $policy): array
     {
         $security = [[

@@ -1647,6 +1647,49 @@ SH,
         ], timeout: 5);
     }
 
+    // Drupal 11.4.14+ ties an install to the browser session that first
+    // reached the full bootstrap. Once that session is lost, the half-built
+    // database refuses every other browser, so the only way on is a clean one.
+    public function restartBrowserInstall(Environment $env): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site || ! $site->usesMariadb() || ! $env->db_name || ! $env->db_user) {
+            return ['success' => false, 'message' => "{$env->name} has no managed database to reset."];
+        }
+
+        if (! $this->browserInstallPending($env)) {
+            return ['success' => false, 'message' => "Drupal is already installed on {$env->name}, so its database was left alone."];
+        }
+
+        $database = str_replace('`', '', $env->db_name);
+        $user = str_replace("'", '', $env->db_user);
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db',
+            'mariadb', '-uroot', '-p' . $site->getDbRootPasswordDecrypted(),
+        ]);
+        $process->setTimeout(60);
+        $process->setInput(sprintf(
+            'DROP DATABASE IF EXISTS `%1$s`; '
+            . 'CREATE DATABASE `%1$s` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; '
+            . "GRANT ALL ON `%1\$s`.* TO '%2\$s'@'%%'; "
+            . 'FLUSH PRIVILEGES;',
+            $database,
+            $user,
+        ));
+
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => 'Resetting the database failed: ' . $this->sanitiseLogOutput($e->getMessage())];
+        }
+
+        if (! $process->isSuccessful()) {
+            return ['success' => false, 'message' => 'Resetting the database failed: ' . $this->sanitiseLogOutput(trim($process->getErrorOutput()))];
+        }
+
+        return ['success' => true, 'message' => "Emptied the {$env->name} database. Open the installer and run it in one browser tab."];
+    }
+
     private function mariadbDrupalInstallLooksComplete(Environment $env): bool
     {
         $site = $env->site;
