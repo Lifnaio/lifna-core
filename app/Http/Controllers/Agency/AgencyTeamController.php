@@ -22,7 +22,7 @@ class AgencyTeamController extends Controller
             'email' => ['required', 'email', 'max:255'],
         ]);
 
-        if ($agency->owner->email === $validated['email']) {
+        if ($agency->owner?->email === $validated['email']) {
             return back()->withErrors(['email' => 'The agency owner already has access.']);
         }
 

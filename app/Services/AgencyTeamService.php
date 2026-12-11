@@ -69,6 +69,10 @@ class AgencyTeamService
 
         try {
             $subscription = $agency->owner->subscription('default');
+            if (! $subscription) {
+                return true;
+            }
+
             if ($seats === 0) {
                 if ($subscription->hasPrice($priceId)) {
                     $subscription->removePrice($priceId);
