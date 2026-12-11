@@ -27,11 +27,12 @@
     $progressPct = max(0, min(100, $action->progress ?? 0));
     $actionSteps = $action->steps ?? [];
     $isComplete = in_array($action->status, ['success', 'failed', 'cancelled'], true);
-    $stateTone = match ($action->status) {
-        'success' => 'emerald',
-        'failed' => 'red',
-        'cancelled' => 'slate',
-        default => 'purple',
+    // Full class names, not interpolated colours, so the Tailwind build can find them.
+    $stateToneClasses = match ($action->status) {
+        'success' => 'bg-emerald-100 text-emerald-700',
+        'failed' => 'bg-red-100 text-red-700',
+        'cancelled' => 'bg-slate-100 text-slate-700',
+        default => 'bg-purple-100 text-purple-700',
     };
     $stateLabel = match ($action->status) {
         'pending' => 'Queued',
@@ -55,8 +56,7 @@
     <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
             <div class="flex items-center gap-3">
-                <div data-operation-icon
-                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-{{ $stateTone }}-100 text-{{ $stateTone }}-700 sm:h-11 sm:w-11">
+                <div data-operation-icon class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full {{ $stateToneClasses }} sm:h-11 sm:w-11">
                     <iconify-icon icon="{{ $action->status === 'success' ? 'lucide:check' : ($action->status === 'failed' ? 'lucide:x' : 'lucide:loader-2') }}"
                         class="text-xl {{ $isComplete ? '' : 'animate-spin' }}"></iconify-icon>
                 </div>
