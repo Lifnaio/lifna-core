@@ -32,9 +32,7 @@ class ShellSessionStarter
         // compromised account from exhausting the host with `docker exec` workers.
         $key = 'shell-open:' . $user->id;
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw new ShellSessionLimitException(
-                'Too many shell sessions opened recently. Try again in ' . RateLimiter::availableIn($key) . 's.'
-            );
+            throw new ShellSessionLimitException('Too many shell sessions opened recently. Try again in ' . RateLimiter::availableIn($key) . 's.');
         }
         RateLimiter::hit($key, 60);
 
@@ -45,9 +43,7 @@ class ShellSessionStarter
             ->where('issued_at', '>=', now()->subMinutes(20))
             ->count();
         if ($activeCount >= 3) {
-            throw new ShellSessionLimitException(
-                'You already have ' . $activeCount . ' active shell sessions. Close one first.'
-            );
+            throw new ShellSessionLimitException('You already have ' . $activeCount . ' active shell sessions. Close one first.');
         }
 
         $site = $env->site;
