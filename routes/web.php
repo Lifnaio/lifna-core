@@ -105,6 +105,11 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
 
     // Account
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
+    Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
+
+    // `lifna login` sends people here to approve the CLI's device code.
+    Route::get('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'show'])->name('cli.authorize');
+    Route::post('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'decide'])->middleware('throttle:20,1')->name('cli.authorize.decide');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
     Route::patch('/account/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1')->name('account.password.update');
     Route::post('/account/delete', [AccountController::class, 'requestDeletion'])->name('account.delete');

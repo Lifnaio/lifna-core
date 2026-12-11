@@ -119,8 +119,6 @@ return [
 
     'usage_limits' => [
         'visits' => 20000,
-        'db_mb' => 1024,
-        'files_mb' => 10240,
         'bandwidth_mb' => 102400,
         'preview_envs' => 5,
     ],
@@ -249,5 +247,12 @@ return [
         'webhook_secret' => env('LIFNA_SHELL_WEBHOOK_SECRET'),
         'session_ttl_seconds' => (int) env('LIFNA_SHELL_SESSION_TTL', 300),
         'idle_timeout_seconds' => (int) env('LIFNA_SHELL_IDLE_TIMEOUT', 900),
+    ],
+
+    // The `lifna` command-line client (github.com/Lifnaio/lifna-cli). It signs in
+    // with a browser-approved device code and talks to /api/cli/v1.
+    'cli' => [
+        'token_ttl_days' => (int) env('LIFNA_CLI_TOKEN_TTL_DAYS', 90),
+        'min_version' => env('LIFNA_CLI_MIN_VERSION', '0.1.0'),
     ],
 ];

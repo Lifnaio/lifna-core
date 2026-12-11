@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\PilotTaskState;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\PilotTask;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\User;
 use App\Notifications\DeployFailedNotification;
@@ -50,6 +53,7 @@ test('site overview shows one production deploy card with a single deploy button
         ->assertOk()
         ->assertSee('data-site-pending-deploy', false)
         ->assertSee('1 change ready to deploy')
+        ->assertDontSee('bg-amber-600', false)
         ->assertSee('913bb51')
         ->assertSee(route('deployments.release-queue', [$site->slug, 'main']), false)
         ->assertSee('data-env-deploy-ready', false)
@@ -171,4 +175,46 @@ test('deploy failed email falls back to the branch when the environment is gone'
     $mail = (new DeployFailedNotification($deployment->fresh()))->toMail($user);
 
     expect($mail->subject)->toBe('[Lifna] Deploy failed — Penrith / develop');
+});
+
+function openSecurityTask(Site $site, PilotTaskState $state = PilotTaskState::ReadyForReview): PilotTask
+{
+    $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
+    $finding = SecurityFinding::create(['site_id' => $site->id, 'security_audit_id' => $audit->id, 'package' => 'drupal/webform', 'advisory_id' => 'SA-' . $site->id . '-' . $state->value, 'status' => 'actionable', 'detected_at' => now()]);
+
+    return PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_finding_id' => $finding->id, 'state' => $state]);
+}
+
+test('site switcher marks sites with a deploy waiting or open security updates', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    [$site, $prod] = pendingDeploySite($user);
+    queueDeploy($site, $prod, '913bb512dd00', 'Security: update drupal/webform');
+    $pottery = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold-pottery']);
+    openSecurityTask($pottery);
+    $quiet = Site::factory()->for($user)->create(['name' => 'Settle Railway', 'slug' => 'settle-railway']);
+    openSecurityTask($quiet, PilotTaskState::Resolved);
+    Http::fake();
+
+    $content = (string) $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('1 security update open')
+        ->getContent();
+
+    expect(substr_count($content, 'data-switcher-deploy'))->toBe(2)
+        ->and(substr_count($content, 'data-switcher-security'))->toBe(2);
+});
+
+test('sites list shows open security updates next to deploy ready', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold-pottery']);
+    openSecurityTask($site);
+    openSecurityTask($site, PilotTaskState::Testing);
+    openSecurityTask($site, PilotTaskState::Failed);
+
+    $this->actingAs($user)
+        ->get(route('sites.index'))
+        ->assertOk()
+        ->assertSee('data-site-security-updates', false)
+        ->assertSee('2 security updates');
 });

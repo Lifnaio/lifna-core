@@ -352,6 +352,38 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
     }
 
+    /** Removing the container leaves the env's database on the shared sidecar volume; drop it so the disk is actually freed. */
+    private function dropMariadbDatabaseAndUser(Environment $env): void
+    {
+        $site = $env->site;
+        if (! $site instanceof Site || ! $site->usesMariadb() || ! $env->db_name) {
+            return;
+        }
+        $others = Environment::query()->where('site_id', $site->id)->whereKeyNot($env->id);
+        // db_user is truncated from the slug, so two envs can share one; never drop what a live env still uses.
+        if ((clone $others)->where('db_name', $env->db_name)->exists()) {
+            return;
+        }
+        $sql = sprintf('DROP DATABASE IF EXISTS `%s`; ', str_replace('`', '', $env->db_name));
+        if ($env->db_user && ! (clone $others)->where('db_user', $env->db_user)->exists()) {
+            $sql .= sprintf("DROP USER IF EXISTS '%s'@'%%'; ", str_replace("'", '', $env->db_user));
+        }
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db',
+            'mariadb', '-uroot', '-p' . $site->getDbRootPasswordDecrypted(),
+        ]);
+        $process->setTimeout(60);
+        $process->setInput($sql . 'FLUSH PRIVILEGES;');
+        try {
+            $process->run();
+            if (! $process->isSuccessful()) {
+                Log::warning('MariaDB DB+user drop failed', ['env' => $env->slug, 'error' => $process->getErrorOutput()]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('MariaDB DB+user drop failed', ['env' => $env->slug, 'error' => $e->getMessage()]);
+        }
+    }
+
     /**
      * Write the generated `lifna.settings.php` into the env's container, then bounce
      * the OPcache so Drupal sees the new config. The runner image's settings.php
@@ -376,6 +408,13 @@ class RealSiteProvisioningService extends SiteProvisioningService
         } catch (\Throwable $e) {
             Log::warning('Failed to write lifna.settings.php', ['env' => $env->slug, 'error' => $e->getMessage()]);
         }
+
+        // Matches the config_sync_directory default in lifna.settings.php, so
+        // running containers built before the runner created it still install.
+        $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
+            'mkdir', '-p', "{$docroot}/../config/sync",
+        ], timeout: 15);
     }
 
     public function deleteEnvironment(Environment $env): bool
@@ -396,6 +435,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
+        $this->dropMariadbDatabaseAndUser($env);
 
         // Drop the route from the Traefik file provider.
         app(TraefikRouter::class)->regenerate();
@@ -753,7 +793,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $drush = $this->runDrushCommand($env, 'status --field=bootstrap');
         $drushOk = $drush['success'] && stripos((string) $drush['output'], 'Successful') !== false;
 
-        if ($drushOk) {
+        if ($drushOk && $this->drupalInstallLooksComplete($env)) {
             $this->clearInstallPendingMarker($env);
         }
 
@@ -787,13 +827,31 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $drush = $this->runDrushCommand($env, 'status --field=bootstrap');
         $drushOk = $drush['success'] && stripos((string) $drush['output'], 'Successful') !== false;
-        if ($drushOk) {
+        // Drush bootstraps as soon as the installer has created the system
+        // tables, long before it finishes. Treating that as installed let
+        // scheduled cron run against a half-installed site mid-batch.
+        if ($drushOk && $this->drupalInstallLooksComplete($env)) {
             $this->clearInstallPendingMarker($env);
 
             return false;
         }
 
         return true;
+    }
+
+    // Drupal creates uid 1 as "placeholder-for-uid-1" at the start of every
+    // install and only renames it when the admin account is configured.
+    private function drupalInstallLooksComplete(Environment $env): bool
+    {
+        if ($env->site instanceof Site && $env->site->usesMariadb()) {
+            return $this->mariadbDrupalInstallLooksComplete($env);
+        }
+
+        $check = $this->runDrushCommand($env, 'php:eval ' . escapeshellarg(
+            '$a = \\Drupal::entityTypeManager()->getStorage("user")->load(1); echo ($a && $a->getAccountName() !== "placeholder-for-uid-1") ? 1 : 0;',
+        ));
+
+        return $check['success'] && str_ends_with(trim((string) $check['output']), '1');
     }
 
     public function fetchGitLog(Site $site, string $branch): array

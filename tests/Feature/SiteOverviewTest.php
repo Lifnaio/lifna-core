@@ -287,7 +287,8 @@ test('site settings explains dns setup before adding a custom domain', function 
         ->assertSee('Host')
         ->assertSee('Type')
         ->assertSee('Value')
-        ->assertSee('your-domain.com')
+        ->assertSee('The domain you add below')
+        ->assertDontSee('your-domain.com')
         ->assertSee('CNAME')
         ->assertSee('atlas.' . config('lifna.domain'))
         ->assertSee('For a root domain, use ALIAS, ANAME, or CNAME')
@@ -373,6 +374,95 @@ test('site settings shows Lifna relay DNS records and verification controls', fu
         ->toContain('Outgoing email')
         ->and(strpos((string) $response->getContent(), 'Lifna relay DNS'))
         ->toBeGreaterThan(strpos((string) $response->getContent(), 'Outgoing email'));
+});
+
+test('site settings groups sections behind an in-page nav without a duplicate state panel', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active']);
+
+    $response = $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('aria-label="Settings sections"', false)
+        ->assertSee('Domains and email')
+        ->assertSee('Build and runtime')
+        ->assertSee('Security and access')
+        ->assertSee('Runtime and database')
+        ->assertSee('Managed by Lifna')
+        ->assertDontSee('Current state');
+
+    foreach (['site-details', 'domains', 'cdn', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access'] as $section) {
+        expect($response->getContent())
+            ->toContain('href="#' . $section . '"')
+            ->toContain('id="' . $section . '"');
+    }
+});
+
+test('site settings asks for dns on unverified domains and collapses it once all are verified', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+    $domain = SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.customer.test',
+        'is_primary' => true,
+        'domain_status' => 'pending',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('1 domain needs DNS')
+        ->assertSeeInOrder(['Point your DNS here', 'Host', 'www.customer.test', 'CNAME']);
+
+    $domain->update(['domain_status' => 'verified', 'verified' => true]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('All verified')
+        ->assertSee('All domains already point to Lifna.');
+});
+
+test('site settings only shows email status for the relay sender domain', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'email_use_platform_relay' => true,
+        'relay_from_address' => 'info@customer.test',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'customer.test',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+        'resend_domain_id' => 'domain_123',
+        'resend_domain_status' => 'verified',
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'www.customer.test',
+        'verified' => true,
+        'domain_status' => 'verified',
+        'resend_domain_status' => 'failed',
+        'resend_check_error' => 'The customer.test domain has been registered already.',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Email Verified')
+        ->assertDontSee('Email Failed')
+        ->assertDontSee('has been registered already');
+});
+
+test('site settings shows allowed viewer ip examples as help text, not as field values', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['access_allowed_ips' => null]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Anyone can view the site.')
+        ->assertDontSee('placeholder="203.0.113.10', false)
+        ->assertSee('<code class="font-mono">203.0.113.10</code>', false);
 });
 
 test('site overview renders environments as a parent tree', function (): void {
@@ -617,4 +707,21 @@ test('environment branch promotion endpoint is removed', function (): void {
     $this->actingAs($user)
         ->post("/sites/{$site->slug}/environments/{$develop->slug}/promote")
         ->assertNotFound();
+});
+
+test('site overview reloads itself when provisioning completes', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $provisioning = Site::factory()->for($user)->create(['slug' => 'still-provisioning', 'status' => 'provisioning']);
+    $active = Site::factory()->for($user)->create(['slug' => 'already-active', 'status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $provisioning->slug))
+        ->assertOk()
+        ->assertSee('const reloadWhenProvisioned = true;', false)
+        ->assertSee('if (releasedFromBanner || reloadWhenProvisioned) window.location.reload();', false);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $active->slug))
+        ->assertOk()
+        ->assertSee('const reloadWhenProvisioned = false;', false);
 });

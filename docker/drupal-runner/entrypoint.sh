@@ -104,7 +104,10 @@ if [ ! -f composer.json ]; then
             sudo -u www-data composer config --working-dir="${SCAFFOLD_DIR}" bin-dir vendor/bin
             echo "[lifna] Set Composer bin-dir to vendor/bin."
         fi
-        if ! sudo -u www-data -E composer install --no-interaction --no-cache --prefer-dist --working-dir="${SCAFFOLD_DIR}"; then
+        # A throwaway cache keeps --no-cache's fresh-metadata behaviour, but
+        # Composer's GitDriver refuses to run with caching disabled, and
+        # Commerce Kickstart pulls one package from a VCS repository.
+        if ! sudo -u www-data -E env COMPOSER_CACHE_DIR="${SCAFFOLD_ROOT}/cache" composer install --no-interaction --prefer-dist --working-dir="${SCAFFOLD_DIR}"; then
             echo "[lifna] ERROR: composer install for ${PACKAGE_SPEC} failed; see the composer output above."
             rm -rf "${SCAFFOLD_ROOT}"
             exit 1
@@ -177,6 +180,13 @@ elif [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/index.php ] &&
     DRUPAL_DOCROOT="/var/www/html"
     sed -ri 's!/var/www/html/web!/var/www/html!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
     echo "[lifna] Detected legacy root Drupal docroot; Apache will serve /var/www/html."
+fi
+
+# lifna.settings.php defaults config_sync_directory to ../config/sync. The
+# Drupal installer re-asks for the database unless that directory exists.
+if [ -d "${DRUPAL_DOCROOT}/core" ]; then
+    mkdir -p "${DRUPAL_DOCROOT}/../config/sync"
+    chown www-data:www-data "${DRUPAL_DOCROOT}/../config" "${DRUPAL_DOCROOT}/../config/sync" 2>/dev/null || true
 fi
 
 # Docker health checks should only prove Apache can serve this tenant. Drupal
@@ -323,6 +333,12 @@ if [ -f /var/www/html/vendor/bin/drush ] && [ -f "${DRUPAL_DOCROOT}/sites/defaul
                 sleep 60
             fi
         done
+        # Lifna's health check can clear the marker before the loop's next pass,
+        # and the loop skips repairs while the installer runs. Without this pass
+        # a fresh site keeps CSS/JS aggregation on until its next restart.
+        if [ "$passes" -gt 0 ]; then
+            /usr/local/bin/lifna-heal --force >> /var/log/lifna-heal.log 2>&1 || true
+        fi
     ) &
 fi
 

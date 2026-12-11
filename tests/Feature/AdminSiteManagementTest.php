@@ -49,7 +49,7 @@ test('admin sites screen shows system health and usage', function (): void {
         'db_size_bytes' => 25 * 1024 * 1024,
         'files_size_bytes' => 75 * 1024 * 1024,
         'bandwidth_bytes' => 1024 * 1024 * 1024,
-        'files_warning' => true,
+        'storage_warning' => true,
         'recorded_at' => now()->subMinutes(10),
     ]);
 

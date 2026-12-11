@@ -371,3 +371,31 @@ test('email block degrades safely when no host configured', function (): void {
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
     expect($out)->toContain('Email: not configured');
 });
+
+test('settings give the Drupal installer a config sync directory without overriding a project one', function (?string $existing, string $expected): void {
+    $site = Site::factory()->create(['email_use_platform_relay' => false]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $file = tempnam(sys_get_temp_dir(), 'lifna-settings-');
+    file_put_contents($file, (new SiteSettingsGenerator)->generate($env->fresh()->load('site')));
+
+    $preset = $existing === null ? '' : '$settings["config_sync_directory"] = ' . var_export($existing, true) . ';';
+    $process = new Symfony\Component\Process\Process([
+        PHP_BINARY, '-r', '$settings = []; $config = []; $databases = []; ' . $preset . ' include ' . var_export($file, true) . '; echo $settings["config_sync_directory"];',
+    ]);
+    $process->mustRun();
+    unlink($file);
+
+    expect($process->getOutput())->toBe($expected);
+})->with([
+    'unset' => [null, '../config/sync'],
+    'empty' => ['', '../config/sync'],
+    'project value kept' => ['../config/default', '../config/default'],
+]);
+
+test('runner and provisioner create the default config sync directory', function (): void {
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+    $provisioner = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+
+    expect($entrypoint)->toContain('mkdir -p "${DRUPAL_DOCROOT}/../config/sync"')
+        ->and($provisioner)->toContain("'mkdir', '-p', \"{\$docroot}/../config/sync\"");
+});

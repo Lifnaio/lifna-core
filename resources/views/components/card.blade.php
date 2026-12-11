@@ -3,10 +3,11 @@
     'subtitle' => null,
     'action' => null, // optional slot — but use named slots ($action) instead
     'padding' => 'p-6',
-    'tone' => 'default', // default | warning | danger | success
+    'tone' => 'default', // default | accent | warning | danger | success
 ])
 @php
     $border = match ($tone) {
+        'accent' => 'border-purple-200 ring-4 ring-purple-50',
         'warning' => 'border-amber-200',
         'danger' => 'border-red-200',
         'success' => 'border-emerald-200',

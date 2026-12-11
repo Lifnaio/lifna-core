@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\PilotTaskState;
+use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Jobs\EnsureTenantCertificatesJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
 use App\Jobs\SecurityUpdateCheckJob;
@@ -575,7 +576,7 @@ test('nightly audit does not start a new run for a fix already on the default br
 
 test('preparation waits for pull request CI before merging', function (): void {
     Notification::fake();
-    Queue::fake([EnsureTenantCertificatesJob::class]);
+    Queue::fake([EnsureTenantCertificatesJob::class, DiscardPilotEnvironmentJob::class]);
     $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
     Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
     $task = pilotSecurityTask($site);
@@ -602,6 +603,7 @@ test('preparation waits for pull request CI before merging', function (): void {
     expect($task->refresh()->state)->toBe(PilotTaskState::Resolved)
         ->and($task->ci_status)->toBe('passed');
     Http::assertSent(fn ($request): bool => $request->method() === 'PUT' && str_ends_with((string) $request->url(), '/pulls/42/merge'));
+    Queue::assertPushedOn('provisioning', DiscardPilotEnvironmentJob::class, fn (DiscardPilotEnvironmentJob $job): bool => $job->taskId === $task->id);
 });
 
 test('a blocked auto-merge leaves the PR ready for review and notifies the owner', function (): void {

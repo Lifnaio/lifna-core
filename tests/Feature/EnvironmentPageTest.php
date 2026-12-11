@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Action;
+use App\Models\Agency;
 use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\Site;
@@ -90,7 +91,6 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Deploy')
         ->assertSee('Overview')
         ->assertSee('GitHub')
-        ->assertSee('Database &amp; files', false)
         ->assertSee('href="' . route('environments.db-console', [$site->slug, $env->slug]) . '"', false)
         ->assertSee('Logs')
         ->assertSee('href="' . route('environments.drupal-logs', [$site->slug, $env->slug]) . '"', false)
@@ -106,7 +106,14 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('View technical log')
         ->assertSee('Retry')
         ->assertSee('Connection info')
-        ->assertSee('data-copy-command=', false)
+        ->assertSee('Commands')
+        ->assertSee('Runtime')
+        ->assertSee('data-copy-command="lifna shell ' . $site->slug . '.' . $env->slug . '"', false)
+        ->assertSee('data-copy-command="lifna drush ' . $site->slug . '.' . $env->slug . ' status"', false)
+        ->assertSee('brew install lifnaio/tap/lifna')
+        ->assertDontSee('ssh lifna@')
+        ->assertDontSee('drush @main status')
+        ->assertDontSee('coming soon')
         ->assertSee('Environment health')
         ->assertSee('Deployment mode')
         ->assertSee('Tools')
@@ -637,4 +644,90 @@ test('failed environment page surfaces the current issue', function (): void {
         ->assertSee('Container failed health check.')
         ->assertSee('View error log')
         ->assertDontSee('Last health check');
+});
+
+test('recent activity shows type icons, collapses cron runs and trims commit messages', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['name' => 'main', 'slug' => 'main', 'status' => 'active']);
+
+    $make = fn (array $attrs, int $minutesAgo) => Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'status' => 'success',
+        'created_at' => now()->subMinutes($minutesAgo),
+        'updated_at' => now()->subMinutes($minutesAgo),
+        ...$attrs,
+    ]);
+
+    $make(['type' => 'deploy', 'message' => 'Deploy main to main completed in 63s.', 'duration_seconds' => 63, 'metadata' => ['branch' => 'main']], 2);
+    $make(['type' => 'cron', 'message' => 'Cron ran for jane/main.'], 7);
+    $make(['type' => 'code_push', 'message' => "Merge pull request #3 from c-archer/run-549\n\nSecurity: update twig/twig", 'metadata' => [
+        'branch' => 'main', 'commit_hash' => '75c09d77f9abcdef', 'commit_url' => 'https://github.com/c-archer/jane/commit/75c09d77f9abcdef', 'deployment_status' => 'deployed',
+    ]], 19);
+    foreach ([31, 46, 60] as $minutes) {
+        $make(['type' => 'cron', 'message' => 'Cron ran for jane/main.'], $minutes);
+    }
+
+    $response = $this->actingAs($user)->get(route('environments.show', [$site->slug, $env->slug]))->assertOk();
+
+    $response->assertSee('icon="lucide:rocket"', false)
+        ->assertSee('icon="lucide:clock-3"', false)
+        ->assertSee('icon="lucide:github"', false)
+        ->assertSee('1m 3s')
+        ->assertDontSee('completed in 63s.')
+        ->assertDontSee('Cron ran for jane/main.')
+        ->assertSee('#3 Security: update twig/twig')
+        ->assertSee('75c09d7')
+        ->assertSee('Deployed')
+        ->assertSee('3 runs')
+        ->assertSee('Show all 3 runs')
+        ->assertSee('View all activity');
+
+    expect(substr_count((string) $response->getContent(), 'data-activity-row'))->toBe(4);
+});
+
+test('connection info lists a labelled clone command for GitHub sites', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'git_provider' => 'github',
+        'git_remote_url' => 'git@github.com:acme/shop.git',
+    ]);
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSeeInOrder(['Commands', 'Clone repository', 'git clone https://github.com/acme/shop.git', 'Runtime', 'PHP', 'Database', 'Redis', 'Email'])
+        ->assertSee('data-copy-command="git clone https://github.com/acme/shop.git"', false)
+        ->assertSee('aria-label="Copy clone repository command"', false);
+});
+
+test('database tab is labelled for what it opens', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $html = $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->getContent();
+
+    expect($html)->toMatch('/data-feature-modal-title="Database console[^"]*"[^>]*>\s*Database\s*<\/a>/')
+        ->and($html)->not->toMatch('/Database &amp; files\s*<\/a>/');
+});
+
+test('connection info hides CLI commands from people who cannot manage the site', function (): void {
+    $owner = User::factory()->create(['account_type' => 'customer']);
+    $agency = Agency::factory()->create();
+    $member = User::factory()->create(['account_type' => 'customer']);
+    $agency->members()->attach($member->id, ['role' => 'member']);
+    $site = Site::factory()->for($owner)->create(['agency_id' => $agency->id]);
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $this->actingAs($member)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertDontSee('lifna shell')
+        ->assertDontSee('brew install lifnaio/tap/lifna');
 });

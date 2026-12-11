@@ -18,6 +18,15 @@ PHP can't keep a PTY-backed long-lived bidirectional stream cheaply. Node + `nod
 - The container name is **inside the signed payload** — the broker never trusts client input for it. A compromised browser cannot pivot to another tenant's runtime.
 - On disconnect the broker reads `~/.bash_history` from the container and POSTs it to Laravel, signed with `LIFNA_SHELL_WEBHOOK_SECRET`. Laravel runs `LogRedactor` over the body before persisting.
 
+## One-off commands (Lifna CLI)
+
+`lifna drush` / `lifna exec` ask Laravel for a token whose signed payload carries `cmd` (an argv array) and, for piped output, `tty: false`. The broker runs it as `bash --login -c 'exec "$@"' lifna <argv…>`, so the command is never re-parsed by a shell and `drush` is on `PATH`.
+
+- `tty` absent: same PTY protocol as the browser shell. Every PTY session (browser too) now ends with `{"type":"exit","code":N}`.
+- `tty: false`: no PTY. Client→broker binary frames are stdin and `{"type":"eof"}` closes it. Broker→client binary frames start with a channel byte (`1` stdout, `2` stderr); the last message is `{"type":"exit","code":N}`.
+
+The `ended` webhook carries `exit_code` and no bash history; Laravel logged the (redacted) command when it minted the token.
+
 ## Environment
 
 | Var | Purpose |

@@ -165,6 +165,8 @@ web_environment:
   - LIFNA_SHELL_TOKEN_SECRET=ddev-shell-token-secret-change-in-prod
   - LIFNA_SHELL_WEBHOOK_SECRET=ddev-shell-webhook-secret-change-in-prod
   - LIFNA_SHELL_WEBHOOK_URL=https://lifna.ddev.site/webhooks/shell/event
+  - LIFNA_CLI_TOKEN_TTL_DAYS=90
+  - LIFNA_CLI_MIN_VERSION=0.1.0
   # Tenant Drupal containers need to reach the local MailHog-compatible inbox on
   # the DDEV host. From a sibling container that's host.docker.internal.
   - LIFNA_SMTP_HOST=host.docker.internal

@@ -221,23 +221,13 @@
             ->user()
             ->sites()
             ->orderBy('name')
+            ->withCount(['queuedDeployments', 'openPilotTasks'])
             ->get(['id', 'slug', 'name']);
         $isSitePage = $currentSite || request()->route('slug');
         $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
         $openSecurityTasks = $contextSite
             ? $contextSite
-                ->pilotTasks()
-                ->whereIn('state', [
-                    'detected',
-                    'planning',
-                    'branch_created',
-                    'update_applied',
-                    'environment_building',
-                    'testing',
-                    'ci_pending',
-                    'ready_for_review',
-                    'needs_review',
-                ])
+                ->openPilotTasks()
                 ->with(['finding', 'findings'])
                 ->get()
             : collect();
@@ -456,7 +446,8 @@
                     </button>
                 </div>
 
-                <main class="flex-1 overflow-y-auto">
+                {{-- overflow-x-clip, not overflow-auto: a scroll container here breaks position: sticky in page content. --}}
+                <main class="min-w-0 flex-1 overflow-x-clip">
                     <div class="w-full px-4 py-6 sm:px-6 xl:px-8">
                         <div @class([
                             'space-y-3',
