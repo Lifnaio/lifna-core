@@ -3,7 +3,7 @@
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Process\Process;
 
-test('runner stops polling completed installs and retries pending installs', function (bool $pending, int $completeOn, int $expectedPasses, int $fastSleeps, int $slowSleeps): void {
+test('runner stops polling completed installs, retries pending installs and runs one repair pass after', function (bool $pending, int $completeOn, int $expectedPasses, int $fastSleeps, int $slowSleeps): void {
     $directory = sys_get_temp_dir() . '/lifna-healing-' . bin2hex(random_bytes(6));
     File::ensureDirectoryExists($directory . '/vendor/bin');
     File::ensureDirectoryExists($directory . '/web/sites/default');
@@ -27,7 +27,7 @@ test('runner stops polling completed installs and retries pending installs', fun
     $harness = <<<'BASH'
 set -e
 heal() {
-    echo pass >> "$FIXTURE/passes"
+    echo "pass $*" >> "$FIXTURE/passes"
     count=$(wc -l < "$FIXTURE/passes")
     if [ "$count" -eq "$COMPLETE_ON" ]; then
         rm -f "$FIXTURE/.lifna-install-pending"
@@ -52,15 +52,18 @@ BASH;
         expect($passes)->toHaveCount($expectedPasses)
             ->and(array_count_values($sleeps)['15'] ?? 0)->toBe($fastSleeps)
             ->and(array_count_values($sleeps)['60'] ?? 0)->toBe($slowSleeps)
-            ->and(file_exists($directory . '/.lifna-install-pending'))->toBeFalse();
+            ->and(file_exists($directory . '/.lifna-install-pending'))->toBeFalse()
+            // Startup always runs a forced pass; once the loop has polled, a final forced pass follows.
+            ->and(array_count_values($passes)['pass --force'])->toBe($expectedPasses > 1 ? 2 : 1)
+            ->and(end($passes))->toBe('pass --force');
     } finally {
         File::deleteDirectory($directory);
     }
 })->with([
     'established installation' => [false, 0, 1, 0, 0],
     'completed during startup repair' => [true, 1, 1, 0, 0],
-    'completed after transient failure' => [true, 4, 4, 2, 0],
-    'slow installation' => [true, 124, 124, 120, 2],
+    'completed after transient failure' => [true, 4, 5, 2, 0],
+    'slow installation' => [true, 124, 125, 120, 2],
 ]);
 
 test('heal leaves a running browser install alone unless forced', function (bool $adminReady, bool $force, bool $expectRepairs, bool $expectMarker): void {
