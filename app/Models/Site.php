@@ -30,7 +30,7 @@ class Site extends Model
         'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
         'hide_from_search_engines', 'access_allowed_ips',
         'bunny_cdn_enabled', 'bunny_pull_zone_id', 'bunny_pull_zone_name', 'bunny_cdn_hostname',
-        'bunny_last_synced_at', 'bunny_last_error',
+        'bunny_last_synced_at', 'bunny_last_error', 'bunny_cache_defaults_at',
         'db_driver', 'db_root_password',
     ];
 
@@ -56,10 +56,52 @@ class Site extends Model
             'access_allowed_ips' => 'array',
             'bunny_cdn_enabled' => 'boolean',
             'bunny_last_synced_at' => 'datetime',
+            'bunny_cache_defaults_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',
             'payment_failed_at' => 'datetime',
             'storage_alert_level' => 'integer',
         ];
+    }
+
+    public function starterPackage(): string
+    {
+        return $this->drupal_package ?: 'drupal/cms';
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public static function starters(): array
+    {
+        $starters = config('lifna.site_starters');
+        if (! is_array($starters)) {
+            return [];
+        }
+
+        /** @var array<string, array<string, mixed>> $starters */
+        return $starters;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function starter(): ?array
+    {
+        return self::starters()[$this->starterPackage()] ?? null;
+    }
+
+    public function starterInstallProfile(): string
+    {
+        $profile = $this->starter()['install_profile'] ?? null;
+
+        return is_string($profile) && $profile !== '' ? $profile : 'standard';
+    }
+
+    public function starterVersion(): string
+    {
+        $version = $this->starter()['version'] ?? null;
+
+        return is_string($version) ? $version : '';
     }
 
     public function accessAllowedIps(): array
@@ -145,6 +187,16 @@ class Site extends Model
         return $this->hasMany(Deployment::class)->latest();
     }
 
+    /** @return HasMany<Deployment, $this> */
+    public function queuedDeployments(): HasMany
+    {
+        // Pilot manages deploys to its own update environments, so they never need a person.
+        // whereHas also drops rows left behind by soft-deleted environments.
+        return $this->hasMany(Deployment::class)
+            ->awaitingRelease()
+            ->whereHas('environment', fn ($query) => $query->where('type', '!=', 'update'));
+    }
+
     public function actions(): HasMany
     {
         return $this->hasMany(Action::class)->latest();
@@ -178,6 +230,27 @@ class Site extends Model
         return $this->hasMany(PilotTask::class)->latest();
     }
 
+    /**
+     * Security updates still in flight or waiting on a person; failed, cancelled and
+     * resolved tasks drop out of the sidebar and Sites list markers.
+     *
+     * @return HasMany<PilotTask, $this>
+     */
+    public function openPilotTasks(): HasMany
+    {
+        return $this->hasMany(PilotTask::class)->whereIn('state', [
+            'detected',
+            'planning',
+            'branch_created',
+            'update_applied',
+            'environment_building',
+            'testing',
+            'ci_pending',
+            'ready_for_review',
+            'needs_review',
+        ]);
+    }
+
     /** @return HasMany<PilotEvent, $this> */
     public function pilotEvents(): HasMany
     {
@@ -193,6 +266,12 @@ class Site extends Model
     public function usageRecords(): HasMany
     {
         return $this->hasMany(UsageRecord::class);
+    }
+
+    /** @return HasMany<SiteVisitorDay, $this> */
+    public function visitorDays(): HasMany
+    {
+        return $this->hasMany(SiteVisitorDay::class);
     }
 
     public function currentUsage(): HasOne

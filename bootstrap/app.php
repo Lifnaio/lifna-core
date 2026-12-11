@@ -31,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
             'admin' => App\Http\Middleware\AdminMiddleware::class,
             'agency' => App\Http\Middleware\AgencyMiddleware::class,
+            'feature' => App\Http\Middleware\EnsureFeatureEnabled::class,
             'not_blocked' => App\Http\Middleware\EnsureUserIsNotBlocked::class,
             'password.safe' => App\Http\Middleware\EnsureCompromisedPasswordIsChanged::class,
             'github.webhook' => App\Http\Middleware\VerifyGitHubWebhookSignature::class,

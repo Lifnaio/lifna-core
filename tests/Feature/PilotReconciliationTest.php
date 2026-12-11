@@ -22,7 +22,7 @@ function pilotReconciliationGitHub(Site $site, array $audit = ['advisories' => [
     Process::fake(['*' => Process::result(output: json_encode($audit), exitCode: $audit['advisories'] === [] ? 0 : 1)]);
 }
 
-test('Pilot resolves every advisory on current main and closes PR while preserving inactive environment', function (): void {
+test('Pilot resolves every advisory on current main, closes the PR and deletes the preview', function (): void {
     $site = Site::factory()->create();
     $task = pilotSecurityTask($site);
     $other = $task->finding->replicate();
@@ -35,9 +35,10 @@ test('Pilot resolves every advisory on current main and closes PR while preservi
     app(PilotReconciliationService::class)->reconcile($site);
     app(PilotReconciliationService::class)->reconcile($site);
     expect($task->refresh()->state)->toBe(PilotTaskState::Resolved)
-        ->and($env->refresh()->status)->toBe('paused')
-        ->and($env->deploy_mode)->toBe('manual')
-        ->and($task->events()->where('type', 'resolved_on_default_branch')->count())->toBe(1);
+        ->and($env->refresh()->trashed())->toBeTrue()
+        ->and($task->environment_id)->toBeNull()
+        ->and($task->events()->where('type', 'resolved_on_default_branch')->count())->toBe(1)
+        ->and($task->events()->where('type', 'environment_cleaned')->count())->toBe(1);
     Http::assertSentCount(5);
     Http::assertSent(fn ($request): bool => $request->method() === 'PATCH' && $request['state'] === 'closed');
     Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'contents/composer.lock') && $request['ref'] === str_repeat('a', 40));

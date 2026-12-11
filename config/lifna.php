@@ -13,6 +13,38 @@ return [
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
     'default_php_version' => env('LIFNA_DEFAULT_PHP_VERSION', '8.4'),
     'supported_php_versions' => ['8.3', '8.4'],
+    // Composer project templates a new site can start from. `version` pins the
+    // create-project constraint so tenant installs stay reproducible; recipe
+    // wreckage from untracked upgrades is far harder to heal than a stale pin.
+    'site_starters' => [
+        'drupal/cms' => [
+            'label' => 'Drupal CMS',
+            'icon' => 'lucide:sparkles',
+            'tagline' => 'Recommended',
+            'description' => 'Drupal with a modern admin, smart defaults and site templates you pick in the installer.',
+            'highlights' => ['Pick a site template in the installer', 'SEO, forms and media recipes', 'Modern admin experience'],
+            'install_profile' => 'drupal_cms_installer',
+            'version' => '^2.1.0',
+        ],
+        'centarro/commerce-kickstart-project' => [
+            'label' => 'Commerce Kickstart',
+            'icon' => 'lucide:shopping-cart',
+            'tagline' => 'Online store',
+            'description' => 'Drupal Commerce with a storefront theme, product catalogue, cart and checkout ready to go.',
+            'highlights' => ['Products, cart and checkout', 'Optional shipping recipe', 'Demo store recipe included'],
+            'install_profile' => 'commerce_kickstart',
+            'version' => '^5.2',
+        ],
+        'drupal/recommended-project' => [
+            'label' => 'Drupal core',
+            'icon' => 'lucide:box',
+            'tagline' => 'Start from scratch',
+            'description' => 'Bare Drupal with the standard profile. Add only the modules you need.',
+            'highlights' => ['Standard install profile', 'Smallest codebase', 'Full control over modules'],
+            'install_profile' => 'standard',
+            'version' => '',
+        ],
+    ],
     'legal' => [
         'company_name' => env('LIFNA_LEGAL_COMPANY_NAME', 'Lifna'),
         'trading_name' => env('LIFNA_LEGAL_TRADING_NAME', 'Lifna'),
@@ -33,6 +65,9 @@ return [
         'openai_api_key' => env('LIFNA_OPENAI_API_KEY'),
         'openai_base_url' => env('LIFNA_OPENAI_BASE_URL', 'https://api.openai.com/v1'),
         'client_task_model' => env('LIFNA_CLIENT_TASK_AI_MODEL', 'gpt-5.6-terra'),
+    ],
+    'features' => [
+        'site_tasks' => (bool) env('LIFNA_SITE_TASKS_ENABLED', false),
     ],
     'admin' => [
         'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
@@ -57,12 +92,16 @@ return [
         'enabled' => (bool) env('LIFNA_BUNNY_ENABLED', false),
         'api_key' => env('LIFNA_BUNNY_API_KEY'),
         'base_url' => env('LIFNA_BUNNY_BASE_URL', 'https://api.bunny.net'),
+        'logging_url' => env('LIFNA_BUNNY_LOGGING_URL', 'https://logging.bunnycdn.com'),
         'zone_prefix' => env('LIFNA_BUNNY_ZONE_PREFIX', 'lifna'),
         'hostname_suffix' => env('LIFNA_BUNNY_HOSTNAME_SUFFIX', 'b-cdn.net'),
         'timeout' => (int) env('LIFNA_BUNNY_TIMEOUT', 15),
         'included_bandwidth_gb' => (int) env('LIFNA_BUNNY_INCLUDED_BANDWIDTH_GB', 100),
         'overage_price_pence_per_gb' => (int) env('LIFNA_BUNNY_OVERAGE_PRICE_PENCE_PER_GB', 5),
         'overage_stripe_price_id' => env('LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID'),
+        // Seconds Drupal lets Bunny (and browsers) cache anonymous pages. 0 keeps pages uncached.
+        'page_max_age' => (int) env('LIFNA_BUNNY_PAGE_MAX_AGE', 3600),
+        'origin_shield_zone' => env('LIFNA_BUNNY_ORIGIN_SHIELD_ZONE', 'FR'),
     ],
 
     // Real provisioning (Docker)
@@ -80,8 +119,6 @@ return [
 
     'usage_limits' => [
         'visits' => 20000,
-        'db_mb' => 1024,
-        'files_mb' => 10240,
         'bandwidth_mb' => 102400,
         'preview_envs' => 5,
     ],
@@ -127,6 +164,16 @@ return [
     'overlimit_threshold' => 1.00,
 
     'backup_retention_days' => (int) env('LIFNA_BACKUP_RETENTION_DAYS', 5),
+    'backup' => [
+        // Keep disabled until the production recovery runbook has been reviewed.
+        'enabled' => (bool) env('LIFNA_BACKUPS_ENABLED', false),
+        'pruning_enabled' => (bool) env('LIFNA_BACKUP_PRUNING_ENABLED', false),
+        'encryption_key' => env('LIFNA_BACKUP_ENCRYPTION_KEY'),
+        'control_plane_dump_binary' => env('LIFNA_CONTROL_PLANE_DUMP_BINARY', 'mariadb-dump'),
+        'control_plane_timeout_seconds' => (int) env('LIFNA_CONTROL_PLANE_DUMP_TIMEOUT', 1800),
+        'control_plane_connection' => env('LIFNA_CONTROL_PLANE_CONNECTION', env('DB_CONNECTION', 'mysql')),
+        'retention' => ['daily' => 7, 'weekly' => 4, 'monthly' => 3],
+    ],
     'backup_offsite' => [
         'disk' => env('LIFNA_BACKUP_OFFSITE_DISK'),
         'prefix' => env('LIFNA_BACKUP_OFFSITE_PREFIX', 'lifna-backups'),

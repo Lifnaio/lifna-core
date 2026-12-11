@@ -49,6 +49,12 @@ class Environment extends Model
         return $this->hasMany(Deployment::class)->where('status', 'queued')->oldest();
     }
 
+    /** @return HasMany<Deployment, $this> */
+    public function pendingDeployments(): HasMany
+    {
+        return $this->hasMany(Deployment::class)->awaitingRelease()->oldest();
+    }
+
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
@@ -244,7 +250,7 @@ class Environment extends Model
      * Source environments from root to immediate parent (excluding self).
      * Cycle-safe via visited-id guard.
      */
-    private function ancestorChain(): array
+    public function ancestorChain(): array
     {
         $chain = [];
         $visited = [$this->id => true];

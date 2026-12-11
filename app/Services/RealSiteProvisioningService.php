@@ -99,12 +99,13 @@ class RealSiteProvisioningService extends SiteProvisioningService
             // `drush uli` (and any other URL-emitting command) renders the
             // real env URL instead of "default".
             '-e', 'DRUSH_OPTIONS_URI=' . $this->urlFor($host),
-            '-e', 'LIFNA_DRUPAL_PACKAGE=' . ($site->drupal_package ?: 'drupal/cms'),
+            '-e', 'LIFNA_DRUPAL_PACKAGE=' . $site->starterPackage(),
+            '-e', 'LIFNA_DRUPAL_VERSION=' . $site->starterVersion(),
             '-e', 'LIFNA_ADMIN_USER=admin',
             '-e', 'LIFNA_ADMIN_PASS=' . $this->generateAdminPassword($env),
             '-e', 'LIFNA_ADMIN_EMAIL=admin@lifna.local',
             '-e', 'LIFNA_AUTO_INSTALL=0',
-            '-e', 'LIFNA_INSTALL_PROFILE=' . (($site->drupal_package ?? 'drupal/cms') === 'drupal/cms' ? 'drupal_cms_installer' : 'standard'),
+            '-e', 'LIFNA_INSTALL_PROFILE=' . $site->starterInstallProfile(),
         ];
 
         // User-defined env vars (Stripe keys, third-party API tokens, etc.) — encrypted at rest.
@@ -368,6 +369,38 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
     }
 
+    /** Removing the container leaves the env's database on the shared sidecar volume; drop it so the disk is actually freed. */
+    private function dropMariadbDatabaseAndUser(Environment $env): void
+    {
+        $site = $env->site;
+        if (! $site instanceof Site || ! $site->usesMariadb() || ! $env->db_name) {
+            return;
+        }
+        $others = Environment::query()->where('site_id', $site->id)->whereKeyNot($env->id);
+        // db_user is truncated from the slug, so two envs can share one; never drop what a live env still uses.
+        if ((clone $others)->where('db_name', $env->db_name)->exists()) {
+            return;
+        }
+        $sql = sprintf('DROP DATABASE IF EXISTS `%s`; ', str_replace('`', '', $env->db_name));
+        if ($env->db_user && ! (clone $others)->where('db_user', $env->db_user)->exists()) {
+            $sql .= sprintf("DROP USER IF EXISTS '%s'@'%%'; ", str_replace("'", '', $env->db_user));
+        }
+        $process = new Process([
+            config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db',
+            'mariadb', '-uroot', '-p' . $site->getDbRootPasswordDecrypted(),
+        ]);
+        $process->setTimeout(60);
+        $process->setInput($sql . 'FLUSH PRIVILEGES;');
+        try {
+            $process->run();
+            if (! $process->isSuccessful()) {
+                Log::warning('MariaDB DB+user drop failed', ['env' => $env->slug, 'error' => $process->getErrorOutput()]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('MariaDB DB+user drop failed', ['env' => $env->slug, 'error' => $e->getMessage()]);
+        }
+    }
+
     /**
      * Write the generated `lifna.settings.php` into the env's container, then bounce
      * the OPcache so Drupal sees the new config. The runner image's settings.php
@@ -392,6 +425,13 @@ class RealSiteProvisioningService extends SiteProvisioningService
         } catch (\Throwable $e) {
             Log::warning('Failed to write lifna.settings.php', ['env' => $env->slug, 'error' => $e->getMessage()]);
         }
+
+        // Matches the config_sync_directory default in lifna.settings.php, so
+        // running containers built before the runner created it still install.
+        $this->runProcess([
+            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
+            'mkdir', '-p', "{$docroot}/../config/sync",
+        ], timeout: 15);
     }
 
     public function deleteEnvironment(Environment $env): bool
@@ -413,6 +453,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->dockerRm($this->legacySolrContainerName($site, $env));
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', app(TenantGitMirror::class)->volumeFor($volume)], timeout: 30);
+        $this->dropMariadbDatabaseAndUser($env);
 
         // Drop the route from the Traefik file provider.
         app(TraefikRouter::class)->regenerate();

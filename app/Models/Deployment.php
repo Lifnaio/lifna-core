@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Deployment extends Model
 {
@@ -25,17 +27,31 @@ class Deployment extends Model
         ];
     }
 
+    /**
+     * Queued pushes a person still needs to release. Branch-deletion pushes carry an
+     * all-zero hash and were queued before the webhook ignored them.
+     *
+     * @param  Builder<Deployment>  $query
+     */
+    public function scopeAwaitingRelease(Builder $query): void
+    {
+        $query->where('status', 'queued')
+            ->where(fn (Builder $q) => $q->whereNull('commit_hash')->orWhere('commit_hash', 'not like', '0000000%'));
+    }
+
     public function site()
     {
         return $this->belongsTo(Site::class);
     }
 
-    public function environment()
+    /** @return BelongsTo<Environment, $this> */
+    public function environment(): BelongsTo
     {
         return $this->belongsTo(Environment::class);
     }
 
-    public function triggeredBy()
+    /** @return BelongsTo<User, $this> */
+    public function triggeredBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'triggered_by');
     }

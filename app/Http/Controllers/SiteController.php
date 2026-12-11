@@ -9,6 +9,7 @@ use App\Models\SiteDomain;
 use App\Models\User;
 use App\Services\BillingService;
 use App\Services\DomainVerifier;
+use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\ResendDomainService;
 use App\Services\SiteProvisioningService;
@@ -32,7 +33,7 @@ class SiteController extends Controller
 
         $sites = ($isAdmin ? Site::query() : $user->sites())
             ->with(['currentUsage', 'environments', 'user', 'agency'])
-            ->withCount('environments')
+            ->withCount(['environments', 'queuedDeployments', 'openPilotTasks'])
             ->latest()
             ->paginate(12);
 
@@ -58,6 +59,7 @@ class SiteController extends Controller
             'githubRepositories' => $githubRepositories,
             'githubError' => $githubError,
             'phpVersions' => config('lifna.supported_php_versions'),
+            'starters' => Site::starters(),
         ]);
     }
 
@@ -65,14 +67,24 @@ class SiteController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        // The create form submits a single `starter` choice; `type` and
+        // `drupal_package` stay accepted so API-style posts keep working.
+        if (filled($request->input('starter'))) {
+            $starter = $request->string('starter')->toString();
+            $request->merge($starter === 'github'
+                ? ['type' => 'github']
+                : ['type' => 'new', 'drupal_package' => $starter]);
+        }
+
         $validated = $request->validate([
+            'starter' => ['nullable', 'string', Rule::in(['github', ...array_keys(Site::starters())])],
             'name' => ['required', 'string', 'max:80'],
             'slug' => ['required', 'string', 'max:63', 'unique:sites', 'regex:/^[a-z0-9\-]+$/'],
             'type' => ['required', 'in:new,github'],
             'github_repository' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/'],
             'git_default_branch' => ['nullable', 'string', 'max:100'],
             'git_develop_branch' => ['nullable', 'string', 'max:100'],
-            'drupal_package' => ['nullable', 'in:drupal/cms,drupal/recommended-project'],
+            'drupal_package' => ['nullable', Rule::in(array_keys(Site::starters()))],
             'php_version' => ['nullable', Rule::in(config('lifna.supported_php_versions'))],
         ]);
 
@@ -850,18 +862,25 @@ class SiteController extends Controller
         }
     }
 
-    public function envVars(Request $request, string $slug)
+    public function envVars(Request $request, string $slug, EnvVariableOverview $overview)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        $envVars = $site->getEnvVarsDecrypted();
+        $rows = $overview->projectRows($site);
         $editKey = $request->string('edit')->toString();
 
-        return view('sites.env-vars', [
+        return view('env-vars.index', [
             'site' => $site,
-            'envVars' => $envVars,
-            'editKey' => array_key_exists($editKey, $envVars) ? $editKey : null,
+            'env' => null,
+            'scopes' => $overview->scopes($site),
+            'ownRows' => $rows,
+            'inheritedRows' => [],
+            'editKey' => in_array($editKey, array_column($rows, 'key'), true) ? $editKey : null,
+            'editIsOverride' => false,
+            'formAction' => route('sites.set-env-var', $site->slug),
+            'editUrl' => fn (string $key): string => route('sites.env-vars', ['slug' => $site->slug, 'edit' => $key]),
+            'deleteUrl' => fn (string $key): string => route('sites.delete-env-var', [$site->slug, $key]),
         ]);
     }
 

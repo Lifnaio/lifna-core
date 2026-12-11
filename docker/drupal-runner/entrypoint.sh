@@ -2,17 +2,24 @@
 set -e
 
 # Which Composer package to scaffold on first boot.
-#   drupal/cms                  — Drupal CMS (curated distribution, interactive installer)
-#   drupal/recommended-project  — bare Drupal core only
+#   drupal/cms                          — Drupal CMS (curated distribution, interactive installer)
+#   drupal/recommended-project          — bare Drupal core only
+#   centarro/commerce-kickstart-project — Commerce Kickstart (Drupal Commerce on core, recipe installer)
 PACKAGE="${LIFNA_DRUPAL_PACKAGE:-drupal/cms}"
 
-# Optional version constraint for the package above. Defaults to a known-good
-# pin so installs are reproducible — override with LIFNA_DRUPAL_VERSION='' or
-# a different constraint when you want to track a newer release. We pin
+# Optional version constraint for the package above. Lifna passes one per
+# starter; the fallbacks keep older provisioning code reproducible. We pin
 # Drupal CMS to 2.1.x because earlier untracked-version installs left half-
 # applied recipe wreckage on tenant sites; a fixed target lets the heal
 # script's recovery logic make assumptions about what should be present.
-PACKAGE_VERSION="${LIFNA_DRUPAL_VERSION-^2.1.0}"
+# The pin must be per package: a Drupal CMS constraint applied to core or
+# Kickstart names a version that does not exist and create-project fails.
+case "${PACKAGE}" in
+    drupal/cms) DEFAULT_PACKAGE_VERSION="^2.1.0" ;;
+    centarro/commerce-kickstart-project) DEFAULT_PACKAGE_VERSION="^5.2" ;;
+    *) DEFAULT_PACKAGE_VERSION="" ;;
+esac
+PACKAGE_VERSION="${LIFNA_DRUPAL_VERSION-${DEFAULT_PACKAGE_VERSION}}"
 PACKAGE_SPEC="${PACKAGE}${PACKAGE_VERSION:+:${PACKAGE_VERSION}}"
 
 # AUTO_INSTALL=1 → run drush site:install with a default profile (skips interactive wizard).
@@ -27,6 +34,8 @@ if [ -n "${LIFNA_INSTALL_PROFILE:-}" ]; then
     INSTALL_PROFILE="${LIFNA_INSTALL_PROFILE}"
 elif [ "${PACKAGE}" = "drupal/cms" ]; then
     INSTALL_PROFILE="drupal_cms_installer"
+elif [ "${PACKAGE}" = "centarro/commerce-kickstart-project" ]; then
+    INSTALL_PROFILE="commerce_kickstart"
 else
     INSTALL_PROFILE="standard"
 fi
@@ -70,19 +79,46 @@ if [ ! -f composer.json ]; then
         chown -R www-data:www-data /var/www/html
         echo "[lifna] Git import complete. Complete Drupal install or import a database in the browser."
     else
-        # ----- New Drupal CMS scaffold flow -----
+        # ----- New site scaffold flow (Drupal CMS, core or Commerce Kickstart) -----
         echo "[lifna] First boot — scaffolding ${PACKAGE_SPEC}..."
+        # Each attempt gets a fresh scratch directory. A restart keeps the
+        # container's /tmp, so a reused fixed path left by a failed attempt made
+        # every retry die with "Project directory is not empty" and pushed the
+        # original composer error out of the logs Lifna shows.
+        rm -rf /tmp/drupal /tmp/lifna-scaffold.*
+        SCAFFOLD_ROOT="$(mktemp -d /tmp/lifna-scaffold.XXXXXX)"
+        chown www-data:www-data "${SCAFFOLD_ROOT}"
+        SCAFFOLD_DIR="${SCAFFOLD_ROOT}/project"
         # --no-cache: bypass any stale packagist metadata so we always resolve
         #             against current packagist when no version is pinned.
         # --prefer-dist: skip git history when downloading.
+        # --no-install: bin-dir must be normalised before dependencies install.
         # No global stability flag set, so without a pinned version composer
         # picks the highest *stable* match.
-        sudo -u www-data -E composer create-project --no-interaction --no-cache --prefer-dist "${PACKAGE_SPEC}" /tmp/drupal
+        if ! sudo -u www-data -E composer create-project --no-interaction --no-cache --prefer-dist --no-install "${PACKAGE_SPEC}" "${SCAFFOLD_DIR}"; then
+            echo "[lifna] ERROR: composer create-project ${PACKAGE_SPEC} failed; see the composer output above."
+            rm -rf "${SCAFFOLD_ROOT}"
+            exit 1
+        fi
+        # Lifna, the heal script and exports all call vendor/bin/drush, but
+        # Commerce Kickstart sets bin-dir to bin/.
+        if [ "$(sudo -u www-data composer config --working-dir="${SCAFFOLD_DIR}" bin-dir 2>/dev/null)" != "vendor/bin" ]; then
+            sudo -u www-data composer config --working-dir="${SCAFFOLD_DIR}" bin-dir vendor/bin
+            echo "[lifna] Set Composer bin-dir to vendor/bin."
+        fi
+        # A throwaway cache keeps --no-cache's fresh-metadata behaviour, but
+        # Composer's GitDriver refuses to run with caching disabled, and
+        # Commerce Kickstart pulls one package from a VCS repository.
+        if ! sudo -u www-data -E env COMPOSER_CACHE_DIR="${SCAFFOLD_ROOT}/cache" composer install --no-interaction --prefer-dist --working-dir="${SCAFFOLD_DIR}"; then
+            echo "[lifna] ERROR: composer install for ${PACKAGE_SPEC} failed; see the composer output above."
+            rm -rf "${SCAFFOLD_ROOT}"
+            exit 1
+        fi
         shopt -s dotglob
-        mv /tmp/drupal/* /var/www/html/
-        rmdir /tmp/drupal
+        mv "${SCAFFOLD_DIR}"/* /var/www/html/
+        rm -rf "${SCAFFOLD_ROOT}"
 
-        # drupal/cms ships drush; only add it if missing
+        # Drupal CMS and Commerce Kickstart ship drush; only add it if missing
         if [ ! -f vendor/bin/drush ]; then
             sudo -u www-data -E composer require --no-interaction --working-dir=/var/www/html drush/drush
         fi
@@ -153,6 +189,13 @@ elif [ ! -f "${DRUPAL_DOCROOT}/index.php" ] && [ -f /var/www/html/index.php ] &&
     DRUPAL_DOCROOT="/var/www/html"
     sed -ri 's!/var/www/html/web!/var/www/html!g' /etc/apache2/sites-available/000-default.conf /etc/apache2/apache2.conf
     echo "[lifna] Detected legacy root Drupal docroot; Apache will serve /var/www/html."
+fi
+
+# lifna.settings.php defaults config_sync_directory to ../config/sync. The
+# Drupal installer re-asks for the database unless that directory exists.
+if [ -d "${DRUPAL_DOCROOT}/core" ]; then
+    mkdir -p "${DRUPAL_DOCROOT}/../config/sync"
+    chown www-data:www-data "${DRUPAL_DOCROOT}/../config" "${DRUPAL_DOCROOT}/../config/sync" 2>/dev/null || true
 fi
 
 # Docker health checks should only prove Apache can serve this tenant. Drupal

@@ -1,5 +1,5 @@
 <x-app-layout :title="$site->name . ' — Usage'" :currentSite="$site">
-    <x-page-header title="Usage" icon="lucide:bar-chart-3" :subtitle="'Visitors, storage growth, and deploy activity over the last ' . $days . ' days.'" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Usage']]">
+    <x-page-header title="Usage" icon="lucide:bar-chart-3" :subtitle="'Plan limits, add-ons, visitors, storage growth, and deploy activity over the last ' . $days . ' days.'" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Usage']]">
         <x-slot:actions>
             <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5">
                 @foreach ([7, 30, 60, 90] as $opt)
@@ -94,18 +94,28 @@
             [
                 'label' => 'Current storage',
                 'value' => $storageSeries->isNotEmpty() ? number_format($stats['current_storage_mb'], 1) . ' MB' : '—',
-                'sub' => $storageSeries->isNotEmpty() ? 'DB + files' : 'not available yet',
+                'sub' => $storageSeries->isNotEmpty()
+                    ? 'DB + files, of ' . number_format($storage['quota_mb'] / 1024, 1) . ' GB allowance'
+                    : 'not available yet',
                 'icon' => 'lucide:hard-drive',
                 'tone' => 'purple',
             ],
         ];
 
         if ($site->hasBunnyCdn()) {
-            array_splice($statCards, 2, 0, [
+            array_splice($statCards, 0, 0, [
                 [
                     'label' => 'Visitors this month',
                     'value' => $stats['current_unique_visitors'] === null ? '—' : number_format($stats['current_unique_visitors']),
-                    'sub' => $stats['current_unique_visitors'] === null ? 'not reported by CDN' : 'unique visitors',
+                    'sub' =>
+                        $stats['current_unique_visitors'] === null
+                            ? 'counted daily from CDN logs, first count pending'
+                            : ($stats['visitor_allowance'] > 0
+                                ? number_format(($stats['current_unique_visitors'] / $stats['visitor_allowance']) * 100, 0) .
+                                    '% of ' .
+                                    number_format($stats['visitor_allowance']) .
+                                    ' in plan'
+                                : 'unique visitors'),
                     'icon' => 'lucide:user-round-check',
                     'tone' => 'info',
                 ],
@@ -131,6 +141,8 @@
             ]);
         }
     @endphp
+
+    @include('sites._usage_plan_card')
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         @foreach ($statCards as $stat)

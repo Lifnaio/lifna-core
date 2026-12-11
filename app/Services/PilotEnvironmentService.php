@@ -15,7 +15,7 @@ use RuntimeException;
 
 class PilotEnvironmentService
 {
-    public function __construct(private readonly SiteProvisioningService $provisioner, private readonly TraefikRouter $router) {}
+    public function __construct(private readonly SiteProvisioningService $provisioner, private readonly TraefikRouter $router, private readonly EnvironmentService $environments) {}
 
     public function queueStart(PilotTask $task, User $user): void
     {
@@ -50,5 +50,36 @@ class PilotEnvironmentService
         }
         $environment->update(['status' => 'paused', 'health_ok' => false, 'health_message' => 'Inactive. Start manually to preview this update.']);
         $this->router->regenerate();
+    }
+
+    /** Deletes the run's preview (container, files and database). Returns false while a Pilot job still holds the run. */
+    public function discard(PilotTask $task, string $message): bool
+    {
+        $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
+        if (! $lock->get()) {
+            return false;
+        }
+        try {
+            $task->refresh();
+            $environment = $task->environment;
+            if (! $environment instanceof Environment) {
+                return true;
+            }
+            if ($environment->type !== 'update' || $environment->site_id !== $task->site_id) {
+                throw new RuntimeException("Environment {$environment->id} is not a Pilot preview for run #{$task->id}; refusing to delete it.");
+            }
+            $this->environments->deleteEnvironment($environment);
+            $task->update(['environment_id' => null]);
+            $task->events()->create([
+                'site_id' => $task->site_id,
+                'type' => 'environment_cleaned',
+                'status' => 'complete',
+                'message' => $message,
+            ]);
+
+            return true;
+        } finally {
+            $lock->release();
+        }
     }
 }

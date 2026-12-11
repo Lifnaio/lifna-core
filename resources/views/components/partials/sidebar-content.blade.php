@@ -69,9 +69,27 @@
                         <iconify-icon icon="lucide:globe"
                             class="flex-shrink-0 text-base {{ $isCurrentProject ? 'text-purple-600' : 'text-slate-400' }}"></iconify-icon>
                         <span class="truncate">{{ $s->name }}</span>
-                        @if ($s->id === $contextSite->id)
-                            <iconify-icon icon="lucide:check" class="ml-auto flex-shrink-0 text-purple-700"></iconify-icon>
-                        @endif
+                        <span class="ml-auto flex flex-shrink-0 items-center gap-1">
+                            @if ($s->open_pilot_tasks_count > 0)
+                                <span data-switcher-security
+                                    title="{{ $s->open_pilot_tasks_count }} security {{ \Illuminate\Support\Str::plural('update', $s->open_pilot_tasks_count) }} open"
+                                    class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                                    <iconify-icon icon="lucide:shield-alert" class="text-xs" aria-hidden="true"></iconify-icon>
+                                    <span class="sr-only">{{ $s->open_pilot_tasks_count }} security
+                                        {{ \Illuminate\Support\Str::plural('update', $s->open_pilot_tasks_count) }} open</span>
+                                </span>
+                            @endif
+                            @if ($s->queued_deployments_count > 0)
+                                <span data-switcher-deploy title="Deploy ready"
+                                    class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-purple-700 text-white">
+                                    <iconify-icon icon="lucide:rocket" class="text-xs" aria-hidden="true"></iconify-icon>
+                                    <span class="sr-only">Deploy ready</span>
+                                </span>
+                            @endif
+                            @if ($isCurrentProject)
+                                <iconify-icon icon="lucide:check" class="text-purple-700"></iconify-icon>
+                            @endif
+                        </span>
                     </a>
                 @endforeach
                 <div class="border-t border-slate-100">
@@ -124,23 +142,32 @@
                         </span>
                         <span class="truncate">{{ $item['label'] }}</span>
                         @if (($item['badge'] ?? 0) > 0)
-                            <span
-                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800 ring-1 ring-purple-200"
-                                aria-label="{{ $item['badge'] }} updates found">{{ $item['badge'] }}</span>
+                            @if (($item['badgeTone'] ?? null) === 'deploy')
+                                <span data-nav-deploy-ready title="{{ $item['badgeLabel'] }}"
+                                    class="ml-auto inline-flex items-center gap-1 rounded-full bg-purple-700 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white"
+                                    aria-label="{{ $item['badgeLabel'] }}">
+                                    <iconify-icon icon="lucide:rocket" class="text-[11px]"></iconify-icon>{{ $item['badge'] }}
+                                </span>
+                            @else
+                                <span
+                                    class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800 ring-1 ring-purple-200"
+                                    aria-label="{{ $item['badgeLabel'] ?? $item['badge'] . ' updates found' }}">{{ $item['badge'] }}</span>
+                            @endif
                         @endif
                     </a>
                 @endforeach
                 @foreach ($pilotNav as $item)
                     <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
+                        title="{{ $item['badge'] > 0 ? $item['label'] . ': ' . $item['badgeLabel'] : $item['label'] }}"
                         class="{{ $navLinkBase }} {{ $item['active'] ? $navLinkActive : $navLinkInactive }}">
                         <span class="{{ $navIconBase }} {{ $item['active'] ? $navIconActive : $navIconInactive }}">
-                            <iconify-icon icon="lucide:shield-check" class="text-lg"></iconify-icon>
+                            <iconify-icon icon="{{ $item['icon'] }}" class="text-lg"></iconify-icon>
                         </span>
-                        <span class="truncate">Security updates</span>
-                        @if (($item['badge'] ?? 0) > 0)
-                            <span
-                                class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-bold leading-none text-purple-800"
-                                aria-label="{{ $item['badge'] }} updates found">{{ $item['badge'] }}</span>
+                        <span class="truncate">{{ $item['label'] }}</span>
+                        @if ($item['badge'] > 0)
+                            <span data-nav-badge data-severity="{{ $item['severity'] ?? 'unrated' }}"
+                                class="ml-auto inline-flex h-5 min-w-5 flex-shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none shadow-sm {{ $item['badgeTone'] }}"
+                                aria-label="{{ $item['badgeLabel'] }}">{{ $item['badge'] > 99 ? '99+' : $item['badge'] }}</span>
                         @endif
                     </a>
                 @endforeach

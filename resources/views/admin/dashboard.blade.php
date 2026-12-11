@@ -36,6 +36,13 @@
                 'tone' => $stats['failed_deploys_24h'] > 0 ? 'danger' : 'success',
             ],
             [
+                'label' => 'Backup failures 24h',
+                'value' => $stats['failed_backups_24h'],
+                'sub' => $stats['unverified_backups'] . ' awaiting verification',
+                'icon' => 'lucide:archive-x',
+                'tone' => $stats['failed_backups_24h'] > 0 ? 'danger' : 'success',
+            ],
+            [
                 'label' => 'Projected MRR',
                 'value' => '£' . number_format($stats['projected_mrr_pence'] / 100, 0),
                 'sub' => $stats['active_sites'] . ' × £' . number_format(config('lifna.base_price_pence') / 100, 0),
@@ -150,6 +157,36 @@
                     class="text-xs text-purple-700 hover:text-purple-900 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded px-1">Review
                     →</a></x-slot:actions>
             <x-empty-state icon="lucide:percent" title="Discount queue" description="Review pending agency discount requests." />
+        </x-card>
+
+        <x-card title="Backup status" padding="p-0">
+            <div class="px-5 py-3 border-b border-slate-100 text-xs text-slate-600">
+                Control plane:
+                @if ($controlPlaneBackup)
+                    <span
+                        class="font-medium {{ $controlPlaneBackup->status === 'complete' ? 'text-emerald-700' : 'text-red-700' }}">{{ $controlPlaneBackup->status }}</span>
+                    · {{ $controlPlaneBackup->verified_at ? 'integrity verified' : 'not verified' }}
+                    · {{ $controlPlaneBackup->created_at->diffForHumans() }}
+                @else
+                    <span class="font-medium text-amber-700">no snapshot yet</span>
+                @endif
+            </div>
+            @if ($recentBackups->isEmpty())
+                <x-empty-state icon="lucide:archive" title="No backup history" />
+            @else
+                <ul class="divide-y divide-slate-100">
+                    @foreach ($recentBackups as $backup)
+                        <li class="px-5 py-2.5 text-sm flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="font-medium text-slate-900 truncate">{{ $backup->site?->name }} / {{ $backup->environment?->name }}</p>
+                                <p class="text-xs text-slate-500">{{ ucfirst($backup->retention_tier) }} ·
+                                    {{ $backup->verified_at ? 'integrity verified' : 'not verified' }} · {{ $backup->created_at->diffForHumans() }}</p>
+                            </div>
+                            <x-badge :tone="$backup->status === 'complete' && $backup->offsite_status === 'complete' ? 'success' : 'danger'">{{ $backup->status === 'complete' ? $backup->offsite_status : $backup->status }}</x-badge>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         </x-card>
     </div>
 

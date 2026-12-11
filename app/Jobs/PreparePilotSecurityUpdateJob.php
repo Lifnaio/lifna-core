@@ -132,6 +132,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $task->transitionTo(PilotTaskState::EnvironmentBuilding, 'Temporary security environment is building.');
                 if (! $provisioner->createEnvironment($site, $environment)) {
                     $freshEnvironment = $environment->fresh();
+                    $this->assertPatchesApply($freshEnvironment instanceof Environment ? (string) $freshEnvironment->health_message : '');
                     throw new RuntimeException($freshEnvironment instanceof Environment && filled($freshEnvironment->health_message) ? $freshEnvironment->health_message : 'Environment build failed.');
                 }
 
@@ -364,15 +365,52 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         );
     }
 
-    /** @return list<string> */
-    private function configStatus(SiteProvisioningService $provisioner, Environment $environment): array
+    /**
+     * Fingerprints every stored config object, collections included, straight from the
+     * config table. Comparing `config:status` lines missed update hooks that changed config
+     * production had already drifted on, and a full `config:export` per snapshot failed on
+     * some sites.
+     *
+     * @return array<string, string>
+     */
+    private function configSnapshot(SiteProvisioningService $provisioner, Environment $environment): array
     {
-        $result = $provisioner->runBuildCommand($environment, 'vendor/bin/drush config:status --format=json');
+        $php = 'foreach (\\Drupal::database()->query("SELECT collection, name, data FROM {config}") as $row) { '
+            . 'echo sha1($row->data), "  ", $row->collection === "" ? "" : str_replace(".", "/", $row->collection) . "/", $row->name, PHP_EOL; }';
+        $result = $provisioner->runBuildCommand($environment, "vendor/bin/drush php:eval '{$php}' 2>&1");
+        $output = trim((string) ($result['output'] ?? ''));
         if (! ($result['success'] ?? false)) {
-            throw new RuntimeException('Could not read Drupal config status: ' . substr((string) ($result['output'] ?? ''), 0, 2000));
+            throw new RuntimeException('Could not read Drupal config: ' . ($output !== '' ? substr($output, 0, 2000) : 'drush exited with code ' . ($result['exit_code'] ?? 'unknown') . ' and no output.'));
         }
 
-        return $this->configChangesFromOutput(trim((string) $result['output']));
+        preg_match_all('/^([0-9a-f]{40})  (\S+)$/m', $output, $matches, PREG_SET_ORDER);
+        if ($matches === []) {
+            throw new RuntimeException('Could not read Drupal config: the config table returned no rows. ' . substr($output, 0, 2000));
+        }
+
+        return collect($matches)->mapWithKeys(fn (array $match): array => [$match[2] => $match[1]])->all();
+    }
+
+    /**
+     * @param  array<string, string>  $before
+     * @param  array<string, string>  $after
+     * @return list<string>
+     */
+    private function configSnapshotChanges(array $before, array $after): array
+    {
+        $changes = [];
+        foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $name) {
+            $changes[] = match (true) {
+                ! isset($before[$name]) => "{$name} (added)",
+                ! isset($after[$name]) => "{$name} (removed)",
+                $before[$name] !== $after[$name] => "{$name} (changed)",
+                default => null,
+            };
+        }
+        $changes = array_values(array_filter($changes));
+        sort($changes);
+
+        return $changes;
     }
 
     /**
@@ -397,8 +435,8 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $copies = implode(' ', array_map(escapeshellarg(...), $names));
         $script = 'set -e; sync=$(vendor/bin/drush php:eval \'echo realpath(\\Drupal\\Core\\Site\\Settings::get("config_sync_directory") ?? "");\'); '
             . 'if [ -z "$sync" ] || ! ls "$sync"/*.yml >/dev/null 2>&1; then echo "lifna:no-config-sync"; exit 0; fi; '
-            . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null 2>&1; '
-            . 'for name in ' . $copies . '; do if [ -f "$dest/$name.yml" ]; then cp "$dest/$name.yml" "$sync/$name.yml"; else rm -f "$sync/$name.yml"; fi; done; '
+            . 'dest=$(mktemp -d); vendor/bin/drush config:export --destination="$dest" -y >/dev/null; '
+            . 'for name in ' . $copies . '; do if [ -f "$dest/$name.yml" ]; then mkdir -p "$(dirname "$sync/$name.yml")"; cp "$dest/$name.yml" "$sync/$name.yml"; else rm -f "$sync/$name.yml"; fi; done; '
             . 'rm -rf "$dest"; git reset --quiet; git add -A -- "$sync"';
         $export = $provisioner->runBuildCommand($environment, $script);
         $this->assertSuccessful($export, 'Config export');
@@ -530,13 +568,19 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             throw new RuntimeException('Production data sync failed: source snapshot did not include database and files archives.');
         }
 
-        $dbRestore = $provisioner->restoreDatabase($target, $snapshot->db_path);
-        $this->assertSuccessful($dbRestore, 'Production database restore');
+        // The snapshot only exists to seed this preview; kept for the full retention
+        // window, one full production copy per Pilot run filled the disk.
+        try {
+            $dbRestore = $provisioner->restoreDatabase($target, $snapshot->db_path);
+            $this->assertSuccessful($dbRestore, 'Production database restore');
 
-        $filesRestore = $provisioner->restoreFiles($target, $snapshot->files_path);
-        $this->assertSuccessful($filesRestore, 'Production files restore');
+            $filesRestore = $provisioner->restoreFiles($target, $snapshot->files_path);
+            $this->assertSuccessful($filesRestore, 'Production files restore');
+        } finally {
+            $backups->discardBackup($snapshot);
+        }
 
-        $before = $this->configStatus($provisioner, $target);
+        $before = $this->configSnapshot($provisioner, $target);
         $updates = $provisioner->runDrushCommand($target, 'updb -y');
         $this->validation($task, 'database_update_run', $updates);
         if (! ($updates['success'] ?? false)) {
@@ -544,7 +588,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
             throw new PilotNeedsReviewException('drush updb failed on a copy of production: ' . substr(is_scalar($output) ? (string) $output : '', 0, 2000));
         }
-        $this->exportUpdatedConfig($task, $provisioner, $target, array_values(array_diff($this->configStatus($provisioner, $target), $before)));
+        $this->exportUpdatedConfig($task, $provisioner, $target, $this->configSnapshotChanges($before, $this->configSnapshot($provisioner, $target)));
         $cache = $provisioner->runDrushCommand($target, 'cache:rebuild');
         $this->assertSuccessful($cache, 'Drupal cache rebuild after production data sync');
 
@@ -593,6 +637,8 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             try {
                 app(GitHubService::class)->mergeSecurityPullRequest($task->refresh());
                 $task->transitionTo(PilotTaskState::Resolved, 'GitHub CI passed and the security update pull request was merged.');
+                // Queued, not run here: this job holds the run's lock, so the discard waits until it finishes.
+                DiscardPilotEnvironmentJob::dispatch($task->id, 'Temporary security environment deleted now that the pull request is merged.')->onQueue('provisioning');
 
                 return;
             } catch (\Throwable $exception) {
@@ -1012,7 +1058,23 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     {
         if (! ($result['success'] ?? false)) {
             $output = $result['output'] ?? '';
+            $this->assertPatchesApply(is_scalar($output) ? (string) $output : '');
             throw new RuntimeException("{$step} failed: " . substr(is_scalar($output) ? (string) $output : '', 0, 2000));
         }
+    }
+
+    /**
+     * A composer-patches failure means the site no longer builds from its own composer
+     * files (usually a patch URL whose content changed upstream). Retrying cannot fix it,
+     * and Pilot must not drop a patch the site relies on.
+     */
+    private function assertPatchesApply(string $output): void
+    {
+        if (preg_match('/Cannot apply patch\s+(.+?)\s*\((https?:\/\/[^)]+)\)/s', $output, $match) !== 1) {
+            return;
+        }
+
+        $url = (string) preg_replace('/\s+/', '', $match[2]);
+        throw new PilotNeedsReviewException("Composer could not apply the patch \"{$match[1]}\" from {$url}, so the site does not build from its own composer files. Production would fail the same way on its next build. Pin the patch (for example, commit the .diff to the repository) or remove it, then rerun Pilot.");
     }
 }

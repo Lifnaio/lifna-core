@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Schedule;
 
+// Control-plane snapshot runs first so application state is recoverable independently.
+Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping();
+
 // Daily automated backups at 2 AM
 Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping();
 
 // Mirror local backup archives to off-host Object Storage after the backup window
-Schedule::command('lifna:sync-backups-offsite')->dailyAt('03:30')->withoutOverlapping();
+Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping();
 
 // Pilot audits nightly; unique jobs and finding constraints make retries safe.
 Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer();

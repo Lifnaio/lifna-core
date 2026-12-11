@@ -7,14 +7,17 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * @property array<string, string>|null $offsite_paths
+ */
 class Backup extends Model
 {
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'site_id', 'environment_id', 'created_by', 'type', 'status',
-        'storage_disk', 'db_path', 'files_path', 'private_files_path',
-        'size_bytes', 'checksum', 'notes', 'expires_at', 'deleted_at_storage',
+        'retention_tier', 'storage_disk', 'offsite_status', 'offsite_paths', 'db_path', 'files_path', 'private_files_path',
+        'size_bytes', 'checksum', 'integrity_checksum', 'notes', 'expires_at', 'deleted_at_storage', 'verified_at', 'restore_tested_at',
     ];
 
     #[\Override]
@@ -23,6 +26,9 @@ class Backup extends Model
         return [
             'expires_at' => 'datetime',
             'deleted_at_storage' => 'datetime',
+            'verified_at' => 'datetime',
+            'restore_tested_at' => 'datetime',
+            'offsite_paths' => 'array',
         ];
     }
 

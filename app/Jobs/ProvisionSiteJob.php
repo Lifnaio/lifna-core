@@ -56,7 +56,7 @@ class ProvisionSiteJob implements ShouldQueue
             $action->startStep('runtime', 15, 'Preparing runtime and services…');
             $provisioner->provisionSite($site);
 
-            $action->startStep('environment', 35, 'Creating production environment (Drupal CMS scaffold — typically 1–3 minutes)…');
+            $action->startStep('environment', 35, 'Creating production environment (Drupal scaffold — typically 1–3 minutes)…');
             $prodEnv = $environmentService->createProductionEnvironment($site);
             $action->progress(75, "Production environment ready at {$prodEnv->url}.");
 

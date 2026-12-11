@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Enums\PilotTaskState;
+use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
 use App\Jobs\SecurityUpdateCheckJob;
-use App\Models\Environment;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\SecurityAudit;
@@ -80,7 +80,7 @@ class PilotSecurityService
                 foreach ($covered as ['task' => $coveringTask, 'findings' => $coveredFindings]) {
                     $count = count($coveredFindings);
                     $summary[] = $count . ' already in run #' . $coveringTask->id;
-                    $this->event($site, $coveringTask, 'advisories_already_covered', 'covered', $count . ' ' . Str::plural('advisory', $count) . " found by this audit {$this->verb($count)} already being handled by run #{$coveringTask->id}.", [
+                    $this->event($site, $coveringTask, 'advisories_already_covered', 'covered', 'A new audit found ' . $count . ' ' . Str::plural('advisory', $count) . ' that this run already covers.', [
                         'advisories' => collect($coveredFindings)->pluck('advisory_id')->values()->all(),
                     ]);
                 }
@@ -147,7 +147,7 @@ class PilotSecurityService
             $task->transitionTo(PilotTaskState::Cancelled, "Run cancelled by {$user->name}.", ['user_id' => $user->id]);
         });
 
-        $this->pauseEnvironment($task->refresh());
+        $this->discardEnvironment($task->refresh(), "Temporary security environment deleted after {$user->name} cancelled the run.");
     }
 
     /** Replaces a stuck run with a fresh one (new branch and preview) for the same advisories. */
@@ -186,28 +186,17 @@ class PilotSecurityService
             return $replacement;
         });
 
-        $this->pauseEnvironment($task->refresh());
+        $this->discardEnvironment($task->refresh(), "Temporary security environment deleted; run #{$replacement->id} builds a fresh one.");
 
         return $replacement;
     }
 
-    private function pauseEnvironment(PilotTask $task): void
+    private function discardEnvironment(PilotTask $task, string $message): void
     {
-        $environment = $task->environment;
-        if (! $environment instanceof Environment || $environment->status === 'paused') {
+        if ($task->environment_id === null) {
             return;
         }
-
-        try {
-            app(PilotEnvironmentService::class)->pause($environment);
-        } catch (\Throwable $exception) {
-            Log::warning('Could not pause Pilot environment after a manual run change', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
-        }
-    }
-
-    private function verb(int $count): string
-    {
-        return $count === 1 ? 'is' : 'are';
+        DiscardPilotEnvironmentJob::dispatch($task->id, $message)->onQueue('provisioning');
     }
 
     /** @param list<array{package: string, advisory_id: string, cve: string|null}> $advisories */

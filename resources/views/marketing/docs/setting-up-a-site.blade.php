@@ -83,9 +83,9 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Drupal package</td>
-                                <td class="px-4 py-3 text-slate-600">Drupal CMS or Drupal core</td>
-                                <td class="px-4 py-3 text-slate-600">New sites can start from <code>drupal/cms</code> or
-                                    <code>drupal/recommended-project</code>.
+                                <td class="px-4 py-3 text-slate-600">Drupal CMS, Commerce Kickstart or Drupal core</td>
+                                <td class="px-4 py-3 text-slate-600">New sites can start from <code>drupal/cms</code>,
+                                    <code>centarro/commerce-kickstart-project</code> or <code>drupal/recommended-project</code>.
                                 </td>
                             </tr>
                             <tr>

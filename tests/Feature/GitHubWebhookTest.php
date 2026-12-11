@@ -171,3 +171,24 @@ test('github push to automatic environment dispatches a deploy job', function ()
         ->and($action->metadata['deployment_status'])->toBe('deploying')
         ->and($action->metadata['commit_url'])->toBe('https://github.com/acme/settle-railway/commit/def456');
 });
+
+test('github branch deletion push does not queue a deployment', function (): void {
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'feature-translations',
+        'branch' => 'feature-translations',
+        'deploy_mode' => 'manual',
+    ]);
+    $payload = [...githubWebhookPayload(sha: str_repeat('0', 40)), 'deleted' => true, 'head_commit' => null];
+
+    $this->postJson(route('api.github.webhook'), $payload, githubWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ok' => true, 'ignored' => true]);
+
+    expect(Deployment::where('environment_id', $env->id)->exists())->toBeFalse();
+});

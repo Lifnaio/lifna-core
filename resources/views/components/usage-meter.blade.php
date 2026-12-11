@@ -3,6 +3,7 @@
     'used', // float, in same units as quota
     'quota', // float
     'unit' => 'MB',
+    'decimals' => 1,
     'segments' => null, // optional [['label' => 'DB', 'value' => 12.4, 'tone' => 'primary'], …]
 ])
 @php
@@ -19,7 +20,7 @@
     <div class="flex items-center justify-between text-xs text-slate-500">
         <span class="font-medium text-slate-700">{{ $label }}</span>
         <span class="{{ $hard ? 'text-red-700 font-semibold' : ($warn ? 'text-amber-700 font-semibold' : 'text-slate-600') }}">
-            {{ number_format($used, 1) }} / {{ number_format($quota) }} {{ $unit }} · {{ number_format(min($pct, 9.99) * 100, 0) }}%
+            {{ number_format($used, $decimals) }} / {{ number_format($quota) }} {{ $unit }} · {{ number_format(min($pct, 9.99) * 100, 0) }}%
         </span>
     </div>
     <div class="mt-1.5 h-2 bg-slate-100 rounded-full overflow-hidden flex">

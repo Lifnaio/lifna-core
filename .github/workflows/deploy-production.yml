@@ -276,13 +276,29 @@ jobs:
               } >&2
             }
 
+            # php-fpm keeps serving traffic while caches rebuild, so a request can
+            # compile a view as www-data (mode 0644) after optimize:clear. view:cache
+            # then can't overwrite it. Clearing and retrying closes that window, and
+            # Laravel compiles any view still missing on first request.
+            cache_views() {
+              local attempt
+              for attempt in 1 2 3; do
+                if php artisan view:clear && php artisan view:cache; then
+                  return 0
+                fi
+                echo "!! view:cache attempt ${attempt} failed; retrying" >&2
+                sleep 2
+              done
+              echo "!! view:cache failed 3 times; views will compile on first request" >&2
+            }
+
             refresh_app() {
               cd "$APP_DIR"
               composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
               php artisan optimize:clear
               php artisan config:cache
               php artisan route:cache
-              php artisan view:cache
+              cache_views
               sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
               restart_queues
             }
@@ -309,6 +325,7 @@ jobs:
                 return
               fi
               if [ -z "$CURRENT_SHA" ] || [ "$ROLLBACK_STARTED" -eq 1 ]; then
+                php artisan up || true
                 exit "$status"
               fi
 
@@ -321,6 +338,7 @@ jobs:
               git reset --hard "$CURRENT_SHA"
               rm -f public/index.html public/index.htm
               refresh_app
+              php artisan up
               smoke_check
               echo "!! Rollback complete; original deploy error still reported."
               exit "$status"
@@ -406,6 +424,31 @@ jobs:
               } > docker/traefik/dynamic/nginx.yml
             }
 
+            # Every deploy writes a DB dump and rebuilds the runner images, and nothing
+            # ever removed them, so the disk filled up and took every tenant site down.
+            reclaim_disk() {
+              local backup_dir
+              backup_dir="$(dirname "$APP_DIR")/deploy-backups"
+              if [ -d "$backup_dir" ]; then
+                ls -1t "$backup_dir"/lifna-*.sql.gz 2>/dev/null | tail -n +6 | xargs -r rm -f --
+              fi
+              docker image prune -f >/dev/null 2>&1 || true
+              docker builder prune -f --filter until=72h >/dev/null 2>&1 || true
+            }
+
+            require_free_disk() {
+              local free_kb min_kb
+              min_kb=$((3 * 1024 * 1024))
+              free_kb="$(df -Pk "$APP_DIR" | awk 'NR == 2 { print $4 }')"
+              echo "==> Free disk: $((free_kb / 1024)) MB"
+              if [ "${free_kb:-0}" -lt "$min_kb" ]; then
+                echo "Less than 3 GB free on the production host after cleanup. Free space before deploying:" >&2
+                df -h >&2
+                docker system df >&2 || true
+                exit 1
+              fi
+            }
+
             fetch_main() {
               if [ -z "${GH_REPO_TOKEN:-}" ]; then
                 git fetch origin main
@@ -417,6 +460,10 @@ jobs:
               git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_header}" \
                 fetch https://github.com/c-archer/Lifna.git main:refs/remotes/origin/main
             }
+
+            echo "==> Reclaiming disk space"
+            reclaim_disk
+            require_free_disk
 
             echo "==> Fetching latest main"
             fetch_main
@@ -436,6 +483,22 @@ jobs:
             fi
 
             DEPLOY_TARGET_SHA="$(git rev-parse origin/main)"
+
+            # Build from the target commit while the old code still serves traffic,
+            # so the slowest step stays outside the maintenance window.
+            echo "==> Rebuilding Drupal runner"
+            RUNNER_BUILD_DIR="$(mktemp -d)"
+            git archive "$DEPLOY_TARGET_SHA" docker/drupal-runner | tar -x -C "$RUNNER_BUILD_DIR"
+            "$RUNNER_BUILD_DIR/docker/drupal-runner/build.sh"
+            rm -rf "$RUNNER_BUILD_DIR"
+            docker image prune -f >/dev/null 2>&1 || true
+
+            # Between the code reset and the cache rebuild, new code runs against old
+            # caches and an unmigrated schema, which surfaces as bare 500s. Serve the
+            # pre-rendered "updating" page instead; it auto-refreshes until we're back.
+            echo "==> Entering maintenance mode"
+            php artisan down --render=errors::503 --retry=15 --refresh=15
+
             git reset --hard "$DEPLOY_TARGET_SHA"
             rm -f public/index.html public/index.htm
 
@@ -459,10 +522,6 @@ jobs:
             echo "==> Deactivating legacy per-advisory Pilot previews"
             php artisan lifna:deactivate-legacy-pilot
 
-            echo "==> Rebuilding Drupal runner"
-            cd "$APP_DIR/docker/drupal-runner"
-            ./build.sh
-
             ensure_docker_access
 
             echo "==> Refreshing shell broker and verifying Docker socket access"
@@ -477,8 +536,11 @@ jobs:
             php artisan optimize:clear
             php artisan config:cache
             php artisan route:cache
-            php artisan view:cache
+            cache_views
             sudo -n /usr/bin/systemctl reload php8.3-fpm 2>/dev/null || true
+
+            echo "==> Leaving maintenance mode"
+            php artisan up
 
             echo "==> Verifying custom domains"
             php artisan lifna:verify-domains

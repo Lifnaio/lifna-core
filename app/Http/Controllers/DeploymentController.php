@@ -150,7 +150,7 @@ class DeploymentController extends Controller
         $site = $this->getSiteForUser($slug);
         /** @var Environment $env */
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
-        $queued = $env->queuedDeployments()->with('triggeredBy')->get();
+        $queued = $env->pendingDeployments()->with('triggeredBy')->get();
 
         $deployInProgress = $env->actions()->where('type', 'deploy')->whereIn('status', ['pending', 'running'])->exists();
 

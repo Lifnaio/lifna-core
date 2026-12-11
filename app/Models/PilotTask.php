@@ -16,16 +16,14 @@ class PilotTask extends Model
     public const int MAX_REPAIR_ATTEMPTS = 3;
 
     /** @var array<string, int> */
-    private const array SEVERITY_RANK = ['critical' => 4, 'high' => 3, 'medium' => 2, 'moderate' => 2, 'low' => 1];
-
     /** @var array<string, array{label: string, states: list<PilotTaskState>}> */
     private const array PROGRESS_STAGES = [
-        'queued' => ['label' => 'Queued', 'states' => [PilotTaskState::Detected]],
-        'branch' => ['label' => 'Creating branch', 'states' => [PilotTaskState::Planning, PilotTaskState::BranchCreated]],
-        'preview' => ['label' => 'Updating packages and copying production data', 'states' => [PilotTaskState::UpdateApplied, PilotTaskState::EnvironmentBuilding]],
-        'validation' => ['label' => 'Validating the update', 'states' => [PilotTaskState::Testing]],
-        'ci' => ['label' => 'Waiting for repository CI', 'states' => [PilotTaskState::CiPending]],
-        'done' => ['label' => 'Ready for review', 'states' => [PilotTaskState::ReadyForReview, PilotTaskState::Resolved]],
+        'queued' => ['label' => 'Queued', 'short' => 'Queued', 'states' => [PilotTaskState::Detected]],
+        'branch' => ['label' => 'Creating branch', 'short' => 'Branch', 'states' => [PilotTaskState::Planning, PilotTaskState::BranchCreated]],
+        'preview' => ['label' => 'Updating packages and copying production data', 'short' => 'Update', 'states' => [PilotTaskState::UpdateApplied, PilotTaskState::EnvironmentBuilding]],
+        'validation' => ['label' => 'Validating the update', 'short' => 'Validate', 'states' => [PilotTaskState::Testing]],
+        'ci' => ['label' => 'Waiting for repository CI', 'short' => 'CI', 'states' => [PilotTaskState::CiPending]],
+        'done' => ['label' => 'Ready for review', 'short' => 'Review', 'states' => [PilotTaskState::ReadyForReview, PilotTaskState::Resolved]],
     ];
 
     protected $attributes = [
@@ -99,7 +97,7 @@ class PilotTask extends Model
     /**
      * Stage timeline for the run page, derived from the state-change events.
      *
-     * @return list<array{key: string, label: string, status: 'done'|'current'|'stopped'|'pending', at: \Carbon\CarbonInterface|null}>
+     * @return list<array{key: string, label: string, short: string, status: 'done'|'current'|'stopped'|'pending', at: \Carbon\CarbonInterface|null}>
      */
     public function progress(): array
     {
@@ -131,12 +129,14 @@ class PilotTask extends Model
             $states = array_map(fn (PilotTaskState $state): string => $state->value, $stage['states']);
             $first = $changes->first(fn (PilotEvent $event): bool => in_array($event->status, $states, true));
             $label = $stage['label'];
+            $short = $stage['short'];
             if ($index === array_key_last(array_values(self::PROGRESS_STAGES)) && $this->state === PilotTaskState::Resolved) {
-                $label = 'Merged';
+                $label = $short = 'Merged';
             }
             $timeline[] = [
                 'key' => array_keys(self::PROGRESS_STAGES)[$index],
                 'label' => $label,
+                'short' => $short,
                 'status' => match (true) {
                     $index < $reached, $index === $reached && $finished => 'done',
                     $index === $reached && $stopped => 'stopped',
@@ -180,7 +180,7 @@ class PilotTask extends Model
     public function packageSummary(): string
     {
         $packages = $this->advisoryFindings()
-            ->sortBy(fn (SecurityFinding $finding): string => $this->severityRank($finding->severity) . $finding->package)
+            ->sortBy(fn (SecurityFinding $finding): string => (4 - $finding->severityRank()) . $finding->package)
             ->pluck('package')
             ->unique()
             ->values();
@@ -197,39 +197,20 @@ class PilotTask extends Model
     public function severityCounts(): array
     {
         return $this->advisoryFindings()
-            ->countBy(fn (SecurityFinding $finding): string => $this->normalisedSeverity($finding->severity))
-            ->sortBy(fn (int $count, string $severity): int => $this->severityRank($severity))
+            ->sortByDesc(fn (SecurityFinding $finding): int => $finding->severityRank())
+            ->countBy(fn (SecurityFinding $finding): string => $finding->normalisedSeverity())
             ->all();
     }
 
-    private function normalisedSeverity(?string $severity): string
-    {
-        $severity = strtolower(trim((string) $severity));
-        if ($severity === 'moderate') {
-            return 'medium';
-        }
-
-        return isset(self::SEVERITY_RANK[$severity]) ? $severity : 'unrated';
-    }
-
-    private function severityRank(?string $severity): int
-    {
-        return match ($this->normalisedSeverity($severity)) {
-            'critical' => 0,
-            'high' => 1,
-            'medium' => 2,
-            'low' => 3,
-            default => 4,
-        };
-    }
-
+    /** critical, high, medium or low; null when no advisory is rated. */
     public function highestSeverity(): ?string
     {
-        $severities = $this->advisoryFindings()
-            ->map(fn (SecurityFinding $finding): string => strtolower(trim((string) $finding->severity)))
-            ->filter(fn (string $severity): bool => isset(self::SEVERITY_RANK[$severity]));
+        $finding = $this->advisoryFindings()
+            ->filter(fn (SecurityFinding $finding): bool => $finding->severityRank() > 0)
+            ->sortByDesc(fn (SecurityFinding $finding): int => $finding->severityRank())
+            ->first();
 
-        return $severities->sortByDesc(fn (string $severity): int => self::SEVERITY_RANK[$severity])->first();
+        return $finding instanceof SecurityFinding ? $finding->normalisedSeverity() : null;
     }
 
     public function isUrgent(): bool

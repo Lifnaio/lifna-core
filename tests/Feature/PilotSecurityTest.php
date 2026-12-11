@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\PilotTaskState;
+use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Jobs\EnsureTenantCertificatesJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
 use App\Jobs\SecurityUpdateCheckJob;
@@ -349,9 +350,9 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null, strin
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configStatusSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = ''): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configSnapshotSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = '', string $buildFailure = 'Build container failed.'): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configStatusSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configSnapshotSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput, $buildFailure) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
@@ -361,7 +362,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public array $buildCommands = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configStatusSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configSnapshotSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput, private readonly string $buildFailure) {}
 
         public function runDrushCommand(Environment $env, string $command): array
         {
@@ -384,7 +385,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
         public function createEnvironment(Site $site, Environment $env): bool
         {
             if (! $this->environmentBuilds) {
-                $env->update(['status' => 'failed', 'health_message' => 'Build container failed.']);
+                $env->update(['status' => 'failed', 'health_message' => $this->buildFailure]);
 
                 return false;
             }
@@ -411,8 +412,13 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
                 return ['success' => true, 'output' => $this->updateStatusOutput, 'exit_code' => 0];
             }
 
-            if (str_starts_with($command, 'vendor/bin/drush config:status') && $this->configStatusSequence !== []) {
-                return ['success' => true, 'output' => array_shift($this->configStatusSequence), 'exit_code' => 0];
+            if (str_contains($command, 'FROM {config}')) {
+                $snapshot = $this->configSnapshotSequence !== [] ? array_shift($this->configSnapshotSequence) : ['system.site' => 'name: Site'];
+                if (is_array($snapshot)) {
+                    $snapshot = collect($snapshot)->map(fn (string $content, string $name): string => sha1($content) . "  {$name}")->implode("\n");
+                }
+
+                return ['success' => $snapshot !== '', 'output' => $snapshot, 'exit_code' => $snapshot !== '' ? 0 : 1];
             }
 
             if (str_starts_with($command, 'composer show') && $this->showSequence !== []) {
@@ -570,7 +576,7 @@ test('nightly audit does not start a new run for a fix already on the default br
 
 test('preparation waits for pull request CI before merging', function (): void {
     Notification::fake();
-    Queue::fake([EnsureTenantCertificatesJob::class]);
+    Queue::fake([EnsureTenantCertificatesJob::class, DiscardPilotEnvironmentJob::class]);
     $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
     Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
     $task = pilotSecurityTask($site);
@@ -597,6 +603,7 @@ test('preparation waits for pull request CI before merging', function (): void {
     expect($task->refresh()->state)->toBe(PilotTaskState::Resolved)
         ->and($task->ci_status)->toBe('passed');
     Http::assertSent(fn ($request): bool => $request->method() === 'PUT' && str_ends_with((string) $request->url(), '/pulls/42/merge'));
+    Queue::assertPushedOn('provisioning', DiscardPilotEnvironmentJob::class, fn (DiscardPilotEnvironmentJob $job): bool => $job->taskId === $task->id);
 });
 
 test('a blocked auto-merge leaves the PR ready for review and notifies the owner', function (): void {
@@ -694,11 +701,11 @@ test('config changed by database updates is exported into the PR and blocks auto
     $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
     Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
     $task = pilotSecurityTask($site);
-    $drift = ['system.site' => ['name' => 'system.site', 'state' => 'Different']];
-    $provisioner = fakePilotProvisioner(configStatusSequence: [
-        json_encode($drift),
-        json_encode([...$drift, 'system.performance' => ['name' => 'system.performance', 'state' => 'Different']]),
-    ]);
+    $before = ['system.site' => 'name: Prod', 'system.performance' => 'cache: 0', 'webform.settings' => 'drifted: prod'];
+    $provisioner = fakePilotProvisioner(
+        configStatusOutput: json_encode(['webform.settings' => ['name' => 'webform.settings', 'state' => 'Different']]),
+        configSnapshotSequence: [$before, [...$before, 'system.performance' => 'cache: 1', 'webform.settings' => "drifted: prod\nnew_key: true", 'webform.webform.contact' => 'id: contact']],
+    );
     app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(
         checks: [['name' => 'tests', 'status' => 'completed', 'conclusion' => 'success', 'required' => true, 'url' => null]],
         review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42'],
@@ -710,8 +717,10 @@ test('config changed by database updates is exported into the PR and blocks auto
     runPilotPreparation($task);
     runPilotPreparation($task);
 
-    $export = collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, 'config:export'));
+    $export = collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, 'cp "$dest/'));
     expect($export)->toContain("'system.performance'")
+        ->and($export)->toContain("'webform.settings'")
+        ->and($export)->toContain("'webform.webform.contact'")
         ->and($export)->not->toContain("'system.site'")
         ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => $args[0] === 'commit' && str_contains((string) $args[2], 'Export config')))->toBeTrue()
         ->and($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
@@ -719,6 +728,62 @@ test('config changed by database updates is exported into the PR and blocks auto
         ->and($task->events()->where('type', 'auto_merge_skipped')->exists())->toBeTrue();
     Http::assertNothingSent();
     Notification::assertSentTo($user, PilotSecurityReadyNotification::class);
+});
+
+test('config untouched by database updates is not exported even when production has drifted', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $snapshot = ['system.site' => 'name: Prod', 'webform.settings' => 'drifted: prod'];
+    $provisioner = fakePilotProvisioner(
+        configStatusOutput: json_encode(['webform.settings' => ['name' => 'webform.settings', 'state' => 'Different']]),
+        configSnapshotSequence: [$snapshot, $snapshot],
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider(name: 'github')));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    Http::fake();
+
+    runPilotPreparation($task);
+
+    expect(collect($provisioner->buildCommands)->contains(fn (string $command): bool => str_contains($command, 'cp "$dest/')))->toBeFalse()
+        ->and($task->refresh()->validations()->where('type', 'config_export')->value('status'))->toBe('passed');
+});
+
+test('a config snapshot that fails says why instead of an empty message', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(configSnapshotSequence: ['']));
+
+    try {
+        runPilotPreparation($task);
+    } catch (RuntimeException) {
+    }
+
+    expect($task->refresh()->events()->latest('id')->value('message'))->toContain('Could not read Drupal config: drush exited with code 1 and no output.');
+});
+
+test('a composer patch that no longer applies needs review straight away with the patch named', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(environmentBuilds: false, buildFailure: "Container lifna-settle-security-1 did not become healthy. Recent container logs:\nIn Patches.php line 331:\nCannot apply patch 3267366 - Add customer-facing order comments (https://gi\nt.drupalcode.org/project/commerce/-/merge_requests/637.diff)!\n- Removing drupal/commerce (3.3.14)"));
+
+    runPilotPreparation($task);
+
+    $message = (string) $task->refresh()->events()->latest('id')->value('message');
+    expect($task->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->repair_attempts)->toBe(PilotTask::MAX_REPAIR_ATTEMPTS)
+        ->and($message)->toContain('3267366 - Add customer-facing order comments')
+        ->and($message)->toContain('https://git.drupalcode.org/project/commerce/-/merge_requests/637.diff');
 });
 
 test('failed or still-pending database updates need review', function (bool $updbSucceeds, string $updateStatus): void {
@@ -907,7 +972,7 @@ test('audits explain when advisories are already handled by an open run', functi
     app(PilotSecurityService::class)->recordAudit($site, 'abc', $payload);
 
     $covered = $site->pilotEvents()->where('type', 'advisories_already_covered')->firstOrFail();
-    expect($covered->message)->toBe("1 advisory found by this audit is already being handled by run #{$task->id}.")
+    expect($covered->message)->toBe('A new audit found 1 advisory that this run already covers.')
         ->and($covered->pilot_task_id)->toBe($task->id)
         ->and($site->pilotEvents()->where('type', 'audit_completed')->latest('id')->value('message'))
         ->toBe("Composer security audit completed: 1 advisory (1 already in run #{$task->id}).");
@@ -1210,4 +1275,48 @@ test('pilot audit link migration rolls back and migrates again', function (): vo
     PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_audit_id' => $audit->id, 'branch' => 'pilot/b']);
 
     expect(PilotTask::where('security_audit_id', $audit->id)->count())->toBe(2);
+});
+
+test('run page leads with review actions and groups advisories by package', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
+    $task = pilotSecurityTask($site);
+    $make = fn (string $package, string $advisory, string $severity) => SecurityFinding::create([
+        'site_id' => $site->id, 'security_audit_id' => $task->finding->security_audit_id, 'package' => $package, 'advisory_id' => $advisory,
+        'severity' => $severity, 'installed_version' => '3.0.0', 'fixed_version' => '3.0.1', 'status' => 'actionable', 'detected_at' => now(),
+    ]);
+    $task->findings()->sync([$task->security_finding_id, $make('twig/twig', 'GHSA-1', 'medium')->id, $make('twig/twig', 'GHSA-2', 'critical')->id]);
+    $task->forceFill(['state' => PilotTaskState::ReadyForReview])->save();
+    $task->validations()->create(['type' => 'code_changes', 'status' => 'passed', 'output' => 'composer.lock | 4 ++--']);
+    $task->validations()->create(['type' => 'config_changes', 'status' => 'needs_review', 'output' => 'system.site (Different)']);
+    $task->validations()->create(['type' => 'drush_status', 'name' => 'Drush status', 'status' => 'passed', 'output' => 'ok']);
+
+    $html = (string) $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))->assertOk()->getContent();
+
+    expect(strpos($html, 'Compare changes'))->toBeLessThan(strpos($html, 'data-pilot-progress'))
+        ->and(substr_count($html, 'data-pilot-package="twig/twig"'))->toBe(1)
+        ->and(substr_count($html, 'data-pilot-package="drupal/core"'))->toBe(1)
+        ->and(strpos($html, 'data-pilot-package="twig/twig"'))->toBeLessThan(strpos($html, 'data-pilot-package="drupal/core"'))
+        ->and($html)->toContain('3 advisories in 2 packages')
+        ->and($html)->toContain('1 of 1 passed')
+        ->and($html)->toMatch('/<details class="group" data-pilot-code-changes>/')
+        ->and($html)->toMatch('/data-pilot-config-changes\s+open/');
+});
+
+test('covered advisory events are reworded so a run does not point at itself', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotSecurityTask($site);
+    $own = $site->pilotEvents()->create(['pilot_task_id' => $task->id, 'type' => 'advisories_already_covered', 'status' => 'covered', 'message' => "23 advisories found by this audit are already being handled by run #{$task->id}."]);
+    $single = $site->pilotEvents()->create(['pilot_task_id' => $task->id, 'type' => 'advisories_already_covered', 'status' => 'covered', 'message' => "1 advisory found by this audit is already being handled by run #{$task->id}."]);
+
+    $migration = require database_path('migrations/2026_12_10_140000_reword_self_referencing_covered_advisory_events.php');
+    $migration->up();
+
+    expect($own->refresh()->message)->toBe('A new audit found 23 advisories that this run already covers.')
+        ->and($single->refresh()->message)->toBe('A new audit found 1 advisory that this run already covers.');
+
+    $migration->down();
+
+    expect($own->refresh()->message)->toBe("23 advisories found by this audit are already being handled by run #{$task->id}.");
 });

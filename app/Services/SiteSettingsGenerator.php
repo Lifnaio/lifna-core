@@ -39,6 +39,7 @@ class SiteSettingsGenerator
         $php .= $this->runtimeEssentialsBlock($site, $env);
         $php .= $this->canonicalDomainRedirectBlock($site, $env);
         $php .= $this->cdnBlock($site);
+        $php .= $this->cdnPageCacheBlock($site, $env);
         $php .= $this->siteAccessBlock($site);
 
         return $php . $this->emailBlock($site);
@@ -100,6 +101,12 @@ PHP;
 // --- Runtime essentials (managed by Lifna) ---
 if (! isset(\$settings['hash_salt']) || trim((string) \$settings['hash_salt']) === '') {
     \$settings['hash_salt'] = '{$hashSalt}';
+}
+// Drupal's installer only trusts settings.php's database when a config sync
+// directory exists; without one it asks for the database again, with an
+// empty password field. The runner creates ../config/sync on boot.
+if (empty(\$settings['config_sync_directory'])) {
+    \$settings['config_sync_directory'] = '../config/sync';
 }
 \$settings['reverse_proxy'] = true;
 \$settings['reverse_proxy_addresses'] = [\$_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'];
@@ -237,6 +244,25 @@ PHP;
 \$settings['lifna_cdn']['purge_token'] = '{$token}';
 \$config['lifna_cdn.settings']['enabled'] = true;
 \$config['lifna_cdn.settings']['provider'] = 'bunny';
+
+
+PHP;
+    }
+
+    private function cdnPageCacheBlock(Site $site, Environment $env): string
+    {
+        $maxAge = config()->integer('lifna.bunny.page_max_age', 0);
+
+        // Only once the pull zone varies on query string and session cookie;
+        // before that a public max-age could serve one cached page to every query.
+        if ($maxAge <= 0 || ! $env->isProduction() || ! $site->hasBunnyCdn() || ! $site->bunny_cache_defaults_at) {
+            return '';
+        }
+
+        return <<<PHP
+
+// --- CDN page caching (managed by Lifna) ---
+\$config['system.performance']['cache']['page']['max_age'] = {$maxAge};
 
 
 PHP;

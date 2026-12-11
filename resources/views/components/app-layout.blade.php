@@ -123,6 +123,17 @@
                 height: 48px;
             }
 
+            #desktop-sidebar.sidebar-collapsed [data-nav-badge] {
+                position: absolute;
+                top: 2px;
+                right: 0;
+                height: 18px;
+                min-width: 18px;
+                padding: 0 4px;
+                font-size: 10px;
+                box-shadow: 0 0 0 2px #fff;
+            }
+
             #desktop-sidebar.sidebar-collapsed [data-account-toggle],
             #desktop-sidebar.sidebar-collapsed [data-account-toggle]:hover {
                 padding: 0;
@@ -210,25 +221,23 @@
             ->user()
             ->sites()
             ->orderBy('name')
+            ->withCount(['queuedDeployments', 'openPilotTasks'])
             ->get(['id', 'slug', 'name']);
         $isSitePage = $currentSite || request()->route('slug');
         $contextSite = $currentSite ?? ($isSitePage ? \App\Models\Site::where('slug', request()->route('slug'))->first() : null);
-        $securityUpdateCount = $contextSite
+        $openSecurityTasks = $contextSite
             ? $contextSite
-                ->pilotTasks()
-                ->whereIn('state', [
-                    'detected',
-                    'planning',
-                    'branch_created',
-                    'update_applied',
-                    'environment_building',
-                    'testing',
-                    'ci_pending',
-                    'ready_for_review',
-                    'needs_review',
-                ])
-                ->count()
-            : 0;
+                ->openPilotTasks()
+                ->with(['finding', 'findings'])
+                ->get()
+            : collect();
+        $securityUpdateCount = $openSecurityTasks->count();
+        $securityUpdateSeverity = $openSecurityTasks
+            ->map(fn($task) => $task->highestSeverity())
+            ->filter()
+            ->sortByDesc(fn($severity) => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$severity])
+            ->first();
+        $pendingDeployEnvCount = $contextSite ? $contextSite->environments()->where('type', '!=', 'update')->whereHas('pendingDeployments')->count() : 0;
 
         $primaryNav = [
             ['label' => 'Overview', 'icon' => 'lucide:layout-dashboard', 'route' => 'dashboard', 'matches' => ['dashboard']],
@@ -242,11 +251,23 @@
         $pilotNav = $contextSite
             ? [
                 [
-                    'label' => 'Drupal security updates',
+                    'label' => 'Security',
                     'icon' => 'lucide:shield-check',
                     'href' => route('security-updates.index', $contextSite->slug),
                     'active' => request()->routeIs('security-updates.*'),
                     'badge' => $securityUpdateCount,
+                    'severity' => $securityUpdateSeverity,
+                    'badgeTone' => match ($securityUpdateSeverity) {
+                        'critical', 'high' => 'bg-red-600 text-white shadow-red-900/20',
+                        'medium' => 'bg-amber-500 text-white shadow-amber-900/20',
+                        default => 'bg-purple-600 text-white shadow-purple-900/20',
+                    },
+                    'badgeLabel' =>
+                        $securityUpdateCount .
+                        ' ' .
+                        str('security update')->plural($securityUpdateCount) .
+                        ' pending' .
+                        (in_array($securityUpdateSeverity, ['critical', 'high'], true) ? ', ' . $securityUpdateSeverity . ' severity' : ''),
                 ],
             ]
             : [];
@@ -257,13 +278,23 @@
                     'icon' => 'lucide:git-branch',
                     'href' => route('sites.show', $contextSite->slug),
                     'active' => request()->routeIs('sites.show') || request()->routeIs('environments.show'),
+                    'badge' => $pendingDeployEnvCount,
+                    'badgeTone' => 'deploy',
+                    'badgeLabel' => trans_choice(
+                        '{1} :count environment has a deploy ready|[2,*] :count environments have a deploy ready',
+                        $pendingDeployEnvCount,
+                    ),
                 ],
-                [
-                    'label' => 'Tasks',
-                    'icon' => 'lucide:list-checks',
-                    'href' => route('sites.tasks.index', $contextSite->slug),
-                    'active' => request()->routeIs('sites.tasks.*'),
-                ],
+                ...config('lifna.features.site_tasks')
+                    ? [
+                        [
+                            'label' => 'Tasks',
+                            'icon' => 'lucide:list-checks',
+                            'href' => route('sites.tasks.index', $contextSite->slug),
+                            'active' => request()->routeIs('sites.tasks.*'),
+                        ],
+                    ]
+                    : [],
                 [
                     'label' => 'Deployments',
                     'icon' => 'lucide:rocket',
@@ -277,10 +308,10 @@
                     'active' => request()->routeIs('sites.usage'),
                 ],
                 [
-                    'label' => 'Env variables',
+                    'label' => 'Variables',
                     'icon' => 'lucide:key-round',
                     'href' => route('sites.env-vars', $contextSite->slug),
-                    'active' => request()->routeIs('sites.env-vars'),
+                    'active' => request()->routeIs('sites.env-vars', 'environments.env-vars'),
                 ],
                 [
                     'label' => 'Settings',
@@ -328,7 +359,7 @@
                                             <iconify-icon icon="{{ $item['icon'] }}" class="text-base"></iconify-icon>
                                             <span>{{ $item['label'] }}</span>
                                             @if (($item['badge'] ?? 0) > 0)
-                                                <span aria-label="{{ $item['badge'] }} updates found"
+                                                <span aria-label="{{ $item['badgeLabel'] ?? $item['badge'] . ' updates found' }}"
                                                     class="rounded-full {{ $item['active'] ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800' }} px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
                                                     {{ $item['badge'] }}
                                                 </span>

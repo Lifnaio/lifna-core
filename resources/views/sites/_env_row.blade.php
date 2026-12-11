@@ -29,6 +29,7 @@
     $hasConfiguredProductionDomain =
         $env->isProduction() && ($site->custom_domain || ($site->relationLoaded('domains') ? $site->domains->isNotEmpty() : $site->domains()->exists()));
     $displayUrl = $hasConfiguredProductionDomain ? $site->default_domain_url : $env->url;
+    $pendingDeployCount = $env->type !== 'update' && $env->relationLoaded('pendingDeployments') ? $env->pendingDeployments->count() : 0;
 @endphp
 <div class="relative flex flex-col gap-3 {{ $rowCls }} group">
     {{-- Whole-card link to the environment page --}}
@@ -42,6 +43,9 @@
                     class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded uppercase tracking-wide flex-shrink-0 {{ $badgeCls }}">{{ $badge }}</span>
                 <p class="text-sm font-semibold text-slate-900 truncate">{{ $env->name }}</p>
                 <x-badge :tone="$statusTone === 'running' ? 'info' : $statusTone">{{ ucfirst($env->status) }}</x-badge>
+                @if ($pendingDeployCount > 0)
+                    <x-badge tone="purple" icon="lucide:rocket" data-env-deploy-ready>Deploy ready</x-badge>
+                @endif
                 {{-- Hover cue --}}
                 <iconify-icon icon="lucide:chevron-right" class="text-slate-300 group-hover:text-slate-400 text-sm ml-auto transition-colors"></iconify-icon>
             </div>

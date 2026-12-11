@@ -25,6 +25,7 @@
                 <tr>
                     <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Type</th>
                     <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                    <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Recovery</th>
                     <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Size</th>
                     <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Created</th>
                     <th scope="col" class="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Expires</th>
@@ -52,6 +53,8 @@
                         <td class="px-4 py-3">
                             <x-badge :tone="$statusTone" :pulse="$backup->status === 'running'">{{ ucfirst($backup->status) }}</x-badge>
                         </td>
+                        <td class="px-4 py-3 text-xs text-slate-600">{{ ucfirst($backup->retention_tier ?? 'daily') }} ·
+                            {{ $backup->verified_at ? 'verified' : 'pending' }} · {{ $backup->offsite_status ?? 'local' }}</td>
                         <td class="px-4 py-3 text-sm text-slate-600 tabular-nums">{{ $backup->size_formatted }}</td>
                         <td class="px-4 py-3 text-sm text-slate-600" title="{{ $backup->created_at->toDayDateTimeString() }}">
                             {{ $backup->created_at->diffForHumans() }}</td>
@@ -102,7 +105,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-6 py-8">
+                        <td colspan="7" class="px-6 py-8">
                             <x-empty-state icon="lucide:archive" title="No backups yet" description="Create a manual backup before risky operations." />
                         </td>
                     </tr>

@@ -6,8 +6,9 @@
         ->first();
     $hasActiveAction = (bool) $activeAction;
     $deployCount = $site->deployments()->count();
-    $envs = $site->environments;
+    $envs = $site->environments->load('pendingDeployments');
     $prodEnv = $envs->firstWhere('type', 'production');
+    $prodPendingDeploys = $prodEnv?->pendingDeployments ?? collect();
     $devEnv = $envs->firstWhere('type', 'development');
     $previews = $envs->where('type', 'preview')->sortBy('name')->values();
     $pilotUpdateEnvs = $envs->where('type', 'update')->sortBy('name')->values();
@@ -61,6 +62,8 @@
     $currentUsage = $site->currentUsage;
     $usageLimitDetails = $currentUsage?->activeLimitDetails() ?? [];
     $usageLimitSummary = collect($usageLimitDetails)->pluck('summary')->join(', ', ' and ');
+    $storageLimitHit = collect($usageLimitDetails)->contains('label', 'Storage');
+    $usagePlanUrl = route('sites.usage', $site->slug) . '#plan';
 @endphp
 <x-app-layout :title="$site->name" :currentSite="$site" :topChrome="false">
     {{-- The live-action-strip below polls actions.json directly. Only fall
@@ -157,7 +160,10 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-3 text-sm sm:justify-end">
-                    <a href="{{ route('sites.usage', $site->slug) }}" class="font-medium text-red-900 underline whitespace-nowrap">View usage</a>
+                    @if ($storageLimitHit)
+                        <a href="{{ $usagePlanUrl }}" class="font-medium text-red-900 underline whitespace-nowrap">Add storage</a>
+                    @endif
+                    <a href="{{ $usagePlanUrl }}" class="font-medium text-red-900 underline whitespace-nowrap">View usage</a>
                     <a href="{{ route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id]) }}"
                         class="font-medium text-red-900 underline whitespace-nowrap">Contact support</a>
                 </div>
@@ -175,15 +181,34 @@
                         </p>
                     </div>
                 </div>
-                <a href="{{ route('sites.usage', $site->slug) }}" class="text-sm font-medium text-amber-900 underline whitespace-nowrap">View usage</a>
+                <div class="flex flex-wrap gap-3 text-sm sm:justify-end">
+                    @if ($storageLimitHit)
+                        <a href="{{ $usagePlanUrl }}" class="font-medium text-amber-900 underline whitespace-nowrap">Add storage</a>
+                    @endif
+                    <a href="{{ $usagePlanUrl }}" class="font-medium text-amber-900 underline whitespace-nowrap">View usage</a>
+                </div>
             </div>
         </x-card>
     @endif
 
-    {{-- Live action strip — visible during provisioning, deploys, syncs, etc. --}}
-    @if ($hasActiveAction)
-        <div class="mb-5">
+    {{-- Live action strip — visible during provisioning, deploys, syncs, etc.
+         "Deploy now" drops its progress card into this slot. --}}
+    <div data-live-action-slot @class(['mb-5' => $hasActiveAction])>
+        @if ($hasActiveAction)
             <x-live-action-strip :action="$activeAction" :site="$site" />
+        @endif
+    </div>
+
+    {{-- One release point: Pilot deploys its own update environments, and other test
+         environments only get a badge on their card. --}}
+    @if ($prodEnv && $prodPendingDeploys->isNotEmpty())
+        <div class="mb-5" data-site-pending-deploy>
+            @include('environments.partials.deployment-queue', [
+                'site' => $site,
+                'env' => $prodEnv,
+                'queued' => $prodPendingDeploys,
+                'deployInProgress' => $prodEnv->status === 'deploying',
+            ])
         </div>
     @endif
 
@@ -477,20 +502,11 @@
                 <div data-storage-body>
                     @include('sites._storage_card_body', ['site' => $site, 'storage' => $storage])
                 </div>
-                <form method="POST" action="{{ route('sites.storage.buy', $site->slug) }}" class="mt-3">
-                    @csrf
-                    <input type="hidden" name="blocks" value="1">
-                    <x-button variant="primary" size="sm" class="w-full">Add 10 GB
-                        (£{{ number_format(config('lifna.storage.block_price_pence') / 100, 2) }}/mo)</x-button>
-                </form>
-                @if ($site->storage_addon_blocks > 0)
-                    <form method="POST" action="{{ route('sites.storage.remove', $site->slug) }}" class="mt-2"
-                        onsubmit="return confirm('Remove a 10 GB storage addon block?')">
-                        @csrf
-                        <input type="hidden" name="blocks" value="1">
-                        <button type="submit" class="text-xs text-slate-500 hover:text-slate-900 w-full text-center">Remove a block</button>
-                    </form>
-                @endif
+                <a href="{{ $usagePlanUrl }}"
+                    class="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                    <iconify-icon icon="lucide:gauge"></iconify-icon>
+                    Plan limits &amp; storage add-ons
+                </a>
             </x-card>
             @once
                 <script>
@@ -576,4 +592,61 @@
     </div>
 
     @include('components.action-log-modal')
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const actionSlot = document.querySelector('[data-live-action-slot]');
+            let releasedFromBanner = false;
+            // Environments, the status badge and the URL are rendered server-side, so a page
+            // opened mid-provisioning still says "No environments yet" until it reloads.
+            const reloadWhenProvisioned = @json($site->status === 'provisioning');
+
+            // The banner is stale once its deploy finishes; the progress card keeps the result visible after reload.
+            document.addEventListener('lifna:action-complete', () => {
+                if (releasedFromBanner || reloadWhenProvisioned) window.location.reload();
+            });
+
+            document.addEventListener('submit', async event => {
+                const deployForm = event.target.closest?.('[data-deploy-form]');
+                if (!deployForm || !actionSlot) return;
+                event.preventDefault();
+
+                const button = deployForm.querySelector('button[type="submit"]');
+                const originalContent = button?.innerHTML;
+                button?.setAttribute('disabled', 'disabled');
+
+                try {
+                    const response = await fetch(deployForm.action, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                        },
+                    });
+                    const payload = await response.json();
+                    if (!response.ok) throw new Error(payload.message || 'Could not start the deployment.');
+
+                    releasedFromBanner = true;
+                    actionSlot.classList.add('mb-5');
+                    actionSlot.innerHTML = payload.status_html;
+                    document.querySelectorAll('[data-deploy-form] button[type="submit"]').forEach(other => {
+                        other.setAttribute('disabled', 'disabled');
+                        other.innerHTML =
+                            '<iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon> Deploying…';
+                    });
+                    const panel = actionSlot.querySelector('[data-live-action]');
+                    panel?.scrollIntoView({
+                        block: 'nearest',
+                        behavior: 'smooth'
+                    });
+                    window.lifnaPollLiveAction?.(panel);
+                } catch (error) {
+                    button?.removeAttribute('disabled');
+                    if (button && originalContent) button.innerHTML = originalContent;
+                    window.alert(error instanceof Error ? error.message : 'Could not start the deployment.');
+                }
+            });
+        });
+    </script>
 </x-app-layout>
