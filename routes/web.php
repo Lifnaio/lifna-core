@@ -84,6 +84,11 @@ Route::get('/github/connect', [GitHubController::class, 'redirect'])->middleware
 Route::get('/github/callback', [GitHubController::class, 'callback'])->middleware(['password.safe', 'throttle:10,1'])->name('github.callback');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
 
+// OAuth discovery for the MCP server. Clients probe both the bare and the path-suffixed form.
+Route::get('/.well-known/oauth-protected-resource', [App\Http\Controllers\Mcp\McpOAuthController::class, 'protectedResource'])->name('mcp.oauth.protected-resource');
+Route::get('/.well-known/oauth-protected-resource/api/mcp', [App\Http\Controllers\Mcp\McpOAuthController::class, 'protectedResource']);
+Route::get('/.well-known/oauth-authorization-server', [App\Http\Controllers\Mcp\McpOAuthController::class, 'authorizationServer'])->name('mcp.oauth.authorization-server');
+
 // Webhooks (no auth, but HMAC-verified by middleware)
 Route::post('/webhooks/shell/event', [App\Http\Controllers\Webhooks\ShellEventController::class, 'handle'])
     ->middleware('shell.webhook')
@@ -106,6 +111,11 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     // Account
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
     Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
+
+    // AI assistants send people here to approve an MCP connection.
+    Route::get('/oauth/authorize', [App\Http\Controllers\Mcp\McpOAuthController::class, 'show'])->name('mcp.oauth.authorize');
+    Route::post('/oauth/authorize', [App\Http\Controllers\Mcp\McpOAuthController::class, 'decide'])->middleware('throttle:20,1')->name('mcp.oauth.authorize.decide');
+    Route::delete('/account/ai-connections/{grant}', [AccountController::class, 'revokeMcpGrant'])->name('account.mcp-grants.destroy');
 
     // `lifna login` sends people here to approve the CLI's device code.
     Route::get('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'show'])->name('cli.authorize');

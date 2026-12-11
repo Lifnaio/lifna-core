@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\McpGrant;
 use App\Models\User;
 use App\Services\DeletionService;
+use App\Services\Mcp\McpOAuthService;
 use App\Services\PasswordPolicy;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -28,7 +31,19 @@ class AccountController extends Controller
             ->filter(fn ($token): bool => in_array('shell', $token->abilities ?? [], true))
             ->values();
 
-        return view('account.index', ['user' => $user, 'cliTokens' => $cliTokens]);
+        $mcpGrants = $user->mcpGrants()->active()->with('client')->latest('last_used_at')->get();
+
+        return view('account.index', ['user' => $user, 'cliTokens' => $cliTokens, 'mcpGrants' => $mcpGrants]);
+    }
+
+    public function revokeMcpGrant(Request $request, McpGrant $grant, McpOAuthService $oauth): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $grant->user_id === $user->id, 404);
+
+        $oauth->revoke($grant);
+
+        return back()->with('success', 'AI assistant disconnected.');
     }
 
     public function updateProfile(Request $request)

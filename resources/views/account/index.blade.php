@@ -113,6 +113,36 @@
             @endif
         </x-card>
 
+        <x-card title="AI assistants" subtitle="AI apps connected to Lifna over MCP, such as Claude.">
+            @if ($mcpGrants->isEmpty())
+                <p class="text-sm text-slate-500">No AI assistants are connected. Add <code
+                        class="font-mono text-xs bg-slate-100 rounded px-1.5 py-0.5">{{ route('api.mcp') }}</code> as a custom connector or MCP server in your
+                    AI app.</p>
+            @else
+                <ul class="divide-y divide-slate-100">
+                    @foreach ($mcpGrants as $mcpGrant)
+                        <li class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium text-slate-900 truncate">{{ $mcpGrant->client?->name ?? 'AI assistant' }}</p>
+                                <p class="text-xs text-slate-500">
+                                    Can {{ $mcpGrant->scopeLabel() }}
+                                    ·
+                                    {{ is_array($mcpGrant->site_ids) ? count($mcpGrant->site_ids) . ' ' . Str::plural('site', count($mcpGrant->site_ids)) : 'all sites' }}
+                                    · production {{ $mcpGrant->allow_production ? 'changes allowed' : 'read-only' }}
+                                    · last used {{ $mcpGrant->last_used_at?->diffForHumans() ?? 'never' }}
+                                </p>
+                            </div>
+                            <form method="POST" action="{{ route('account.mcp-grants.destroy', $mcpGrant) }}">
+                                @csrf
+                                @method('DELETE')
+                                <x-button variant="secondary" size="sm" icon="lucide:unplug">Disconnect</x-button>
+                            </form>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </x-card>
+
         <x-card title="Compliance details">
             <dl class="space-y-2.5 text-sm">
                 @if ($user->company_name)

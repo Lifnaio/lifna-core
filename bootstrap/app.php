@@ -37,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'github.webhook' => App\Http\Middleware\VerifyGitHubWebhookSignature::class,
             'shell.webhook' => App\Http\Middleware\VerifyShellWebhookSignature::class,
             'cli.token' => App\Http\Middleware\AuthenticateCliToken::class,
+            'mcp.grant' => App\Http\Middleware\AuthenticateMcpGrant::class,
         ]);
         // The shell-broker webhook posts JSON from outside the browser session, so
         // CSRF is wrong for it — HMAC takes its place.

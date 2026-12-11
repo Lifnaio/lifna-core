@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\DeployEnvironmentJob;
 use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
@@ -19,6 +20,46 @@ class DeploymentService
         private readonly BuildCommandRunner $buildCommandRunner,
         private readonly CdnPurgeService $cdnPurge,
     ) {}
+
+    /**
+     * Opens the deploy Action and dispatches the job for a user-initiated deploy.
+     * Returns null when a deploy is already pending or running on this environment.
+     */
+    public function queueUserDeploy(Site $site, Environment $env, User $user, string $trigger, string $title): ?Action
+    {
+        $action = DB::transaction(function () use ($site, $env, $user, $trigger, $title): ?Action {
+            /** @var Environment $lockedEnv */
+            $lockedEnv = Environment::query()->lockForUpdate()->findOrFail($env->id);
+            $hasActiveDeployment = $lockedEnv->actions()
+                ->where('type', 'deploy')
+                ->whereIn('status', ['pending', 'running'])
+                ->exists();
+
+            if ($hasActiveDeployment) {
+                return null;
+            }
+
+            $action = $this->recorder->start('deploy', $site, $lockedEnv, $user, $title);
+            $action->update([
+                'status' => 'pending',
+                'message' => 'Deployment accepted and queued.',
+                'metadata' => [
+                    'branch' => $lockedEnv->branch,
+                    'trigger' => $trigger,
+                ],
+            ]);
+            $lockedEnv->update(['status' => 'deploying']);
+
+            return $action;
+        });
+
+        if ($action instanceof Action) {
+            DeployEnvironmentJob::dispatch($site, $env, $env->branch, $user, $trigger, $action->id)
+                ->onQueue('deployments');
+        }
+
+        return $action;
+    }
 
     /**
      * Promote all queued deployments on this env to a single run.

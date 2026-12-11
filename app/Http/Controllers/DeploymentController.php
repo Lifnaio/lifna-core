@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\DeployEnvironmentJob;
 use App\Jobs\ReleaseDeploymentQueueJob;
 use App\Models\Action;
 use App\Models\Deployment;
@@ -10,6 +9,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\ActionRecorder;
+use App\Services\DeploymentService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -34,7 +34,7 @@ class DeploymentController extends Controller
         return view('deployments.show', ['site' => $site, 'deployment' => $deployment]);
     }
 
-    public function deploy(Request $request, string $slug, string $envSlug, ActionRecorder $recorder)
+    public function deploy(Request $request, string $slug, string $envSlug, DeploymentService $deploymentService)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('deploy', $site);
@@ -42,14 +42,14 @@ class DeploymentController extends Controller
         /** @var Environment $env */
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        $action = $this->openDeployAction($recorder, $site, $env, $request->user(), "Deploy {$env->branch} to {$env->name} (queued)");
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        $action = $deploymentService->queueUserDeploy($site, $env, $user, 'manual', "Deploy {$env->branch} to {$env->name} (queued)");
 
         if (! $action instanceof Action) {
             return $this->deployInProgressResponse($request);
         }
-
-        DeployEnvironmentJob::dispatch($site, $env, $env->branch, $request->user(), 'manual', $action->id)
-            ->onQueue('deployments');
 
         if ($request->expectsJson()) {
             return $this->deployAcceptedResponse($action, $site);

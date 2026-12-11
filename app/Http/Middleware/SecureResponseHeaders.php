@@ -12,6 +12,14 @@ class SecureResponseHeaders
     {
         $response = $next($request);
 
+        // The MCP consent form posts to us, then we redirect to the AI client's callback;
+        // browsers apply form-action to that redirect too, so the page names its target.
+        $formAction = "form-action 'self'";
+        $extra = $request->attributes->get('csp_form_action');
+        if (is_string($extra) && preg_match('#^[a-z][a-z0-9+.\-]*:(//[A-Za-z0-9.\-\[\]:]+)?$#', $extra)) {
+            $formAction .= ' ' . $extra;
+        }
+
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -29,7 +37,7 @@ class SecureResponseHeaders
             "object-src 'none'",
             "frame-ancestors 'none'",
             "base-uri 'self'",
-            "form-action 'self'",
+            $formAction,
         ]));
 
         if ($request->isSecure() && config('app.env') === 'production') {
