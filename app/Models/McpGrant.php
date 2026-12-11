@@ -7,6 +7,27 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property int $mcp_client_id
+ * @property list<string> $scopes
+ * @property list<int>|null $site_ids
+ * @property bool $allow_production
+ * @property string|null $code_hash
+ * @property string|null $code_challenge
+ * @property string|null $redirect_uri
+ * @property \Illuminate\Support\Carbon|null $code_expires_at
+ * @property string|null $access_token_hash
+ * @property \Illuminate\Support\Carbon|null $access_expires_at
+ * @property string|null $refresh_token_hash
+ * @property string|null $previous_refresh_token_hash
+ * @property \Illuminate\Support\Carbon|null $refresh_expires_at
+ * @property \Illuminate\Support\Carbon|null $last_used_at
+ * @property \Illuminate\Support\Carbon|null $revoked_at
+ * @property-read User|null $user
+ * @property-read McpClient|null $client
+ */
 class McpGrant extends Model
 {
     public const SCOPE_READ = 'mcp:read';
@@ -59,21 +80,28 @@ class McpGrant extends Model
         ];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /** @return BelongsTo<McpClient, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo(McpClient::class, 'mcp_client_id');
     }
 
+    /** @return HasMany<McpToolCall, $this> */
     public function toolCalls(): HasMany
     {
         return $this->hasMany(McpToolCall::class);
     }
 
+    /**
+     * @param  Builder<McpGrant>  $query
+     * @return Builder<McpGrant>
+     */
     public function scopeActive(Builder $query): Builder
     {
         return $query->whereNull('revoked_at')
@@ -83,7 +111,7 @@ class McpGrant extends Model
 
     public function hasScope(string $scope): bool
     {
-        return in_array($scope, $this->scopes ?? [], true);
+        return in_array($scope, $this->scopes, true);
     }
 
     public function isRevoked(): bool
@@ -94,6 +122,8 @@ class McpGrant extends Model
     /**
      * Owned and agency sites only, even for platform admins: an AI client should never
      * inherit the admin's reach over every tenant.
+     *
+     * @return Builder<Site>
      */
     public function sitesQuery(): Builder
     {
@@ -119,6 +149,6 @@ class McpGrant extends Model
             self::SCOPE_EXEC => 'run Drush',
         ];
 
-        return implode(', ', array_map(fn (string $s): string => $labels[$s] ?? $s, $this->scopes ?? []));
+        return implode(', ', array_map(fn (string $s): string => array_key_exists($s, $labels) ? $labels[$s] : $s, $this->scopes));
     }
 }

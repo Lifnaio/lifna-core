@@ -11,7 +11,7 @@ use InvalidArgumentException;
 
 class McpOAuthService
 {
-    private const CODE_TTL_MINUTES = 5;
+    private const int CODE_TTL_MINUTES = 5;
 
     /**
      * @param  list<string>  $redirectUris
@@ -93,7 +93,7 @@ class McpOAuthService
             'user_id' => $user->id,
             'mcp_client_id' => $client->id,
             'scopes' => $scopes,
-            'site_ids' => $siteIds === null ? null : array_values(array_map('intval', $siteIds)),
+            'site_ids' => $siteIds === null ? null : array_values(array_map(intval(...), $siteIds)),
             // Production writes mean nothing without a write-capable scope.
             'allow_production' => $allowProduction && (in_array(McpGrant::SCOPE_WRITE, $scopes, true) || in_array(McpGrant::SCOPE_EXEC, $scopes, true)),
             'code_hash' => $this->hash($code),
@@ -219,13 +219,13 @@ class McpOAuthService
     {
         $access = 'lmcp_' . Str::random(64);
         $refresh = 'lmcr_' . Str::random(64);
-        $ttlMinutes = max(5, (int) config('lifna.mcp.access_token_ttl_minutes', 60));
+        $ttlMinutes = max(5, config()->integer('lifna.mcp.access_token_ttl_minutes', 60));
 
         $grant->forceFill([
             'access_token_hash' => $this->hash($access),
             'access_expires_at' => now()->addMinutes($ttlMinutes),
             'refresh_token_hash' => $this->hash($refresh),
-            'refresh_expires_at' => now()->addDays(max(1, (int) config('lifna.mcp.refresh_token_ttl_days', 30))),
+            'refresh_expires_at' => now()->addDays(max(1, config()->integer('lifna.mcp.refresh_token_ttl_days', 30))),
         ])->save();
 
         return [
@@ -233,7 +233,7 @@ class McpOAuthService
             'token_type' => 'Bearer',
             'expires_in' => $ttlMinutes * 60,
             'refresh_token' => $refresh,
-            'scope' => implode(' ', $grant->scopes ?? []),
+            'scope' => implode(' ', $grant->scopes),
         ];
     }
 

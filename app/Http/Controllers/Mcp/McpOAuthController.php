@@ -60,8 +60,8 @@ class McpOAuthController extends Controller
 
         try {
             $client = $this->oauth->registerClient(
-                (string) $request->input('client_name', ''),
-                array_values($request->input('redirect_uris')),
+                $this->str($request->input('client_name')),
+                array_values(array_filter((array) $request->input('redirect_uris'), is_string(...))),
             );
         } catch (InvalidArgumentException $e) {
             return $this->oauthError('invalid_redirect_uri', $e->getMessage(), 400);
@@ -92,16 +92,16 @@ class McpOAuthController extends Controller
             ->get(['id', 'name', 'slug']);
 
         if ($client instanceof McpClient) {
-            $request->attributes->set('csp_form_action', $this->redirectSource((string) $request->input('redirect_uri')));
+            $request->attributes->set('csp_form_action', $this->redirectSource($this->str($request->input('redirect_uri'))));
         }
 
-        $requested = $this->oauth->normaliseScopes(explode(' ', (string) $request->input('scope', McpGrant::SCOPE_READ)));
+        $requested = $this->oauth->normaliseScopes(explode(' ', $this->str($request->input('scope')) ?: McpGrant::SCOPE_READ));
 
         return view('mcp.authorize', [
             'client' => $client,
             'error' => $error,
             'params' => $request->only(['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'scope', 'resource']),
-            'redirectHost' => $client ? $this->redirectLabel((string) $request->input('redirect_uri')) : null,
+            'redirectHost' => $client ? $this->redirectLabel($this->str($request->input('redirect_uri'))) : null,
             'sites' => $sites,
             'requestedScopes' => $requested,
         ]);
@@ -127,14 +127,14 @@ class McpOAuthController extends Controller
             'allow_production' => ['nullable', 'boolean'],
         ]);
 
-        $redirectUri = (string) $request->input('redirect_uri');
-        $state = $request->input('state');
+        $redirectUri = $this->str($request->input('redirect_uri'));
+        $state = $this->str($request->input('state'));
 
         if ($validated['decision'] === 'deny') {
             return redirect()->away($this->withQuery($redirectUri, array_filter([
                 'error' => 'access_denied',
                 'state' => $state,
-            ], fn ($v) => $v !== null)));
+            ], fn (string $v): bool => $v !== '')));
         }
 
         $siteIds = null;
@@ -142,8 +142,10 @@ class McpOAuthController extends Controller
             $agencyIds = $user->agencies()->pluck('agencies.id');
             $siteIds = Site::query()
                 ->where(fn (Builder $q) => $q->where('user_id', $user->id)->orWhereIn('agency_id', $agencyIds))
-                ->whereIn('id', $validated['site_ids'] ?? [])
+                ->whereIn('id', (array) ($validated['site_ids'] ?? []))
                 ->pluck('id')
+                ->map(fn (mixed $id): int => is_numeric($id) ? (int) $id : 0)
+                ->values()
                 ->all();
 
             if ($siteIds === []) {
@@ -155,9 +157,9 @@ class McpOAuthController extends Controller
             $user,
             $client,
             $redirectUri,
-            (string) $request->input('code_challenge'),
+            $this->str($request->input('code_challenge')),
             $validated['scopes'] ?? [McpGrant::SCOPE_READ],
-            $siteIds,
+            $siteIds === null ? null : array_values($siteIds),
             (bool) ($validated['allow_production'] ?? false),
         );
 
@@ -165,22 +167,22 @@ class McpOAuthController extends Controller
             'code' => $code,
             'state' => $state,
             'iss' => url('/'),
-        ], fn ($v) => $v !== null)));
+        ], fn (string $v): bool => $v !== '')));
     }
 
     public function token(Request $request): JsonResponse
     {
-        $grantType = (string) $request->input('grant_type');
-        $clientId = (string) $request->input('client_id');
+        $grantType = $this->str($request->input('grant_type'));
+        $clientId = $this->str($request->input('client_id'));
 
         $result = match ($grantType) {
             'authorization_code' => $this->oauth->exchangeCode(
-                (string) $request->input('code'),
+                $this->str($request->input('code')),
                 $clientId,
-                (string) $request->input('redirect_uri'),
-                (string) $request->input('code_verifier'),
+                $this->str($request->input('redirect_uri')),
+                $this->str($request->input('code_verifier')),
             ),
-            'refresh_token' => $this->oauth->refresh((string) $request->input('refresh_token'), $clientId),
+            'refresh_token' => $this->oauth->refresh($this->str($request->input('refresh_token')), $clientId),
             default => false,
         };
 
@@ -201,13 +203,13 @@ class McpOAuthController extends Controller
      */
     private function validateAuthorizeRequest(array $params): array
     {
-        $client = McpClient::where('client_id', (string) ($params['client_id'] ?? ''))->first();
+        $client = McpClient::where('client_id', $this->str($params['client_id'] ?? null))->first();
         if (! $client instanceof McpClient) {
             return [null, 'This AI client is not registered with Lifna. Try connecting again from the app.'];
         }
 
         // Never redirect to an unregistered URI: that would turn this page into an open redirect.
-        if (! $client->allowsRedirect((string) ($params['redirect_uri'] ?? ''))) {
+        if (! $client->allowsRedirect($this->str($params['redirect_uri'] ?? null))) {
             return [null, 'The return address does not match what this AI client registered.'];
         }
 
@@ -215,11 +217,16 @@ class McpOAuthController extends Controller
             return [null, 'Only the authorization code flow is supported.'];
         }
 
-        if (($params['code_challenge_method'] ?? '') !== 'S256' || ! preg_match('/^[A-Za-z0-9\-_]{43,128}$/', (string) ($params['code_challenge'] ?? ''))) {
+        if (($params['code_challenge_method'] ?? '') !== 'S256' || ! preg_match('/^[A-Za-z0-9\-_]{43,128}$/', $this->str($params['code_challenge'] ?? null))) {
             return [null, 'This client did not send a valid PKCE challenge (S256 is required).'];
         }
 
         return [$client, null];
+    }
+
+    private function str(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
     }
 
     private function redirectSource(string $uri): string
@@ -237,7 +244,7 @@ class McpOAuthController extends Controller
     {
         $parts = parse_url($uri);
 
-        return isset($parts['host']) ? $parts['host'] : ($parts['scheme'] ?? $uri) . '://';
+        return $parts['host'] ?? ($parts['scheme'] ?? $uri) . '://';
     }
 
     /**

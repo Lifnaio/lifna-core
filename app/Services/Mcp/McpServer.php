@@ -15,7 +15,7 @@ class McpServer
     public function __construct(private readonly McpToolbox $toolbox) {}
 
     /**
-     * @param  array<string, mixed>  $message
+     * @param  array<mixed>  $message
      * @return array<string, mixed>|null Null for notifications, which get no response.
      */
     public function handle(McpGrant $grant, array $message): ?array
@@ -48,7 +48,7 @@ class McpServer
      */
     private function initialize(array $params): array
     {
-        $requested = (string) ($params['protocolVersion'] ?? '');
+        $requested = is_string($params['protocolVersion'] ?? null) ? $params['protocolVersion'] : '';
 
         return [
             'protocolVersion' => in_array($requested, self::PROTOCOL_VERSIONS, true) ? $requested : self::PROTOCOL_VERSIONS[0],
@@ -70,11 +70,16 @@ class McpServer
         $name = $params['name'] ?? null;
         $arguments = $params['arguments'] ?? [];
 
-        if (! is_string($name) || ! is_array($arguments)) {
+        if (! is_string($name) || ! is_array($arguments) || ($arguments !== [] && array_is_list($arguments))) {
             return $this->error($id, -32602, 'tools/call needs a tool name and an arguments object.');
         }
 
-        return $this->result($id, $this->toolbox->call($grant, $name, $arguments));
+        $named = [];
+        foreach ($arguments as $key => $value) {
+            $named[(string) $key] = $value;
+        }
+
+        return $this->result($id, $this->toolbox->call($grant, $name, $named));
     }
 
     /**

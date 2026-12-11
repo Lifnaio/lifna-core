@@ -120,7 +120,7 @@ test('full OAuth flow issues a token that can initialize and list tools', functi
         ->headers->get('Location');
 
     expect($redirect)->toStartWith(MCP_REDIRECT . '?');
-    parse_str((string) parse_url($redirect, PHP_URL_QUERY), $query);
+    parse_str((string) parse_url((string) $redirect, PHP_URL_QUERY), $query);
     expect($query['state'])->toBe('xyz');
 
     $tokens = $this->postJson(route('mcp.oauth.token'), [
@@ -310,7 +310,7 @@ test('production deploys need a single-use confirm token', function (): void {
         ->and($first['content'][0]['text'])->toContain('Confirmation needed');
     Queue::assertNothingPushed();
 
-    preg_match('/lmcc_[A-Za-z0-9]+/', $first['content'][0]['text'], $m);
+    preg_match('/lmcc_[A-Za-z0-9]+/', (string) $first['content'][0]['text'], $m);
     $confirm = $m[0];
 
     // A token for one request can't approve a different one, and a misuse burns it.
@@ -319,7 +319,7 @@ test('production deploys need a single-use confirm token', function (): void {
     Queue::assertNothingPushed();
 
     $first = mcpCall($this, $token, 'deploy', ['site' => 'acme', 'environment' => 'main']);
-    preg_match('/lmcc_[A-Za-z0-9]+/', $first['content'][0]['text'], $m);
+    preg_match('/lmcc_[A-Za-z0-9]+/', (string) $first['content'][0]['text'], $m);
 
     $approved = mcpCall($this, $token, 'deploy', ['site' => 'acme', 'environment' => 'main', 'confirm_token' => $m[0]]);
     expect($approved['isError'])->toBeFalse()

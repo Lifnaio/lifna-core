@@ -77,7 +77,8 @@ class User extends Authenticatable
         return $this->hasMany(LocalAccessToken::class);
     }
 
-    public function mcpGrants()
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<McpGrant, $this> */
+    public function mcpGrants(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(McpGrant::class);
     }

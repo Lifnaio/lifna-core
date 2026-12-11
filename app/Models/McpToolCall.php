@@ -26,11 +26,13 @@ class McpToolCall extends Model
         return ['arguments' => 'array'];
     }
 
+    /** @return BelongsTo<McpGrant, $this> */
     public function grant(): BelongsTo
     {
         return $this->belongsTo(McpGrant::class, 'mcp_grant_id');
     }
 
+    /** @return BelongsTo<Site, $this> */
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
