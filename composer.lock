@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a9d0246c5efb38e25aafd4f34a9833d8",
+    "content-hash": "c7c86ba1c52dbfaf30629816d79ff735",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -2377,6 +2377,57 @@
                 }
             ],
             "time": "2026-11-28T14:18:10+00:00"
+        },
+        {
+            "name": "lifnaio/lifna-ui",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/Lifnaio/lifna-ui.git",
+                "reference": "22866920644d43ff501c786b3747b49a83e6cd1c"
+            },
+            "require": {
+                "illuminate/support": "^11.0|^12.0",
+                "illuminate/view": "^11.0|^12.0",
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.13",
+                "orchestra/testbench": "^9.0|^10.0",
+                "pestphp/pest": "^3.0"
+            },
+            "default-branch": true,
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Lifnaio\\LifnaUi\\LifnaUiServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Lifnaio\\LifnaUi\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Lifnaio\\LifnaUi\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "pest"
+                ],
+                "lint": [
+                    "pint --test"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Lifna's shared Blade components",
+            "time": "2026-12-11T23:13:04+00:00"
         },
         {
             "name": "moneyphp/money",
@@ -10269,7 +10320,9 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "lifnaio/lifna-ui": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {

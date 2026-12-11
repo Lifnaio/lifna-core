@@ -6,14 +6,14 @@
     on close. The banner inside the modal makes this visible to the user.
 --}}
 <div id="shell-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" aria-hidden="true">
-    <div class="absolute inset-4 md:inset-12 flex flex-col bg-gray-900 rounded-xl shadow-2xl overflow-hidden">
-        <div class="flex items-center justify-between gap-4 px-4 py-2.5 border-b border-gray-800 bg-gray-950">
-            <div class="flex items-center gap-2 text-sm text-gray-300">
+    <div class="absolute inset-4 md:inset-12 flex flex-col bg-slate-900 rounded-xl shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between gap-4 px-4 py-2.5 border-b border-slate-800 bg-slate-950">
+            <div class="flex items-center gap-2 text-sm text-slate-300">
                 <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon>
                 <span class="font-mono" id="shell-title">shell</span>
-                <span id="shell-status" class="text-xs text-gray-500"></span>
+                <span id="shell-status" class="text-xs text-slate-500"></span>
             </div>
-            <button type="button" id="shell-close" class="text-gray-400 hover:text-white text-sm flex items-center gap-1.5">
+            <button type="button" id="shell-close" class="text-slate-400 hover:text-white text-sm flex items-center gap-1.5">
                 <iconify-icon icon="lucide:x" class="text-base"></iconify-icon>
                 Close
             </button>
@@ -26,25 +26,25 @@
         </div>
 
         {{-- Quick commands --}}
-        <div class="px-3 py-1.5 bg-gray-950 border-b border-gray-800 flex items-center gap-2 flex-wrap">
-            <span class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mr-1">Quick</span>
+        <div class="px-3 py-1.5 bg-slate-950 border-b border-slate-800 flex items-center gap-2 flex-wrap">
+            <span class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mr-1">Quick</span>
             <button type="button" data-shell-cmd="drush cr"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-slate-300 bg-slate-800 hover:bg-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
                 <iconify-icon icon="lucide:eraser" class="text-xs"></iconify-icon> drush cr
             </button>
             <button type="button" data-shell-cmd="drush status"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-slate-300 bg-slate-800 hover:bg-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
                 <iconify-icon icon="lucide:info" class="text-xs"></iconify-icon> drush status
             </button>
             <button type="button" data-shell-cmd="drush updb -y"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-slate-300 bg-slate-800 hover:bg-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
                 <iconify-icon icon="lucide:database" class="text-xs"></iconify-icon> drush updb
             </button>
             <button type="button" data-shell-cmd="composer install"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-gray-300 bg-gray-800 hover:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
+                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-slate-300 bg-slate-800 hover:bg-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
                 <iconify-icon icon="lucide:package" class="text-xs"></iconify-icon> composer install
             </button>
-            <span class="ml-auto text-[10px] text-gray-500">click inserts at cursor (no Enter)</span>
+            <span class="ml-auto text-[10px] text-slate-500">click inserts at cursor (no Enter)</span>
         </div>
 
         {{-- Padding lives on the wrapper, not on the terminal host. xterm's
@@ -66,16 +66,16 @@
 {{-- Hard-confirm modal shown when the user presses Enter on a high-confidence secret match --}}
 <div id="shell-secret-confirm" class="hidden fixed inset-0 z-[60] bg-black/80 flex items-center justify-center">
     <div class="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
-        <h3 class="text-base font-semibold text-gray-900">Looks like a secret</h3>
-        <p class="text-sm text-gray-600 mt-2">
-            This command appears to contain a <span id="shell-secret-type" class="font-mono text-gray-900"></span>.
+        <h3 class="text-base font-semibold text-slate-900">Looks like a secret</h3>
+        <p class="text-sm text-slate-600 mt-2">
+            This command appears to contain a <span id="shell-secret-type" class="font-mono text-slate-900"></span>.
             If you submit it, the command will be redacted in the activity log but will still be sent to the container.
         </p>
         <div class="mt-5 flex justify-end gap-2">
             <button type="button" id="shell-secret-cancel" class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">
                 Cancel — let me edit
             </button>
-            <button type="button" id="shell-secret-send" class="px-4 py-2 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50">
+            <button type="button" id="shell-secret-send" class="px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50">
                 Send anyway
             </button>
         </div>

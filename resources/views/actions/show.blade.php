@@ -1,19 +1,19 @@
 <x-app-layout :title="$action->type_label">
     <div class="mx-auto max-w-6xl space-y-6" data-action-detail data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}">
         <a href="{{ $action->environment ? route('environments.show', [$site->slug, $action->environment->slug]) : route('sites.show', $site->slug) }}"
-            class="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-900">
+            class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
             </svg>
             Back to {{ $action->environment->name ?? $site->name }}
         </a>
 
-        <div class="flex items-center gap-3 text-sm text-gray-500">
-            <a href="{{ route('sites.show', $site->slug) }}" class="hover:text-gray-900">{{ $site->name }}</a>
+        <div class="flex items-center gap-3 text-sm text-slate-500">
+            <a href="{{ route('sites.show', $site->slug) }}" class="hover:text-slate-900">{{ $site->name }}</a>
             @if ($action->environment)
                 <span>›</span>
                 <a href="{{ route('environments.show', [$site->slug, $action->environment->slug]) }}"
-                    class="hover:text-gray-900">{{ $action->environment->name }}</a>
+                    class="hover:text-slate-900">{{ $action->environment->name }}</a>
             @endif
             <span>›</span>
             <span>{{ $action->type_label }} #{{ $action->id }}</span>
@@ -21,9 +21,9 @@
 
         <div class="flex items-start justify-between">
             <div>
-                <h1 class="text-2xl font-bold text-gray-900">{{ $action->type_label }}</h1>
-                <p class="text-sm text-gray-500 mt-1" data-action-message>{{ $action->message }}</p>
-                <p class="text-xs text-gray-400 mt-1">
+                <h1 class="text-2xl font-bold text-slate-900">{{ $action->type_label }}</h1>
+                <p class="text-sm text-slate-500 mt-1" data-action-message>{{ $action->message }}</p>
+                <p class="text-xs text-slate-400 mt-1">
                     Started {{ $action->started_at?->diffForHumans() ?? '—' }}
                     @if ($action->user)
                         by {{ $action->user->name }}
@@ -38,7 +38,7 @@
                     class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold
                     {{ $action->status === 'success' ? 'bg-green-100 text-green-800' : '' }}
                     {{ $action->status === 'failed' ? 'bg-red-100 text-red-800' : '' }}
-                    {{ $action->status === 'cancelled' ? 'bg-gray-200 text-gray-700' : '' }}
+                    {{ $action->status === 'cancelled' ? 'bg-slate-200 text-slate-700' : '' }}
                     {{ in_array($action->status, ['pending', 'running']) ? 'bg-blue-100 text-blue-800' : '' }}
                 ">{{ ucfirst($action->status) }}</span>
                 @if ($action->isRunning())
@@ -91,8 +91,8 @@
             @if ($action->log)
                 <pre class="max-h-[600px] overflow-x-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-5 text-slate-100 whitespace-pre-wrap" data-action-log>{{ $action->log }}</pre>
             @else
-                <p class="text-sm text-gray-500 italic" data-action-empty-log>No log output.</p>
-                <pre class="hidden bg-gray-950 text-gray-100 text-xs p-4 rounded-lg overflow-x-auto max-h-[600px] whitespace-pre-wrap" data-action-log></pre>
+                <p class="text-sm text-slate-500 italic" data-action-empty-log>No log output.</p>
+                <pre class="hidden bg-slate-950 text-slate-100 text-xs p-4 rounded-lg overflow-x-auto max-h-[600px] whitespace-pre-wrap" data-action-log></pre>
             @endif
         </div>
     </div>

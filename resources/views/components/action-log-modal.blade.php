@@ -1,14 +1,14 @@
 {{-- Reusable action-log modal. Include once per page; trigger with [data-action-log-url="..."] on any element. --}}
-<dialog id="lifna-action-log" class="rounded-xl shadow-xl p-0 backdrop:bg-gray-900/40 w-[min(900px,92vw)] max-h-[85vh]">
+<dialog id="lifna-action-log" class="rounded-xl shadow-xl p-0 backdrop:bg-slate-900/40 w-[min(900px,92vw)] max-h-[85vh]">
     <div class="flex flex-col max-h-[85vh]">
-        <header class="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-200 sticky top-0 bg-white">
+        <header class="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-200 sticky top-0 bg-white">
             <div class="min-w-0">
-                <h2 id="lifna-action-log-title" class="text-base font-semibold text-gray-900 truncate"></h2>
-                <p id="lifna-action-log-meta" class="text-xs text-gray-500 mt-0.5"></p>
+                <h2 id="lifna-action-log-title" class="text-base font-semibold text-slate-900 truncate"></h2>
+                <p id="lifna-action-log-meta" class="text-xs text-slate-500 mt-0.5"></p>
             </div>
             <div class="flex items-center gap-2 flex-shrink-0">
                 <span id="lifna-action-log-status" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
-                <button type="button" data-action-log-close class="p-1 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100" aria-label="Close">
+                <button type="button" data-action-log-close class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" aria-label="Close">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                     </svg>
@@ -27,12 +27,12 @@
         </div>
 
         <main class="flex-1 overflow-y-auto px-5 py-4">
-            <pre id="lifna-action-log-text" class="bg-gray-950 text-gray-100 text-xs p-4 rounded-lg whitespace-pre-wrap min-h-[200px]"></pre>
+            <pre id="lifna-action-log-text" class="bg-slate-950 text-slate-100 text-xs p-4 rounded-lg whitespace-pre-wrap min-h-[200px]"></pre>
         </main>
 
-        <footer class="flex items-center justify-between gap-2 px-5 py-3 border-t border-gray-200 bg-gray-50">
+        <footer class="flex items-center justify-between gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
             <div id="lifna-action-log-actions" class="flex items-center gap-2"></div>
-            <button type="button" data-action-log-close class="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-100">Close</button>
+            <button type="button" data-action-log-close class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg hover:bg-slate-100">Close</button>
         </footer>
     </div>
 </dialog>
@@ -73,7 +73,7 @@
         const statusClasses = {
             success: 'bg-green-100 text-green-800',
             failed: 'bg-red-100 text-red-800',
-            cancelled: 'bg-gray-200 text-gray-700',
+            cancelled: 'bg-slate-200 text-slate-700',
             pending: 'bg-blue-100 text-blue-800',
             running: 'bg-blue-100 text-blue-800',
         };
@@ -109,7 +109,7 @@
                 meta.textContent = (data.message || '') + (metaParts.length ? ' · ' + metaParts.join(' · ') : '');
 
                 status.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ' + (statusClasses[data.status] ||
-                    'bg-gray-100 text-gray-700');
+                    'bg-slate-100 text-slate-700');
                 status.textContent = data.status.charAt(0).toUpperCase() + data.status.slice(1);
 
                 if (data.is_running && data.progress > 0) {

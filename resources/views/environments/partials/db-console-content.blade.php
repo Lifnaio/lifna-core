@@ -65,12 +65,12 @@
     {{-- Destructive-confirm overlay (z above feature-modal) --}}
     <div id="sql-confirm" class="hidden fixed inset-0 z-[60] bg-black/70 flex items-center justify-center">
         <div class="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
-            <h3 class="text-base font-semibold text-gray-900">This looks destructive</h3>
-            <p class="text-sm text-gray-600 mt-2" id="sql-confirm-text"></p>
+            <h3 class="text-base font-semibold text-slate-900">This looks destructive</h3>
+            <p class="text-sm text-slate-600 mt-2" id="sql-confirm-text"></p>
             <div class="mt-5 flex justify-end gap-2">
                 <button type="button" id="sql-confirm-cancel"
                     class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">Cancel — let me edit</button>
-                <button type="button" id="sql-confirm-go" class="px-4 py-2 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50">Run
+                <button type="button" id="sql-confirm-go" class="px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50">Run
                     anyway</button>
             </div>
         </div>
