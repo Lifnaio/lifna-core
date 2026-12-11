@@ -158,7 +158,7 @@ test('admin users screen sends delete through the confirmation page and hides se
         ->assertSee(route('admin.users.confirm-delete', $other), false)
         ->assertDontSee(route('admin.users.confirm-delete', $admin), false)
         ->assertDontSee(route('admin.users.block', $admin), false)
-        ->assertDontSee('<form method="POST" action="'.route('admin.users.destroy', $other).'"', false);
+        ->assertDontSee('<form method="POST" action="' . route('admin.users.destroy', $other) . '"', false);
 });
 
 test('admin users screen shows the agency a user owns or belongs to', function (): void {
@@ -183,12 +183,12 @@ test('admin sidebar links to the users page for admins only', function (): void 
     $this->actingAs($admin)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('href="'.route('admin.users').'"', false);
+        ->assertSee('href="' . route('admin.users') . '"', false);
 
     $this->actingAs($customer)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertDontSee('href="'.route('admin.users').'"', false);
+        ->assertDontSee('href="' . route('admin.users') . '"', false);
 });
 
 test('admin user creation form shows a strength indicator', function (): void {
