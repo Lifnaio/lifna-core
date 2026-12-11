@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -26,7 +27,8 @@ class Agency extends Model
         ];
     }
 
-    public function owner()
+    /** @return BelongsTo<User, $this> */
+    public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
@@ -43,7 +45,8 @@ class Agency extends Model
             ->withTimestamps();
     }
 
-    public function sites()
+    /** @return HasMany<Site, $this> */
+    public function sites(): HasMany
     {
         return $this->hasMany(Site::class);
     }
@@ -54,7 +57,8 @@ class Agency extends Model
         return $this->hasMany(ClientTask::class);
     }
 
-    public function payoutLedger()
+    /** @return HasMany<AgencyPayoutLedger, $this> */
+    public function payoutLedger(): HasMany
     {
         return $this->hasMany(AgencyPayoutLedger::class);
     }
