@@ -87,7 +87,8 @@
 
         <x-card title="Command-line access" subtitle="Computers signed in to the Lifna CLI with lifna login.">
             @if ($cliTokens->isEmpty())
-                <p class="text-sm text-slate-500">No computers are signed in. Install the CLI and run <code class="font-mono text-xs bg-slate-100 rounded px-1.5 py-0.5">lifna login</code>.</p>
+                <p class="text-sm text-slate-500">No computers are signed in. Install the CLI and run <code
+                        class="font-mono text-xs bg-slate-100 rounded px-1.5 py-0.5">lifna login</code>.</p>
             @else
                 <ul class="divide-y divide-slate-100">
                     @foreach ($cliTokens as $cliToken)
@@ -96,7 +97,9 @@
                                 <p class="text-sm font-medium text-slate-900 truncate">{{ $cliToken->name }}</p>
                                 <p class="text-xs text-slate-500">
                                     Last used {{ $cliToken->last_used_at?->diffForHumans() ?? 'never' }}
-                                    @if ($cliToken->expires_at) · expires {{ $cliToken->expires_at->toFormattedDateString() }} @endif
+                                    @if ($cliToken->expires_at)
+                                        · expires {{ $cliToken->expires_at->toFormattedDateString() }}
+                                    @endif
                                 </p>
                             </div>
                             <form method="POST" action="{{ route('account.cli-tokens.destroy', $cliToken) }}">

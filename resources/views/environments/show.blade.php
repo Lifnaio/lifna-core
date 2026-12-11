@@ -343,9 +343,10 @@
                                     <div
                                         class="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-500">
                                         <iconify-icon icon="lucide:terminal" class="mt-0.5 shrink-0 text-base text-slate-400"></iconify-icon>
-                                        <span>Needs the Lifna CLI: <code class="font-mono text-xs text-slate-700">brew install lifnaio/tap/lifna</code>, then <code
-                                                class="font-mono text-xs text-slate-700">lifna login</code>. <a href="https://github.com/Lifnaio/lifna-cli#install"
-                                                target="_blank" rel="noopener" class="font-medium text-purple-700 hover:text-purple-800">Other install options</a></span>
+                                        <span>Needs the Lifna CLI: <code class="font-mono text-xs text-slate-700">brew install lifnaio/tap/lifna</code>, then
+                                            <code class="font-mono text-xs text-slate-700">lifna login</code>. <a
+                                                href="https://github.com/Lifnaio/lifna-cli#install" target="_blank" rel="noopener"
+                                                class="font-medium text-purple-700 hover:text-purple-800">Other install options</a></span>
                                     </div>
                                 @endif
                             </div>

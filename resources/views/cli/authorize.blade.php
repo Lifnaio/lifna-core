@@ -32,7 +32,8 @@
                     </div>
                 </dl>
                 <p class="text-sm text-slate-600 mb-5">
-                    The CLI will be able to see your sites and open shells and run Drush on environments you can manage, as {{ auth()->user()->email }}. You can sign it out at any time from your account settings.
+                    The CLI will be able to see your sites and open shells and run Drush on environments you can manage, as {{ auth()->user()->email }}. You can
+                    sign it out at any time from your account settings.
                 </p>
                 <div class="flex gap-3">
                     <form method="POST" action="{{ route('cli.authorize.decide') }}">
