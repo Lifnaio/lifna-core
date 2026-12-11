@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\ShellSessionLimitException;
+use App\Models\Environment;
 use App\Models\Site;
+use App\Models\User;
 use App\Services\ShellSessionStarter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,10 +21,12 @@ class ShellController extends Controller
         // permission, not view, even though the activity feed audits everything.
         $this->authorize('update', $site);
 
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::where('site_id', $site->id)->where('slug', $envSlug)->firstOrFail();
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
 
         try {
-            return response()->json($this->starter->start($request->user(), $env));
+            return response()->json($this->starter->start($user, $env));
         } catch (ShellSessionLimitException $e) {
             return response()->json(['error' => $e->getMessage()], 429);
         }

@@ -52,10 +52,13 @@ class CliSiteController extends Controller
             return response()->json(['error' => 'This token cannot open shells. Run `lifna login` again.'], 403);
         }
 
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
         $site = Site::where('slug', $slug)->firstOrFail();
         // Same bar as the browser shell: a shell is full filesystem and drush access.
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::where('site_id', $site->id)->where('slug', $envSlug)->firstOrFail();
 
         $validated = $request->validate([
             'command' => ['nullable', 'array', 'min:1', 'max:200'],
@@ -68,7 +71,7 @@ class CliSiteController extends Controller
 
         try {
             $session = $this->shells->start(
-                $request->user(),
+                $user,
                 $env,
                 $command,
                 (bool) ($validated['tty'] ?? true),
@@ -81,26 +84,33 @@ class CliSiteController extends Controller
         return response()->json($session);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function sitePayload(Site $site): array
     {
         $repository = $site->git_repository_url;
+        $environments = [];
+        foreach ($site->environments->sortBy('id') as $env) {
+            if (! $env instanceof Environment) {
+                continue;
+            }
+            $environments[] = [
+                'slug' => $env->slug,
+                'name' => $env->name,
+                'type' => $env->type,
+                'branch' => $env->branch,
+                'status' => $env->status,
+                'url' => $env->url,
+                'deploy_mode' => $env->deploy_mode,
+            ];
+        }
 
         return [
             'slug' => $site->slug,
             'name' => $site->name,
             'git_url' => $repository ? $repository . '.git' : null,
-            'environments' => $site->environments
-                ->sortBy('id')
-                ->map(fn (Environment $env): array => [
-                    'slug' => $env->slug,
-                    'name' => $env->name,
-                    'type' => $env->type,
-                    'branch' => $env->branch,
-                    'status' => $env->status,
-                    'url' => $env->url,
-                    'deploy_mode' => $env->deploy_mode,
-                ])
-                ->values(),
+            'environments' => $environments,
         ];
     }
 }

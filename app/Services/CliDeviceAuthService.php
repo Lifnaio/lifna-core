@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
+ * @phpstan-type DeviceRequest array{user_code: string, client_name: string, user_id: int|null, denied: bool}
+ *
  * OAuth-style device authorisation for the `lifna` CLI: the CLI gets a device
  * code to poll with and a short user code the person approves in the browser.
  * The access token is only minted when the CLI collects it, so a plaintext
@@ -74,9 +76,9 @@ class CliDeviceAuthService
     public function collect(string $deviceCode): array
     {
         $key = $this->deviceKey($deviceCode);
-        $request = Cache::get($key);
+        $request = $this->read($deviceCode);
 
-        if (! is_array($request)) {
+        if ($request === null) {
             return ['status' => 'expired'];
         }
         if ($request['denied']) {
@@ -105,7 +107,7 @@ class CliDeviceAuthService
             null,
             'Lifna CLI on ' . $request['client_name'],
             LocalAccessTokenService::CLI_ABILITIES,
-            now()->addDays(max(1, (int) config('lifna.cli.token_ttl_days', 90))),
+            now()->addDays(max(1, config()->integer('lifna.cli.token_ttl_days', 90))),
         );
 
         return [
@@ -115,6 +117,9 @@ class CliDeviceAuthService
         ];
     }
 
+    /**
+     * @param  array{user_id?: int, denied?: bool}  $changes
+     */
     private function resolve(string $userCode, array $changes): bool
     {
         $deviceCode = Cache::get($this->userCodeKey($this->normalise($userCode)));
@@ -122,8 +127,8 @@ class CliDeviceAuthService
             return false;
         }
 
-        $request = Cache::get($this->deviceKey($deviceCode));
-        if (! is_array($request) || $request['user_id'] !== null || $request['denied']) {
+        $request = $this->read($deviceCode);
+        if ($request === null || $request['user_id'] !== null || $request['denied']) {
             return false;
         }
 
@@ -132,16 +137,32 @@ class CliDeviceAuthService
         return true;
     }
 
+    /**
+     * @return DeviceRequest|null
+     */
     private function requestForUserCode(string $userCode): ?array
     {
         $deviceCode = Cache::get($this->userCodeKey($this->normalise($userCode)));
-        if (! is_string($deviceCode)) {
+
+        return is_string($deviceCode) ? $this->read($deviceCode) : null;
+    }
+
+    /**
+     * @return DeviceRequest|null
+     */
+    private function read(string $deviceCode): ?array
+    {
+        $request = Cache::get($this->deviceKey($deviceCode));
+        if (! is_array($request) || ! is_string($request['user_code'] ?? null) || ! is_string($request['client_name'] ?? null)) {
             return null;
         }
 
-        $request = Cache::get($this->deviceKey($deviceCode));
-
-        return is_array($request) ? $request : null;
+        return [
+            'user_code' => $request['user_code'],
+            'client_name' => $request['client_name'],
+            'user_id' => is_int($request['user_id'] ?? null) ? $request['user_id'] : null,
+            'denied' => ($request['denied'] ?? false) === true,
+        ];
     }
 
     private function forget(string $deviceCode, string $userCode): void

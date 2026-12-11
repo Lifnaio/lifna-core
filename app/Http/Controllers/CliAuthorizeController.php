@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LocalAccessToken;
+use App\Models\User;
 use App\Services\CliDeviceAuthService;
 use App\Services\LocalAccessTokenService;
 use Illuminate\Http\RedirectResponse;
@@ -34,8 +35,11 @@ class CliAuthorizeController extends Controller
             'decision' => ['required', 'in:approve,deny'],
         ]);
 
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
         $ok = $validated['decision'] === 'approve'
-            ? $this->devices->approve($validated['code'], $request->user())
+            ? $this->devices->approve($validated['code'], $user)
             : $this->devices->deny($validated['code']);
 
         if (! $ok) {
@@ -48,7 +52,8 @@ class CliAuthorizeController extends Controller
 
     public function revoke(Request $request, LocalAccessToken $token): RedirectResponse
     {
-        abort_unless($token->user_id === $request->user()->id && $token->site_id === null, 404);
+        $user = $request->user();
+        abort_unless($user instanceof User && $token->user_id === $user->id && $token->site_id === null, 404);
 
         $this->tokens->revoke($token);
 

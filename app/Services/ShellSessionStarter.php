@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Exceptions\ShellSessionLimitException;
 use App\Models\Environment;
 use App\Models\ShellSession;
+use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
 
 class ShellSessionStarter
 {
@@ -47,6 +49,9 @@ class ShellSessionStarter
         }
 
         $site = $env->site;
+        if (! $site instanceof Site) {
+            throw new RuntimeException('Environment has no site.');
+        }
 
         $minted = $this->tokens->mint(
             $user,
@@ -75,7 +80,7 @@ class ShellSessionStarter
         ]);
 
         return [
-            'ws_url' => config('lifna.shell.broker_ws_url'),
+            'ws_url' => config()->string('lifna.shell.broker_ws_url', ''),
             'token' => $minted['token'],
             'expires_at' => $minted['expires_at']->toIso8601String(),
             'env_name' => $env->name,

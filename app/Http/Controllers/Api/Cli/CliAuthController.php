@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Cli;
 
 use App\Http\Controllers\Controller;
 use App\Models\LocalAccessToken;
+use App\Models\User;
 use App\Services\CliDeviceAuthService;
 use App\Services\LocalAccessTokenService;
 use Illuminate\Http\JsonResponse;
@@ -63,12 +64,13 @@ class CliAuthController extends Controller
     {
         $token = $request->attributes->get('cli_token');
         $user = $request->user();
+        abort_unless($user instanceof User && $token instanceof LocalAccessToken, 401);
 
         return response()->json([
             'user' => ['name' => $user->name, 'email' => $user->email],
             'token' => [
-                'name' => $token?->name,
-                'expires_at' => $token?->expires_at?->toIso8601String(),
+                'name' => $token->name,
+                'expires_at' => $token->expires_at?->toIso8601String(),
             ],
             'min_version' => config('lifna.cli.min_version'),
         ]);

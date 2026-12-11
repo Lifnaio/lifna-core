@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Environment;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
@@ -20,6 +21,7 @@ class ShellTokenService
 {
     /**
      * @param  list<string>|null  $command  Run this argv instead of an interactive login shell.
+     * @return array{token: string, jti: string, expires_at: Carbon}
      */
     public function mint(User $user, Environment $env, string $container, ?int $ttl = null, ?array $command = null, bool $tty = true): array
     {

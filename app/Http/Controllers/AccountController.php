@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\DeletionService;
 use App\Services\PasswordPolicy;
 use Illuminate\Http\Request;
@@ -15,6 +16,8 @@ class AccountController extends Controller
     {
         $user = $request->user();
         $user->dataExportRequests ?? collect();
+
+        abort_unless($user instanceof User, 403);
 
         $cliTokens = $user->localAccessTokens()
             ->whereNull('site_id')

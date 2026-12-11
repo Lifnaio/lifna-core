@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\LocalAccessToken;
+use App\Models\User;
 use App\Services\LocalAccessTokenService;
 use Closure;
 use Illuminate\Http\Request;
@@ -18,16 +19,17 @@ class AuthenticateCliToken
         $plain = $request->bearerToken();
         $token = $plain ? $this->tokens->findValidCliToken($plain, LocalAccessTokenService::ABILITY_READ) : null;
 
-        if (! $token instanceof LocalAccessToken) {
+        $user = $token?->user;
+        if (! $token instanceof LocalAccessToken || ! $user instanceof User) {
             return response()->json(['error' => 'Not signed in, or your session expired. Run `lifna login`.'], 401);
         }
 
-        if ($token->user->isBlocked()) {
+        if ($user->isBlocked()) {
             return response()->json(['error' => 'This account has been blocked. Please contact Lifna support.'], 403);
         }
 
         // Policies and $request->user() then work exactly as they do for the web UI.
-        Auth::setUser($token->user);
+        Auth::setUser($user);
         $request->attributes->set('cli_token', $token);
 
         return $next($request);
