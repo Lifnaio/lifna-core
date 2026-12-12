@@ -248,19 +248,8 @@ class RealSiteProvisioningService extends SiteProvisioningService
      */
     private function ensureSidecars(Site $site, Environment $env): void
     {
-        $network = config('lifna.docker.network');
-
         if ($site->redis_enabled) {
-            $name = 'lifna-' . $site->slug . '-redis';
-            $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $name], timeout: 5);
-            if (! $check['success']) {
-                $this->runProcess([
-                    config('lifna.docker.binary'), 'run', '-d',
-                    '--name', $name, '--restart', 'unless-stopped', '--network', $network,
-                    '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=redis',
-                    config('lifna.redis.image', 'redis:7-alpine'),
-                ], timeout: 30);
-            }
+            $this->secureRedisSidecar($site);
         }
 
         $this->dockerRm($this->legacySolrContainerName($site, $env));
@@ -279,6 +268,62 @@ class RealSiteProvisioningService extends SiteProvisioningService
      * volume includes sites.id so same-slug recreated sites never inherit data.
      * Root pwd is generated lazily and stored encrypted on the Site.
      */
+    /**
+     * Run the site's Redis sidecar with a per-site password. Every tenant shares lifna-net, so
+     * an unauthenticated Redis can be read and written by any other site's PHP.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function secureRedisSidecar(Site $site): array
+    {
+        if (! $site->redis_enabled) {
+            return ['success' => true, 'output' => 'Redis is not enabled for this site.', 'exit_code' => 0];
+        }
+
+        $name = 'lifna-' . $site->slug . '-redis';
+        $password = $site->ensureRedisPassword();
+        $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{ index .Config.Labels "lifna.redis_auth" }}', $name], timeout: 5);
+        if ($check['success'] && trim($check['output']) === '1') {
+            return ['success' => true, 'output' => "{$name} already requires a password.", 'exit_code' => 0];
+        }
+
+        $upgrading = $check['success'];
+        if ($upgrading) {
+            $this->dockerRm($name);
+        }
+
+        $run = $this->runProcess([
+            config('lifna.docker.binary'), 'run', '-d',
+            '--name', $name, '--restart', 'unless-stopped', '--network', config('lifna.docker.network'),
+            '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=redis',
+            '--label', 'lifna.redis_auth=1',
+            config('lifna.redis.image', 'redis:7-alpine'),
+            'redis-server', '--requirepass', $password,
+        ], timeout: 30);
+        if (! $run['success']) {
+            return $run;
+        }
+
+        $output = [$upgrading ? "Recreated {$name} with a password." : "Started {$name} with a password."];
+        if ($upgrading) {
+            // Running environments still hold settings without the password; rewrite them now so
+            // the cache outage is the few seconds between the two steps, not until the next deploy.
+            foreach (Environment::where('site_id', $site->id)->get() as $env) {
+                $live = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{.State.Running}}', $this->containerName($site, $env)], timeout: 5);
+                if (! $live['success']) {
+                    continue;
+                }
+                if (trim($live['output']) !== 'true') {
+                    continue;
+                }
+                $this->restoreManagedRuntimeSettings($env);
+                $output[] = "Rewrote Redis settings for {$env->slug}.";
+            }
+        }
+
+        return ['success' => true, 'output' => implode("\n", $output), 'exit_code' => 0];
+    }
+
     private function ensureMariadbSidecar(Site $site): void
     {
         $name = 'lifna-' . $site->slug . '-db';

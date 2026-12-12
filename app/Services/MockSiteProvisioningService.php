@@ -79,6 +79,15 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return true;
     }
 
+    public function secureRedisSidecar(Site $site): array
+    {
+        if ($site->redis_enabled) {
+            $site->ensureRedisPassword();
+        }
+
+        return ['success' => true, 'output' => '[MOCK] Redis sidecar secured', 'exit_code' => 0];
+    }
+
     public function runDrushCommand(Environment $env, string $command): array
     {
         Log::info("[MOCK] drush {$command} on {$env->name}");
