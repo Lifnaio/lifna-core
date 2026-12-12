@@ -17,6 +17,9 @@ Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping();
 Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer();
 Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer();
 
+// Catches merged pull requests whose GitHub webhook never arrived, so their test sites still go.
+Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping()->onOneServer();
+
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.
 // withoutOverlapping prevents pile-up if a previous run is still measuring
@@ -66,3 +69,6 @@ Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(
 
 // Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
 Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping()->onOneServer();
+
+// Recover from crashed build workers and remove leftover build workspaces
+Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer();

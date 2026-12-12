@@ -1,0 +1,139 @@
+name: Weekly Drupal runner rebuild
+
+# Production only rebuilds lifna/drupal-runner during a deploy, so a quiet week leaves
+# new sites on stale PHP and Debian packages. This picks up upstream security fixes on
+# a schedule. It builds from the commit production runs, never from main, so it cannot
+# ship unreleased runner changes. Running tenant containers keep their current image
+# until someone recreates them; this job only lists them.
+on:
+  schedule:
+    - cron: '30 5 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  rebuild:
+    name: Rebuild Drupal runner on production
+    runs-on: ubuntu-24.04
+    environment: production
+    # Shares the deploy job's group so a rebuild never overlaps a deploy.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    timeout-minutes: 45
+
+    env:
+      SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+      SSH_USER: ${{ secrets.PRODUCTION_SSH_USER || 'lifna' }}
+      SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT || '22' }}
+      APP_DIR: ${{ secrets.PRODUCTION_APP_DIR || '/home/lifna/app' }}
+
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/lifna_deploy
+          chmod 600 ~/.ssh/lifna_deploy
+          for attempt in 1 2 3 4 5; do
+            if ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts; then
+              break
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "ssh-keyscan failed after ${attempt} attempts." >&2
+              exit 1
+            fi
+
+            sleep 3
+          done
+
+      - name: Find the deployed commit
+        id: deployed
+        run: |
+          set -euo pipefail
+          sha="$(ssh -i ~/.ssh/lifna_deploy -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "git -C '$APP_DIR' rev-parse HEAD")"
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "Could not read the deployed commit (got '${sha}')." >&2
+            exit 1
+          fi
+          echo "Production runs ${sha}"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout deployed commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.deployed.outputs.sha }}
+
+      # Prove the fresh upstream layers still produce a working runner before the
+      # production tags are overwritten with them.
+      - name: Build runner image
+        run: docker/drupal-runner/build.sh
+
+      - name: Verify runner tools
+        run: |
+          set -euo pipefail
+          for version in 8.3 8.4; do
+            docker run --rm --entrypoint sh "lifna/drupal-runner:${version}" -lc "
+              set -e
+              php -r 'exit(str_starts_with(PHP_VERSION, \"${version}.\") && extension_loaded(\"redis\") && class_exists(\"Redis\") ? 0 : 1);'
+              for ext in bcmath pdo_mysql mysqli pdo_sqlite gd intl mbstring zip; do
+                php -m | grep -qx \"\$ext\" || { echo \"Missing PHP extension \$ext\" >&2; exit 1; }
+              done
+              composer --version
+              git --version
+              command -v lifna-heal
+              command -v lifna-sqlite3mysql
+            "
+          done
+
+      - name: Rebuild on production
+        env:
+          DEPLOYED_SHA: ${{ steps.deployed.outputs.sha }}
+        run: |
+          set -euo pipefail
+          ssh \
+            -i ~/.ssh/lifna_deploy \
+            -p "$SSH_PORT" \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=6 \
+            "$SSH_USER@$SSH_HOST" "APP_DIR='$APP_DIR' DEPLOYED_SHA='$DEPLOYED_SHA' bash -se" <<'REMOTE'
+            set -euo pipefail
+            cd "$APP_DIR"
+
+            # A deploy that finished while this job waited would have moved HEAD.
+            if [ "$(git rev-parse HEAD)" != "$DEPLOYED_SHA" ]; then
+              echo "Production moved off ${DEPLOYED_SHA}; the deploy already rebuilt the runner." >&2
+              exit 0
+            fi
+
+            echo "==> Rebuilding Drupal runner from ${DEPLOYED_SHA}"
+            RUNNER_BUILD_DIR="$(mktemp -d)"
+            trap 'rm -rf "$RUNNER_BUILD_DIR"' EXIT
+            git archive "$DEPLOYED_SHA" docker/drupal-runner | tar -x -C "$RUNNER_BUILD_DIR"
+            "$RUNNER_BUILD_DIR/docker/drupal-runner/build.sh"
+
+            echo "==> Tenant containers still on an older runner image"
+            current_ids=" $(for version in 8.3 8.4; do docker image inspect --format '{{.Id}}' "lifna/drupal-runner:${version}"; done | tr '\n' ' ')"
+            stale=0
+            while read -r name image_id; do
+              case "$current_ids" in
+                *" ${image_id} "*) ;;
+                *) echo "  ${name}"; stale=$((stale + 1)) ;;
+              esac
+            done < <(docker ps --filter 'name=^lifna-' --format '{{.Names}}' | while read -r c; do
+              ancestor="$(docker inspect --format '{{.Config.Image}}' "$c")"
+              case "$ancestor" in lifna/drupal-runner:*) echo "$c $(docker inspect --format '{{.Image}}' "$c")" ;; esac
+            done)
+            echo "${stale} container(s) will pick up the new image when recreated (php artisan lifna:recreate-env)."
+
+            docker image prune -f >/dev/null 2>&1 || true
+          REMOTE

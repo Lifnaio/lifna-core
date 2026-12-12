@@ -211,6 +211,7 @@ class Action extends Model
             'ssl' => 'SSL',
             'code_push' => 'Code push',
             'drush' => 'Drush',
+            'environment_delete' => 'Delete environment',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -275,6 +276,7 @@ class Action extends Model
             'ssl' => 'lucide:shield-check',
             'code_push' => 'lucide:github',
             'drush' => 'lucide:square-terminal',
+            'environment_delete' => 'lucide:trash-2',
             default => $this->getStatusIconAttribute(),
         };
     }
@@ -375,6 +377,7 @@ class Action extends Model
             'cdn' => 'CDN update',
             'ssl' => 'SSL certificate',
             'code_push' => 'Code push',
+            'environment_delete' => 'Environment deletion',
         ];
         $verb = $verbs[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type));
         $outcome = match ($this->status) {
