@@ -8,6 +8,7 @@ use App\Exceptions\PodProtocolException;
 use App\Models\Environment;
 use App\Models\PodJob;
 use App\Models\Server;
+use App\Models\Site;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -38,6 +39,10 @@ class PodJobService
         // Ownership is the placement boundary: a Pod only ever gets jobs for environments it hosts.
         if ($environment instanceof Environment && $environment->server_id !== $server->id) {
             throw new \InvalidArgumentException("Environment {$environment->id} is not hosted on {$server->slug}.");
+        }
+        // A dedicated Pod belongs to one customer, previews included; no other customer's work runs there.
+        if ($environment instanceof Environment && $server->agency_id !== null && Site::whereKey($environment->site_id)->value('agency_id') !== $server->agency_id) {
+            throw new \InvalidArgumentException("{$server->slug} is dedicated to another customer.");
         }
 
         $key = $idempotencyKey ?? (string) Str::ulid();

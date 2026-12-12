@@ -14,13 +14,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
-            function (): \App\Services\RealSiteProvisioningService|\App\Services\MockSiteProvisioningService {
+            function (): \App\Services\SiteProvisioningService {
                 $driver = config('lifna.provisioning_driver', 'mock');
-                if ($driver === 'real') {
-                    return new \App\Services\RealSiteProvisioningService;
-                }
+                $local = $driver === 'real'
+                    ? new \App\Services\RealSiteProvisioningService
+                    : new \App\Services\MockSiteProvisioningService;
 
-                return new \App\Services\MockSiteProvisioningService;
+                return \App\Services\RoutingSiteProvisioningService::wrap($local);
             },
         );
 

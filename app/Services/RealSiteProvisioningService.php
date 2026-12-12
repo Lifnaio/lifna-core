@@ -73,48 +73,20 @@ class RealSiteProvisioningService extends SiteProvisioningService
             }
         }
 
-        $traefikRule = "Host(`{$host}`)";
-        $serviceName = $container;
-
+        $spec = $this->runtimeSpec($site, $env);
         $args = [
             config('lifna.docker.binary'), 'run', '-d',
             '--name', $container,
             '--restart', 'unless-stopped',
             '--network', config('lifna.docker.network'),
-            '--label', 'traefik.enable=true',
-            '--label', "traefik.http.routers.{$serviceName}.rule={$traefikRule}",
-            '--label', "traefik.http.routers.{$serviceName}.entrypoints=websecure",
-            '--label', "traefik.http.routers.{$serviceName}.tls=true",
-            '--label', "traefik.http.routers.{$serviceName}.tls.certresolver=letsencrypt",
-            '--label', "traefik.http.services.{$serviceName}.loadbalancer.server.port=80",
-            '--label', "lifna.site={$site->slug}",
-            '--label', "lifna.site_id={$site->id}",
-            '--label', "lifna.environment={$env->slug}",
-            '--label', "lifna.environment_id={$env->id}",
-            '-v', "{$volume}:/var/www/html",
-            '-e', 'LIFNA_SITE_NAME=' . $site->name,
-            '-e', 'LIFNA_SITE_URL=' . $this->urlFor($host),
-            '-e', 'LIFNA_PHP_VERSION=' . $this->phpVersionFor($env),
-            '-e', 'LIFNA_REDIS_ENABLED=' . ($site->redis_enabled ? '1' : '0'),
-            '-e', 'LIFNA_EMAIL_SENDING_ENABLED=' . ($site->email_sending_enabled ? '1' : '0'),
-            '-e', 'LIFNA_HIDE_FROM_SEARCH_ENGINES=' . ($site->hide_from_search_engines ? '1' : '0'),
-            '-e', 'LIFNA_ACCESS_ALLOWED_IPS=' . implode(',', $site->accessAllowedIps()),
-            // Drush respects DRUSH_OPTIONS_URI as a global --uri flag, so
-            // `drush uli` (and any other URL-emitting command) renders the
-            // real env URL instead of "default".
-            '-e', 'DRUSH_OPTIONS_URI=' . $this->urlFor($host),
-            '-e', 'LIFNA_DRUPAL_PACKAGE=' . $site->starterPackage(),
-            '-e', 'LIFNA_DRUPAL_VERSION=' . $site->starterVersion(),
-            '-e', 'LIFNA_ADMIN_USER=admin',
-            '-e', 'LIFNA_ADMIN_PASS=' . $this->generateAdminPassword($env),
-            '-e', 'LIFNA_ADMIN_EMAIL=admin@lifna.local',
-            '-e', 'LIFNA_AUTO_INSTALL=0',
-            '-e', 'LIFNA_INSTALL_PROFILE=' . $site->starterInstallProfile(),
         ];
-
-        // User-defined env vars (Stripe keys, third-party API tokens, etc.) — encrypted at rest.
-        // Resolved across site (project) → parent envs → self, with later layers overriding.
-        foreach ($env->resolvedEnvVars() as $key => $value) {
+        foreach ($spec['labels'] as $key => $value) {
+            $args[] = '--label';
+            $args[] = "{$key}={$value}";
+        }
+        $args[] = '-v';
+        $args[] = "{$volume}:/var/www/html";
+        foreach ($spec['env'] as $key => $value) {
             $args[] = '-e';
             $args[] = $key . '=' . $value;
         }
@@ -179,6 +151,63 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         return $healthy;
+    }
+
+    /**
+     * The container a host runs for an environment: name, volume, image, labels and env vars.
+     * Pure, with no Docker calls, so a Pod can be given the same container Core would run locally.
+     *
+     * @return array{container: string, volume: string, image: string, url: string, labels: array<string, string>, env: array<string, string>}
+     */
+    public function runtimeSpec(Site $site, Environment $env): array
+    {
+        $container = $this->containerName($site, $env);
+        $host = $this->hostnameFor($site, $env);
+        $url = $this->urlFor($host);
+
+        $vars = [
+            'LIFNA_SITE_NAME' => (string) $site->name,
+            'LIFNA_SITE_URL' => $url,
+            'LIFNA_PHP_VERSION' => $this->phpVersionFor($env),
+            'LIFNA_REDIS_ENABLED' => $site->redis_enabled ? '1' : '0',
+            'LIFNA_EMAIL_SENDING_ENABLED' => $site->email_sending_enabled ? '1' : '0',
+            'LIFNA_HIDE_FROM_SEARCH_ENGINES' => $site->hide_from_search_engines ? '1' : '0',
+            'LIFNA_ACCESS_ALLOWED_IPS' => implode(',', $site->accessAllowedIps()),
+            // Drush respects DRUSH_OPTIONS_URI as a global --uri flag, so `drush uli`
+            // renders the real env URL instead of "default".
+            'DRUSH_OPTIONS_URI' => $url,
+            'LIFNA_DRUPAL_PACKAGE' => $site->starterPackage(),
+            'LIFNA_DRUPAL_VERSION' => $site->starterVersion(),
+            'LIFNA_ADMIN_USER' => 'admin',
+            'LIFNA_ADMIN_PASS' => $this->generateAdminPassword($env),
+            'LIFNA_ADMIN_EMAIL' => 'admin@lifna.local',
+            'LIFNA_AUTO_INSTALL' => '0',
+            'LIFNA_INSTALL_PROFILE' => $site->starterInstallProfile(),
+        ];
+        // User-defined env vars, resolved site → parent envs → self; later layers override.
+        foreach ($env->resolvedEnvVars() as $key => $value) {
+            $vars[(string) $key] = (string) $value;
+        }
+
+        return [
+            'container' => $container,
+            'volume' => $this->volumeName($site, $env),
+            'image' => $this->runnerImageFor($env),
+            'url' => $url,
+            'labels' => [
+                'traefik.enable' => 'true',
+                "traefik.http.routers.{$container}.rule" => "Host(`{$host}`)",
+                "traefik.http.routers.{$container}.entrypoints" => 'websecure',
+                "traefik.http.routers.{$container}.tls" => 'true',
+                "traefik.http.routers.{$container}.tls.certresolver" => 'letsencrypt',
+                "traefik.http.services.{$container}.loadbalancer.server.port" => '80',
+                'lifna.site' => (string) $site->slug,
+                'lifna.site_id' => (string) $site->id,
+                'lifna.environment' => (string) $env->slug,
+                'lifna.environment_id' => (string) $env->id,
+            ],
+            'env' => $vars,
+        ];
     }
 
     public function resumeEnvironment(Site $site, Environment $env): array
