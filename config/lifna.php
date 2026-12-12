@@ -219,6 +219,21 @@ return [
         'heartbeat_interval_seconds' => (int) env('LIFNA_POD_HEARTBEAT_INTERVAL_SECONDS', 30),
         'degraded_after_missed' => 3,
         'offline_after_missed' => 10,
+        // URL new Pods enrol with; defaults to APP_URL. Must be https outside localhost.
+        'core_url' => env('LIFNA_POD_CORE_URL', env('APP_URL')),
+        // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows main.
+        'agent_version' => env('LIFNA_POD_AGENT_VERSION', 'latest'),
+    ],
+
+    // Hetzner Cloud: Lifna-run Pod servers created through the API and joined by cloud-init.
+    'hetzner' => [
+        'api_token' => env('LIFNA_HETZNER_API_TOKEN'),
+        'api_url' => env('LIFNA_HETZNER_API_URL', 'https://api.hetzner.cloud/v1'),
+        'default_server_type' => env('LIFNA_HETZNER_SERVER_TYPE', 'cx33'),
+        'default_location' => env('LIFNA_HETZNER_LOCATION', 'fsn1'),
+        'image' => env('LIFNA_HETZNER_IMAGE', 'ubuntu-24.04'),
+        // Comma-separated names of SSH keys already uploaded to the Hetzner project.
+        'ssh_keys' => env('LIFNA_HETZNER_SSH_KEYS', ''),
     ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),
