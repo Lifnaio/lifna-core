@@ -185,7 +185,7 @@ test('github import configures the push webhook when a webhook secret is set', f
         && $request->url() === 'https://api.github.com/repos/example/private-drupal/hooks'
         && $request['name'] === 'web'
         && $request['active'] === true
-        && $request['events'] === ['push']
+        && $request['events'] === ['push', 'pull_request']
         && $request['config']['url'] === route('api.github.webhook')
         && $request['config']['secret'] === 'github-webhook-secret'
         && $request->hasHeader('Authorization', 'Bearer gho_connected_token'));

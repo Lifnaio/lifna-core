@@ -17,6 +17,9 @@ Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping();
 Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer();
 Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer();
 
+// Catches merged pull requests whose GitHub webhook never arrived, so their test sites still go.
+Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping()->onOneServer();
+
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.
 // withoutOverlapping prevents pile-up if a previous run is still measuring

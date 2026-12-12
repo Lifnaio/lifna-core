@@ -256,6 +256,43 @@ class GitHubService
         return array_values(array_unique($branches));
     }
 
+    /**
+     * Pull requests opened from $branch in the site's own repository (not forks), newest first.
+     *
+     * @return list<array{number: int, state: string, merged_at: ?string}>
+     */
+    public function pullRequestsForBranch(Site $site, string $branch): array
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        $token = $this->siteToken($site);
+        if ($site->git_provider !== 'github' || ! $fullName || ! $token) {
+            throw new RuntimeException('GitHub credentials unavailable for this site.');
+        }
+
+        $owner = explode('/', $fullName)[0];
+        $response = $this->api($token)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls', [
+            'state' => 'all',
+            'head' => $owner . ':' . $branch,
+            'sort' => 'updated',
+            'direction' => 'desc',
+            'per_page' => 30,
+        ]);
+        if (! $response->successful()) {
+            throw new RuntimeException('Could not read pull requests for this site (HTTP ' . $response->status() . ').');
+        }
+
+        $pulls = $response->json();
+
+        return array_values(collect(is_array($pulls) ? $pulls : [])
+            ->filter(fn (mixed $pull): bool => is_array($pull) && is_int($pull['number'] ?? null) && data_get($pull, 'head.ref') === $branch)
+            ->map(fn (array $pull): array => [
+                'number' => $pull['number'],
+                'state' => (string) ($pull['state'] ?? ''),
+                'merged_at' => is_string($pull['merged_at'] ?? null) ? $pull['merged_at'] : null,
+            ])
+            ->all());
+    }
+
     public function createBranch(Site $site, string $branch, string $from): void
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
@@ -641,19 +678,31 @@ MARKDOWN;
 
         $hookPayload = $hooks->json();
         $hookList = is_array($hookPayload) ? $hookPayload : [];
-        $exists = collect($hookList)
-            ->contains(fn (mixed $hook): bool => is_array($hook)
+        $existing = collect($hookList)
+            ->first(fn (mixed $hook): bool => is_array($hook)
                 && ($hook['name'] ?? null) === 'web'
                 && data_get($hook, 'config.url') === $url);
 
-        if ($exists) {
+        if (is_array($existing)) {
+            // Hooks made before merged pull requests cleaned up test sites only send pushes.
+            $events = (array) ($existing['events'] ?? []);
+            $hookId = $existing['id'] ?? null;
+            if (is_int($hookId) && ! in_array('pull_request', $events, true) && ! in_array('*', $events, true)) {
+                $updated = $this->api($token)->patch($endpoint . '/' . $hookId, ['add_events' => ['pull_request']]);
+                if (! $updated->successful()) {
+                    throw new RuntimeException('Could not add pull request events to the GitHub webhook.');
+                }
+
+                return true;
+            }
+
             return false;
         }
 
         $created = $this->api($token)->post($endpoint, [
             'name' => 'web',
             'active' => true,
-            'events' => ['push'],
+            'events' => ['push', 'pull_request'],
             'config' => [
                 'url' => $url,
                 'content_type' => 'json',
