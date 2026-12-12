@@ -8,12 +8,13 @@ use App\Exceptions\PodProtocolException;
 use App\Http\Controllers\Controller;
 use App\Models\Server;
 use App\Services\PodEnrolmentService;
+use App\Services\PodJobSigner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PodController extends Controller
 {
-    public function __construct(private readonly PodEnrolmentService $enrolment) {}
+    public function __construct(private readonly PodEnrolmentService $enrolment, private readonly PodJobSigner $signer) {}
 
     public function enrol(Request $request): JsonResponse
     {
@@ -42,6 +43,9 @@ class PodController extends Controller
             'server_slug' => $server->slug,
             'protocol_version' => PodEnrolmentService::PROTOCOL_VERSION,
             'heartbeat_interval_seconds' => config()->integer('lifna.pod.heartbeat_interval_seconds'),
+            // Pinned by the Pod at enrolment; it refuses any job not signed by this key.
+            'job_signing_public_key' => $this->signer->configured() ? $this->signer->publicKey() : null,
+            'job_signing_key_id' => $this->signer->configured() ? $this->signer->keyId() : null,
         ], 201);
     }
 
