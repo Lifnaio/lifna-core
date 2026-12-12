@@ -98,7 +98,7 @@
                             <p class="mt-1 text-xs text-amber-700">{{ $githubError }}</p>
                         @elseif (empty($githubRepositories))
                             <p class="mt-1 text-xs text-slate-500">No repositories were returned by GitHub.</p>
-                        @elseif (! $githubInstallUrl)
+                        @elseif (!$githubInstallUrl)
                             <p class="mt-1 text-xs text-slate-500">Private repositories use your encrypted GitHub connection.</p>
                         @endif
                         @if ($githubInstallUrl)
