@@ -93,8 +93,9 @@ class GitHubService
      * The credential Lifna uses for a site's repository. With the GitHub App
      * this is a one-hour token for that repository only; sites whose repo
      * doesn't have the App installed keep using the legacy OAuth token.
+     * $readOnly narrows App tokens to contents:read; legacy tokens can't be narrowed.
      */
-    public function siteToken(Site $site): ?string
+    public function siteToken(Site $site, bool $readOnly = false): ?string
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
 
@@ -102,7 +103,7 @@ class GitHubService
             $installationId = $this->installationIdForSite($site, $fullName);
             if ($installationId !== null) {
                 try {
-                    return $this->app->repositoryToken($installationId, $fullName);
+                    return $this->app->repositoryToken($installationId, $fullName, $readOnly);
                 } catch (RuntimeException $e) {
                     // The App may have been uninstalled or the repo removed from it.
                     Log::warning('GitHub App token unavailable; falling back to the legacy token', [

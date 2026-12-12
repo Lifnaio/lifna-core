@@ -209,6 +209,16 @@ return [
         // Third-party code is too large and too full of test fixtures to content-scan usefully.
         'content_scan_skip' => ['vendor/', 'web/core/', 'core/', 'web/modules/contrib/', 'web/themes/contrib/', 'web/profiles/contrib/', 'web/libraries/', 'node_modules/'],
         'content_scan_max_bytes' => 2 * 1024 * 1024,
+        // Isolated build containers. Off lifna-net, no Docker socket, capped resources.
+        'build' => [
+            'network' => env('LIFNA_RELEASE_BUILD_NETWORK', 'bridge'),
+            'cpus' => env('LIFNA_RELEASE_BUILD_CPUS', '2'),
+            'memory' => env('LIFNA_RELEASE_BUILD_MEMORY', '2g'),
+            'pids' => (int) env('LIFNA_RELEASE_BUILD_PIDS', 1024),
+            'timeout_seconds' => (int) env('LIFNA_RELEASE_BUILD_TIMEOUT', 1200),
+            'stale_minutes' => (int) env('LIFNA_RELEASE_BUILD_STALE_MINUTES', 30),
+            'workspace_path' => env('LIFNA_RELEASE_BUILD_WORKSPACE_PATH') ?: storage_path('app/release-builds/exports'),
+        ],
     ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),
