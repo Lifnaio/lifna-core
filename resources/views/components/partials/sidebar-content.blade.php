@@ -274,20 +274,22 @@
 </nav>
 
 {{-- User block at bottom --}}
-<div class="relative border-t border-slate-200/80 bg-transparent p-3">
-    <a href="{{ route('account.show') }}" data-account-toggle
-        class="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
-        <div data-account-avatar class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 ring-1 ring-purple-200">
-            <span class="text-sm font-semibold text-purple-700">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
-        </div>
-        <div data-account-details class="flex-1 min-w-0">
-            <p class="text-sm font-semibold text-slate-900 truncate">{{ auth()->user()->name }}</p>
-            <p class="text-xs text-slate-500 truncate">{{ auth()->user()->email }}</p>
-        </div>
-    </a>
-    <button type="button" data-account-options aria-expanded="false" aria-controls="account-quick-links"
-        class="absolute right-5 bottom-6 rounded-md p-1 text-slate-700 transition-colors hover:bg-purple-100 hover:text-purple-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-300"
-        aria-label="Account options"><iconify-icon icon="lucide:ellipsis" class="text-xl"></iconify-icon></button>
+<div data-account-block class="relative border-t border-slate-200/80 bg-transparent p-3">
+    <div data-account-row class="flex items-center gap-1">
+        <a href="{{ route('account.show') }}" data-account-toggle
+            class="group flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+            <div data-account-avatar class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-purple-100 ring-1 ring-purple-200">
+                <span class="text-sm font-semibold text-purple-700">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
+            </div>
+            <div data-account-details class="flex-1 min-w-0">
+                <p class="text-sm font-semibold text-slate-900 truncate">{{ auth()->user()->name }}</p>
+                <p class="text-xs text-slate-500 truncate">{{ auth()->user()->email }}</p>
+            </div>
+        </a>
+        <button type="button" data-account-options aria-expanded="false" aria-controls="account-quick-links"
+            class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-purple-100 hover:text-purple-700 aria-expanded:bg-purple-100 aria-expanded:text-purple-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-300"
+            aria-label="Account options"><iconify-icon icon="lucide:ellipsis" class="text-xl"></iconify-icon></button>
+    </div>
     <div id="account-quick-links" data-account-menu
         class="absolute bottom-[calc(100%+0.5rem)] right-3 z-40 hidden w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/15">
         <a href="{{ route('account.show') }}"
@@ -345,7 +347,7 @@
 
         document.querySelectorAll('[data-account-options]').forEach(button => {
             if (button.dataset.accountMenuReady === 'true') return;
-            const menu = button.parentElement?.querySelector('[data-account-menu]');
+            const menu = button.closest('[data-account-block]')?.querySelector('[data-account-menu]');
             if (!menu) return;
             button.addEventListener('click', () => {
                 const isOpen = !menu.classList.contains('hidden');

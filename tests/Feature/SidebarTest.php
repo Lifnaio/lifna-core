@@ -141,3 +141,16 @@ test('site navigation shows medium severity security updates in amber', function
         ->and($html)->toContain('bg-amber-500 text-white')
         ->and($html)->toContain('aria-label="1 security update pending"');
 });
+
+test('account options button sits beside the account details instead of overlapping the email', function (): void {
+    $user = User::factory()->create(['email' => 'a-very-long-email-address@example.com']);
+
+    $html = (string) $this->actingAs($user)
+        ->get(route('account.show'))
+        ->assertOk()
+        ->getContent();
+
+    expect($html)->toMatch('/data-account-row class="flex items-center[^"]*">\s*<a href="[^"]*" data-account-toggle\s+class="[^"]*min-w-0 flex-1/')
+        ->and($html)->toMatch('/<button type="button" data-account-options[^>]*class="flex h-8 w-8 flex-shrink-0/')
+        ->and($html)->not->toMatch('/data-account-options[^>]*class="absolute/');
+});
