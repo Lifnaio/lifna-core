@@ -53,6 +53,22 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $this->ensureVolume($volume);
 
+        $mirror = app(TenantGitMirror::class);
+        if ($usesGitImport) {
+            $primed = $mirror->prime($env, $volume, $this->runnerImageFor($env));
+            if (! $primed['success']) {
+                $message = 'Could not fetch the git repository: ' . trim($this->sanitiseLogOutput($primed['output']));
+                if (blank($env->server_path)) {
+                    $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 480)]);
+                    Log::error("[REAL] {$message}", ['site' => $site->slug, 'environment' => $env->slug]);
+
+                    return false;
+                }
+                // Existing checkouts still boot; deploys will surface the fetch error.
+                Log::warning("[REAL] {$message}", ['site' => $site->slug, 'environment' => $env->slug]);
+            }
+        }
+
         $traefikRule = "Host(`{$host}`)";
         $serviceName = $container;
 
@@ -99,16 +115,17 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $args[] = $key . '=' . $value;
         }
 
-        // For GitHub/GitLab imports, hand the entrypoint enough info to clone the repo.
+        // Git imports clone from the credential-free mirror; the token never
+        // enters the tenant container (see TenantGitMirror).
         if ($usesGitImport) {
+            $args[] = '-v';
+            $args[] = $mirror->volumeFor($volume) . ':' . TenantGitMirror::MIRROR_PATH . ':ro';
             $args[] = '-e';
-            $args[] = 'LIFNA_GIT_URL=' . $site->git_remote_url;
+            $args[] = 'LIFNA_GIT_MIRROR=' . TenantGitMirror::MIRROR_PATH;
+            $args[] = '-e';
+            $args[] = 'LIFNA_GIT_URL=' . TenantGitMirror::remoteUrl($site);
             $args[] = '-e';
             $args[] = 'LIFNA_GIT_BRANCH=' . ($env->branch ?: $site->git_default_branch);
-            if ($gitToken) {
-                $args[] = '-e';
-                $args[] = 'LIFNA_GIT_TOKEN=' . $gitToken;
-            }
         }
 
         $args[] = $this->runnerImageFor($env);
@@ -435,6 +452,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
+        $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', app(TenantGitMirror::class)->volumeFor($volume)], timeout: 30);
         $this->dropMariadbDatabaseAndUser($env);
 
         // Drop the route from the Traefik file provider.
@@ -951,6 +969,43 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         return $result;
+    }
+
+    public function scrubGitCredentials(Environment $env, bool $recreate = false): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site || blank($site->git_remote_url)) {
+            return ['success' => true, 'token_in_container_env' => false, 'recreated' => false, 'output' => 'No git remote.'];
+        }
+
+        $container = $this->containerName($site, $env);
+        $docker = config('lifna.docker.binary');
+
+        $reset = $this->runProcess([
+            $docker, 'exec', '-u', 'www-data', $container, 'sh', '-c',
+            'cd /var/www/html && git remote set-url origin ' . escapeshellarg(TenantGitMirror::remoteUrl($site))
+                . ' && rm -f .git/FETCH_HEAD',
+        ], timeout: 30);
+
+        // The token was passed with `docker run -e`, so it stays in the container
+        // config (and every process's environment) until the container is recreated.
+        $inspect = $this->runProcess([
+            $docker, 'inspect', '--format', '{{range .Config.Env}}{{println .}}{{end}}', $container,
+        ], timeout: 15);
+        $tokenInEnv = $inspect['success'] && preg_match('/^LIFNA_GIT_TOKEN=/mi', (string) $inspect['output']) === 1;
+
+        $recreated = false;
+        if ($tokenInEnv && $recreate) {
+            $recreated = $this->createEnvironment($site, $env);
+            $tokenInEnv = ! $recreated;
+        }
+
+        return [
+            'success' => $reset['success'] && (! $recreate || ! $tokenInEnv),
+            'token_in_container_env' => $tokenInEnv,
+            'recreated' => $recreated,
+            'output' => trim((string) $reset['output']),
+        ];
     }
 
     public function dumpDatabase(Environment $env, string $outputPath): array
@@ -1580,6 +1635,11 @@ SH,
 
     private function gitExec(Environment $env, array $args, bool $stdoutOnlyOnSuccess = false): array
     {
+        $remoteOp = $this->remoteGitOperation($args);
+        if ($remoteOp !== null) {
+            return $this->runRemoteGitOperation($env, $remoteOp);
+        }
+
         $container = $this->containerName($env->site, $env);
         $cmd = array_merge(
             [config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html', $container, 'git'],
@@ -1587,6 +1647,81 @@ SH,
         );
 
         return $this->runProcess($cmd, timeout: 120, stdoutOnlyOnSuccess: $stdoutOnlyOnSuccess);
+    }
+
+    /**
+     * Recognises `fetch [--prune] origin [...]` and `push [--set-upstream|-u] origin <src>[:<dst>]`.
+     * These are the only git calls that talk to the remote, so they're routed
+     * through the mirror instead of running in the tenant container.
+     *
+     * @param  array<mixed>  $args
+     * @return array{command: 'fetch', prune: bool}|array{command: 'push', source: string, destination: string, set_upstream: bool}|array{command: 'unsupported'}|null
+     */
+    private function remoteGitOperation(array $args): ?array
+    {
+        $command = $args[0] ?? null;
+        if (! in_array($command, ['fetch', 'push'], true)) {
+            return null;
+        }
+
+        $flags = [];
+        $positional = [];
+        foreach (array_slice($args, 1) as $arg) {
+            if (! is_string($arg)) {
+                return ['command' => 'unsupported'];
+            }
+            if (str_starts_with($arg, '-')) {
+                $flags[] = $arg;
+            } else {
+                $positional[] = $arg;
+            }
+        }
+
+        if (($positional[0] ?? null) !== 'origin') {
+            return null;
+        }
+
+        if ($command === 'fetch') {
+            return ['command' => 'fetch', 'prune' => in_array('--prune', $flags, true) || in_array('-p', $flags, true)];
+        }
+
+        $refspec = $positional[1] ?? null;
+        if ($refspec === null || count($positional) > 2) {
+            return ['command' => 'unsupported'];
+        }
+        [$source, $destination] = str_contains($refspec, ':') ? explode(':', $refspec, 2) : [$refspec, $refspec];
+
+        return [
+            'command' => 'push',
+            'source' => $source,
+            'destination' => str_starts_with($destination, 'refs/heads/') ? substr($destination, strlen('refs/heads/')) : $destination,
+            'set_upstream' => in_array('--set-upstream', $flags, true) || in_array('-u', $flags, true),
+        ];
+    }
+
+    /**
+     * @param  array{command: 'fetch', prune: bool}|array{command: 'push', source: string, destination: string, set_upstream: bool}|array{command: 'unsupported'}  $op
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    private function runRemoteGitOperation(Environment $env, array $op): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site || blank($site->git_remote_url)) {
+            return ['success' => false, 'output' => 'This site has no git remote configured.', 'exit_code' => 1];
+        }
+
+        $mirror = app(TenantGitMirror::class);
+        $volume = $this->volumeName($site, $env);
+        $image = $this->runnerImageFor($env);
+
+        $result = match ($op['command']) {
+            'fetch' => $mirror->fetch($env, $volume, $image, $op['prune']),
+            'push' => $mirror->push($env, $volume, $image, $op['source'], $op['destination'], $op['set_upstream']),
+            default => ['success' => false, 'output' => 'Unsupported git remote operation.', 'exit_code' => 1],
+        };
+        $result['output'] = $this->sanitiseLogOutput($result['output']);
+
+        return $result;
     }
 
     private function prepareForGitHardReset(Environment $env): void

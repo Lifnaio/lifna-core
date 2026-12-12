@@ -124,6 +124,14 @@ abstract class SiteProvisioningService
     /** Copy composer.json/composer.lock from source to target, then composer install. */
     abstract public function syncCodebase(Environment $source, Environment $target): array;
 
+    /**
+     * Strip git credentials left in an env's checkout and container by older
+     * imports. Returns which traces were found and whether the container was recreated.
+     *
+     * @return array{success: bool, token_in_container_env: bool, recreated: bool, output: string}
+     */
+    abstract public function scrubGitCredentials(Environment $env, bool $recreate = false): array;
+
     protected function sanitiseLogOutput(string $output): string
     {
         // Redact common secret patterns to ensure no credentials in logs
