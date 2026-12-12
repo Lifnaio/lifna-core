@@ -30,7 +30,10 @@ class CleanupMergedPreviewEnvironmentsCommand extends Command
 
         foreach ($environments as $env) {
             $site = $env->site;
-            if (! $site instanceof Site || $cleanup->isLongLivedBranch($site, (string) $env->branch)) {
+            if (! $site instanceof Site) {
+                continue;
+            }
+            if ($cleanup->isLongLivedBranch($site, (string) $env->branch)) {
                 continue;
             }
 

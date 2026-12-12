@@ -283,15 +283,14 @@ class GitHubService
 
         $pulls = $response->json();
 
-        return collect(is_array($pulls) ? $pulls : [])
+        return array_values(collect(is_array($pulls) ? $pulls : [])
             ->filter(fn (mixed $pull): bool => is_array($pull) && is_int($pull['number'] ?? null) && data_get($pull, 'head.ref') === $branch)
             ->map(fn (array $pull): array => [
                 'number' => $pull['number'],
                 'state' => (string) ($pull['state'] ?? ''),
                 'merged_at' => is_string($pull['merged_at'] ?? null) ? $pull['merged_at'] : null,
             ])
-            ->values()
-            ->all();
+            ->all());
     }
 
     public function createBranch(Site $site, string $branch, string $from): void
@@ -687,8 +686,9 @@ MARKDOWN;
         if (is_array($existing)) {
             // Hooks made before merged pull requests cleaned up test sites only send pushes.
             $events = (array) ($existing['events'] ?? []);
-            if (isset($existing['id']) && ! in_array('pull_request', $events, true) && ! in_array('*', $events, true)) {
-                $updated = $this->api($token)->patch($endpoint . '/' . (int) $existing['id'], ['add_events' => ['pull_request']]);
+            $hookId = $existing['id'] ?? null;
+            if (is_int($hookId) && ! in_array('pull_request', $events, true) && ! in_array('*', $events, true)) {
+                $updated = $this->api($token)->patch($endpoint . '/' . $hookId, ['add_events' => ['pull_request']]);
                 if (! $updated->successful()) {
                     throw new RuntimeException('Could not add pull request events to the GitHub webhook.');
                 }

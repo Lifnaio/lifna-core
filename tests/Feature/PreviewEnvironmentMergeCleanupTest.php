@@ -234,8 +234,8 @@ test('pull requests for a branch are read from the site repository', function ()
     expect(app(GitHubService::class)->pullRequestsForBranch($site, 'feature-search'))
         ->toBe([['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z']]);
 
-    Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => str_contains($request->url(), 'head=acme%3Afeature-search')
-        && str_contains($request->url(), 'state=all'));
+    Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'head=acme%3Afeature-search')
+        && str_contains((string) $request->url(), 'state=all'));
 });
 
 test('an existing push-only repository webhook gains pull request events', function (): void {

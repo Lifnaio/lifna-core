@@ -32,7 +32,8 @@ class PreviewEnvironmentCleanupService
             return collect();
         }
 
-        return $site->environments()
+        return Environment::query()
+            ->where('site_id', $site->id)
             ->where('type', 'preview')
             ->where('branch', $branch)
             ->where('status', '!=', 'deleting')
@@ -44,7 +45,7 @@ class PreviewEnvironmentCleanupService
         $queued = 0;
         foreach ($this->environmentsForMergedBranch($site, $branch) as $env) {
             // A test site created after the merge belongs to new work on a reused branch name.
-            if ($mergedAt !== null && $env->created_at !== null && $env->created_at->gt($mergedAt)) {
+            if ($mergedAt instanceof Carbon && $env->created_at !== null && $env->created_at->gt($mergedAt)) {
                 continue;
             }
             DeletePreviewEnvironmentJob::dispatch($env->id, $number)->onQueue('provisioning');
@@ -86,7 +87,8 @@ class PreviewEnvironmentCleanupService
     /** Returns false while the environment is busy, so the caller can retry later. */
     public function remove(Environment $env, int $pullRequestNumber): bool
     {
-        if (! $env->isPreview() || $env->trashed()) {
+        $site = $env->site;
+        if (! $env->isPreview() || $env->trashed() || ! $site instanceof Site) {
             return true;
         }
         if (in_array($env->status, ['provisioning', 'deploying'], true)) {
@@ -95,7 +97,7 @@ class PreviewEnvironmentCleanupService
 
         $action = $this->recorder->start(
             'environment_delete',
-            $env->site,
+            $site,
             $env,
             null,
             "Deleting test environment {$env->name}: pull request #{$pullRequestNumber} was merged",
@@ -121,6 +123,6 @@ class PreviewEnvironmentCleanupService
         return array_values(array_filter([
             $site->git_default_branch ?: 'main',
             $site->git_develop_branch,
-        ], fn (mixed $branch): bool => is_string($branch) && $branch !== ''));
+        ], fn (?string $branch): bool => $branch !== null && $branch !== ''));
     }
 }
