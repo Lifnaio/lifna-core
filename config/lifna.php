@@ -210,6 +210,16 @@ return [
         'content_scan_skip' => ['vendor/', 'web/core/', 'core/', 'web/modules/contrib/', 'web/themes/contrib/', 'web/profiles/contrib/', 'web/libraries/', 'node_modules/'],
         'content_scan_max_bytes' => 2 * 1024 * 1024,
     ],
+    // Lifna Pod agent protocol (v1). Off until a Pod agent exists to talk to.
+    'pod' => [
+        'enabled' => (bool) env('LIFNA_POD_ENABLED', false),
+        'enrolment_token_ttl_minutes' => (int) env('LIFNA_POD_ENROLMENT_TTL_MINUTES', 15),
+        'clock_skew_seconds' => (int) env('LIFNA_POD_CLOCK_SKEW_SECONDS', 60),
+        'nonce_ttl_seconds' => (int) env('LIFNA_POD_NONCE_TTL_SECONDS', 300),
+        'heartbeat_interval_seconds' => (int) env('LIFNA_POD_HEARTBEAT_INTERVAL_SECONDS', 30),
+        'degraded_after_missed' => 3,
+        'offline_after_missed' => 10,
+    ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),
 

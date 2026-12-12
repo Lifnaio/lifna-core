@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\Pod;
+
+use App\Exceptions\PodProtocolException;
+use App\Http\Controllers\Controller;
+use App\Models\Server;
+use App\Services\PodEnrolmentService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class PodController extends Controller
+{
+    public function __construct(private readonly PodEnrolmentService $enrolment) {}
+
+    public function enrol(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string', 'max:128'],
+            'public_key' => ['required', 'string', 'max:128'],
+            ...$this->reportRules(),
+            'protocol_versions' => ['required', 'array', 'min:1', 'max:10'],
+            'protocol_versions.*' => ['string', 'max:16'],
+        ]);
+
+        try {
+            $server = $this->enrolment->enrol($validated['token'], [
+                'public_key' => $validated['public_key'],
+                'pod_version' => $validated['pod_version'],
+                'protocol_versions' => array_values($validated['protocol_versions']),
+                'capabilities' => array_values($validated['capabilities']),
+                'capacity' => $validated['capacity'],
+            ]);
+        } catch (PodProtocolException $e) {
+            return response()->json(['error' => $e->getMessage()], $e->status);
+        }
+
+        return response()->json([
+            'server_id' => $server->id,
+            'server_slug' => $server->slug,
+            'protocol_version' => PodEnrolmentService::PROTOCOL_VERSION,
+            'heartbeat_interval_seconds' => config()->integer('lifna.pod.heartbeat_interval_seconds'),
+        ], 201);
+    }
+
+    public function heartbeat(Request $request): JsonResponse
+    {
+        /** @var Server $server */
+        $server = $request->attributes->get('pod_server');
+        $validated = $request->validate($this->reportRules());
+
+        $this->enrolment->recordHeartbeat($server, [
+            'pod_version' => $validated['pod_version'],
+            'capabilities' => array_values($validated['capabilities']),
+            'capacity' => $validated['capacity'],
+        ]);
+
+        return response()->json([
+            'status' => 'ok',
+            'heartbeat_interval_seconds' => config()->integer('lifna.pod.heartbeat_interval_seconds'),
+        ]);
+    }
+
+    /** @return array<string, list<string>> */
+    private function reportRules(): array
+    {
+        return [
+            'pod_version' => ['required', 'string', 'max:32', 'regex:/^[0-9A-Za-z.+-]+$/'],
+            'capabilities' => ['present', 'array', 'max:100'],
+            'capabilities.*' => ['string', 'max:64', 'regex:/^[a-z0-9_.]+@[0-9]+$/'],
+            'capacity' => ['required', 'array:cpu_cores,load_1m,memory_bytes,memory_used_bytes,disk_bytes,disk_used_bytes,containers'],
+            'capacity.cpu_cores' => ['required', 'integer', 'min:1', 'max:1024'],
+            'capacity.load_1m' => ['required', 'numeric', 'min:0'],
+            'capacity.memory_bytes' => ['required', 'integer', 'min:0'],
+            'capacity.memory_used_bytes' => ['required', 'integer', 'min:0'],
+            'capacity.disk_bytes' => ['required', 'integer', 'min:0'],
+            'capacity.disk_used_bytes' => ['required', 'integer', 'min:0'],
+            'capacity.containers' => ['required', 'integer', 'min:0'],
+        ];
+    }
+}

@@ -63,3 +63,6 @@ Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOver
 
 // Expire release artifacts beyond the rollback policy; live and in-flight releases are kept
 Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping()->onOneServer();
+
+// Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
+Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping()->onOneServer();
