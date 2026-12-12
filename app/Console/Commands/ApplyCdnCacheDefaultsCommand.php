@@ -65,7 +65,18 @@ class ApplyCdnCacheDefaultsCommand extends Command
                 continue;
             }
 
-            // Deploys run this for every site; only refresh Drupal and purge the first time.
+            // Deploys run this for every site, so new edge rules reach existing pull zones here.
+            try {
+                $bunny->syncDrupalDynamicPaths($site);
+            } catch (\Throwable $e) {
+                $failed++;
+                $site->update(['bunny_last_error' => $e->getMessage()]);
+                $this->error('  edge rule sync failed: ' . $e->getMessage());
+
+                continue;
+            }
+
+            // Only refresh Drupal and purge the first time.
             if ($alreadyOptedIn && $diff === []) {
                 continue;
             }

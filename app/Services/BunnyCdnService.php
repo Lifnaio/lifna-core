@@ -119,7 +119,7 @@ class BunnyCdnService
         $changed = $this->maintainCachingDefaults($site, $pullZone) || $changed;
         $existingRules = $this->edgeRulesFromPayload($pullZone);
 
-        foreach ($this->drupalDynamicBypassRules() as $description => $rule) {
+        foreach ($this->drupalEdgeRules() as $description => $rule) {
             $existing = $this->findEdgeRule($existingRules, $description);
             if ($this->edgeRuleMatches($existing, $rule)) {
                 continue;
@@ -131,7 +131,7 @@ class BunnyCdnService
 
             $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}/edgerules/addOrUpdate"), $rule);
             if (! $response->successful()) {
-                throw new RuntimeException($this->errorMessage($response, 'Bunny Drupal dynamic path cache bypass setup failed.'));
+                throw new RuntimeException($this->errorMessage($response, "Bunny edge rule setup failed: {$description}."));
             }
 
             $changed = true;
@@ -802,46 +802,75 @@ class BunnyCdnService
     }
 
     /**
+     * Edge rules Lifna keeps on every Drupal pull zone, keyed by description.
+     *
      * @return array<string, array<string, mixed>>
      */
-    private function drupalDynamicBypassRules(): array
+    public function drupalEdgeRules(): array
     {
-        $patterns = [
-            '*://*/user*',
-            '*://*/admin*',
-            '*://*/system/ajax*',
-            '*://*/cart*',
-            '*://*/checkout*',
+        $noCache = [
+            'ActionType' => 16,
+            'ActionParameter1' => '0',
+            'ActionParameter2' => null,
+            'ActionParameter3' => null,
         ];
 
         return [
-            'Lifna Drupal dynamic path cache bypass' => [
-                'ActionType' => 3,
-                'ActionParameter1' => '0',
-                'ActionParameter2' => null,
-                'ActionParameter3' => null,
-                'Triggers' => [
-                    [
-                        'Type' => 0,
-                        'PatternMatches' => $patterns,
-                        'PatternMatchingType' => 0,
-                        'Parameter1' => null,
-                    ],
-                ],
-                'TriggerMatchingType' => 0,
-                'Description' => 'Lifna Drupal dynamic path cache bypass',
-                'Enabled' => true,
-                'OrderIndex' => 1,
-                'ReadOnly' => false,
-                'ExtraActions' => [
-                    [
-                        'ActionType' => 16,
-                        'ActionParameter1' => '0',
-                        'ActionParameter2' => null,
-                        'ActionParameter3' => null,
-                    ],
+            'Lifna Drupal dynamic path cache bypass' => $this->edgeRule(
+                'Lifna Drupal dynamic path cache bypass',
+                1,
+                3,
+                ['Type' => 0, 'PatternMatches' => ['*://*/user*', '*://*/admin*', '*://*/system/ajax*', '*://*/cart*', '*://*/checkout*'], 'Parameter1' => null],
+                [$noCache],
+            ),
+            // Cookie vary only works for the session cookie names Lifna can predict from
+            // the site's hosts; this catches any Drupal session so a logged-in visitor is
+            // never served the cached anonymous page (no toolbar on a popular page like /).
+            'Lifna Drupal session cache bypass' => $this->edgeRule(
+                'Lifna Drupal session cache bypass',
+                2,
+                3,
+                ['Type' => 1, 'PatternMatches' => ['*SESS*'], 'Parameter1' => 'Cookie'],
+                [$noCache],
+            ),
+            // Drupal's public max-age is meant for the edge; a browser that kept the
+            // anonymous HTML would keep showing it after the visitor logs in.
+            'Lifna Drupal HTML browser cache bypass' => $this->edgeRule(
+                'Lifna Drupal HTML browser cache bypass',
+                3,
+                16,
+                ['Type' => 2, 'PatternMatches' => ['text/html*'], 'Parameter1' => 'Content-Type'],
+                [],
+            ),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $trigger
+     * @param  array<int, array<string, mixed>>  $extraActions
+     * @return array<string, mixed>
+     */
+    private function edgeRule(string $description, int $order, int $actionType, array $trigger, array $extraActions): array
+    {
+        return [
+            'ActionType' => $actionType,
+            'ActionParameter1' => '0',
+            'ActionParameter2' => null,
+            'ActionParameter3' => null,
+            'Triggers' => [
+                [
+                    'Type' => $trigger['Type'],
+                    'PatternMatches' => $trigger['PatternMatches'],
+                    'PatternMatchingType' => 0,
+                    'Parameter1' => $trigger['Parameter1'],
                 ],
             ],
+            'TriggerMatchingType' => 0,
+            'Description' => $description,
+            'Enabled' => true,
+            'OrderIndex' => $order,
+            'ReadOnly' => false,
+            'ExtraActions' => $extraActions,
         ];
     }
 
@@ -876,14 +905,20 @@ class BunnyCdnService
             }
         }
 
-        $existingPatterns = $this->firstNestedValue($existing, 'Triggers', 'PatternMatches');
-        $desiredPatterns = $this->firstNestedValue($desired, 'Triggers', 'PatternMatches');
-        $extraActionType = $this->firstNestedValue($existing, 'ExtraActions', 'ActionType');
-        $extraActionParameter = $this->firstNestedValue($existing, 'ExtraActions', 'ActionParameter1');
+        foreach (['Type', 'PatternMatches', 'Parameter1'] as $key) {
+            // Bunny may echo an unset parameter back as an empty string.
+            if (($this->firstNestedValue($existing, 'Triggers', $key) ?: null) !== ($this->firstNestedValue($desired, 'Triggers', $key) ?: null)) {
+                return false;
+            }
+        }
 
-        return $existingPatterns === $desiredPatterns
-            && $extraActionType === 16
-            && $extraActionParameter === '0';
+        foreach (['ActionType', 'ActionParameter1'] as $key) {
+            if ($this->firstNestedValue($existing, 'ExtraActions', $key) !== $this->firstNestedValue($desired, 'ExtraActions', $key)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
