@@ -15,7 +15,7 @@ class Environment extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'site_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
+        'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
         'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
         'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode',
         'last_deploy_at', 'last_health_check_at',
@@ -58,6 +58,12 @@ class Environment extends Model
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
+    }
+
+    /** @return BelongsTo<Server, $this> */
+    public function server(): BelongsTo
+    {
+        return $this->belongsTo(Server::class);
     }
 
     public function source(): BelongsTo
