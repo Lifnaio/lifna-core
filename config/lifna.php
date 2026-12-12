@@ -86,6 +86,11 @@ return [
         'redirect_url' => env('LIFNA_GITHUB_REDIRECT_URL'),
         'scope' => env('LIFNA_GITHUB_SCOPE', 'repo admin:repo_hook read:user user:email'),
         'webhook_secret' => env('LIFNA_GITHUB_WEBHOOK_SECRET'),
+        // GitHub App: when set, sites use one-hour tokens scoped to their own
+        // repository instead of the customer's account-wide OAuth token.
+        'app_id' => env('LIFNA_GITHUB_APP_ID'),
+        'app_slug' => env('LIFNA_GITHUB_APP_SLUG'),
+        'app_private_key_path' => env('LIFNA_GITHUB_APP_PRIVATE_KEY_PATH'),
     ],
 
     'bunny' => [

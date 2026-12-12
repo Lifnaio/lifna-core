@@ -36,7 +36,11 @@ class RealSiteProvisioningService extends SiteProvisioningService
         Log::info("[REAL] Creating environment container {$container} for {$host}");
 
         $usesGitImport = in_array($site->type, ['github', 'gitlab'], true) && filled($site->git_remote_url);
-        $gitToken = $usesGitImport ? $site->getGitTokenDecrypted() : null;
+        // Only a first clone needs a credential up front; with the GitHub App this
+        // also links the site to its installation.
+        $gitToken = $usesGitImport && $site->type === 'github' && blank($env->server_path)
+            ? app(GitHubService::class)->siteToken($site)
+            : null;
 
         if ($site->type === 'github' && filled($site->git_remote_url) && blank($env->server_path) && blank($gitToken)) {
             $message = 'GitHub token missing. Reconnect GitHub and retry provisioning.';

@@ -8,10 +8,13 @@ use App\Models\Site;
 use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class GitHubService
 {
+    public function __construct(private readonly GitHubAppService $app) {}
+
     private const string AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 
     private const string TOKEN_URL = 'https://github.com/login/oauth/access_token';
@@ -33,22 +36,123 @@ class GitHubService
         ]);
     }
 
-    public function exchangeCode(string $code): string
+    /**
+     * GitHub App user tokens expire (8h) and come with a refresh token; classic
+     * OAuth App tokens don't, so both fields are optional.
+     *
+     * @return array{access_token: string, refresh_token: ?string, expires_at: ?\Illuminate\Support\Carbon}
+     */
+    public function exchangeCode(string $code): array
+    {
+        return $this->requestUserToken([
+            'redirect_uri' => $this->redirectUrl(),
+            'code' => $code,
+        ]);
+    }
+
+    /**
+     * @param  array<string, string>  $params
+     * @return array{access_token: string, refresh_token: ?string, expires_at: ?\Illuminate\Support\Carbon}
+     */
+    private function requestUserToken(array $params): array
     {
         $response = Http::asForm()
             ->acceptJson()
             ->post(self::TOKEN_URL, [
                 'client_id' => config('lifna.github.client_id'),
                 'client_secret' => config('lifna.github.client_secret'),
-                'redirect_uri' => $this->redirectUrl(),
-                'code' => $code,
+                ...$params,
             ]);
 
-        if (! $response->successful() || blank($response->json('access_token'))) {
+        $token = $response->json('access_token');
+        if (! $response->successful() || ! is_string($token) || $token === '') {
             throw new RuntimeException('GitHub did not return an access token.');
         }
 
-        return $response->json('access_token');
+        $refresh = $response->json('refresh_token');
+        $expiresIn = $response->json('expires_in');
+
+        return [
+            'access_token' => $token,
+            'refresh_token' => is_string($refresh) && $refresh !== '' ? $refresh : null,
+            'expires_at' => is_int($expiresIn) ? now()->addSeconds($expiresIn) : null,
+        ];
+    }
+
+    public function installUrl(): ?string
+    {
+        return $this->app->isConfigured() ? $this->app->installUrl() : null;
+    }
+
+    public function usesGitHubApp(): bool
+    {
+        return $this->app->isConfigured();
+    }
+
+    /**
+     * The credential Lifna uses for a site's repository. With the GitHub App
+     * this is a one-hour token for that repository only; sites whose repo
+     * doesn't have the App installed keep using the legacy OAuth token.
+     */
+    public function siteToken(Site $site): ?string
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+
+        if ($fullName && $site->git_provider === 'github' && $this->app->isConfigured()) {
+            $installationId = $this->installationIdForSite($site, $fullName);
+            if ($installationId !== null) {
+                try {
+                    return $this->app->repositoryToken($installationId, $fullName);
+                } catch (RuntimeException $e) {
+                    // The App may have been uninstalled or the repo removed from it.
+                    Log::warning('GitHub App token unavailable; falling back to the legacy token', [
+                        'site' => $site->slug,
+                        'error' => $e->getMessage(),
+                    ]);
+                    $site->forceFill(['github_installation_id' => null])->save();
+                }
+            }
+        }
+
+        $legacy = $site->getGitTokenDecrypted();
+        if ($legacy) {
+            return $legacy;
+        }
+
+        $user = $site->user;
+
+        return $user instanceof User ? $this->userToken($user) : null;
+    }
+
+    public function installationIdForSite(Site $site, ?string $fullName = null): ?int
+    {
+        if ($site->github_installation_id) {
+            return (int) $site->github_installation_id;
+        }
+
+        $fullName ??= $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        if (! $fullName || ! $this->app->isConfigured()) {
+            return null;
+        }
+
+        try {
+            $installationId = $this->app->installationIdFor($fullName);
+        } catch (RuntimeException $e) {
+            Log::warning('GitHub App installation lookup failed', ['site' => $site->slug, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        if ($installationId !== null) {
+            $site->forceFill(['github_installation_id' => $installationId])->save();
+        }
+
+        return $installationId;
+    }
+
+    public function installationIdForRepository(string $fullName): ?int
+    {
+        return $this->app->isConfigured() ? $this->app->installationIdFor($fullName) : null;
     }
 
     public function fetchUser(string $token): array
@@ -118,7 +222,7 @@ class GitHubService
     public function branches(Site $site): array
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->branchToken($site);
+        $token = $this->siteToken($site);
 
         if (! $fullName || ! $token) {
             throw new RuntimeException('Could not read GitHub branches for this site.');
@@ -155,7 +259,7 @@ class GitHubService
     public function createBranch(Site $site, string $branch, string $from): void
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->branchToken($site);
+        $token = $this->siteToken($site);
 
         if (! $fullName || ! $token) {
             throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot branch.');
@@ -184,13 +288,22 @@ class GitHubService
 
     public function ensurePushWebhook(User $user, string $fullName): bool
     {
+        // The App's own webhook already delivers pushes for repos it's installed on.
+        if ($this->app->isConfigured() && $this->app->installationIdFor($fullName) !== null) {
+            return true;
+        }
+
         return $this->ensurePushWebhookWithToken($this->connectedToken($user), $fullName);
     }
 
     public function ensurePushWebhookForSite(Site $site): bool
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->branchToken($site);
+        if ($fullName && $this->installationIdForSite($site, $fullName) !== null) {
+            return true;
+        }
+
+        $token = $this->siteToken($site);
 
         if (! $fullName || ! $token) {
             return false;
@@ -209,7 +322,7 @@ class GitHubService
         }
 
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->branchToken($site);
+        $token = $this->siteToken($site);
         if (! $fullName || ! $token) {
             throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot task.');
         }
@@ -249,7 +362,7 @@ class GitHubService
         }
 
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->branchToken($site);
+        $token = $this->siteToken($site);
         if (! $fullName || ! $token) {
             throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot task.');
         }
@@ -295,7 +408,7 @@ class GitHubService
     private function pilotRepositoryRequest(Site $site, string $path, array $query = []): \Illuminate\Http\Client\Response
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->branchToken($site);
+        $token = $this->siteToken($site);
         if ($site->git_provider !== 'github' || ! $fullName || ! $token) {
             throw new RuntimeException('GitHub credentials unavailable for Pilot reconciliation.');
         }
@@ -317,7 +430,7 @@ class GitHubService
             return;
         }
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->branchToken($site);
+        $token = $this->siteToken($site);
         if (! $fullName || ! $token) {
             throw new RuntimeException('GitHub credentials unavailable for Pilot cleanup.');
         }
@@ -341,7 +454,7 @@ class GitHubService
     public function checksForRef(Site $site, ?string $ref): array
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->branchToken($site);
+        $token = $this->siteToken($site);
         if (! $fullName || ! $token || ! $ref) {
             return [];
         }
@@ -439,7 +552,7 @@ MARKDOWN;
 
     private function connectedToken(User $user): string
     {
-        $token = $user->getGithubTokenDecrypted();
+        $token = $this->userToken($user);
 
         if (! $token) {
             throw new RuntimeException('Connect GitHub before choosing a repository.');
@@ -448,10 +561,34 @@ MARKDOWN;
         return $token;
     }
 
-    private function branchToken(Site $site): ?string
+    /** The user's own GitHub token, refreshed first if it has expired. */
+    public function userToken(User $user): ?string
     {
-        return $site->getGitTokenDecrypted()
-            ?: $site->user?->getGithubTokenDecrypted();
+        $token = $user->getGithubTokenDecrypted();
+        $expiresAt = $user->github_token_expires_at;
+
+        if (! $token || ! $expiresAt instanceof \DateTimeInterface || $expiresAt > now()->addMinutes(5)) {
+            return $token;
+        }
+
+        $refresh = $user->getGithubRefreshTokenDecrypted();
+        if (! $refresh) {
+            return null;
+        }
+
+        try {
+            $tokens = $this->requestUserToken(['grant_type' => 'refresh_token', 'refresh_token' => $refresh]);
+        } catch (RuntimeException) {
+            return null;
+        }
+
+        $user->forceFill([
+            'github_token' => $tokens['access_token'],
+            'github_refresh_token' => $tokens['refresh_token'] ?? $refresh,
+            'github_token_expires_at' => $tokens['expires_at'],
+        ])->save();
+
+        return $tokens['access_token'];
     }
 
     private function normaliseRepository(array $repo): array

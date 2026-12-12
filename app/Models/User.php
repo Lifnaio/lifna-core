@@ -23,11 +23,11 @@ class User extends Authenticatable
         'name', 'email', 'email_verified_at', 'password', 'account_type', 'company_name', 'phone', 'country',
         'terms_accepted_at', 'privacy_accepted_at', 'dpa_accepted_at',
         'marketing_consent', 'marketing_consent_at', 'blocked_at', 'billing_exempt',
-        'github_id', 'github_username', 'github_token', 'github_connected_at',
+        'github_id', 'github_username', 'github_token', 'github_refresh_token', 'github_token_expires_at', 'github_connected_at',
     ];
 
     protected $hidden = [
-        'password', 'remember_token', 'github_token',
+        'password', 'remember_token', 'github_token', 'github_refresh_token',
     ];
 
     #[\Override]
@@ -43,6 +43,7 @@ class User extends Authenticatable
             'blocked_at' => 'datetime',
             'billing_exempt' => 'boolean',
             'github_connected_at' => 'datetime',
+            'github_token_expires_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -169,6 +170,25 @@ class User extends Authenticatable
 
         try {
             return Crypt::decryptString($this->attributes['github_token']);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    public function setGithubRefreshTokenAttribute(?string $value): void
+    {
+        $this->attributes['github_refresh_token'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getGithubRefreshTokenDecrypted(): ?string
+    {
+        $payload = $this->attributes['github_refresh_token'] ?? null;
+        if (! is_string($payload) || $payload === '') {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($payload);
         } catch (\Exception) {
             return null;
         }

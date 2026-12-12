@@ -58,6 +58,7 @@ class SiteController extends Controller
             'isFirstSite' => $isFirstSite,
             'githubRepositories' => $githubRepositories,
             'githubError' => $githubError,
+            'githubInstallUrl' => $this->github->installUrl(),
             'phpVersions' => config('lifna.supported_php_versions'),
             'starters' => Site::starters(),
         ]);
@@ -90,6 +91,7 @@ class SiteController extends Controller
 
         $gitRemoteUrl = null;
         $gitToken = null;
+        $githubInstallationId = null;
         $gitDefaultBranch = ($validated['git_default_branch'] ?? null) ?: 'main';
 
         if ($validated['type'] === 'github') {
@@ -114,7 +116,25 @@ class SiteController extends Controller
             }
 
             $gitRemoteUrl = $repository['clone_url'];
-            $gitToken = $user->getGithubTokenDecrypted();
+            $gitToken = $this->github->userToken($user);
+
+            if ($this->github->usesGitHubApp()) {
+                try {
+                    $githubInstallationId = $this->github->installationIdForRepository($repository['full_name']);
+                } catch (RuntimeException $e) {
+                    return back()->withInput()->withErrors(['github_repository' => $e->getMessage()]);
+                }
+
+                if ($githubInstallationId === null) {
+                    return back()->withInput()->withErrors([
+                        'github_repository' => 'Install the Lifna GitHub App on this repository first, then choose it again.',
+                    ]);
+                }
+
+                // With the App, the site gets per-repository tokens on demand, so
+                // no copy of the customer's account token is stored on the site.
+                $gitToken = null;
+            }
             $gitDefaultBranch = ($validated['git_default_branch'] ?? null) ?: $repository['default_branch'];
 
             try {
@@ -134,6 +154,7 @@ class SiteController extends Controller
             'git_remote_url' => $gitRemoteUrl,
             'git_provider' => $validated['type'] !== 'new' ? $validated['type'] : null,
             'git_token' => $gitToken,
+            'github_installation_id' => $githubInstallationId,
             'git_default_branch' => $gitDefaultBranch,
             'git_develop_branch' => ($validated['git_develop_branch'] ?? null) ?: 'develop',
             'drupal_package' => $validated['type'] === 'new' ? ($validated['drupal_package'] ?? 'drupal/cms') : 'drupal/cms',
