@@ -82,6 +82,7 @@ Pest. Lives in `tests/Feature/`.
 - Comments only for the WHY (hidden constraint, surprising behaviour, workaround). No "what" comments. No multi-paragraph docstrings.
 - Tailwind classes inline in Blade — no separate stylesheet
 - Iconify icons via `<iconify-icon icon="lucide:foo">`
+- Shared UI (tokens, Tailwind preset, `<x-button>`, `<x-card>`, `<x-badge>` etc.) lives in the `lifna-ui` package. Change it there, not by adding a copy under `resources/views/components`
 
 ## Workflow
 

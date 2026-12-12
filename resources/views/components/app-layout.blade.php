@@ -14,22 +14,9 @@
     @vite('resources/css/app.css')
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
     <style>
-        :root {
-            --lifna-ui-bg: #f7f8fa;
-            --lifna-ui-surface: #ffffff;
-            --lifna-ui-border: #e2e5ec;
-            --lifna-ui-text: #172033;
-            --lifna-ui-muted: #596579;
-            --lifna-ui-primary: #6d28d9;
-            --lifna-ui-primary-soft: #f3e8ff;
-            --lifna-ui-radius-card: 12px;
-            --lifna-ui-radius-control: 8px;
-            --lifna-ui-shadow: 0 1px 2px rgb(15 23 42 / 4%);
-        }
-
         body {
             font-family: 'Inter', sans-serif;
-            background: var(--lifna-ui-bg);
+            background: var(--lifna-canvas);
         }
 
         @media (min-width: 0px) {
@@ -616,11 +603,6 @@
                     }
                 });
             }
-            // Auto-dismiss toasts honouring data-auto-dismiss (ms). 0 disables.
-            document.querySelectorAll('[data-toast]').forEach(t => {
-                const ms = parseInt(t.dataset.autoDismiss ?? '5000', 10);
-                if (ms > 0) setTimeout(() => t.remove(), ms);
-            });
         })();
     </script>
 </body>
