@@ -114,6 +114,9 @@ web_environment:
   - LIFNA_CLIENT_TASK_AI_MODEL=gpt-5.6-terra
   - LIFNA_SITE_TASKS_ENABLED=false
   - LIFNA_GITHUB_WEBHOOK_SECRET=ddev-github-webhook-secret-change-in-prod
+  - LIFNA_GITHUB_APP_ID=
+  - LIFNA_GITHUB_APP_SLUG=
+  - LIFNA_GITHUB_APP_PRIVATE_KEY_PATH=
   - ADMIN_EMAIL=admin@lifna.io
   - ADMIN_PASSWORD=Local-admin-password1!
   - LIFNA_ICO_REGISTRATION=Local development

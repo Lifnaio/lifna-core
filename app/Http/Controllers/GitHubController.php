@@ -41,6 +41,15 @@ class GitHubController extends Controller
                 ->with('error', 'GitHub connection was cancelled.');
         }
 
+        // Installing the GitHub App lands here without our OAuth state, so the
+        // code can't be trusted. Start a normal, state-checked connection
+        // instead; GitHub skips the consent screen for an authorised App.
+        if ($request->filled('installation_id') && blank($request->input('state'))) {
+            return $request->user()
+                ? redirect()->route('github.connect', ['return_to' => 'sites.create'])
+                : redirect()->route('login')->with('success', 'Lifna is installed on GitHub. Sign in to continue.');
+        }
+
         $expectedState = (string) $request->session()->pull('github_oauth_state');
         if (blank($expectedState) || ! hash_equals($expectedState, (string) $request->input('state'))) {
             return redirect()->route($errorRoute)
@@ -52,15 +61,15 @@ class GitHubController extends Controller
         ]);
 
         try {
-            $token = $this->github->exchangeCode($validated['code']);
-            $githubUser = $this->github->fetchUser($token);
+            $tokens = $this->github->exchangeCode($validated['code']);
+            $githubUser = $this->github->fetchUser($tokens['access_token']);
         } catch (RuntimeException $e) {
             return redirect()->route($errorRoute)->with('error', $e->getMessage());
         }
 
         if ($request->user()) {
             try {
-                $this->connectUser($request->user(), $githubUser, $token);
+                $this->connectUser($request->user(), $githubUser, $tokens);
             } catch (RuntimeException $e) {
                 return redirect()->route($returnTo)->with('error', $e->getMessage());
             }
@@ -70,7 +79,7 @@ class GitHubController extends Controller
         }
 
         try {
-            $user = $this->findOrCreateUser($token, $githubUser);
+            $user = $this->findOrCreateUser($tokens['access_token'], $githubUser);
         } catch (RuntimeException $e) {
             return redirect()->route('login')->with('error', $e->getMessage());
         }
@@ -80,7 +89,7 @@ class GitHubController extends Controller
                 ->with('error', 'This account has been blocked. Please contact Lifna support.');
         }
 
-        $this->connectUser($user, $githubUser, $token);
+        $this->connectUser($user, $githubUser, $tokens);
 
         Auth::login($user);
         $request->session()->regenerate();
@@ -95,6 +104,8 @@ class GitHubController extends Controller
             'github_id' => null,
             'github_username' => null,
             'github_token' => null,
+            'github_refresh_token' => null,
+            'github_token_expires_at' => null,
             'github_connected_at' => null,
         ]);
 
@@ -112,7 +123,10 @@ class GitHubController extends Controller
         return in_array($route, $allowed, true) ? $route : $fallback;
     }
 
-    private function connectUser(User $user, array $githubUser, string $token): void
+    /**
+     * @param  array{access_token: string, refresh_token: ?string, expires_at: ?\Illuminate\Support\Carbon}  $tokens
+     */
+    private function connectUser(User $user, array $githubUser, array $tokens): void
     {
         $githubId = (string) $githubUser['id'];
         $existingUser = User::where('github_id', $githubId)
@@ -126,7 +140,9 @@ class GitHubController extends Controller
         $user->update([
             'github_id' => $githubId,
             'github_username' => $githubUser['login'],
-            'github_token' => $token,
+            'github_token' => $tokens['access_token'],
+            'github_refresh_token' => $tokens['refresh_token'],
+            'github_token_expires_at' => $tokens['expires_at'],
             'github_connected_at' => now(),
         ]);
     }

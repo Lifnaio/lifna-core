@@ -98,8 +98,15 @@
                             <p class="mt-1 text-xs text-amber-700">{{ $githubError }}</p>
                         @elseif (empty($githubRepositories))
                             <p class="mt-1 text-xs text-slate-500">No repositories were returned by GitHub.</p>
-                        @else
+                        @elseif (! $githubInstallUrl)
                             <p class="mt-1 text-xs text-slate-500">Private repositories use your encrypted GitHub connection.</p>
+                        @endif
+                        @if ($githubInstallUrl)
+                            <p class="mt-1 text-xs text-slate-500">
+                                Lifna only gets access to the repositories you install its GitHub App on.
+                                <a href="{{ $githubInstallUrl }}" class="font-medium text-slate-900 underline">Install it on a repository</a>
+                                then come back and choose it here.
+                            </p>
                         @endif
                     @else
                         <div

@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Environment;
 use App\Models\Site;
-use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 use Symfony\Component\Process\Process;
@@ -267,13 +266,11 @@ class TenantGitMirror
 
     private function tokenFor(Site $site): ?string
     {
-        $token = $site->getGitTokenDecrypted();
-        $user = $site->user;
-        if (! $token && $site->type === 'github' && $user instanceof User) {
-            $token = $user->getGithubTokenDecrypted();
+        if ($site->git_provider === 'github' || $site->type === 'github') {
+            return app(GitHubService::class)->siteToken($site);
         }
 
-        return $token ?: null;
+        return $site->getGitTokenDecrypted() ?: null;
     }
 
     private function originOf(string $url): string

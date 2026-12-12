@@ -53,6 +53,7 @@ Long-running processes go in `.ddev/config.yaml` `web_extra_daemons` (local) **a
 - **Container naming**: `lifna-{site_slug}-{env_slug}`; volumes `…-data`; sidecars `lifna-{site_slug}-{redis|db}`. Address via `SiteProvisioningService::containerNameFor($env)`.
 - **Manual deploy gate**: prod envs default `deploy_mode=manual` — auto-triggered deploys queue. User-triggered always run. Env var changes on manual envs stage to `pending_env_vars`.
 - **Git credentials never enter tenant containers**: fetch/push go through `runGitCommand`, which routes them via `TenantGitMirror` (a Lifna-only mirror volume plus short-lived helper containers). Don't pass tokens with `-e` or embed them in remote URLs.
+- **GitHub credentials per site**: get them from `GitHubService::siteToken($site)` (GitHub App repo-scoped token, falling back to the legacy OAuth token). Don't read `git_token` or the user's `github_token` directly.
 - **Env var inheritance**: site → parent env chain → self. Use `Environment::resolvedEnvVars()` when injecting into containers.
 
 ## Migrations

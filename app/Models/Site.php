@@ -17,7 +17,7 @@ class Site extends Model
 
     protected $fillable = [
         'user_id', 'agency_id', 'name', 'slug', 'type',
-        'git_repo_path', 'git_remote_url', 'git_provider', 'git_token',
+        'git_repo_path', 'git_remote_url', 'git_provider', 'git_token', 'github_installation_id',
         'git_default_branch', 'git_develop_branch', 'github_webhook_checked_at', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
         'billing_status', 'stripe_subscription_id', 'payment_failed_at',
