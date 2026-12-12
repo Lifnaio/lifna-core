@@ -31,7 +31,7 @@ class Site extends Model
         'hide_from_search_engines', 'access_allowed_ips',
         'bunny_cdn_enabled', 'bunny_pull_zone_id', 'bunny_pull_zone_name', 'bunny_cdn_hostname',
         'bunny_last_synced_at', 'bunny_last_error', 'bunny_cache_defaults_at',
-        'db_driver', 'db_root_password',
+        'db_driver', 'db_root_password', 'redis_password',
     ];
 
     #[\Override]
@@ -609,6 +609,36 @@ class Site extends Model
         } catch (\Exception) {
             return null;
         }
+    }
+
+    public function setRedisPasswordAttribute(?string $value): void
+    {
+        $this->attributes['redis_password'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getRedisPasswordDecrypted(): ?string
+    {
+        $encrypted = $this->attributes['redis_password'] ?? null;
+        if (! is_string($encrypted) || $encrypted === '') {
+            return null;
+        }
+        try {
+            return Crypt::decryptString($encrypted);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    public function ensureRedisPassword(): string
+    {
+        $password = $this->getRedisPasswordDecrypted();
+        if ($password === null) {
+            $password = bin2hex(random_bytes(24));
+            $this->redis_password = $password;
+            $this->save();
+        }
+
+        return $password;
     }
 
     public function setDbRootPasswordAttribute(?string $value): void

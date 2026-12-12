@@ -23,6 +23,9 @@ abstract class SiteProvisioningService
 
     abstract public function deleteSite(Site $site): bool;
 
+    /** @return array{success: bool, output: string, exit_code: int} */
+    abstract public function secureRedisSidecar(Site $site): array;
+
     abstract public function runDrushCommand(Environment $env, string $command): array;
 
     abstract public function runComposerInstall(Environment $env): array;

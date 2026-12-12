@@ -203,13 +203,17 @@ PHP;
     private function redisBlock(Site $site): string
     {
         $host = 'lifna-' . $site->slug . '-redis';
+        $password = $site->getRedisPasswordDecrypted();
+        $passwordLine = $password !== null
+            ? "\n\$settings['redis.connection']['password'] = " . var_export($password, true) . ';'
+            : '';
 
         return <<<PHP
 
 // --- Redis (managed by Lifna) ---
 \$settings['redis.connection']['interface'] = 'PhpRedis';
 \$settings['redis.connection']['host'] = '{$host}';
-\$settings['redis.connection']['port'] = 6379;
+\$settings['redis.connection']['port'] = 6379;{$passwordLine}
 \$settings['cache']['default'] = 'cache.backend.redis';
 \$settings['cache_prefix'] = 'lifna_{$site->slug}';
 
