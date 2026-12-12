@@ -135,6 +135,14 @@ abstract class SiteProvisioningService
      */
     abstract public function scrubGitCredentials(Environment $env, bool $recreate = false): array;
 
+    /**
+     * Compare an env's running container with the current runner image tag. A
+     * rebuilt image only reaches a tenant once its container is recreated.
+     *
+     * @return array{success: bool, stale: bool, recreated: bool, output: string}
+     */
+    abstract public function refreshRunnerContainer(Environment $env, bool $recreate = false): array;
+
     protected function sanitiseLogOutput(string $output): string
     {
         // Redact common secret patterns to ensure no credentials in logs

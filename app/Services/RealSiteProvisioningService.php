@@ -1058,6 +1058,45 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => 'Missing site.'];
+        }
+
+        $docker = config('lifna.docker.binary');
+        $container = $this->containerName($site, $env);
+        $image = $this->runnerImageFor($env);
+
+        $running = $this->runProcess([$docker, 'inspect', '--format', '{{.Image}}', $container], timeout: 15);
+        if (! $running['success']) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect {$container}: " . trim((string) $running['output'])];
+        }
+
+        $current = $this->runProcess([$docker, 'image', 'inspect', '--format', '{{.Id}}', $image], timeout: 15);
+        if (! $current['success']) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect image {$image}: " . trim((string) $current['output'])];
+        }
+
+        if (trim((string) $running['output']) === trim((string) $current['output'])) {
+            return ['success' => true, 'stale' => false, 'recreated' => false, 'output' => "{$container} runs the current {$image}."];
+        }
+
+        if (! $recreate) {
+            return ['success' => true, 'stale' => true, 'recreated' => false, 'output' => "{$container} runs an older {$image}."];
+        }
+
+        $recreated = $this->createEnvironment($site, $env);
+
+        return [
+            'success' => $recreated,
+            'stale' => ! $recreated,
+            'recreated' => $recreated,
+            'output' => $recreated ? "{$container} recreated on the current {$image}." : ($env->fresh()?->health_message ?: "Failed to recreate {$container}."),
+        ];
+    }
+
     public function dumpDatabase(Environment $env, string $outputPath): array
     {
         $site = $env->site;

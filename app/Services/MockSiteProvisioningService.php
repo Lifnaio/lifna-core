@@ -315,6 +315,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return ['success' => true, 'token_in_container_env' => false, 'recreated' => false, 'output' => '[MOCK] scrubbed'];
     }
 
+    public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+    {
+        Log::info("[MOCK] Checking runner image for {$env->slug}");
+
+        return ['success' => true, 'stale' => false, 'recreated' => false, 'output' => '[MOCK] current'];
+    }
+
     public function runGitCommand(Environment $env, array $args): array
     {
         Log::info('[MOCK] git ' . implode(' ', $args));

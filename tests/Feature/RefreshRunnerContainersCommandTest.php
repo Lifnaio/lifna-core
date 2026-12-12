@@ -1,0 +1,102 @@
+<?php
+
+use App\Models\Environment;
+use App\Models\Site;
+use App\Services\MockSiteProvisioningService;
+use App\Services\RealSiteProvisioningService;
+use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+
+function fakeRunnerDocker(string $containerImage, string $currentImage): array
+{
+    $dir = storage_path('framework/testing/runner-refresh-' . Str::random(8));
+    File::ensureDirectoryExists($dir);
+    $log = $dir . '/calls.log';
+    file_put_contents($dir . '/docker', <<<SH
+#!/usr/bin/env sh
+printf '%s\\n' "\$*" >> '{$log}'
+if [ "\$1" = "inspect" ]; then echo '{$containerImage}'; exit 0; fi
+if [ "\$1" = "image" ]; then echo '{$currentImage}'; exit 0; fi
+exit 0
+SH);
+    chmod($dir . '/docker', 0755);
+    config(['lifna.docker.binary' => $dir . '/docker']);
+
+    return [$dir, $log];
+}
+
+test('a container on the current runner image is left alone', function (): void {
+    [$dir, $log] = fakeRunnerDocker('sha256:new', 'sha256:new');
+    $env = Environment::factory()->for(Site::factory()->create(['slug' => 'demo']))->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->refreshRunnerContainer($env, recreate: true);
+
+    expect($result['success'])->toBeTrue()
+        ->and($result['stale'])->toBeFalse()
+        ->and($result['recreated'])->toBeFalse()
+        ->and(file_get_contents($log))->not->toContain('rm');
+
+    File::deleteDirectory($dir);
+});
+
+test('a container on an older runner image is reported without recreate', function (): void {
+    [$dir, $log] = fakeRunnerDocker('sha256:old', 'sha256:new');
+    $env = Environment::factory()->for(Site::factory()->create(['slug' => 'demo']))->create(['slug' => 'main']);
+
+    $result = (new RealSiteProvisioningService)->refreshRunnerContainer($env);
+
+    expect($result['success'])->toBeTrue()
+        ->and($result['stale'])->toBeTrue()
+        ->and($result['recreated'])->toBeFalse()
+        ->and(file_get_contents($log))->not->toContain('run -d');
+
+    File::deleteDirectory($dir);
+});
+
+test('refresh command recreates only stale active environments', function (): void {
+    $site = Site::factory()->create(['slug' => 'demo', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'main', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'dev', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'old', 'status' => 'paused']);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $calls = [];
+
+        public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+        {
+            $this->calls[] = [$env->slug, $recreate];
+            $stale = $env->slug === 'main';
+
+            return ['success' => true, 'stale' => false, 'recreated' => $stale && $recreate, 'output' => ''];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true])
+        ->expectsOutput('demo/main: recreated.')
+        ->expectsOutput('demo/dev: current.')
+        ->expectsOutput('Checked 2 environment(s). Recreated: 1. Still on an older image: 0. Failed: 0.')
+        ->assertExitCode(0);
+
+    expect($provisioner->calls)->toBe([['main', true], ['dev', true]]);
+});
+
+test('refresh command fails when an environment cannot be checked', function (): void {
+    $site = Site::factory()->create(['slug' => 'demo', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'main', 'status' => 'active']);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+        {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => 'Could not inspect lifna-demo-main'];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:refresh-runner-containers')
+        ->expectsOutput('demo/main: Could not inspect lifna-demo-main')
+        ->assertExitCode(1);
+});
