@@ -217,7 +217,7 @@ class ReleaseBuilder
                 'GIT_CONFIG_KEY_0' => 'http.' . $this->originOf($url) . '/.extraHeader',
                 'GIT_CONFIG_VALUE_0' => 'Authorization: Basic ' . base64_encode('x-access-token:' . $token),
             ];
-            array_push($passEnv, '-e', 'GIT_CONFIG_COUNT', '-e', 'GIT_CONFIG_KEY_0', '-e', 'GIT_CONFIG_VALUE_0');
+            $passEnv = [...$passEnv, '-e', 'GIT_CONFIG_COUNT', '-e', 'GIT_CONFIG_KEY_0', '-e', 'GIT_CONFIG_VALUE_0'];
         }
 
         // .git is deleted in the same container, so no later step (or the artifact) sees history or remotes.
@@ -280,7 +280,7 @@ class ReleaseBuilder
      */
     private function runInContainer(Release $release, string $image, string $script, array $arguments = [], array $passEnv = [], array $processEnv = []): array
     {
-        $result = $this->docker([
+        return $this->docker([
             'run', '--rm',
             '--name', $this->nameFor($release->uid),
             '--label', 'lifna.build=1',
@@ -301,8 +301,6 @@ class ReleaseBuilder
             $image,
             '-c', $script, 'sh', ...$arguments,
         ], $processEnv, $this->remainingSeconds(), $release);
-
-        return $result;
     }
 
     /**
