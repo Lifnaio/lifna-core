@@ -187,7 +187,7 @@ test('github site overview configures missing push webhook for existing sites', 
 
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.github.com/repos/acme/settle-railway/hooks'
-        && $request['events'] === ['push']
+        && $request['events'] === ['push', 'pull_request']
         && $request['config']['url'] === route('api.github.webhook')
         && $request['config']['secret'] === 'github-webhook-secret'
         && $request->hasHeader('Authorization', 'Bearer gho_user_token'));
