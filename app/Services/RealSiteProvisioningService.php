@@ -95,6 +95,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             '-e', 'LIFNA_SITE_NAME=' . $site->name,
             '-e', 'LIFNA_SITE_URL=' . $this->urlFor($host),
             '-e', 'LIFNA_PHP_VERSION=' . $this->phpVersionFor($env),
+            '-e', 'LIFNA_ENVIRONMENT_TYPE=' . $env->type,
             '-e', 'LIFNA_REDIS_ENABLED=' . ($site->redis_enabled ? '1' : '0'),
             '-e', 'LIFNA_EMAIL_SENDING_ENABLED=' . ($site->email_sending_enabled ? '1' : '0'),
             '-e', 'LIFNA_HIDE_FROM_SEARCH_ENGINES=' . ($site->hide_from_search_engines ? '1' : '0'),

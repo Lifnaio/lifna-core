@@ -204,6 +204,16 @@ mkdir -p "${DRUPAL_DOCROOT}"
 printf 'ok\n' > "${DRUPAL_DOCROOT}/lifna-healthz"
 chown www-data:www-data "${DRUPAL_DOCROOT}/lifna-healthz" 2>/dev/null || true
 
+# The image compiles assertions out for production. Development, preview and
+# update environments keep them on so contrib and custom code bugs surface
+# before they reach production. An unset type (older containers) stays safe.
+ASSERTIONS_INI="/usr/local/etc/php/conf.d/lifna-assertions.ini"
+if [ -n "${LIFNA_ENVIRONMENT_TYPE:-}" ] && [ "${LIFNA_ENVIRONMENT_TYPE}" != "production" ]; then
+    echo "zend.assertions = 1" > "${ASSERTIONS_INI}"
+else
+    echo "zend.assertions = -1" > "${ASSERTIONS_INI}"
+fi
+
 # Configure drush with the env's real URL so `drush uli` and friends print
 # the live URL instead of "default". Idempotent — refresh on every boot.
 if [ -n "${LIFNA_SITE_URL:-}" ] && [ -d /var/www/html ]; then
