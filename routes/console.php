@@ -66,3 +66,6 @@ Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOver
 
 // Expire release artifacts beyond the rollback policy; live and in-flight releases are kept
 Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping()->onOneServer();
+
+// Recover from crashed build workers and remove leftover build workspaces
+Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer();
