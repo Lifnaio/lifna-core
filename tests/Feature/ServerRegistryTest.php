@@ -7,7 +7,7 @@ use App\Models\Site;
 use App\Services\ExecutionTargetResolver;
 use App\Services\SiteProvisioningService;
 
-test('the local server is created once and reused', function () {
+test('the local server is created once and reused', function (): void {
     $first = Server::local();
     $second = Server::local();
 
@@ -17,7 +17,7 @@ test('the local server is created once and reused', function () {
         ->and(Server::count())->toBe(1);
 });
 
-test('environments without a server resolve to the local server', function () {
+test('environments without a server resolve to the local server', function (): void {
     $env = Environment::factory()->for(Site::factory())->create();
 
     $server = app(ExecutionTargetResolver::class)->serverFor($env);
@@ -26,29 +26,29 @@ test('environments without a server resolve to the local server', function () {
         ->and($server->slug)->toBe(Server::LOCAL_SLUG);
 });
 
-test('local environments keep using the configured provisioner', function () {
+test('local environments keep using the configured provisioner', function (): void {
     $env = Environment::factory()->for(Site::factory())->create();
 
     $provisioner = app(ExecutionTargetResolver::class)->for($env);
 
     expect($provisioner)->toBeInstanceOf(SiteProvisioningService::class)
-        ->and($provisioner)->toBeInstanceOf(get_class(app(SiteProvisioningService::class)));
+        ->and($provisioner)->toBeInstanceOf(app(SiteProvisioningService::class)::class);
 });
 
-test('an environment explicitly on the local server uses the provisioner', function () {
+test('an environment explicitly on the local server uses the provisioner', function (): void {
     $env = Environment::factory()->for(Site::factory())->create(['server_id' => Server::local()->id]);
 
     expect(app(ExecutionTargetResolver::class)->for($env->fresh()))->toBeInstanceOf(SiteProvisioningService::class);
 });
 
-test('pod servers refuse execution instead of falling back to local docker', function () {
+test('pod servers refuse execution instead of falling back to local docker', function (): void {
     $pod = Server::factory()->create();
     $env = Environment::factory()->for(Site::factory())->create(['server_id' => $pod->id]);
 
     app(ExecutionTargetResolver::class)->for($env->fresh());
 })->throws(ServerExecutionUnavailableException::class, 'remote execution is not available yet');
 
-test('revoked servers refuse execution', function () {
+test('revoked servers refuse execution', function (): void {
     $server = Server::factory()->local()->revoked()->create();
     $env = Environment::factory()->for(Site::factory())->create(['server_id' => $server->id]);
 
