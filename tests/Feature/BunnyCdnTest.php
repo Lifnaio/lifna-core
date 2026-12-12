@@ -316,6 +316,105 @@ test('bunny cdn sync keeps cookies and bypasses drupal dynamic paths', function 
         ]);
 });
 
+test('bunny cdn sync bypasses the cache for any drupal session cookie', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake(fn ($request) => $request->method() === 'GET'
+        ? Http::response(['DisableCookies' => false, 'EdgeRules' => []])
+        : Http::response([], 204));
+
+    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && $request['Description'] === 'Lifna Drupal session cache bypass'
+        && $request['ActionType'] === 3
+        && $request['ActionParameter1'] === '0'
+        && $request['Triggers'][0]['Type'] === 1
+        && $request['Triggers'][0]['Parameter1'] === 'Cookie'
+        && $request['Triggers'][0]['PatternMatches'] === ['*SESS*']
+        && $request['ExtraActions'][0]['ActionType'] === 16);
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && $request['Description'] === 'Lifna Drupal HTML browser cache bypass'
+        && $request['ActionType'] === 16
+        && $request['ActionParameter1'] === '0'
+        && $request['Triggers'][0]['Type'] === 2
+        && $request['Triggers'][0]['Parameter1'] === 'Content-Type'
+        && $request['Triggers'][0]['PatternMatches'] === ['text/html*']);
+});
+
+test('bunny cdn sync leaves matching edge rules alone even when bunny echoes empty parameters', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    $bunny = app(App\Services\BunnyCdnService::class);
+    $live = array_map(function (array $rule): array {
+        $rule['Guid'] = 'guid-' . $rule['OrderIndex'];
+        $rule['Triggers'][0]['Parameter1'] ??= '';
+
+        return $rule;
+    }, array_values($bunny->drupalEdgeRules()));
+
+    Http::fake(fn () => Http::response(['DisableCookies' => false, 'EdgeRules' => $live]));
+
+    $bunny->syncDrupalDynamicPaths($site);
+
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+});
+
+test('cdn cache defaults command adds missing edge rules to sites that already opted in', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'slug' => 'demo',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+        'bunny_cache_defaults_at' => now()->subDay(),
+    ]);
+    $bunny = app(App\Services\BunnyCdnService::class);
+    $live = $bunny->cachingDefaults($site) + [
+        'DisableCookies' => false,
+        'EdgeRules' => [$bunny->drupalEdgeRules()['Lifna Drupal dynamic path cache bypass']],
+    ];
+
+    Http::fake(fn ($request) => $request->method() === 'GET'
+        ? Http::response($live)
+        : Http::response([], 204));
+
+    $this->artisan('lifna:cdn-cache-defaults')->assertSuccessful();
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && $request['Description'] === 'Lifna Drupal session cache bypass');
+    Http::assertNotSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && $request['Description'] === 'Lifna Drupal dynamic path cache bypass');
+    Http::assertNotSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
+});
+
 test('applying cache defaults updates only the pull zone settings that differ', function (): void {
     config([
         'lifna.bunny.enabled' => true,
@@ -498,7 +597,11 @@ test('cdn cache defaults command leaves sites that already match alone', functio
         'bunny_cache_defaults_at' => now()->subDay(),
     ]);
     Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
-    $live = app(App\Services\BunnyCdnService::class)->cachingDefaults($site);
+    $bunny = app(App\Services\BunnyCdnService::class);
+    $live = $bunny->cachingDefaults($site) + [
+        'DisableCookies' => false,
+        'EdgeRules' => array_values($bunny->drupalEdgeRules()),
+    ];
 
     $provisioner = new class extends MockSiteProvisioningService
     {
