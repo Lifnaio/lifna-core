@@ -1,0 +1,5 @@
+services:
+  logger.lifna_error_reporter:
+    class: Lifna\ErrorReporter\Logger
+    tags:
+      - { name: logger }

@@ -41,6 +41,7 @@ class SiteSettingsGenerator
         $php .= $this->cdnBlock($site);
         $php .= $this->cdnPageCacheBlock($site, $env);
         $php .= $this->siteAccessBlock($site);
+        $php .= $this->errorTrackingBlock($env);
 
         return $php . $this->emailBlock($site);
     }
@@ -216,6 +217,31 @@ PHP;
 \$settings['redis.connection']['port'] = 6379;{$passwordLine}
 \$settings['cache']['default'] = 'cache.backend.redis';
 \$settings['cache_prefix'] = 'lifna_{$site->slug}';
+
+
+PHP;
+    }
+
+    private function errorTrackingBlock(Environment $env): string
+    {
+        if (! config()->boolean('lifna.error_tracking.enabled')) {
+            return '';
+        }
+
+        $appUrl = rtrim((string) config('app.url'), '/');
+        $endpoint = addslashes("{$appUrl}/api/lifna/v1/environments/{$env->id}/errors");
+        $key = $env->errorTrackingKey();
+
+        // The file check keeps sites on runner images built before the reporter
+        // shipped booting; the version check because the logger uses psr/log 3.
+        return <<<PHP
+
+// --- Error tracking (managed by Lifna) ---
+if (is_file('/usr/local/share/lifna/error-reporter/reporter.php') && version_compare(\\Drupal::VERSION, '10.0', '>=')) {
+    require_once '/usr/local/share/lifna/error-reporter/reporter.php';
+    \\Lifna\\ErrorReporter\\Reporter::boot(['endpoint' => '{$endpoint}', 'key' => '{$key}']);
+    \$settings['container_yamls'][] = '/usr/local/share/lifna/error-reporter/reporter.services.yml';
+}
 
 
 PHP;

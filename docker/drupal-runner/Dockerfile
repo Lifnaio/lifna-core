@@ -131,6 +131,8 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=15m --retries=10 \
 # Bootstrap: install Drupal on first run if /var/www/html is empty, then start Apache
 COPY entrypoint.sh /usr/local/bin/lifna-entrypoint
 COPY lifna-heal.sh /usr/local/bin/lifna-heal
+# Loaded by lifna.settings.php only when error tracking is on for the environment.
+COPY error-reporter/ /usr/local/share/lifna/error-reporter/
 RUN chmod +x /usr/local/bin/lifna-entrypoint /usr/local/bin/lifna-heal \
  && touch /var/log/lifna-heal.log && chown www-data:www-data /var/log/lifna-heal.log
 
