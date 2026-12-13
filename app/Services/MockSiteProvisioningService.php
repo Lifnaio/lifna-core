@@ -382,6 +382,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return ['success' => true, 'output' => '[MOCK] executed ' . substr_count($sql, ';') . " statement(s).\n", 'exit_code' => 0];
     }
 
+    public function activateRelease(Environment $env, string $archivePath): array
+    {
+        Log::info("[MOCK] Activating release archive on {$env->name}");
+
+        return ['success' => true, 'output' => "[MOCK] Release activated.\n", 'exit_code' => 0];
+    }
+
     public function syncCodebase(Environment $source, Environment $target): array
     {
         Log::info("[MOCK] Syncing codebase {$source->slug} → {$target->slug}");

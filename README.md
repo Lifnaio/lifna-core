@@ -238,6 +238,22 @@ Nginx serves the Laravel app and marketing site behind Traefik on host port
 
 Local DDEV keeps `LIFNA_DOMAIN=lifna.test` and Traefik on port `8080`.
 
+#### Artifact deploys (off by default)
+
+An environment deploys either from Git (the default: `git reset` and `composer install` inside the container) or from a signed release. With `LIFNA_ARTIFACT_DEPLOYS=true`, an environment switched to `artifact` deploys like this:
+
+1. Lifna looks up the branch's current commit with a read-only token in a throwaway container.
+2. It reuses the published release for that commit and environment type, or builds one in an isolated build container (`lifna:build-release` runs the same build by hand).
+3. It checks the release's signature and digest, streams it into the environment container and swaps the code. Uploaded files, `settings.local.php`, `lifna.settings.php`, `db/`, private files, `.env` and any existing `.git` checkout are kept; a `settings.php` is kept only when the release has none.
+4. Composer and build commands are skipped, because the release already contains their output. The usual runtime config, `drush updb`, `cim`, `cr` and health check follow.
+
+```bash
+php artisan lifna:deploy-strategy {site} {environment}            # show
+php artisan lifna:deploy-strategy {site} {environment} artifact   # or git
+```
+
+Turning `LIFNA_ARTIFACT_DEPLOYS` off sends every environment back to Git deploys on its next deploy, without changing their setting.
+
 #### Drupal runner image
 
 Build on the Docker host before creating sites:

@@ -124,6 +124,14 @@ abstract class SiteProvisioningService
     /** List remote git branches available in the env's repo. Returns array of branch names. */
     abstract public function listBranches(Environment $env): array;
 
+    /**
+     * Replace the env's code with an already-verified release archive, keeping its
+     * uploaded files, local settings, data directories and any legacy .git checkout.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function activateRelease(Environment $env, string $archivePath): array;
+
     /** Copy composer.json/composer.lock from source to target, then composer install. */
     abstract public function syncCodebase(Environment $source, Environment $target): array;
 
