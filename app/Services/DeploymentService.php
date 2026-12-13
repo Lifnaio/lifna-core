@@ -213,7 +213,7 @@ class DeploymentService
 
         $action->startStep('prepare_release', 5, 'Preparing the release...');
 
-        if ($this->provisioner instanceof RealSiteProvisioningService && blank($env->server_path)) {
+        if (! $this->provisioner instanceof MockSiteProvisioningService && blank($env->server_path)) {
             $reason = 'Environment has no provisioned container. Retry site provisioning before deploying.';
             $deployment->appendLog($reason);
             $this->failDeployment($deployment, $env, $reason);

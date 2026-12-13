@@ -331,11 +331,9 @@ test('billing exempt users create exempt sites without trial billing', function 
 });
 
 test('real provisioner leaves new Drupal sites for browser installer', function (): void {
-    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $env = Environment::factory()->for(Site::factory())->create();
 
-    expect($source)
-        ->toContain("'LIFNA_AUTO_INSTALL=0'")
-        ->not->toContain("'LIFNA_AUTO_INSTALL=1'");
+    expect((new RealSiteProvisioningService)->runtimeSpec($env->site, $env)['env']['LIFNA_AUTO_INSTALL'])->toBe('0');
 });
 
 test('runner heal disables Drupal asset aggregation for predictable CSS serving', function (): void {
@@ -482,11 +480,12 @@ test('real provisioner keeps an existing recorded legacy environment volume', fu
 
 test('real provisioner labels runtime resources with database ids', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $env = Environment::factory()->for(Site::factory())->create();
+    $labels = (new RealSiteProvisioningService)->runtimeSpec($env->site, $env)['labels'];
 
-    expect($source)
-        ->toContain('"lifna.site_id={$site->id}"')
-        ->toContain('"lifna.environment_id={$env->id}"')
-        ->toContain('{{ with index .Config.Labels "lifna.site_id" }}{{ . }}{{ end }}');
+    expect($labels['lifna.site_id'])->toBe((string) $env->site_id)
+        ->and($labels['lifna.environment_id'])->toBe((string) $env->id)
+        ->and($source)->toContain('{{ with index .Config.Labels "lifna.site_id" }}{{ . }}{{ end }}');
 });
 
 test('tenant cleanup only preserves legacy volumes still recorded by active sites', function (): void {
@@ -535,8 +534,8 @@ test('real provisioner selects runner images from site PHP runtime version', fun
     expect($source)
         ->toContain('runnerImageFor')
         ->toContain('$env->site?->php_version')
-        ->toContain('LIFNA_PHP_VERSION=')
-        ->not->toContain('LIFNA_SOLR_VERSION=')
+        ->toContain("'LIFNA_PHP_VERSION' =>")
+        ->not->toContain('LIFNA_SOLR_VERSION')
         ->not->toContain('solrImageFor')
         ->not->toContain('solr-precreate');
 });
@@ -563,7 +562,7 @@ test('runner neutralizes imported redis overrides when Lifna redis is disabled',
         ->toContain('redis.services.yml')
         ->toContain('settings.ddev.redis.php')
         ->and($provisioner)
-        ->toContain('LIFNA_REDIS_ENABLED=');
+        ->toContain("'LIFNA_REDIS_ENABLED' =>");
 });
 
 test('runner enforces site search and IP access controls', function (): void {
@@ -572,8 +571,8 @@ test('runner enforces site search and IP access controls', function (): void {
     $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
 
     expect($source)
-        ->toContain('LIFNA_HIDE_FROM_SEARCH_ENGINES=')
-        ->toContain('LIFNA_ACCESS_ALLOWED_IPS=')
+        ->toContain("'LIFNA_HIDE_FROM_SEARCH_ENGINES' =>")
+        ->toContain("'LIFNA_ACCESS_ALLOWED_IPS' =>")
         ->and($dockerfile)
         ->toContain('remoteip')
         ->and($entrypoint)
