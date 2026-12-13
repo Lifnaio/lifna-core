@@ -62,7 +62,7 @@
                 'icon' => 'lucide:hammer',
                 'hint' => $buildCommands->isEmpty() ? 'None' : $buildCommands->count(),
             ],
-            ['id' => 'add-ons', 'label' => 'Add-ons', 'icon' => 'lucide:puzzle', 'hint' => $site->redis_enabled ? 'Redis' : 'None'],
+            ['id' => 'add-ons', 'label' => 'Add-ons', 'icon' => 'lucide:puzzle', 'hint' => collect(['Redis' => $site->redis_enabled, 'Meilisearch' => $site->meilisearch_enabled])->filter()->keys()->implode(', ') ?: 'None'],
         ],
         'Security and access' => [
             [
@@ -768,6 +768,19 @@
                             <span class="min-w-0">
                                 <span class="block font-medium text-slate-900">Redis cache <span class="ml-1 text-xs text-emerald-700">free</span></span>
                                 <span class="block text-xs text-slate-500 mt-0.5">Page and entity cache for faster Drupal responses.</span>
+                            </span>
+                        </label>
+                        <input type="hidden" name="meilisearch_enabled" value="0">
+                        <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                            <input type="checkbox" name="meilisearch_enabled" value="1" @checked(old('meilisearch_enabled', $site->meilisearch_enabled))
+                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                            <span class="min-w-0">
+                                <span class="block font-medium text-slate-900">Meilisearch</span>
+                                <span class="block text-xs text-slate-500 mt-0.5">Fast, typo-tolerant site search. Each environment gets its own private
+                                    search engine ({{ config('lifna.meilisearch.memory') }} memory) with <code>MEILISEARCH_URL</code> and
+                                    <code>MEILISEARCH_API_KEY</code> set. Use it with the
+                                    <a href="{{ route('docs.setting-up-a-site') }}#use-meilisearch" class="font-medium text-purple-700 hover:text-purple-900">Meilisearch Drupal module</a>.
+                                    Turning it off deletes the search indexes.</span>
                             </span>
                         </label>
                         <x-button variant="primary" size="sm">Save add-ons</x-button>

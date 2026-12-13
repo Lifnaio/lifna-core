@@ -183,7 +183,14 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'LIFNA_ADMIN_EMAIL' => 'admin@lifna.local',
             'LIFNA_AUTO_INSTALL' => '0',
             'LIFNA_INSTALL_PROFILE' => $site->starterInstallProfile(),
+            'LIFNA_MEILISEARCH_ENABLED' => $site->meilisearch_enabled ? '1' : '0',
         ];
+        // Named as the Meilisearch Drupal docs name them, and set before user vars so a
+        // site can point at its own Meilisearch Cloud instance instead.
+        if ($site->meilisearch_enabled) {
+            $vars['MEILISEARCH_URL'] = $this->meilisearchUrlFor($env);
+            $vars['MEILISEARCH_API_KEY'] = $env->ensureMeilisearchMasterKey();
+        }
         // User-defined env vars, resolved site → parent envs → self; later layers override.
         foreach ($env->resolvedEnvVars() as $key => $value) {
             $vars[(string) $key] = (string) $value;
@@ -268,7 +275,11 @@ class RealSiteProvisioningService extends SiteProvisioningService
             return ['success' => true, 'output' => "{$container} is not running.", 'exit_code' => 0];
         }
 
-        return $this->runProcess([config('lifna.docker.binary'), 'stop', $container], timeout: 90);
+        $stopped = $this->runProcess([config('lifna.docker.binary'), 'stop', $container], timeout: 90);
+        // A paused environment shouldn't keep its search engine's memory reserved.
+        $this->runProcess([config('lifna.docker.binary'), 'stop', $this->meilisearchContainerNameFor($env)], timeout: 30);
+
+        return $stopped;
     }
 
     /**
@@ -282,6 +293,12 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         $this->dockerRm($this->legacySolrContainerName($site, $env));
+
+        if ($site->meilisearch_enabled) {
+            $this->ensureMeilisearchSidecar($site, $env);
+        } else {
+            $this->removeMeilisearchSidecar($env);
+        }
 
         if ($site->usesMariadb()) {
             $this->ensureMariadbSidecar($site);
@@ -351,6 +368,79 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         return ['success' => true, 'output' => implode("\n", $output), 'exit_code' => 0];
+    }
+
+    /**
+     * Run the environment's own Meilisearch (lifna-{site}-{env}-meilisearch) with its own
+     * master key and volume. Per environment, not per site, so reindexing a preview never
+     * overwrites production's index. No published port: only containers on the network reach it.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function ensureMeilisearchSidecar(Site $site, Environment $env): array
+    {
+        $name = $this->meilisearchContainerNameFor($env);
+        $image = config()->string('lifna.meilisearch.image');
+        $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{ index .Config.Labels "lifna.meilisearch_image" }}', $name], timeout: 5);
+        if ($check['success'] && trim($check['output']) === $image) {
+            return $this->runProcess([config('lifna.docker.binary'), 'start', $name], timeout: 30);
+        }
+        if ($check['success']) {
+            $this->dockerRm($name);
+        }
+
+        $volume = $this->meilisearchVolumeNameFor($env);
+        $this->ensureVolume($volume);
+
+        return $this->runProcess([
+            config('lifna.docker.binary'), 'run', '-d',
+            '--name', $name, '--restart', 'unless-stopped', '--network', config('lifna.docker.network'),
+            '--memory', config()->string('lifna.meilisearch.memory'),
+            '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}",
+            '--label', "lifna.environment={$env->slug}", '--label', "lifna.environment_id={$env->id}",
+            '--label', 'lifna.role=meilisearch', '--label', "lifna.meilisearch_image={$image}",
+            '-v', "{$volume}:/meili_data",
+            ...$this->meilisearchEnvArgs($env),
+            $image,
+        ], timeout: 60);
+    }
+
+    /** @return list<string> */
+    private function meilisearchEnvArgs(Environment $env): array
+    {
+        $args = [];
+        foreach ($this->meilisearchEnv($env) as $key => $value) {
+            $args[] = '-e';
+            $args[] = "{$key}={$value}";
+        }
+
+        return $args;
+    }
+
+    /**
+     * MEILI_UPGRADE_DB lets a bumped image migrate the existing index in place instead of
+     * refusing to start, so changing LIFNA_MEILISEARCH_IMAGE doesn't need a dump and import.
+     *
+     * @return array<string, string>
+     */
+    public function meilisearchEnv(Environment $env): array
+    {
+        return [
+            'MEILI_ENV' => 'production',
+            'MEILI_MASTER_KEY' => $env->ensureMeilisearchMasterKey(),
+            'MEILI_HTTP_ADDR' => '0.0.0.0:7700',
+            'MEILI_DB_PATH' => '/meili_data/data.ms',
+            'MEILI_NO_ANALYTICS' => 'true',
+            'MEILI_MAX_INDEXING_MEMORY' => config()->string('lifna.meilisearch.max_indexing_memory'),
+            'MEILI_UPGRADE_DB' => 'true',
+        ];
+    }
+
+    /** Turning the add-on off frees the disk too; the index is rebuilt from Drupal if it's turned back on. */
+    private function removeMeilisearchSidecar(Environment $env): void
+    {
+        $this->dockerRm($this->meilisearchContainerNameFor($env));
+        $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $this->meilisearchVolumeNameFor($env)], timeout: 30);
     }
 
     private function ensureMariadbSidecar(Site $site): void
@@ -529,6 +619,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
+        $this->removeMeilisearchSidecar($env);
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', app(TenantGitMirror::class)->volumeFor($volume)], timeout: 30);
         $this->dropMariadbDatabaseAndUser($env);

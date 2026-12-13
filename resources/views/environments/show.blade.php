@@ -317,7 +317,8 @@
                         $runtimeDetails = [
                             'PHP' => $env->php_version ?: $site->php_version,
                             'Database' => 'MariaDB',
-                            'Redis' => 'Off',
+                            'Redis' => $site->redis_enabled ? 'On' : 'Off',
+                            'Meilisearch' => $site->meilisearch_enabled ? 'On' : 'Off',
                             'Email' => 'Lifna relay',
                         ];
                     @endphp

@@ -579,10 +579,12 @@ class SiteController extends Controller
 
         $request->validate([
             'redis_enabled' => ['boolean'],
+            'meilisearch_enabled' => ['boolean'],
         ]);
 
         $update = [
             'redis_enabled' => $request->boolean('redis_enabled'),
+            'meilisearch_enabled' => $request->boolean('meilisearch_enabled'),
         ];
 
         $site->update($update);

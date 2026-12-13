@@ -153,6 +153,13 @@ return [
     'mariadb' => [
         'image' => env('LIFNA_MARIADB_IMAGE', 'mariadb:11'),
     ],
+    // Optional per-environment search sidecar. Pinned to an exact release: a minor
+    // Meilisearch upgrade can need a dump/import of the index, so bumps are deliberate.
+    'meilisearch' => [
+        'image' => env('LIFNA_MEILISEARCH_IMAGE', 'getmeili/meilisearch:v1.60.1'),
+        'memory' => env('LIFNA_MEILISEARCH_MEMORY', '512m'),
+        'max_indexing_memory' => env('LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY', '256Mb'),
+    ],
 
     // Platform email relay — built-in SMTP so Drupal sites can send email out of the box.
     // Customers can override per-site with their own SMTP if they prefer.

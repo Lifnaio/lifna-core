@@ -36,6 +36,10 @@ class SiteSettingsGenerator
             $php .= $this->redisBlock($site);
         }
 
+        if ($site->meilisearch_enabled) {
+            $php .= $this->meilisearchBlock();
+        }
+
         $php .= $this->runtimeEssentialsBlock($site, $env);
         $php .= $this->canonicalDomainRedirectBlock($site, $env);
         $php .= $this->cdnBlock($site);
@@ -216,6 +220,25 @@ PHP;
 \$settings['redis.connection']['port'] = 6379;{$passwordLine}
 \$settings['cache']['default'] = 'cache.backend.redis';
 \$settings['cache_prefix'] = 'lifna_{$site->slug}';
+
+
+PHP;
+    }
+
+    /**
+     * Read from the container's env, not written in here, so a site that sets its own
+     * MEILISEARCH_URL / MEILISEARCH_API_KEY variables (e.g. Meilisearch Cloud) wins.
+     * Targets the server machine name the Meilisearch Drupal docs use.
+     */
+    private function meilisearchBlock(): string
+    {
+        return <<<'PHP'
+
+// --- Meilisearch (managed by Lifna) ---
+if (getenv('MEILISEARCH_URL')) {
+    $config['search_api.server.meilisearch']['backend_config']['url'] = getenv('MEILISEARCH_URL');
+    $config['search_api.server.meilisearch']['backend_config']['api_key'] = getenv('MEILISEARCH_API_KEY');
+}
 
 
 PHP;

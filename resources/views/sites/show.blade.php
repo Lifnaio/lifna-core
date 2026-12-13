@@ -432,6 +432,10 @@
                         <dd class="mt-0.5 font-medium text-slate-900">{{ $site->redis_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                     <div>
+                        <dt class="text-xs text-slate-500">Meilisearch</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->meilisearch_enabled ? 'Enabled' : 'Off' }}</dd>
+                    </div>
+                    <div>
                         <dt class="text-xs text-slate-500">Email</dt>
                         <dd class="mt-0.5 font-medium text-slate-900">{{ $emailStatus }}</dd>
                     </div>

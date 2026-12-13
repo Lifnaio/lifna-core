@@ -127,6 +127,20 @@
                 <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
                     class="mt-1 inline-block font-medium text-purple-700 hover:text-purple-900">{{ $site->redis_enabled ? 'Manage Redis cache' : 'Turn on Redis cache' }}</a>
             </div>
+            <div class="mt-3 border-t border-purple-100 pt-3 text-xs text-slate-600" data-addon="meilisearch">
+                <div class="flex items-center justify-between">
+                    <span>Meilisearch</span>
+                    <span class="font-medium text-slate-900">{{ $site->meilisearch_enabled ? 'On' : 'Off' }}</span>
+                </div>
+                <p class="mt-1 text-slate-500">
+                    Site search with its own engine in each environment, {{ config('lifna.meilisearch.memory') }} memory each.
+                    @if ($site->meilisearch_enabled && $site->currentUsage)
+                        Search indexes use {{ number_format($site->currentUsage->search_size_bytes / 1024 / 1024, 1) }} MB.
+                    @endif
+                </p>
+                <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
+                    class="mt-1 inline-block font-medium text-purple-700 hover:text-purple-900">{{ $site->meilisearch_enabled ? 'Manage Meilisearch' : 'Turn on Meilisearch' }}</a>
+            </div>
         </div>
     </div>
 </x-card>

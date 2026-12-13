@@ -94,8 +94,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
         $env->update(['status' => 'deleting', 'server_path' => null, 'drupal_docroot' => null, 'health_ok' => false]);
         $run = $this->runner->run($this->serverOf($env), 'resources.remove', [
             'site' => $this->siteOf($env)->slug,
-            'containers' => [$spec['container']],
-            'volumes' => [$spec['volume']],
+            'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env)],
+            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env)],
         ], $env, 300);
         if (! $run['success']) {
             Log::error('[POD] Environment delete failed', ['environment' => $env->id, 'error' => $run['error']]);
@@ -350,6 +350,16 @@ class PodSiteProvisioningService extends SiteProvisioningService
                 'image' => config()->string('lifna.redis.image'),
                 'password' => $site->ensureRedisPassword(),
             ] : null,
+            // Sent when off too, so the Pod removes the environment's Meilisearch and its index.
+            'meilisearch' => array_merge([
+                'enabled' => (bool) $site->meilisearch_enabled,
+                'container' => $this->meilisearchContainerNameFor($env),
+                'volume' => $this->meilisearchVolumeNameFor($env),
+            ], $site->meilisearch_enabled ? [
+                'image' => config()->string('lifna.meilisearch.image'),
+                'memory' => config()->string('lifna.meilisearch.memory'),
+                'env' => $this->spec->meilisearchEnv($env),
+            ] : []),
         ]);
     }
 
