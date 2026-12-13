@@ -31,10 +31,14 @@ class ActionRecorder
             'deploy' => [
                 ['key' => 'backup', 'label' => 'Creating pre-deployment backup'],
                 ['key' => 'prepare_release', 'label' => 'Preparing the release'],
-                ['key' => 'composer', 'label' => 'Installing Composer dependencies'],
-                ['key' => 'updb', 'label' => 'Applying database updates'],
-                ['key' => 'cim', 'label' => 'Importing configuration'],
-                ['key' => 'cr', 'label' => 'Rebuilding Drupal caches'],
+                ['key' => 'build', 'label' => 'Running build commands'],
+                ...$env?->hasCustomDeployCommands()
+                    ? [['key' => 'deploy_commands', 'label' => 'Running deploy commands']]
+                    : [
+                        ['key' => 'updb', 'label' => 'Applying database updates'],
+                        ['key' => 'cim', 'label' => 'Importing configuration'],
+                        ['key' => 'cr', 'label' => 'Rebuilding Drupal caches'],
+                    ],
                 ['key' => 'health', 'label' => 'Running health checks'],
             ],
             'provision' => [

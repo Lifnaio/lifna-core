@@ -335,3 +335,19 @@ test('the build command publishes a release when enabled', function (): void {
 
     expect(Release::query()->sole()->source_commit)->toBe($this->repo['second']);
 });
+
+test('an environment\'s build commands replace the default install and are fingerprinted in the signed manifest', function (): void {
+    $commands = "# theme\nmkdir -p web/themes/dist\necho built > web/themes/dist/app.css";
+
+    $release = app(ReleaseBuilder::class)->build($this->site, $this->repo['first'], buildCommands: $commands);
+
+    expect(buildTestArchive($release))->toContain('web/themes/dist/app.css')
+        ->and($release->build_log)->toContain('==> $ mkdir -p web/themes/dist')
+        ->and($release->build_log)->not->toContain('==> Installing dependencies')
+        ->and($release->build_log)->not->toContain('# theme')
+        ->and($release->provenance['build_commands'])->toBe('sha256:' . hash('sha256', $commands));
+
+    $default = app(ReleaseBuilder::class)->build($this->site, $this->repo['first']);
+    expect($default->build_log)->toContain('==> Installing dependencies')
+        ->and($default->provenance['build_commands'])->toBeNull();
+});

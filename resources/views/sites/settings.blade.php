@@ -58,7 +58,7 @@
             ['id' => 'runtime', 'label' => 'Runtime', 'icon' => 'lucide:cpu', 'hint' => 'PHP ' . $site->php_version],
             [
                 'id' => 'build-commands',
-                'label' => 'Build commands',
+                'label' => 'Site-wide build steps',
                 'icon' => 'lucide:hammer',
                 'hint' => $buildCommands->isEmpty() ? 'None' : $buildCommands->count(),
             ],
@@ -615,9 +615,18 @@
                     </details>
                 </x-card>
 
-                <x-card id="build-commands" class="scroll-mt-6" title="Build commands"
-                    subtitle="Site build steps run during deploy for the environment types you choose.">
+                <x-card id="build-commands" class="scroll-mt-6" title="Site-wide build steps"
+                    subtitle="Extra build steps shared by every environment of the types you choose. They run after each environment's own build commands.">
                     <div class="space-y-4">
+                        @if ($site->productionEnvironment)
+                            <a href="{{ route('environments.commands', [$site->slug, $site->productionEnvironment->slug]) }}"
+                                class="flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-sm text-purple-900 hover:bg-purple-100">
+                                <iconify-icon icon="lucide:square-code" class="text-base text-purple-700"></iconify-icon>
+                                <span>Composer, deploy and Drush commands are set per environment. <span class="font-semibold">Edit
+                                        {{ $site->productionEnvironment->name }}'s
+                                        build and deploy commands</span></span>
+                            </a>
+                        @endif
                         @if ($buildCommands->isNotEmpty())
                             <div class="space-y-3">
                                 @foreach ($buildCommands as $buildCommand)
