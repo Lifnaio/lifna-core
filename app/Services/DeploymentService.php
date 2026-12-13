@@ -331,7 +331,8 @@ class DeploymentService
             $steps = array_merge($steps, $build['steps']);
             if (! $build['success']) {
                 $failedCommand = (string) $build['failed_command'];
-                $output = (string) (end($build['steps'])['output'] ?? '');
+                $lastOutput = end($build['steps'])['output'] ?? '';
+                $output = is_string($lastOutput) ? $lastOutput : '';
                 $reason = preg_match('/^composer\s+install\b/', $failedCommand) === 1
                     ? $this->composerFailureReason($env, $output)
                     : (string) $build['reason'];

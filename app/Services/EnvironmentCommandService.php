@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Environment;
+use App\Models\Site;
 use App\Models\User;
 use Closure;
 
@@ -70,7 +71,8 @@ class EnvironmentCommandService
         }
 
         $names = implode(' and ', array_keys($changes));
-        $action = $this->recorder->start('commands_change', $env->site, $env, $user, "Updated {$names} commands on {$env->name}");
+        $site = $env->site;
+        $action = $this->recorder->start('commands_change', $site instanceof Site ? $site : null, $env, $user, "Updated {$names} commands on {$env->name}");
 
         $env->update(['build_commands' => $build, 'deploy_commands' => $deploy]);
 

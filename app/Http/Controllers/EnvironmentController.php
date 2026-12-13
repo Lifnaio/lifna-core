@@ -198,7 +198,7 @@ class EnvironmentController extends Controller
         ]);
     }
 
-    public function commands(Request $request, string $slug, string $envSlug)
+    public function commands(Request $request, string $slug, string $envSlug): \Illuminate\Contracts\View\View
     {
         $site = $this->getSiteForUser($slug);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
@@ -207,7 +207,7 @@ class EnvironmentController extends Controller
             'site' => $site,
             'env' => $env,
             'canEdit' => $request->user()?->can('update', $site) ?? false,
-            'siteBuildSteps' => $site->buildCommands()->where('enabled', true)->orderBy('order')->get()
+            'siteBuildSteps' => \App\Models\BuildCommand::query()->whereBelongsTo($site)->where('enabled', true)->orderBy('order')->get()
                 ->filter(fn (\App\Models\BuildCommand $command): bool => $command->appliesToEnvironment($env->type))
                 ->values(),
         ]);
@@ -235,8 +235,8 @@ class EnvironmentController extends Controller
         $changed = $commands->update(
             $env,
             $request->user(),
-            (string) ($request->input('build_commands') ?? ''),
-            (string) ($request->input('deploy_commands') ?? ''),
+            $request->string('build_commands')->toString(),
+            $request->string('deploy_commands')->toString(),
         );
 
         return redirect()->route('environments.commands', [$site->slug, $env->slug])
