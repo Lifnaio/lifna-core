@@ -101,9 +101,9 @@ jobs:
 
       - name: Verify runner tools
         run: |
-          for version in 8.3 8.4; do
+          for version in 8.3 8.4 8.5; do
             docker run --rm --entrypoint php "lifna/drupal-runner:${version}" -r '
-              exit(extension_loaded("redis") && class_exists("Redis") && phpversion("redis") === "6.3.0" ? 0 : 1);
+              exit(extension_loaded("redis") && class_exists("Redis") && phpversion("redis") === "6.3.0" && extension_loaded("Zend OPcache") ? 0 : 1);
             '
           done
           docker run --rm --entrypoint php lifna/drupal-runner:8.3 -r "exit(str_starts_with(PHP_VERSION, \"8.3.\") ? 0 : 1);"
@@ -111,6 +111,18 @@ jobs:
             php -v
             php -r "exit(version_compare(PHP_VERSION, \"8.4.1\", \">=\") ? 0 : 1);"
             php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            composer --version
+            git --version
+            node --version
+            npm --version
+            command -v lifna-heal
+            command -v lifna-sqlite3mysql
+          '
+          docker run --rm --entrypoint sh lifna/drupal-runner:8.5 -lc '
+            php -v
+            php -r "exit(str_starts_with(PHP_VERSION, \"8.5.\") ? 0 : 1);"
+            php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            php -r "exit(function_exists(\"imageavif\") && function_exists(\"imagewebp\") ? 0 : 1);"
             composer --version
             git --version
             node --version

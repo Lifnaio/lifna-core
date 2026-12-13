@@ -12,7 +12,10 @@ return [
     'free_trial_days' => (int) env('LIFNA_FREE_TRIAL_DAYS', 60),
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
     'default_php_version' => env('LIFNA_DEFAULT_PHP_VERSION', '8.4'),
-    'supported_php_versions' => ['8.3', '8.4'],
+    'supported_php_versions' => ['8.3', '8.4', '8.5'],
+    // Still built and run for sites already on them, but not offered for new sites
+    // or runtime changes. PHP 8.3 has upstream security support until the end of 2027.
+    'legacy_php_versions' => ['8.3'],
     // Composer project templates a new site can start from. `version` pins the
     // create-project constraint so tenant installs stay reproducible; recipe
     // wreckage from untracked upgrades is far harder to heal than a stale pin.
@@ -42,7 +45,8 @@ return [
             'description' => 'Bare Drupal with the standard profile. Add only the modules you need.',
             'highlights' => ['Standard install profile', 'Smallest codebase', 'Full control over modules'],
             'install_profile' => 'standard',
-            'version' => '',
+            // Drupal 12 needs PHP 8.5 and no stable Drush supports it yet.
+            'version' => '^11',
         ],
     ],
     'legal' => [
@@ -116,6 +120,7 @@ return [
         'runner_images' => [
             '8.3' => env('LIFNA_RUNNER_IMAGE_8_3', 'lifna/drupal-runner:8.3'),
             '8.4' => env('LIFNA_RUNNER_IMAGE_8_4', 'lifna/drupal-runner:8.4'),
+            '8.5' => env('LIFNA_RUNNER_IMAGE_8_5', 'lifna/drupal-runner:8.5'),
         ],
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],

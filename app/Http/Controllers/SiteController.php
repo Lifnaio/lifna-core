@@ -59,7 +59,7 @@ class SiteController extends Controller
             'githubRepositories' => $githubRepositories,
             'githubError' => $githubError,
             'githubInstallUrl' => $this->github->installUrl(),
-            'phpVersions' => config('lifna.supported_php_versions'),
+            'phpVersions' => Site::phpVersionsForNewSites(),
             'starters' => Site::starters(),
         ]);
     }
@@ -86,7 +86,7 @@ class SiteController extends Controller
             'git_default_branch' => ['nullable', 'string', 'max:100'],
             'git_develop_branch' => ['nullable', 'string', 'max:100'],
             'drupal_package' => ['nullable', Rule::in(array_keys(Site::starters()))],
-            'php_version' => ['nullable', Rule::in(config('lifna.supported_php_versions'))],
+            'php_version' => ['nullable', Rule::in(Site::phpVersionsForNewSites())],
         ]);
 
         $gitRemoteUrl = null;
@@ -242,7 +242,7 @@ class SiteController extends Controller
 
         return view('sites.settings', [
             'site' => $site,
-            'phpVersions' => config('lifna.supported_php_versions'),
+            'phpVersions' => $site->phpVersionChoices(),
         ]);
     }
 
@@ -597,7 +597,7 @@ class SiteController extends Controller
         $this->authorize('update', $site);
 
         $validated = $request->validate([
-            'php_version' => ['required', Rule::in(config('lifna.supported_php_versions'))],
+            'php_version' => ['required', Rule::in($site->phpVersionChoices())],
             'confirm_runtime_change' => ['accepted'],
             'confirm_site_slug' => ['required', Rule::in([$site->slug])],
         ]);

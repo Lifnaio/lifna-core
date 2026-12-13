@@ -3,7 +3,7 @@
     $githubRepositories = $githubRepositories ?? [];
     $githubError = $githubError ?? null;
     $githubConnected = auth()->user()?->hasGithubConnection();
-    $phpVersions = $phpVersions ?? config('lifna.supported_php_versions');
+    $phpVersions = $phpVersions ?? \App\Models\Site::phpVersionsForNewSites();
     $starters = $starters ?? config('lifna.site_starters');
     $choices = $starters + [
         'github' => [

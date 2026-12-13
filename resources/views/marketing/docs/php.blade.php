@@ -60,6 +60,12 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <tr>
+                                <td class="px-4 py-3 font-semibold text-slate-950">PHP 8.5</td>
+                                <td class="px-4 py-3 text-slate-600">Supported</td>
+                                <td class="px-4 py-3 text-slate-600">Active support until 31 Dec 2027; security support until 31 Dec 2029.</td>
+                                <td class="px-4 py-3 text-slate-600">New sites whose modules support it, and projects moving to Drupal 12.</td>
+                            </tr>
+                            <tr>
                                 <td class="px-4 py-3 font-semibold text-slate-950">PHP 8.4</td>
                                 <td class="px-4 py-3 text-slate-600">Default and recommended</td>
                                 <td class="px-4 py-3 text-slate-600">Active support until 31 Dec 2026; security support until 31 Dec 2028.</td>
@@ -67,9 +73,9 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-semibold text-slate-950">PHP 8.3</td>
-                                <td class="px-4 py-3 text-slate-600">Supported</td>
+                                <td class="px-4 py-3 text-slate-600">Existing sites only</td>
                                 <td class="px-4 py-3 text-slate-600">Security support until 31 Dec 2027.</td>
-                                <td class="px-4 py-3 text-slate-600">Existing projects while module, theme, or dependency upgrades are completed.</td>
+                                <td class="px-4 py-3 text-slate-600">Sites already on 8.3 keep running while module, theme, or dependency upgrades are completed. New sites can't choose it.</td>
                             </tr>
                         </tbody>
                     </table>

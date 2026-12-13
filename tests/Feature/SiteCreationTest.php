@@ -54,12 +54,35 @@ test('customer can choose PHP runtime version during site creation', function ()
         'name' => 'Runtime Site',
         'slug' => 'runtime-site',
         'type' => 'new',
-        'php_version' => '8.3',
+        'php_version' => '8.5',
     ])->assertRedirect();
 
     $site = Site::where('slug', 'runtime-site')->first();
 
-    expect($site->php_version)->toBe('8.3');
+    expect($site->php_version)->toBe('8.5');
+});
+
+test('new sites cannot choose legacy PHP 8.3', function (): void {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $this->actingAs($user)
+        ->get(route('sites.create'))
+        ->assertOk()
+        ->assertSee('value="8.4"', false)
+        ->assertSee('value="8.5"', false)
+        ->assertDontSee('value="8.3"', false);
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Legacy Runtime',
+        'slug' => 'legacy-runtime',
+        'type' => 'new',
+        'php_version' => '8.3',
+    ])->assertSessionHasErrors(['php_version']);
+
+    expect(Site::where('slug', 'legacy-runtime')->exists())->toBeFalse();
 });
 
 test('site creation form does not expose solr controls', function (): void {
@@ -516,17 +539,35 @@ test('runner supports current Drupal commerce platform requirements', function (
         ->toContain('ARG PHP_VERSION=8.4')
         ->toContain('FROM php:${PHP_VERSION}-apache')
         ->toContain('bcmath')
+        ->toContain('PHP_VERSION_ID < 80500 ? "opcache" : ""')
         ->and($build)
-        ->toContain('for version in 8.3 8.4')
+        ->toContain('for version in 8.3 8.4 8.5')
         ->toContain('docker build --pull')
         ->toContain('lifna/drupal-runner:${version}')
         ->toContain('lifna/drupal-runner:1.0')
         ->and($workflow)
         ->toContain('lifna/drupal-runner:8.3')
         ->toContain('lifna/drupal-runner:8.4')
+        ->toContain('lifna/drupal-runner:8.5')
+        ->toContain('extension_loaded("Zend OPcache")')
         ->toContain('version_compare(PHP_VERSION')
         ->toContain('8.4.1')
         ->toContain('bcmath|pdo_mysql');
+});
+
+test('every supported PHP version has a runner image and a weekly rebuild', function (): void {
+    $rebuild = file_get_contents(base_path('.github/workflows/rebuild-runner.yml'));
+
+    $images = config('lifna.docker.runner_images');
+
+    foreach (config('lifna.supported_php_versions') as $version) {
+        expect($images[$version] ?? null)->toBe("lifna/drupal-runner:{$version}");
+    }
+
+    expect(config('lifna.supported_php_versions'))->toContain('8.3', '8.4', '8.5')->not->toContain('8.6')
+        ->and(Site::phpVersionsForNewSites())->toBe(['8.4', '8.5'])
+        ->and(Site::phpVersionsForNewSites())->toContain(config('lifna.default_php_version'))
+        ->and(substr_count($rebuild, 'for version in 8.3 8.4 8.5; do'))->toBe(2);
 });
 
 test('real provisioner selects runner images from site PHP runtime version', function (): void {

@@ -176,6 +176,7 @@ web_environment:
   - LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
   - LIFNA_RUNNER_IMAGE_8_3=lifna/drupal-runner:8.3
   - LIFNA_RUNNER_IMAGE_8_4=lifna/drupal-runner:8.4
+  - LIFNA_RUNNER_IMAGE_8_5=lifna/drupal-runner:8.5
   - LIFNA_MARIADB_IMAGE=mariadb:11
   # Shell broker — DDEV exposes container 9223 → host https port 9223 (see web_extra_exposed_ports).
   # The browser connects directly to the broker on the host; Laravel and the broker

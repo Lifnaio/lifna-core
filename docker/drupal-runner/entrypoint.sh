@@ -17,6 +17,9 @@ PACKAGE="${LIFNA_DRUPAL_PACKAGE:-drupal/cms}"
 case "${PACKAGE}" in
     drupal/cms) DEFAULT_PACKAGE_VERSION="^2.1.0" ;;
     centarro/commerce-kickstart-project) DEFAULT_PACKAGE_VERSION="^5.2" ;;
+    # Drupal 12 needs PHP 8.5 and no stable Drush supports it yet, so an unpinned
+    # core project on PHP 8.5 would fail at `composer require drush/drush`.
+    drupal/recommended-project) DEFAULT_PACKAGE_VERSION="^11" ;;
     *) DEFAULT_PACKAGE_VERSION="" ;;
 esac
 PACKAGE_VERSION="${LIFNA_DRUPAL_VERSION-${DEFAULT_PACKAGE_VERSION}}"
