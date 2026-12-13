@@ -199,6 +199,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/environments/{envSlug}/issues', [ErrorIssueController::class, 'index'])->name('environments.issues');
     Route::get('/sites/{slug}/environments/{envSlug}/issues/{issue}', [ErrorIssueController::class, 'show'])->whereNumber('issue')->name('environments.issues.show');
     Route::patch('/sites/{slug}/environments/{envSlug}/issues/{issue}', [ErrorIssueController::class, 'update'])->whereNumber('issue')->name('environments.issues.update');
+    Route::get('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'commands'])->name('environments.commands');
+    Route::put('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'updateCommands'])->name('environments.update-commands');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'setEnvVar'])->name('environments.set-env-var');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars/export', [EnvironmentController::class, 'exportEnvVars'])->name('environments.export-env-vars');
