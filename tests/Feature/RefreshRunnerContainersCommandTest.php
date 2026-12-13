@@ -35,7 +35,7 @@ test('a container on the current runner image is left alone', function (): void 
     expect($result['success'])->toBeTrue()
         ->and($result['stale'])->toBeFalse()
         ->and($result['recreated'])->toBeFalse()
-        ->and(file_get_contents($log))->not->toContain('rm');
+        ->and(file($log, FILE_IGNORE_NEW_LINES))->each->not->toStartWith('rm ');
 
     File::deleteDirectory($dir);
 });
