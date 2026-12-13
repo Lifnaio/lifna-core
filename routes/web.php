@@ -169,6 +169,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::delete('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'destroy'])->name('sites.local-access-tokens.destroy');
     Route::get('/sites/{slug}/env-vars', [SiteController::class, 'envVars'])->name('sites.env-vars');
     Route::post('/sites/{slug}/env-vars', [SiteController::class, 'setEnvVar'])->name('sites.set-env-var');
+    Route::get('/sites/{slug}/env-vars/export', [SiteController::class, 'exportEnvVars'])->name('sites.export-env-vars');
     Route::post('/sites/{slug}/env-vars/bulk', [SiteController::class, 'bulkEnvVars'])->name('sites.bulk-env-vars');
     Route::post('/sites/{slug}/env-vars/bulk/preview', [SiteController::class, 'previewBulkEnvVars'])->name('sites.preview-bulk-env-vars');
     Route::get('/sites/{slug}/env-vars/{key}/reveal', [SiteController::class, 'revealEnvVar'])->name('sites.reveal-env-var');
@@ -196,6 +197,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/environments/{envSlug}/drupal-logs', [EnvironmentController::class, 'drupalLogs'])->name('environments.drupal-logs');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'setEnvVar'])->name('environments.set-env-var');
+    Route::get('/sites/{slug}/environments/{envSlug}/env-vars/export', [EnvironmentController::class, 'exportEnvVars'])->name('environments.export-env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars/bulk', [EnvironmentController::class, 'bulkEnvVars'])->name('environments.bulk-env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars/bulk/preview', [EnvironmentController::class, 'previewBulkEnvVars'])->name('environments.preview-bulk-env-vars');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars/{key}/reveal', [EnvironmentController::class, 'revealEnvVar'])->name('environments.reveal-env-var');

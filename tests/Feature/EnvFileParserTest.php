@@ -45,3 +45,22 @@ test('a repeated key keeps the last value and warns', function (): void {
 test('windows line endings parse the same as unix ones', function (): void {
     expect((new EnvFileParser)->parse("A=1\r\nB=2\r\n")['vars'])->toBe(['A' => '1', 'B' => '2']);
 });
+
+test('serialized variables parse back to the same values', function (): void {
+    $vars = [
+        'PLAIN' => 'sk_live_123',
+        'URL' => 'https://user@example.com:8080/path?x=1&y=2',
+        'SPACES' => 'hello world',
+        'HASH' => 'abc # not a comment',
+        'QUOTES' => 'say "hi" and \'bye\'',
+        'BACKSLASH' => 'C:\\path\\n literal',
+        'MULTILINE' => "-----BEGIN-----\nabc\n-----END-----",
+        'EQUALS' => 'a=b=c',
+    ];
+    $parser = new EnvFileParser;
+
+    $result = $parser->parse($parser->serialize($vars));
+
+    expect($result['errors'])->toBe([])
+        ->and($result['vars'])->toBe($vars);
+});

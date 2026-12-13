@@ -162,3 +162,63 @@ test('people who cannot update the site cannot bulk edit or preview', function (
 
     expect($site->fresh()->getEnvVarsDecrypted())->not->toHaveKey('X');
 });
+
+test('the editor shows current names behind a reveal button but no values', function (): void {
+    [$user, $site] = bulkEnvSite();
+
+    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']) . '?mode=bulk')
+        ->assertOk()
+        ->assertSee('<div data-env-bulk-locked', false)
+        ->assertSee('Reveal secrets')
+        ->assertSee(route('environments.export-env-vars', [$site->slug, 'staging']), false)
+        ->assertSee('STAGING_ONLY')
+        ->assertDontSee('old-value');
+});
+
+test('an environment with no variables of its own has nothing to reveal', function (): void {
+    [$user, $site] = bulkEnvSite();
+    Environment::factory()->for($site)->create(['name' => 'empty', 'slug' => 'empty', 'deploy_mode' => 'auto']);
+
+    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'empty']))
+        ->assertOk()
+        ->assertDontSee('<div data-env-bulk-locked', false);
+});
+
+test('reveal returns the scope as .env text', function (): void {
+    [$user, $site] = bulkEnvSite();
+
+    $this->actingAs($user)->getJson(route('sites.export-env-vars', $site->slug))
+        ->assertOk()
+        ->assertExactJson(['text' => "SHARED_KEY=project-value\nAPI_URL=https://api.example"]);
+
+    $this->actingAs($user)->getJson(route('environments.export-env-vars', [$site->slug, 'staging']))
+        ->assertOk()
+        ->assertExactJson(['text' => "STAGING_ONLY=old-value\nDEBUG=true"]);
+});
+
+test('reveal on a manual environment returns the staged values so edits stack', function (): void {
+    [$user, $site, $main] = bulkEnvSite();
+    $main->pending_env_vars = ['MAIN_ONLY' => 'abc1234', 'STAGED' => 'two words'];
+    $main->save();
+
+    $this->actingAs($user)->getJson(route('environments.export-env-vars', [$site->slug, 'main']))
+        ->assertOk()
+        ->assertExactJson(['text' => "MAIN_ONLY=abc1234\nSTAGED=\"two words\""]);
+});
+
+test('people who cannot update the site cannot reveal', function (): void {
+    [, $site] = bulkEnvSite();
+    $stranger = User::factory()->create(['account_type' => 'customer']);
+
+    $this->actingAs($stranger)->getJson(route('sites.export-env-vars', $site->slug))->assertForbidden();
+    $this->actingAs($stranger)->getJson(route('environments.export-env-vars', [$site->slug, 'staging']))->assertForbidden();
+});
+
+test('clearing a revealed editor removes every variable', function (): void {
+    [$user, $site] = bulkEnvSite();
+
+    $this->actingAs($user)->post(route('sites.bulk-env-vars', $site->slug), ['env_text' => '', 'replace' => '1'])
+        ->assertSessionHas('success', fn (string $m): bool => str_contains($m, '2 removed'));
+
+    expect($site->fresh()->getEnvVarsDecrypted())->toBe([]);
+});

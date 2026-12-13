@@ -62,6 +62,7 @@
         $formHeading = $editKey ? ($editIsOverride ? 'Override ' : 'Edit ') . $editKey : 'Add a variable';
         $bulkOpen = $errors->bulk->any() || request('mode') === 'bulk';
         $bulkAction = $isProject ? route('sites.bulk-env-vars', $site->slug) : route('environments.bulk-env-vars', [$site->slug, $env->slug]);
+        $exportAction = $isProject ? route('sites.export-env-vars', $site->slug) : route('environments.export-env-vars', [$site->slug, $env->slug]);
         $bulkPreviewAction = $isProject
             ? route('sites.preview-bulk-env-vars', $site->slug)
             : route('environments.preview-bulk-env-vars', [$site->slug, $env->slug]);
@@ -223,18 +224,49 @@
                             </x-alert>
                         @endif
 
-                        <div
-                            class="flex max-h-[28rem] overflow-hidden rounded-lg bg-slate-950 shadow-inner ring-1 ring-slate-900/10 focus-within:ring-2 focus-within:ring-purple-500">
-                            <div aria-hidden="true" data-env-bulk-gutter
-                                class="select-none overflow-hidden bg-slate-900 px-3 py-3 text-right font-mono text-sm leading-6 text-slate-500">
-                                @for ($n = 1; $n <= 8; $n++)
-                                    <div>{{ $n }}</div>
-                                @endfor
+                        <div class="relative" data-env-bulk-editor>
+                            <div
+                                class="flex max-h-[28rem] overflow-hidden rounded-lg bg-slate-950 shadow-inner ring-1 ring-slate-900/10 focus-within:ring-2 focus-within:ring-purple-500">
+                                <div aria-hidden="true" data-env-bulk-gutter
+                                    class="select-none overflow-hidden bg-slate-900 px-3 py-3 text-right font-mono text-sm leading-6 text-slate-500">
+                                    @for ($n = 1; $n <= 8; $n++)
+                                        <div>{{ $n }}</div>
+                                    @endfor
+                                </div>
+                                <label for="env-bulk-text" class="sr-only">Variables, one KEY=value per line</label>
+                                <textarea id="env-bulk-text" name="env_text" rows="8" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" data-env-bulk-text
+                                    placeholder="# Paste from a .env file&#10;STRIPE_SECRET_KEY=sk_live_...&#10;MAILCHIMP_API_KEY=&quot;abc123-us1&quot;"
+                                    class="min-h-[12rem] flex-1 resize-y border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-slate-100 placeholder:text-slate-600 focus:ring-0"></textarea>
                             </div>
-                            <label for="env-bulk-text" class="sr-only">Variables, one KEY=value per line</label>
-                            <textarea id="env-bulk-text" name="env_text" rows="8" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" data-env-bulk-text
-                                placeholder="# Paste from a .env file&#10;STRIPE_SECRET_KEY=sk_live_...&#10;MAILCHIMP_API_KEY=&quot;abc123-us1&quot;"
-                                class="min-h-[12rem] flex-1 resize-y border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-slate-100 placeholder:text-slate-600 focus:ring-0"></textarea>
+                            @if (!empty($ownRows))
+                                <div data-env-bulk-locked class="absolute inset-0 overflow-hidden rounded-lg bg-slate-950">
+                                    <div aria-hidden="true" class="pointer-events-none flex select-none blur-[3px]">
+                                        <div class="bg-slate-900 px-3 py-3 text-right font-mono text-sm leading-6 text-slate-500">
+                                            @foreach ($ownRows as $row)
+                                                <div>{{ $loop->iteration }}</div>
+                                            @endforeach
+                                        </div>
+                                        <div class="px-4 py-3 font-mono text-sm leading-6">
+                                            @foreach ($ownRows as $row)
+                                                <div><span class="text-amber-300">{{ $row['key'] }}</span><span class="text-slate-500">=</span><span
+                                                        class="text-emerald-400">{{ str_repeat('•', 12 + (($loop->index * 7) % 20)) }}</span></div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                    <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/40 p-6 text-center">
+                                        <p class="text-sm text-slate-100">
+                                            {{ count($ownRows) === 1 ? 'This variable' : 'These ' . count($ownRows) . ' variables' }} might contain
+                                            sensitive information.</p>
+                                        <button type="button" data-env-bulk-reveal data-url="{{ $exportAction }}"
+                                            class="inline-flex items-center gap-2 rounded-lg border border-slate-600 bg-slate-800 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                                            <iconify-icon icon="lucide:eye" class="text-base"></iconify-icon>Reveal secrets
+                                        </button>
+                                        <button type="button" data-env-bulk-skip
+                                            class="text-xs text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline">or paste new
+                                            variables without revealing</button>
+                                    </div>
+                                </div>
+                            @endif
                         </div>
 
                         <label class="flex items-start gap-2 text-sm text-slate-700">
@@ -253,7 +285,7 @@
                         <div class="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                             <p class="flex items-center gap-1 text-xs text-slate-500">
                                 <iconify-icon icon="lucide:lock" class="text-xs"></iconify-icon>
-                                Current values are never loaded here. {{ $saveHint }}
+                                Values only load when you reveal them. {{ $saveHint }}
                             </p>
                             <div class="flex justify-end">
                                 <x-button icon="lucide:check" data-env-bulk-save>Save variables</x-button>
@@ -487,6 +519,35 @@
             });
             setSave(0, false);
             renderGutter();
+
+            const locked = bulkForm.querySelector('[data-env-bulk-locked]');
+            if (locked) {
+                locked.querySelector('[data-env-bulk-skip]').addEventListener('click', () => {
+                    locked.remove();
+                    bulkText.focus();
+                });
+                const reveal = locked.querySelector('[data-env-bulk-reveal]');
+                reveal.addEventListener('click', async () => {
+                    reveal.disabled = true;
+                    try {
+                        const resp = await fetch(reveal.dataset.url, {
+                            headers: {
+                                'Accept': 'application/json'
+                            }
+                        });
+                        if (!resp.ok) throw new Error('reveal failed (' + resp.status + ')');
+                        bulkText.value = (await resp.json()).text + '\n';
+                        // The editor now holds the whole set, so deleting a line should delete the variable.
+                        replace.checked = true;
+                        locked.remove();
+                        schedulePreview();
+                        bulkText.focus();
+                    } catch (e) {
+                        reveal.disabled = false;
+                        flash('Reveal failed: ' + e.message);
+                    }
+                });
+            }
 
             cancel.addEventListener('click', (event) => {
                 event.preventDefault();

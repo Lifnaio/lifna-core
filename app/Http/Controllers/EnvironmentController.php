@@ -6,6 +6,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\DrupalWatchdogLogParser;
+use App\Services\EnvFileParser;
 use App\Services\EnvironmentCacheService;
 use App\Services\EnvironmentService;
 use App\Services\EnvVariableBulkEditor;
@@ -250,6 +251,15 @@ class EnvironmentController extends Controller
         return back()->with('error', "Saved {$validated['key']} but container restart failed.");
     }
 
+    public function exportEnvVars(string $slug, string $envSlug, EnvFileParser $parser): JsonResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
+
+        return response()->json(['text' => $parser->serialize($this->bulkBaseline($env))]);
+    }
+
     public function previewBulkEnvVars(Request $request, string $slug, string $envSlug, EnvVariableBulkEditor $editor): JsonResponse
     {
         $site = $this->getSiteForUser($slug);
@@ -280,9 +290,9 @@ class EnvironmentController extends Controller
 
         // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
         $validator = validator($request->only('env_text', 'replace'), [
-            'env_text' => ['required', 'string', 'max:200000'],
+            'env_text' => ['required_without:replace', 'nullable', 'string', 'max:200000'],
             'replace' => ['nullable', 'boolean'],
-        ], ['env_text.required' => 'Paste at least one KEY=value line.']);
+        ], ['env_text.required_without' => 'Paste at least one KEY=value line.']);
         if ($validator->fails()) {
             return back()->withErrors($validator, 'bulk');
         }

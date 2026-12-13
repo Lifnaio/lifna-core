@@ -9,6 +9,7 @@ use App\Models\SiteDomain;
 use App\Models\User;
 use App\Services\BillingService;
 use App\Services\DomainVerifier;
+use App\Services\EnvFileParser;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
@@ -930,6 +931,14 @@ class SiteController extends Controller
         return back()->with('success', "{$verb} project variable {$validated['key']}. Environments will pick it up on next container restart.");
     }
 
+    public function exportEnvVars(string $slug, EnvFileParser $parser): JsonResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        return response()->json(['text' => $parser->serialize($site->getEnvVarsDecrypted())]);
+    }
+
     public function previewBulkEnvVars(Request $request, string $slug, EnvVariableBulkEditor $editor): JsonResponse
     {
         $site = $this->getSiteForUser($slug);
@@ -953,9 +962,9 @@ class SiteController extends Controller
 
         // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
         $validator = validator($request->only('env_text', 'replace'), [
-            'env_text' => ['required', 'string', 'max:200000'],
+            'env_text' => ['required_without:replace', 'nullable', 'string', 'max:200000'],
             'replace' => ['nullable', 'boolean'],
-        ], ['env_text.required' => 'Paste at least one KEY=value line.']);
+        ], ['env_text.required_without' => 'Paste at least one KEY=value line.']);
         if ($validator->fails()) {
             return back()->withErrors($validator, 'bulk');
         }

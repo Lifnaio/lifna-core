@@ -108,6 +108,23 @@ class EnvFileParser
         return ['vars' => $vars, 'errors' => $errors, 'warnings' => $warnings];
     }
 
+    /**
+     * Write variables back out as .env lines that parse() reads back to the same values.
+     *
+     * @param  array<string, string>  $vars
+     */
+    public function serialize(array $vars): string
+    {
+        $lines = [];
+        foreach ($vars as $key => $value) {
+            $lines[] = preg_match('/^[A-Za-z0-9_.,:\/@+%=\-]+$/', $value)
+                ? "{$key}={$value}"
+                : $key . '="' . strtr($value, ['\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r', "\t" => '\\t']) . '"';
+        }
+
+        return implode("\n", $lines);
+    }
+
     private function closingQuote(string $buffer, string $quote): ?int
     {
         $len = strlen($buffer);
