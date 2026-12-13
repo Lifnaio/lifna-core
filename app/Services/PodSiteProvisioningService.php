@@ -222,6 +222,11 @@ class PodSiteProvisioningService extends SiteProvisioningService
         throw $this->unavailable('Build commands');
     }
 
+    public function runDeployCommand(Environment $env, string $command): array
+    {
+        throw $this->unavailable('Deploy commands');
+    }
+
     public function updateComposerConstraints(Environment $env, array $packageVersions): array
     {
         throw $this->unavailable('Composer updates');

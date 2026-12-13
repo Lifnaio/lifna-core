@@ -119,6 +119,11 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         return $this->resolver->for($env)->runBuildCommand($env, $command);
     }
 
+    public function runDeployCommand(Environment $env, string $command): array
+    {
+        return $this->resolver->for($env)->runDeployCommand($env, $command);
+    }
+
     public function updateComposerConstraints(Environment $env, array $packageVersions): array
     {
         return $this->resolver->for($env)->updateComposerConstraints($env, $packageVersions);
