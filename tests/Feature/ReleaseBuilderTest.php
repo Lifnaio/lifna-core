@@ -349,7 +349,7 @@ test('a branch resolves to its current commit without the credential reaching ar
 test('a full commit SHA resolves to itself and bad branch names are refused', function (): void {
     $builder = app(ReleaseBuilder::class);
 
-    expect($builder->resolveCommit($this->site, strtoupper($this->repo['first'])))->toBe($this->repo['first'])
+    expect($builder->resolveCommit($this->site, strtoupper((string) $this->repo['first'])))->toBe($this->repo['first'])
         ->and(fn (): string => $builder->resolveCommit($this->site, '--upload-pack=evil'))->toThrow(ReleaseArtifactException::class, 'not a valid branch name')
         ->and(fn (): string => $builder->resolveCommit($this->site, 'missing-branch'))->toThrow(ReleaseArtifactException::class, 'Could not find branch missing-branch')
         ->and(buildDockerCalls($this->root))->toHaveCount(1);
