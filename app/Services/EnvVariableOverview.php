@@ -116,7 +116,7 @@ class EnvVariableOverview
         return ['own' => $own, 'inherited' => $inheritedRows];
     }
 
-    private function mask(string $value): string
+    public function mask(string $value): string
     {
         return '••••' . mb_substr($value, -4);
     }
