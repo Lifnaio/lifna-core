@@ -296,7 +296,7 @@ test('the app key can come from the environment instead of a file', function ():
     config()->set('lifna.github.app_id', '123456');
     config()->set('lifna.github.app_slug', 'lifna-test');
     config()->set('lifna.github.app_private_key_path', '/nonexistent/github-app.pem');
-    config()->set('lifna.github.app_private_key_base64', base64_encode($pem));
+    config()->set('lifna.github.app_private_key_base64', base64_encode((string) $pem));
     $site = githubSite(['github_installation_id' => 42]);
 
     Http::fake([

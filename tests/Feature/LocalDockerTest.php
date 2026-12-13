@@ -18,7 +18,7 @@ test('local docker is on by default and uses the configured binary', function ()
 test('the binary is refused when local docker is turned off', function (): void {
     config(['lifna.docker.enabled' => false]);
 
-    expect(fn () => LocalDocker::binary())
+    expect(fn (): string => LocalDocker::binary())
         ->toThrow(LocalDockerDisabledException::class, 'LIFNA_LOCAL_DOCKER=false');
 });
 
@@ -30,7 +30,7 @@ test('real provisioning refuses container commands when local docker is off', fu
     config(['lifna.docker.enabled' => false]);
     $env = Environment::factory()->for(Site::factory())->create();
 
-    expect(fn () => (new RealSiteProvisioningService)->runDrushCommand($env, 'status'))
+    expect(fn (): array => (new RealSiteProvisioningService)->runDrushCommand($env, 'status'))
         ->toThrow(LocalDockerDisabledException::class);
 });
 
