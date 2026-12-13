@@ -30,6 +30,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $dependencies
  * @property array<string, mixed>|null $provenance
  * @property string|null $failure_reason
+ * @property string|null $build_log
+ * @property \Illuminate\Support\Carbon|null $build_started_at
+ * @property \Illuminate\Support\Carbon|null $build_finished_at
+ * @property \Illuminate\Support\Carbon|null $heartbeat_at
+ * @property \Illuminate\Support\Carbon|null $cancel_requested_at
  * @property \Illuminate\Support\Carbon|null $built_at
  * @property \Illuminate\Support\Carbon|null $published_at
  * @property \Illuminate\Support\Carbon|null $expired_at
@@ -42,7 +47,7 @@ class Release extends Model
     use HasFactory;
     use HasUlids;
 
-    public const array STATUSES = ['building', 'published', 'failed', 'expired'];
+    public const array STATUSES = ['building', 'published', 'failed', 'cancelled', 'expired'];
 
     protected $fillable = [
         'site_id',
@@ -60,6 +65,11 @@ class Release extends Model
         'dependencies',
         'provenance',
         'failure_reason',
+        'build_log',
+        'build_started_at',
+        'build_finished_at',
+        'heartbeat_at',
+        'cancel_requested_at',
         'built_at',
         'published_at',
         'expired_at',
@@ -84,6 +94,10 @@ class Release extends Model
             'built_at' => 'datetime',
             'published_at' => 'datetime',
             'expired_at' => 'datetime',
+            'build_started_at' => 'datetime',
+            'build_finished_at' => 'datetime',
+            'heartbeat_at' => 'datetime',
+            'cancel_requested_at' => 'datetime',
         ];
     }
 
@@ -102,6 +116,14 @@ class Release extends Model
     public function isPublished(): bool
     {
         return $this->status === 'published';
+    }
+
+    public function appendBuildLog(string $line): void
+    {
+        $this->update([
+            'build_log' => ltrim(($this->build_log ?? '') . "\n" . rtrim($line)),
+            'heartbeat_at' => now(),
+        ]);
     }
 
     public function manifestPath(): ?string

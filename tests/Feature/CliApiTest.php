@@ -225,3 +225,17 @@ test('users cannot revoke another user\'s CLI sign-in', function (): void {
         ->delete(route('account.cli-tokens.destroy', LocalAccessToken::sole()))
         ->assertNotFound();
 });
+
+test('unknown sites and environments get a helpful error', function (): void {
+    $plain = cliToken($this->user);
+
+    $this->withToken($plain)
+        ->postJson(route('api.cli.environments.shell', ['acme', 'env']))
+        ->assertNotFound()
+        ->assertJsonPath('error', 'No environment `env` on acme. Try: acme.main.');
+
+    $this->withToken($plain)
+        ->getJson(route('api.cli.sites.show', 'nope'))
+        ->assertNotFound()
+        ->assertJsonPath('error', 'No site `nope`. Run `lifna sites` to list yours.');
+});
