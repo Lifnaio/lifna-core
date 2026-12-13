@@ -969,7 +969,7 @@ class SiteController extends Controller
             return back()->with('success', 'Nothing to change. Every pasted value matches what is already set.');
         }
 
-        $site->env_vars = $plan['result'] ?: null;
+        $site->setEnvVarsAttribute($plan['result'] ?: null);
         $site->save();
 
         return back()->with('success', 'Saved ' . $editor->summary($plan) . ' on the project. Environments pick them up on their next restart.');

@@ -17,7 +17,7 @@ class EnvFileParser
      */
     public function parse(string $text): array
     {
-        $lines = preg_split('/\r\n|\r|\n/', $text);
+        $lines = preg_split('/\r\n|\r|\n/', $text) ?: [];
         $vars = [];
         $seenOn = [];
         $errors = [];

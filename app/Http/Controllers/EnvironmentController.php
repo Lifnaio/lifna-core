@@ -254,7 +254,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $validated = $request->validate([
             'env_text' => ['nullable', 'string', 'max:200000'],
@@ -276,7 +276,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
         $validator = validator($request->only('env_text', 'replace'), [
@@ -304,7 +304,7 @@ class EnvironmentController extends Controller
         $summary = $editor->summary($plan);
 
         if ($env->envVarsAreStaged()) {
-            $env->pending_env_vars = $plan['result'];
+            $env->setPendingEnvVarsAttribute($plan['result']);
             $env->save();
 
             return back()->with('success', "Staged {$summary} on {$env->name}. Click Apply to restart and activate.");
@@ -313,7 +313,7 @@ class EnvironmentController extends Controller
         $action = app(\App\Services\ActionRecorder::class)
             ->start('env_var_change', $site, $env, $request->user(), "Bulk edited env variables on {$env->name} ({$summary})");
 
-        $env->env_vars = $plan['result'] ?: null;
+        $env->setEnvVarsAttribute($plan['result'] ?: null);
         $env->save();
         $action->progress(50, 'Recreating container to expose new variables...');
 
@@ -333,7 +333,11 @@ class EnvironmentController extends Controller
         return back()->with('error', "Saved {$summary} but the container restart failed.");
     }
 
-    /** What a bulk edit is compared against: staged values when there are any, so edits stack. */
+    /**
+     * What a bulk edit is compared against: staged values when there are any, so edits stack.
+     *
+     * @return array<string, string>
+     */
     private function bulkBaseline(Environment $env): array
     {
         return $env->envVarsAreStaged()
