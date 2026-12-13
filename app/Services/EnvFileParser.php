@@ -26,8 +26,10 @@ class EnvFileParser
         for ($i = 0, $count = count($lines); $i < $count; $i++) {
             $lineNo = $i + 1;
             $line = trim($lines[$i]);
-
-            if ($line === '' || str_starts_with($line, '#')) {
+            if ($line === '') {
+                continue;
+            }
+            if (str_starts_with($line, '#')) {
                 continue;
             }
 
