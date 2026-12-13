@@ -7,10 +7,15 @@ namespace App\Services;
 use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
 use App\Models\Server;
+use Closure;
 
 class ExecutionTargetResolver
 {
-    public function __construct(private readonly SiteProvisioningService $local) {}
+    /** @param (Closure(): PodSiteProvisioningService)|null $pod */
+    public function __construct(
+        private readonly SiteProvisioningService $local,
+        private readonly ?Closure $pod = null,
+    ) {}
 
     public function serverFor(Environment $env): Server
     {
@@ -25,10 +30,20 @@ class ExecutionTargetResolver
             throw new ServerExecutionUnavailableException("Server {$server->slug} is revoked and accepts no operations.");
         }
 
-        if (! $server->isLocal()) {
-            throw new ServerExecutionUnavailableException("Server {$server->slug} is a Pod server; remote execution is not available yet.");
+        if ($server->isLocal()) {
+            return $this->local;
         }
 
-        return $this->local;
+        if (! config('lifna.pod.enabled')) {
+            throw new ServerExecutionUnavailableException("Server {$server->slug} is a Pod server and the Pod protocol is turned off.");
+        }
+
+        // A degraded Pod has missed a few heartbeats but may still pick jobs up; an offline or
+        // never-enrolled one would just leave the caller waiting for a timeout.
+        if (! in_array($server->status, ['active', 'degraded'], true)) {
+            throw new ServerExecutionUnavailableException("Pod {$server->slug} is {$server->status} and cannot run operations.");
+        }
+
+        return $this->pod instanceof Closure ? ($this->pod)() : app(PodSiteProvisioningService::class);
     }
 }
