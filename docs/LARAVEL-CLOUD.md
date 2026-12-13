@@ -1,0 +1,92 @@
+# Running Lifna core on Laravel Cloud
+
+Laravel Cloud can host the Lifna control plane: dashboard, billing, API, MCP server, queue workers and scheduler. It cannot run tenant Drupal containers. There is no Docker daemon, no SSH to other hosts, and the filesystem is wiped on every deploy and is not shared between replicas.
+
+So a Laravel Cloud instance runs with `LIFNA_LOCAL_DOCKER=false`. Every local `docker` call then fails with `LocalDockerDisabledException`, and the scheduler skips the tasks that drive containers. Hosting customer sites from a Cloud-hosted core needs the Pod work, where Lifna Pods run the containers and core sends them signed jobs.
+
+Hetzner production is unchanged and keeps `LIFNA_LOCAL_DOCKER=true`.
+
+## Environment
+
+Create the environment from the `main` branch of `lifnaio/lifna-core`.
+
+| Setting | Value |
+| --- | --- |
+| PHP | 8.3 |
+| Node | 20 or newer |
+| Build command | `composer install --no-dev --optimize-autoloader && npm ci && npm run build && php artisan optimize` |
+| Deploy command | `php artisan migrate --force` |
+| Post-deploy command | none |
+
+Don't add `queue:restart`, `storage:link` or `optimize:clear`. Laravel Cloud restarts workers on deploy, and deploy commands don't keep filesystem changes.
+
+`lifnaio/lifna-ui` is a public repository, so Composer installs it without credentials. If it ever becomes private, add `composer config github-oauth.github.com "$LIFNA_UI_COMPOSER_TOKEN"` before `composer install` and store a read-only fine-grained token as a secret.
+
+## Resources
+
+| Resource | Use | Notes |
+| --- | --- | --- |
+| MySQL 8 database | Lifna's own data | Laravel Cloud injects `DB_*`. Use its scheduled backups in place of `lifna:backup-control-plane`. |
+| Valkey cache (Redis-compatible) | Cache, sessions and the queue | Laravel Cloud injects `REDIS_*`. |
+| Object storage bucket | `s3` disk: exports, backups, releases | Laravel Cloud injects `AWS_*`. Make it private. |
+
+## Compute
+
+- **App cluster.** Turn **Scale to Zero** off. Lifna takes webhooks from Stripe and GitHub and heartbeats from Pods, and a sleeping environment does not run the self-managed queue worker below. Turn the **Scheduler** toggle on, on this cluster only.
+- **Worker cluster.** Add one, set it to stay awake, and give it this background process:
+
+  ```
+  php artisan queue:work redis --queue=provisioning,deployments,builds,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --memory=256
+  ```
+
+  Use Pro compute with at least 1 GiB of memory. Some jobs run for up to 30 minutes.
+
+Don't add a Laravel Cloud managed queue yet. Each managed queue serves only one queue name, Flex workers stop jobs after 90 seconds, and creating one sets `QUEUE_CONNECTION=cloud` for every job. Lifna uses eight queue names, and some of its jobs run for 30 minutes.
+
+## Environment variables
+
+Start from `.env.production.example`, then change the values below. Laravel Cloud injects `APP_KEY`, `DB_*`, `REDIS_*` and `AWS_*` once the resources are attached, so leave those out unless you need to override them.
+
+### Set differently on Laravel Cloud
+
+| Variable | Value | Why |
+| --- | --- | --- |
+| `LIFNA_LOCAL_DOCKER` | `false` | No Docker daemon. Turns off local container calls and the scheduled tasks that need them. |
+| `LIFNA_PROVISIONING_DRIVER` | `real` | Keep `real`. `mock` would fake success for customers. |
+| `APP_URL` | The Cloud domain until DNS moves, then `https://app.lifna.io` | |
+| `CACHE_STORE` | `redis` | |
+| `SESSION_DRIVER` | `redis` | |
+| `QUEUE_CONNECTION` | `redis` | Matches the worker cluster's command. |
+| `REDIS_QUEUE_RETRY_AFTER` | `1860` | Must be longer than the worker's `--timeout=1800`. |
+| `APP_MAINTENANCE_DRIVER` | `cache` | Keeps `php artisan down` consistent across replicas. |
+| `APP_MAINTENANCE_STORE` | `redis` | |
+| `FILESYSTEM_DISK` | `s3` | |
+| `LIFNA_RELEASES_DISK` | `s3` | Uses the Cloud bucket. Leave `LIFNA_RELEASES_S3_*` unset. |
+| `LIFNA_BACKUP_OFFSITE_DISK` | `s3` | |
+| `LIFNA_BACKUPS_ENABLED` | `false` | Site backups run on the Docker host. Laravel Cloud backs up the database. |
+| `LIFNA_ARTIFACT_DEPLOYS` | `false` | Release builds need Docker. |
+| `LIFNA_GITHUB_APP_PRIVATE_KEY_BASE64` | `base64 -w0 github-app.pem` | Replaces `LIFNA_GITHUB_APP_PRIVATE_KEY_PATH`, since there is no persistent disk for the PEM file. |
+
+### Leave unset on Laravel Cloud
+
+These only matter on a host that runs tenant containers: `LIFNA_DOCKER_NETWORK`, `LIFNA_RUNNER_IMAGE*`, `LIFNA_DOCKER_BIN`, `LIFNA_REDIS_IMAGE`, `LIFNA_MARIADB_IMAGE`, `LIFNA_SITES_PATH`, `LIFNA_BACKUPS_PATH`, `LIFNA_EXPORTS_PATH`, `LIFNA_GIT_REPO_PATH`, `LIFNA_RELEASE_BUILD_*`, `LIFNA_CONTROL_PLANE_*` and `LIFNA_GITHUB_APP_PRIVATE_KEY_PATH`.
+
+The browser shell (`LIFNA_SHELL_*`) needs the shell broker next to the containers. Leave it unset until Pods run the broker.
+
+### Copy from Hetzner production as they are
+
+Copy `APP_NAME`, `APP_ENV`, `APP_DEBUG`, `APP_TIMEZONE`, `LOG_LEVEL`, the `SESSION_*` cookie settings, `MAIL_*`, `STRIPE_*`, `CASHIER_*`, and every other `LIFNA_*` value from the production `.env`. That includes the domain, pricing, legal, GitHub OAuth and App, Bunny, SMTP, Resend, storage, CLI and MCP settings.
+
+Keep three in step with production when you move traffic over:
+
+- `APP_KEY`. Encrypted secrets in the database (`Crypt::encryptString`) only decrypt with the same key. Override the injected one with production's.
+- `LIFNA_BACKUP_ENCRYPTION_KEY` and `LIFNA_RELEASE_SIGNING_KEY`, for the same reason.
+
+## Before moving production
+
+1. Deploy with a fresh database and check that the dashboard, sign-in, Stripe checkout in test mode and the MCP server work.
+2. Point the Stripe and GitHub App webhooks at the Cloud domain only when production moves, not before.
+3. Import a production database dump into the Cloud database, with the same `APP_KEY`.
+4. Move DNS for `app.lifna.io`, then add it as a custom domain in Laravel Cloud.
+
+Until Pods can run every operation (create, deploy, git, backups, routing, shell), customer sites must stay on a host with `LIFNA_LOCAL_DOCKER=true`.

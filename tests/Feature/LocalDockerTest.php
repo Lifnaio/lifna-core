@@ -1,0 +1,81 @@
+<?php
+
+use App\Exceptions\LocalDockerDisabledException;
+use App\Exceptions\ServerExecutionUnavailableException;
+use App\Models\Environment;
+use App\Models\Site;
+use App\Services\LocalDocker;
+use App\Services\RealSiteProvisioningService;
+use Illuminate\Console\Scheduling\Schedule;
+
+test('local docker is on by default and uses the configured binary', function (): void {
+    config(['lifna.docker.binary' => '/usr/local/bin/docker']);
+
+    expect(LocalDocker::enabled())->toBeTrue()
+        ->and(LocalDocker::binary())->toBe('/usr/local/bin/docker');
+});
+
+test('the binary is refused when local docker is turned off', function (): void {
+    config(['lifna.docker.enabled' => false]);
+
+    expect(fn () => LocalDocker::binary())
+        ->toThrow(LocalDockerDisabledException::class, 'LIFNA_LOCAL_DOCKER=false');
+});
+
+test('the refusal is a server execution error so existing handlers stop instead of falling back', function (): void {
+    expect(new LocalDockerDisabledException)->toBeInstanceOf(ServerExecutionUnavailableException::class);
+});
+
+test('real provisioning refuses container commands when local docker is off', function (): void {
+    config(['lifna.docker.enabled' => false]);
+    $env = Environment::factory()->for(Site::factory())->create();
+
+    expect(fn () => (new RealSiteProvisioningService)->runDrushCommand($env, 'status'))
+        ->toThrow(LocalDockerDisabledException::class);
+});
+
+function scheduledTaskRuns(string $command): bool
+{
+    $event = collect(app(Schedule::class)->events())
+        ->first(fn ($event): bool => str_contains((string) $event->command, $command));
+
+    expect($event)->not->toBeNull();
+
+    return $event->filtersPass(app());
+}
+
+test('docker-driven scheduled tasks are skipped when local docker is off', function (string $command): void {
+    config(['lifna.docker.enabled' => false]);
+
+    expect(scheduledTaskRuns($command))->toBeFalse();
+})->with([
+    'lifna:backup-sites',
+    'lifna:sync-backups-offsite',
+    'lifna:security-updates',
+    'lifna:cleanup-pilot-environments',
+    'lifna:cleanup-merged-previews',
+    'lifna:collect-usage',
+    'lifna:check-environment-health',
+    'lifna:run-drupal-cron',
+    'lifna:ensure-certificates',
+    'lifna:cleanup-tenants',
+    'lifna:reap-release-builds',
+]);
+
+test('docker-driven scheduled tasks still run when local docker is on', function (): void {
+    expect(scheduledTaskRuns('lifna:run-drupal-cron'))->toBeTrue()
+        ->and(scheduledTaskRuns('lifna:cleanup-tenants'))->toBeTrue();
+});
+
+test('control-plane tasks keep running without local docker', function (string $command): void {
+    config(['lifna.docker.enabled' => false]);
+
+    expect(scheduledTaskRuns($command))->toBeTrue();
+})->with([
+    'lifna:enforce-billing-states',
+    'lifna:process-payouts',
+    'lifna:notify-trial-ending',
+    'lifna:verify-domains',
+    'lifna:sweep-stale-actions',
+    'lifna:expire-exports',
+]);

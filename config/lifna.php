@@ -91,6 +91,7 @@ return [
         'app_id' => env('LIFNA_GITHUB_APP_ID'),
         'app_slug' => env('LIFNA_GITHUB_APP_SLUG'),
         'app_private_key_path' => env('LIFNA_GITHUB_APP_PRIVATE_KEY_PATH'),
+        'app_private_key_base64' => env('LIFNA_GITHUB_APP_PRIVATE_KEY_BASE64'),
     ],
 
     'bunny' => [
@@ -111,6 +112,8 @@ return [
 
     // Real provisioning (Docker)
     'docker' => [
+        // false on hosts with no Docker daemon (Laravel Cloud): every local docker call then refuses.
+        'enabled' => (bool) env('LIFNA_LOCAL_DOCKER', true),
         'network' => env('LIFNA_DOCKER_NETWORK', 'lifna-net'),
         'runner_image' => env('LIFNA_RUNNER_IMAGE', 'lifna/drupal-runner:1.0'),
         'runner_images' => [

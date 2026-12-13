@@ -288,3 +288,26 @@ test('the github app sites command links installed repos and can delete legacy t
         ->and($onApp->fresh()->getGitTokenDecrypted())->toBeNull()
         ->and($legacy->fresh()->getGitTokenDecrypted())->toBe('gho_other');
 });
+
+test('the app key can come from the environment instead of a file', function (): void {
+    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($key, $pem);
+    $publicKey = openssl_pkey_get_details($key)['key'];
+    config()->set('lifna.github.app_id', '123456');
+    config()->set('lifna.github.app_slug', 'lifna-test');
+    config()->set('lifna.github.app_private_key_path', '/nonexistent/github-app.pem');
+    config()->set('lifna.github.app_private_key_base64', base64_encode($pem));
+    $site = githubSite(['github_installation_id' => 42]);
+
+    Http::fake([
+        'https://api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_from_env_key'], 201),
+    ]);
+
+    expect(app(GitHubService::class)->siteToken($site))->toBe('ghs_from_env_key');
+
+    Http::assertSent(function (Request $request) use ($publicKey): bool {
+        [$header, $payload, $signature] = explode('.', substr((string) $request->header('Authorization')[0], 7));
+
+        return openssl_verify("{$header}.{$payload}", base64_decode(strtr($signature, '-_', '+/')), $publicKey, OPENSSL_ALGO_SHA256) === 1;
+    });
+});

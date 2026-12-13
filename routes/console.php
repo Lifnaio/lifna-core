@@ -2,29 +2,34 @@
 
 declare(strict_types=1);
 
+use App\Services\LocalDocker;
 use Illuminate\Support\Facades\Schedule;
+
+// Tasks that drive tenant containers through the host's Docker. Instances without
+// local Docker (Laravel Cloud) skip them rather than fail every few minutes.
+$usesLocalDocker = static fn (): bool => LocalDocker::enabled();
 
 // Control-plane snapshot runs first so application state is recoverable independently.
 Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping();
 
 // Daily automated backups at 2 AM
-Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping();
+Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping()->when($usesLocalDocker);
 
 // Mirror local backup archives to off-host Object Storage after the backup window
-Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping();
+Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping()->when($usesLocalDocker);
 
 // Pilot audits nightly; unique jobs and finding constraints make retries safe.
-Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer();
-Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer();
+Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
+Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
 
 // Catches merged pull requests whose GitHub webhook never arrived, so their test sites still go.
-Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping()->onOneServer();
+Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
 
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.
 // withoutOverlapping prevents pile-up if a previous run is still measuring
 // (real-driver mode shells out to docker per env, so a slow host could spill).
-Schedule::command('lifna:collect-usage')->hourly()->withoutOverlapping();
+Schedule::command('lifna:collect-usage')->hourly()->withoutOverlapping()->when($usesLocalDocker);
 
 // Monthly payout calculation — 1st of each month at 6 AM
 Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverlapping();
@@ -41,10 +46,10 @@ Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping();
 Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyFiveMinutes()->withoutOverlapping();
 
 // Refresh tenant health so installed sites stop showing stale installer state.
-Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping()->when($usesLocalDocker);
 
 // Run Drupal cron on every production environment every 15 minutes
-Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping()->when($usesLocalDocker);
 
 // Email site owners whose trial ends in 7 days, then again 1 day before
 Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlapping();
@@ -56,10 +61,10 @@ Schedule::command('lifna:verify-domains')->everyThirtyMinutes()->withoutOverlapp
 Schedule::command('lifna:smoke-check-domains')->everyThirtyMinutes()->withoutOverlapping();
 
 // Regenerate tenant routes and warm HTTPS hosts so Traefik issues/renews certs
-Schedule::command('lifna:ensure-certificates --dispatch')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('lifna:ensure-certificates --dispatch')->everyThirtyMinutes()->withoutOverlapping()->when($usesLocalDocker);
 
 // Clean up stale Docker tenants and remove dead routes
-Schedule::command('lifna:cleanup-tenants')->hourly()->withoutOverlapping();
+Schedule::command('lifna:cleanup-tenants')->hourly()->withoutOverlapping()->when($usesLocalDocker);
 
 // Advance failed-payment grace ladder daily at 1 AM
 Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOverlapping();
@@ -68,4 +73,4 @@ Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOver
 Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping()->onOneServer();
 
 // Recover from crashed build workers and remove leftover build workspaces
-Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer()->when($usesLocalDocker);

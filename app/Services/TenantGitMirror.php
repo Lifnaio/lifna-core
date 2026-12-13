@@ -234,7 +234,7 @@ class TenantGitMirror
     private function ensureMirror(string $image, string $tenantVolume): void
     {
         $volume = $this->volumeFor($tenantVolume);
-        $docker = config()->string('lifna.docker.binary');
+        $docker = LocalDocker::binary();
 
         if ($this->run([$docker, 'volume', 'inspect', $volume], timeout: 10)['success']) {
             return;
@@ -257,7 +257,7 @@ class TenantGitMirror
     private function helperRun(): array
     {
         return [
-            config()->string('lifna.docker.binary'), 'run', '--rm',
+            LocalDocker::binary(), 'run', '--rm',
             '--network', config()->string('lifna.docker.network'),
             '-u', 'www-data',
             '-e', 'HOME=/tmp',

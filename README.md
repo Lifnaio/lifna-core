@@ -407,6 +407,10 @@ tests/
 
 ---
 
+## Laravel Cloud
+
+The control plane can also run on Laravel Cloud with `LIFNA_LOCAL_DOCKER=false`. It can't host tenant containers there. See [docs/LARAVEL-CLOUD.md](docs/LARAVEL-CLOUD.md) for the environment, resources, workers and variables.
+
 ## Hetzner Deployment Notes
 
 Production is bootstrapped by cloud-init on Ubuntu 24.04. The cloud-init template at `scripts/cloud-init/hetzner-lifna.yaml` clones this repo and runs `scripts/deploy-hetzner.sh`, so there is one canonical server bootstrap path. The bootstrap installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds the PHP 8.3/8.4 Drupal runner images. Traefik serves public HTTPS for `app.lifna.io`, `lifna.io`, and tenant `*.lifna.io` routes; nginx listens privately behind Traefik on port `8080`.
