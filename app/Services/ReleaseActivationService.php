@@ -30,7 +30,8 @@ class ReleaseActivationService
     {
         $target = $this->builder->resolveCommit($site, $commit !== null && preg_match('/^[0-9a-f]{40}$/i', $commit) === 1 ? $commit : $branch);
 
-        $existing = $this->reusableRelease($site, $target, $env->type);
+        $buildCommands = $env->hasCustomBuildCommands() ? $env->build_commands : null;
+        $existing = $this->reusableRelease($site, $target, $env->type, $buildCommands);
         if ($existing instanceof Release) {
             $log("Reusing release {$existing->uid} built from {$target}.");
 
@@ -38,7 +39,7 @@ class ReleaseActivationService
         }
 
         $log("Building release from {$target}...");
-        $release = $this->builder->build($site, $target, $branch, $env->type);
+        $release = $this->builder->build($site, $target, $branch, $env->type, buildCommands: $buildCommands);
         $log("Built release {$release->uid}.");
 
         return $release;
@@ -61,13 +62,17 @@ class ReleaseActivationService
         }
     }
 
-    private function reusableRelease(Site $site, string $commit, ?string $environmentType): ?Release
+    /** A release is only reused when it was built the same way this environment would build it. */
+    private function reusableRelease(Site $site, string $commit, ?string $environmentType, ?string $buildCommands): ?Release
     {
+        $fingerprint = $buildCommands === null ? null : 'sha256:' . hash('sha256', $buildCommands);
+
         return $site->releases()
             ->where('source_commit', $commit)
             ->where('status', 'published')
             ->latest('id')
             ->get()
-            ->first(fn (Release $release): bool => ($release->provenance['environment_type'] ?? null) === $environmentType);
+            ->first(fn (Release $release): bool => ($release->provenance['environment_type'] ?? null) === $environmentType
+                && ($release->provenance['build_commands'] ?? null) === $fingerprint);
     }
 }

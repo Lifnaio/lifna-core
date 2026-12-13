@@ -14,10 +14,14 @@ class Environment extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const string DEFAULT_BUILD_COMMANDS = 'composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader';
+
+    public const string DEFAULT_DEPLOY_COMMANDS = "drush updb -y\ndrush cim -y\ndrush cr";
+
     protected $fillable = [
         'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
         'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
-        'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id',
+        'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands',
         'last_deploy_at', 'last_health_check_at',
         'health_ok', 'health_message',
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
@@ -37,6 +41,26 @@ class Environment extends Model
             'last_health_check_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',
         ];
+    }
+
+    public function hasCustomBuildCommands(): bool
+    {
+        return $this->build_commands !== null;
+    }
+
+    public function hasCustomDeployCommands(): bool
+    {
+        return $this->deploy_commands !== null;
+    }
+
+    public function effectiveBuildCommands(): string
+    {
+        return $this->build_commands ?? self::DEFAULT_BUILD_COMMANDS;
+    }
+
+    public function effectiveDeployCommands(): string
+    {
+        return $this->deploy_commands ?? self::DEFAULT_DEPLOY_COMMANDS;
     }
 
     public function isManualDeploy(): bool

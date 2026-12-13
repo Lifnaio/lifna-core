@@ -248,7 +248,7 @@ test('an artifact deploy builds a release when none exists for the commit', func
     app()->instance(SiteProvisioningService::class, artifactDeployProvisioner());
     $this->mock(ReleaseBuilder::class, function ($mock) use ($release): void {
         $mock->shouldReceive('resolveCommit')->andReturn(ARTIFACT_DEPLOY_COMMIT);
-        $mock->shouldReceive('build')->once()->with(Mockery::type(Site::class), ARTIFACT_DEPLOY_COMMIT, 'develop', 'staging')->andReturn($release);
+        $mock->shouldReceive('build')->once()->with(Mockery::type(Site::class), ARTIFACT_DEPLOY_COMMIT, 'develop', 'staging', null, null)->andReturn($release);
     });
 
     $deployment = app(DeploymentService::class)->deploy($site, $env, 'develop');
@@ -367,4 +367,21 @@ test('the deploy strategy command shows and changes an environment\'s strategy',
         ->expectsOutputToContain('Artifact deploys are off')
         ->assertFailed();
     expect($env->refresh()->deploy_strategy)->toBe('git');
+});
+
+test('a release built with other build commands is not reused, and the environment\'s commands go to the build', function (): void {
+    $site = Site::factory()->create(['type' => 'github', 'git_remote_url' => 'https://github.com/acme/shop.git']);
+    $env = Environment::factory()->for($site)->create(['type' => 'production', 'status' => 'active', 'branch' => 'main', 'deploy_strategy' => 'artifact', 'build_commands' => "composer install --no-dev\nnpm run build"]);
+    $stale = artifactDeployRelease($site, $this->root);
+
+    app()->instance(SiteProvisioningService::class, artifactDeployProvisioner());
+    $this->mock(ReleaseBuilder::class, function ($mock) use ($stale): void {
+        $mock->shouldReceive('resolveCommit')->andReturn(ARTIFACT_DEPLOY_COMMIT);
+        $mock->shouldReceive('build')->once()->with(Mockery::type(Site::class), ARTIFACT_DEPLOY_COMMIT, 'main', 'production', null, "composer install --no-dev\nnpm run build")->andReturn($stale);
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success')
+        ->and($deployment->log)->toContain('Building release from');
 });
