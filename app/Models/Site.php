@@ -88,9 +88,10 @@ class Site extends Model
      */
     public static function phpVersionsForNewSites(): array
     {
-        $legacy = config()->array('lifna.legacy_php_versions', []);
+        $legacy = array_filter(config()->array('lifna.legacy_php_versions', []), is_string(...));
+        $supported = array_filter(config()->array('lifna.supported_php_versions', []), is_string(...));
 
-        return array_values(array_diff(config()->array('lifna.supported_php_versions', []), $legacy));
+        return array_values(array_diff($supported, $legacy));
     }
 
     /**
