@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvironmentCacheService;
 use App\Services\EnvironmentService;
+use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
@@ -247,6 +248,97 @@ class EnvironmentController extends Controller
         $action->fail($env->health_message ?: 'Container restart failed.');
 
         return back()->with('error', "Saved {$validated['key']} but container restart failed.");
+    }
+
+    public function previewBulkEnvVars(Request $request, string $slug, string $envSlug, EnvVariableBulkEditor $editor): JsonResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        $validated = $request->validate([
+            'env_text' => ['nullable', 'string', 'max:200000'],
+            'replace' => ['nullable', 'boolean'],
+        ]);
+
+        $plan = $editor->plan(
+            $validated['env_text'] ?? '',
+            $this->bulkBaseline($env),
+            (bool) ($validated['replace'] ?? false),
+            $editor->inheritedSources($site, $env),
+        );
+        unset($plan['result']);
+
+        return response()->json($plan + ['change_count' => $editor->changeCount($plan)]);
+    }
+
+    public function bulkEnvVars(Request $request, string $slug, string $envSlug, EnvVariableBulkEditor $editor): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
+        $validator = validator($request->only('env_text', 'replace'), [
+            'env_text' => ['required', 'string', 'max:200000'],
+            'replace' => ['nullable', 'boolean'],
+        ], ['env_text.required' => 'Paste at least one KEY=value line.']);
+        if ($validator->fails()) {
+            return back()->withErrors($validator, 'bulk');
+        }
+
+        $plan = $editor->plan(
+            $request->string('env_text')->toString(),
+            $this->bulkBaseline($env),
+            $request->boolean('replace'),
+            $editor->inheritedSources($site, $env),
+        );
+
+        if ($plan['errors'] !== []) {
+            return back()->withErrors(array_map(fn (array $e): string => "Line {$e['line']}: {$e['message']}", $plan['errors']), 'bulk');
+        }
+        if ($editor->changeCount($plan) === 0) {
+            return back()->with('success', "Nothing to change on {$env->name}. Every pasted value matches what is already set.");
+        }
+
+        $summary = $editor->summary($plan);
+
+        if ($env->envVarsAreStaged()) {
+            $env->pending_env_vars = $plan['result'];
+            $env->save();
+
+            return back()->with('success', "Staged {$summary} on {$env->name}. Click Apply to restart and activate.");
+        }
+
+        $action = app(\App\Services\ActionRecorder::class)
+            ->start('env_var_change', $site, $env, $request->user(), "Bulk edited env variables on {$env->name} ({$summary})");
+
+        $env->env_vars = $plan['result'] ?: null;
+        $env->save();
+        $action->progress(50, 'Recreating container to expose new variables...');
+
+        if ($this->provisioner->createEnvironment($site, $env)) {
+            $env->update(['status' => 'active', 'health_message' => null]);
+            if (! $site->environments()->where('status', 'failed')->exists()) {
+                $site->update(['status' => 'active']);
+            }
+            $action->succeed("Saved {$summary} and restarted {$env->name}.");
+
+            return back()->with('success', "Saved {$summary} and restarted {$env->name}.");
+        }
+
+        $env->refresh();
+        $action->fail($env->health_message ?: 'Container restart failed.');
+
+        return back()->with('error', "Saved {$summary} but the container restart failed.");
+    }
+
+    /** What a bulk edit is compared against: staged values when there are any, so edits stack. */
+    private function bulkBaseline(Environment $env): array
+    {
+        return $env->envVarsAreStaged()
+            ? ($env->getPendingEnvVarsDecrypted() ?? $env->getEnvVarsDecrypted())
+            : $env->getEnvVarsDecrypted();
     }
 
     public function deleteEnvVar(Request $request, string $slug, string $envSlug, string $key)

@@ -9,10 +9,12 @@ use App\Models\SiteDomain;
 use App\Models\User;
 use App\Services\BillingService;
 use App\Services\DomainVerifier;
+use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\ResendDomainService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -926,6 +928,51 @@ class SiteController extends Controller
         $verb = $existing ? 'Updated' : 'Added';
 
         return back()->with('success', "{$verb} project variable {$validated['key']}. Environments will pick it up on next container restart.");
+    }
+
+    public function previewBulkEnvVars(Request $request, string $slug, EnvVariableBulkEditor $editor): JsonResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $validated = $request->validate([
+            'env_text' => ['nullable', 'string', 'max:200000'],
+            'replace' => ['nullable', 'boolean'],
+        ]);
+
+        $plan = $editor->plan($validated['env_text'] ?? '', $site->getEnvVarsDecrypted(), (bool) ($validated['replace'] ?? false));
+        unset($plan['result']);
+
+        return response()->json($plan + ['change_count' => $editor->changeCount($plan)]);
+    }
+
+    public function bulkEnvVars(Request $request, string $slug, EnvVariableBulkEditor $editor): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
+        $validator = validator($request->only('env_text', 'replace'), [
+            'env_text' => ['required', 'string', 'max:200000'],
+            'replace' => ['nullable', 'boolean'],
+        ], ['env_text.required' => 'Paste at least one KEY=value line.']);
+        if ($validator->fails()) {
+            return back()->withErrors($validator, 'bulk');
+        }
+
+        $plan = $editor->plan($request->string('env_text')->toString(), $site->getEnvVarsDecrypted(), $request->boolean('replace'));
+
+        if ($plan['errors'] !== []) {
+            return back()->withErrors(array_map(fn (array $e): string => "Line {$e['line']}: {$e['message']}", $plan['errors']), 'bulk');
+        }
+        if ($editor->changeCount($plan) === 0) {
+            return back()->with('success', 'Nothing to change. Every pasted value matches what is already set.');
+        }
+
+        $site->env_vars = $plan['result'] ?: null;
+        $site->save();
+
+        return back()->with('success', 'Saved ' . $editor->summary($plan) . ' on the project. Environments pick them up on their next restart.');
     }
 
     public function revealEnvVar(string $slug, string $key)
