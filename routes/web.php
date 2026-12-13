@@ -30,6 +30,7 @@ use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\LocalAccessTokenController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SecurityUpdateController;
+use App\Http\Controllers\ServerController;
 use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
 use App\Http\Controllers\SiteController;
@@ -111,6 +112,11 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
 
     // Account
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
+
+    // Customers' own servers
+    Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
+    Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
+    Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
 
     // AI assistants send people here to approve an MCP connection.

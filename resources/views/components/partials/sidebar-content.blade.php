@@ -225,6 +225,17 @@
                     <span class="truncate">Payouts</span>
                 </a>
             @endif
+            @if (config('lifna.pod.enabled'))
+                @php($serversActive = request()->routeIs('servers.*'))
+                <a href="{{ route('servers.index') }}" @if ($serversActive) aria-current="page" @endif
+                    class="{{ $navLinkBase }} {{ $serversActive ? $navLinkActive : $navLinkInactive }}">
+                    <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $serversActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                    <span class="{{ $navIconBase }} {{ $serversActive ? $navIconActive : $navIconInactive }}">
+                        <iconify-icon icon="lucide:server" class="text-lg"></iconify-icon>
+                    </span>
+                    <span class="truncate">Your servers</span>
+                </a>
+            @endif
             @php($supportActive = request()->routeIs('support.*'))
             <a href="{{ route('support.index') }}" @if ($supportActive) aria-current="page" @endif
                 class="{{ $navLinkBase }} {{ $supportActive ? $navLinkActive : $navLinkInactive }}">

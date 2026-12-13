@@ -30,15 +30,15 @@ class PodPlacementService
             ->where('status', 'active')
             ->whereNull('revoked_at')
             ->whereIn('pool', $pools)
-            ->where(fn ($q) => $q->whereNull('agency_id')->orWhere('agency_id', $site->agency_id))
             ->withCount('environments')
             ->get()
-            ->filter(fn (Server $server): bool => in_array('environment.ensure@1', $server->capabilities ?? [], true));
+            ->filter(fn (Server $server): bool => $server->acceptsSite($site)
+                && in_array('environment.ensure@1', $server->capabilities ?? [], true));
 
         // A customer's own Pod comes first, then the role made for this kind of environment,
         // then whichever has the fewest environments and the most free memory.
         return $candidates->sortBy([
-            fn (Server $a, Server $b): int => ($b->agency_id !== null) <=> ($a->agency_id !== null),
+            fn (Server $a, Server $b): int => $b->isCustomerOwned() <=> $a->isCustomerOwned(),
             fn (Server $a, Server $b): int => ($a->pool === 'shared') <=> ($b->pool === 'shared'),
             fn (Server $a, Server $b): int => $a->environments_count <=> $b->environments_count,
             fn (Server $a, Server $b): int => ($a->usagePercent('memory') ?? 100) <=> ($b->usagePercent('memory') ?? 100),
