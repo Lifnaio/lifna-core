@@ -157,12 +157,13 @@
             @endif
 
             <x-card id="env-var-form-card">
-                <x-slot:title><span id="env-var-form-heading" data-single-heading="{{ $formHeading }}">{{ $bulkOpen ? 'Paste variables' : $formHeading }}</span></x-slot:title>
+                <x-slot:title><span id="env-var-form-heading"
+                        data-single-heading="{{ $formHeading }}">{{ $bulkOpen ? 'Paste variables' : $formHeading }}</span></x-slot:title>
                 <x-slot:actions>
                     <div role="tablist" aria-label="Editor mode" class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
                         @foreach (['single' => ['One variable', 'lucide:plus'], 'bulk' => ['Paste .env', 'lucide:clipboard-paste']] as $mode => [$label, $glyph])
-                            <a href="{{ $mode === 'bulk' ? url()->current() . '?mode=bulk' : url()->current() }}" role="tab" data-env-mode-tab="{{ $mode }}"
-                                aria-selected="{{ ($mode === 'bulk') === $bulkOpen ? 'true' : 'false' }}"
+                            <a href="{{ $mode === 'bulk' ? url()->current() . '?mode=bulk' : url()->current() }}" role="tab"
+                                data-env-mode-tab="{{ $mode }}" aria-selected="{{ ($mode === 'bulk') === $bulkOpen ? 'true' : 'false' }}"
                                 class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 aria-selected:bg-white aria-selected:text-purple-800 aria-selected:shadow-sm text-slate-600 hover:text-slate-900">
                                 <iconify-icon icon="{{ $glyph }}" class="text-sm"></iconify-icon>{{ $label }}
                             </a>
@@ -206,8 +207,10 @@
                     <form id="env-bulk-form" method="POST" action="{{ $bulkAction }}" data-preview-url="{{ $bulkPreviewAction }}" class="space-y-4">
                         @csrf
                         <p class="text-sm text-slate-600">
-                            Add variables in the format <code class="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-xs text-slate-800">KEY=value</code>,
-                            each on a new line. Comments, blank lines, quotes and <code class="font-mono text-xs">export</code> are fine, so you can paste a .env file as it is.
+                            Add variables in the format <code
+                                class="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-xs text-slate-800">KEY=value</code>,
+                            each on a new line. Comments, blank lines, quotes and <code class="font-mono text-xs">export</code> are fine, so you can paste a
+                            .env file as it is.
                         </p>
 
                         @if ($errors->bulk->any())
@@ -220,7 +223,8 @@
                             </x-alert>
                         @endif
 
-                        <div class="flex max-h-[28rem] overflow-hidden rounded-lg bg-slate-950 shadow-inner ring-1 ring-slate-900/10 focus-within:ring-2 focus-within:ring-purple-500">
+                        <div
+                            class="flex max-h-[28rem] overflow-hidden rounded-lg bg-slate-950 shadow-inner ring-1 ring-slate-900/10 focus-within:ring-2 focus-within:ring-purple-500">
                             <div aria-hidden="true" data-env-bulk-gutter
                                 class="select-none overflow-hidden bg-slate-900 px-3 py-3 text-right font-mono text-sm leading-6 text-slate-500">
                                 @for ($n = 1; $n <= 8; $n++)
@@ -228,8 +232,8 @@
                                 @endfor
                             </div>
                             <label for="env-bulk-text" class="sr-only">Variables, one KEY=value per line</label>
-                            <textarea id="env-bulk-text" name="env_text" rows="8" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"
-                                data-env-bulk-text placeholder="# Paste from a .env file&#10;STRIPE_SECRET_KEY=sk_live_...&#10;MAILCHIMP_API_KEY=&quot;abc123-us1&quot;"
+                            <textarea id="env-bulk-text" name="env_text" rows="8" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" data-env-bulk-text
+                                placeholder="# Paste from a .env file&#10;STRIPE_SECRET_KEY=sk_live_...&#10;MAILCHIMP_API_KEY=&quot;abc123-us1&quot;"
                                 class="min-h-[12rem] flex-1 resize-y border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-slate-100 placeholder:text-slate-600 focus:ring-0"></textarea>
                         </div>
 
@@ -401,26 +405,35 @@
                 renderGutter();
                 let html = '';
                 if (plan.errors.length) {
-                    html += `<div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-env-bulk-errors>
-                        <p class="font-semibold text-red-950">Fix ${plan.errors.length === 1 ? 'this line' : 'these lines'} before saving</p>
-                        <ul class="mt-1 space-y-0.5">${plan.errors.map(e => `<li><span class="font-mono text-xs">Line ${e.line}</span> ${esc(e.message)}</li>`).join('')}</ul></div>`;
+                    const items = plan.errors.map(e => '<li><span class="font-mono text-xs">Line ' + e.line + '</span> ' + esc(e.message) + '</li>').join('');
+                    const title = plan.errors.length === 1 ? 'this line' : 'these lines';
+                    html += '<div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-env-bulk-errors>' +
+                        '<p class="font-semibold text-red-950">Fix ' + title + ' before saving</p><ul class="mt-1 space-y-0.5">' + items + '</ul></div>';
                 }
                 if (plan.warnings.length) {
-                    html += `<ul class="space-y-0.5 text-xs text-amber-800">${plan.warnings.map(w => `<li class="flex items-center gap-1"><iconify-icon icon="lucide:alert-triangle"></iconify-icon><span class="font-mono">Line ${w.line}</span> ${esc(w.message)}</li>`).join('')}</ul>`;
+                    const items = plan.warnings.map(w => '<li class="flex items-center gap-1"><iconify-icon icon="lucide:alert-triangle"></iconify-icon>' +
+                        '<span class="font-mono">Line ' + w.line + '</span> ' + esc(w.message) + '</li>').join('');
+                    html += '<ul class="space-y-0.5 text-xs text-amber-800">' + items + '</ul>';
                 }
                 groups.forEach(([bucket, label, icon, text, bg]) => {
                     if (!plan[bucket].length) return;
-                    html += `<div data-env-bulk-group="${bucket}"><p class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide ${text}">
-                        <span class="flex h-4 w-4 items-center justify-center rounded ${bg}"><iconify-icon icon="${icon}" class="text-[10px]"></iconify-icon></span>${label} · ${plan[bucket].length}</p>
-                        <ul class="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">${plan[bucket].map(r => `
-                        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-                            <code class="font-mono font-medium ${bucket === 'removed' ? 'text-slate-500 line-through' : 'text-slate-900'}">${esc(r.key)}</code>
-                            <span class="font-mono text-xs text-slate-500">${esc(r.masked)}</span>
-                            ${r.note ? `<span class="rounded-full bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">${esc(r.note)}</span>` : ''}
-                        </li>`).join('')}</ul></div>`;
+                    const keyClass = bucket === 'removed' ? 'text-slate-500 line-through' : 'text-slate-900';
+                    const rows = plan[bucket].map(r => '<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">' +
+                        '<code class="font-mono font-medium ' + keyClass + '">' + esc(r.key) + '</code>' +
+                        '<span class="font-mono text-xs text-slate-500">' + esc(r.masked) + '</span>' +
+                        (r.note ? '<span class="rounded-full bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">' + esc(r.note) +
+                            '</span>' : '') +
+                        '</li>').join('');
+                    html += '<div data-env-bulk-group="' + bucket + '">' +
+                        '<p class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide ' + text + '">' +
+                        '<span class="flex h-4 w-4 items-center justify-center rounded ' + bg + '"><iconify-icon icon="' + icon +
+                        '" class="text-[10px]"></iconify-icon></span>' +
+                        label + ' · ' + plan[bucket].length + '</p>' +
+                        '<ul class="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">' + rows + '</ul></div>';
                 });
                 if (plan.unchanged.length) {
-                    html += `<p class="text-xs text-slate-500" data-env-bulk-unchanged>${plan.unchanged.length} already set to the same value: ${plan.unchanged.map(r => esc(r.key)).join(', ')}</p>`;
+                    html += '<p class="text-xs text-slate-500" data-env-bulk-unchanged>' + plan.unchanged.length + ' already set to the same value: ' + plan
+                        .unchanged.map(r => esc(r.key)).join(', ') + '</p>';
                 }
                 if (!plan.errors.length && plan.change_count === 0) {
                     html += '<p class="text-sm text-slate-600">Nothing to change yet.</p>';
