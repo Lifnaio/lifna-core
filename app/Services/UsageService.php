@@ -239,7 +239,7 @@ class UsageService
     {
         $container = 'lifna-' . $env->site->slug . '-' . $env->slug;
         $proc = new Process([
-            config('lifna.docker.binary'), 'exec', $container,
+            LocalDocker::binary(), 'exec', $container,
             'sh', '-c', "du -sb {$path} 2>/dev/null | awk '{print \$1}'",
         ]);
         $proc->setTimeout(15);
@@ -263,7 +263,7 @@ class UsageService
             "'" . str_replace("'", "''", $env->db_name) . "'",
         );
         $proc = new Process([
-            config('lifna.docker.binary'), 'exec', $sidecar,
+            LocalDocker::binary(), 'exec', $sidecar,
             'mariadb', '-uroot', "-p{$rootPwd}", '-N', '-B', '-e', $sql,
         ]);
         $proc->setTimeout(10);

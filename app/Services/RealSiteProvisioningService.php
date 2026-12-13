@@ -77,7 +77,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $serviceName = $container;
 
         $args = [
-            config('lifna.docker.binary'), 'run', '-d',
+            LocalDocker::binary(), 'run', '-d',
             '--name', $container,
             '--restart', 'unless-stopped',
             '--network', config('lifna.docker.network'),
@@ -185,7 +185,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
     {
         $container = $this->containerName($site, $env);
         $inspect = $this->runProcess([
-            config('lifna.docker.binary'), 'inspect', '--format', '{{.State.Status}}', $container,
+            LocalDocker::binary(), 'inspect', '--format', '{{.State.Status}}', $container,
         ], timeout: 5);
 
         if (! $inspect['success']) {
@@ -202,7 +202,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $this->ensureSidecars($site, $env);
         $this->ensureMariadbDatabaseAndUser($site, $env);
 
-        $start = $this->runProcess([config('lifna.docker.binary'), 'start', $container], timeout: 60);
+        $start = $this->runProcess([LocalDocker::binary(), 'start', $container], timeout: 60);
         if (! $start['success']) {
             return $start;
         }
@@ -228,7 +228,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
     {
         $container = $this->containerName($env->site, $env);
         $inspect = $this->runProcess([
-            config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $container,
+            LocalDocker::binary(), 'inspect', '--format', '{{.Id}}', $container,
         ], timeout: 5);
 
         if (! $inspect['success']) {
@@ -239,7 +239,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             return ['success' => true, 'output' => "{$container} is not running.", 'exit_code' => 0];
         }
 
-        return $this->runProcess([config('lifna.docker.binary'), 'stop', $container], timeout: 90);
+        return $this->runProcess([LocalDocker::binary(), 'stop', $container], timeout: 90);
     }
 
     /**
@@ -282,7 +282,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $name = 'lifna-' . $site->slug . '-redis';
         $password = $site->ensureRedisPassword();
-        $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{ index .Config.Labels "lifna.redis_auth" }}', $name], timeout: 5);
+        $check = $this->runProcess([LocalDocker::binary(), 'inspect', '--format', '{{ index .Config.Labels "lifna.redis_auth" }}', $name], timeout: 5);
         if ($check['success'] && trim($check['output']) === '1') {
             return ['success' => true, 'output' => "{$name} already requires a password.", 'exit_code' => 0];
         }
@@ -293,7 +293,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         $run = $this->runProcess([
-            config('lifna.docker.binary'), 'run', '-d',
+            LocalDocker::binary(), 'run', '-d',
             '--name', $name, '--restart', 'unless-stopped', '--network', config('lifna.docker.network'),
             '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=redis',
             '--label', 'lifna.redis_auth=1',
@@ -309,7 +309,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             // Running environments still hold settings without the password; rewrite them now so
             // the cache outage is the few seconds between the two steps, not until the next deploy.
             foreach (Environment::where('site_id', $site->id)->get() as $env) {
-                $live = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{.State.Running}}', $this->containerName($site, $env)], timeout: 5);
+                $live = $this->runProcess([LocalDocker::binary(), 'inspect', '--format', '{{.State.Running}}', $this->containerName($site, $env)], timeout: 5);
                 if (! $live['success']) {
                     continue;
                 }
@@ -328,7 +328,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
     {
         $name = 'lifna-' . $site->slug . '-db';
         $volume = $this->mariadbVolumeName($site);
-        $check = $this->runProcess([config('lifna.docker.binary'), 'inspect', '--format', '{{ with index .Config.Labels "lifna.site_id" }}{{ . }}{{ end }}', $name], timeout: 5);
+        $check = $this->runProcess([LocalDocker::binary(), 'inspect', '--format', '{{ with index .Config.Labels "lifna.site_id" }}{{ . }}{{ end }}', $name], timeout: 5);
         if ($check['success']) {
             $containerSiteId = trim((string) $check['output']);
             if ($containerSiteId === (string) $site->id) {
@@ -348,7 +348,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
         $this->ensureVolume($volume);
         $this->runProcess([
-            config('lifna.docker.binary'), 'run', '-d',
+            LocalDocker::binary(), 'run', '-d',
             '--name', $name, '--restart', 'unless-stopped', '--network', $network = config('lifna.docker.network'),
             '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=mariadb',
             '-v', "{$volume}:/var/lib/mysql",
@@ -360,7 +360,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         for ($i = 0; $i < 30; $i++) {
             sleep(2);
             $ping = $this->runProcess([
-                config('lifna.docker.binary'), 'exec', $name,
+                LocalDocker::binary(), 'exec', $name,
                 'mariadb-admin', 'ping', '-h', '127.0.0.1', '-uroot', '-p' . $site->getDbRootPasswordDecrypted(),
             ], timeout: 5);
             if ($ping['success']) {
@@ -406,7 +406,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $env->db_name, $env->db_user,
         );
         $process = new Process([
-            config('lifna.docker.binary'), 'exec', '-i', $sidecar,
+            LocalDocker::binary(), 'exec', '-i', $sidecar,
             'mariadb', '-uroot', "-p{$rootPwd}",
         ]);
         $process->setTimeout(30);
@@ -435,7 +435,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $sql .= sprintf("DROP USER IF EXISTS '%s'@'%%'; ", str_replace("'", '', $env->db_user));
         }
         $process = new Process([
-            config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db',
+            LocalDocker::binary(), 'exec', '-i', 'lifna-' . $site->slug . '-db',
             'mariadb', '-uroot', '-p' . $site->getDbRootPasswordDecrypted(),
         ]);
         $process->setTimeout(60);
@@ -464,7 +464,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $container = $this->containerName($env->site, $env);
 
         $process = new Process([
-            config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', $container,
+            LocalDocker::binary(), 'exec', '-i', '-u', 'www-data', $container,
             'tee', "{$docroot}/sites/default/lifna.settings.php",
         ]);
         $process->setTimeout(15);
@@ -478,7 +478,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // Matches the config_sync_directory default in lifna.settings.php, so
         // running containers built before the runner created it still install.
         $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
+            LocalDocker::binary(), 'exec', '-u', 'www-data', $container,
             'mkdir', '-p', "{$docroot}/../config/sync",
         ], timeout: 15);
     }
@@ -500,8 +500,8 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
-        $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
-        $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', app(TenantGitMirror::class)->volumeFor($volume)], timeout: 30);
+        $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', $volume], timeout: 30);
+        $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', app(TenantGitMirror::class)->volumeFor($volume)], timeout: 30);
         $this->dropMariadbDatabaseAndUser($env);
 
         // Drop the route from the Traefik file provider.
@@ -528,8 +528,8 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $this->dockerRm('lifna-' . $site->slug . '-' . $role);
         }
         $this->dockerRm('lifna-' . $site->slug . '-solr');
-        $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $this->mariadbVolumeName($site)], timeout: 30);
-        $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', 'lifna-' . $site->slug . '-db-data'], timeout: 30);
+        $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', $this->mariadbVolumeName($site)], timeout: 30);
+        $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', 'lifna-' . $site->slug . '-db-data'], timeout: 30);
         app(TraefikRouter::class)->regenerate();
 
         return true;
@@ -540,7 +540,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $container = $this->containerName($env->site, $env);
         // vendor/bin/drush is a shell wrapper — call it directly, not through `php`.
         $args = [
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            LocalDocker::binary(), 'exec', '-u', 'www-data', '-w', '/var/www/html',
             $container, 'sh', '-lc', 'vendor/bin/drush ' . $command,
         ];
 
@@ -551,7 +551,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
     {
         $container = $this->containerName($env->site, $env);
         $args = [
-            config('lifna.docker.binary'), 'exec',
+            LocalDocker::binary(), 'exec',
             '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
@@ -565,7 +565,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
     public function runtimePhpVersion(Environment $env): ?string
     {
         $result = $this->runProcess([
-            config('lifna.docker.binary'), 'exec',
+            LocalDocker::binary(), 'exec',
             '-u', 'www-data',
             $this->containerNameFor($env),
             'php', '-r', 'echo PHP_VERSION;',
@@ -583,7 +583,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         return $this->runProcess([
-            config('lifna.docker.binary'), 'exec',
+            LocalDocker::binary(), 'exec',
             $this->containerName($env->site, $env),
             '/usr/local/bin/lifna-heal', '--force',
         ], timeout: 180);
@@ -603,7 +603,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             return ['success' => false, 'output' => (string) ($result['output'] ?? ''), 'exit_code' => (int) ($result['exit_code'] ?? 1)];
         }
         $retire = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', $this->containerNameFor($env),
+            LocalDocker::binary(), 'exec', $this->containerNameFor($env),
             'python3', '-c', File::get(base_path('docker/drupal-runner/retire-heal-loop.py')),
         ]);
 
@@ -621,14 +621,14 @@ class RealSiteProvisioningService extends SiteProvisioningService
         foreach (['lifna-heal.sh' => 'lifna-heal', 'entrypoint.sh' => 'lifna-entrypoint'] as $source => $target) {
             $temporary = '/usr/local/bin/.' . $target . '-' . Str::random(12);
             $copy = $this->runProcess([
-                config('lifna.docker.binary'), 'cp', base_path('docker/drupal-runner/' . $source), $container . ':' . $temporary,
+                LocalDocker::binary(), 'cp', base_path('docker/drupal-runner/' . $source), $container . ':' . $temporary,
             ]);
             if (! $copy['success']) {
                 return $copy;
             }
             // Atomic replacement leaves any currently executing shell script intact.
             $install = $this->runProcess([
-                config('lifna.docker.binary'), 'exec', $container, 'sh', '-c',
+                LocalDocker::binary(), 'exec', $container, 'sh', '-c',
                 'chmod 0755 "$1" && chown root:root "$1" && mv -f "$1" "$2"',
                 'sh', $temporary, '/usr/local/bin/' . $target,
             ]);
@@ -652,7 +652,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         $container = $this->containerNameFor($env);
 
         return $this->runProcess([
-            config('lifna.docker.binary'), 'exec',
+            LocalDocker::binary(), 'exec',
             '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'HOME=/tmp',
@@ -671,7 +671,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $container = $this->containerName($env->site, $env);
         $args = [
-            config('lifna.docker.binary'), 'exec',
+            LocalDocker::binary(), 'exec',
             '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
@@ -693,7 +693,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
     public function runComposerAudit(Environment $env): array
     {
         $process = new Process([
-            config('lifna.docker.binary'), 'exec',
+            LocalDocker::binary(), 'exec',
             '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'HOME=/tmp',
@@ -751,7 +751,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $container = $this->containerName($site, $env);
         $args = [
-            config('lifna.docker.binary'), 'exec',
+            LocalDocker::binary(), 'exec',
             '-u', 'www-data',
             '-w', '/var/www/html',
             '-e', 'COMPOSER_ALLOW_SUPERUSER=1',
@@ -774,7 +774,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
         $container = $this->containerName($site, $env);
         $outdated = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            LocalDocker::binary(), 'exec', '-u', 'www-data', '-w', '/var/www/html',
             $container, 'composer', 'outdated', 'drupal/*', '--format=json',
         ], timeout: 180);
 
@@ -849,7 +849,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         // Use -L (follow redirects) and accept any 2xx/3xx as a sign the web server is responding.
         // A fresh Drupal CMS site returns 302 to the installer until install completes — that's healthy.
         $http = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', $container,
+            LocalDocker::binary(), 'exec', $container,
             'curl', '-sS', '-o', '/dev/null', '-w', '%{http_code}', 'http://localhost/',
         ], timeout: 15);
 
@@ -885,7 +885,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         $check = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', $this->containerNameFor($env), 'test', '-f', '/var/www/html/.lifna-install-pending',
+            LocalDocker::binary(), 'exec', $this->containerNameFor($env), 'test', '-f', '/var/www/html/.lifna-install-pending',
         ], timeout: 5);
 
         if (! $check['success']) {
@@ -1028,7 +1028,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         $container = $this->containerName($site, $env);
-        $docker = config('lifna.docker.binary');
+        $docker = LocalDocker::binary();
 
         $reset = $this->runProcess([
             $docker, 'exec', '-u', 'www-data', $container, 'sh', '-c',
@@ -1088,7 +1088,7 @@ SH,
             );
 
             return $this->streamToFile([
-                config('lifna.docker.binary'), 'exec', $sidecar,
+                LocalDocker::binary(), 'exec', $sidecar,
                 'sh', '-c', $shellCmd,
             ], $outputPath, timeout: 1200);
         }
@@ -1103,7 +1103,7 @@ SH,
         }
 
         return $this->streamToFile([
-            config('lifna.docker.binary'), 'exec', $container,
+            LocalDocker::binary(), 'exec', $container,
             'sh', '-c', 'gzip -c ' . escapeshellarg($dbPath),
         ], $outputPath, timeout: 600);
     }
@@ -1154,7 +1154,7 @@ SH,
         $siteDefault = escapeshellarg("{$docroot}/sites/default");
 
         return $this->streamToFile([
-            config('lifna.docker.binary'), 'exec', $container,
+            LocalDocker::binary(), 'exec', $container,
             'sh', '-lc',
             "mkdir -p {$siteDefault}/files && tar -czf - -C {$siteDefault} files",
         ], $outputPath, timeout: 1200);
@@ -1165,7 +1165,7 @@ SH,
         $container = $this->containerName($env->site, $env);
 
         return $this->streamToFile([
-            config('lifna.docker.binary'), 'exec', $container,
+            LocalDocker::binary(), 'exec', $container,
             'tar', '-czf', '-',
             '--exclude=./db',
             '--exclude=./web/sites/default/files',
@@ -1200,18 +1200,18 @@ SH,
             $command = sprintf('set -o pipefail; IFS= read -r MYSQL_PWD; export MYSQL_PWD; dump_client="$(command -v mariadb-dump || command -v mysqldump || true)"; test -n "$dump_client" || exit 1; "$dump_client" --single-transaction --quick --no-tablespaces --routines --triggers -u%s %s | gzip -c',
                 escapeshellarg($env->db_user), escapeshellarg($env->db_name));
             $input = $password . "\n";
-            $args = [config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db', 'bash', '-c', $command];
+            $args = [LocalDocker::binary(), 'exec', '-i', 'lifna-' . $site->slug . '-db', 'bash', '-c', $command];
         } elseif ($type === 'database') {
             $path = $this->resolveDatabasePath($env);
             if ($path === '' || $path === '0') {
                 return ['success' => false, 'output' => 'Database unavailable.', 'exit_code' => 1];
             }
-            $args = [config('lifna.docker.binary'), 'exec', $container, 'sh', '-c', 'gzip -c ' . escapeshellarg($path)];
+            $args = [LocalDocker::binary(), 'exec', $container, 'sh', '-c', 'gzip -c ' . escapeshellarg($path)];
         } elseif ($type === 'files') {
             $dir = escapeshellarg($this->drupalDocrootFor($env) . '/sites/default');
-            $args = [config('lifna.docker.binary'), 'exec', $container, 'sh', '-c', "if [ -d {$dir}/files ]; then tar -czf - -C {$dir} files; else tar -czf - --files-from /dev/null; fi"];
+            $args = [LocalDocker::binary(), 'exec', $container, 'sh', '-c', "if [ -d {$dir}/files ]; then tar -czf - -C {$dir} files; else tar -czf - --files-from /dev/null; fi"];
         } elseif ($type === 'code') {
-            $args = [config('lifna.docker.binary'), 'exec', $container, 'tar', '-czf', '-', '--exclude=./db', '--exclude=./web/sites/default/files', '--exclude=./public_html/sites/default/files', '--exclude=./sites/default/files', '--exclude=./.git', '--exclude=./vendor', '--exclude=.env', '--exclude=.env.*', '--exclude=.ssh', '--exclude=.aws', '--exclude=.netrc', '--exclude=.htpasswd', '--exclude=auth.json', '--exclude=private', '--exclude=private_files', '--exclude=*.pem', '--exclude=*.key', '--exclude=*.p12', '--exclude=*.pfx', '--exclude=id_rsa', '--exclude=id_ed25519', '--exclude=settings.php', '--exclude=settings.*.php', '--exclude=lifna.settings.php', '-C', '/var/www/html', '.'];
+            $args = [LocalDocker::binary(), 'exec', $container, 'tar', '-czf', '-', '--exclude=./db', '--exclude=./web/sites/default/files', '--exclude=./public_html/sites/default/files', '--exclude=./sites/default/files', '--exclude=./.git', '--exclude=./vendor', '--exclude=.env', '--exclude=.env.*', '--exclude=.ssh', '--exclude=.aws', '--exclude=.netrc', '--exclude=.htpasswd', '--exclude=auth.json', '--exclude=private', '--exclude=private_files', '--exclude=*.pem', '--exclude=*.key', '--exclude=*.p12', '--exclude=*.pfx', '--exclude=id_rsa', '--exclude=id_ed25519', '--exclude=settings.php', '--exclude=settings.*.php', '--exclude=lifna.settings.php', '-C', '/var/www/html', '.'];
         } else {
             return ['success' => false, 'output' => 'Unsupported export component.', 'exit_code' => 1];
         }
@@ -1282,7 +1282,7 @@ SH,
             );
 
             return $this->streamFromFile($inputPath, [
-                config('lifna.docker.binary'), 'exec', '-i', $sidecar,
+                LocalDocker::binary(), 'exec', '-i', $sidecar,
                 'sh', '-c', $shellCmd,
             ], timeout: 1200);
         }
@@ -1297,7 +1297,7 @@ SH,
         $escaped = escapeshellarg($dbPath);
 
         return $this->streamFromFile($inputPath, [
-            config('lifna.docker.binary'), 'exec', '-i', $container,
+            LocalDocker::binary(), 'exec', '-i', $container,
             'sh', '-c', "mkdir -p \$(dirname {$escaped}) && gunzip -c > {$escaped} && chown www-data:www-data {$escaped}",
         ], timeout: 600);
     }
@@ -1309,11 +1309,11 @@ SH,
 
         // Stream composer.json + composer.lock from source → target via tar.
         $args = [
-            config('lifna.docker.binary'), 'exec', $sourceContainer,
+            LocalDocker::binary(), 'exec', $sourceContainer,
             'tar', '-cf', '-', '-C', '/var/www/html', 'composer.json', 'composer.lock',
         ];
         $copy = $this->pipeBetweenContainers($args, [
-            config('lifna.docker.binary'), 'exec', '-i', $targetContainer,
+            LocalDocker::binary(), 'exec', '-i', $targetContainer,
             'tar', '-xf', '-', '-C', '/var/www/html',
         ], timeout: 60);
         if (! $copy['success']) {
@@ -1322,7 +1322,7 @@ SH,
 
         // Re-assert ownership and run composer install in target
         $this->runProcess([
-            config('lifna.docker.binary'), 'exec', $targetContainer,
+            LocalDocker::binary(), 'exec', $targetContainer,
             'chown', 'www-data:www-data', '/var/www/html/composer.json', '/var/www/html/composer.lock',
         ], timeout: 10);
 
@@ -1370,7 +1370,7 @@ SH,
 
         // Ask Drupal for the live connection's database path
         $result = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html', $container,
+            LocalDocker::binary(), 'exec', '-u', 'www-data', '-w', '/var/www/html', $container,
             'vendor/bin/drush', 'php:eval',
             'echo \Drupal\Core\Database\Database::getConnection()->getConnectionOptions()["database"] ?? "";',
         ], timeout: 15);
@@ -1392,7 +1392,7 @@ SH,
 
         foreach ($candidates as $candidate) {
             $check = $this->runProcess([
-                config('lifna.docker.binary'), 'exec', $container,
+                LocalDocker::binary(), 'exec', $container,
                 'test', '-f', $candidate,
             ], timeout: 5);
             if ($check['success']) {
@@ -1409,7 +1409,7 @@ SH,
         // only when the volume contains exactly one actual SQLite file; multiple
         // candidates are ambiguous and must not be promoted blindly.
         $scan = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', $container,
+            LocalDocker::binary(), 'exec', $container,
             'sh', '-c', <<<'SH'
 find /var/www/html -xdev -type f \( -name '*.sqlite' -o -name '*.sqlite3' -o -name '*.db' \) -size +0c -exec sh -c '
     for file do
@@ -1475,7 +1475,7 @@ SH,
         $escapedDocroot = escapeshellarg($docroot);
 
         $result = $this->streamFromFile($inputPath, [
-            config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', $container,
+            LocalDocker::binary(), 'exec', '-i', '-u', 'www-data', $container,
             'sh', '-lc',
             <<<SH
 set -e
@@ -1539,7 +1539,7 @@ SH,
         $escapedDocroot = escapeshellarg($docroot);
 
         $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
+            LocalDocker::binary(), 'exec', '-u', 'www-data', $container,
             'sh', '-lc', <<<SH
 docroot={$escapedDocroot}
 sites_default="\${docroot}/sites/default"
@@ -1583,7 +1583,7 @@ SH,
         $docroot ??= $this->drupalDocrootFor($env);
         $filesPhp = escapeshellarg("{$docroot}/sites/default/files/php");
         $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', $container,
+            LocalDocker::binary(), 'exec', '-u', 'www-data', $container,
             'sh', '-c', "rm -rf {$filesPhp} /tmp/drupal* 2>/dev/null || true",
         ], timeout: 30);
     }
@@ -1592,7 +1592,7 @@ SH,
     {
         $container = $this->containerName($env->site, $env);
         $process = new Process([
-            config('lifna.docker.binary'), 'exec', '-i', '-u', 'www-data', '-w', '/var/www/html', $container,
+            LocalDocker::binary(), 'exec', '-i', '-u', 'www-data', '-w', '/var/www/html', $container,
             'vendor/bin/drush', 'sql:cli',
         ]);
         $process->setTimeout(300);
@@ -1691,7 +1691,7 @@ SH,
 
         $container = $this->containerName($env->site, $env);
         $cmd = array_merge(
-            [config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html', $container, 'git'],
+            [LocalDocker::binary(), 'exec', '-u', 'www-data', '-w', '/var/www/html', $container, 'git'],
             $args,
         );
 
@@ -1783,7 +1783,7 @@ SH,
         $container = $this->containerName($site, $env);
 
         $this->runProcess([
-            config('lifna.docker.binary'), 'exec', $container,
+            LocalDocker::binary(), 'exec', $container,
             'sh', '-lc',
             'for sites_default in /var/www/html/web/sites/default /var/www/html/public_html/sites/default /var/www/html/sites/default; do '
                 . 'if [ -d "$sites_default" ]; then '
@@ -1827,7 +1827,7 @@ SH,
     public function clearInstallPendingMarker(Environment $env): void
     {
         $this->runProcess([
-            config('lifna.docker.binary'), 'exec', $this->containerNameFor($env), 'rm', '-f', '/var/www/html/.lifna-install-pending',
+            LocalDocker::binary(), 'exec', $this->containerNameFor($env), 'rm', '-f', '/var/www/html/.lifna-install-pending',
         ], timeout: 5);
     }
 
@@ -1848,7 +1848,7 @@ SH,
         $database = str_replace('`', '', $env->db_name);
         $user = str_replace("'", '', $env->db_user);
         $process = new Process([
-            config('lifna.docker.binary'), 'exec', '-i', 'lifna-' . $site->slug . '-db',
+            LocalDocker::binary(), 'exec', '-i', 'lifna-' . $site->slug . '-db',
             'mariadb', '-uroot', '-p' . $site->getDbRootPasswordDecrypted(),
         ]);
         $process->setTimeout(60);
@@ -1910,7 +1910,7 @@ SH,
         );
 
         $result = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', $sidecar, 'sh', '-c', $shellCmd,
+            LocalDocker::binary(), 'exec', $sidecar, 'sh', '-c', $shellCmd,
         ], timeout: 15);
 
         return $result['success'] && trim((string) $result['output']) === '1';
@@ -2015,32 +2015,32 @@ SH,
     private function ensureNetwork(): void
     {
         $network = config('lifna.docker.network');
-        $check = $this->runProcess([config('lifna.docker.binary'), 'network', 'inspect', $network], timeout: 5);
+        $check = $this->runProcess([LocalDocker::binary(), 'network', 'inspect', $network], timeout: 5);
         if ($check['success']) {
             return;
         }
-        $this->runProcess([config('lifna.docker.binary'), 'network', 'create', $network], timeout: 10);
+        $this->runProcess([LocalDocker::binary(), 'network', 'create', $network], timeout: 10);
     }
 
     private function ensureVolume(string $name): void
     {
-        $check = $this->runProcess([config('lifna.docker.binary'), 'volume', 'inspect', $name], timeout: 5);
+        $check = $this->runProcess([LocalDocker::binary(), 'volume', 'inspect', $name], timeout: 5);
         if ($check['success']) {
             return;
         }
-        $this->runProcess([config('lifna.docker.binary'), 'volume', 'create', $name], timeout: 10);
+        $this->runProcess([LocalDocker::binary(), 'volume', 'create', $name], timeout: 10);
     }
 
     private function dockerRm(string $container): void
     {
-        $this->runProcess([config('lifna.docker.binary'), 'rm', '-f', $container], timeout: 30);
+        $this->runProcess([LocalDocker::binary(), 'rm', '-f', $container], timeout: 30);
     }
 
     private function waitForHealthy(string $container, int $attempts, int $sleepSeconds): bool
     {
         for ($i = 1; $i <= $attempts; $i++) {
             $status = $this->runProcess([
-                config('lifna.docker.binary'), 'inspect',
+                LocalDocker::binary(), 'inspect',
                 '--format', '{{.State.Health.Status}}',
                 $container,
             ], timeout: 5);
@@ -2068,7 +2068,7 @@ SH,
     {
         for ($i = 1; $i <= $attempts; $i++) {
             $check = $this->runProcess([
-                config('lifna.docker.binary'), 'exec', $container, 'test', '-d', $path,
+                LocalDocker::binary(), 'exec', $container, 'test', '-d', $path,
             ], timeout: 5);
 
             if ($check['success']) {
@@ -2087,7 +2087,7 @@ SH,
     {
         for ($i = 1; $i <= $attempts; $i++) {
             $check = $this->runProcess([
-                config('lifna.docker.binary'), 'exec', $container,
+                LocalDocker::binary(), 'exec', $container,
                 'sh', '-c', <<<'SH'
 composer_docroot="$(php -r '
 $composer = "/var/www/html/composer.json";
@@ -2176,7 +2176,7 @@ SH,
     private function containerLogs(string $container): string
     {
         $logs = $this->runProcess([
-            config('lifna.docker.binary'), 'logs', '--tail', '2000', $container,
+            LocalDocker::binary(), 'logs', '--tail', '2000', $container,
         ], timeout: 10);
 
         return $this->summariseContainerLogs((string) $logs['output']);
@@ -2200,7 +2200,7 @@ SH,
     private function composerAuditPackages(string $container): array
     {
         $audit = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            LocalDocker::binary(), 'exec', '-u', 'www-data', '-w', '/var/www/html',
             $container, 'composer', 'audit', '--format=json',
         ], timeout: 180);
 
@@ -2216,7 +2216,7 @@ SH,
     private function drupalSecurityUpdatePackages(string $container): array
     {
         $security = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            LocalDocker::binary(), 'exec', '-u', 'www-data', '-w', '/var/www/html',
             $container, 'vendor/bin/drush', 'pm:security', '--format=json',
         ], timeout: 180);
 
@@ -2273,7 +2273,7 @@ echo json_encode($projects);
 PHP;
 
         $security = $this->runProcess([
-            config('lifna.docker.binary'), 'exec', '-u', 'www-data', '-w', '/var/www/html',
+            LocalDocker::binary(), 'exec', '-u', 'www-data', '-w', '/var/www/html',
             $container, 'vendor/bin/drush', 'php:eval', $code,
         ], timeout: 180);
 

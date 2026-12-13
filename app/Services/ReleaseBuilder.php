@@ -243,7 +243,7 @@ class ReleaseBuilder
         }
 
         $process = new Process([
-            config()->string('lifna.docker.binary'), 'run', '--rm', '--network', 'none', '-u', 'www-data',
+            LocalDocker::binary(), 'run', '--rm', '--network', 'none', '-u', 'www-data',
             '-v', $this->nameFor($release->uid) . ':' . self::WORKDIR,
             '--entrypoint', 'tar', $image, '-C', self::WORKDIR, '-cf', '-', '.',
         ]);
@@ -310,7 +310,7 @@ class ReleaseBuilder
      */
     private function docker(array $args, array $env = [], ?float $timeout = 120, ?Release $heartbeat = null): array
     {
-        $process = new Process([config()->string('lifna.docker.binary'), ...$args], null, $env === [] ? null : $env);
+        $process = new Process([LocalDocker::binary(), ...$args], null, $env === [] ? null : $env);
         $process->setTimeout($timeout);
         $lastBeat = microtime(true);
 

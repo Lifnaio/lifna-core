@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Services\LocalDocker;
 use App\Services\TraefikRouter;
 use Illuminate\Console\Command;
 use Symfony\Component\Process\Process;
@@ -166,7 +167,7 @@ class CleanupTenantsCommand extends Command
 
     private function docker(array $args): array
     {
-        $process = new Process(array_merge([config('lifna.docker.binary')], $args));
+        $process = new Process(array_merge([LocalDocker::binary()], $args));
         $process->setTimeout(30);
         $process->run();
 
@@ -179,7 +180,7 @@ class CleanupTenantsCommand extends Command
 
     private function runDocker(array $args): void
     {
-        $process = new Process(array_merge([config('lifna.docker.binary')], $args));
+        $process = new Process(array_merge([LocalDocker::binary()], $args));
         $process->setTimeout(60);
         $process->run();
     }

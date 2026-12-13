@@ -120,6 +120,14 @@ class GitHubAppService
 
     private function privateKey(): ?string
     {
+        // Hosts with an ephemeral filesystem (Laravel Cloud) can't hold the PEM file, so it can come from the environment.
+        $encoded = config('lifna.github.app_private_key_base64');
+        if (is_string($encoded) && $encoded !== '') {
+            $key = base64_decode($encoded, true);
+
+            return is_string($key) && $key !== '' ? $key : null;
+        }
+
         $path = config('lifna.github.app_private_key_path');
         if (! is_string($path) || $path === '') {
             return null;
