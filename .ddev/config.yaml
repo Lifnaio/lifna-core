@@ -28,7 +28,7 @@ web_extra_daemons:
     # `queue:work` keeps one framework process warm instead of respawning a
     # `queue:work --once` child every few seconds. Restart DDEV after queue/job
     # code changes so the worker picks them up.
-    command: "bash /var/www/html/.ddev/scripts/ensure-docker-access.sh && php /var/www/html/artisan queue:work --queue=provisioning,deployments,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --memory=128"
+    command: "bash /var/www/html/.ddev/scripts/ensure-docker-access.sh && php /var/www/html/artisan queue:work --queue=provisioning,deployments,builds,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --memory=128"
     directory: /var/www/html
   - name: shell-broker
     # Runs in-place from services/shell-broker. install-shell-broker.sh runs `npm install`
@@ -160,6 +160,13 @@ web_environment:
   - LIFNA_RELEASES_S3_BUCKET=
   - LIFNA_RELEASES_S3_KEY=
   - LIFNA_RELEASES_S3_SECRET=
+  - LIFNA_RELEASE_BUILD_NETWORK=bridge
+  - LIFNA_RELEASE_BUILD_CPUS=2
+  - LIFNA_RELEASE_BUILD_MEMORY=2g
+  - LIFNA_RELEASE_BUILD_PIDS=1024
+  - LIFNA_RELEASE_BUILD_TIMEOUT=1200
+  - LIFNA_RELEASE_BUILD_STALE_MINUTES=30
+  - LIFNA_RELEASE_BUILD_WORKSPACE_PATH=
   - LIFNA_EXPORT_EXPIRY_HOURS=168
   - LIFNA_DELETION_RETENTION_DAYS=30
   - LIFNA_BUNNY_ENABLED=false

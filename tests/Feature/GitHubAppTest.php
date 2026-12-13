@@ -73,6 +73,27 @@ test('sites use a one-hour token scoped to their own repository when the app is 
     });
 });
 
+test('build tokens are read-only and cached apart from write tokens', function (): void {
+    configureGitHubApp();
+    $site = githubSite(['github_installation_id' => 42]);
+
+    Http::fakeSequence('https://api.github.com/app/installations/42/access_tokens')
+        ->push(['token' => 'ghs_read_only'], 201)
+        ->push(['token' => 'ghs_read_write'], 201);
+
+    $github = app(GitHubService::class);
+
+    expect($github->siteToken($site, readOnly: true))->toBe('ghs_read_only')
+        ->and($github->siteToken($site))->toBe('ghs_read_write')
+        ->and($github->siteToken($site, readOnly: true))->toBe('ghs_read_only');
+
+    $permissions = collect(Http::recorded())->map(fn (array $pair): mixed => $pair[0]['permissions'])->all();
+    expect($permissions)->toBe([
+        ['contents' => 'read'],
+        ['contents' => 'write', 'pull_requests' => 'write', 'checks' => 'read', 'statuses' => 'read'],
+    ]);
+});
+
 test('repository tokens are reused instead of minted on every call', function (): void {
     configureGitHubApp();
     $site = githubSite(['github_installation_id' => 42]);
