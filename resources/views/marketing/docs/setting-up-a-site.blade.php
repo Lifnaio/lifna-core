@@ -79,7 +79,8 @@
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">PHP</td>
                                 <td class="px-4 py-3 text-slate-600">8.4 and 8.5</td>
-                                <td class="px-4 py-3 text-slate-600">Choose during site creation or change later from Runtime settings. Existing sites on 8.3 keep running.</td>
+                                <td class="px-4 py-3 text-slate-600">Choose during site creation or change later from Runtime settings. Existing sites on 8.3
+                                    keep running.</td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Drupal package</td>

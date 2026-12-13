@@ -75,7 +75,8 @@
                                 <td class="px-4 py-3 font-semibold text-slate-950">PHP 8.3</td>
                                 <td class="px-4 py-3 text-slate-600">Existing sites only</td>
                                 <td class="px-4 py-3 text-slate-600">Security support until 31 Dec 2027.</td>
-                                <td class="px-4 py-3 text-slate-600">Sites already on 8.3 keep running while module, theme, or dependency upgrades are completed. New sites can't choose it.</td>
+                                <td class="px-4 py-3 text-slate-600">Sites already on 8.3 keep running while module, theme, or dependency upgrades are
+                                    completed. New sites can't choose it.</td>
                             </tr>
                         </tbody>
                     </table>
