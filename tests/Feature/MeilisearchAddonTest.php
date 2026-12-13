@@ -168,9 +168,9 @@ test('deleting an environment removes its meilisearch and index', function (): v
     @unlink($log);
 });
 
-test('owners can turn meilisearch on in site add-ons', function (): void {
+test('owners on a paid plan can turn meilisearch on in site add-ons', function (): void {
     $owner = User::factory()->create();
-    $site = Site::factory()->for($owner)->create();
+    $site = Site::factory()->for($owner)->create(['billing_status' => 'active']);
 
     $this->actingAs($owner)
         ->post(route('sites.addons', $site->slug), ['redis_enabled' => '0', 'meilisearch_enabled' => '1'])
@@ -183,7 +183,63 @@ test('owners can turn meilisearch on in site add-ons', function (): void {
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('name="meilisearch_enabled"', false)
-        ->assertSee('MEILISEARCH_URL');
+        ->assertSee('MEILISEARCH_URL')
+        ->assertSee('£10.00/mo')
+        ->assertDontSee('Available on paid plans');
+});
+
+test('free sites cannot turn meilisearch on', function (): void {
+    $owner = User::factory()->create();
+    $site = Site::factory()->for($owner)->create(['billing_status' => 'free']);
+
+    $this->actingAs($owner)
+        ->post(route('sites.addons', $site->slug), ['meilisearch_enabled' => '1'])
+        ->assertSessionHasErrors('meilisearch_enabled');
+
+    expect($site->fresh()->meilisearch_enabled)->toBeFalse();
+
+    $this->actingAs($owner)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Available on paid plans');
+});
+
+test('free sites can still save other add-ons and turn meilisearch off', function (): void {
+    $owner = User::factory()->create();
+    $site = Site::factory()->for($owner)->create(['billing_status' => 'free', 'meilisearch_enabled' => true]);
+
+    $this->actingAs($owner)
+        ->post(route('sites.addons', $site->slug), ['redis_enabled' => '1', 'meilisearch_enabled' => '0'])
+        ->assertSessionHasNoErrors();
+
+    expect($site->fresh()->meilisearch_enabled)->toBeFalse()
+        ->and($site->fresh()->redis_enabled)->toBeTrue();
+});
+
+test('meilisearch billing syncs a single stripe item that follows the toggle', function (): void {
+    config(['lifna.meilisearch.stripe_price_id' => 'price_meili']);
+    $calls = [];
+    $subscription = Mockery::mock();
+    $subscription->shouldReceive('hasPrice')->with('price_meili')->andReturn(false, true);
+    $subscription->shouldReceive('addPrice')->once()->with('price_meili', 1)->andReturnUsing(function () use (&$calls) {
+        $calls[] = 'add';
+    });
+    $subscription->shouldReceive('removePrice')->once()->with('price_meili')->andReturnUsing(function () use (&$calls) {
+        $calls[] = 'remove';
+    });
+    $user = Mockery::mock(User::class)->makePartial();
+    $user->shouldReceive('subscribed')->with('default')->andReturn(true);
+    $user->shouldReceive('subscription')->with('default')->andReturn($subscription);
+    $site = Mockery::mock(Site::class)->makePartial();
+    $site->shouldReceive('fresh')->andReturnSelf();
+    $site->shouldReceive('isBillingExempt')->andReturn(false);
+    $site->setRelation('user', $user);
+
+    $site->meilisearch_enabled = true;
+    expect(app(App\Services\SiteAddonService::class)->syncMeilisearch($site))->toBeTrue();
+    $site->meilisearch_enabled = false;
+    expect(app(App\Services\SiteAddonService::class)->syncMeilisearch($site))->toBeTrue()
+        ->and($calls)->toBe(['add', 'remove']);
 });
 
 test('other users cannot turn meilisearch on', function (): void {

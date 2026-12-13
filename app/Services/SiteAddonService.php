@@ -97,6 +97,18 @@ class SiteAddonService
             : ['level' => 'warning', 'message' => $message . ' Stripe billing sync is pending.'];
     }
 
+    /** Meilisearch is one flat-priced subscription item: quantity 1 while it's on. */
+    public function syncMeilisearch(Site $site): bool
+    {
+        $priceId = config('lifna.meilisearch.stripe_price_id');
+
+        return $this->syncStripeQuantity(
+            $site->fresh(['user']) ?? $site,
+            is_string($priceId) && $priceId !== '' ? $priceId : null,
+            $site->meilisearch_enabled ? 1 : 0,
+        );
+    }
+
     public function blockLabel(string $addon): string
     {
         return $addon === self::STORAGE

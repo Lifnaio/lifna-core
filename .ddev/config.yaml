@@ -196,6 +196,8 @@ web_environment:
   - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1
   - LIFNA_MEILISEARCH_MEMORY=512m
   - LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY=256Mb
+  - LIFNA_MEILISEARCH_PRICE=1000
+  - LIFNA_MEILISEARCH_STRIPE_PRICE_ID=
   # Shell broker — DDEV exposes container 9223 → host https port 9223 (see web_extra_exposed_ports).
   # The browser connects directly to the broker on the host; Laravel and the broker
   # share these secrets via the same env. Both safe to commit (dev-only values).
