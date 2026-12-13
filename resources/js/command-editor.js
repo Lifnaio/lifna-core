@@ -1,0 +1,138 @@
+const TOKEN = /(\s+)|("(?:[^"\\]|\\.)*"?|'[^']*'?)|(&&|\|\||[|;]|>>?|<)|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|([^\s"'|;&<>$]+|\$)/g;
+
+const escapeHtml = text => text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+export function highlightLine(line) {
+    if (line.trimStart().startsWith('#')) {
+        return `<span class="italic text-slate-500">${escapeHtml(line)}</span>`;
+    }
+
+    let html = '';
+    let expectCommand = true;
+    for (const match of line.matchAll(TOKEN)) {
+        const [text, space, string, operator, variable, word] = match;
+        if (space !== undefined) {
+            html += text;
+        } else if (string !== undefined) {
+            html += `<span class="text-sky-300">${escapeHtml(text)}</span>`;
+            expectCommand = false;
+        } else if (operator !== undefined) {
+            html += `<span class="text-slate-300">${escapeHtml(text)}</span>`;
+            expectCommand = true;
+        } else if (variable !== undefined) {
+            html += `<span class="text-violet-300">${escapeHtml(text)}</span>`;
+            expectCommand = false;
+        } else if (word !== undefined && expectCommand && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) {
+            html += `<span class="text-violet-300">${escapeHtml(text)}</span>`;
+        } else if (word !== undefined && expectCommand) {
+            html += `<span class="text-amber-300">${escapeHtml(text)}</span>`;
+            expectCommand = false;
+        } else if (word !== undefined && word.startsWith('-')) {
+            html += `<span class="text-pink-400">${escapeHtml(text)}</span>`;
+        } else {
+            html += `<span class="text-emerald-300">${escapeHtml(text)}</span>`;
+        }
+    }
+
+    return html;
+}
+
+function setUpEditor(root, onChange) {
+    const textarea = root.querySelector('textarea');
+    const rows = root.querySelector('[data-command-rows]');
+    const restore = document.querySelector(`[data-command-restore="${root.dataset.commandEditor}"]`);
+    const badge = document.querySelector(`[data-command-badge="${root.dataset.commandEditor}"]`);
+    const initial = textarea.value;
+    const fallback = root.dataset.default ?? '';
+
+    const render = () => {
+        const lines = textarea.value.split('\n');
+        const caretLine = document.activeElement === textarea ? textarea.value.slice(0, textarea.selectionStart).split('\n').length - 1 : -1;
+        rows.innerHTML = lines
+            .map((line, i) => {
+                const active = i === caretLine;
+                return `<div class="flex ${active ? 'bg-white/5' : ''}">`
+                    + `<span class="w-12 shrink-0 select-none pr-4 text-right ${active ? 'text-slate-200' : 'text-slate-500'}">${i + 1}</span>`
+                    + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-all px-4">${highlightLine(line) || '&#8203;'}</span>`
+                    + '</div>';
+            })
+            .join('');
+
+        const isDefault = textarea.value.replace(/\s+$/gm, '').trim() === fallback;
+        restore?.classList.toggle('hidden', isDefault || textarea.readOnly);
+        if (badge) {
+            badge.textContent = isDefault ? 'Lifna default' : 'Custom';
+            badge.classList.toggle('bg-slate-100', isDefault);
+            badge.classList.toggle('text-slate-700', isDefault);
+            badge.classList.toggle('bg-purple-100', !isDefault);
+            badge.classList.toggle('text-purple-800', !isDefault);
+        }
+    };
+
+    textarea.addEventListener('input', () => {
+        render();
+        onChange();
+    });
+    ['keyup', 'click', 'focus', 'blur'].forEach(event => textarea.addEventListener(event, render));
+    textarea.addEventListener('keydown', event => {
+        if (event.key === 'Tab' && !event.shiftKey && !textarea.readOnly) {
+            event.preventDefault();
+            textarea.setRangeText('    ', textarea.selectionStart, textarea.selectionEnd, 'end');
+            textarea.dispatchEvent(new Event('input'));
+        }
+        if (event.key === 's' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            textarea.form?.requestSubmit();
+        }
+    });
+    restore?.addEventListener('click', () => {
+        textarea.value = fallback;
+        textarea.dispatchEvent(new Event('input'));
+        textarea.focus();
+    });
+
+    render();
+
+    return {
+        dirty: () => textarea.value !== initial,
+        reset: () => {
+            textarea.value = initial;
+            render();
+        },
+    };
+}
+
+export function setUpCommandEditors(form) {
+    const bar = form.querySelector('[data-command-unsaved]');
+    const count = form.querySelector('[data-command-unsaved-count]');
+    let submitting = false;
+    let editors = [];
+
+    const update = () => {
+        const dirty = editors.filter(editor => editor.dirty()).length;
+        bar?.classList.toggle('hidden', dirty === 0);
+        bar?.classList.toggle('flex', dirty > 0);
+        if (count) {
+            count.textContent = `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}`;
+        }
+    };
+
+    editors = Array.from(form.querySelectorAll('[data-command-editor]')).map(root => setUpEditor(root, update));
+    form.querySelector('[data-command-reset]')?.addEventListener('click', () => {
+        editors.forEach(editor => editor.reset());
+        update();
+    });
+    form.addEventListener('submit', () => {
+        submitting = true;
+    });
+    window.addEventListener('beforeunload', event => {
+        if (!submitting && editors.some(editor => editor.dirty())) {
+            event.preventDefault();
+        }
+    });
+    update();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-command-form]').forEach(setUpCommandEditors);
+});

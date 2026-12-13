@@ -389,7 +389,7 @@ test('site settings can manage deploy build commands', function (): void {
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee('Build commands')
+        ->assertSee('Site-wide build steps')
         ->assertSee('Add build command')
         ->assertSee('cd web/themes/custom/custom_theme &amp;&amp; npm install &amp;&amp; npm run css', false);
 

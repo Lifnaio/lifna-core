@@ -45,6 +45,13 @@ abstract class SiteProvisioningService
     abstract public function runBuildCommand(Environment $env, string $command): array;
 
     /**
+     * Runs one of the environment's deploy commands in its own container, before it goes live.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function runDeployCommand(Environment $env, string $command): array;
+
+    /**
      * @param  array<string, string>  $packageVersions
      * @return array{success: bool, output: string, exit_code: int}
      */

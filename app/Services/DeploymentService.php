@@ -19,6 +19,7 @@ class DeploymentService
         private readonly ActionRecorder $recorder,
         private readonly BuildCommandRunner $buildCommandRunner,
         private readonly CdnPurgeService $cdnPurge,
+        private readonly EnvironmentCommandService $commands,
     ) {}
 
     /**
@@ -314,23 +315,50 @@ class DeploymentService
 
         $action->completeStep('prepare_release');
 
-        // Step 1: composer install
-        $action->startStep('composer', 35, 'Installing Composer dependencies...');
-        $deployment->appendLog('Running composer install...');
-        $result = $this->provisioner->runComposerInstall($env);
-        $steps[] = ['step' => 'composer_install', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
-        if (! $result['success']) {
-            $reason = $this->composerFailureReason($env, (string) $result['output']);
-            $deployment->appendLog('composer install FAILED: ' . $result['output']);
-            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
-            $this->failDeployment($deployment, $env, $reason);
-            $action->update(['log' => $deployment->log]);
-            $action->fail($reason . ': ' . trim(substr((string) $result['output'], 0, 350)));
+        // Step 1: build commands (Composer by default)
+        $action->startStep('build', 35, 'Running build commands...');
+        if ($env->hasCustomBuildCommands()) {
+            $deployment->appendLog('Running build commands...');
+            $build = $this->commands->runBuild(
+                $env,
+                function (string $line) use ($deployment): void {
+                    $deployment->appendLog($line);
+                },
+                function (string $message) use ($action): void {
+                    $action->progress(35, $message);
+                },
+            );
+            $steps = array_merge($steps, $build['steps']);
+            if (! $build['success']) {
+                $failedCommand = (string) $build['failed_command'];
+                $output = (string) (end($build['steps'])['output'] ?? '');
+                $reason = preg_match('/^composer\s+install\b/', $failedCommand) === 1
+                    ? $this->composerFailureReason($env, $output)
+                    : (string) $build['reason'];
+                $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
+                $this->failDeployment($deployment, $env, $reason);
+                $action->update(['log' => $deployment->log]);
+                $action->fail($reason . ': ' . trim(substr($output, 0, 350)));
 
-            return;
+                return;
+            }
+        } else {
+            $deployment->appendLog('Running composer install...');
+            $result = $this->provisioner->runComposerInstall($env);
+            $steps[] = ['step' => 'composer_install', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
+            if (! $result['success']) {
+                $reason = $this->composerFailureReason($env, (string) $result['output']);
+                $deployment->appendLog('composer install FAILED: ' . $result['output']);
+                $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
+                $this->failDeployment($deployment, $env, $reason);
+                $action->update(['log' => $deployment->log]);
+                $action->fail($reason . ': ' . trim(substr((string) $result['output'], 0, 350)));
+
+                return;
+            }
+            $deployment->appendLog($result['output']);
         }
-        $deployment->appendLog($result['output']);
-        $action->completeStep('composer');
+        $action->completeStep('build');
 
         $action->progress(45, 'Preparing Drupal runtime');
         $deployment->appendLog('Preparing Drupal runtime config...');
@@ -367,11 +395,15 @@ class DeploymentService
         $drupalReady = $bootstrap['success'] && stripos((string) $bootstrap['output'], 'Successful') !== false;
 
         if (! $drupalReady) {
-            $deployment->appendLog('Drupal not yet installed — skipping drush updb / cim / cr. Complete the browser installer at ' . $env->url);
+            $deployment->appendLog('Drupal not yet installed — skipping deploy commands. Complete the browser installer at ' . $env->url);
             $steps[] = ['step' => 'drupal_post_install', 'status' => 'skipped', 'reason' => 'Drupal not installed'];
-            $action->skipStep('updb');
-            $action->skipStep('cim');
-            $action->skipStep('cr');
+            if ($env->hasCustomDeployCommands()) {
+                $action->skipStep('deploy_commands');
+            } else {
+                $action->skipStep('updb');
+                $action->skipStep('cim');
+                $action->skipStep('cr');
+            }
             $action->startStep('health', 95, 'Running health checks...');
             $health = $this->provisioner->runHealthCheck($env);
             $steps[] = ['step' => 'health_check', 'status' => $health['success'] ? 'ok' : 'warning', 'message' => $health['message']];
@@ -403,6 +435,38 @@ class DeploymentService
             return;
         }
 
+        if ($env->hasCustomDeployCommands()) {
+            $action->startStep('deploy_commands', 60, 'Running deploy commands...');
+            $deployment->appendLog('Running deploy commands...');
+            $deploy = $this->commands->runDeploy(
+                $env,
+                function (string $line) use ($deployment): void {
+                    $deployment->appendLog($line);
+                },
+                function (string $message) use ($action): void {
+                    $action->progress(70, $message);
+                },
+            );
+            $steps = array_merge($steps, $deploy['steps']);
+            if (! $deploy['success']) {
+                $reason = (string) $deploy['reason'];
+                $this->failDeployment($deployment, $env, $reason);
+                $action->update(['log' => $deployment->log]);
+                $action->fail($reason);
+
+                return;
+            }
+            $purge = $this->cdnPurge->purgeAfterProductionChange($env);
+            if ($purge['attempted']) {
+                $deployment->appendLog($purge['message']);
+            }
+            $action->completeStep('deploy_commands');
+
+            $this->finishSuccessfulDeployment($deployment, $env, $site, $action, $steps, $targetGitHead);
+
+            return;
+        }
+
         // Step 3: drush updb
         $action->startStep('updb', 60, 'Applying database updates...');
         $deployment->appendLog('Running drush updb...');
@@ -424,8 +488,7 @@ class DeploymentService
         // and drush cim refuses to run on empty (it would delete everything).
         $action->startStep('cim', 75, 'Importing configuration...');
         $deployment->appendLog('Running drush cim...');
-        $hasConfig = $this->provisioner->runDrushCommand($env, 'php:eval "echo (count(glob(DRUPAL_ROOT.\"/../config/sync/*.yml\")) > 0) ? 1 : 0;"');
-        if (trim((string) $hasConfig['output']) === '1') {
+        if ($this->commands->configSyncHasFiles($env)) {
             $result = $this->provisioner->runDrushCommand($env, 'cim -y');
             $steps[] = ['step' => 'drush_cim', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
             if (! $result['success']) {
@@ -464,6 +527,12 @@ class DeploymentService
         }
         $action->completeStep('cr');
 
+        $this->finishSuccessfulDeployment($deployment, $env, $site, $action, $steps, $targetGitHead);
+    }
+
+    /** @param  array<int, array<string, mixed>>  $steps */
+    private function finishSuccessfulDeployment(Deployment $deployment, Environment $env, Site $site, Action $action, array $steps, ?string $targetGitHead): void
+    {
         // Step 6: Health check
         $action->startStep('health', 95, 'Running health checks...');
         $deployment->appendLog('Running health checks...');

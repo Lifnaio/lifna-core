@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvFileParser;
 use App\Services\EnvironmentCacheService;
+use App\Services\EnvironmentCommandService;
 use App\Services\EnvironmentService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
@@ -195,6 +196,51 @@ class EnvironmentController extends Controller
             'editUrl' => fn (string $key): string => route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]),
             'deleteUrl' => fn (string $key): string => route('environments.delete-env-var', [$site->slug, $env->slug, $key]),
         ]);
+    }
+
+    public function commands(Request $request, string $slug, string $envSlug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
+
+        return view('environments.commands', [
+            'site' => $site,
+            'env' => $env,
+            'canEdit' => $request->user()?->can('update', $site) ?? false,
+            'siteBuildSteps' => $site->buildCommands()->where('enabled', true)->orderBy('order')->get()
+                ->filter(fn (\App\Models\BuildCommand $command): bool => $command->appliesToEnvironment($env->type))
+                ->values(),
+        ]);
+    }
+
+    public function updateCommands(Request $request, string $slug, string $envSlug, EnvironmentCommandService $commands): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
+
+        $script = ['string', 'max:' . EnvironmentCommandService::MAX_LENGTH, function (string $attribute, mixed $value, \Closure $fail): void {
+            if (is_string($value) && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value) === 1) {
+                $fail('Commands can only contain printable text.');
+            } elseif (is_string($value) && count(EnvironmentCommandService::lines($value)) > EnvironmentCommandService::MAX_LINES) {
+                $fail('Use at most ' . EnvironmentCommandService::MAX_LINES . ' commands. Move longer scripts into a file in your repository.');
+            }
+        }];
+        $request->validate([
+            'build_commands' => ['present', 'nullable', ...$script],
+            'deploy_commands' => ['present', 'nullable', ...$script],
+        ]);
+
+        // An emptied editor arrives as null; it means "run nothing", not "use the defaults".
+        $changed = $commands->update(
+            $env,
+            $request->user(),
+            (string) ($request->input('build_commands') ?? ''),
+            (string) ($request->input('deploy_commands') ?? ''),
+        );
+
+        return redirect()->route('environments.commands', [$site->slug, $env->slug])
+            ->with('success', $changed ? "Saved. The new commands run on the next deploy to {$env->name}." : 'Nothing changed.');
     }
 
     public function setEnvVar(Request $request, string $slug, string $envSlug)

@@ -662,6 +662,21 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ], timeout: 900);
     }
 
+    /**
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function runDeployCommand(Environment $env, string $command): array
+    {
+        return $this->runProcess([
+            config('lifna.docker.binary'), 'exec',
+            '-u', 'www-data',
+            '-w', '/var/www/html',
+            '-e', 'HOME=/tmp',
+            $this->containerNameFor($env),
+            'sh', '-lc', $command,
+        ], timeout: 900);
+    }
+
     public function runComposerUpdate(Environment $env, array $packages): array
     {
         $packages = array_values(array_filter(array_unique($packages)));
