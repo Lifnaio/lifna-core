@@ -10,15 +10,21 @@ use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\DeploymentService;
+use App\Services\PreviewEnvironmentCleanupService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class GitHubWebhookController extends Controller
 {
-    public function handle(Request $request, DeploymentService $deployments): JsonResponse
+    public function handle(Request $request, DeploymentService $deployments, PreviewEnvironmentCleanupService $previews): JsonResponse
     {
+        if ($request->header('X-GitHub-Event') === 'pull_request') {
+            return $this->handlePullRequest($request, $previews);
+        }
+
         if ($request->header('X-GitHub-Event') !== 'push') {
             return response()->json(['ok' => true, 'ignored' => true]);
         }
@@ -79,6 +85,45 @@ class GitHubWebhookController extends Controller
         }
 
         return response()->json(['ok' => true, 'matched' => $matched]);
+    }
+
+    private function handlePullRequest(Request $request, PreviewEnvironmentCleanupService $previews): JsonResponse
+    {
+        if ($request->input('action') !== 'closed' || $request->input('pull_request.merged') !== true) {
+            return response()->json(['ok' => true, 'ignored' => true]);
+        }
+
+        $payload = $request->validate([
+            'number' => ['required', 'integer'],
+            'repository.full_name' => ['required', 'string', 'max:255'],
+            'pull_request.head.ref' => ['required', 'string', 'max:255'],
+            'pull_request.head.repo.full_name' => ['nullable', 'string', 'max:255'],
+            'pull_request.merged_at' => ['nullable', 'date'],
+        ]);
+
+        $repository = strtolower((string) $payload['repository']['full_name']);
+        $headRepository = strtolower((string) ($payload['pull_request']['head']['repo']['full_name'] ?? ''));
+
+        // A fork's branch can share a name with one of ours; its merge says nothing about our branch.
+        if ($headRepository !== $repository) {
+            return response()->json(['ok' => true, 'ignored' => true]);
+        }
+
+        $branch = (string) $payload['pull_request']['head']['ref'];
+        $mergedAt = isset($payload['pull_request']['merged_at']) ? Carbon::parse($payload['pull_request']['merged_at']) : null;
+        $queued = 0;
+
+        $sites = Site::query()
+            ->where('type', 'github')
+            ->where('git_provider', 'github')
+            ->get()
+            ->filter(fn (Site $site): bool => $this->repositoryMatches($site, $repository));
+
+        foreach ($sites as $site) {
+            $queued += $previews->queueForMergedPullRequest($site, $branch, (int) $payload['number'], $mergedAt);
+        }
+
+        return response()->json(['ok' => true, 'queued' => $queued]);
     }
 
     private function branchFromRef(string $ref): ?string

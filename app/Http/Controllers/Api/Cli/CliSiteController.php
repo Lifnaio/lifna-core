@@ -39,7 +39,7 @@ class CliSiteController extends Controller
 
     public function show(string $slug): JsonResponse
     {
-        $site = Site::where('slug', $slug)->with('environments')->firstOrFail();
+        $site = $this->findSite($slug);
         $this->authorize('view', $site);
 
         return response()->json(['site' => $this->sitePayload($site)]);
@@ -55,10 +55,10 @@ class CliSiteController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        $site = Site::where('slug', $slug)->firstOrFail();
+        $site = $this->findSite($slug);
         // Same bar as the browser shell: a shell is full filesystem and drush access.
         $this->authorize('update', $site);
-        $env = Environment::where('site_id', $site->id)->where('slug', $envSlug)->firstOrFail();
+        $env = $this->findEnvironment($site, $envSlug);
 
         $validated = $request->validate([
             'command' => ['nullable', 'array', 'min:1', 'max:200'],
@@ -82,6 +82,32 @@ class CliSiteController extends Controller
         }
 
         return response()->json($session);
+    }
+
+    private function findSite(string $slug): Site
+    {
+        $site = Site::where('slug', $slug)->with('environments')->first();
+        if (! $site instanceof Site) {
+            abort(response()->json(['error' => "No site `{$slug}`. Run `lifna sites` to list yours."], 404));
+        }
+
+        return $site;
+    }
+
+    // Only called after the site policy passed, so listing environments leaks nothing.
+    private function findEnvironment(Site $site, string $envSlug): Environment
+    {
+        $env = Environment::where('site_id', $site->id)->where('slug', $envSlug)->first();
+        if (! $env instanceof Environment) {
+            $targets = [];
+            foreach (Environment::where('site_id', $site->id)->orderBy('id')->get() as $candidate) {
+                $targets[] = $site->slug . '.' . $candidate->slug;
+            }
+            $targets = implode(', ', $targets);
+            abort(response()->json(['error' => "No environment `{$envSlug}` on {$site->slug}. Try: {$targets}."], 404));
+        }
+
+        return $env;
     }
 
     /**

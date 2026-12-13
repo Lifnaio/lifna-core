@@ -1,0 +1,256 @@
+<?php
+
+use App\Jobs\DeletePreviewEnvironmentJob;
+use App\Models\Action;
+use App\Models\Environment;
+use App\Models\Site;
+use App\Services\GitHubService;
+use App\Services\PreviewEnvironmentCleanupService;
+use Illuminate\Support\Facades\Queue;
+
+function mergedPullRequestPayload(string $branch = 'feature-search', array $overrides = []): array
+{
+    return array_replace_recursive([
+        'action' => 'closed',
+        'number' => 42,
+        'repository' => ['full_name' => 'acme/settle-railway'],
+        'pull_request' => [
+            'merged' => true,
+            'merged_at' => now()->toIso8601String(),
+            'head' => ['ref' => $branch, 'repo' => ['full_name' => 'acme/settle-railway']],
+        ],
+    ], $overrides);
+}
+
+function pullRequestWebhookHeaders(array $payload): array
+{
+    return [
+        'X-GitHub-Event' => 'pull_request',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($payload), 'test-github-secret'),
+    ];
+}
+
+function previewSite(): Site
+{
+    return Site::factory()->create([
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'https://github.com/acme/settle-railway.git',
+        'preview_env_count' => 1,
+    ]);
+}
+
+function previewEnvironment(Site $site, string $branch = 'feature-search', array $attributes = []): Environment
+{
+    return Environment::factory()->for($site)->create(array_merge([
+        'name' => $branch,
+        'slug' => $branch,
+        'type' => 'preview',
+        'branch' => $branch,
+    ], $attributes));
+}
+
+beforeEach(function (): void {
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+});
+
+test('merging a pull request queues deletion of its branch test environment', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $env = previewEnvironment($site);
+    $other = previewEnvironment($site, 'feature-other');
+    $payload = mergedPullRequestPayload();
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ok' => true, 'queued' => 1]);
+
+    Queue::assertPushedOn('provisioning', DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $env->id && $job->pullRequestNumber === 42);
+    Queue::assertNotPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $other->id);
+});
+
+test('the delete job removes the test environment and records why', function (): void {
+    $site = previewSite();
+    $env = previewEnvironment($site);
+
+    (new DeletePreviewEnvironmentJob($env->id, 42))->handle(app(PreviewEnvironmentCleanupService::class));
+
+    $action = Action::where('environment_id', $env->id)->where('type', 'environment_delete')->first();
+
+    expect($env->refresh()->trashed())->toBeTrue()
+        ->and($site->refresh()->preview_env_count)->toBe(0)
+        ->and($action->status)->toBe('success')
+        ->and($action->type_label)->toBe('Delete environment')
+        ->and($action->message)->toBe('Test environment feature-search deleted after pull request #42 was merged.')
+        ->and($action->metadata['pull_request_number'])->toBe(42);
+});
+
+test('the delete job waits while the test environment is deploying', function (): void {
+    $site = previewSite();
+    $env = previewEnvironment($site, attributes: ['status' => 'deploying']);
+
+    expect(app(PreviewEnvironmentCleanupService::class)->remove($env, 42))->toBeFalse()
+        ->and($env->refresh()->trashed())->toBeFalse();
+});
+
+test('closing a pull request without merging keeps the test environment', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    previewEnvironment($site);
+    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['merged' => false, 'merged_at' => null]]);
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ignored' => true]);
+
+    Queue::assertNothingPushed();
+});
+
+test('a merged pull request from a fork never deletes a same-named branch environment', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    previewEnvironment($site);
+    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['head' => ['repo' => ['full_name' => 'someone/settle-railway']]]]);
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ignored' => true]);
+
+    Queue::assertNothingPushed();
+});
+
+test('merging from a long-lived branch keeps environments on it', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    previewEnvironment($site, 'develop');
+    Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production', 'branch' => 'main']);
+    $payload = mergedPullRequestPayload('develop');
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['queued' => 0]);
+
+    Queue::assertNothingPushed();
+});
+
+test('a test environment created after the merge is kept', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    previewEnvironment($site);
+    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['merged_at' => now()->subDay()->toIso8601String()]]);
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['queued' => 0]);
+
+    Queue::assertNothingPushed();
+});
+
+test('a merged pull request for another repository is ignored', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    previewEnvironment($site);
+    $payload = mergedPullRequestPayload(overrides: [
+        'repository' => ['full_name' => 'other/repo'],
+        'pull_request' => ['head' => ['repo' => ['full_name' => 'other/repo']]],
+    ]);
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['queued' => 0]);
+
+    Queue::assertNothingPushed();
+});
+
+test('pull request webhooks need a valid signature', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    previewEnvironment($site);
+    $payload = mergedPullRequestPayload();
+
+    $this->postJson(route('api.github.webhook'), $payload, [
+        'X-GitHub-Event' => 'pull_request',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($payload), 'wrong-secret'),
+    ])->assertStatus(401);
+
+    Queue::assertNothingPushed();
+});
+
+test('the sweep deletes test environments whose merge webhook was missed', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $merged = previewEnvironment($site, 'feature-merged', ['created_at' => now()->subDays(2)]);
+    $open = previewEnvironment($site, 'feature-open', ['created_at' => now()->subDays(2)]);
+    $reused = previewEnvironment($site, 'feature-reused', ['created_at' => now()->subHour()]);
+
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('pullRequestsForBranch')->andReturnUsing(fn (Site $site, string $branch): array => match ($branch) {
+        'feature-merged' => [['number' => 7, 'state' => 'closed', 'merged_at' => now()->subDay()->toIso8601String()]],
+        'feature-open' => [
+            ['number' => 9, 'state' => 'open', 'merged_at' => null],
+            ['number' => 8, 'state' => 'closed', 'merged_at' => now()->subDay()->toIso8601String()],
+        ],
+        'feature-reused' => [['number' => 3, 'state' => 'closed', 'merged_at' => now()->subDays(30)->toIso8601String()]],
+        default => [],
+    });
+    app()->instance(GitHubService::class, $github);
+
+    $this->artisan('lifna:cleanup-merged-previews')
+        ->expectsOutput('Queued deletion of 1 test environment(s).')
+        ->assertSuccessful();
+
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, 1);
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $merged->id && $job->pullRequestNumber === 7);
+    expect($open->refresh()->trashed())->toBeFalse()
+        ->and($reused->refresh()->trashed())->toBeFalse();
+});
+
+test('the sweep dry run deletes nothing', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $env = previewEnvironment($site, 'feature-merged', ['created_at' => now()->subDays(2)]);
+
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('pullRequestsForBranch')->andReturn([['number' => 7, 'state' => 'closed', 'merged_at' => now()->subDay()->toIso8601String()]]);
+    app()->instance(GitHubService::class, $github);
+
+    $this->artisan('lifna:cleanup-merged-previews --dry-run')
+        ->expectsOutput("{$site->slug}/{$env->slug}: would delete (pull request #7 merged)")
+        ->assertSuccessful();
+
+    Queue::assertNothingPushed();
+});
+
+test('pull requests for a branch are read from the site repository', function (): void {
+    $site = previewSite();
+    $site->forceFill(['git_token' => Illuminate\Support\Facades\Crypt::encryptString('gho_site_token')])->save();
+    Illuminate\Support\Facades\Http::fake([
+        'https://api.github.com/repos/acme/settle-railway/pulls*' => Illuminate\Support\Facades\Http::response([
+            ['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z', 'head' => ['ref' => 'feature-search']],
+            ['number' => 6, 'state' => 'open', 'merged_at' => null, 'head' => ['ref' => 'other']],
+        ]),
+    ]);
+
+    expect(app(GitHubService::class)->pullRequestsForBranch($site, 'feature-search'))
+        ->toBe([['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z']]);
+
+    Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'head=acme%3Afeature-search')
+        && str_contains((string) $request->url(), 'state=all'));
+});
+
+test('an existing push-only repository webhook gains pull request events', function (): void {
+    $site = previewSite();
+    $site->forceFill(['git_token' => Illuminate\Support\Facades\Crypt::encryptString('gho_site_token')])->save();
+    Illuminate\Support\Facades\Http::fake([
+        'https://api.github.com/repos/acme/settle-railway/hooks?per_page=100' => Illuminate\Support\Facades\Http::response([
+            ['id' => 55, 'name' => 'web', 'events' => ['push'], 'config' => ['url' => route('api.github.webhook')]],
+        ]),
+        'https://api.github.com/repos/acme/settle-railway/hooks/55' => Illuminate\Support\Facades\Http::response(['id' => 55]),
+    ]);
+
+    expect(app(GitHubService::class)->ensurePushWebhookForSite($site))->toBeTrue();
+
+    Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
+        && $request->url() === 'https://api.github.com/repos/acme/settle-railway/hooks/55'
+        && $request['add_events'] === ['pull_request']);
+});

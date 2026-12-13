@@ -23,6 +23,9 @@ class GitHubAppService
         'statuses' => 'read',
     ];
 
+    /** Builds only ever read code, so their token cannot push even if a build script steals it. */
+    private const array READ_ONLY_PERMISSIONS = ['contents' => 'read'];
+
     public function isConfigured(): bool
     {
         return filled(config('lifna.github.app_id')) && $this->privateKey() !== null;
@@ -59,9 +62,9 @@ class GitHubAppService
         return is_int($id) ? $id : null;
     }
 
-    public function repositoryToken(int $installationId, string $fullName): string
+    public function repositoryToken(int $installationId, string $fullName, bool $readOnly = false): string
     {
-        $cacheKey = 'lifna:github-app-token:' . $installationId . ':' . strtolower($fullName);
+        $cacheKey = 'lifna:github-app-token:' . $installationId . ':' . strtolower($fullName) . ($readOnly ? ':read' : '');
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
             try {
@@ -77,7 +80,7 @@ class GitHubAppService
             ->withHeaders($this->headers())
             ->post(self::API_URL . '/app/installations/' . $installationId . '/access_tokens', [
                 'repositories' => [$repository],
-                'permissions' => self::PERMISSIONS,
+                'permissions' => $readOnly ? self::READ_ONLY_PERMISSIONS : self::PERMISSIONS,
             ]);
 
         $token = $response->json('token');
