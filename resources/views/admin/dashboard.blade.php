@@ -191,7 +191,7 @@
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        @foreach ([[route('admin.sites'), 'lucide:globe', 'All sites', 'Manage all hosted sites'], [route('admin.users'), 'lucide:users', 'Users', 'View and manage users'], [route('admin.interest'), 'lucide:mail-plus', 'Interest', 'Review early access leads'], [route('admin.discount-applications'), 'lucide:percent', 'Discount applications', 'Review agency discount requests']] as [$href, $icon, $title, $desc])
+        @foreach ([[route('admin.sites'), 'lucide:globe', 'All sites', 'Manage all hosted sites'], [route('admin.users'), 'lucide:users', 'Users', 'View and manage users'], [route('admin.servers'), 'lucide:server', 'Servers', 'Add and manage Pods'], [route('admin.interest'), 'lucide:mail-plus', 'Interest', 'Review early access leads'], [route('admin.discount-applications'), 'lucide:percent', 'Discount applications', 'Review agency discount requests']] as [$href, $icon, $title, $desc])
             <a href="{{ $href }}"
                 class="group bg-white rounded-2xl border border-slate-200 hover:border-purple-300 hover:shadow-md shadow-sm transition-all p-5 block focus:outline-none focus:ring-2 focus:ring-purple-500/30">
                 <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon>

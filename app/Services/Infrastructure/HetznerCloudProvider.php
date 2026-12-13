@@ -7,6 +7,7 @@ namespace App\Services\Infrastructure;
 use App\Models\Server;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 class HetznerCloudProvider implements ServerProvider
@@ -61,6 +62,75 @@ class HetznerCloudProvider implements ServerProvider
             return;
         }
         $this->assertOk($response, 'delete the server');
+    }
+
+    public function configured(): bool
+    {
+        $token = config('lifna.hetzner.api_token');
+
+        return is_string($token) && $token !== '';
+    }
+
+    /**
+     * Sizes and locations to offer when creating a Pod, cached because they rarely change.
+     *
+     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur: array<string, string>}>}
+     */
+    public function catalogue(): array
+    {
+        return Cache::remember('lifna.hetzner.catalogue', now()->addHour(), function (): array {
+            $locations = $this->client()->get('/locations', ['per_page' => 50]);
+            $this->assertOk($locations, 'list locations');
+            $types = $this->client()->get('/server_types', ['per_page' => 50]);
+            $this->assertOk($types, 'list server types');
+
+            $locationRows = [];
+            foreach ((array) $locations->json('locations', []) as $row) {
+                if (is_array($row) && is_string($row['name'] ?? null)) {
+                    $locationRows[] = ['name' => $row['name'], 'city' => $this->text($row['city'] ?? null), 'country' => $this->text($row['country'] ?? null)];
+                }
+            }
+
+            $typeRows = [];
+            foreach ((array) $types->json('server_types', []) as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                if (! is_string($row['name'] ?? null)) {
+                    continue;
+                }
+                if (($row['deprecation'] ?? null) !== null) {
+                    continue;
+                }
+                $prices = [];
+                foreach ((array) ($row['prices'] ?? []) as $price) {
+                    if (is_array($price) && is_string($price['location'] ?? null) && is_array($price['price_monthly'] ?? null)) {
+                        $prices[$price['location']] = number_format($this->number($price['price_monthly']['gross'] ?? null), 2);
+                    }
+                }
+                $typeRows[] = [
+                    'name' => $row['name'],
+                    'cores' => (int) $this->number($row['cores'] ?? null),
+                    'memory_gb' => $this->number($row['memory'] ?? null),
+                    'disk_gb' => (int) $this->number($row['disk'] ?? null),
+                    'architecture' => $this->text($row['architecture'] ?? null) ?: 'x86',
+                    'monthly_eur' => $prices,
+                ];
+            }
+            usort($typeRows, fn (array $a, array $b): int => [$a['cores'], $a['memory_gb']] <=> [$b['cores'], $b['memory_gb']]);
+
+            return ['locations' => $locationRows, 'server_types' => $typeRows];
+        });
+    }
+
+    private function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
+    }
+
+    private function number(mixed $value): float
+    {
+        return is_numeric($value) ? (float) $value : 0.0;
     }
 
     private function client(): PendingRequest

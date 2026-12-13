@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
+use App\Http\Controllers\Admin\AdminServerController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\Admin\AdminUserController;
@@ -284,6 +285,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
+        Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
+        Route::post('/servers', [AdminServerController::class, 'store'])->name('servers.store');
+        Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');
         Route::post('/support/{ticket}/reply', [AdminSupportController::class, 'reply'])->name('support.reply');

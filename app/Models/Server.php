@@ -44,6 +44,13 @@ class Server extends Model
 
     public const STATUSES = ['pending', 'active', 'degraded', 'offline', 'revoked'];
 
+    // The roles an operator picks when adding a Pod; placement matches environments to them.
+    public const ROLES = [
+        'production' => 'Production only',
+        'preview' => 'Previews and staging',
+        'shared' => 'Any environment',
+    ];
+
     protected $fillable = [
         'name', 'slug', 'pool', 'provider', 'status', 'agency_id',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
@@ -78,6 +85,23 @@ class Server extends Model
     public function isRevoked(): bool
     {
         return $this->status === 'revoked' || $this->revoked_at !== null;
+    }
+
+    public function roleLabel(): string
+    {
+        return self::ROLES[$this->pool] ?? ucfirst($this->pool);
+    }
+
+    /** Share of a resource in use from the last heartbeat, 0–100, or null before the first one. */
+    public function usagePercent(string $resource): ?int
+    {
+        $total = $this->capacity[$resource . '_bytes'] ?? null;
+        $used = $this->capacity[$resource . '_used_bytes'] ?? null;
+        if (! is_numeric($total) || ! is_numeric($used) || (float) $total <= 0) {
+            return null;
+        }
+
+        return (int) round(min(100, max(0, (float) $used / (float) $total * 100)));
     }
 
     /** @return HasMany<Environment, $this> */

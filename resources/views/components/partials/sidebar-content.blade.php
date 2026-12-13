@@ -259,6 +259,16 @@
                 </span>
                 <span class="truncate">Users</span>
             </a>
+            @php($adminServersActive = request()->routeIs('admin.servers*'))
+            <a href="{{ route('admin.servers') }}" @if ($adminServersActive) aria-current="page" @endif
+                class="{{ $navLinkBase }} {{ $adminServersActive ? $navLinkActive : $navLinkInactive }}">
+                <span aria-hidden="true"
+                    class="{{ $navMarkerBase }} {{ $adminServersActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                <span class="{{ $navIconBase }} {{ $adminServersActive ? $navIconActive : $navIconInactive }}">
+                    <iconify-icon icon="lucide:server" class="text-lg"></iconify-icon>
+                </span>
+                <span class="truncate">Servers</span>
+            </a>
             @php($adminInterestActive = request()->routeIs('admin.interest'))
             <a href="{{ route('admin.interest') }}" @if ($adminInterestActive) aria-current="page" @endif
                 class="{{ $navLinkBase }} {{ $adminInterestActive ? $navLinkActive : $navLinkInactive }}">
