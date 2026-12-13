@@ -45,6 +45,13 @@ abstract class SiteProvisioningService
     abstract public function runBuildCommand(Environment $env, string $command): array;
 
     /**
+     * Runs one of the environment's deploy commands in its own container, before it goes live.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function runDeployCommand(Environment $env, string $command): array;
+
+    /**
      * @param  array<string, string>  $packageVersions
      * @return array{success: bool, output: string, exit_code: int}
      */
@@ -139,7 +146,7 @@ abstract class SiteProvisioningService
      * Compare an env's running container with the current runner image tag. A
      * rebuilt image only reaches a tenant once its container is recreated.
      *
-     * @return array{success: bool, stale: bool, recreated: bool, output: string}
+     * @return array{success: bool, stale: bool, recreated: bool, skipped?: bool, output: string}
      */
     abstract public function refreshRunnerContainer(Environment $env, bool $recreate = false): array;
 

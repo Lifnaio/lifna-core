@@ -209,6 +209,45 @@ return [
         // Third-party code is too large and too full of test fixtures to content-scan usefully.
         'content_scan_skip' => ['vendor/', 'web/core/', 'core/', 'web/modules/contrib/', 'web/themes/contrib/', 'web/profiles/contrib/', 'web/libraries/', 'node_modules/'],
         'content_scan_max_bytes' => 2 * 1024 * 1024,
+        // Isolated build containers. Off lifna-net, no Docker socket, capped resources.
+        'build' => [
+            'network' => env('LIFNA_RELEASE_BUILD_NETWORK', 'bridge'),
+            'cpus' => env('LIFNA_RELEASE_BUILD_CPUS', '2'),
+            'memory' => env('LIFNA_RELEASE_BUILD_MEMORY', '2g'),
+            'pids' => (int) env('LIFNA_RELEASE_BUILD_PIDS', 1024),
+            'timeout_seconds' => (int) env('LIFNA_RELEASE_BUILD_TIMEOUT', 1200),
+            'stale_minutes' => (int) env('LIFNA_RELEASE_BUILD_STALE_MINUTES', 30),
+            'workspace_path' => env('LIFNA_RELEASE_BUILD_WORKSPACE_PATH') ?: storage_path('app/release-builds/exports'),
+        ],
+    ],
+    // Lifna Pod agent protocol (v1). Off until a Pod agent exists to talk to.
+    'pod' => [
+        'enabled' => (bool) env('LIFNA_POD_ENABLED', false),
+        'enrolment_token_ttl_minutes' => (int) env('LIFNA_POD_ENROLMENT_TTL_MINUTES', 15),
+        'clock_skew_seconds' => (int) env('LIFNA_POD_CLOCK_SKEW_SECONDS', 60),
+        'nonce_ttl_seconds' => (int) env('LIFNA_POD_NONCE_TTL_SECONDS', 300),
+        'heartbeat_interval_seconds' => (int) env('LIFNA_POD_HEARTBEAT_INTERVAL_SECONDS', 30),
+        'degraded_after_missed' => 3,
+        'offline_after_missed' => 10,
+        // URL new Pods enrol with; defaults to APP_URL. Must be https outside localhost.
+        'core_url' => env('LIFNA_POD_CORE_URL', env('APP_URL')),
+        // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows main.
+        'agent_version' => env('LIFNA_POD_AGENT_VERSION', 'latest'),
+        // Base64 Ed25519 secret key that signs every job sent to a Pod. Generate with `artisan lifna:pod-job-key`.
+        'job_signing_key' => env('LIFNA_POD_JOB_SIGNING_KEY'),
+        'job_lease_seconds' => (int) env('LIFNA_POD_JOB_LEASE_SECONDS', 120),
+        'job_poll_seconds' => (int) env('LIFNA_POD_JOB_POLL_SECONDS', 5),
+    ],
+
+    // Hetzner Cloud: Lifna-run Pod servers created through the API and joined by cloud-init.
+    'hetzner' => [
+        'api_token' => env('LIFNA_HETZNER_API_TOKEN'),
+        'api_url' => env('LIFNA_HETZNER_API_URL', 'https://api.hetzner.cloud/v1'),
+        'default_server_type' => env('LIFNA_HETZNER_SERVER_TYPE', 'cx33'),
+        'default_location' => env('LIFNA_HETZNER_LOCATION', 'fsn1'),
+        'image' => env('LIFNA_HETZNER_IMAGE', 'ubuntu-24.04'),
+        // Comma-separated names of SSH keys already uploaded to the Hetzner project.
+        'ssh_keys' => env('LIFNA_HETZNER_SSH_KEYS', ''),
     ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),

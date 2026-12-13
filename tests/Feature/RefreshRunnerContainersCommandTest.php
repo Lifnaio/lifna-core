@@ -100,3 +100,27 @@ test('refresh command fails when an environment cannot be checked', function ():
         ->expectsOutput('demo/main: Could not inspect lifna-demo-main')
         ->assertExitCode(1);
 });
+
+test('refresh command keeps going after an environment throws and reports skipped ones', function (): void {
+    $site = Site::factory()->create(['slug' => 'demo', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'main', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'pod', 'status' => 'active']);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+        {
+            if ($env->slug === 'main') {
+                throw new RuntimeException('docker unavailable');
+            }
+
+            return ['success' => true, 'stale' => false, 'recreated' => false, 'skipped' => true, 'output' => 'Runs on a Pod.'];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true])
+        ->expectsOutput('demo/main: docker unavailable')
+        ->expectsOutput('demo/pod: skipped. Runs on a Pod.')
+        ->assertExitCode(1);
+});

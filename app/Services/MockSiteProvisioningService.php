@@ -174,6 +174,17 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function runDeployCommand(Environment $env, string $command): array
+    {
+        Log::info("[MOCK] deploy command on {$env->name}: {$command}");
+
+        return [
+            'success' => true,
+            'output' => "[MOCK] deploy command completed: {$command}\n",
+            'exit_code' => 0,
+        ];
+    }
+
     public function runtimePhpVersion(Environment $env): ?string
     {
         return substr_count($env->php_version, '.') === 1 ? $env->php_version . '.0' : $env->php_version;

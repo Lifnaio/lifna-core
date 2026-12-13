@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Environment;
 use App\Services\SiteProvisioningService;
 use Illuminate\Console\Command;
+use Throwable;
 
 class RefreshRunnerContainersCommand extends Command
 {
@@ -33,7 +34,11 @@ class RefreshRunnerContainersCommand extends Command
         // One environment at a time, so only one tenant is restarting at any moment.
         foreach ($envs as $env) {
             $label = ($env->site->slug ?? "site {$env->site_id}") . "/{$env->slug}";
-            $result = $provisioner->refreshRunnerContainer($env, $recreate);
+            try {
+                $result = $provisioner->refreshRunnerContainer($env, $recreate);
+            } catch (Throwable $e) {
+                $result = ['success' => false, 'stale' => false, 'recreated' => false, 'output' => $e->getMessage()];
+            }
 
             if (! $result['success']) {
                 $failed++;
@@ -41,6 +46,8 @@ class RefreshRunnerContainersCommand extends Command
             } elseif ($result['recreated']) {
                 $recreated++;
                 $this->info("{$label}: recreated.");
+            } elseif ($result['skipped'] ?? false) {
+                $this->line("{$label}: skipped. {$result['output']}");
             } elseif ($result['stale']) {
                 $stale++;
                 $this->warn("{$label}: on an older runner image.");
