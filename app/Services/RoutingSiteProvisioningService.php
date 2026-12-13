@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
+use App\Models\Server;
 use App\Models\Site;
 use Illuminate\Support\Facades\Log;
 
@@ -19,6 +20,7 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         private readonly SiteProvisioningService $local,
         private readonly ExecutionTargetResolver $resolver,
         private readonly PodSiteProvisioningService $pod,
+        private readonly PodPlacementService $placement,
     ) {}
 
     /** Core's own provisioner, wrapped so Pod-hosted environments go to their Pod when the protocol is on. */
@@ -32,6 +34,7 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
             $local,
             new ExecutionTargetResolver($local, fn (): PodSiteProvisioningService => app(PodSiteProvisioningService::class)),
             app(PodSiteProvisioningService::class),
+            app(PodPlacementService::class),
         );
     }
 
@@ -42,6 +45,15 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
 
     public function createEnvironment(Site $site, Environment $env): bool
     {
+        // Only a brand-new environment is placed; one that already has a container stays where its data is.
+        if ($env->server_id === null && blank($env->server_path)) {
+            $server = $this->placement->choose($env);
+            if ($server instanceof Server) {
+                $env->update(['server_id' => $server->id]);
+                $env->setRelation('server', $server);
+            }
+        }
+
         return $this->resolver->for($env)->createEnvironment($site, $env);
     }
 
