@@ -179,7 +179,7 @@ class UsageService
 
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
             $filesBytes += $this->dockerDuBytes($env, '/var/www/html/web/sites/default/files');
-            if ($site->meilisearch_enabled) {
+            if ($site->meilisearch_enabled && $env instanceof Environment) {
                 $searchBytes += $this->meilisearchSizeBytes($env);
             }
 

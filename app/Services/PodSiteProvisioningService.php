@@ -341,6 +341,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         throw $this->unavailable('Release deploys');
     }
 
+    /** @return array<mixed> */
     public function syncCodebase(Environment $source, Environment $target): array
     {
         throw $this->unavailable('Codebase sync');

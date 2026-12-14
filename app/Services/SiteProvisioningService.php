@@ -149,7 +149,7 @@ abstract class SiteProvisioningService
     /** Includes sites.id, like the code volumes, so a recreated same-slug site never inherits an index. */
     public function meilisearchVolumeNameFor(Environment $env): string
     {
-        return 'lifna-' . $env->site->slug . '-' . $env->slug . '-' . $env->site_id . '-meilisearch-data';
+        return $this->containerNameFor($env) . '-' . $env->site_id . '-meilisearch-data';
     }
 
     public function meilisearchUrlFor(Environment $env): string

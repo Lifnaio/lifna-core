@@ -280,6 +280,7 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         return $this->resolver->for($env)->activateRelease($env, $archivePath);
     }
 
+    /** @return array<mixed> */
     public function syncCodebase(Environment $source, Environment $target): array
     {
         return $this->forPair($source, $target)->syncCodebase($source, $target);
