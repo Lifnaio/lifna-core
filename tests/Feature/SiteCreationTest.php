@@ -622,6 +622,21 @@ test('runner enforces site search and IP access controls', function (): void {
         ->toContain('Require ip');
 });
 
+test('runner disables PHP assertions for production environments only', function (): void {
+    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+    $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
+
+    expect($source)
+        ->toContain("'LIFNA_ENVIRONMENT_TYPE' => (string) \$env->type")
+        ->and($dockerfile)
+        ->toContain('zend.assertions = -1')
+        ->and($entrypoint)
+        ->toContain('"${LIFNA_ENVIRONMENT_TYPE}" != "production"')
+        ->toContain('zend.assertions = 1')
+        ->toContain('zend.assertions = -1');
+});
+
 test('customer can retry failed site provisioning', function (): void {
     Queue::fake();
 

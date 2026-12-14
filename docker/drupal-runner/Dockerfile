@@ -124,6 +124,11 @@ RUN echo "memory_limit = 1024M" > /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "upload_max_filesize = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "post_max_size = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini
 
+# Production-safe default: assertions compiled out. zend.assertions cannot be
+# raised from -1 at runtime, so the entrypoint re-enables them per container
+# for non-production environments instead.
+RUN echo "zend.assertions = -1" > /usr/local/etc/php/conf.d/lifna-assertions.ini
+
 # Healthcheck endpoint (cheap: HTTP 200 from Apache). First boot blocks in
 # composer create-project before Apache starts, so the start period must cover
 # a slow Drupal CMS scaffold on a small VPS. Check a Lifna-owned static file

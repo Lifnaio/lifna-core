@@ -346,6 +346,12 @@ class PodSiteProvisioningService extends SiteProvisioningService
         throw $this->unavailable('Git credential scrubbing');
     }
 
+    public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+    {
+        // The Pod builds and runs its own runner image, so Core's rebuild says nothing about it.
+        return ['success' => true, 'stale' => false, 'recreated' => false, 'skipped' => true, 'output' => 'Runs on a Pod.'];
+    }
+
     public function unsupportedSiteReason(Site $site): ?string
     {
         if (filled($site->git_remote_url)) {

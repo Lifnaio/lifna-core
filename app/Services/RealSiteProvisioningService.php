@@ -239,6 +239,7 @@ SH;
             'LIFNA_SITE_NAME' => (string) $site->name,
             'LIFNA_SITE_URL' => $url,
             'LIFNA_PHP_VERSION' => $this->phpVersionFor($env),
+            'LIFNA_ENVIRONMENT_TYPE' => (string) $env->type,
             'LIFNA_REDIS_ENABLED' => $site->redis_enabled ? '1' : '0',
             'LIFNA_EMAIL_SENDING_ENABLED' => $site->email_sending_enabled ? '1' : '0',
             'LIFNA_HIDE_FROM_SEARCH_ENGINES' => $site->hide_from_search_engines ? '1' : '0',
@@ -1412,6 +1413,45 @@ SH;
             'token_in_container_env' => $tokenInEnv,
             'recreated' => $recreated,
             'output' => trim((string) $reset['output']),
+        ];
+    }
+
+    public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => 'Missing site.'];
+        }
+
+        $docker = LocalDocker::binary();
+        $container = $this->containerName($site, $env);
+        $image = $this->runnerImageFor($env);
+
+        $running = $this->runProcess([$docker, 'inspect', '--format', '{{.Image}}', $container], timeout: 15);
+        if (! $running['success']) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect {$container}: " . trim((string) $running['output'])];
+        }
+
+        $current = $this->runProcess([$docker, 'image', 'inspect', '--format', '{{.Id}}', $image], timeout: 15);
+        if (! $current['success']) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect image {$image}: " . trim((string) $current['output'])];
+        }
+
+        if (trim((string) $running['output']) === trim((string) $current['output'])) {
+            return ['success' => true, 'stale' => false, 'recreated' => false, 'output' => "{$container} runs the current {$image}."];
+        }
+
+        if (! $recreate) {
+            return ['success' => true, 'stale' => true, 'recreated' => false, 'output' => "{$container} runs an older {$image}."];
+        }
+
+        $recreated = $this->createEnvironment($site, $env);
+
+        return [
+            'success' => $recreated,
+            'stale' => ! $recreated,
+            'recreated' => $recreated,
+            'output' => $recreated ? "{$container} recreated on the current {$image}." : ($env->fresh()?->health_message ?: "Failed to recreate {$container}."),
         ];
     }
 

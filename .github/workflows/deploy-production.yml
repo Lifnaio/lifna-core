@@ -164,7 +164,8 @@ jobs:
     concurrency:
       group: production-deploy
       cancel-in-progress: false
-    timeout-minutes: 30
+    # Recreating tenant containers one by one after a runner change adds to the deploy.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -686,5 +687,13 @@ jobs:
             smoke_check
 
             trap - EXIT
+
+            # The runner image was rebuilt above, but tenants keep the old one until
+            # their container is recreated. This runs after the rollback trap is
+            # cleared so one tenant failing to come back never rolls back the app.
+            echo "==> Recreating tenant containers on the new Drupal runner image"
+            php artisan lifna:refresh-runner-containers --recreate \
+              || echo "WARNING: some tenant containers were not recreated; see output above. Retry with php artisan lifna:refresh-runner-containers --recreate."
+
             echo "==> Production deploy complete"
           REMOTE
