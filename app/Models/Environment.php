@@ -110,6 +110,25 @@ class Environment extends Model
         return $this->hasMany(Action::class)->latest();
     }
 
+    /** @return HasMany<ErrorIssue, $this> */
+    public function errorIssues(): HasMany
+    {
+        return $this->hasMany(ErrorIssue::class);
+    }
+
+    public function errorTrackingKey(): string
+    {
+        $key = config('app.key');
+        $key = is_string($key) ? $key : 'lifna';
+
+        return hash_hmac('sha256', 'lifna-error-tracking:environment:' . $this->id, $key);
+    }
+
+    public function validErrorTrackingKey(?string $token): bool
+    {
+        return filled($token) && hash_equals($this->errorTrackingKey(), $token);
+    }
+
     public function latestDeployment(): HasOne
     {
         return $this->hasOne(Deployment::class)->latestOfMany();

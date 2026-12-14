@@ -73,6 +73,13 @@ return [
     'features' => [
         'site_tasks' => (bool) env('LIFNA_SITE_TASKS_ENABLED', false),
     ],
+    'error_tracking' => [
+        'enabled' => (bool) env('LIFNA_ERROR_TRACKING_ENABLED', false),
+        // Events past this are only counted on their issue, never stored, so a
+        // crash loop can't fill the database or flood the owner's inbox.
+        'events_per_hour' => (int) env('LIFNA_ERROR_TRACKING_EVENTS_PER_HOUR', 500),
+        'retention_days' => (int) env('LIFNA_ERROR_TRACKING_RETENTION_DAYS', 30),
+    ],
     'admin' => [
         'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
         'password' => env('ADMIN_PASSWORD'),

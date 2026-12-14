@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\CdnPurgeController;
 use App\Http\Controllers\Api\Cli\CliAuthController;
 use App\Http\Controllers\Api\Cli\CliSiteController;
 use App\Http\Controllers\Api\DdevEnvironmentController;
+use App\Http\Controllers\Api\ErrorIngestController;
 use App\Http\Controllers\Api\Pod\PodController;
 use App\Http\Controllers\Api\Pod\PodJobController;
 use App\Http\Controllers\Mcp\McpController;
@@ -20,6 +21,11 @@ Route::post('github/webhook', [GitHubWebhookController::class, 'handle'])
 Route::post('lifna/v1/sites/{site}/cdn/purge', [CdnPurgeController::class, 'store'])
     ->middleware('throttle:60,1')
     ->name('api.lifna.cdn.purge');
+
+// Called by the error reporter in tenant Drupal containers. Per-environment
+// volume limits live in ErrorTrackingService, since tenants share an egress IP.
+Route::post('lifna/v1/environments/{environment}/errors', [ErrorIngestController::class, 'store'])
+    ->name('api.lifna.errors.store');
 
 Route::prefix('ddev/v1/sites/{siteSlug}/environments/{envSlug}')
     ->name('api.ddev.environments.')
