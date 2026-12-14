@@ -186,7 +186,9 @@ test('operations pods do not support yet stop instead of running on core docker'
     $env = podHostedEnvironment();
 
     expect(fn () => app(SiteProvisioningService::class)->runComposerInstall($env))
-        ->toThrow(ServerExecutionUnavailableException::class, 'not available for environments on Pods yet');
+        ->toThrow(ServerExecutionUnavailableException::class, 'not available for environments on Pods yet')
+        ->and(fn () => app(SiteProvisioningService::class)->runDeployCommand($env, 'drush cr'))
+        ->toThrow(ServerExecutionUnavailableException::class, 'Deploy commands');
 });
 
 test('the job runner returns a finished job and cancels one that runs out of time', function (): void {
