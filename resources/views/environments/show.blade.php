@@ -518,6 +518,18 @@
                             <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
                         </span>
                     </a>
+                    @php($workerCount = $env->workers()->count())
+                    <a href="{{ route('environments.workers', [$site->slug, $env->slug]) }}" data-workers-link
+                        class="mt-2 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm transition-colors hover:border-purple-200 hover:bg-purple-50/50">
+                        <span class="flex items-center gap-2 font-semibold text-slate-800">
+                            <iconify-icon icon="lucide:cog" class="text-base text-slate-500"></iconify-icon>
+                            Workers and scheduled jobs
+                        </span>
+                        <span class="flex items-center gap-1.5">
+                            <x-badge :tone="$workerCount > 0 ? 'purple' : 'neutral'">{{ $workerCount > 0 ? $workerCount : 'None' }}</x-badge>
+                            <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
+                        </span>
+                    </a>
                 </section>
 
                 <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

@@ -51,6 +51,9 @@ Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyFiveMinutes()-
 // Refresh tenant health so installed sites stop showing stale installer state.
 Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping()->when($usesLocalDocker);
 
+// Customers' own scheduled jobs (Workers page); each run is queued so a slow one never delays the rest
+Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOverlapping();
+
 // Run Drupal cron on every production environment every 15 minutes
 Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping()->when($usesLocalDocker);
 

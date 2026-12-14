@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Cron\CronExpression;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A background process for one environment. Queue and custom workers run continuously in
+ * their own containers beside the environment's; schedules are run by Lifna's scheduler
+ * inside the environment's container at the times their cron expression names.
+ *
+ * @property int $id
+ * @property int $environment_id
+ * @property string $name
+ * @property string $type
+ * @property list<string>|null $queues
+ * @property string|null $command
+ * @property string|null $schedule
+ * @property int $time_limit
+ * @property int $sleep
+ * @property int $processes
+ * @property bool $enabled
+ * @property \Illuminate\Support\Carbon|null $last_run_at
+ * @property bool|null $last_run_ok
+ * @property string|null $last_run_output
+ */
+class EnvironmentWorker extends Model
+{
+    /** @use HasFactory<\Database\Factories\EnvironmentWorkerFactory> */
+    use HasFactory;
+
+    public const array TYPES = ['queue', 'custom', 'schedule'];
+
+    public const int MAX_PROCESSES_PER_ENVIRONMENT = 10;
+
+    public const int MAX_PER_ENVIRONMENT = 20;
+
+    protected $fillable = [
+        'environment_id', 'name', 'type', 'queues', 'command', 'schedule',
+        'time_limit', 'sleep', 'processes', 'enabled',
+        'last_run_at', 'last_run_ok', 'last_run_output',
+    ];
+
+    #[\Override]
+    protected function casts(): array
+    {
+        return [
+            'queues' => 'array',
+            'time_limit' => 'integer',
+            'sleep' => 'integer',
+            'processes' => 'integer',
+            'enabled' => 'boolean',
+            'last_run_at' => 'datetime',
+            'last_run_ok' => 'boolean',
+        ];
+    }
+
+    /** @return BelongsTo<Environment, $this> */
+    public function environment(): BelongsTo
+    {
+        return $this->belongsTo(Environment::class);
+    }
+
+    public function isSchedule(): bool
+    {
+        return $this->type === 'schedule';
+    }
+
+    public function isContinuous(): bool
+    {
+        return ! $this->isSchedule();
+    }
+
+    /** What one run executes. A continuous worker runs it again `sleep` seconds after it exits. */
+    public function commandLine(): string
+    {
+        if ($this->type !== 'queue') {
+            return trim((string) $this->command);
+        }
+
+        $timeLimit = $this->time_limit > 0 ? " --time-limit={$this->time_limit}" : '';
+
+        return collect($this->queues ?? [])
+            ->map(fn (string $queue): string => "drush queue:run {$queue}{$timeLimit}")
+            ->join(' && ');
+    }
+
+    public function isDue(?\DateTimeInterface $at = null): bool
+    {
+        return $this->isSchedule() && filled($this->schedule) && (new CronExpression((string) $this->schedule))->isDue($at ?? now());
+    }
+
+    public function nextRunAt(): ?\DateTimeInterface
+    {
+        if (! $this->isSchedule() || blank($this->schedule) || ! CronExpression::isValidExpression((string) $this->schedule)) {
+            return null;
+        }
+
+        return (new CronExpression((string) $this->schedule))->getNextRunDate(now());
+    }
+
+    public function runsDrupalCron(): bool
+    {
+        return preg_match('/(?:^|[\s;&|\/])drush\s+(?:core:)?cron(?![\w:-])/', (string) $this->command) === 1;
+    }
+
+    public function typeLabel(): string
+    {
+        return match ($this->type) {
+            'queue' => 'Queue worker',
+            'schedule' => 'Scheduled job',
+            default => 'Custom process',
+        };
+    }
+}

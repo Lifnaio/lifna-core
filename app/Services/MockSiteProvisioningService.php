@@ -185,6 +185,33 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function syncWorkers(Environment $env, bool $restart = false): array
+    {
+        $count = $env->status === 'paused' ? 0 : (int) $env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->sum('processes');
+        Log::info("[MOCK] syncing {$count} worker processes on {$env->name}" . ($restart ? ' (restart)' : ''));
+
+        return ['success' => true, 'output' => "[MOCK] {$count} worker processes running", 'exit_code' => 0];
+    }
+
+    public function removeWorkers(Environment $env): array
+    {
+        return ['success' => true, 'output' => '[MOCK] workers removed', 'exit_code' => 0];
+    }
+
+    public function workerStatuses(Environment $env): array
+    {
+        if ($env->status === 'paused') {
+            return [];
+        }
+
+        $statuses = [];
+        foreach ($env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->get() as $worker) {
+            $statuses[$worker->id] = array_fill(1, $worker->processes, 'running');
+        }
+
+        return $statuses;
+    }
+
     public function runtimePhpVersion(Environment $env): ?string
     {
         return substr_count($env->php_version, '.') === 1 ? $env->php_version . '.0' : $env->php_version;

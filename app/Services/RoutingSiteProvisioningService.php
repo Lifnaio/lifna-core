@@ -136,6 +136,21 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         return $this->resolver->for($env)->runDeployCommand($env, $command);
     }
 
+    public function syncWorkers(Environment $env, bool $restart = false): array
+    {
+        return $this->resolver->for($env)->syncWorkers($env, $restart);
+    }
+
+    public function removeWorkers(Environment $env): array
+    {
+        return $this->resolver->for($env)->removeWorkers($env);
+    }
+
+    public function workerStatuses(Environment $env): array
+    {
+        return $this->resolver->for($env)->workerStatuses($env);
+    }
+
     public function updateComposerConstraints(Environment $env, array $packageVersions): array
     {
         return $this->resolver->for($env)->updateComposerConstraints($env, $packageVersions);

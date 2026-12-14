@@ -52,6 +52,25 @@ abstract class SiteProvisioningService
     abstract public function runDeployCommand(Environment $env, string $command): array;
 
     /**
+     * Brings the environment's continuous workers in line with its enabled queue and custom
+     * workers: starts missing ones, replaces changed ones and removes the rest. $restart
+     * replaces every worker, so long-running processes pick up newly deployed code.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function syncWorkers(Environment $env, bool $restart = false): array;
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    abstract public function removeWorkers(Environment $env): array;
+
+    /**
+     * Container state of each running worker process, keyed by worker id then process number.
+     *
+     * @return array<int, array<int, string>>
+     */
+    abstract public function workerStatuses(Environment $env): array;
+
+    /**
      * @param  array<string, string>  $packageVersions
      * @return array{success: bool, output: string, exit_code: int}
      */
