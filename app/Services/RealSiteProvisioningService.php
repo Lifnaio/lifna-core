@@ -19,6 +19,73 @@ use Symfony\Component\Process\Process;
  */
 class RealSiteProvisioningService extends SiteProvisioningService
 {
+    /**
+     * Swaps the code tree for a release streamed on stdin. The old tree moves aside
+     * first so a failed swap can be put back; data paths then move from the old tree
+     * into the new one, which is a rename on the same volume, never a copy.
+     */
+    private const string RELEASE_ACTIVATION_SCRIPT = <<<'SH'
+root="$1"
+incoming="$root/.lifna-release-incoming"
+previous="$root/.lifna-release-previous"
+fail() { echo "$1" >&2; exit 1; }
+others() { find "$root" -mindepth 1 -maxdepth 1 ! -name .lifna-release-incoming ! -name .lifna-release-previous "$@"; }
+
+[ -e "$previous" ] && fail "An earlier release activation did not finish: $previous still holds the old code and data. Restore it before deploying again."
+rm -rf "$incoming"
+mkdir -p "$incoming" || fail "Could not create the release staging directory."
+tar -xzf - -C "$incoming" --no-same-owner || { rm -rf "$incoming"; fail "The release archive could not be extracted. Nothing changed."; }
+found=0
+for f in composer.json index.php web/index.php public_html/index.php docroot/index.php; do [ -f "$incoming/$f" ] && found=1; done
+[ "$found" = 1 ] || { rm -rf "$incoming"; fail "The release has no composer.json or index.php, so it was not activated. Nothing changed."; }
+chown -R www-data:www-data "$incoming" 2>/dev/null || echo "Warning: could not hand the release files to www-data."
+
+mkdir "$previous" || { rm -rf "$incoming"; fail "Could not set the current code aside. Nothing changed."; }
+if ! others -exec mv -t "$previous" {} +; then
+    find "$previous" -mindepth 1 -maxdepth 1 -exec mv -t "$root" {} +
+    rmdir "$previous"; rm -rf "$incoming"
+    fail "Could not set the current code aside. Nothing changed."
+fi
+if ! find "$incoming" -mindepth 1 -maxdepth 1 -exec mv -t "$root" {} +; then
+    others -exec rm -rf {} +
+    find "$previous" -mindepth 1 -maxdepth 1 -exec mv -t "$root" {} +
+    rmdir "$previous"; rm -rf "$incoming"
+    fail "Could not move the release into place. The previous code was put back."
+fi
+rmdir "$incoming"
+
+status=0
+keep() {
+    [ -e "$previous/$1" ] || [ -L "$previous/$1" ] || return 0
+    rm -rf "$root/$1" && mkdir -p "$(dirname "$root/$1")" && mv "$previous/$1" "$root/$1" || status=1
+}
+keep_if_missing() { [ -e "$root/$1" ] || keep "$1"; }
+
+for p in .git db private private_files backups .env; do keep "$p"; done
+for p in "$previous"/.env.* "$previous"/.lifna-*; do
+    [ -e "$p" ] || continue
+    case "${p##*/}" in .env.example|.env.dist|.env.sample) continue ;; esac
+    keep "${p#"$previous"/}"
+done
+for sites in "$previous"/sites "$previous"/*/sites; do
+    [ -d "$sites" ] || continue
+    for site in "$sites"/*/; do
+        [ -d "$site" ] || continue
+        rel="${site#"$previous"/}"; rel="${rel%/}"
+        keep "$rel/files"
+        keep "$rel/private"
+        keep "$rel/settings.local.php"
+        keep "$rel/lifna.settings.php"
+        keep_if_missing "$rel/settings.php"
+        keep_if_missing "$rel/services.yml"
+    done
+done
+
+[ "$status" = 0 ] || fail "The release is live, but some uploaded files or settings could not be moved back from $previous. It was kept; restore it before deploying again."
+rm -rf "$previous"
+echo "Release activated."
+SH;
+
     public function provisionSite(Site $site): bool
     {
         Log::info("[REAL] Provisioning site: {$site->slug}");
@@ -1373,6 +1440,20 @@ SH,
         return $this->runComposerInstall($target);
     }
 
+    public function activateRelease(Environment $env, string $archivePath): array
+    {
+        if (! is_file($archivePath)) {
+            return ['success' => false, 'output' => "Release archive missing: {$archivePath}", 'exit_code' => 1];
+        }
+
+        // Root, because the swap renames directories the web user may not own and
+        // re-owns the new code; the archive itself is already signature-checked.
+        return $this->streamFromFile($archivePath, [
+            config('lifna.docker.binary'), 'exec', '-i', '-u', 'root', $this->containerNameFor($env),
+            'sh', '-c', self::RELEASE_ACTIVATION_SCRIPT, 'sh', '/var/www/html',
+        ], timeout: 600);
+    }
+
     /** Pipe one process's stdout to another's stdin (in-PHP, no shell pipe needed). */
     private function pipeBetweenContainers(array $producerArgs, array $consumerArgs, int $timeout): array
     {
@@ -1656,6 +1737,7 @@ SH,
     }
 
     /** Pipe a host file to a process's stdin and capture stdout/stderr to log. */
+    /** @return array{success: bool, output: string, exit_code: int} */
     private function streamFromFile(string $inputPath, array $args, int $timeout): array
     {
         $fp = fopen($inputPath, 'rb');

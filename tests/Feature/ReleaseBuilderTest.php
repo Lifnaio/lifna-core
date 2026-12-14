@@ -336,6 +336,31 @@ test('the build command publishes a release when enabled', function (): void {
     expect(Release::query()->sole()->source_commit)->toBe($this->repo['second']);
 });
 
+test('a branch resolves to its current commit without the credential reaching argv', function (): void {
+    $commit = app(ReleaseBuilder::class)->resolveCommit($this->site, 'main');
+
+    $call = collect(buildDockerCalls($this->root))->first(fn (array $call): bool => in_array('ls-remote', $call['argv'], true));
+    expect($commit)->toBe($this->repo['second'])
+        ->and($call['credential'])->toContain('Authorization: Basic')
+        ->and(implode(' ', $call['argv']))->not->toContain(BUILD_TEST_TOKEN)
+        ->and($call['argv'])->toContain('--cap-drop');
+});
+
+test('a full commit SHA resolves to itself and bad branch names are refused', function (): void {
+    $builder = app(ReleaseBuilder::class);
+
+    expect($builder->resolveCommit($this->site, strtoupper((string) $this->repo['first'])))->toBe($this->repo['first'])
+        ->and(fn (): string => $builder->resolveCommit($this->site, '--upload-pack=evil'))->toThrow(ReleaseArtifactException::class, 'not a valid branch name')
+        ->and(fn (): string => $builder->resolveCommit($this->site, 'missing-branch'))->toThrow(ReleaseArtifactException::class, 'Could not find branch missing-branch')
+        ->and(buildDockerCalls($this->root))->toHaveCount(1);
+});
+
+test('built releases record the environment type they were built for', function (): void {
+    $release = app(ReleaseBuilder::class)->build($this->site, $this->repo['second'], 'main', 'staging');
+
+    expect($release->provenance['environment_type'])->toBe('staging');
+});
+
 test('an environment\'s build commands replace the default install and are fingerprinted in the signed manifest', function (): void {
     $commands = "# theme\nmkdir -p web/themes/dist\necho built > web/themes/dist/app.css";
 
