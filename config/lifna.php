@@ -262,6 +262,9 @@ return [
         'job_signing_key' => env('LIFNA_POD_JOB_SIGNING_KEY'),
         'job_lease_seconds' => (int) env('LIFNA_POD_JOB_LEASE_SECONDS', 120),
         'job_poll_seconds' => (int) env('LIFNA_POD_JOB_POLL_SECONDS', 5),
+        // Pods serve environments publicly through their own Traefik once an ACME email is set.
+        'router_image' => env('LIFNA_POD_ROUTER_IMAGE', 'traefik:v3.6'),
+        'acme_email' => env('LIFNA_POD_ACME_EMAIL'),
     ],
 
     // Hetzner Cloud: Lifna-run Pod servers created through the API and joined by cloud-init.

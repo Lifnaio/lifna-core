@@ -89,4 +89,10 @@ Keep three in step with production when you move traffic over:
 3. Import a production database dump into the Cloud database, with the same `APP_KEY`.
 4. Move DNS for `app.lifna.io`, then add it as a custom domain in Laravel Cloud.
 
-Until Pods can run every operation (create, deploy, git, backups, routing, shell), customer sites must stay on a host with `LIFNA_LOCAL_DOCKER=true`.
+Until Pods can run every operation (create, deploy, git, backups, shell), existing customer sites must stay on a host with `LIFNA_LOCAL_DOCKER=true`.
+
+## Serving sites from Pods
+
+Set `LIFNA_POD_ENABLED=true` and `LIFNA_POD_ACME_EMAIL` to the address Let's Encrypt should write to. Each Pod then runs a Traefik router on ports 80 and 443 and gets certificates for its environments. `LIFNA_POD_ROUTER_IMAGE` pins the Traefik version.
+
+Environment hostnames are `<site>.<domain>`, `develop.<site>.<domain>` and `<env>.<site>.<domain>`. Point them at the Pod's public IP in DNS before creating the environment, or the certificate request fails. With a single Pod, a wildcard `*.<domain>` record covers production. A wildcard only matches one label, so a site with more environments also needs `*.<site>.<domain>`.

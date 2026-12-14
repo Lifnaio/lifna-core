@@ -119,6 +119,28 @@ test('creating a pod environment sends the full runtime spec and records where i
         ->and($env->url)->toContain('acme.');
 });
 
+test('pod environments ask for public routing once an ACME email is set', function (): void {
+    config(['lifna.pod.acme_email' => 'ops@example.com', 'lifna.pod.router_image' => 'traefik:v3.6']);
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.ensure'] = ['success' => true, 'result' => ['docroot' => '/var/www/html/web', 'healthy' => true]];
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+
+    $params = $this->runner->calls[0]['params'];
+    expect($params['routing'])->toBe(['image' => 'traefik:v3.6', 'acme_email' => 'ops@example.com'])
+        ->and($params['labels']['traefik.http.routers.lifna-acme-main.tls.certresolver'])->toBe('letsencrypt');
+});
+
+test('pod environments are not routed publicly without an ACME email', function (): void {
+    config(['lifna.pod.acme_email' => null]);
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.ensure'] = ['success' => true, 'result' => ['docroot' => '/var/www/html/web', 'healthy' => true]];
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+
+    expect($this->runner->calls[0]['params']['routing'])->toBeNull();
+});
+
 test('a failed pod create marks the environment failed with the pod error', function (): void {
     $env = podHostedEnvironment();
     $this->runner->responses['environment.ensure'] = ['success' => false, 'error' => 'lifna-acme-main did not become healthy'];
