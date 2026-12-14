@@ -7,6 +7,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     COMPOSER_HOME=/var/www/.composer \
     PATH="/var/www/html/vendor/bin:${PATH}"
 
+# PHP 8.5 compiles OPcache into the binary, and docker-php-ext-install opcache
+# fails there because there is no shared module to build.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git \
         curl \
@@ -28,6 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libxml2-dev \
         $PHPIZE_DEPS \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp --with-avif \
+    && opcache_ext="$(php -r 'echo PHP_VERSION_ID < 80500 ? "opcache" : "";')" \
     && docker-php-ext-install \
         pdo_sqlite \
         pdo_mysql \
@@ -37,8 +40,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         gd \
         intl \
         mbstring \
-        opcache \
+        ${opcache_ext} \
         xml \
+    && php -r 'exit(extension_loaded("Zend OPcache") ? 0 : 1);' \
     && a2enmod rewrite headers remoteip deflate expires \
     && rm -rf /var/lib/apt/lists/*
 

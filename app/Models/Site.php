@@ -84,6 +84,35 @@ class Site extends Model
     }
 
     /**
+     * @return list<string>
+     */
+    public static function phpVersionsForNewSites(): array
+    {
+        $legacy = array_filter(config()->array('lifna.legacy_php_versions', []), is_string(...));
+        $supported = array_filter(config()->array('lifna.supported_php_versions', []), is_string(...));
+
+        return array_values(array_diff($supported, $legacy));
+    }
+
+    /**
+     * A site already on a legacy version keeps it as a choice so saving the
+     * runtime form without changing PHP does not force an upgrade.
+     *
+     * @return list<string>
+     */
+    public function phpVersionChoices(): array
+    {
+        $choices = self::phpVersionsForNewSites();
+        $current = (string) $this->php_version;
+
+        if (! in_array($current, $choices, true) && in_array($current, config()->array('lifna.supported_php_versions', []), true)) {
+            array_unshift($choices, $current);
+        }
+
+        return $choices;
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     public function starter(): ?array

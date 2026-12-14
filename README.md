@@ -53,7 +53,7 @@ cd docker/drupal-runner
 ./build.sh
 ```
 
-This builds `lifna/drupal-runner:8.3`, `lifna/drupal-runner:8.4`, and the compatibility alias `lifna/drupal-runner:1.0` pointing at PHP 8.4. If provisioning fails with `pull access denied for lifna/drupal-runner`, the host cannot see the local runner images. Build them on the same Docker host that runs the queue worker, then restart the failed provisioning action from Lifna.
+This builds `lifna/drupal-runner:8.3`, `lifna/drupal-runner:8.4`, `lifna/drupal-runner:8.5`, and the compatibility alias `lifna/drupal-runner:1.0` pointing at PHP 8.4. If provisioning fails with `pull access denied for lifna/drupal-runner`, the host cannot see the local runner images. Build them on the same Docker host that runs the queue worker, then restart the failed provisioning action from Lifna.
 
 **Demo accounts (created by seeder):**
 
@@ -245,10 +245,10 @@ Build on the Docker host before creating sites:
 ```bash
 cd /home/lifna/app/docker/drupal-runner
 ./build.sh
-docker image inspect lifna/drupal-runner:8.3 lifna/drupal-runner:8.4
+docker image inspect lifna/drupal-runner:8.3 lifna/drupal-runner:8.4 lifna/drupal-runner:8.5
 ```
 
-Lifna currently exposes PHP `8.3` and `8.4` during site creation and on the project Runtime card. Runtime selection is site-wide: production, staging, and preview environments all use the site's configured PHP version. Changing it requires confirmation, then Lifna restarts each provisioned environment so containers pick up the new runner image. The runner images contain Apache, Composer, Git, Node/npm, SQLite, MariaDB client tooling, PHP `pdo_mysql`/`mysqli`/`bcmath`, and the Lifna bootstrap scripts:
+Lifna offers PHP `8.4` (the default) and `8.5` during site creation and on the project Runtime card. PHP `8.3` is still built and runs existing sites, but new sites can't choose it (`lifna.legacy_php_versions`); it has upstream security support until the end of 2027. Runtime selection is site-wide: production, staging, and preview environments all use the site's configured PHP version. Changing it requires confirmation, then Lifna restarts each provisioned environment so containers pick up the new runner image. The runner images contain Apache, Composer, Git, Node/npm, SQLite, MariaDB client tooling, PHP `pdo_mysql`/`mysqli`/`bcmath`, and the Lifna bootstrap scripts:
 
 For emergency PHP security updates, use the [PHP security rollout runbook](docs/php-security-rollout.md). Rebuilding the images does not update existing containers.
 
@@ -413,7 +413,7 @@ The control plane can also run on Laravel Cloud with `LIFNA_LOCAL_DOCKER=false`.
 
 ## Hetzner Deployment Notes
 
-Production is bootstrapped by cloud-init on Ubuntu 24.04. The cloud-init template at `scripts/cloud-init/hetzner-lifna.yaml` clones this repo and runs `scripts/deploy-hetzner.sh`, so there is one canonical server bootstrap path. The bootstrap installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds the PHP 8.3/8.4 Drupal runner images. Traefik serves public HTTPS for `app.lifna.io`, `lifna.io`, and tenant `*.lifna.io` routes; nginx listens privately behind Traefik on port `8080`.
+Production is bootstrapped by cloud-init on Ubuntu 24.04. The cloud-init template at `scripts/cloud-init/hetzner-lifna.yaml` clones this repo and runs `scripts/deploy-hetzner.sh`, so there is one canonical server bootstrap path. The bootstrap installs PHP 8.3, MariaDB, Redis, Docker, nginx, Supervisor, Traefik, the shell broker, and builds the PHP 8.3/8.4/8.5 Drupal runner images. Traefik serves public HTTPS for `app.lifna.io`, `lifna.io`, and tenant `*.lifna.io` routes; nginx listens privately behind Traefik on port `8080`.
 
 Preferred first run on a fresh Hetzner server:
 
@@ -467,6 +467,7 @@ LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
 LIFNA_DEFAULT_PHP_VERSION=8.4
 LIFNA_RUNNER_IMAGE_8_3=lifna/drupal-runner:8.3
 LIFNA_RUNNER_IMAGE_8_4=lifna/drupal-runner:8.4
+LIFNA_RUNNER_IMAGE_8_5=lifna/drupal-runner:8.5
 LIFNA_DOCKER_BIN=docker
 MAIL_MAILER=smtp
 MAIL_SCHEME=null

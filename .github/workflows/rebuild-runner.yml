@@ -81,10 +81,10 @@ jobs:
       - name: Verify runner tools
         run: |
           set -euo pipefail
-          for version in 8.3 8.4; do
+          for version in 8.3 8.4 8.5; do
             docker run --rm --entrypoint sh "lifna/drupal-runner:${version}" -lc "
               set -e
-              php -r 'exit(str_starts_with(PHP_VERSION, \"${version}.\") && extension_loaded(\"redis\") && class_exists(\"Redis\") ? 0 : 1);'
+              php -r 'exit(str_starts_with(PHP_VERSION, \"${version}.\") && extension_loaded(\"redis\") && class_exists(\"Redis\") && extension_loaded(\"Zend OPcache\") ? 0 : 1);'
               for ext in bcmath pdo_mysql mysqli pdo_sqlite gd intl mbstring zip; do
                 php -m | grep -qx \"\$ext\" || { echo \"Missing PHP extension \$ext\" >&2; exit 1; }
               done
@@ -122,7 +122,7 @@ jobs:
             "$RUNNER_BUILD_DIR/docker/drupal-runner/build.sh"
 
             echo "==> Tenant containers still on an older runner image"
-            current_ids=" $(for version in 8.3 8.4; do docker image inspect --format '{{.Id}}' "lifna/drupal-runner:${version}"; done | tr '\n' ' ')"
+            current_ids=" $(for version in 8.3 8.4 8.5; do docker image inspect --format '{{.Id}}' "lifna/drupal-runner:${version}"; done | tr '\n' ' ')"
             stale=0
             while read -r name image_id; do
               case "$current_ids" in

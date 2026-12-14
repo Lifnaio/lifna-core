@@ -596,9 +596,16 @@
                                 <select name="php_version"
                                     class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                                     @foreach ($phpVersions as $version)
-                                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}</option>
+                                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}@if (in_array($version, config('lifna.legacy_php_versions', []), true))
+                                                (not offered for new sites)
+                                            @endif
+                                        </option>
                                     @endforeach
                                 </select>
+                                @if (in_array($site->php_version, config('lifna.legacy_php_versions', []), true))
+                                    <span class="mt-1 block text-xs text-slate-500">PHP {{ $site->php_version }} keeps working on this site. Once you switch
+                                        to a newer version you can't switch back.</span>
+                                @endif
                             </label>
                             <label class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
                                 <input type="checkbox" name="confirm_runtime_change" value="1"

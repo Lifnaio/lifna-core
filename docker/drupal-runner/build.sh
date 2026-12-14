@@ -4,7 +4,9 @@ set -e
 
 cd "$(dirname "$0")"
 
-for version in 8.3 8.4; do
+# 8.3 is hidden from new sites but still built: existing sites run on it and it has
+# upstream security support until the end of 2027.
+for version in 8.3 8.4 8.5; do
     docker build --pull --build-arg "PHP_VERSION=${version}" -t "lifna/drupal-runner:${version}" .
     echo "Built lifna/drupal-runner:${version}"
 done
