@@ -1,14 +1,16 @@
 <x-app-layout title="Your servers">
-    <x-page-header title="Your servers"
-        subtitle="Run your sites on a server you pay for directly. It only ever hosts your own sites, previews included." icon="lucide:server" />
+    <x-page-header title="Your servers" subtitle="Run your sites on a server you pay for directly. It only ever hosts your own sites, previews included."
+        icon="lucide:server" />
 
-    @if (! $podsEnabled)
+    @if (!$podsEnabled)
         <x-alert tone="info" title="Coming soon" class="mb-4">Connecting your own server is not open yet. Your sites run on Lifna's shared servers.</x-alert>
     @else
         @if (session('install_command'))
-            <x-card title="Install the Lifna agent" subtitle="Run this once as root on a fresh Ubuntu 22.04 or 24.04 server. The token in it works once." class="mb-4">
+            <x-card title="Install the Lifna agent" subtitle="Run this once as root on a fresh Ubuntu 22.04 or 24.04 server. The token in it works once."
+                class="mb-4">
                 <pre data-install-command class="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100 font-mono whitespace-pre-wrap break-all">{{ session('install_command') }}</pre>
-                <p class="mt-3 text-xs text-slate-500">The agent installs Docker, opens only the web ports and connects out to Lifna. Lifna never logs in to your server.</p>
+                <p class="mt-3 text-xs text-slate-500">The agent installs Docker, opens only the web ports and connects out to Lifna. Lifna never logs in to
+                    your server.</p>
             </x-card>
         @endif
 
@@ -48,7 +50,8 @@
                                         </td>
                                         <td class="px-5 py-3 text-sm text-slate-700">{{ $server->roleLabel() }}</td>
                                         <td class="px-5 py-3">
-                                            <x-badge :tone="$tone" :pulse="$server->status === 'pending'">{{ $server->status === 'pending' ? 'Waiting for install' : ucfirst($server->status) }}</x-badge>
+                                            <x-badge :tone="$tone"
+                                                :pulse="$server->status === 'pending'">{{ $server->status === 'pending' ? 'Waiting for install' : ucfirst($server->status) }}</x-badge>
                                             <p class="mt-1 text-xs text-slate-500">
                                                 {{ $server->last_heartbeat_at ? 'Seen ' . $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}
                                                 @if ($server->capacity)
@@ -61,8 +64,8 @@
                                             <button type="button" onclick="openConfirmModal('disconnect-server-{{ $server->id }}')"
                                                 class="text-xs font-medium text-red-700 hover:text-red-900">Disconnect</button>
                                             <x-confirm-modal id="disconnect-server-{{ $server->id }}" title="Disconnect {{ $server->name }}?"
-                                                message="Lifna stops sending it work. The machine keeps running until you shut it down." confirmLabel="Disconnect" method="DELETE"
-                                                :action="route('servers.destroy', $server)" />
+                                                message="Lifna stops sending it work. The machine keeps running until you shut it down."
+                                                confirmLabel="Disconnect" method="DELETE" :action="route('servers.destroy', $server)" />
                                         </td>
                                     </tr>
                                 @endforeach
@@ -99,7 +102,8 @@
                         @else
                             <input type="hidden" name="owner" value="me">
                         @endif
-                        <p class="text-xs text-slate-500">You need a fresh Ubuntu 22.04 or 24.04 server with root access, from any provider. You pay the provider directly.</p>
+                        <p class="text-xs text-slate-500">You need a fresh Ubuntu 22.04 or 24.04 server with root access, from any provider. You pay the
+                            provider directly.</p>
                         <x-button icon="lucide:plug" class="w-full">Get install command</x-button>
                     </form>
                 </x-card>
@@ -107,7 +111,7 @@
         </div>
 
         <script>
-            if (document.querySelector('[data-pending]') && ! document.querySelector('[data-install-command]')) {
+            if (document.querySelector('[data-pending]') && !document.querySelector('[data-install-command]')) {
                 setTimeout(() => window.location.reload(), 15000);
             }
         </script>

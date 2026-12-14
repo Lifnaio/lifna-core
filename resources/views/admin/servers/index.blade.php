@@ -1,7 +1,7 @@
 <x-app-layout title="Servers (Admin)">
     <x-page-header title="Servers" subtitle="Pods that host customer sites. Add one when you need more room, and give each a role." icon="lucide:server" />
 
-    @if (! $podsEnabled)
+    @if (!$podsEnabled)
         <x-alert tone="warning" title="Pods are turned off" class="mb-4">
             Set <code class="font-mono">LIFNA_POD_ENABLED=true</code> to add Pods. Until then every site runs on this host.
         </x-alert>
@@ -43,9 +43,15 @@
                                             'offline' => 'danger',
                                             default => 'info',
                                         };
-                                        $statusLabel = $server->status === 'pending' ? ($server->provider === 'manual' ? 'Waiting for install' : 'Creating') : ucfirst($server->status);
+                                        $statusLabel =
+                                            $server->status === 'pending'
+                                                ? ($server->provider === 'manual'
+                                                    ? 'Waiting for install'
+                                                    : 'Creating')
+                                                : ucfirst($server->status);
                                     @endphp
-                                    <tr class="align-top hover:bg-slate-50" data-server="{{ $server->slug }}" @if ($server->status === 'pending') data-pending @endif>
+                                    <tr class="align-top hover:bg-slate-50" data-server="{{ $server->slug }}"
+                                        @if ($server->status === 'pending') data-pending @endif>
                                         <td class="px-5 py-3">
                                             <p class="text-sm font-semibold text-slate-900">{{ $server->name }}</p>
                                             <p class="text-xs text-slate-500">
@@ -80,8 +86,7 @@
                                         <td class="px-5 py-3 text-right">
                                             <button type="button" onclick="openConfirmModal('remove-server-{{ $server->id }}')"
                                                 class="text-xs font-medium text-red-700 hover:text-red-900">Remove</button>
-                                            <x-confirm-modal id="remove-server-{{ $server->id }}" title="Remove {{ $server->name }}?"
-                                                :message="$server->provider === 'manual' ? 'Its agent is disconnected from Lifna. The machine keeps running until you shut it down.' : 'The server is deleted at ' . ucfirst($server->provider) . ' along with everything on it.'"
+                                            <x-confirm-modal id="remove-server-{{ $server->id }}" title="Remove {{ $server->name }}?" :message="$server->provider === 'manual' ? 'Its agent is disconnected from Lifna. The machine keeps running until you shut it down.' : 'The server is deleted at ' . ucfirst($server->provider) . ' along with everything on it.'"
                                                 confirmLabel="Remove" method="DELETE" :action="route('admin.servers.destroy', $server)" />
                                         </td>
                                     </tr>
@@ -115,17 +120,20 @@
                     <fieldset>
                         <legend class="block text-sm font-medium text-slate-700 mb-1">Where it runs</legend>
                         <div class="grid grid-cols-2 gap-2">
-                            <label class="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm has-[:checked]:border-purple-500 has-[:checked]:bg-purple-50">
-                                <input type="radio" name="provider" value="hetzner" @checked(old('provider', $hetznerConfigured ? 'hetzner' : 'manual') === 'hetzner') @disabled(! $hetznerConfigured)>
+                            <label
+                                class="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm has-[:checked]:border-purple-500 has-[:checked]:bg-purple-50">
+                                <input type="radio" name="provider" value="hetzner" @checked(old('provider', $hetznerConfigured ? 'hetzner' : 'manual') === 'hetzner') @disabled(!$hetznerConfigured)>
                                 Hetzner Cloud
                             </label>
-                            <label class="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm has-[:checked]:border-purple-500 has-[:checked]:bg-purple-50">
+                            <label
+                                class="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm has-[:checked]:border-purple-500 has-[:checked]:bg-purple-50">
                                 <input type="radio" name="provider" value="manual" @checked(old('provider', $hetznerConfigured ? 'hetzner' : 'manual') === 'manual')>
                                 Your own server
                             </label>
                         </div>
-                        @if (! $hetznerConfigured)
-                            <p class="mt-1 text-xs text-slate-500">Set <code class="font-mono">LIFNA_HETZNER_API_TOKEN</code> to create Hetzner servers from here.</p>
+                        @if (!$hetznerConfigured)
+                            <p class="mt-1 text-xs text-slate-500">Set <code class="font-mono">LIFNA_HETZNER_API_TOKEN</code> to create Hetzner servers from
+                                here.</p>
                         @endif
                     </fieldset>
 
@@ -135,7 +143,9 @@
                                 <x-label for="location">Location</x-label>
                                 <select id="location" name="location" class="w-full rounded-lg border-slate-200 text-sm">
                                     @foreach ($catalogue['locations'] as $location)
-                                        <option value="{{ $location['name'] }}" @selected(old('location', $defaults['location']) === $location['name'])>{{ $location['city'] }} ({{ $location['name'] }})</option>
+                                        <option value="{{ $location['name'] }}" @selected(old('location', $defaults['location']) === $location['name'])>{{ $location['city'] }}
+                                            ({{ $location['name'] }})
+                                        </option>
                                     @endforeach
                                 </select>
                             </div>
@@ -144,7 +154,9 @@
                                 <select id="server_type" name="server_type" class="w-full rounded-lg border-slate-200 text-sm">
                                     @foreach ($catalogue['server_types'] as $type)
                                         <option value="{{ $type['name'] }}" data-prices='@json($type['monthly_eur'])' @selected(old('server_type', $defaults['server_type']) === $type['name'])>
-                                            {{ strtoupper($type['name']) }} · {{ $type['cores'] }} vCPU · {{ rtrim(rtrim(number_format($type['memory_gb'], 1), '0'), '.') }} GB · {{ $type['disk_gb'] }} GB disk{{ $type['architecture'] === 'arm' ? ' · Arm' : '' }}
+                                            {{ strtoupper($type['name']) }} · {{ $type['cores'] }} vCPU ·
+                                            {{ rtrim(rtrim(number_format($type['memory_gb'], 1), '0'), '.') }} GB · {{ $type['disk_gb'] }} GB
+                                            disk{{ $type['architecture'] === 'arm' ? ' · Arm' : '' }}
                                         </option>
                                     @endforeach
                                 </select>
@@ -155,7 +167,7 @@
                         <x-alert tone="danger" title="Hetzner is not reachable">{{ $catalogueError }}</x-alert>
                     @endif
 
-                    <x-button icon="lucide:plus" :disabled="! $podsEnabled" class="w-full">Add Pod</x-button>
+                    <x-button icon="lucide:plus" :disabled="!$podsEnabled" class="w-full">Add Pod</x-button>
                 </form>
             </x-card>
         </div>
@@ -170,13 +182,16 @@
                 const provider = form.querySelector('input[name="provider"]:checked')?.value;
                 if (hetznerFields) {
                     hetznerFields.hidden = provider !== 'hetzner';
-                    hetznerFields.querySelectorAll('select').forEach((el) => { el.disabled = provider !== 'hetzner'; });
+                    hetznerFields.querySelectorAll('select').forEach((el) => {
+                        el.disabled = provider !== 'hetzner';
+                    });
                 }
                 if (price) {
                     const option = form.querySelector('#server_type')?.selectedOptions[0];
                     const location = form.querySelector('#location')?.value;
                     const prices = option ? JSON.parse(option.dataset.prices || '{}') : {};
-                    price.textContent = prices[location] ? `About €${prices[location]} a month at Hetzner, billed to the Hetzner account.` : 'Not offered in this location.';
+                    price.textContent = prices[location] ? `About €${prices[location]} a month at Hetzner, billed to the Hetzner account.` :
+                        'Not offered in this location.';
                 }
             };
             form?.addEventListener('change', sync);
@@ -184,7 +199,7 @@
 
             // Creating and joining take a few minutes; refresh while a Pod is on its way, but never
             // while a one-time install command is on screen.
-            if (document.querySelector('[data-pending]') && ! document.querySelector('[data-install-command]')) {
+            if (document.querySelector('[data-pending]') && !document.querySelector('[data-install-command]')) {
                 setTimeout(() => window.location.reload(), 15000);
             }
         })();

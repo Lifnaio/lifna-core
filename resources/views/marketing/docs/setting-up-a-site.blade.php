@@ -101,7 +101,8 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Search</td>
-                                <td class="px-4 py-3 text-slate-600">Meilisearch {{ \Illuminate\Support\Str::after(config('lifna.meilisearch.image'), ':v') }}</td>
+                                <td class="px-4 py-3 text-slate-600">Meilisearch {{ \Illuminate\Support\Str::after(config('lifna.meilisearch.image'), ':v') }}
+                                </td>
                                 <td class="px-4 py-3 text-slate-600">Optional search engine, one per environment.</td>
                             </tr>
                         </tbody>
@@ -251,7 +252,8 @@
 
                 <h3 id="use-meilisearch">Use Meilisearch for site search</h3>
                 <p>
-                    Meilisearch is a paid add-on for sites on a paid plan. Turn it on under <em>Settings → Add-ons</em>. Every environment then gets its own private Meilisearch, so
+                    Meilisearch is a paid add-on for sites on a paid plan. Turn it on under <em>Settings → Add-ons</em>. Every environment then gets its own
+                    private Meilisearch, so
                     reindexing a preview never touches production. Only that environment's containers can reach it, and Lifna sets two environment
                     variables in the Drupal container:
                 </p>
