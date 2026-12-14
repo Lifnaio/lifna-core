@@ -35,7 +35,10 @@ class ReleaseBuilder
         private readonly LogRedactor $redactor,
     ) {}
 
-    public function build(Site $site, string $commit, ?string $ref = null, string $environmentType = 'production', ?Release $release = null): Release
+    /**
+     * @param  string|null  $buildCommands  An environment's customised build commands; null runs the default Composer install.
+     */
+    public function build(Site $site, string $commit, ?string $ref = null, string $environmentType = 'production', ?Release $release = null, ?string $buildCommands = null): Release
     {
         $commit = strtolower(trim($commit));
         if (preg_match('/^[0-9a-f]{40}$/', $commit) !== 1) {
@@ -63,11 +66,17 @@ class ReleaseBuilder
         try {
             $this->step($release, 'Preparing build workspace', fn (): array => $this->prepareWorkspace($release, $image), $secrets);
             $this->step($release, "Checking out {$commit}", fn (): array => $this->fetchSource($release, $image, $site, $commit, $token), $secrets);
-            $this->step($release, 'Installing dependencies', fn (): array => $this->runInContainer(
-                $release,
-                $image,
-                'set -e; if [ -f composer.json ]; then composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader; else echo "No composer.json; skipping."; fi',
-            ), $secrets);
+            if ($buildCommands === null) {
+                $this->step($release, 'Installing dependencies', fn (): array => $this->runInContainer(
+                    $release,
+                    $image,
+                    'set -e; if [ -f composer.json ]; then composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader; else echo "No composer.json; skipping."; fi',
+                ), $secrets);
+            } else {
+                foreach (EnvironmentCommandService::lines($buildCommands) as $line) {
+                    $this->step($release, '$ ' . $line, fn (): array => $this->runInContainer($release, $image, $line), $secrets);
+                }
+            }
 
             foreach ($this->buildCommands($site, $environmentType) as $command) {
                 $this->step($release, "Compiling assets: {$command->name}", fn (): array => $this->runInContainer($release, $image, $command->command), $secrets);
@@ -90,6 +99,7 @@ class ReleaseBuilder
                 'repository' => TenantGitMirror::remoteUrl($site),
                 'builder' => 'lifna-core container (' . $image . ')',
                 'validation' => $validation,
+                'build_commands' => $buildCommands === null ? null : 'sha256:' . hash('sha256', $buildCommands),
             ], $secrets, $release);
             $packaged->appendBuildLog('==> Published release ' . $packaged->uid);
             $packaged->update(['build_finished_at' => now()]);

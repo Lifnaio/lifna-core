@@ -17,6 +17,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $slug
  * @property string $pool
  * @property string $provider
+ * @property string|null $provider_server_id
+ * @property string|null $provider_location
+ * @property string|null $provider_server_type
+ * @property string|null $public_ipv4
+ * @property string|null $public_ipv6
  * @property string $status
  * @property int|null $agency_id
  * @property array<string, mixed>|null $capabilities
@@ -41,6 +46,7 @@ class Server extends Model
 
     protected $fillable = [
         'name', 'slug', 'pool', 'provider', 'status', 'agency_id',
+        'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
         'capabilities', 'capacity', 'pod_public_key', 'pod_version',
         'last_heartbeat_at', 'revoked_at',
     ];

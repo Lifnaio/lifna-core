@@ -1,8 +1,10 @@
 <?php
 
 use App\Jobs\ProvisionSiteJob;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\RealSiteProvisioningService;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\Process\Process;
@@ -84,12 +86,13 @@ test('site starter resolves install profile and version pin', function (?string 
 ]);
 
 test('real provisioner passes the starter profile and version to the runner', function (): void {
-    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $site = Site::factory()->create();
+    $env = Environment::factory()->for($site)->create();
+    $vars = (new RealSiteProvisioningService)->runtimeSpec($site, $env)['env'];
 
-    expect($source)
-        ->toContain("'LIFNA_DRUPAL_PACKAGE=' . \$site->starterPackage()")
-        ->toContain("'LIFNA_DRUPAL_VERSION=' . \$site->starterVersion()")
-        ->toContain("'LIFNA_INSTALL_PROFILE=' . \$site->starterInstallProfile()");
+    expect($vars['LIFNA_DRUPAL_PACKAGE'])->toBe($site->starterPackage())
+        ->and($vars['LIFNA_DRUPAL_VERSION'])->toBe((string) $site->starterVersion())
+        ->and($vars['LIFNA_INSTALL_PROFILE'])->toBe($site->starterInstallProfile());
 });
 
 test('runner entrypoint picks a create-project spec and profile per package', function (array $env, string $spec, string $profile): void {

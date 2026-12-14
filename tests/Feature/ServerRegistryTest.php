@@ -41,12 +41,13 @@ test('an environment explicitly on the local server uses the provisioner', funct
     expect(app(ExecutionTargetResolver::class)->for($env->fresh()))->toBeInstanceOf(SiteProvisioningService::class);
 });
 
-test('pod servers refuse execution instead of falling back to local docker', function (): void {
+test('pod servers refuse execution when the pod protocol is off instead of falling back to local docker', function (): void {
+    config(['lifna.pod.enabled' => false]);
     $pod = Server::factory()->create();
     $env = Environment::factory()->for(Site::factory())->create(['server_id' => $pod->id]);
 
     app(ExecutionTargetResolver::class)->for($env->fresh());
-})->throws(ServerExecutionUnavailableException::class, 'remote execution is not available yet');
+})->throws(ServerExecutionUnavailableException::class, 'Pod protocol is turned off');
 
 test('revoked servers refuse execution', function (): void {
     $server = Server::factory()->local()->revoked()->create();
