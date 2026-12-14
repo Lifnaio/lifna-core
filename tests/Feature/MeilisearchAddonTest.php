@@ -52,7 +52,7 @@ test('each environment gets its own meilisearch master key, stored encrypted', f
 
     $key = $main->ensureMeilisearchMasterKey();
 
-    expect(strlen($key))->toBeGreaterThanOrEqual(16)
+    expect(strlen((string) $key))->toBeGreaterThanOrEqual(16)
         ->and($main->fresh()->ensureMeilisearchMasterKey())->toBe($key)
         ->and($dev->ensureMeilisearchMasterKey())->not->toBe($key)
         ->and(DB::table('environments')->where('id', $main->id)->value('meilisearch_master_key'))->not->toContain($key);
@@ -221,10 +221,10 @@ test('meilisearch billing syncs a single stripe item that follows the toggle', f
     $calls = [];
     $subscription = Mockery::mock();
     $subscription->shouldReceive('hasPrice')->with('price_meili')->andReturn(false, true);
-    $subscription->shouldReceive('addPrice')->once()->with('price_meili', 1)->andReturnUsing(function () use (&$calls) {
+    $subscription->shouldReceive('addPrice')->once()->with('price_meili', 1)->andReturnUsing(function () use (&$calls): void {
         $calls[] = 'add';
     });
-    $subscription->shouldReceive('removePrice')->once()->with('price_meili')->andReturnUsing(function () use (&$calls) {
+    $subscription->shouldReceive('removePrice')->once()->with('price_meili')->andReturnUsing(function () use (&$calls): void {
         $calls[] = 'remove';
     });
     $user = Mockery::mock(User::class)->makePartial();
