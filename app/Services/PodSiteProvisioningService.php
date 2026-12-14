@@ -336,6 +336,11 @@ class PodSiteProvisioningService extends SiteProvisioningService
     }
 
     /** @return array<mixed> */
+    public function activateRelease(Environment $env, string $archivePath): array
+    {
+        throw $this->unavailable('Release deploys');
+    }
+
     public function syncCodebase(Environment $source, Environment $target): array
     {
         throw $this->unavailable('Codebase sync');
