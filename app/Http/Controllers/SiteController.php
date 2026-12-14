@@ -582,16 +582,22 @@ class SiteController extends Controller
 
         $request->validate([
             'redis_enabled' => ['boolean'],
+            'meilisearch_enabled' => ['boolean'],
         ]);
 
-        $update = [
-            'redis_enabled' => $request->boolean('redis_enabled'),
-        ];
+        $meilisearch = $request->boolean('meilisearch_enabled');
+        if ($meilisearch && ! $site->meilisearch_enabled && $site->isFree()) {
+            return back()->withErrors(['meilisearch_enabled' => 'Meilisearch is a paid add-on. Activate a plan to turn it on.']);
+        }
 
-        $site->update($update);
+        $site->update([
+            'redis_enabled' => $request->boolean('redis_enabled'),
+            'meilisearch_enabled' => $meilisearch,
+        ]);
+        $billingSynced = ! $site->wasChanged('meilisearch_enabled') || app(\App\Services\SiteAddonService::class)->syncMeilisearch($site);
         $this->restartAllEnvs($site, 'addon toggle');
 
-        return back()->with('success', 'Add-ons updated and env containers restarted to apply.');
+        return back()->with('success', 'Add-ons updated and env containers restarted to apply.' . ($billingSynced ? '' : ' Stripe billing sync is pending.'));
     }
 
     public function setRuntime(Request $request, string $slug)

@@ -141,6 +141,22 @@ abstract class SiteProvisioningService
         return 'lifna-' . $env->site->slug . '-' . $env->slug;
     }
 
+    public function meilisearchContainerNameFor(Environment $env): string
+    {
+        return $this->containerNameFor($env) . '-meilisearch';
+    }
+
+    /** Includes sites.id, like the code volumes, so a recreated same-slug site never inherits an index. */
+    public function meilisearchVolumeNameFor(Environment $env): string
+    {
+        return 'lifna-' . $env->site->slug . '-' . $env->slug . '-' . $env->site_id . '-meilisearch-data';
+    }
+
+    public function meilisearchUrlFor(Environment $env): string
+    {
+        return 'http://' . $this->meilisearchContainerNameFor($env) . ':7700';
+    }
+
     /** Stream a tar.gz of the codebase (excluding generated DB/files state) to $outputPath. */
     abstract public function dumpCodebase(Environment $env, string $outputPath): array;
 

@@ -29,7 +29,8 @@
                 number_format($visitorAddon['allowance'])
             : '') .
         '. Unique visitors, not page requests. Resets on the 1st.';
-    $addonTotalPence = $storage['addon_price_pence'] + $visitorAddon['addon_price_pence'];
+    $meilisearchPricePence = config()->integer('lifna.meilisearch.price_pence');
+    $addonTotalPence = $storage['addon_price_pence'] + $visitorAddon['addon_price_pence'] + ($site->meilisearch_enabled ? $meilisearchPricePence : 0);
     $raise = [
         'bandwidth' => $cdnBillingEstimate['enabled']
             ? 'Nothing to buy. Extra bandwidth is billed automatically at ' .
@@ -112,6 +113,12 @@
                     <dt class="text-slate-600">Visitor add-ons</dt>
                     <dd class="font-medium text-slate-900">{{ $visitorAddon['addon_blocks'] }} × {{ number_format($visitorAddon['block_size']) }}</dd>
                 </div>
+                @if ($site->meilisearch_enabled)
+                    <div class="flex justify-between">
+                        <dt class="text-slate-600">Meilisearch</dt>
+                        <dd class="font-medium text-slate-900">{{ $money($meilisearchPricePence) }}/mo</dd>
+                    </div>
+                @endif
                 <div class="flex justify-between border-t border-purple-100 pt-2">
                     <dt class="text-slate-600">Add-on cost</dt>
                     <dd class="font-semibold text-slate-900">{{ $money($addonTotalPence) }}/mo</dd>
@@ -126,6 +133,20 @@
                 <p class="mt-1 text-slate-500">Faster page loads, no extra cost.</p>
                 <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
                     class="mt-1 inline-block font-medium text-purple-700 hover:text-purple-900">{{ $site->redis_enabled ? 'Manage Redis cache' : 'Turn on Redis cache' }}</a>
+            </div>
+            <div class="mt-3 border-t border-purple-100 pt-3 text-xs text-slate-600" data-addon="meilisearch">
+                <div class="flex items-center justify-between">
+                    <span>Meilisearch <span class="text-purple-700">{{ $money($meilisearchPricePence) }}/mo</span></span>
+                    <span class="font-medium text-slate-900">{{ $site->meilisearch_enabled ? 'On' : 'Off' }}</span>
+                </div>
+                <p class="mt-1 text-slate-500">
+                    Site search with its own engine in each environment, {{ config('lifna.meilisearch.memory') }} memory each. Paid plans only.
+                    @if ($site->meilisearch_enabled && $site->currentUsage)
+                        Search indexes use {{ number_format($site->currentUsage->search_size_bytes / 1024 / 1024, 1) }} MB.
+                    @endif
+                </p>
+                <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
+                    class="mt-1 inline-block font-medium text-purple-700 hover:text-purple-900">{{ $site->meilisearch_enabled ? 'Manage Meilisearch' : 'Turn on Meilisearch' }}</a>
             </div>
         </div>
     </div>

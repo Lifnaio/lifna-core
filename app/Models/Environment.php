@@ -26,7 +26,7 @@ class Environment extends Model
         'health_ok', 'health_message',
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
         'domain_last_checked_at', 'domain_check_error',
-        'db_name', 'db_user', 'db_password',
+        'db_name', 'db_user', 'db_password', 'meilisearch_master_key',
     ];
 
     #[\Override]
@@ -310,6 +310,37 @@ class Environment extends Model
         } catch (\Exception) {
             return null;
         }
+    }
+
+    public function setMeilisearchMasterKeyAttribute(?string $value): void
+    {
+        $this->attributes['meilisearch_master_key'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getMeilisearchMasterKeyDecrypted(): ?string
+    {
+        $encrypted = $this->attributes['meilisearch_master_key'] ?? null;
+        if (! is_string($encrypted) || $encrypted === '') {
+            return null;
+        }
+        try {
+            return Crypt::decryptString($encrypted);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    /** Meilisearch refuses to start in production mode with a master key under 16 bytes. */
+    public function ensureMeilisearchMasterKey(): string
+    {
+        $key = $this->getMeilisearchMasterKeyDecrypted();
+        if ($key === null) {
+            $key = bin2hex(random_bytes(24));
+            $this->meilisearch_master_key = $key;
+            $this->save();
+        }
+
+        return $key;
     }
 
     /**

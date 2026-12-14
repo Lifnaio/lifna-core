@@ -58,6 +58,7 @@ class UsageService
                 'unique_visitors' => $usage['unique_visitors'],
                 'db_size_bytes' => (int) ($usage['db_mb'] * 1024 * 1024),
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
+                'search_size_bytes' => (int) ($usage['search_bytes'] ?? 0),
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
                 'visits_warning' => $visitsPct >= $this->warnThreshold,
                 'db_warning' => false,
@@ -96,6 +97,7 @@ class UsageService
             [
                 'db_size_bytes' => (int) ($usage['db_mb'] * 1024 * 1024),
                 'files_size_bytes' => (int) ($usage['files_mb'] * 1024 * 1024),
+                'search_size_bytes' => (int) ($usage['search_bytes'] ?? 0),
                 'visits' => $usage['visits'],
                 'unique_visitors' => $usage['unique_visitors'],
                 'bandwidth_bytes' => (int) ($usage['bandwidth_mb'] * 1024 * 1024),
@@ -172,10 +174,14 @@ class UsageService
     {
         $dbBytes = 0;
         $filesBytes = 0;
+        $searchBytes = 0;
         $traffic = $this->measureTrafficUsage($site);
 
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
             $filesBytes += $this->dockerDuBytes($env, '/var/www/html/web/sites/default/files');
+            if ($site->meilisearch_enabled) {
+                $searchBytes += $this->meilisearchSizeBytes($env);
+            }
 
             if ($site->usesMariadb() && $env->db_name) {
                 $dbBytes += $this->mariadbSizeBytes($site, $env);
@@ -190,6 +196,7 @@ class UsageService
             'unique_visitors' => $traffic['unique_visitors'],
             'db_mb' => $dbBytes / 1024 / 1024,
             'files_mb' => $filesBytes / 1024 / 1024,
+            'search_bytes' => $searchBytes,
             'bandwidth_mb' => $traffic['bandwidth_mb'],
             'cache_hit_ratio' => $traffic['cache_hit_ratio'],
         ];
@@ -252,6 +259,23 @@ class UsageService
         }
 
         return (int) trim($proc->getOutput());
+    }
+
+    /** The Meilisearch image is Alpine, and busybox du is only sure to have -k. */
+    private function meilisearchSizeBytes(Environment $env): int
+    {
+        $proc = new Process([
+            LocalDocker::binary(), 'exec', app(SiteProvisioningService::class)->meilisearchContainerNameFor($env),
+            'sh', '-c', "du -sk /meili_data 2>/dev/null | awk '{print \$1}'",
+        ]);
+        $proc->setTimeout(15);
+        try {
+            $proc->run();
+        } catch (\Throwable) {
+            return 0;
+        }
+
+        return (int) trim($proc->getOutput()) * 1024;
     }
 
     private function mariadbSizeBytes(Site $site, Environment $env): int
