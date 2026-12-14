@@ -37,7 +37,7 @@ class PlaceEnvironmentCommand extends Command
 
             return self::FAILURE;
         }
-        if ($server->agency_id !== null && $site->agency_id !== $server->agency_id) {
+        if (! $server->acceptsSite($site)) {
             $this->error("{$server->slug} is dedicated to another customer.");
 
             return self::FAILURE;

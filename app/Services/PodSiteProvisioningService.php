@@ -327,7 +327,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         throw $this->unavailable('Git credential scrubbing');
     }
 
-    private function unsupportedSiteReason(Site $site): ?string
+    public function unsupportedSiteReason(Site $site): ?string
     {
         if (filled($site->git_remote_url)) {
             return 'Sites deployed from git cannot run on a Pod yet.';

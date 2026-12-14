@@ -55,6 +55,24 @@ class PodHostService
         return $server;
     }
 
+    /**
+     * Registers a server the customer or operator runs themselves and returns the one-time
+     * command that installs the agent and enrols it.
+     *
+     * @return array{server: Server, command: string}
+     */
+    public function connect(string $name, string $pool = 'shared', ?int $agencyId = null, ?int $userId = null): array
+    {
+        $coreUrl = $this->coreUrl();
+        $server = $this->enrolment->register($name, $pool, $agencyId, 'manual');
+        if ($userId !== null) {
+            $server->update(['user_id' => $userId]);
+        }
+        $token = $this->enrolment->issueToken($server);
+
+        return ['server' => $server, 'command' => $this->cloudInit->installCommand($coreUrl, $token, config()->string('lifna.pod.agent_version'))];
+    }
+
     public function destroy(Server $server): void
     {
         if ($server->isLocal()) {

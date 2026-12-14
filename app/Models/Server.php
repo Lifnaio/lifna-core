@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $pod_public_key
  * @property string|null $pod_version
  * @property \Illuminate\Support\Carbon|null $last_heartbeat_at
+ * @property int|null $user_id
  * @property \Illuminate\Support\Carbon|null $revoked_at
  */
 class Server extends Model
@@ -44,8 +46,15 @@ class Server extends Model
 
     public const STATUSES = ['pending', 'active', 'degraded', 'offline', 'revoked'];
 
+    // The roles an operator picks when adding a Pod; placement matches environments to them.
+    public const ROLES = [
+        'production' => 'Production only',
+        'preview' => 'Previews and staging',
+        'shared' => 'Any environment',
+    ];
+
     protected $fillable = [
-        'name', 'slug', 'pool', 'provider', 'status', 'agency_id',
+        'name', 'slug', 'pool', 'provider', 'status', 'agency_id', 'user_id',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
         'capabilities', 'capacity', 'pod_public_key', 'pod_version',
         'last_heartbeat_at', 'revoked_at',
@@ -80,10 +89,69 @@ class Server extends Model
         return $this->status === 'revoked' || $this->revoked_at !== null;
     }
 
+    /** A customer's own server, which only ever runs that customer's sites. */
+    public function isCustomerOwned(): bool
+    {
+        return $this->user_id !== null || $this->agency_id !== null;
+    }
+
+    public function acceptsSite(Site $site): bool
+    {
+        if ($this->user_id !== null) {
+            return $site->user_id === $this->user_id;
+        }
+        if ($this->agency_id !== null) {
+            return $site->agency_id === $this->agency_id;
+        }
+
+        return true;
+    }
+
+    public function isOwnedBy(User $user): bool
+    {
+        return $this->user_id === $user->id
+            || ($this->agency_id !== null && $this->agency_id === $user->ownedAgency?->id);
+    }
+
+    /**
+     * @param  Builder<Server>  $query
+     * @return Builder<Server>
+     */
+    public function scopeOwnedBy(Builder $query, User $user): Builder
+    {
+        $agencyId = $user->ownedAgency?->id;
+
+        return $query->where(fn (Builder $q) => $q->where('user_id', $user->id)
+            ->when($agencyId !== null, fn (Builder $inner) => $inner->orWhere('agency_id', $agencyId)));
+    }
+
+    public function roleLabel(): string
+    {
+        return self::ROLES[$this->pool] ?? ucfirst($this->pool);
+    }
+
+    /** Share of a resource in use from the last heartbeat, 0–100, or null before the first one. */
+    public function usagePercent(string $resource): ?int
+    {
+        $total = $this->capacity[$resource . '_bytes'] ?? null;
+        $used = $this->capacity[$resource . '_used_bytes'] ?? null;
+        if (! is_numeric($total) || ! is_numeric($used) || (float) $total <= 0) {
+            return null;
+        }
+
+        return (int) round(min(100, max(0, (float) $used / (float) $total * 100)));
+    }
+
     /** @return HasMany<Environment, $this> */
     public function environments(): HasMany
     {
         return $this->hasMany(Environment::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     /** @return BelongsTo<Agency, $this> */

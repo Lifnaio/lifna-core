@@ -40,8 +40,9 @@ class PodJobService
         if ($environment instanceof Environment && $environment->server_id !== $server->id) {
             throw new \InvalidArgumentException("Environment {$environment->id} is not hosted on {$server->slug}.");
         }
-        // A dedicated Pod belongs to one customer, previews included; no other customer's work runs there.
-        if ($environment instanceof Environment && $server->agency_id !== null && Site::whereKey($environment->site_id)->value('agency_id') !== $server->agency_id) {
+        // A customer's own Pod runs only that customer's sites, previews included.
+        $site = $environment instanceof Environment && $server->isCustomerOwned() ? Site::find($environment->site_id) : null;
+        if ($environment instanceof Environment && $server->isCustomerOwned() && (! $site instanceof Site || ! $server->acceptsSite($site))) {
             throw new \InvalidArgumentException("{$server->slug} is dedicated to another customer.");
         }
 
