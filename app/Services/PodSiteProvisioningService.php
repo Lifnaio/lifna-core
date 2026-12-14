@@ -227,6 +227,25 @@ class PodSiteProvisioningService extends SiteProvisioningService
         throw $this->unavailable('Deploy commands');
     }
 
+    public function syncWorkers(Environment $env, bool $restart = false): array
+    {
+        if ($env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->doesntExist()) {
+            return ['success' => true, 'output' => 'No workers to run.', 'exit_code' => 0];
+        }
+
+        throw $this->unavailable('Running workers');
+    }
+
+    public function removeWorkers(Environment $env): array
+    {
+        return ['success' => true, 'output' => 'Pods do not run workers yet.', 'exit_code' => 0];
+    }
+
+    public function workerStatuses(Environment $env): array
+    {
+        return [];
+    }
+
     public function updateComposerConstraints(Environment $env, array $packageVersions): array
     {
         throw $this->unavailable('Composer updates');

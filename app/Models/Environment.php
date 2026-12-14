@@ -105,6 +105,12 @@ class Environment extends Model
         return $this->hasMany(Deployment::class)->latest();
     }
 
+    /** @return HasMany<EnvironmentWorker, $this> */
+    public function workers(): HasMany
+    {
+        return $this->hasMany(EnvironmentWorker::class)->orderBy('id');
+    }
+
     public function actions(): HasMany
     {
         return $this->hasMany(Action::class)->latest();

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\Site;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -148,6 +149,8 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $message = "Container {$container} did not become healthy. " . $logs;
             $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
             Log::error("[REAL] {$message}");
+        } else {
+            $this->syncWorkers($env);
         }
 
         return $healthy;
@@ -245,6 +248,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
         app(TraefikRouter::class)->regenerate();
 
         $healthy = $this->waitForHealthy($container, attempts: 90, sleepSeconds: 2);
+        if ($healthy) {
+            $this->syncWorkers($env);
+        }
 
         return [
             'success' => $healthy,
@@ -255,6 +261,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
     public function pauseEnvironment(Environment $env): array
     {
+        $this->removeWorkers($env);
         $container = $this->containerName($env->site, $env);
         $inspect = $this->runProcess([
             config('lifna.docker.binary'), 'inspect', '--format', '{{.Id}}', $container,
@@ -527,6 +534,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'health_ok' => false,
         ]);
 
+        $this->removeWorkers($env);
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
         $this->runProcess([config('lifna.docker.binary'), 'volume', 'rm', '-f', $volume], timeout: 30);
@@ -705,6 +713,154 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'sh', '-lc', $command,
         ], timeout: 900);
     }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    public function syncWorkers(Environment $env, bool $restart = false): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'output' => 'The environment has no site.', 'exit_code' => 1];
+        }
+        $existing = $this->workerContainers($env);
+        $spec = $this->runtimeSpec($site, $env);
+        $desired = [];
+        if ($env->status !== 'paused') {
+            foreach ($env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->get() as $worker) {
+                $hash = $this->workerHash($worker, $spec);
+                for ($n = 1; $n <= $worker->processes; $n++) {
+                    $desired["{$spec['container']}-worker-{$worker->id}-{$n}"] = [$worker, $n, $hash];
+                }
+            }
+        }
+
+        $log = [];
+        $ok = true;
+        foreach ($existing as $name => $current) {
+            $keep = isset($desired[$name]) && ! $restart && $current['hash'] === $desired[$name][2] && $current['state'] === 'running';
+            if ($keep) {
+                unset($desired[$name]);
+
+                continue;
+            }
+            $this->dockerRm($name);
+            if (! isset($desired[$name])) {
+                $log[] = "Removed {$name}";
+            }
+        }
+
+        foreach ($desired as $name => [$worker, $n, $hash]) {
+            $result = $this->runProcess($this->workerRunArgs($site, $env, $spec, $worker, $n, $hash), timeout: 60);
+            $ok = $ok && $result['success'];
+            $log[] = $result['success'] ? "Started {$name}" : "Could not start {$name}: " . trim($result['output']);
+        }
+
+        return ['success' => $ok, 'output' => implode("\n", $log) ?: 'Workers are up to date.', 'exit_code' => $ok ? 0 : 1];
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    public function removeWorkers(Environment $env): array
+    {
+        $names = array_keys($this->workerContainers($env));
+        foreach ($names as $name) {
+            $this->dockerRm($name);
+        }
+
+        return ['success' => true, 'output' => $names === [] ? 'No workers to remove.' : 'Removed ' . implode(', ', $names), 'exit_code' => 0];
+    }
+
+    /** @return array<int, array<int, string>> */
+    public function workerStatuses(Environment $env): array
+    {
+        $statuses = [];
+        foreach ($this->workerContainers($env) as $current) {
+            $statuses[$current['worker']][$current['process']] = $current['state'];
+        }
+
+        return $statuses;
+    }
+
+    /** @return array<string, array{hash: string, state: string, worker: int, process: int}> */
+    private function workerContainers(Environment $env): array
+    {
+        $result = $this->runProcess([
+            config('lifna.docker.binary'), 'ps', '-a',
+            '--filter', "label=lifna.worker_environment_id={$env->id}",
+            '--format', '{{.Names}}\t{{.Label "lifna.worker_hash"}}\t{{.State}}\t{{.Label "lifna.worker_id"}}\t{{.Label "lifna.worker_process"}}',
+        ], timeout: 15, stdoutOnlyOnSuccess: true);
+        if (! $result['success']) {
+            return [];
+        }
+
+        $containers = [];
+        foreach (preg_split('/\R/', trim($result['output'])) ?: [] as $line) {
+            $parts = explode("\t", $line);
+            if (count($parts) === 5 && $parts[0] !== '') {
+                $containers[$parts[0]] = ['hash' => $parts[1], 'state' => $parts[2], 'worker' => (int) $parts[3], 'process' => (int) $parts[4]];
+            }
+        }
+
+        return $containers;
+    }
+
+    /** @param  array{container: string, volume: string, image: string, env: array<string, string>}  $spec */
+    private function workerHash(EnvironmentWorker $worker, array $spec): string
+    {
+        return substr(hash('sha256', (string) json_encode([$worker->commandLine(), $worker->sleep, $spec['image'], $spec['volume'], $spec['env']])), 0, 16);
+    }
+
+    /**
+     * Same image, volume and variables as the environment's web container, but no Traefik
+     * route. Docker's restart policy supervises the loop; the loop reruns the command after it
+     * exits, since drush queue:run and most Drupal commands finish rather than run forever.
+     *
+     * @param  array{container: string, volume: string, image: string, env: array<string, string>}  $spec
+     * @return list<mixed>
+     */
+    private function workerRunArgs(Site $site, Environment $env, array $spec, EnvironmentWorker $worker, int $process, string $hash): array
+    {
+        $args = [
+            config('lifna.docker.binary'), 'run', '-d', '--init',
+            '--name', "{$spec['container']}-worker-{$worker->id}-{$process}",
+            '--restart', 'unless-stopped',
+            '--network', config('lifna.docker.network'),
+            '--user', 'www-data',
+            '-w', '/var/www/html',
+            '-v', "{$spec['volume']}:/var/www/html",
+            '--label', "lifna.site={$site->slug}",
+            '--label', "lifna.environment={$env->slug}",
+            '--label', "lifna.worker_environment_id={$env->id}",
+            '--label', "lifna.worker_id={$worker->id}",
+            '--label', "lifna.worker_process={$process}",
+            '--label', "lifna.worker_hash={$hash}",
+            '-e', 'HOME=/tmp',
+            '-e', 'LIFNA_WORKER_COMMAND=' . $worker->commandLine(),
+            '-e', 'LIFNA_WORKER_SLEEP=' . $worker->sleep,
+        ];
+        foreach ($spec['env'] as $key => $value) {
+            $args[] = '-e';
+            $args[] = "{$key}={$value}";
+        }
+        $args[] = '--entrypoint';
+        $args[] = 'bash';
+        $args[] = $spec['image'];
+        $args[] = '-c';
+        $args[] = self::WORKER_LOOP;
+
+        return $args;
+    }
+
+    // The command arrives as a variable, never interpolated into this script, and runs in the
+    // background so a stop signal reaches it straight away instead of after it finishes.
+    private const string WORKER_LOOP = <<<'SH'
+        trap 'kill -TERM "$child" 2>/dev/null; wait "$child"; exit 0' TERM INT
+        export PATH="/var/www/html/vendor/bin:$PATH"
+        while true; do
+            bash -c "$LIFNA_WORKER_COMMAND" & child=$!
+            wait "$child"
+            sleep "$LIFNA_WORKER_SLEEP" & child=$!
+            wait "$child"
+        done
+        SH;
 
     public function runComposerUpdate(Environment $env, array $packages): array
     {

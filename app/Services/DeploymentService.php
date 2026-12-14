@@ -20,6 +20,7 @@ class DeploymentService
         private readonly BuildCommandRunner $buildCommandRunner,
         private readonly CdnPurgeService $cdnPurge,
         private readonly EnvironmentCommandService $commands,
+        private readonly EnvironmentWorkerService $workers,
     ) {}
 
     /**
@@ -541,6 +542,10 @@ class DeploymentService
         $steps[] = ['step' => 'health_check', 'status' => $health['success'] ? 'ok' : 'warning', 'message' => $health['message']];
         $deployment->appendLog($health['message']);
         $action->completeStep('health');
+
+        $this->workers->restartAfterDeploy($env, function (string $line) use ($deployment): void {
+            $deployment->appendLog($line);
+        });
 
         $finished = now();
         $duration = (int) abs($deployment->started_at->diffInSeconds($finished));

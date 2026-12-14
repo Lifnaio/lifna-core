@@ -24,6 +24,7 @@ use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
+use App\Http\Controllers\EnvironmentWorkerController;
 use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\LocalAccessTokenController;
@@ -197,6 +198,10 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/environments/{envSlug}/drupal-logs', [EnvironmentController::class, 'drupalLogs'])->name('environments.drupal-logs');
     Route::get('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'commands'])->name('environments.commands');
     Route::put('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'updateCommands'])->name('environments.update-commands');
+    Route::get('/sites/{slug}/environments/{envSlug}/workers', [EnvironmentWorkerController::class, 'index'])->name('environments.workers');
+    Route::post('/sites/{slug}/environments/{envSlug}/workers', [EnvironmentWorkerController::class, 'store'])->name('environments.workers.store');
+    Route::put('/sites/{slug}/environments/{envSlug}/workers/{worker}', [EnvironmentWorkerController::class, 'update'])->whereNumber('worker')->name('environments.workers.update');
+    Route::delete('/sites/{slug}/environments/{envSlug}/workers/{worker}', [EnvironmentWorkerController::class, 'destroy'])->whereNumber('worker')->name('environments.workers.destroy');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'setEnvVar'])->name('environments.set-env-var');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars/export', [EnvironmentController::class, 'exportEnvVars'])->name('environments.export-env-vars');

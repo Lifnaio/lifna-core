@@ -191,6 +191,20 @@ test('operations pods do not support yet stop instead of running on core docker'
         ->toThrow(ServerExecutionUnavailableException::class, 'Deploy commands');
 });
 
+test('pods refuse to run workers but let environments without any carry on', function (): void {
+    $env = podHostedEnvironment();
+    $provisioner = app(SiteProvisioningService::class);
+
+    expect($provisioner->syncWorkers($env)['success'])->toBeTrue()
+        ->and($provisioner->workerStatuses($env))->toBe([]);
+
+    App\Models\EnvironmentWorker::factory()->for($env)->create();
+
+    expect(fn () => $provisioner->syncWorkers($env))->toThrow(ServerExecutionUnavailableException::class, 'Running workers is not available')
+        ->and(app(App\Services\EnvironmentWorkerService::class)->sync($env))->toBe(['success' => false, 'output' => 'Running workers is not available for environments on Pods yet.'])
+        ->and($this->runner->calls)->toBe([]);
+});
+
 test('the job runner returns a finished job and cancels one that runs out of time', function (): void {
     Sleep::fake();
     $server = Server::factory()->create(['capabilities' => ['environment.health@1']]);

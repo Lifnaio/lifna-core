@@ -36,6 +36,11 @@ class RunDrupalCronCommand extends Command
             if ($env->status !== 'active') {
                 continue;
             }
+            if ($env->workers()->where('type', 'schedule')->where('enabled', true)->get()->contains(fn ($worker): bool => $worker->runsDrupalCron())) {
+                $this->line("Skipping {$site->slug}/{$env->slug}: it runs Drupal cron on its own schedule.");
+
+                continue;
+            }
             if ($provisioner->browserInstallPending($env)) {
                 $this->line("Skipping {$site->slug}/{$env->slug}: Drupal installer is pending.");
 
