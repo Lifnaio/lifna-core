@@ -1,4 +1,4 @@
-# Grouped Pilot security updates
+# Grouped security updates
 
 Each audit creates at most one preparation task, branch, PR and environment for its uncovered advisories. Findings already attached to an unresolved task are not dispatched again. Cancelled legacy findings remain eligible for a new grouped run.
 

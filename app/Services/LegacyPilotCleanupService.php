@@ -16,7 +16,7 @@ class LegacyPilotCleanupService
     {
         $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
         if (! $lock->get()) {
-            throw new RuntimeException('Pilot task is still preparing; retry cleanup after it finishes.');
+            throw new RuntimeException('Update run is still preparing; retry cleanup after it finishes.');
         }
         try {
             $task->refresh();
@@ -24,14 +24,14 @@ class LegacyPilotCleanupService
                 return;
             }
             $environment = $task->environment;
-            $action = $this->recorder->start('restart', $task->site, $environment, null, 'Deactivate legacy Pilot security preview');
+            $action = $this->recorder->start('restart', $task->site, $environment, null, 'Deactivate legacy security update preview');
             try {
                 if (! in_array($task->state, [PilotTaskState::Cancelled, PilotTaskState::Resolved, PilotTaskState::Superseded], true)) {
                     $task->transitionTo(PilotTaskState::Cancelled, 'Replaced by grouped security updates with inactive previews.');
                 }
                 if ($environment instanceof Environment) {
                     if ($environment->type !== 'update' || $environment->site_id !== $task->site_id || $environment->branch !== $task->branch) {
-                        throw new RuntimeException('Legacy environment does not match the Pilot task; manual review required.');
+                        throw new RuntimeException('Legacy environment does not match the update run; manual review required.');
                     }
                     $environment->update(['deploy_mode' => 'manual']);
                     $this->environments->pause($environment);
@@ -43,7 +43,7 @@ class LegacyPilotCleanupService
                     'status' => 'complete',
                     'message' => 'Legacy security preview deactivated and unmerged PR closed. Branch and data retained.',
                 ]);
-                $action->succeed('Legacy Pilot security preview deactivated.');
+                $action->succeed('Legacy security update preview deactivated.');
             } catch (\Throwable $exception) {
                 $action->fail($exception->getMessage());
                 throw $exception;

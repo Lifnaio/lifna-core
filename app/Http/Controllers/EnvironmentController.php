@@ -13,6 +13,7 @@ use App\Services\EnvironmentService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\PerformanceService;
+use App\Services\PreviewLifecycleService;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
 use Illuminate\Http\JsonResponse;
@@ -720,6 +721,18 @@ class EnvironmentController extends Controller
         $env->update(['source_environment_id' => $source->id]);
 
         return back()->with('success', "{$env->name} now branches from {$source->name}.");
+    }
+
+    public function start(string $slug, string $envSlug, PreviewLifecycleService $previews): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = Environment::where('site_id', $site->id)->where('slug', $envSlug)->firstOrFail();
+        abort_unless($env->isPreview(), 404);
+
+        $action = $previews->queueStart($env, auth()->user());
+
+        return back()->with('success', $action instanceof \App\Models\Action ? 'Starting the preview. It catches up with the latest code on its branch once it is running.' : 'This preview is already running or starting.');
     }
 
     public function sync(Request $request, string $slug, string $envSlug)

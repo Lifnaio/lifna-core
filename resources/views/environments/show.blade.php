@@ -131,6 +131,10 @@
                             <span>last checked {{ $lastCheckedAt->format('H:i M j, Y') }}</span>
                         @endif
                         <span>branch <code class="rounded-lg bg-slate-100 px-2 py-1 font-mono text-sm text-slate-600">{{ $env->branch }}</code></span>
+                        @if ($env->autoStopsAt())
+                            <span class="inline-flex items-center gap-1"><iconify-icon icon="lucide:timer" class="text-base"></iconify-icon> stops at
+                                {{ $env->autoStopsAt()->format('H:i M j') }}</span>
+                        @endif
                     </div>
                 </div>
 
@@ -149,17 +153,27 @@
                         <iconify-icon icon="lucide:eraser" class="text-base"></iconify-icon>
                         Clear caches
                     </button>
-                    <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
-                        @csrf
-                        <button type="submit" class="{{ $quickPrimary }}" @disabled($hasActiveAction)>
-                            @if ($hasActiveAction)
-                                <iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon>
-                            @else
-                                <iconify-icon icon="lucide:rocket" class="text-base"></iconify-icon>
-                            @endif
-                            {{ $primaryActionLabel }}
-                        </button>
-                    </form>
+                    @if ($env->isPreview() && $env->status === 'paused')
+                        <form method="POST" action="{{ route('environments.start', [$site->slug, $env->slug]) }}">
+                            @csrf
+                            <button type="submit" class="{{ $quickPrimary }}">
+                                <iconify-icon icon="lucide:play" class="text-base"></iconify-icon>
+                                Start preview
+                            </button>
+                        </form>
+                    @else
+                        <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
+                            @csrf
+                            <button type="submit" class="{{ $quickPrimary }}" @disabled($hasActiveAction)>
+                                @if ($hasActiveAction)
+                                    <iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon>
+                                @else
+                                    <iconify-icon icon="lucide:rocket" class="text-base"></iconify-icon>
+                                @endif
+                                {{ $primaryActionLabel }}
+                            </button>
+                        </form>
+                    @endif
                 </div>
             </div>
         </section>

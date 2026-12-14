@@ -69,12 +69,12 @@ class SecurityUpdateController extends Controller
         $this->authorize('update', $site);
 
         if (! $site->pilot_security_updates_enabled) {
-            return back()->withErrors(['pilot' => 'Enable Pilot Security Updates before running an audit.']);
+            return back()->withErrors(['pilot' => 'Turn on security updates before running an audit.']);
         }
 
         app(PilotSecurityService::class)->queueAudit($site, auth()->user());
 
-        return back()->with('success', 'Pilot security audit queued. This page updates when it finishes.');
+        return back()->with('success', 'Security audit queued. This page updates when it finishes.');
     }
 
     public function updateSettings(Request $request, string $slug): RedirectResponse
@@ -88,11 +88,11 @@ class SecurityUpdateController extends Controller
             'site_id' => $site->id,
             'type' => $enabled ? 'feature_enabled' : 'feature_disabled',
             'status' => $enabled ? 'enabled' : 'disabled',
-            'message' => 'Pilot Security Updates ' . ($enabled ? 'enabled.' : 'disabled.'),
+            'message' => 'Security updates ' . ($enabled ? 'turned on.' : 'turned off.'),
             'metadata' => ['user_id' => $user?->id],
         ]);
 
-        return back()->with('success', 'Pilot Security Updates setting saved.');
+        return back()->with('success', 'Security updates setting saved.');
     }
 
     public function startPreview(Request $request, string $slug, PilotTask $task): RedirectResponse
@@ -104,7 +104,7 @@ class SecurityUpdateController extends Controller
         abort_unless($user instanceof User, 403);
         app(PilotEnvironmentService::class)->queueStart($task, $user);
 
-        return back()->with('success', 'Pilot preview startup queued.');
+        return back()->with('success', 'Update preview startup queued.');
     }
 
     public function cancel(Request $request, string $slug, PilotTask $task, PilotSecurityService $pilot): RedirectResponse
@@ -116,7 +116,7 @@ class SecurityUpdateController extends Controller
         abort_unless($user instanceof User, 403);
         $pilot->cancel($task, $user);
 
-        return back()->with('success', "Pilot run #{$task->id} cancelled.");
+        return back()->with('success', "Update run #{$task->id} cancelled.");
     }
 
     public function rerun(Request $request, string $slug, PilotTask $task, PilotSecurityService $pilot): RedirectResponse
@@ -128,7 +128,7 @@ class SecurityUpdateController extends Controller
         abort_unless($user instanceof User, 403);
         $replacement = $pilot->rerun($task, $user);
 
-        return redirect()->route('security-updates.show', [$site->slug, $replacement])->with('success', "Pilot run #{$replacement->id} started to retry run #{$task->id}.");
+        return redirect()->route('security-updates.show', [$site->slug, $replacement])->with('success', "Update run #{$replacement->id} started to retry run #{$task->id}.");
     }
 
     private function site(string $slug): Site

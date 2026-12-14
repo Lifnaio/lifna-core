@@ -29,7 +29,7 @@ class LifnaGitRepositoryProvider implements RepositoryProvider
     public function createBranch(Site $site, string $branch, string $from): void
     {
         if (! $this->branchExists($site, $branch) && ! $this->provisioner->createBranch($site, $branch, $from)) {
-            throw new RuntimeException("Could not create Pilot branch {$branch}.");
+            throw new RuntimeException("Could not create security update branch {$branch}.");
         }
     }
 

@@ -38,7 +38,10 @@ class McpGrant extends Model
 
     public const SCOPE_EXEC = 'mcp:exec';
 
-    public const SCOPES = [self::SCOPE_READ, self::SCOPE_WRITE, self::SCOPE_EXEC];
+    /** Start, stop and remove branch previews only. Never deploys or touches production. */
+    public const SCOPE_PREVIEWS = 'mcp:previews';
+
+    public const SCOPES = [self::SCOPE_READ, self::SCOPE_WRITE, self::SCOPE_EXEC, self::SCOPE_PREVIEWS];
 
     protected $fillable = [
         'user_id',
@@ -164,6 +167,7 @@ class McpGrant extends Model
             self::SCOPE_READ => 'read',
             self::SCOPE_WRITE => 'deploy & maintain',
             self::SCOPE_EXEC => 'run Drush',
+            self::SCOPE_PREVIEWS => 'start and remove previews',
         ];
 
         return implode(', ', array_map(fn (string $s): string => array_key_exists($s, $labels) ? $labels[$s] : $s, $this->scopes));

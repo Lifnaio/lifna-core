@@ -186,6 +186,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');
+    Route::post('/sites/{slug}/settings/previews', [SiteController::class, 'updatePreviewSettings'])->name('sites.previews.save');
     Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
@@ -237,6 +238,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/environments/{envSlug}', [EnvironmentController::class, 'show'])->name('environments.show');
     Route::post('/sites/{slug}/environments/{envSlug}/parent', [EnvironmentController::class, 'setParent'])->name('environments.parent');
     Route::post('/sites/{slug}/environments/{envSlug}/sync', [EnvironmentController::class, 'sync'])->name('environments.sync');
+    Route::post('/sites/{slug}/environments/{envSlug}/start', [EnvironmentController::class, 'start'])->name('environments.start');
     Route::post('/sites/{slug}/environments/{envSlug}/clear-cache', [EnvironmentController::class, 'clearCache'])->name('environments.clear-cache');
     Route::post('/sites/{slug}/environments/{envSlug}/sanitize', [EnvironmentController::class, 'sanitize'])->name('environments.sanitize');
     Route::post('/sites/{slug}/environments/{envSlug}/admin-login', [EnvironmentController::class, 'adminLogin'])->name('environments.admin-login');

@@ -86,7 +86,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $findings = $task->advisoryFindings();
         $branch = $task->branch;
         if (! $site instanceof Site || $findings->isEmpty() || ! is_string($branch) || blank($branch)) {
-            throw new RuntimeException('Pilot security task is missing its site, finding or branch.');
+            throw new RuntimeException('Security update run is missing its site, finding or branch.');
         }
 
         if (! $site->pilot_security_updates_enabled || in_array($task->state, [PilotTaskState::ReadyForReview, PilotTaskState::Resolved, PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::NeedsReview], true)) {
@@ -97,11 +97,11 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             $provider = $providers->for($site);
             $task->update(['provider' => $provider->name(), 'repository' => $site->git_remote_url ?: $site->git_repo_path]);
             if (in_array($task->state, [PilotTaskState::Detected, PilotTaskState::Failed], true)) {
-                $task->transitionTo(PilotTaskState::Planning, 'Pilot selected a targeted Composer update.');
+                $task->transitionTo(PilotTaskState::Planning, 'Lifna selected a targeted Composer update.');
             }
             if ($task->state === PilotTaskState::Planning) {
                 $provider->createBranch($site, $branch, $site->git_default_branch ?: 'main');
-                $task->transitionTo(PilotTaskState::BranchCreated, 'Pilot security branch created.', ['branch' => $branch]);
+                $task->transitionTo(PilotTaskState::BranchCreated, 'Security update branch created.', ['branch' => $branch]);
             }
 
             $environment = $task->environment;
@@ -120,7 +120,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     'source_environment_id' => $sourceEnvironment instanceof Environment ? $sourceEnvironment->id : null,
                 ]);
                 if (! $environment instanceof Environment) {
-                    throw new RuntimeException('Pilot security environment could not be recorded.');
+                    throw new RuntimeException('Security update environment could not be recorded.');
                 }
                 $task->update(['environment_id' => $environment->id, 'expires_at' => now()->addDays(7)]);
             }
@@ -149,7 +149,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $checkedOut = $provisioner->runGitCommand($environment, ['branch', '--show-current']);
                 $this->assertSuccessful($checkedOut, 'Git branch check');
                 if (trim((string) $checkedOut['output']) !== $branch) {
-                    throw new RuntimeException("Pilot update environment is not on {$branch}; refusing to update the wrong branch.");
+                    throw new RuntimeException("Update environment is not on {$branch}; refusing to update the wrong branch.");
                 }
                 $packages = $findings->flatMap(fn (SecurityFinding $finding): array => $this->updatePackages($finding->package))->unique()->values()->all();
                 $update = $provisioner->runComposerUpdate($environment, $packages);
@@ -160,7 +160,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 foreach ($findings as $finding) {
                     $this->recordUpdatedVersion($finding, $provisioner, $environment);
                 }
-                $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna Pilot']);
+                $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna']);
                 $provisioner->runGitCommand($environment, ['config', 'user.email', 'pilot@lifna.io']);
                 $this->excludeRuntimeFiles($provisioner, $environment);
                 // The preview container carries Lifna runtime files (lifna.settings.php with
@@ -182,7 +182,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     if (trim((string) $staged['output']) === '') {
                         throw new PilotNeedsReviewException('Composer changes could not be staged, likely because they are ignored. No pull request was created.');
                     }
-                    $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Security updates for run {$task->id}"]);
+                    $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Lifna | Security updates for run {$task->id}"]);
                     $this->assertSuccessful($commit, 'Git commit');
                 }
                 $this->assertSuccessful($provisioner->runGitCommand($environment, ['push', 'origin', $branch]), 'Git push');
@@ -191,7 +191,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $sha = $provisioner->runGitCommand($environment, ['rev-parse', 'HEAD']);
                 $task->update(['commit_sha' => $sha['success'] ? trim((string) $sha['output']) : null]);
                 $this->recordCodeChanges($task, $provisioner, $environment);
-                $task->transitionTo(PilotTaskState::Testing, 'Pilot validation started.');
+                $task->transitionTo(PilotTaskState::Testing, 'Validation started.');
             }
 
             if ($task->state === PilotTaskState::Testing) {
@@ -250,7 +250,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     $checks = $provider->checks($task);
                 } catch (\Throwable $exception) {
                     // A GitHub API blip must not restart the whole preparation from scratch.
-                    Log::warning('Pilot could not read repository CI; polling again', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+                    Log::warning('Lifna could not read repository CI; polling again', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
                     $this->release(self::CI_POLL_SECONDS);
 
                     return;
@@ -286,7 +286,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             $task->update(['repair_attempts' => $attempts]);
             $state = $attempts >= PilotTask::MAX_REPAIR_ATTEMPTS ? PilotTaskState::NeedsReview : PilotTaskState::Failed;
             $task->transitionTo($state, $exception->getMessage(), ['repair_attempts' => $attempts]);
-            Log::error('Pilot security preparation failed', ['task_id' => $task->id, 'state' => $state->value, 'error' => $exception->getMessage()]);
+            Log::error('Security update preparation failed', ['task_id' => $task->id, 'state' => $state->value, 'error' => $exception->getMessage()]);
             $user = $site->user;
             if ($state === PilotTaskState::NeedsReview && ! $task->notified_at && $user instanceof User) {
                 $user->notify(new PilotSecurityNeedsReviewNotification($task));
@@ -312,7 +312,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         if ($task->environment instanceof Environment) {
             app(PilotEnvironmentService::class)->pause($task->environment);
         }
-        $task->transitionTo(PilotTaskState::NeedsReview, $exception?->getMessage() ?? 'Pilot preparation failed.');
+        $task->transitionTo(PilotTaskState::NeedsReview, $exception?->getMessage() ?? 'Preparing the update failed.');
     }
 
     private function recordCodeChanges(PilotTask $task, SiteProvisioningService $provisioner, Environment $environment): void
@@ -446,7 +446,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             $staged = $provisioner->runGitCommand($environment, ['diff', '--cached', '--name-only']);
             $this->assertSuccessful($staged, 'Config export staging');
             if (trim((string) $staged['output']) !== '') {
-                $this->assertSuccessful($provisioner->runGitCommand($environment, ['commit', '-m', "Pilot | Export config changed by database updates for run {$task->id}"]), 'Config export commit');
+                $this->assertSuccessful($provisioner->runGitCommand($environment, ['commit', '-m', "Lifna | Export config changed by database updates for run {$task->id}"]), 'Config export commit');
                 $branch = (string) $task->branch;
                 $this->assertSuccessful($provisioner->runGitCommand($environment, ['push', 'origin', $branch]), 'Config export push');
             }
@@ -569,7 +569,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         // The snapshot only exists to seed this preview; kept for the full retention
-        // window, one full production copy per Pilot run filled the disk.
+        // window, one full production copy per update run filled the disk.
         try {
             $dbRestore = $provisioner->restoreDatabase($target, $snapshot->db_path);
             $this->assertSuccessful($dbRestore, 'Production database restore');
@@ -595,7 +595,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $sanitize = app(DatabaseSanitizerService::class)->sanitize($target);
         $this->validation($task, 'production_data_sync', [
             'success' => (bool) ($sanitize['success'] ?? true),
-            'output' => 'Production database and files copied into the Pilot environment. ' . trim((string) ($sanitize['output'] ?? '')),
+            'output' => 'Production database and files copied into the update environment. ' . trim((string) ($sanitize['output'] ?? '')),
             'exit_code' => (int) ($sanitize['exit_code'] ?? 0),
         ]);
 
@@ -647,9 +647,9 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     'site_id' => $task->site_id,
                     'type' => 'auto_merge_failed',
                     'status' => 'ready_for_review',
-                    'message' => 'Pilot could not merge the pull request automatically, so it is waiting for review. ' . $exception->getMessage(),
+                    'message' => 'Lifna could not merge the pull request automatically, so it is waiting for review. ' . $exception->getMessage(),
                 ]);
-                Log::warning('Pilot security pull request could not be merged automatically', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+                Log::warning('Security update pull request could not be merged automatically', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
             }
         }
         $site = $task->site;
@@ -826,7 +826,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $blockers = trim(is_scalar($whyNot['output'] ?? null) ? (string) $whyNot['output'] : '');
                 $this->validation($task, 'major_upgrade', ['success' => false, 'output' => $blockers]);
 
-                throw new PilotNeedsReviewException("{$finding->advisory_id} for {$finding->package} is only fixed in {$major}.x, and Pilot could not upgrade from {$versions['installed']} because other packages require the current major." . ($blockers !== '' ? "\n\n" . substr($blockers, 0, 2000) : ''));
+                throw new PilotNeedsReviewException("{$finding->advisory_id} for {$finding->package} is only fixed in {$major}.x, and Lifna could not upgrade from {$versions['installed']} because other packages require the current major." . ($blockers !== '' ? "\n\n" . substr($blockers, 0, 2000) : ''));
             }
 
             $installed = $this->installedAndLatest($finding->package, $provisioner, $environment)['installed'] ?? "{$major}.x";
@@ -842,7 +842,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 'site_id' => $task->site_id,
                 'type' => 'major_upgrade',
                 'status' => $task->state->value,
-                'message' => 'Only a new major version fixes this advisory, so Pilot upgraded it: ' . implode('; ', $upgrades),
+                'message' => 'Only a new major version fixes this advisory, so Lifna upgraded it: ' . implode('; ', $upgrades),
             ]);
         }
     }
@@ -909,7 +909,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             'site_id' => $task->site_id,
             'type' => 'advisories_included',
             'status' => $task->state->value,
-            'message' => 'Pilot also fixed ' . $fixed->count() . ' ' . str('advisory')->plural($fixed->count()) . ' for ' . $fixed->pluck('package')->unique()->implode(', ') . ' that the preview audit found.',
+            'message' => 'Lifna also fixed ' . $fixed->count() . ' ' . str('advisory')->plural($fixed->count()) . ' for ' . $fixed->pluck('package')->unique()->implode(', ') . ' that the preview audit found.',
         ]);
 
         return $task->refresh()->advisoryFindings();
@@ -1066,7 +1066,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     /**
      * A composer-patches failure means the site no longer builds from its own composer
      * files (usually a patch URL whose content changed upstream). Retrying cannot fix it,
-     * and Pilot must not drop a patch the site relies on.
+     * and Lifna must not drop a patch the site relies on.
      */
     private function assertPatchesApply(string $output): void
     {
@@ -1075,6 +1075,6 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         $url = (string) preg_replace('/\s+/', '', $match[2]);
-        throw new PilotNeedsReviewException("Composer could not apply the patch \"{$match[1]}\" from {$url}, so the site does not build from its own composer files. Production would fail the same way on its next build. Pin the patch (for example, commit the .diff to the repository) or remove it, then rerun Pilot.");
+        throw new PilotNeedsReviewException("Composer could not apply the patch \"{$match[1]}\" from {$url}, so the site does not build from its own composer files. Production would fail the same way on its next build. Pin the patch (for example, commit the .diff to the repository) or remove it, then rerun the update.");
     }
 }

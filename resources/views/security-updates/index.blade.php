@@ -46,7 +46,7 @@
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Security'],
     ]">
-        <x-slot:meta>Pilot checks {{ $site->name }}'s Composer packages for known vulnerabilities and prepares tested updates for you.</x-slot:meta>
+        <x-slot:meta>Lifna checks {{ $site->name }}'s Composer packages for known vulnerabilities and prepares tested updates for you.</x-slot:meta>
         <x-slot:actions>
             @if ($site->pilot_security_updates_enabled && $canUpdate && $status['key'] !== 'unknown')
                 <form method="POST" action="{{ route('security-updates.check', $site->slug) }}">@csrf
@@ -80,7 +80,7 @@
                         {{ $latestAudit->advisoryCount() }} {{ Str::plural('advisory', $latestAudit->advisoryCount()) }} found.
                     @endif
                     @if ($site->pilot_security_updates_enabled)
-                        Pilot also checks nightly.
+                        Lifna also checks nightly.
                     @endif
                 </p>
             @endif
@@ -102,11 +102,11 @@
     </section>
 
     @if ($isFirstVisit)
-        <x-card title="How Pilot keeps this site secure" :subtitle="$site->pilot_security_updates_enabled
-            ? 'Nothing to review yet. Here is what happens once Pilot finds an advisory.'
-            : 'Here is what Pilot does once you turn it on.'" data-pilot-how-it-works>
+        <x-card title="How Lifna keeps this site secure" :subtitle="$site->pilot_security_updates_enabled
+            ? 'Nothing to review yet. Here is what happens once Lifna finds an advisory.'
+            : 'Here is what Lifna does once you turn it on.'" data-pilot-how-it-works>
             <ol class="grid gap-4 sm:grid-cols-3">
-                @foreach ([['lucide:scan-line', 'Audit', 'Every night, and whenever you run an audit, Pilot checks composer.lock against published security advisories.'], ['lucide:git-branch', 'Prepare and test', 'For each advisory Pilot updates the package on its own branch and tests it in a temporary copy of production.'], ['lucide:git-pull-request', 'Review and deploy', 'Pilot opens a pull request and tells you when it is ready. Anything that needs a closer look waits for you.']] as [$stepIcon, $stepTitle, $stepCopy])
+                @foreach ([['lucide:scan-line', 'Audit', 'Every night, and whenever you run an audit, Lifna checks composer.lock against published security advisories.'], ['lucide:git-branch', 'Prepare and test', 'For each advisory Lifna updates the package on its own branch and tests it in a temporary copy of production.'], ['lucide:git-pull-request', 'Review and deploy', 'Lifna opens a pull request and tells you when it is ready. Anything that needs a closer look waits for you.']] as [$stepIcon, $stepTitle, $stepCopy])
                     <li class="flex gap-3 rounded-lg bg-slate-50 p-4">
                         <span class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
                             <iconify-icon class="text-base" icon="{{ $stepIcon }}"></iconify-icon>
@@ -132,7 +132,7 @@
                     @if ($openTasks->isEmpty())
                         <div class="flex items-center gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
                             <iconify-icon class="text-lg text-slate-400" icon="lucide:inbox"></iconify-icon>
-                            No updates in progress. Pilot starts a run when an audit finds an advisory.
+                            No updates in progress. Lifna starts a run when an audit finds an advisory.
                         </div>
                     @else
                         <div class="space-y-4">
@@ -270,7 +270,7 @@
                                 </div>
                             </li>
                         @empty
-                            <p class="text-sm text-slate-500">No Pilot activity yet.</p>
+                            <p class="text-sm text-slate-500">No security update activity yet.</p>
                         @endforelse
                     </ol>
                 </x-card>

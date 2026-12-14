@@ -26,7 +26,7 @@ class PilotReconciliationService
         foreach ($tasks as $task) {
             $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
             if (! $lock->get()) {
-                throw new RuntimeException('Pilot task is busy; reconciliation will retry.');
+                throw new RuntimeException('Update run is busy; reconciliation will retry.');
             }
             try {
                 $task->refresh();
@@ -63,9 +63,9 @@ class PilotReconciliationService
     {
         $environment = $task->environment;
         if ($environment instanceof Environment && ($environment->type !== 'update' || $environment->site_id !== $task->site_id || $environment->branch !== $task->branch)) {
-            throw new RuntimeException('Pilot environment does not match the recorded task.');
+            throw new RuntimeException('Update environment does not match the recorded task.');
         }
-        $action = $this->recorder->start('restart', $task->site, $environment, null, 'Reconcile Pilot update with the default branch');
+        $action = $this->recorder->start('restart', $task->site, $environment, null, 'Reconcile security update with the default branch');
         try {
             if ($environment instanceof Environment) {
                 $environment->update(['deploy_mode' => 'manual']);
@@ -79,7 +79,7 @@ class PilotReconciliationService
                 'status' => 'complete',
                 'message' => 'All run advisories resolved on default branch commit ' . $sha . '. PR closed and preview stopped; it is deleted next.',
             ]);
-            $action->succeed('Pilot update resolved on the default branch.');
+            $action->succeed('Security update resolved on the default branch.');
         } catch (\Throwable $exception) {
             $action->fail($exception->getMessage());
             throw $exception;

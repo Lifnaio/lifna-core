@@ -226,7 +226,7 @@
         @endif
     </div>
 
-    {{-- One release point: Pilot deploys its own update environments, and other test
+    {{-- One release point: Lifna deploys its own update environments, and other test
          environments only get a badge on their card. --}}
     @if ($prodEnv && $prodPendingDeploys->isNotEmpty())
         <div class="mb-5" data-site-pending-deploy>
@@ -496,7 +496,7 @@
                         @endif
                     </div>
                     <div class="col-span-2">
-                        <dt class="text-xs text-slate-500">Pilot Security Updates</dt>
+                        <dt class="text-xs text-slate-500">Security updates</dt>
                         <dd class="mt-0.5 font-medium text-slate-900">{{ $site->pilot_security_updates_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                 </dl>

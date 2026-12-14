@@ -1,4 +1,6 @@
-# Lifna Pilot — automated Drupal security updates
+# Security updates — automated Drupal security updates
+
+This feature was called "Lifna Pilot" until December 2026. It was renamed to **Security updates** so it isn't confused with the separate Lifna Pilot product, which reads Lifna through the Pilot API (`docs/pilot-api.md`). Class and table names (`PilotTask`, `pilot_tasks`) still use the old name. New runs use `lifna/security/…` branches instead of `pilot/security/…`, because Lifna Pilot opens its own `pilot/…` branches.
 
 ## Legacy audit and replacement
 

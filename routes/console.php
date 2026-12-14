@@ -19,12 +19,16 @@ Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping()-
 // Mirror local backup archives to off-host Object Storage after the backup window
 Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping()->when($usesLocalDocker);
 
-// Pilot audits nightly; unique jobs and finding constraints make retries safe.
+// Security updates audit nightly; unique jobs and finding constraints make retries safe.
 Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
 Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
 
 // Catches merged pull requests whose GitHub webhook never arrived, so their test sites still go.
 Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
+
+// Previews stop after the site's time limit (1 hour unless the customer chose longer).
+Schedule::command('lifna:stop-expired-previews')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
+    ->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
 
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.

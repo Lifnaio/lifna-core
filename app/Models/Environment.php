@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 
 class Environment extends Model
@@ -20,7 +21,7 @@ class Environment extends Model
     public const string DEFAULT_DEPLOY_COMMANDS = "drush updb -y\ndrush cim -y\ndrush cr";
 
     protected $fillable = [
-        'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
+        'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status', 'started_at',
         'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
         'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands',
         'last_deploy_at', 'last_health_check_at',
@@ -50,6 +51,7 @@ class Environment extends Model
             'auto_deploy' => 'boolean',
             'health_ok' => 'boolean',
             'custom_domain_verified' => 'boolean',
+            'started_at' => 'datetime',
             'last_deploy_at' => 'datetime',
             'last_health_check_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',
@@ -218,6 +220,19 @@ class Environment extends Model
     public function isPreview(): bool
     {
         return $this->type === 'preview';
+    }
+
+    /** When a running preview will be stopped to free its resources, or null if it won't be. */
+    public function autoStopsAt(): ?Carbon
+    {
+        $minutes = $this->site?->preview_auto_stop_minutes ?? 0;
+        if (! $this->isPreview() || $this->status !== 'active' || $minutes <= 0) {
+            return null;
+        }
+
+        $since = $this->started_at ?? $this->created_at;
+
+        return $since?->copy()->addMinutes($minutes);
     }
 
     public function getEnvVarsDecrypted(): array

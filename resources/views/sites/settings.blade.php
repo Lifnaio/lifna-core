@@ -76,6 +76,7 @@
                         ->implode(', ') ?:
                     'None',
             ],
+            ['id' => 'previews', 'label' => 'Previews', 'icon' => 'lucide:timer', 'hint' => $site->previewAutoStopLabel()],
         ],
         'Monitoring' => [
             [
@@ -889,6 +890,28 @@
                             href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-purple-700 hover:text-purple-900">Usage page</a>.
                     </p>
                 </x-card>
+                <x-card id="previews" class="scroll-mt-6" title="Previews"
+                    subtitle="Branch previews stop on their own so they don't keep running when nobody is testing.">
+                    <form method="POST" action="{{ route('sites.previews.save', $site->slug) }}" class="space-y-4">
+                        @csrf
+                        <label class="block text-sm">
+                            <span class="block font-medium text-slate-900">Stop previews after</span>
+                            <select name="preview_auto_stop_minutes"
+                                class="mt-1 block w-full max-w-xs rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                @foreach (\App\Models\Site::PREVIEW_AUTO_STOP_OPTIONS as $minutes => $label)
+                                    <option value="{{ $minutes }}" @selected((int) old('preview_auto_stop_minutes', $site->preview_auto_stop_minutes) === $minutes)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <span class="block text-xs leading-5 text-slate-500 mt-1">Counted from when a preview starts. A stopped preview keeps its data, and
+                                you
+                                can start it again from its environment page. Previews are removed when their pull request is merged or closed.</span>
+                        </label>
+                        @error('preview_auto_stop_minutes')
+                            <p class="text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                        <x-button variant="primary" size="sm" icon="lucide:save">Save preview setting</x-button>
+                    </form>
+                </x-card>
             </section>
 
             <section class="space-y-4" aria-labelledby="settings-group-monitoring">
@@ -899,7 +922,7 @@
             <section class="space-y-4" aria-labelledby="settings-group-security">
                 <h2 id="settings-group-security" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Security and access</h2>
 
-                <x-card id="security-updates" class="scroll-mt-6" title="Pilot security updates"
+                <x-card id="security-updates" class="scroll-mt-6" title="Security updates"
                     subtitle="Automatically detect, prepare and test Drupal security updates.">
                     <x-slot:actions>
                         <x-badge :tone="$site->pilot_security_updates_enabled ? 'success' : 'neutral'">{{ $site->pilot_security_updates_enabled ? 'On' : 'Off' }}</x-badge>
@@ -912,11 +935,11 @@
                                 class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                             <span>
                                 <span class="block font-medium text-slate-900">Prepare security updates automatically</span>
-                                <span class="block text-xs leading-5 text-slate-500 mt-0.5">Pilot checks nightly for Composer security advisories, prepares the
+                                <span class="block text-xs leading-5 text-slate-500 mt-0.5">Lifna checks nightly for Composer security advisories, prepares the
                                     fix on an isolated branch, tests it in a temporary environment and tells you when it is ready to review.</span>
                             </span>
                         </label>
-                        <x-button variant="primary" size="sm" icon="lucide:save">Save Pilot setting</x-button>
+                        <x-button variant="primary" size="sm" icon="lucide:save">Save security update setting</x-button>
                     </form>
                 </x-card>
 

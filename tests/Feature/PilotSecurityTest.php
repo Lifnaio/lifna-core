@@ -70,7 +70,7 @@ test('audit finding creation and remediation dispatch are idempotent', function 
 
 test('branch names are deterministic and sanitised', function (): void {
     expect(PilotSecurityService::branchName('drupal/core-recommended', 'SA-CORE-2026-001'))
-        ->toBe('pilot/security/drupal-core-recommended-sa-core-2026-001');
+        ->toBe('lifna/security/drupal-core-recommended-sa-core-2026-001');
 });
 
 test('state transitions are explicit and idempotent', function (): void {

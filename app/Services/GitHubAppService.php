@@ -15,7 +15,7 @@ class GitHubAppService
 {
     private const string API_URL = 'https://api.github.com';
 
-    /** Only what Pilot, deploys and the git mirror need. */
+    /** Only what security updates, deploys and the git mirror need. */
     private const array PERMISSIONS = [
         'contents' => 'write',
         'pull_requests' => 'write',

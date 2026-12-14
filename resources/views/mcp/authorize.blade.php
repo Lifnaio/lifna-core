@@ -54,6 +54,12 @@
                                     class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                                 <span><span class="font-medium text-slate-900">Run Drush</span> from a fixed list of safe commands.</span>
                             </label>
+                            <label class="flex items-start gap-2">
+                                <input type="checkbox" name="scopes[]" value="mcp:previews" @checked(in_array('mcp:previews', $requestedScopes))
+                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <span><span class="font-medium text-slate-900">Start and remove previews</span> of branches, for testing changes. Never
+                                    production.</span>
+                            </label>
                         </div>
                     </fieldset>
 

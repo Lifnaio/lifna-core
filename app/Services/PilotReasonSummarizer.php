@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/** Raw Pilot failure messages carry command output and container logs; emails get the gist and the run page keeps the rest. */
+/** Raw security update failure messages carry command output and container logs; emails get the gist and the run page keeps the rest. */
 class PilotReasonSummarizer
 {
     private const int MAX_LENGTH = 300;
@@ -19,7 +19,7 @@ class PilotReasonSummarizer
 
         if (preg_match('/^Container \S+ did not create a Drupal document root/', $reason)) {
             return [
-                'summary' => "Pilot's preview copy of the site did not start. The container ran, but Drupal's web folder never appeared, so Pilot could not apply or test the update. This usually means the site's build needs attention rather than the security update itself.",
+                'summary' => "Lifna's preview copy of the site did not start. The container ran, but Drupal's web folder never appeared, so Lifna could not apply or test the update. This usually means the site's build needs attention rather than the security update itself.",
                 'trimmed' => true,
             ];
         }

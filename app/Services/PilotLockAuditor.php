@@ -14,7 +14,7 @@ class PilotLockAuditor
     {
         $data = json_decode($lock, true);
         if (! is_array($data) || ! is_array($data['packages'] ?? null) || ! is_array($data['packages-dev'] ?? null)) {
-            throw new RuntimeException('Invalid Composer lock file; Pilot reconciliation stopped.');
+            throw new RuntimeException('Invalid Composer lock file; security update reconciliation stopped.');
         }
         $directory = storage_path('app/private/pilot-audit-' . Str::uuid());
         File::ensureDirectoryExists($directory, 0700);
@@ -27,7 +27,7 @@ class PilotLockAuditor
             ]);
             $audit = json_decode($result->output(), true);
             if (! in_array($result->exitCode(), [0, 1, 2, 3], true) || ! is_array($audit) || ! is_array($audit['advisories'] ?? null)) {
-                throw new RuntimeException('Composer audit failed; Pilot pull requests were left open.');
+                throw new RuntimeException('Composer audit failed; security update pull requests were left open.');
             }
             foreach ($audit['advisories'] as $advisories) {
                 if (! is_array($advisories)) {

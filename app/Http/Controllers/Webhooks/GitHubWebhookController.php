@@ -67,9 +67,11 @@ class GitHubWebhookController extends Controller
             }
 
             /** @var \Illuminate\Database\Eloquent\Collection<int, Environment> $environments */
+            // A stopped preview catches up with its branch when it is started again.
             $environments = $site->environments()
                 ->where('branch', $branch)
                 ->where('status', '!=', 'deploying')
+                ->where(fn ($query) => $query->where('type', '!=', 'preview')->orWhereNotIn('status', ['paused', 'pausing']))
                 ->get();
 
             foreach ($environments as $env) {
@@ -94,7 +96,7 @@ class GitHubWebhookController extends Controller
             return $this->reportPreviewForPullRequest($request);
         }
 
-        if ($request->input('action') !== 'closed' || $request->input('pull_request.merged') !== true) {
+        if ($request->input('action') !== 'closed') {
             return response()->json(['ok' => true, 'ignored' => true]);
         }
 
@@ -104,6 +106,7 @@ class GitHubWebhookController extends Controller
             'pull_request.head.ref' => ['required', 'string', 'max:255'],
             'pull_request.head.repo.full_name' => ['nullable', 'string', 'max:255'],
             'pull_request.merged_at' => ['nullable', 'date'],
+            'pull_request.closed_at' => ['nullable', 'date'],
         ]);
 
         $repository = strtolower((string) $payload['repository']['full_name']);
@@ -115,7 +118,9 @@ class GitHubWebhookController extends Controller
         }
 
         $branch = (string) $payload['pull_request']['head']['ref'];
-        $mergedAt = isset($payload['pull_request']['merged_at']) ? Carbon::parse($payload['pull_request']['merged_at']) : null;
+        $merged = $request->input('pull_request.merged') === true;
+        $endedAt = $payload['pull_request']['merged_at'] ?? $payload['pull_request']['closed_at'] ?? null;
+        $closedAt = $endedAt !== null ? Carbon::parse($endedAt) : null;
         $queued = 0;
 
         $sites = Site::query()
@@ -125,7 +130,7 @@ class GitHubWebhookController extends Controller
             ->filter(fn (Site $site): bool => $this->repositoryMatches($site, $repository));
 
         foreach ($sites as $site) {
-            $queued += $previews->queueForMergedPullRequest($site, $branch, (int) $payload['number'], $mergedAt);
+            $queued += $previews->queueForClosedPullRequest($site, $branch, (int) $payload['number'], $closedAt, $merged);
         }
 
         return response()->json(['ok' => true, 'queued' => $queued]);

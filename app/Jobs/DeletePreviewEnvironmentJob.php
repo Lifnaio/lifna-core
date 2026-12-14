@@ -21,7 +21,7 @@ class DeletePreviewEnvironmentJob implements ShouldQueue
 
     public int $timeout = 600;
 
-    public function __construct(public readonly int $environmentId, public readonly int $pullRequestNumber) {}
+    public function __construct(public readonly int $environmentId, public readonly int $pullRequestNumber, public readonly bool $merged = true) {}
 
     public function handle(PreviewEnvironmentCleanupService $cleanup): void
     {
@@ -30,7 +30,7 @@ class DeletePreviewEnvironmentJob implements ShouldQueue
             return;
         }
 
-        if (! $cleanup->remove($env, $this->pullRequestNumber)) {
+        if (! $cleanup->remove($env, $this->pullRequestNumber, $this->merged)) {
             $this->release(120);
         }
     }
