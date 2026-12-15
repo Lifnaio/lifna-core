@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\TeamRole;
 use App\Models\User;
 use App\Notifications\AccountExistsNotification;
 use App\Notifications\EmailSignupLinkNotification;
+use App\Services\CurrentTeam;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -65,9 +67,9 @@ test('signing up with an existing email emails the owner instead and looks the s
 test('the emailed link lets the person choose a password and creates a verified account', function (): void {
     $link = signupLink();
 
-    $this->get($link)->assertOk()->assertSee('Choose a password')->assertSee('jane@example.com');
+    $this->get($link)->assertOk()->assertSee('Set up your account')->assertSee('jane@example.com');
 
-    $this->post($link, ['name' => 'Jane Dev', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
+    $this->post($link, ['name' => 'Jane Dev', 'account_for' => 'individual', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
         ->assertRedirect(route('dashboard'));
 
     $user = User::where('email', 'jane@example.com')->firstOrFail();
@@ -79,7 +81,7 @@ test('the emailed link lets the person choose a password and creates a verified 
 });
 
 test('the signup link rejects weak passwords', function (): void {
-    $this->post(signupLink(), ['name' => 'Jane Dev', 'password' => 'short', 'password_confirmation' => 'short'])
+    $this->post(signupLink(), ['name' => 'Jane Dev', 'account_for' => 'individual', 'password' => 'short', 'password_confirmation' => 'short'])
         ->assertSessionHasErrors('password');
 
     expect(User::where('email', 'jane@example.com')->exists())->toBeFalse();
@@ -89,7 +91,7 @@ test('a tampered or expired signup link is refused', function (): void {
     $this->get(signupLink() . 'x')->assertForbidden();
 
     $expired = URL::temporarySignedRoute('register.complete', now()->subMinute(), ['email' => 'jane@example.com', 'name' => 'Jane']);
-    $this->post($expired, ['name' => 'Jane', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
+    $this->post($expired, ['name' => 'Jane', 'account_for' => 'individual', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
         ->assertForbidden();
 
     expect(User::where('email', 'jane@example.com')->exists())->toBeFalse();
@@ -98,8 +100,37 @@ test('a tampered or expired signup link is refused', function (): void {
 test('a signup link for an email that already has an account goes to sign in', function (): void {
     User::factory()->create(['email' => 'jane@example.com']);
 
-    $this->post(signupLink(), ['name' => 'Jane', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
+    $this->post(signupLink(), ['name' => 'Jane', 'account_for' => 'individual', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
         ->assertRedirect(route('login'));
 
     expect(User::where('email', 'jane@example.com')->count())->toBe(1);
+});
+
+test('an individual signup creates no team', function (): void {
+    $this->post(signupLink(), ['name' => 'Jane Dev', 'account_for' => 'individual', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery']);
+
+    $user = User::where('email', 'jane@example.com')->firstOrFail();
+
+    expect($user->teams()->count())->toBe(0)
+        ->and($user->company_name)->toBeNull();
+});
+
+test('a business signup creates a team owned by the new user and switches to it', function (): void {
+    $this->post(signupLink(), ['name' => 'Jane Dev', 'account_for' => 'business', 'business_name' => 'Harbour Digital', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
+        ->assertRedirect(route('dashboard'));
+
+    $user = User::where('email', 'jane@example.com')->firstOrFail();
+    $team = $user->teams()->firstOrFail();
+
+    expect($team->name)->toBe('Harbour Digital')
+        ->and($team->membership->role)->toBe(TeamRole::Owner)
+        ->and($user->company_name)->toBe('Harbour Digital')
+        ->and(app(CurrentTeam::class)->for($user)?->is($team))->toBeTrue();
+});
+
+test('a business signup needs a business name', function (): void {
+    $this->post(signupLink(), ['name' => 'Jane Dev', 'account_for' => 'business', 'business_name' => '', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
+        ->assertSessionHasErrors('business_name');
+
+    expect(User::where('email', 'jane@example.com')->exists())->toBeFalse();
 });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\CurrentTeam;
 use App\Services\EmailSignupService;
 use App\Services\PasswordPolicy;
 use Illuminate\Contracts\View\View;
@@ -51,7 +52,7 @@ class RegisterController extends Controller
         ]);
     }
 
-    public function complete(Request $request, PasswordPolicy $passwordPolicy): RedirectResponse
+    public function complete(Request $request, PasswordPolicy $passwordPolicy, CurrentTeam $currentTeam): RedirectResponse
     {
         $email = (string) $request->query('email');
 
@@ -61,13 +62,22 @@ class RegisterController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'account_for' => ['required', 'in:individual,business'],
+            'business_name' => ['required_if:account_for,business', 'nullable', 'string', 'max:255'],
             'password' => $passwordPolicy->rules(extra: ['confirmed']),
+        ], [
+            'business_name.required_if' => 'Enter your business or team name.',
         ]);
 
-        $user = $this->signup->createAccount($validated['name'], $email, $validated['password']);
+        $businessName = $validated['account_for'] === 'business' ? $validated['business_name'] : null;
+        $user = $this->signup->createAccount($validated['name'], $email, $validated['password'], $businessName);
 
         Auth::login($user);
         $request->session()->regenerate();
+
+        if ($businessName !== null) {
+            $currentTeam->switch($user, $user->teams()->first());
+        }
 
         return redirect()->route('dashboard')->with('success', 'Welcome to Lifna. Your account is ready.');
     }

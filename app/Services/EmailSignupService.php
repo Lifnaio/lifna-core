@@ -34,20 +34,29 @@ class EmailSignupService
         Notification::route('mail', $email)->notify(new EmailSignupLinkNotification($url));
     }
 
-    public function createAccount(string $name, string $email, string $password): User
+    public function __construct(private readonly TeamService $teams) {}
+
+    public function createAccount(string $name, string $email, string $password, ?string $businessName = null): User
     {
+        $businessName = filled($businessName) ? trim($businessName) : null;
+
         $user = User::create([
             'name' => $name,
             'email' => strtolower(trim($email)),
             'email_verified_at' => now(),
             'password' => Hash::make($password),
             'account_type' => 'customer',
+            'company_name' => $businessName,
             'terms_accepted_at' => now(),
             'privacy_accepted_at' => now(),
         ]);
 
         Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
         $user->assignRole('customer');
+
+        if ($businessName !== null) {
+            $this->teams->create($user, $businessName);
+        }
 
         return $user;
     }
