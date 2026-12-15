@@ -23,7 +23,7 @@ class PilotSecurityStatus
         $first = fn (PilotTaskState ...$states): ?PilotTask => $openTasks->first(fn (PilotTask $task): bool => in_array($task->state, $states, true));
 
         if (! $site->pilot_security_updates_enabled) {
-            return $this->status('disabled', 'neutral', 'lucide:shield-off', 'Pilot is turned off', 'Advisories are not being checked for this site.');
+            return $this->status('disabled', 'neutral', 'lucide:shield-off', 'Pilot is turned off', 'This site\'s dependencies are not being checked for security advisories. Turn Pilot on to start nightly audits.');
         }
 
         if (($task = $first(PilotTaskState::NeedsReview)) instanceof PilotTask) {
@@ -43,7 +43,7 @@ class PilotSecurityStatus
         }
 
         if (! $latestAudit instanceof SecurityAudit) {
-            return $this->status('unknown', 'neutral', 'lucide:shield-question', 'Not audited yet', 'Pilot checks nightly, or run an audit now.');
+            return $this->status('unknown', 'neutral', 'lucide:shield-question', 'Not audited yet', 'Pilot hasn\'t checked this site\'s dependencies yet. The first nightly audit runs tonight, or run one now.');
         }
 
         if ($latestAudit->status === 'failed') {

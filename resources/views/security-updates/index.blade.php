@@ -1,4 +1,4 @@
-<x-app-layout :title="$site->name . ' · Pilot Security'" :currentSite="$site">
+<x-app-layout :title="$site->name . ' · Security'" :currentSite="$site">
     @php
         $statusStyles = [
             'success' => [
@@ -37,16 +37,18 @@
         $shortStageLabels = ['queued' => 'Queued', 'branch' => 'Branch', 'preview' => 'Update', 'validation' => 'Validate', 'ci' => 'CI', 'done' => 'Review'];
         $severityTones = ['critical' => 'danger', 'high' => 'danger', 'medium' => 'warning', 'low' => 'info', 'unrated' => 'neutral'];
         $shouldPoll = $auditPending || $openTasks->contains(fn($task) => $task->isInProgress());
+        $canUpdate = auth()->user()?->can('update', $site) ?? false;
+        $isFirstVisit = $openTasks->isEmpty() && $history->total() === 0 && $events->isEmpty();
     @endphp
 
-    <x-page-header title="Pilot Security" icon="lucide:shield-check" :breadcrumbs="[
+    <x-page-header title="Security" icon="lucide:shield-check" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-        ['label' => 'Pilot Security'],
+        ['label' => 'Security'],
     ]">
-        <x-slot:meta>Automated Composer advisory detection and safely tested dependency updates.</x-slot:meta>
+        <x-slot:meta>Pilot checks {{ $site->name }}'s Composer packages for known vulnerabilities and prepares tested updates for you.</x-slot:meta>
         <x-slot:actions>
-            @if ($site->pilot_security_updates_enabled)
+            @if ($site->pilot_security_updates_enabled && $canUpdate && $status['key'] !== 'unknown')
                 <form method="POST" action="{{ route('security-updates.check', $site->slug) }}">@csrf
                     @if ($auditPending)
                         <x-button variant="secondary" icon="lucide:loader-circle" disabled data-pilot-audit-pending>Auditing…</x-button>
@@ -87,23 +89,52 @@
             <x-button class="flex-shrink-0" variant="secondary" size="sm" :href="route('security-updates.show', [$site->slug, $status['task']])" iconRight="lucide:arrow-right">
                 View run #{{ $status['task']->id }}
             </x-button>
+        @elseif ($canUpdate && $status['key'] === 'unknown')
+            <form class="flex-shrink-0" method="POST" action="{{ route('security-updates.check', $site->slug) }}" data-pilot-first-audit>@csrf
+                <x-button variant="primary" icon="lucide:scan-line">Run first audit</x-button>
+            </form>
+        @elseif ($canUpdate && $status['key'] === 'disabled')
+            <form class="flex-shrink-0" method="POST" action="{{ route('security-updates.settings', $site->slug) }}" data-pilot-enable>@csrf
+                <input type="hidden" name="pilot_security_updates_enabled" value="1">
+                <x-button variant="primary" icon="lucide:power">Turn on Pilot</x-button>
+            </form>
         @endif
     </section>
 
+    @if ($isFirstVisit)
+        <x-card title="How Pilot keeps this site secure" subtitle="Nothing to review yet. Here is what happens once Pilot finds an advisory." data-pilot-how-it-works>
+            <ol class="grid gap-4 sm:grid-cols-3">
+                @foreach ([
+                    ['lucide:scan-line', 'Audit', 'Every night, and whenever you run an audit, Pilot checks composer.lock against published security advisories.'],
+                    ['lucide:flask-conical', 'Prepare and test', 'For each advisory Pilot updates the package on its own branch and tests it in a temporary copy of production.'],
+                    ['lucide:git-pull-request', 'Review and deploy', 'Pilot opens a pull request and tells you when it is ready. Anything that needs a closer look waits for you.'],
+                ] as [$stepIcon, $stepTitle, $stepCopy])
+                    <li class="flex gap-3 rounded-lg bg-slate-50 p-4">
+                        <span class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                            <iconify-icon class="text-base" icon="{{ $stepIcon }}"></iconify-icon>
+                        </span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-slate-900">{{ $loop->iteration }}. {{ $stepTitle }}</p>
+                            <p class="mt-1 text-sm text-slate-600">{{ $stepCopy }}</p>
+                        </div>
+                    </li>
+                @endforeach
+            </ol>
+            @if ($canUpdate)
+                <p class="mt-4 text-xs text-slate-500">
+                    Change this in <a class="font-medium text-purple-700 hover:text-purple-900" href="{{ route('sites.settings', $site->slug) }}#security-updates">site settings</a>.
+                </p>
+            @endif
+        </x-card>
+    @else
+
     <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr),360px]">
         <div class="min-w-0 space-y-5">
-            @if (!$site->pilot_security_updates_enabled)
-                <x-card tone="warning">
-                    <p class="text-sm text-amber-900">Pilot Security Updates is disabled. Turn it on in site settings to audit dependencies and prepare updates.
-                    </p>
-                </x-card>
-            @endif
-
-            <x-card title="Current runs" subtitle="Pilot never merges or deploys an update to production.">
+            <x-card title="Update runs" subtitle="Each run fixes one or more advisories on its own branch, tested before you see it.">
                 @if ($openTasks->isEmpty())
                     <div class="flex items-center gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
                         <iconify-icon class="text-lg text-slate-400" icon="lucide:inbox"></iconify-icon>
-                        No update runs open right now.
+                        No updates in progress. Pilot starts a run when an audit finds an advisory.
                     </div>
                 @else
                     <div class="space-y-4">
@@ -192,7 +223,7 @@
         </div>
 
         <aside class="min-w-0">
-            <x-card title="Pilot activity" subtitle="A durable audit trail of security automation.">
+            <x-card title="Activity" subtitle="Audits, runs and setting changes.">
                 <ol class="space-y-4">
                     @forelse ($events as $event)
                         @php
@@ -245,6 +276,7 @@
             </x-card>
         </aside>
     </div>
+    @endif
 
     @if ($shouldPoll)
         <script>
