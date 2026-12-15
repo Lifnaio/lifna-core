@@ -20,7 +20,7 @@ function signupLink(string $email = 'jane@example.com', string $name = 'Jane Dev
 }
 
 test('register page offers email signup without github configured', function (): void {
-    config()->set('lifna.github.client_id', null);
+    config()->set('lifna.github.client_id');
 
     $this->get(route('register'))
         ->assertOk()
@@ -37,7 +37,7 @@ test('signing up by email sends a link and does not create the account yet', fun
     expect(User::where('email', 'jane@example.com')->exists())->toBeFalse();
 
     Notification::assertSentTo(new AnonymousNotifiable, EmailSignupLinkNotification::class,
-        fn ($notification, $channels, $notifiable) => $notifiable->routes['mail'] === 'jane@example.com');
+        fn ($notification, $channels, $notifiable): bool => $notifiable->routes['mail'] === 'jane@example.com');
 
     $this->get(route('register.sent'))->assertSee('jane@example.com');
 });

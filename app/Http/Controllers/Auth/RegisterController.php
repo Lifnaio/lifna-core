@@ -30,7 +30,7 @@ class RegisterController extends Controller
 
         $this->signup->sendLink($validated['name'], $validated['email']);
 
-        return redirect()->route('register.sent')->with('signup_email', strtolower(trim($validated['email'])));
+        return redirect()->route('register.sent')->with('signup_email', strtolower(trim((string) $validated['email'])));
     }
 
     public function sent(): View
