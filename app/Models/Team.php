@@ -41,7 +41,7 @@ class Team extends Model
 
     public function roleOf(User $user): ?TeamRole
     {
-        return $this->members()->whereKey($user->id)->first()?->membership->role;
+        return TeamMembership::query()->where('team_id', $this->id)->where('user_id', $user->id)->first()?->role;
     }
 
     public function hasMember(User $user): bool

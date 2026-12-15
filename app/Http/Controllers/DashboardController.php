@@ -11,7 +11,7 @@ class DashboardController extends Controller
 {
     public function __invoke(Request $request, CurrentTeam $currentTeam)
     {
-        $user = $request->user();
+        $user = $this->signedInUser($request);
         $sites = $currentTeam->sites($user)
             ->with(['environments', 'currentUsage'])
             ->withCount(['environments', 'deployments', 'queuedDeployments', 'openPilotTasks'])

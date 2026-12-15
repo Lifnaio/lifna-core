@@ -21,22 +21,22 @@ class AcceptTeamInvitationController extends Controller
         return view('teams.invitation', [
             'invitation' => $invitation?->load('team', 'inviter'),
             'token' => $token,
-            'emailMatches' => $invitation && mb_strtolower($request->user()->email) === $invitation->email,
+            'emailMatches' => $invitation && mb_strtolower((string) $this->signedInUser($request)->email) === $invitation->email,
         ]);
     }
 
     public function accept(Request $request, string $token, TeamInvitationService $invitations, CurrentTeam $currentTeam): RedirectResponse
     {
         $invitation = TeamInvitation::findPendingByToken($token);
-        abort_unless($invitation, 404);
+        abort_unless($invitation instanceof TeamInvitation, 404);
 
         try {
-            $team = $invitations->accept($invitation, $request->user());
+            $team = $invitations->accept($invitation, $this->signedInUser($request));
         } catch (AuthorizationException|InvalidArgumentException $e) {
             return back()->withErrors(['invitation' => $e->getMessage()]);
         }
 
-        $currentTeam->switch($request->user(), $team);
+        $currentTeam->switch($this->signedInUser($request), $team);
 
         return redirect()->route('sites.index')->with('success', "Welcome to {$team->name}.");
     }

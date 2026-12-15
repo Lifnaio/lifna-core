@@ -14,9 +14,9 @@ class SiteTeamController extends Controller
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $data = $request->validate(['team_id' => ['nullable', 'integer']]);
-        $team = filled($data['team_id'] ?? null) ? $request->user()->teams()->findOrFail($data['team_id']) : null;
+        $team = filled($data['team_id'] ?? null) ? $this->signedInUser($request)->teams()->whereKey($data['team_id'])->firstOrFail() : null;
 
-        $teams->moveSite($site, $request->user(), $team);
+        $teams->moveSite($site, $this->signedInUser($request), $team);
 
         return back()->with('success', $team ? "Moved {$site->name} to {$team->name}." : "Moved {$site->name} back to its creator's own sites.");
     }

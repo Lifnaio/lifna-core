@@ -32,7 +32,7 @@ class SiteController extends Controller
 
     public function index(Request $request, CurrentTeam $currentTeam)
     {
-        $user = $request->user();
+        $user = $this->signedInUser($request);
         $isAdmin = $user->isAdmin();
 
         $sites = ($isAdmin ? Site::query() : $currentTeam->sites($user))
