@@ -41,6 +41,43 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertDontSee('Save add-ons');
 });
 
+test('live trial card shows days left, the trial end date and what live includes', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'free',
+        'created_at' => now()->subDays(2),
+        'trial_ends_at' => now()->addDays(10)->startOfDay()->addHours(12),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('data-plan-card', false)
+        ->assertSee('days left')
+        ->assertSee('Trial ends ' . $site->trial_ends_at->format('j M Y'))
+        ->assertSee('role="progressbar"', false)
+        ->assertSeeInOrder(['Custom domains', 'Free SSL certificates', 'MariaDB database', 'Production limits'])
+        ->assertDontSee('Trial ended');
+});
+
+test('plan card says the trial has ended once it runs out', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'free',
+        'created_at' => now()->subDays(90),
+        'trial_ends_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Activate Live')
+        ->assertSee('Trial ended')
+        ->assertDontSee('days left')
+        ->assertDontSee('after trial')
+        ->assertDontSee('role="progressbar"', false);
+});
+
 test('site overview hides plan card when billing is disabled', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'exempt']);

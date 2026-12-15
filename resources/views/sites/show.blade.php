@@ -33,16 +33,17 @@
     };
     $emailStatus = !$site->email_sending_enabled ? 'Disabled' : ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP');
     $isFreeTrial = $site->isFree() && $site->isInTrialPeriod();
+    $trialDays = max(1, (int) config('lifna.free_trial_days'));
+    $trialEndsAt = $site->trial_ends_at ?? $site->created_at?->copy()->addDays($trialDays);
+    $trialDaysLeft = $trialEndsAt ? max(0, (int) ceil(now()->diffInDays($trialEndsAt, false))) : 0;
+    $trialProgress = (int) round(min(100, max(0, (($trialDays - $trialDaysLeft) / $trialDays) * 100)));
     $planCardTitle = $isFreeTrial ? 'Live trial' : 'Activate Live';
     $planCardSubtitle = $isFreeTrial
-        ? 'Your trial is active. Switch to Live when this site is ready for production traffic.'
+        ? 'Switch to Live when this site is ready for production traffic.'
         : 'Unlock the production features this site needs before launch.';
     $planPriceLabel = $monthlyPriceLabel;
     $planPriceQualifier = $isFreeTrial ? 'after trial' : null;
-    $planBadgeLabel = $isFreeTrial && $site->trial_ends_at ? 'Trial ends ' . $site->trial_ends_at->format('d M') : 'Free plan';
-    $planFeatureCopy = $isFreeTrial
-        ? 'Keeps custom domains, SSL, MariaDB, and production limits available on this site.'
-        : 'Adds custom domains, SSL, MariaDB, and production limits to this site.';
+    $planFeatures = ['Custom domains', 'Free SSL certificates', 'MariaDB database', 'Production limits'];
     $siteDomains = $site->domains;
     if ($siteDomains->isEmpty() && $site->custom_domain) {
         $siteDomains = collect([
@@ -373,31 +374,55 @@
         {{-- Right: plan, essentials, and low-frequency controls --}}
         <aside class="space-y-5">
             @if ($site->isFree())
-                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                    <div class="border-b border-slate-100 px-5 py-4 text-slate-900">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <h3 class="text-base font-semibold">{{ $planCardTitle }}</h3>
-                                <p class="mt-1 text-sm leading-5 text-slate-600">{{ $planCardSubtitle }}</p>
-                            </div>
+                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" data-plan-card>
+                    <div class="p-5">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 class="text-base font-semibold text-slate-900">{{ $planCardTitle }}</h3>
+                            @if ($isFreeTrial)
+                                <span
+                                    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-0.5 text-xs font-semibold text-purple-700 ring-1 ring-inset ring-purple-200">
+                                    <iconify-icon icon="lucide:clock" class="text-sm"></iconify-icon>
+                                    {{ $trialDaysLeft }} {{ \Illuminate\Support\Str::plural('day', $trialDaysLeft) }} left
+                                </span>
+                            @else
+                                <span
+                                    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+                                    Trial ended
+                                </span>
+                            @endif
                         </div>
-                    </div>
-                    <div class="space-y-4 p-5">
-                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                            <div class="flex items-start justify-between gap-3">
-                                <div>
-                                    <p class="text-3xl font-extrabold tracking-tight text-slate-950">{{ $planPriceLabel }}</p>
-                                    @if ($planPriceQualifier)
-                                        <p class="mt-0.5 text-sm font-semibold text-slate-700">{{ $planPriceQualifier }}</p>
-                                    @endif
-                                    <p class="mt-1 text-xs text-slate-500">No long-term commitment.</p>
+                        <p class="mt-1 text-sm leading-5 text-slate-600">{{ $planCardSubtitle }}</p>
+
+                        @if ($isFreeTrial && $trialEndsAt)
+                            <div class="mt-4">
+                                <div class="h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Trial used" aria-valuemin="0"
+                                    aria-valuemax="100" aria-valuenow="{{ $trialProgress }}">
+                                    <div class="h-full rounded-full bg-purple-600" style="width: {{ $trialProgress }}%"></div>
                                 </div>
-                                <x-badge tone="purple">{{ $planBadgeLabel }}</x-badge>
+                                <p class="mt-1.5 text-xs text-slate-500">Trial ends {{ $trialEndsAt->format('j M Y') }}</p>
                             </div>
-                            <p class="mt-3 text-sm leading-6 text-slate-700">{{ $planFeatureCopy }}</p>
+                        @endif
+
+                        <div class="mt-5 flex items-baseline gap-1.5">
+                            <span class="text-3xl font-extrabold tracking-tight text-slate-950">{{ $planPriceLabel }}</span>
+                            @if ($planPriceQualifier)
+                                <span class="text-sm font-medium text-slate-500">{{ $planPriceQualifier }}</span>
+                            @endif
                         </div>
+                        <p class="mt-0.5 text-xs text-slate-500">Per site. Cancel anytime.</p>
+
+                        <ul class="mt-4 space-y-2 text-sm text-slate-700">
+                            @foreach ($planFeatures as $feature)
+                                <li class="flex items-center gap-2">
+                                    <iconify-icon icon="lucide:check" class="shrink-0 text-base text-emerald-600"></iconify-icon>
+                                    {{ $feature }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                    <div class="border-t border-slate-100 bg-slate-50/60 px-5 py-4">
                         <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
-                            class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-purple-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
+                            class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-purple-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-purple-900/15 hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
                             <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
                             Activate Live plan
                         </button>

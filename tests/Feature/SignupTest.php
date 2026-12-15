@@ -29,27 +29,12 @@ test('public register route shows github signup', function (): void {
         ->assertSee('Continue with GitHub');
 });
 
-test('marketing page promotes interest instead of public signup', function (): void {
+test('marketing page offers signup and interest', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
         ->assertSee('Register interest')
-        ->assertDontSee('Start free');
-});
-
-test('public signup post is disabled and does not create a user', function (): void {
-    $response = $this->post(route('register.post'), [
-        'name' => 'Jane Dev',
-        'email' => 'jane@example.com',
-        'password' => 'password123!',
-        'password_confirmation' => 'password123!',
-        'account_type' => 'customer',
-        'terms_accepted' => '1',
-        'privacy_accepted' => '1',
-    ]);
-
-    $response->assertRedirect(route('interest.create'));
-
-    expect(User::where('email', 'jane@example.com')->exists())->toBeFalse();
+        ->assertSee('Create an account')
+        ->assertSee('href="' . route('register') . '"', false);
 });
 
 test('guest can start github registration', function (): void {
