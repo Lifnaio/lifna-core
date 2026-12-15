@@ -14,6 +14,7 @@ use App\Services\EnvFileParser;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
+use App\Services\PodPlacementService;
 use App\Services\ResendDomainService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,7 @@ class SiteController extends Controller
     public function __construct(
         private readonly BillingService $billingService,
         private readonly GitHubService $github,
+        private readonly PodPlacementService $placement,
     ) {}
 
     public function index(Request $request, CurrentTeam $currentTeam)
@@ -94,6 +96,11 @@ class SiteController extends Controller
             'drupal_package' => ['nullable', Rule::in(array_keys(Site::starters()))],
             'php_version' => ['nullable', Rule::in(Site::phpVersionsForNewSites())],
         ]);
+
+        $refusal = $this->placement->newSiteRefusal($validated['type']);
+        if ($refusal !== null) {
+            return back()->withInput()->withErrors(['starter' => $refusal]);
+        }
 
         $gitRemoteUrl = null;
         $gitToken = null;
@@ -166,7 +173,7 @@ class SiteController extends Controller
             'git_develop_branch' => ($validated['git_develop_branch'] ?? null) ?: 'develop',
             'drupal_package' => $validated['type'] === 'new' ? ($validated['drupal_package'] ?? 'drupal/cms') : 'drupal/cms',
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
-            'db_driver' => 'mariadb',
+            'db_driver' => $this->placement->databaseDriverForNewSites(),
             'status' => 'provisioning',
             'billing_status' => 'free',
             'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),
