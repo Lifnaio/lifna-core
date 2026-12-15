@@ -67,6 +67,7 @@ class SiteController extends Controller
             'githubInstallUrl' => $this->github->installUrl(),
             'phpVersions' => Site::phpVersionsForNewSites(),
             'starters' => Site::starters(),
+            'githubImportRefusal' => $this->placement->newSiteRefusal('github'),
         ]);
     }
 

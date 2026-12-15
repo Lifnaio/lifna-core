@@ -77,6 +77,22 @@ test('a Core without Docker refuses git-based sites, which Pods cannot run yet',
         ->assertSessionHasErrors(['starter' => "Sites from a git repository can't be hosted yet. Start from a Drupal starter instead."]);
 });
 
+test('the new site page disables Import from GitHub while it cannot be hosted', function (): void {
+    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
+    $user = User::factory()->create();
+
+    $page = $this->actingAs($user)->get(route('sites.create'))
+        ->assertOk()
+        ->assertSee('Not available yet')
+        ->assertSee("Sites from a git repository can't be hosted yet.");
+    expect($page->getContent())->toMatch('/value="github"[^>]*disabled/');
+
+    config(['lifna.docker.enabled' => true]);
+    $this->actingAs($user)->get(route('sites.create'))
+        ->assertOk()
+        ->assertDontSee('Not available yet');
+});
+
 test('a Core with Docker keeps creating MariaDB sites without needing a Pod', function (): void {
     config(['lifna.docker.enabled' => true, 'lifna.pod.enabled' => false]);
     $user = User::factory()->create();

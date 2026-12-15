@@ -5,6 +5,7 @@
     $githubConnected = auth()->user()?->hasGithubConnection();
     $phpVersions = $phpVersions ?? \App\Models\Site::phpVersionsForNewSites();
     $starters = $starters ?? config('lifna.site_starters');
+    $githubImportRefusal = $githubImportRefusal ?? null;
     $choices = $starters + [
         'github' => [
             'label' => 'Import from GitHub',
@@ -12,10 +13,11 @@
             'tagline' => 'Existing project',
             'description' => 'Bring an existing Drupal repository. Lifna clones it and runs composer install.',
             'highlights' => ['Deploys when you push', 'Production and test branches', 'Private repositories supported'],
+            'unavailable' => $githubImportRefusal,
         ],
     ];
     $selectedStarter = old('starter') ?: (old('type') === 'github' ? 'github' : old('drupal_package', 'drupal/cms'));
-    $selectedStarter = array_key_exists($selectedStarter, $choices) ? $selectedStarter : 'drupal/cms';
+    $selectedStarter = array_key_exists($selectedStarter, $choices) && blank($choices[$selectedStarter]['unavailable'] ?? null) ? $selectedStarter : 'drupal/cms';
     $selectedGithubRepository = old('github_repository');
     $selectedPhp = old('php_version', config('lifna.default_php_version'));
     $readyForDetails = $selectedStarter !== 'github' || ($githubConnected && filled($selectedGithubRepository));
@@ -50,19 +52,28 @@
                     <legend class="sr-only">Starting point</legend>
                     <div class="grid gap-3 sm:grid-cols-2">
                         @foreach ($choices as $value => $choice)
-                            <label class="relative block cursor-pointer" data-starter-option="{{ $value }}">
-                                <input type="radio" name="starter" value="{{ $value }}" class="peer sr-only" @checked($selectedStarter === $value)>
+                            @php($unavailable = $choice['unavailable'] ?? null)
+                            <label class="{{ $unavailable ? 'cursor-not-allowed' : 'cursor-pointer' }} relative block" data-starter-option="{{ $value }}"
+                                @if ($unavailable) aria-disabled="true" @endif>
+                                <input type="radio" name="starter" value="{{ $value }}" class="peer sr-only" @checked($selectedStarter === $value) @disabled($unavailable)
+                                    @if ($unavailable) aria-describedby="starter-unavailable-{{ $loop->index }}" @endif>
                                 <span
-                                    class="flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40">
+                                    class="{{ $unavailable ? 'bg-slate-50 opacity-70' : 'bg-white hover:border-purple-300' }} flex h-full items-start gap-3 rounded-xl border border-slate-200 p-4 transition-colors peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40">
                                     <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
                                         <iconify-icon class="text-lg" icon="{{ $choice['icon'] }}"></iconify-icon>
                                     </span>
                                     <span class="min-w-0 flex-1 pr-5">
                                         <span class="flex flex-wrap items-center gap-2">
                                             <span class="text-sm font-semibold text-slate-900">{{ $choice['label'] }}</span>
-                                            <x-badge class="!px-2 !py-0.5" :tone="$loop->first ? 'purple' : 'neutral'">{{ $choice['tagline'] }}</x-badge>
+                                            <x-badge class="!px-2 !py-0.5" :tone="$loop->first ? 'purple' : 'neutral'">{{ $unavailable ? 'Not available yet' : $choice['tagline'] }}</x-badge>
                                         </span>
                                         <span class="mt-1 block text-xs leading-relaxed text-slate-500">{{ $choice['description'] }}</span>
+                                        @if ($unavailable)
+                                            <span id="starter-unavailable-{{ $loop->index }}" class="mt-2 flex items-start gap-1.5 text-xs font-medium text-amber-700">
+                                                <iconify-icon class="mt-px flex-shrink-0" icon="lucide:info"></iconify-icon>
+                                                <span>{{ $unavailable }}</span>
+                                            </span>
+                                        @endif
                                     </span>
                                 </span>
                                 <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
