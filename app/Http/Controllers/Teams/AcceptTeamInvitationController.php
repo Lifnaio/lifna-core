@@ -21,7 +21,7 @@ class AcceptTeamInvitationController extends Controller
         return view('teams.invitation', [
             'invitation' => $invitation?->load('team', 'inviter'),
             'token' => $token,
-            'emailMatches' => $invitation && mb_strtolower((string) $request->user()->email) === $invitation->email,
+            'emailMatches' => $invitation && mb_strtolower($request->user()->email) === $invitation->email,
         ]);
     }
 

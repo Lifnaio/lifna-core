@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class CurrentTeam
 {
-    private const string SESSION_KEY = 'current_team_id';
+    private const SESSION_KEY = 'current_team_id';
 
     public function __construct(private readonly Session $session) {}
 
@@ -26,7 +26,7 @@ class CurrentTeam
 
     public function switch(User $user, ?Team $team): void
     {
-        if (! $team instanceof Team) {
+        if ($team === null) {
             $this->session->forget(self::SESSION_KEY);
 
             return;
@@ -44,7 +44,7 @@ class CurrentTeam
     {
         $team = $this->for($user);
 
-        return $team instanceof Team
+        return $team
             ? Site::query()->where('sites.team_id', $team->id)
             : Site::query()->where('sites.user_id', $user->id)->whereNull('sites.team_id');
     }

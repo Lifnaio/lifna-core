@@ -130,7 +130,7 @@ test('an invitation emails a link that adds the person with the chosen role', fu
         ->assertSessionHasNoErrors();
 
     $token = null;
-    Notification::assertSentTo(new AnonymousNotifiable, TeamInvitationNotification::class, function (object $notification, $channels, $notifiable) use (&$token): bool {
+    Notification::assertSentTo(new AnonymousNotifiable, TeamInvitationNotification::class, function ($notification, $channels, $notifiable) use (&$token) {
         $token = (fn () => $this->token)->call($notification);
 
         return $notifiable->routes['mail'] === 'dev@example.com';
