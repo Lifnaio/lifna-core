@@ -276,7 +276,7 @@ return [
         'default_server_type' => env('LIFNA_HETZNER_SERVER_TYPE', 'cx33'),
         'default_location' => env('LIFNA_HETZNER_LOCATION', 'fsn1'),
         'image' => env('LIFNA_HETZNER_IMAGE', 'ubuntu-24.04'),
-        // Comma-separated names of SSH keys already uploaded to the Hetzner project.
+        // Optional extra SSH keys (names already in the Hetzner project). Lifna adds its own key itself.
         'ssh_keys' => env('LIFNA_HETZNER_SSH_KEYS', ''),
     ],
     // DigitalOcean: Lifna-run Pod droplets created through the API and joined by cloud-init.
@@ -286,7 +286,7 @@ return [
         'default_size' => env('LIFNA_DIGITALOCEAN_SIZE', 's-4vcpu-8gb'),
         'default_region' => env('LIFNA_DIGITALOCEAN_REGION', 'lon1'),
         'image' => env('LIFNA_DIGITALOCEAN_IMAGE', 'ubuntu-24-04-x64'),
-        // Comma-separated ids or fingerprints of SSH keys already added to the DigitalOcean team.
+        // Optional extra SSH keys (ids or fingerprints in the DigitalOcean team). Lifna adds its own key itself.
         'ssh_keys' => env('LIFNA_DIGITALOCEAN_SSH_KEYS', ''),
     ],
     // Daily ECB reference rates for pricing provider servers in pounds; empty uses the fixed rates below.

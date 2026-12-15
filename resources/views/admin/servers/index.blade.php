@@ -157,6 +157,17 @@
         @endforeach
     </div>
 
+    <div class="mt-6 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 sm:flex-row sm:items-center" data-ssh-key>
+        <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><iconify-icon class="text-lg"
+                icon="lucide:key-round"></iconify-icon></span>
+        <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-slate-900">Lifna's SSH key</p>
+            <p class="text-xs text-slate-500">Added to every server Lifna creates, for getting in if the agent can't. <span
+                    class="font-mono">{{ $sshKey->fingerprint_sha256 }}</span></p>
+        </div>
+        <x-button :href="route('admin.servers.ssh-key')" variant="secondary" size="sm" icon="lucide:download">Download private key</x-button>
+    </div>
+
     <script>
         // Creating and joining take a few minutes; refresh while a Pod is on its way, but never
         // while a one-time install command is on screen.

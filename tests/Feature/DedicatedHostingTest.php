@@ -47,6 +47,8 @@ beforeEach(function (): void {
             ['slug' => 'g-2vcpu-8gb', 'vcpus' => 2, 'memory' => 8192, 'disk' => 25, 'price_monthly' => 63, 'available' => true, 'regions' => ['ams3']],
             ['slug' => 's-1vcpu-2gb', 'vcpus' => 1, 'memory' => 2048, 'disk' => 50, 'price_monthly' => 12, 'available' => true, 'regions' => ['lon1']],
         ]]),
+        'api.digitalocean.test/v2/account/keys/*' => Http::response(['id' => 'not_found'], 404),
+        'api.digitalocean.test/v2/account/keys' => Http::response(['ssh_key' => ['id' => 7]], 201),
         'api.digitalocean.test/v2/droplets' => Http::response(['droplet' => ['id' => 4242]], 202),
         'api.digitalocean.test/v2/droplets/4242' => Http::response(['droplet' => ['id' => 4242, 'networks' => [
             'v4' => [['ip_address' => '10.0.0.5', 'type' => 'private'], ['ip_address' => '203.0.113.9', 'type' => 'public']],
@@ -138,7 +140,11 @@ test('a digitalocean order is created as a droplet when approved, and picks up i
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/droplets')
         && $request['size'] === 's-4vcpu-8gb' && $request['region'] === 'lon1' && $request['image'] === 'ubuntu-24-04-x64'
         && $request['backups'] === true && $request['backup_policy']['plan'] === 'daily'
+        && $request['ssh_keys'] === [App\Models\PlatformSshKey::sole()->fingerprint_md5]
         && str_contains((string) $request['user_data'], 'lpe_'));
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/account/keys')
+        && str_starts_with((string) $request['public_key'], 'ssh-ed25519 ') && $request['name'] === 'lifna-cloud');
 
     app(App\Services\Infrastructure\PodHostService::class)->refreshAddresses($server->fresh());
     expect($server->fresh()->public_ipv4)->toBe('203.0.113.9')->and($server->fresh()->public_ipv6)->toBe('2001:db8::9');

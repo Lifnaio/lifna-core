@@ -22,7 +22,10 @@ class DigitalOceanProvider implements ServerProvider
     {
         $size = $options['server_type'] ?? config()->string('lifna.digitalocean.default_size');
         $region = $options['location'] ?? config()->string('lifna.digitalocean.default_region');
-        $sshKeys = array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.digitalocean.ssh_keys')))));
+        $sshKeys = [
+            $this->ensurePlatformKey(),
+            ...array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.digitalocean.ssh_keys'))))),
+        ];
 
         $payload = [
             'name' => 'lifna-' . $server->slug,
@@ -33,9 +36,7 @@ class DigitalOceanProvider implements ServerProvider
             'ipv6' => true,
             'tags' => ['lifna-pod', 'lifna-server-' . $server->id],
         ];
-        if ($sshKeys !== []) {
-            $payload['ssh_keys'] = $sshKeys;
-        }
+        $payload['ssh_keys'] = $sshKeys;
         if ($options['backups'] ?? false) {
             $payload['backups'] = true;
             $payload['backup_policy'] = ['plan' => 'daily', 'hour' => 2];
@@ -51,6 +52,23 @@ class DigitalOceanProvider implements ServerProvider
 
         // A new droplet has no addresses until it boots; addresses() picks them up afterwards.
         return new ProvisionedServer(providerServerId: (string) $id, location: $region, serverType: $size, ipv4: null, ipv6: null);
+    }
+
+    /** Adds Lifna's own SSH key to the DigitalOcean team if it isn't there yet, and returns its fingerprint. */
+    private function ensurePlatformKey(): string
+    {
+        $key = app(PlatformSshKeyService::class)->current();
+        $found = $this->client()->get('/account/keys/' . $key->fingerprint_md5);
+        if ($found->successful()) {
+            return $key->fingerprint_md5;
+        }
+        if ($found->status() !== 404) {
+            $this->assertOk($found, 'look up the Lifna SSH key');
+        }
+
+        $this->assertOk($this->client()->post('/account/keys', ['name' => $key->name, 'public_key' => $key->public_key]), 'add the Lifna SSH key');
+
+        return $key->fingerprint_md5;
     }
 
     public function destroyServer(Server $server): void

@@ -33,6 +33,7 @@ beforeEach(function (): void {
                 'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
             ['name' => 'cx11', 'cores' => 1, 'memory' => 2.0, 'disk' => 20, 'architecture' => 'x86', 'deprecation' => ['announced' => '2024-01-01']],
         ]]),
+        'api.hetzner.test/v1/ssh_keys*' => Http::sequence()->push(['ssh_keys' => []])->push(['ssh_key' => ['id' => 55]], 201)->whenEmpty(Http::response(['ssh_keys' => [['id' => 55]]])),
         'api.hetzner.test/v1/servers' => Http::response(['server' => [
             'id' => 777,
             'public_net' => ['ipv4' => ['ip' => '203.0.113.20'], 'ipv6' => ['ip' => '2001:db8::/64']],
@@ -100,6 +101,8 @@ test('approving an order creates it at hetzner with the size and region the cust
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers')
         && $request['server_type'] === 'cx43' && $request['location'] === 'hel1');
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers/777/actions/enable_backup'));
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/ssh_keys') && $request['name'] === 'lifna-cloud');
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/servers') && $request['ssh_keys'] === [55]);
 
     $this->actingAs($this->admin)->post(route('admin.servers.approve', $order))->assertSessionHasErrors('server');
 });
@@ -166,4 +169,21 @@ test('removing a pod that still hosts sites is refused, an empty one is deleted 
     $this->actingAs($this->admin)->delete(route('admin.servers.destroy', $empty))->assertSessionHas('success');
     expect($empty->fresh()->isRevoked())->toBeTrue();
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && str_ends_with($request->url(), '/servers/2'));
+});
+
+test('lifna generates its own ssh key once, shows its fingerprint and lets admins download it', function (): void {
+    $page = $this->actingAs($this->admin)->get(route('admin.servers'))->assertOk();
+    $key = App\Models\PlatformSshKey::sole();
+    $page->assertSee($key->fingerprint_sha256);
+
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertOk();
+    expect(App\Models\PlatformSshKey::count())->toBe(1)
+        ->and($key->public_key)->toStartWith('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5')
+        ->and($key->getAttributes()['private_key'])->not->toContain('OPENSSH');
+
+    $download = $this->actingAs($this->admin)->get(route('admin.servers.ssh-key'))->assertOk();
+    expect($download->getContent())->toStartWith("-----BEGIN OPENSSH PRIVATE KEY-----\n")
+        ->and($download->headers->get('Content-Disposition'))->toContain('lifna-cloud_ed25519');
+
+    $this->actingAs(User::factory()->create())->get(route('admin.servers.ssh-key'))->assertForbidden();
 });

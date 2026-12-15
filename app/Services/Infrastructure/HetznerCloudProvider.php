@@ -17,7 +17,10 @@ class HetznerCloudProvider implements ServerProvider
     {
         $type = $options['server_type'] ?? config()->string('lifna.hetzner.default_server_type');
         $location = $options['location'] ?? config()->string('lifna.hetzner.default_location');
-        $sshKeys = array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.hetzner.ssh_keys')))));
+        $sshKeys = [
+            $this->ensurePlatformKey(),
+            ...array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.hetzner.ssh_keys'))))),
+        ];
 
         $payload = [
             'name' => 'lifna-' . $server->slug,
@@ -29,9 +32,7 @@ class HetznerCloudProvider implements ServerProvider
             'public_net' => ['enable_ipv4' => true, 'enable_ipv6' => true],
             'start_after_create' => true,
         ];
-        if ($sshKeys !== []) {
-            $payload['ssh_keys'] = $sshKeys;
-        }
+        $payload['ssh_keys'] = $sshKeys;
 
         $response = $this->client()->post('/servers', $payload);
         $this->assertOk($response, 'create the server');
@@ -54,6 +55,31 @@ class HetznerCloudProvider implements ServerProvider
             ipv4: is_string($ipv4) ? $ipv4 : null,
             ipv6: is_string($ipv6) ? $ipv6 : null,
         );
+    }
+
+    /** Adds Lifna's own SSH key to the Hetzner project if it isn't there yet, and returns its id. */
+    private function ensurePlatformKey(): int
+    {
+        $key = app(PlatformSshKeyService::class)->current();
+        $found = $this->client()->get('/ssh_keys', ['fingerprint' => $key->fingerprint_md5]);
+        $this->assertOk($found, 'look up the Lifna SSH key');
+        $id = $found->json('ssh_keys.0.id');
+        if (is_int($id)) {
+            return $id;
+        }
+
+        $created = $this->client()->post('/ssh_keys', ['name' => $key->name, 'public_key' => $key->public_key]);
+        // Someone already has a key by this name in the project, so keep both apart by fingerprint.
+        if ($created->status() === 409) {
+            $created = $this->client()->post('/ssh_keys', ['name' => $key->name . '-' . substr(str_replace(':', '', $key->fingerprint_md5), 0, 8), 'public_key' => $key->public_key]);
+        }
+        $this->assertOk($created, 'add the Lifna SSH key');
+        $id = $created->json('ssh_key.id');
+        if (! is_int($id)) {
+            throw new ServerProviderException('Hetzner returned no SSH key id.');
+        }
+
+        return $id;
     }
 
     public function destroyServer(Server $server): void

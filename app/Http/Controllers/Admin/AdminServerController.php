@@ -6,17 +6,20 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Server;
+use App\Services\Infrastructure\PlatformSshKeyService;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class AdminServerController extends Controller
 {
-    public function index(PodHostService $hosts): View
+    public function index(PodHostService $hosts, PlatformSshKeyService $keys): View
     {
         $servers = Server::where('provider', '!=', 'local')
             ->where('status', '!=', 'revoked')
@@ -31,6 +34,7 @@ class AdminServerController extends Controller
             'orders' => $servers->filter(fn (Server $server): bool => $server->isAwaitingApproval())->sortBy('ordered_at'),
             'dedicated' => $servers->filter(fn (Server $server): bool => $server->isCustomerOwned() && ! $server->isAwaitingApproval()),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'sshKey' => $keys->current(),
         ]);
     }
 
@@ -39,6 +43,19 @@ class AdminServerController extends Controller
         return view('admin.servers.create', [
             ...$catalogue->orderForm(),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+        ]);
+    }
+
+    /** Lifna's own key for getting in to a server when the agent can't help; every download is logged. */
+    public function sshKey(Request $request, PlatformSshKeyService $keys): Response
+    {
+        $key = $keys->current();
+        Log::warning('Lifna SSH private key downloaded', ['user_id' => $request->user()?->getKey(), 'fingerprint' => $key->fingerprint_sha256]);
+
+        return response($key->getPrivateKeyDecrypted(), 200, [
+            'Content-Type' => 'application/x-pem-file',
+            'Content-Disposition' => 'attachment; filename="lifna-cloud_ed25519"',
+            'Cache-Control' => 'no-store',
         ]);
     }
 
