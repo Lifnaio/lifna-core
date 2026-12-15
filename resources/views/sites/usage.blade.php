@@ -193,7 +193,8 @@
         @component('sites._usage_group', [
             'id' => 'usage-traffic',
             'name' => 'Traffic',
-            'type' => $site->hasBunnyCdn() ? 'Bunny CDN' : 'Tracked visits',
+            'type' => $site->hasBunnyCdn() ? 'Edge requests, visitors and cache health from Bunny CDN.' : 'Daily visits from usage snapshots.',
+            'tone' => 'info',
             'icon' => 'lucide:globe',
         ])
             @include('sites._usage_chart', [
@@ -208,7 +209,7 @@
                 'empty' => $visitorSeries->count() < 2 ? $trendEmpty('lucide:activity', $trafficNoun) : null,
             ])
             @if ($site->hasBunnyCdn())
-                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-100">
                     @include('sites._usage_chart', [
                         'title' => 'Visitors',
                         'chartId' => 'lifna-unique-visitors-chart',
@@ -242,13 +243,15 @@
                     ])
                 </div>
             @endif
-            @slot('footer')
-                <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:calendar" class="text-slate-400"
-                        aria-hidden="true"></iconify-icon>{{ number_format($stats['current_visits']) }} {{ $trafficNoun }} this month</span>
-                <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:gauge" class="text-slate-400"
-                        aria-hidden="true"></iconify-icon>{{ $bandwidthLabel }} bandwidth this month</span>
-                <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:{{ $site->hasBunnyCdn() ? 'shield-check' : 'shield-off' }}"
-                        class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $site->hasBunnyCdn() ? 'CDN on' : 'CDN off' }}</span>
+            @slot('facts')
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                        icon="lucide:calendar" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ number_format($stats['current_visits']) }}
+                    {{ $trafficNoun }} this month</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                        icon="lucide:gauge" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $bandwidthLabel }} bandwidth this month</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                        icon="lucide:{{ $site->hasBunnyCdn() ? 'shield-check' : 'shield-off' }}" class="text-slate-400"
+                        aria-hidden="true"></iconify-icon>{{ $site->hasBunnyCdn() ? 'CDN on' : 'CDN off' }}</span>
             @endslot
         @endcomponent
 
@@ -256,10 +259,11 @@
             @component('sites._usage_group', [
                 'id' => 'usage-storage',
                 'name' => 'Storage',
-                'type' => 'Database + files',
+                'type' => 'Database and files, daily snapshots.',
+                'tone' => 'purple',
                 'icon' => 'lucide:database',
             ])
-                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-100">
                     @include('sites._usage_chart', [
                         'title' => 'Database',
                         'chartId' => 'lifna-storage-db-chart',
@@ -275,11 +279,13 @@
                         'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
                     ])
                 </div>
-                @slot('footer')
-                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:hard-drive" class="text-slate-400"
-                            aria-hidden="true"></iconify-icon>{{ $mb($stats['current_storage_mb']) }} of {{ number_format($storage['quota_mb'] / 1024, 1) }} GB
+                @slot('facts')
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                            icon="lucide:hard-drive" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $mb($stats['current_storage_mb']) }} of
+                        {{ number_format($storage['quota_mb'] / 1024, 1) }} GB
                         used</span>
-                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:package-plus" class="text-slate-400"
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                            icon="lucide:package-plus" class="text-slate-400"
                             aria-hidden="true"></iconify-icon>{{ $storage['addon_blocks'] === 0 ? 'No add-ons' : $storage['addon_blocks'] . ' × ' . number_format($storage['block_mb'] / 1024, 0) . ' GB add-on' . ($storage['addon_blocks'] === 1 ? '' : 's') }}</span>
                 @endslot
             @endcomponent
@@ -287,7 +293,8 @@
             @component('sites._usage_group', [
                 'id' => 'usage-deploys',
                 'name' => 'Deploys',
-                'type' => 'All environments',
+                'type' => 'Deploys across all environments.',
+                'tone' => 'success',
                 'icon' => 'lucide:rocket',
             ])
                 @include('sites._usage_chart', [
@@ -303,15 +310,16 @@
                             'description' => 'Push a commit or click Deploy now on an environment.',
                         ],
                 ])
-                @slot('footer')
-                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:check-circle-2" class="text-slate-400"
-                            aria-hidden="true"></iconify-icon>{{ $stats['deploys_successful'] }} successful</span>
-                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:x-circle" class="text-slate-400"
-                            aria-hidden="true"></iconify-icon>{{ $stats['deploys_failed'] }} failed</span>
-                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:percent" class="text-slate-400"
+                @slot('facts')
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                            icon="lucide:check-circle-2" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $stats['deploys_successful'] }} successful</span>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                            icon="lucide:x-circle" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $stats['deploys_failed'] }} failed</span>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                            icon="lucide:percent" class="text-slate-400"
                             aria-hidden="true"></iconify-icon>{{ $stats['success_rate'] === null ? 'No deploys' : $stats['success_rate'] . '% success' }}</span>
-                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:timer" class="text-slate-400"
-                            aria-hidden="true"></iconify-icon>{{ $avgDurLabel }} average</span>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
+                            icon="lucide:timer" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $avgDurLabel }} average</span>
                 @endslot
             @endcomponent
         </div>
@@ -338,9 +346,18 @@
 
             function compact(value, unit) {
                 const text = value >= 1000 ? (value / 1000).toLocaleString(undefined, {
-                    maximumFractionDigits: 1
+                    maximumFractionDigits: 2
                 }) + 'k' : value.toLocaleString();
                 return unit ? text + ' ' + unit : text;
+            }
+
+            function softFill(chart, colour) {
+                const area = chart.chartArea;
+                if (!area) return 'transparent';
+                const gradient = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                gradient.addColorStop(0, colour + '33');
+                gradient.addColorStop(1, colour + '00');
+                return gradient;
             }
 
             function lineChart(id, lines, options = {}) {
@@ -359,12 +376,15 @@
                             label: line.label,
                             data: series.map(line.value),
                             borderColor: line.colour,
-                            backgroundColor: line.colour,
-                            borderWidth: 1.5,
+                            borderWidth: 2,
                             pointRadius: 0,
-                            pointHoverRadius: 3,
-                            tension: 0,
-                            fill: false,
+                            pointHoverRadius: 4,
+                            pointHoverBackgroundColor: '#ffffff',
+                            pointHoverBorderWidth: 2,
+                            tension: 0.35,
+                            cubicInterpolationMode: 'monotone',
+                            fill: lines.length === 1 ? 'origin' : false,
+                            backgroundColor: (context) => softFill(context.chart, line.colour),
                             spanGaps: true,
                         })),
                     },
@@ -411,15 +431,12 @@
                             y: {
                                 min: 0,
                                 max,
-                                border: {
-                                    display: false
-                                },
                                 afterBuildTicks: (axis) => {
-                                    axis.ticks = [{
-                                        value: 0
-                                    }, {
-                                        value: max
-                                    }];
+                                    const mid = max / 2;
+                                    const values = Number.isInteger(mid) || max > 10 ? [0, mid, max] : [0, max];
+                                    axis.ticks = values.map((value) => ({
+                                        value
+                                    }));
                                 },
                                 ticks: {
                                     color: '#94a3b8',
@@ -430,8 +447,12 @@
                                     callback: (v) => format(v),
                                 },
                                 grid: {
-                                    color: '#e2e8f0',
+                                    color: '#eef0f4',
                                     drawTicks: false
+                                },
+                                border: {
+                                    display: false,
+                                    dash: [3, 3]
                                 },
                             },
                             x: {
@@ -444,8 +465,7 @@
                                     maxTicksLimit: 32
                                 },
                                 grid: {
-                                    color: '#f1f5f9',
-                                    drawTicks: false
+                                    display: false
                                 },
                             },
                         },

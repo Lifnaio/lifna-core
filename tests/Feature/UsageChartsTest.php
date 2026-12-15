@@ -32,7 +32,7 @@ test('usage page groups charts into traffic, storage and deploy panels', functio
         ->assertSee('data-usage-group="usage-traffic"', false)
         ->assertSee('data-usage-group="usage-storage"', false)
         ->assertSee('data-usage-group="usage-deploys"', false)
-        ->assertSee('Tracked visits')
+        ->assertSee('Daily visits from usage snapshots.')
         ->assertSee('lifna-visitors-chart', false)
         ->assertSee('lifna-storage-db-chart', false)
         ->assertSee('lifna-storage-files-chart', false)
