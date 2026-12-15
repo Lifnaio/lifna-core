@@ -52,6 +52,16 @@ class User extends Authenticatable
         return $this->hasMany(Site::class);
     }
 
+    /** @return BelongsToMany<Team, $this, TeamMembership, 'membership'> */
+    public function teams(): BelongsToMany
+    {
+        return $this->belongsToMany(Team::class)
+            ->using(TeamMembership::class)
+            ->as('membership')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
     /** @return HasOne<Agency, $this> */
     public function ownedAgency(): HasOne
     {

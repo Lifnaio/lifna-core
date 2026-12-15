@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\User;
 use App\Services\BillingService;
+use App\Services\CurrentTeam;
 use App\Services\DomainVerifier;
 use App\Services\EnvFileParser;
 use App\Services\EnvVariableBulkEditor;
@@ -29,12 +30,12 @@ class SiteController extends Controller
         private readonly GitHubService $github,
     ) {}
 
-    public function index(Request $request)
+    public function index(Request $request, CurrentTeam $currentTeam)
     {
         $user = $request->user();
         $isAdmin = $user->isAdmin();
 
-        $sites = ($isAdmin ? Site::query() : $user->sites())
+        $sites = ($isAdmin ? Site::query() : $currentTeam->sites($user))
             ->with(['currentUsage', 'environments', 'user', 'agency'])
             ->withCount(['environments', 'queuedDeployments', 'openPilotTasks'])
             ->latest()
@@ -67,10 +68,12 @@ class SiteController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, CurrentTeam $currentTeam)
     {
         /** @var User $user */
         $user = $request->user();
+        $team = $currentTeam->for($user);
+        abort_if($team && ! $team->roleOf($user)?->canChangeSites(), 403, 'Viewers cannot create sites in this team.');
         // The create form submits a single `starter` choice; `type` and
         // `drupal_package` stay accepted so API-style posts keep working.
         if (filled($request->input('starter'))) {
@@ -151,6 +154,7 @@ class SiteController extends Controller
         }
 
         $site = $user->sites()->create([
+            'team_id' => $team?->id,
             'name' => $validated['name'],
             'slug' => $validated['slug'],
             'type' => $validated['type'],

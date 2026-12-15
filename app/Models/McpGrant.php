@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $id
  * @property int $user_id
  * @property int $mcp_client_id
+ * @property int|null $team_id
  * @property list<string> $scopes
  * @property list<int>|null $site_ids
  * @property bool $allow_production
@@ -27,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property \Illuminate\Support\Carbon|null $revoked_at
  * @property-read User|null $user
  * @property-read McpClient|null $client
+ * @property-read Team|null $team
  */
 class McpGrant extends Model
 {
@@ -41,6 +43,7 @@ class McpGrant extends Model
     protected $fillable = [
         'user_id',
         'mcp_client_id',
+        'team_id',
         'scopes',
         'site_ids',
         'allow_production',
@@ -92,6 +95,12 @@ class McpGrant extends Model
         return $this->belongsTo(McpClient::class, 'mcp_client_id');
     }
 
+    /** @return BelongsTo<Team, $this> */
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(Team::class);
+    }
+
     /** @return HasMany<McpToolCall, $this> */
     public function toolCalls(): HasMany
     {
@@ -121,18 +130,26 @@ class McpGrant extends Model
 
     /**
      * Owned and agency sites only, even for platform admins: an AI client should never
-     * inherit the admin's reach over every tenant.
+     * inherit the admin's reach over every tenant. A team grant reaches that team's sites
+     * for as long as the person stays in the team.
      *
      * @return Builder<Site>
      */
     public function sitesQuery(): Builder
     {
         $user = $this->user;
+        $teamIds = $user instanceof User ? $user->teams()->pluck('teams.id') : collect();
+
+        if ($this->team_id !== null) {
+            return Site::query()->where('team_id', $teamIds->contains($this->team_id) ? $this->team_id : 0);
+        }
+
         $agencyIds = $user instanceof User ? $user->agencies()->pluck('agencies.id') : collect();
 
-        $query = Site::query()->where(
-            fn (Builder $q) => $q->where('user_id', $this->user_id)->orWhereIn('agency_id', $agencyIds),
-        );
+        $query = Site::query()->where(fn (Builder $q) => $q
+            ->where(fn (Builder $own) => $own->where('user_id', $this->user_id)
+                ->where(fn (Builder $t) => $t->whereNull('team_id')->orWhereIn('team_id', $teamIds)))
+            ->orWhereIn('agency_id', $agencyIds));
 
         if (is_array($this->site_ids)) {
             $query->whereIn('id', $this->site_ids);

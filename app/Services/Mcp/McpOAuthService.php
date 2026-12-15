@@ -78,6 +78,7 @@ class McpOAuthService
         array $scopes,
         ?array $siteIds,
         bool $allowProduction,
+        ?int $teamId = null,
     ): string {
         if (! $client->allowsRedirect($redirectUri)) {
             throw new InvalidArgumentException('Unknown redirect_uri for this client.');
@@ -92,6 +93,7 @@ class McpOAuthService
         McpGrant::create([
             'user_id' => $user->id,
             'mcp_client_id' => $client->id,
+            'team_id' => $teamId,
             'scopes' => $scopes,
             'site_ids' => $siteIds === null ? null : array_values(array_map(intval(...), $siteIds)),
             // Production writes mean nothing without a write-capable scope.
