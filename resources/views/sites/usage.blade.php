@@ -30,8 +30,6 @@
         $trafficNoun = $site->hasBunnyCdn() ? 'requests' : 'visits';
         $trafficNounTitle = $site->hasBunnyCdn() ? 'Requests' : 'Visits';
         $trafficSourceLabel = $site->hasBunnyCdn() ? 'from Bunny CDN' : 'tracked usage';
-        $trafficReportTitle = $site->hasBunnyCdn() ? 'CDN request report' : 'Visitor report';
-        $trafficReportSubtitle = $site->hasBunnyCdn() ? 'Daily edge requests from Bunny snapshots.' : 'Daily visits from usage snapshots.';
         $cacheHitRatio = $stats['latest_cache_hit_ratio'];
         $cacheHitRatioLabel = $cacheHitRatio === null ? '—' : number_format($cacheHitRatio, 1) . '%';
         $cacheHitTone = $cacheHitRatio === null ? 'neutral' : ($cacheHitRatio >= 80 ? 'success' : ($cacheHitRatio >= 50 ? 'warning' : 'danger'));
@@ -177,377 +175,329 @@
         </x-card>
     @endif
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <x-card :title="$trafficReportTitle" :subtitle="$trafficReportSubtitle">
-            @if ($visitorSeries->isEmpty())
-                <x-empty-state icon="lucide:users" :title="'No ' . $trafficNoun . ' data yet'" description="Traffic data will appear after the next usage collection." />
-            @elseif ($visitorSeries->count() < 2)
-                <x-empty-state icon="lucide:users" title="One snapshot recorded" description="A trend will appear after another usage collection." />
-            @else
-                <div class="relative h-72">
-                    <canvas id="lifna-visitors-chart" data-series='@json($visitorSeries)' data-label="{{ $trafficNounTitle }}"></canvas>
+    @php
+        $mb = fn(float $value): string => $value >= 1024 ? number_format($value / 1024, 1) . ' GB' : number_format($value, 1) . ' MB';
+        $latestStorage = $storageSeries->last();
+        $periodVisitors = $stats['period_unique_visitors'];
+        $deployTotal = $stats['deploys_successful'] + $stats['deploys_failed'];
+        $hasDeploys = collect($deploySeries)->sum(fn($d) => $d['success'] + $d['failed']) > 0;
+        $trendEmpty = fn(string $icon, string $noun) => $visitorSeries->isEmpty()
+            ? ['icon' => $icon, 'title' => 'No ' . $noun . ' data yet', 'description' => 'Data will appear after the next usage collection.']
+            : ['icon' => $icon, 'title' => 'One snapshot recorded', 'description' => 'A trend will appear after another usage collection.'];
+        $storageEmpty = $storageSeries->isEmpty()
+            ? ['icon' => 'lucide:hard-drive', 'title' => 'No snapshots yet', 'description' => 'The first daily snapshot lands within an hour.']
+            : ['icon' => 'lucide:hard-drive', 'title' => 'One snapshot recorded', 'description' => 'A trend will appear after another usage collection.'];
+    @endphp
+
+    <div class="space-y-5">
+        @component('sites._usage_group', [
+            'id' => 'usage-traffic',
+            'name' => 'Traffic',
+            'type' => $site->hasBunnyCdn() ? 'Bunny CDN' : 'Tracked visits',
+            'icon' => 'lucide:globe',
+        ])
+            @include('sites._usage_chart', [
+                'title' => $trafficNounTitle,
+                'chartId' => 'lifna-visitors-chart',
+                'series' => $visitorSeries,
+                'height' => 'h-44',
+                'summary' => [
+                    ['label' => 'Total', 'value' => number_format($stats['period_visits'])],
+                    ['label' => 'Peak', 'value' => $peakVisitorDay ? number_format($peakVisitorDay['visits']) : '0'],
+                ],
+                'empty' => $visitorSeries->count() < 2 ? $trendEmpty('lucide:activity', $trafficNoun) : null,
+            ])
+            @if ($site->hasBunnyCdn())
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+                    @include('sites._usage_chart', [
+                        'title' => 'Visitors',
+                        'chartId' => 'lifna-unique-visitors-chart',
+                        'series' => $visitorSeries,
+                        'summary' => [
+                            ['label' => 'Total', 'value' => $periodVisitors === null ? '—' : number_format($periodVisitors)],
+                            ['label' => 'Peak', 'value' => $peakUniqueVisitorDay ? number_format($peakUniqueVisitorDay['unique_visitors']) : '—'],
+                        ],
+                        'empty' =>
+                            $visitorSeries->count() < 2 || $periodVisitors === null
+                                ? [
+                                    'icon' => 'lucide:users-round',
+                                    'title' => 'No visitor counts yet',
+                                    'description' => 'Visitors are counted daily from CDN logs.',
+                                ]
+                                : null,
+                    ])
+                    @include('sites._usage_chart', [
+                        'title' => 'Cache hit ratio',
+                        'chartId' => 'lifna-cache-hit-chart',
+                        'series' => $cacheHitSeries,
+                        'summary' => [['label' => 'Latest', 'value' => $cacheHitRatioLabel]],
+                        'empty' =>
+                            count($cacheHitSeries) < 2
+                                ? [
+                                    'icon' => 'lucide:zap',
+                                    'title' => 'No cache ratio trend yet',
+                                    'description' => 'Cache hit data will appear after the next Bunny snapshots.',
+                                ]
+                                : null,
+                    ])
                 </div>
             @endif
-        </x-card>
+            @slot('footer')
+                <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:calendar" class="text-slate-400"
+                        aria-hidden="true"></iconify-icon>{{ number_format($stats['current_visits']) }} {{ $trafficNoun }} this month</span>
+                <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:gauge" class="text-slate-400"
+                        aria-hidden="true"></iconify-icon>{{ $bandwidthLabel }} bandwidth this month</span>
+                <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:{{ $site->hasBunnyCdn() ? 'shield-check' : 'shield-off' }}"
+                        class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $site->hasBunnyCdn() ? 'CDN on' : 'CDN off' }}</span>
+            @endslot
+        @endcomponent
 
-        <x-card title="Storage growth" subtitle="Database + files in MB, daily snapshots.">
-            @if ($storageSeries->isEmpty())
-                <x-empty-state icon="lucide:line-chart" title="No snapshots yet"
-                    description="The first daily snapshot lands within an hour. Storage trend will populate from there." />
-            @elseif ($storageSeries->count() < 2)
-                <x-empty-state icon="lucide:line-chart" title="One snapshot recorded" description="A trend will appear after another usage collection." />
-            @else
-                <div class="relative h-72">
-                    <canvas id="lifna-storage-chart" data-series='@json($storageSeries)'></canvas>
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            @component('sites._usage_group', [
+                'id' => 'usage-storage',
+                'name' => 'Storage',
+                'type' => 'Database + files',
+                'icon' => 'lucide:database',
+            ])
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+                    @include('sites._usage_chart', [
+                        'title' => 'Database',
+                        'chartId' => 'lifna-storage-db-chart',
+                        'series' => $storageSeries,
+                        'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['db_mb']) : '—']],
+                        'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
+                    ])
+                    @include('sites._usage_chart', [
+                        'title' => 'Files',
+                        'chartId' => 'lifna-storage-files-chart',
+                        'series' => $storageSeries,
+                        'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['files_mb']) : '—']],
+                        'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
+                    ])
                 </div>
-            @endif
-        </x-card>
+                @slot('footer')
+                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:hard-drive" class="text-slate-400"
+                            aria-hidden="true"></iconify-icon>{{ $mb($stats['current_storage_mb']) }} of {{ number_format($storage['quota_mb'] / 1024, 1) }} GB
+                        used</span>
+                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:package-plus" class="text-slate-400"
+                            aria-hidden="true"></iconify-icon>{{ $storage['addon_blocks'] === 0 ? 'No add-ons' : $storage['addon_blocks'] . ' × ' . number_format($storage['block_mb'] / 1024, 0) . ' GB add-on' . ($storage['addon_blocks'] === 1 ? '' : 's') }}</span>
+                @endslot
+            @endcomponent
 
-        @if ($site->hasBunnyCdn())
-            <x-card title="Cache hit ratio" subtitle="Daily percentage of CDN requests served from cache.">
-                @if (empty($cacheHitSeries))
-                    <x-empty-state icon="lucide:zap" title="No cache ratio yet"
-                        description="Cache hit data will appear after Bunny returns the next usage snapshot." />
-                @else
-                    <div class="relative h-72">
-                        <canvas id="lifna-cache-hit-chart" data-series='@json($cacheHitSeries)'></canvas>
-                    </div>
-                @endif
-            </x-card>
-        @endif
-
-        <x-card title="Deploy frequency" subtitle="Successful and failed deploys per day.">
-            @php $totalDeploys = collect($deploySeries)->sum(fn ($d) => $d['success'] + $d['failed']); @endphp
-            @if ($totalDeploys === 0)
-                <x-empty-state icon="lucide:bar-chart-2" title="No deploys yet"
-                    description="Push a commit or click Deploy now on an environment to populate this chart." />
-            @else
-                <div class="relative h-72">
-                    <canvas id="lifna-deploys-chart" data-series='@json($deploySeries)'></canvas>
-                </div>
-            @endif
-        </x-card>
+            @component('sites._usage_group', [
+                'id' => 'usage-deploys',
+                'name' => 'Deploys',
+                'type' => 'All environments',
+                'icon' => 'lucide:rocket',
+            ])
+                @include('sites._usage_chart', [
+                    'title' => 'Deploys per day',
+                    'chartId' => 'lifna-deploys-chart',
+                    'series' => $deploySeries,
+                    'legend' => [['label' => 'Successful', 'dot' => 'bg-emerald-500'], ['label' => 'Failed', 'dot' => 'bg-red-500']],
+                    'empty' => $hasDeploys
+                        ? null
+                        : [
+                            'icon' => 'lucide:rocket',
+                            'title' => 'No deploys yet',
+                            'description' => 'Push a commit or click Deploy now on an environment.',
+                        ],
+                ])
+                @slot('footer')
+                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:check-circle-2" class="text-slate-400"
+                            aria-hidden="true"></iconify-icon>{{ $stats['deploys_successful'] }} successful</span>
+                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:x-circle" class="text-slate-400"
+                            aria-hidden="true"></iconify-icon>{{ $stats['deploys_failed'] }} failed</span>
+                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:percent" class="text-slate-400"
+                            aria-hidden="true"></iconify-icon>{{ $stats['success_rate'] === null ? 'No deploys' : $stats['success_rate'] . '% success' }}</span>
+                    <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:timer" class="text-slate-400"
+                            aria-hidden="true"></iconify-icon>{{ $avgDurLabel }} average</span>
+                @endslot
+            @endcomponent
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
     <script>
         (function() {
-            // Wait for Chart.js to load (deferred CDN script).
+            const colours = {
+                purple: '#6d28d9',
+                blue: '#2563eb',
+                fuchsia: '#c026d3',
+                emerald: '#10b981',
+                red: '#ef4444',
+            };
+
+            // Rounds the y-axis ceiling to 1/2/2.5/5 × 10ⁿ so the single top label stays readable.
+            function niceMax(value) {
+                if (!value || value <= 0) return 1;
+                const power = Math.pow(10, Math.floor(Math.log10(value)));
+                const step = [1, 2, 2.5, 5, 10].find((s) => value <= s * power);
+                return step * power;
+            }
+
+            function compact(value, unit) {
+                const text = value >= 1000 ? (value / 1000).toLocaleString(undefined, {
+                    maximumFractionDigits: 1
+                }) + 'k' : value.toLocaleString();
+                return unit ? text + ' ' + unit : text;
+            }
+
+            function lineChart(id, lines, options = {}) {
+                const canvas = document.getElementById(id);
+                if (!canvas) return;
+                const series = JSON.parse(canvas.dataset.series);
+                const values = lines.flatMap((line) => series.map(line.value)).filter((v) => v !== null && v !== undefined);
+                const max = options.max ?? niceMax(Math.max(0, ...values));
+                const format = options.format ?? ((v) => compact(v));
+
+                new Chart(canvas, {
+                    type: 'line',
+                    data: {
+                        labels: series.map((s) => s.date),
+                        datasets: lines.map((line) => ({
+                            label: line.label,
+                            data: series.map(line.value),
+                            borderColor: line.colour,
+                            backgroundColor: line.colour,
+                            borderWidth: 1.5,
+                            pointRadius: 0,
+                            pointHoverRadius: 3,
+                            tension: 0,
+                            fill: false,
+                            spanGaps: true,
+                        })),
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        interaction: {
+                            mode: 'index',
+                            intersect: false
+                        },
+                        layout: {
+                            padding: {
+                                top: 4
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                backgroundColor: '#ffffff',
+                                borderColor: '#e2e5ec',
+                                borderWidth: 1,
+                                titleColor: '#172033',
+                                bodyColor: '#596579',
+                                titleFont: {
+                                    size: 11,
+                                    weight: '600'
+                                },
+                                bodyFont: {
+                                    size: 11
+                                },
+                                padding: 8,
+                                boxWidth: 2,
+                                boxHeight: 10,
+                                usePointStyle: false,
+                                callbacks: {
+                                    label: (c) => ' ' + c.dataset.label + ': ' + format(c.parsed.y),
+                                },
+                            },
+                        },
+                        scales: {
+                            y: {
+                                min: 0,
+                                max,
+                                border: {
+                                    display: false
+                                },
+                                afterBuildTicks: (axis) => {
+                                    axis.ticks = [{
+                                        value: 0
+                                    }, {
+                                        value: max
+                                    }];
+                                },
+                                ticks: {
+                                    color: '#94a3b8',
+                                    font: {
+                                        size: 10
+                                    },
+                                    padding: 6,
+                                    callback: (v) => format(v),
+                                },
+                                grid: {
+                                    color: '#e2e8f0',
+                                    drawTicks: false
+                                },
+                            },
+                            x: {
+                                border: {
+                                    display: false
+                                },
+                                ticks: {
+                                    display: false,
+                                    autoSkip: true,
+                                    maxTicksLimit: 32
+                                },
+                                grid: {
+                                    color: '#f1f5f9',
+                                    drawTicks: false
+                                },
+                            },
+                        },
+                    },
+                });
+            }
+
             function init() {
+                // Chart.js comes from a CDN script that may still be loading.
                 if (typeof Chart === 'undefined') return setTimeout(init, 50);
 
-                const visitorsCanvas = document.getElementById('lifna-visitors-chart');
-                if (visitorsCanvas) {
-                    const series = JSON.parse(visitorsCanvas.dataset.series);
-                    const label = visitorsCanvas.dataset.label || 'Visits';
-                    const hasVisitors = series.some(s => s.unique_visitors !== null && s.unique_visitors !== undefined);
-                    new Chart(visitorsCanvas, {
-                        type: 'line',
-                        data: {
-                            labels: series.map(s => s.date),
-                            datasets: [{
-                                label,
-                                data: series.map(s => s.visits),
-                                borderColor: '#0F766E',
-                                backgroundColor: 'rgba(15, 118, 110, 0.12)',
-                                pointBackgroundColor: '#0F766E',
-                                pointBorderColor: '#0F766E',
-                                fill: true,
-                                tension: 0.3,
-                            }, ...(hasVisitors ? [{
-                                label: 'Visitors',
-                                data: series.map(s => s.unique_visitors),
-                                borderColor: '#2563EB',
-                                backgroundColor: 'rgba(37, 99, 235, 0.08)',
-                                pointBackgroundColor: '#2563EB',
-                                pointBorderColor: '#2563EB',
-                                fill: false,
-                                tension: 0.3,
-                            }] : [])],
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                                legend: {
-                                    position: 'bottom',
-                                    labels: {
-                                        boxWidth: 10,
-                                        boxHeight: 10,
-                                        font: {
-                                            size: 11
-                                        }
-                                    }
-                                },
-                                tooltip: {
-                                    callbacks: {
-                                        label: (c) => c.dataset.label + ': ' + c.parsed.y.toLocaleString()
-                                    }
-                                },
-                            },
-                            scales: {
-                                y: {
-                                    beginAtZero: true,
-                                    ticks: {
-                                        precision: 0,
-                                        font: {
-                                            size: 11
-                                        }
-                                    },
-                                    grid: {
-                                        color: 'rgba(148, 163, 184, 0.15)'
-                                    },
-                                },
-                                x: {
-                                    ticks: {
-                                        font: {
-                                            size: 10
-                                        },
-                                        maxRotation: 0,
-                                        autoSkip: true,
-                                        maxTicksLimit: 8
-                                    },
-                                    grid: {
-                                        display: false
-                                    },
-                                },
-                            },
-                        },
-                    });
-                }
-
-                const storageCanvas = document.getElementById('lifna-storage-chart');
-                if (storageCanvas) {
-                    const series = JSON.parse(storageCanvas.dataset.series);
-                    new Chart(storageCanvas, {
-                        type: 'line',
-                        data: {
-                            labels: series.map(s => s.date),
-                            datasets: [{
-                                    label: 'Database',
-                                    data: series.map(s => s.db_mb),
-                                    borderColor: '#6D28D9',
-                                    backgroundColor: 'rgba(109, 40, 217, 0.15)',
-                                    fill: true,
-                                    tension: 0.25,
-                                    stack: 'storage',
-                                },
-                                {
-                                    label: 'Files',
-                                    data: series.map(s => s.files_mb),
-                                    borderColor: '#D8B4FE',
-                                    backgroundColor: 'rgba(216, 180, 254, 0.35)',
-                                    fill: true,
-                                    tension: 0.25,
-                                    stack: 'storage',
-                                },
-                            ],
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            interaction: {
-                                mode: 'index',
-                                intersect: false
-                            },
-                            plugins: {
-                                legend: {
-                                    position: 'bottom',
-                                    labels: {
-                                        boxWidth: 10,
-                                        boxHeight: 10,
-                                        font: {
-                                            size: 11
-                                        }
-                                    }
-                                },
-                                tooltip: {
-                                    callbacks: {
-                                        label: (c) => c.dataset.label + ': ' + c.parsed.y.toFixed(1) + ' MB'
-                                    }
-                                },
-                            },
-                            scales: {
-                                y: {
-                                    stacked: true,
-                                    beginAtZero: true,
-                                    ticks: {
-                                        callback: (v) => v + ' MB',
-                                        font: {
-                                            size: 11
-                                        }
-                                    },
-                                    grid: {
-                                        color: 'rgba(148, 163, 184, 0.15)'
-                                    },
-                                },
-                                x: {
-                                    ticks: {
-                                        font: {
-                                            size: 10
-                                        },
-                                        maxRotation: 0,
-                                        autoSkip: true,
-                                        maxTicksLimit: 8
-                                    },
-                                    grid: {
-                                        display: false
-                                    },
-                                },
-                            },
-                        },
-                    });
-                }
-
-                const cacheHitCanvas = document.getElementById('lifna-cache-hit-chart');
-                if (cacheHitCanvas) {
-                    const series = JSON.parse(cacheHitCanvas.dataset.series);
-                    new Chart(cacheHitCanvas, {
-                        type: 'line',
-                        data: {
-                            labels: series.map(s => s.date),
-                            datasets: [{
-                                label: 'Cache hit ratio',
-                                data: series.map(s => s.ratio),
-                                borderColor: '#6D28D9',
-                                backgroundColor: 'rgba(109, 40, 217, 0.12)',
-                                pointBackgroundColor: '#6D28D9',
-                                pointBorderColor: '#6D28D9',
-                                fill: true,
-                                tension: 0.3,
-                            }],
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                                legend: {
-                                    position: 'bottom',
-                                    labels: {
-                                        boxWidth: 10,
-                                        boxHeight: 10,
-                                        font: {
-                                            size: 11
-                                        }
-                                    }
-                                },
-                                tooltip: {
-                                    callbacks: {
-                                        label: (c) => c.dataset.label + ': ' + c.parsed.y.toFixed(1) + '%'
-                                    }
-                                },
-                            },
-                            scales: {
-                                y: {
-                                    beginAtZero: true,
-                                    suggestedMax: 100,
-                                    ticks: {
-                                        callback: (v) => v + '%',
-                                        font: {
-                                            size: 11
-                                        }
-                                    },
-                                    grid: {
-                                        color: 'rgba(148, 163, 184, 0.15)'
-                                    },
-                                },
-                                x: {
-                                    ticks: {
-                                        font: {
-                                            size: 10
-                                        },
-                                        maxRotation: 0,
-                                        autoSkip: true,
-                                        maxTicksLimit: 8
-                                    },
-                                    grid: {
-                                        display: false
-                                    },
-                                },
-                            },
-                        },
-                    });
-                }
-
-                const deployCanvas = document.getElementById('lifna-deploys-chart');
-                if (deployCanvas) {
-                    const series = JSON.parse(deployCanvas.dataset.series);
-                    new Chart(deployCanvas, {
-                        type: 'line',
-                        data: {
-                            labels: series.map(s => s.date),
-                            datasets: [{
-                                    label: 'Successful',
-                                    data: series.map(s => s.success),
-                                    borderColor: '#10B981',
-                                    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                                    pointBackgroundColor: '#10B981',
-                                    pointBorderColor: '#10B981',
-                                    fill: true,
-                                    tension: 0.3,
-                                },
-                                {
-                                    label: 'Failed',
-                                    data: series.map(s => s.failed),
-                                    borderColor: '#EF4444',
-                                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                                    pointBackgroundColor: '#EF4444',
-                                    pointBorderColor: '#EF4444',
-                                    fill: true,
-                                    tension: 0.3,
-                                },
-                            ],
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                                legend: {
-                                    position: 'bottom',
-                                    labels: {
-                                        boxWidth: 10,
-                                        boxHeight: 10,
-                                        font: {
-                                            size: 11
-                                        }
-                                    }
-                                },
-                                tooltip: {
-                                    callbacks: {
-                                        label: (c) => c.dataset.label + ': ' + c.parsed.y
-                                    }
-                                },
-                            },
-                            scales: {
-                                y: {
-                                    beginAtZero: true,
-                                    ticks: {
-                                        precision: 0,
-                                        font: {
-                                            size: 11
-                                        }
-                                    },
-                                    grid: {
-                                        color: 'rgba(148, 163, 184, 0.15)'
-                                    }
-                                },
-                                x: {
-                                    ticks: {
-                                        font: {
-                                            size: 10
-                                        },
-                                        maxRotation: 0,
-                                        autoSkip: true,
-                                        maxTicksLimit: 8
-                                    },
-                                    grid: {
-                                        display: false
-                                    }
-                                },
-                            },
-                        },
-                    });
-                }
+                lineChart('lifna-visitors-chart', [{
+                    label: document.getElementById('lifna-visitors-chart')?.dataset.label ?? 'Visits',
+                    colour: colours.purple,
+                    value: (s) => s.visits,
+                }]);
+                lineChart('lifna-unique-visitors-chart', [{
+                    label: 'Visitors',
+                    colour: colours.blue,
+                    value: (s) => s.unique_visitors,
+                }]);
+                lineChart('lifna-cache-hit-chart', [{
+                    label: 'Cache hit ratio',
+                    colour: colours.emerald,
+                    value: (s) => s.ratio,
+                }], {
+                    max: 100,
+                    format: (v) => (Math.round(v * 10) / 10) + '%',
+                });
+                lineChart('lifna-storage-db-chart', [{
+                    label: 'Database',
+                    colour: colours.purple,
+                    value: (s) => s.db_mb,
+                }], {
+                    format: (v) => compact(Math.round(v * 10) / 10, 'MB'),
+                });
+                lineChart('lifna-storage-files-chart', [{
+                    label: 'Files',
+                    colour: colours.fuchsia,
+                    value: (s) => s.files_mb,
+                }], {
+                    format: (v) => compact(Math.round(v * 10) / 10, 'MB'),
+                });
+                lineChart('lifna-deploys-chart', [{
+                    label: 'Successful',
+                    colour: colours.emerald,
+                    value: (s) => s.success,
+                }, {
+                    label: 'Failed',
+                    colour: colours.red,
+                    value: (s) => s.failed,
+                }]);
             }
             init();
         })();
