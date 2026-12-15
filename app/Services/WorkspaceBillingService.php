@@ -4,10 +4,14 @@ namespace App\Services;
 
 use App\Models\User;
 use Laravel\Cashier\Cashier;
+use Stripe\Exception\ApiErrorException;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\StripeClient;
 
 class WorkspaceBillingService
 {
+    public const string PORTAL_ORIGIN = 'https://billing.stripe.com';
+
     /**
      * The person's recent Stripe invoices, newest first. Null when Stripe could not be reached,
      * so the page can say so instead of claiming there are none.
@@ -48,14 +52,46 @@ class WorkspaceBillingService
      */
     public function portalUrl(User $user, string $returnUrl): string
     {
-        $stripe = $this->stripe();
-
         if (! $user->hasStripeId()) {
-            $customer = $stripe->customers->create(['email' => $user->email, 'name' => $user->name]);
-            $user->forceFill(['stripe_id' => $customer->id])->save();
+            $this->createCustomer($user);
         }
 
-        return $stripe->billingPortal->sessions->create([
+        try {
+            return $this->createPortalSession($user, $returnUrl);
+        } catch (InvalidRequestException $e) {
+            // A customer id saved under other keys (test mode, or another Stripe account) is unknown to these ones.
+            if ($e->getStripeParam() !== 'customer' || $e->getStripeCode() !== 'resource_missing') {
+                throw $e;
+            }
+
+            $this->createCustomer($user);
+
+            return $this->createPortalSession($user, $returnUrl);
+        }
+    }
+
+    public function portalErrorMessage(\Throwable $e): string
+    {
+        if (! $e instanceof ApiErrorException) {
+            return 'We could not open the billing portal just now. Please try again in a minute.';
+        }
+
+        if (str_contains($e->getMessage(), 'configuration')) {
+            return 'Card payments are not fully set up yet: the Stripe customer portal has not been activated. Please contact support.';
+        }
+
+        return 'Stripe could not open the billing portal: ' . $e->getMessage();
+    }
+
+    private function createCustomer(User $user): void
+    {
+        $customer = $this->stripe()->customers->create(['email' => $user->email, 'name' => $user->name]);
+        $user->forceFill(['stripe_id' => $customer->id])->save();
+    }
+
+    private function createPortalSession(User $user, string $returnUrl): string
+    {
+        return $this->stripe()->billingPortal->sessions->create([
             'customer' => $user->stripe_id,
             'return_url' => $returnUrl,
         ])->url;
