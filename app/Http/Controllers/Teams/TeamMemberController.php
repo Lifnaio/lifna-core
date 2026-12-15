@@ -20,7 +20,7 @@ class TeamMemberController extends Controller
         $data = $request->validate(['role' => ['required', Rule::enum(TeamRole::class)]]);
 
         try {
-            $teams->changeRole($team, $request->user(), $member, TeamRole::from($data['role']));
+            $teams->changeRole($team, $this->signedInUser($request), $member, TeamRole::from($data['role']));
         } catch (InvalidArgumentException $e) {
             return back()->withErrors(['role' => $e->getMessage()]);
         }
@@ -30,7 +30,7 @@ class TeamMemberController extends Controller
 
     public function destroy(Request $request, Team $team, User $member, TeamService $teams, CurrentTeam $currentTeam): RedirectResponse
     {
-        $actor = $request->user();
+        $actor = $this->signedInUser($request);
 
         try {
             $teams->removeMember($team, $actor, $member);
