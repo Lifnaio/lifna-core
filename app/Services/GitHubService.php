@@ -7,6 +7,7 @@ use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -260,12 +261,12 @@ class GitHubService
     /**
      * Pull requests opened from $branch in the site's own repository (not forks), newest first.
      *
-     * @return list<array{number: int, state: string, merged_at: ?string}>
+     * @return list<array{number: int, state: string, merged_at: ?string, head_sha: ?string}>
      */
-    public function pullRequestsForBranch(Site $site, string $branch): array
+    public function pullRequestsForBranch(Site $site, string $branch, ?string $token = null): array
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
-        $token = $this->siteToken($site);
+        $token ??= $this->siteToken($site);
         if ($site->git_provider !== 'github' || ! $fullName || ! $token) {
             throw new RuntimeException('GitHub credentials unavailable for this site.');
         }
@@ -290,8 +291,114 @@ class GitHubService
                 'number' => $pull['number'],
                 'state' => (string) ($pull['state'] ?? ''),
                 'merged_at' => is_string($pull['merged_at'] ?? null) ? $pull['merged_at'] : null,
+                'head_sha' => is_string(data_get($pull, 'head.sha')) ? data_get($pull, 'head.sha') : null,
             ])
             ->all());
+    }
+
+    /**
+     * A Lifna GitHub App token with only $permissions on the site's repository.
+     * Null when the App isn't installed there or hasn't been granted them, so
+     * anything posted with it always appears as Lifna, never as the customer.
+     *
+     * @param  array<string, string>  $permissions
+     */
+    public function siteAppToken(Site $site, array $permissions): ?string
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        if (! $fullName || $site->git_provider !== 'github' || ! $this->app->isConfigured()) {
+            return null;
+        }
+
+        $installationId = $this->installationIdForSite($site, $fullName);
+        if ($installationId === null) {
+            return null;
+        }
+
+        // An installation that hasn't accepted a new permission refuses every request for it until it does.
+        $refusedKey = 'lifna:github-app-refused:' . $installationId . ':' . strtolower($fullName) . ':' . md5((string) json_encode($permissions));
+        if (Cache::has($refusedKey)) {
+            return null;
+        }
+
+        try {
+            return $this->app->scopedToken($installationId, $fullName, $permissions);
+        } catch (RuntimeException $e) {
+            Log::info('GitHub App token refused for these permissions', [
+                'site' => $site->slug,
+                'permissions' => $permissions,
+                'error' => $e->getMessage(),
+            ]);
+            Cache::put($refusedKey, true, now()->addHour());
+
+            return null;
+        }
+    }
+
+    /**
+     * Edits the pull request comment that carries $marker, or posts one when
+     * there is none and $create is true. Only the App's own comments are
+     * edited, so a person quoting the marker keeps their comment.
+     */
+    public function upsertPullRequestComment(Site $site, string $token, int $number, string $marker, string $body, bool $create = true): void
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        if (! $fullName) {
+            throw new RuntimeException('This site has no GitHub repository.');
+        }
+
+        $endpoint = self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/issues/' . $number . '/comments';
+        $existingId = null;
+        $page = 1;
+
+        do {
+            $response = $this->api($token)->get($endpoint, ['per_page' => 100, 'page' => $page]);
+            if (! $response->successful()) {
+                throw new RuntimeException('Could not read pull request comments (HTTP ' . $response->status() . ').');
+            }
+
+            $comments = $response->json();
+            $comments = is_array($comments) ? $comments : [];
+            foreach ($comments as $comment) {
+                if (is_array($comment) && data_get($comment, 'user.type') === 'Bot' && is_string($comment['body'] ?? null) && str_contains($comment['body'], $marker) && is_int($comment['id'] ?? null)) {
+                    $existingId = $comment['id'];
+                    break 2;
+                }
+            }
+            $page++;
+        } while (count($comments) === 100 && $page <= 10);
+
+        if ($existingId !== null) {
+            $response = $this->api($token)->patch(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/issues/comments/' . $existingId, ['body' => $body]);
+        } elseif ($create) {
+            $response = $this->api($token)->post($endpoint, ['body' => $body]);
+        } else {
+            return;
+        }
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Could not save the pull request comment (HTTP ' . $response->status() . ').');
+        }
+    }
+
+    /** @param  'pending'|'success'|'failure'|'error'  $state */
+    public function createCommitStatus(Site $site, string $token, string $sha, string $state, string $description, ?string $targetUrl, string $context = 'Lifna'): void
+    {
+        $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
+        if (! $fullName) {
+            throw new RuntimeException('This site has no GitHub repository.');
+        }
+
+        $response = $this->api($token)->post(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/statuses/' . rawurlencode($sha), array_filter([
+            'state' => $state,
+            'description' => mb_substr($description, 0, 140),
+            'target_url' => $targetUrl,
+            'context' => $context,
+        ], fn (?string $value): bool => $value !== null));
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Could not set the commit status (HTTP ' . $response->status() . ').');
+        }
     }
 
     public function createBranch(Site $site, string $branch, string $from): void
