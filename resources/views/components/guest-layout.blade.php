@@ -24,7 +24,7 @@
     <div class="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8">
         <div class="sm:mx-auto sm:w-full sm:max-w-md">
             <a href="{{ route('welcome') }}" class="flex justify-center items-center gap-2 mb-6">
-                <x-application-logo markClass="w-11 h-11 rounded-lg" textClass="text-2xl font-extrabold text-slate-950" />
+                <x-application-logo markClass="w-11 h-11 rounded-lg" textClass="text-2xl font-semibold text-slate-950" />
             </a>
             <h2 class="text-center text-2xl font-bold tracking-tight text-slate-900">{{ $title }}</h2>
             @if ($subtitle)

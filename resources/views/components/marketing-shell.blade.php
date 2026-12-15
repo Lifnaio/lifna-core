@@ -24,7 +24,7 @@
     <nav class="sticky top-0 z-40 bg-white/85 backdrop-blur-md border-b border-slate-200">
         <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
             <a href="{{ route('welcome') }}" class="flex items-center gap-2">
-                <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-xl font-bold text-slate-900" />
+                <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-xl font-semibold text-slate-900" />
             </a>
             <div class="flex items-center gap-2">
                 <a href="{{ route('login') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-2">Sign in</a>

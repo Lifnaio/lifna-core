@@ -45,7 +45,7 @@
     <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur-xl">
         <div class="mx-auto flex h-16 max-w-7xl items-center gap-4 px-5 sm:px-6 lg:px-8">
             <a href="{{ route('docs.index') }}" class="flex items-center gap-2">
-                <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-xl font-extrabold text-slate-950" />
+                <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-xl font-semibold text-slate-950" />
                 <span class="hidden rounded-full border border-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-500 sm:inline-flex">Docs</span>
             </a>
             <nav class="hidden items-center gap-5 text-sm font-medium text-slate-600 md:flex">
@@ -77,7 +77,7 @@
         <div class="mx-auto flex max-w-7xl flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <div class="flex items-center gap-2">
-                    <x-application-logo markClass="w-7 h-7 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
+                    <x-application-logo markClass="w-7 h-7 rounded-lg" textClass="text-lg font-semibold text-slate-950" />
                 </div>
                 <p class="mt-2 text-sm text-slate-500">Drupal hosting docs for teams that want calmer deploys.</p>
             </div>

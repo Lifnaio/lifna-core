@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\Blade;
 
 test('proxy https requests keep generated redirects secure', function (): void {
     $this->withServerVariables([
@@ -17,7 +18,8 @@ test('proxy https requests keep generated redirects secure', function (): void {
 test('marketing homepage renders Lifna positioning and interest CTA', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
-        ->assertSee('Simple Drupal hosting that keeps itself up to date.')
+        ->assertSee('Simple Drupal hosting that')
+        ->assertSee('keeps itself up to date.')
         ->assertSee('Register interest')
         ->assertSee('Live and test environments')
         ->assertSee('£25');
@@ -126,4 +128,15 @@ test('public php reference explains supported versions and runtime details', fun
         ->assertSee('1024M')
         ->assertSee('MariaDB 11')
         ->assertSee('Upgrade checklist');
+});
+
+test('the logo names the product in purple after Lifna', function (): void {
+    $html = Blade::render('<x-logo />');
+
+    expect($html)->toContain('Lifna')
+        ->toContain('data-logo-product')
+        ->toContain('text-purple-700')
+        ->toContain('Cloud');
+
+    expect(Blade::render('<x-logo product="" />'))->not->toContain('data-logo-product');
 });

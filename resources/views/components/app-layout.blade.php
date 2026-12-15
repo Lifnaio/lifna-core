@@ -297,7 +297,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-4">
                             <a href="{{ route('dashboard') }}"
                                 class="flex items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-500">
-                                <x-application-logo markClass="w-14 h-14 rounded-2xl" textClass="text-4xl font-extrabold tracking-tight text-slate-950" />
+                                <x-application-logo markClass="w-14 h-14 rounded-2xl" textClass="text-4xl font-semibold tracking-tight text-slate-950" />
                             </a>
                             <div class="flex items-center gap-4 text-sm font-bold text-slate-500">
                                 <a href="{{ route('docs.index') }}" class="hover:text-slate-950">Docs</a>
@@ -397,7 +397,7 @@
             <div class="flex-1 flex flex-col min-w-0">
                 <div class="flex bg-white border-b border-slate-200 px-4 py-3 items-center justify-between lg:hidden">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
-                        <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-extrabold text-slate-950" />
+                        <x-application-logo markClass="w-8 h-8 rounded-lg" textClass="text-lg font-semibold text-slate-950" />
                     </a>
                     <button id="mobile-menu-toggle" type="button"
                         class="p-2 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"

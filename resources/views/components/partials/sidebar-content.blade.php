@@ -24,7 +24,7 @@
     <div data-sidebar-header class="grid grid-cols-[minmax(0,1fr)_32px] items-center gap-1 px-1 pb-2">
         <a href="{{ route('dashboard') }}" data-sidebar-brand
             class="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-300">
-            <x-application-logo markClass="h-7 w-7 rounded-lg" textClass="text-xl font-bold tracking-tight text-slate-950" />
+            <x-application-logo markClass="h-7 w-7 rounded-lg" textClass="text-xl font-semibold tracking-tight text-slate-950" />
         </a>
         <button type="button" data-sidebar-expand-brand title="Expand sidebar"
             class="hidden h-12 w-12 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
