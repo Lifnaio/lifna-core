@@ -153,10 +153,13 @@
                                 <x-label for="server_type">Size</x-label>
                                 <select id="server_type" name="server_type" class="w-full rounded-lg border-slate-200 text-sm">
                                     @foreach ($catalogue['server_types'] as $type)
+                                        @php
+                                            $memory = rtrim(rtrim(number_format($type['memory_gb'], 1), '0'), '.');
+                                            $typeLabel = strtoupper($type['name']) . " · {$type['cores']} vCPU · {$memory} GB · {$type['disk_gb']} GB disk";
+                                            $typeLabel .= $type['architecture'] === 'arm' ? ' · Arm' : '';
+                                        @endphp
                                         <option value="{{ $type['name'] }}" data-prices='@json($type['monthly_eur'])' @selected(old('server_type', $defaults['server_type']) === $type['name'])>
-                                            {{ strtoupper($type['name']) }} · {{ $type['cores'] }} vCPU ·
-                                            {{ rtrim(rtrim(number_format($type['memory_gb'], 1), '0'), '.') }} GB · {{ $type['disk_gb'] }} GB
-                                            disk{{ $type['architecture'] === 'arm' ? ' · Arm' : '' }}
+                                            {{ $typeLabel }}
                                         </option>
                                     @endforeach
                                 </select>
