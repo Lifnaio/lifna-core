@@ -22,10 +22,10 @@ class HelpArticles
     private const ARTICLES = [
         'account-and-sign-in' => [
             'title' => 'Your account and signing in',
-            'summary' => 'Sign up with GitHub, sign in, change your password, and manage your data.',
+            'summary' => 'Sign up with email or GitHub, sign in, change your password, and manage your data.',
             'icon' => 'lucide:user-round',
             'category' => 'getting-started',
-            'keywords' => 'signup register login password github gdpr delete account interest',
+            'keywords' => 'signup sign up register email business individual login password github gdpr delete account',
         ],
         'create-a-site' => [
             'title' => 'Create a site',
@@ -106,10 +106,10 @@ class HelpArticles
         ],
         'billing' => [
             'title' => 'Plans and billing',
-            'summary' => 'The free trial, the Live plan, usage limits, add-ons and failed payments.',
+            'summary' => 'The free trial, the Live plan, your card and invoices, usage limits and add-ons.',
             'icon' => 'lucide:credit-card',
             'category' => 'teams-and-billing',
-            'keywords' => 'billing price plan trial live payment invoice usage storage visitors bandwidth add-on',
+            'keywords' => 'billing price plan trial live payment card stripe invoice receipt usage spend storage visitors bandwidth add-on',
         ],
         'cli' => [
             'title' => 'The lifna command-line tool',

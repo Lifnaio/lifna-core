@@ -15,5 +15,18 @@
 </ul>
 <p>Changes to add-ons are prorated on your next invoice.</p>
 
+<h2>Payment method and invoices</h2>
+@if (Route::has('workspace.billing'))
+    <p>Open <a href="{{ route('workspace.billing') }}">Billing</a> in the workspace section of the sidebar. It shows:</p>
+@else
+    <p>Open <strong>Billing</strong> in the workspace section of the sidebar. It shows:</p>
+@endif
+<ul>
+    <li><strong>Plan</strong>: how many of your sites are live and what you're likely to pay this month, including add-ons and overage. <strong>Usage and spend</strong> in the sidebar breaks it down by site.</li>
+    <li><strong>Payment method</strong>: the card your sites are charged to. Choose <strong>Add payment method</strong> or <strong>Manage payment method</strong> to open Stripe's secure billing page, then come back to Lifna when you're done.</li>
+    <li><strong>Invoices</strong>: your last 12 invoices, each with a link to view or download it.</li>
+</ul>
+<p>Sites are billed to the person who created them, whichever team they're in, so the Billing page lists every site billed to you.</p>
+
 <h2>If a payment fails</h2>
-<p>Lifna lets you know and keeps the site running while you sort it out. After 7 days, deploys and domain changes are paused. After 14 days, the site is suspended. For invoices, payment details or anything that looks wrong, <a href="{{ route('support.create', ['type' => 'billing_issue']) }}">open a billing ticket</a>.</p>
+<p>Lifna lets you know and keeps the site running while you update your card on the Billing page. After 7 days, deploys and domain changes are paused. After 14 days, the site is suspended. If anything on an invoice looks wrong, <a href="{{ route('support.create', ['type' => 'billing_issue']) }}">open a billing ticket</a>.</p>

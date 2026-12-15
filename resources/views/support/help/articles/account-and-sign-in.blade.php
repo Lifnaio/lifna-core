@@ -1,12 +1,20 @@
-<p>Lifna is in early access. Accounts are created by signing in with GitHub, which also lets Lifna import your repositories later.</p>
+<p>You can create a Lifna account with your email address or with GitHub.</p>
 
-<h2>Create an account</h2>
+<h2>Sign up with your email address</h2>
 <ol>
-    <li>Go to the <a href="{{ route('register') }}">sign-up page</a> and choose <strong>Continue with GitHub</strong>.</li>
-    <li>Approve Lifna on GitHub. Lifna uses the verified email address on your GitHub account, so make sure one is set.</li>
-    <li>You land on your dashboard, ready to <a href="{{ route('support.help.show', 'create-a-site') }}">create your first site</a>.</li>
+    <li>Go to the <a href="{{ route('register') }}">sign-up page</a>. Enter your name and email address, accept the terms, and choose <strong>Email me a sign-up link</strong>.</li>
+    <li>Open the link in the email within an hour. Nothing there? Check your spam folder, or ask for a new link.</li>
+    <li>Choose who the account is for:
+        <ul>
+            <li><strong>Just me</strong>: an individual account.</li>
+            <li><strong>A business</strong>: enter your business or team name and Lifna creates a <a href="{{ route('support.help.show', 'teams') }}">team</a> with that name, ready for you to invite people.</li>
+        </ul>
+    </li>
+    <li>Choose a password and <strong>Create account</strong>. You land on your dashboard, ready to <a href="{{ route('support.help.show', 'create-a-site') }}">create your first site</a>.</li>
 </ol>
-<p>If an account already uses your GitHub email address, signing in with GitHub links GitHub to that account rather than creating a new one. Not ready yet? <a href="{{ route('interest.create') }}">Register interest</a> and the Lifna team will be in touch.</p>
+
+<h2>Sign up with GitHub</h2>
+<p>Choose <strong>Continue with GitHub</strong> on the sign-up page and approve Lifna. Lifna uses the verified email address on your GitHub account. If an account already uses that address, GitHub is linked to it rather than creating a new one. Signing up with GitHub also makes it quicker to import repositories later. You can connect GitHub to an email account at any time from Account settings.</p>
 
 <h2>Sign in</h2>
 <p>Choose <strong>Continue with GitHub</strong>, or sign in with your email address and password. Forgotten your password? Choose <strong>Reset password</strong> on the sign-in page and Lifna emails you a link.</p>
