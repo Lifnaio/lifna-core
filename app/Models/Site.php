@@ -25,7 +25,7 @@ class Site extends Model
         'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'visitor_addon_blocks', 'storage_alert_level',
-        'redis_enabled',
+        'redis_enabled', 'meilisearch_enabled',
         'email_use_platform_relay', 'email_sending_enabled', 'relay_from_address', 'relay_from_name',
         'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
         'hide_from_search_engines', 'access_allowed_ips',
@@ -50,6 +50,7 @@ class Site extends Model
             'agency_markup' => 'array',
             'sanitize_overrides' => 'array',
             'redis_enabled' => 'boolean',
+            'meilisearch_enabled' => 'boolean',
             'email_use_platform_relay' => 'boolean',
             'email_sending_enabled' => 'boolean',
             'hide_from_search_engines' => 'boolean',
@@ -81,6 +82,35 @@ class Site extends Model
 
         /** @var array<string, array<string, mixed>> $starters */
         return $starters;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function phpVersionsForNewSites(): array
+    {
+        $legacy = array_filter(config()->array('lifna.legacy_php_versions', []), is_string(...));
+        $supported = array_filter(config()->array('lifna.supported_php_versions', []), is_string(...));
+
+        return array_values(array_diff($supported, $legacy));
+    }
+
+    /**
+     * A site already on a legacy version keeps it as a choice so saving the
+     * runtime form without changing PHP does not force an upgrade.
+     *
+     * @return list<string>
+     */
+    public function phpVersionChoices(): array
+    {
+        $choices = self::phpVersionsForNewSites();
+        $current = (string) $this->php_version;
+
+        if (! in_array($current, $choices, true) && in_array($current, config()->array('lifna.supported_php_versions', []), true)) {
+            array_unshift($choices, $current);
+        }
+
+        return $choices;
     }
 
     /**

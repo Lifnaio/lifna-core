@@ -1,0 +1,476 @@
+<?php
+
+use App\Jobs\RunScheduledWorkerJob;
+use App\Models\Action;
+use App\Models\Agency;
+use App\Models\AgencyMembership;
+use App\Models\Environment;
+use App\Models\EnvironmentWorker;
+use App\Models\Site;
+use App\Models\User;
+use App\Services\DeploymentService;
+use App\Services\EnvironmentWorkerService;
+use App\Services\MockSiteProvisioningService;
+use App\Services\RealSiteProvisioningService;
+use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+
+function workersSite(): array
+{
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'status' => 'active',
+    ]);
+
+    return [$user, $site, $env];
+}
+
+function workerRecordingProvisioner(bool $commandSucceeds = true): MockSiteProvisioningService
+{
+    return new class($commandSucceeds) extends MockSiteProvisioningService
+    {
+        public array $syncs = [];
+
+        public array $commands = [];
+
+        public function __construct(private readonly bool $commandSucceeds) {}
+
+        public function syncWorkers(Environment $env, bool $restart = false): array
+        {
+            $this->syncs[] = $restart ? 'restart' : 'sync';
+
+            return parent::syncWorkers($env, $restart);
+        }
+
+        public function runDeployCommand(Environment $env, string $command): array
+        {
+            $this->commands[] = $command;
+
+            return $this->commandSucceeds
+                ? ['success' => true, 'output' => "ran {$command}\n", 'exit_code' => 0]
+                : ['success' => false, 'output' => "{$command} exploded", 'exit_code' => 1];
+        }
+    };
+}
+
+function workerFakeDocker(string $psOutput = ''): array
+{
+    $capture = storage_path('framework/testing/docker-calls-' . Str::random(8) . '.txt');
+    $script = storage_path('framework/testing/fake-docker-' . Str::random(8));
+    File::ensureDirectoryExists(dirname($script));
+    $escapedCapture = escapeshellarg($capture);
+    $escapedPs = escapeshellarg($psOutput);
+    file_put_contents($script, <<<SH
+#!/usr/bin/env sh
+{ printf '%s\\037' "\$@"; printf '\\n'; } >> {$escapedCapture}
+if [ "\$1" = "ps" ]; then printf '%s' {$escapedPs}; fi
+exit 0
+SH);
+    chmod($script, 0755);
+    config(['lifna.docker.binary' => $script]);
+
+    return [$script, $capture];
+}
+
+/** @return list<list<string>> */
+function workerDockerCalls(string $capture): array
+{
+    if (! is_file($capture)) {
+        return [];
+    }
+
+    return array_map(
+        fn (string $line): array => array_values(array_filter(explode("\037", $line), fn (string $part): bool => $part !== '')),
+        file($capture, FILE_IGNORE_NEW_LINES),
+    );
+}
+
+test('a queue worker runs each queue with drush in turn', function (): void {
+    $worker = EnvironmentWorker::factory()->make(['queues' => ['search_api_index_task', 'mail'], 'time_limit' => 120]);
+
+    expect($worker->commandLine())->toBe('drush queue:run search_api_index_task --time-limit=120 && drush queue:run mail --time-limit=120')
+        ->and(EnvironmentWorker::factory()->make(['time_limit' => 0])->commandLine())->toBe('drush queue:run default')
+        ->and(EnvironmentWorker::factory()->custom('drush search-api:index')->make()->commandLine())->toBe('drush search-api:index');
+});
+
+test('a scheduled job knows when it is due and recognises Drupal cron', function (): void {
+    $worker = EnvironmentWorker::factory()->schedule('*/15 * * * *', 'drush cron')->make();
+
+    expect($worker->isDue(now()->setTime(10, 30)))->toBeTrue()
+        ->and($worker->isDue(now()->setTime(10, 31)))->toBeFalse()
+        ->and($worker->runsDrupalCron())->toBeTrue()
+        ->and(EnvironmentWorker::factory()->schedule(command: 'vendor/bin/drush core:cron')->make()->runsDrupalCron())->toBeTrue()
+        ->and(EnvironmentWorker::factory()->schedule(command: 'drush cron:run-later')->make()->runsDrupalCron())->toBeFalse()
+        ->and(EnvironmentWorker::factory()->make()->isDue())->toBeFalse();
+});
+
+test('the environment page links to its workers', function (): void {
+    [$user, $site, $env] = workersSite();
+
+    $this->actingAs($user)->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee(route('environments.workers', [$site->slug, $env->slug]), false)
+        ->assertSee('Workers and scheduled jobs');
+});
+
+test('the workers page starts empty with the add form open', function (): void {
+    [$user, $site, $env] = workersSite();
+
+    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('No background workers yet.')
+        ->assertSee('No scheduled jobs yet.')
+        ->assertSee('every 15 minutes until')
+        ->assertSee('data-worker-new open', false);
+});
+
+test('adding a queue worker stores it, records the change and starts it', function (): void {
+    [$user, $site, $env] = workersSite();
+    $provisioner = workerRecordingProvisioner();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->actingAs($user)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
+        'form_id' => 'new',
+        'name' => 'Search indexing',
+        'type' => 'queue',
+        'queues' => 'search_api_index_task, mail search_api_index_task',
+        'time_limit' => 90,
+        'sleep' => 5,
+        'processes' => 2,
+        'enabled' => '1',
+    ])->assertRedirect(route('environments.workers', [$site->slug, $env->slug]))
+        ->assertSessionHas('success', 'Queue worker added. Workers on main are restarting with the change.');
+
+    $worker = $env->workers()->sole();
+    $action = Action::where('type', 'workers_change')->sole();
+
+    expect($worker->queues)->toBe(['search_api_index_task', 'mail'])
+        ->and($worker->commandLine())->toBe('drush queue:run search_api_index_task --time-limit=90 && drush queue:run mail --time-limit=90')
+        ->and($worker->processes)->toBe(2)
+        ->and($worker->command)->toBeNull()
+        ->and($provisioner->syncs)->toBe(['sync'])
+        ->and($action->user_id)->toBe($user->id)
+        ->and($action->status)->toBe('success')
+        ->and($action->log)->toContain('Processes: 2')
+        ->and($action->type_label)->toBe('Workers');
+
+    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('Search indexing')
+        ->assertSee('2 running')
+        ->assertSee('drush queue:run search_api_index_task --time-limit=90');
+});
+
+test('adding a scheduled job does not touch the worker containers', function (): void {
+    [$user, $site, $env] = workersSite();
+    $provisioner = workerRecordingProvisioner();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(10, 2));
+
+    $this->actingAs($user)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
+        'form_id' => 'new',
+        'name' => 'Drupal cron',
+        'type' => 'schedule',
+        'command' => 'drush cron',
+        'schedule' => '*/15   * * * *',
+        'processes' => 4,
+        'enabled' => '1',
+    ])->assertSessionHas('success', 'Scheduled job added. Next run 14 Dec, 10:15 UTC.');
+
+    $worker = $env->workers()->sole();
+
+    expect($worker->schedule)->toBe('*/15 * * * *')
+        ->and($worker->processes)->toBe(1)
+        ->and($provisioner->syncs)->toBe([]);
+});
+
+test('editing a worker replaces its processes and removing one stops them', function (): void {
+    [$user, $site, $env] = workersSite();
+    $provisioner = workerRecordingProvisioner();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    $worker = EnvironmentWorker::factory()->for($env)->create();
+
+    $this->actingAs($user)->put(route('environments.workers.update', [$site->slug, $env->slug, $worker->id]), [
+        'form_id' => "worker-{$worker->id}",
+        'name' => 'Indexer',
+        'type' => 'custom',
+        'command' => 'drush search-api:index --batch-size=50',
+        'sleep' => 30,
+        'processes' => 1,
+        'enabled' => '1',
+    ])->assertSessionHas('success');
+
+    expect($worker->fresh()->commandLine())->toBe('drush search-api:index --batch-size=50')
+        ->and($worker->fresh()->queues)->toBeNull()
+        ->and(Action::where('type', 'workers_change')->sole()->log)->toContain('Before:');
+
+    $this->actingAs($user)->delete(route('environments.workers.destroy', [$site->slug, $env->slug, $worker->id]))
+        ->assertSessionHas('success', 'Removed "Indexer".');
+
+    expect($env->workers()->count())->toBe(0)
+        ->and($provisioner->syncs)->toBe(['sync', 'sync'])
+        ->and(Action::where('type', 'workers_change')->count())->toBe(2);
+});
+
+test('saving an unchanged worker records nothing', function (): void {
+    [$user, , $env] = workersSite();
+    $worker = EnvironmentWorker::factory()->for($env)->create()->fresh();
+
+    app(EnvironmentWorkerService::class)->save($env, $user, [
+        'name' => 'Queue worker', 'type' => 'queue', 'queues' => 'default', 'time_limit' => 60, 'sleep' => 10, 'processes' => 1, 'enabled' => true,
+    ], $worker);
+
+    expect(Action::where('type', 'workers_change')->count())->toBe(0);
+});
+
+test('workers are validated before they are saved', function (array $input, string $field): void {
+    [$user, $site, $env] = workersSite();
+
+    $this->actingAs($user)->from(route('environments.workers', [$site->slug, $env->slug]))
+        ->post(route('environments.workers.store', [$site->slug, $env->slug]), array_merge([
+            'form_id' => 'new', 'name' => 'Worker', 'type' => 'queue', 'queues' => 'default', 'sleep' => 10, 'processes' => 1,
+        ], $input))
+        ->assertSessionHasErrors($field);
+
+    expect($env->workers()->count())->toBe(0);
+})->with([
+    'queue names that would reach the shell' => [['queues' => 'default; rm -rf /'], 'queues'],
+    'a missing queue' => [['queues' => ''], 'queues'],
+    'an unknown type' => [['type' => 'daemon'], 'type'],
+    'a multi-line command' => [['type' => 'custom', 'command' => "drush cr\nid"], 'command'],
+    'an invalid schedule' => [['type' => 'schedule', 'command' => 'drush cron', 'schedule' => 'every day'], 'schedule'],
+    'too many processes' => [['processes' => 11], 'processes'],
+]);
+
+test('an environment cannot run more worker processes than its limit', function (): void {
+    [$user, $site, $env] = workersSite();
+    EnvironmentWorker::factory()->for($env)->create(['processes' => 8]);
+    EnvironmentWorker::factory()->for($env)->create(['processes' => 5, 'enabled' => false]);
+
+    $this->actingAs($user)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
+        'form_id' => 'new', 'name' => 'More', 'type' => 'custom', 'command' => 'drush foo', 'sleep' => 10, 'processes' => 3,
+    ])->assertSessionHasErrors(['processes' => 'This environment can run 10 worker processes in total, so this worker can use at most 2.']);
+
+    $this->actingAs($user)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
+        'form_id' => 'new', 'name' => 'More', 'type' => 'custom', 'command' => 'drush foo', 'sleep' => 10, 'processes' => 2,
+    ])->assertSessionHasNoErrors();
+});
+
+test('agency members who cannot manage the site see workers read-only and cannot change them', function (): void {
+    $owner = User::factory()->create();
+    $member = User::factory()->create(['account_type' => 'agency']);
+    $agency = Agency::factory()->create(['owner_id' => $owner->id]);
+    AgencyMembership::create(['agency_id' => $agency->id, 'user_id' => $member->id, 'role' => 'member', 'joined_at' => now()]);
+    $site = Site::factory()->create(['user_id' => $owner->id, 'agency_id' => $agency->id]);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production']);
+    $worker = EnvironmentWorker::factory()->for($env)->create();
+
+    $this->actingAs($member)->get(route('environments.workers', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('Only the site owner and agency admins can change workers.')
+        ->assertDontSee('Add a worker or scheduled job');
+
+    $this->actingAs($member)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
+        'name' => 'x', 'type' => 'custom', 'command' => 'id',
+    ])->assertForbidden();
+    $this->actingAs($member)->delete(route('environments.workers.destroy', [$site->slug, $env->slug, $worker->id]))->assertForbidden();
+
+    expect($env->workers()->count())->toBe(1);
+});
+
+test('people outside the site cannot see workers or touch another environment\'s', function (): void {
+    [$user, $site, $env] = workersSite();
+    $stranger = User::factory()->create();
+    $otherWorker = EnvironmentWorker::factory()->create();
+
+    $this->actingAs($stranger)->get(route('environments.workers', [$site->slug, $env->slug]))->assertForbidden();
+    $this->actingAs($user)->delete(route('environments.workers.destroy', [$site->slug, $env->slug, $otherWorker->id]))->assertNotFound();
+
+    expect($otherWorker->fresh())->not->toBeNull();
+});
+
+test('a successful deploy restarts the workers so they run the new code', function (): void {
+    [, $site, $env] = workersSite();
+    $provisioner = workerRecordingProvisioner();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    EnvironmentWorker::factory()->for($env)->create();
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success')
+        ->and($provisioner->syncs)->toBe(['restart'])
+        ->and($deployment->fresh()->log)->toContain('Restarting workers on the new release...');
+});
+
+test('a deploy leaves workers alone when there are none', function (): void {
+    [, $site, $env] = workersSite();
+    $provisioner = workerRecordingProvisioner();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    EnvironmentWorker::factory()->for($env)->schedule()->create();
+
+    app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($provisioner->syncs)->toBe([]);
+});
+
+test('due scheduled jobs on active environments are queued every minute', function (): void {
+    Queue::fake();
+    [, $site, $env] = workersSite();
+    $due = EnvironmentWorker::factory()->for($env)->schedule('*/15 * * * *')->create();
+    EnvironmentWorker::factory()->for($env)->schedule('0 3 * * *')->create();
+    EnvironmentWorker::factory()->for($env)->schedule('* * * * *')->create(['enabled' => false]);
+    $paused = Environment::factory()->for($site)->create(['slug' => 'dev', 'status' => 'paused']);
+    EnvironmentWorker::factory()->for($paused)->schedule('* * * * *')->create();
+    $this->travelTo(now()->setTime(10, 30));
+
+    $this->artisan('lifna:run-environment-schedules')->expectsOutput('Queued 1 scheduled job(s).')->assertSuccessful();
+
+    Queue::assertPushed(RunScheduledWorkerJob::class, 1);
+    Queue::assertPushed(RunScheduledWorkerJob::class, fn (RunScheduledWorkerJob $job): bool => $job->worker->is($due));
+});
+
+test('a scheduled run executes in the environment container and keeps its result', function (): void {
+    [$user, $site, $env] = workersSite();
+    $provisioner = workerRecordingProvisioner(commandSucceeds: false);
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    $worker = EnvironmentWorker::factory()->for($env)->schedule('0 3 * * *', 'drush php:script nightly.php')->create();
+
+    RunScheduledWorkerJob::dispatchSync($worker);
+
+    expect($provisioner->commands)->toBe(['drush php:script nightly.php'])
+        ->and($worker->fresh()->last_run_ok)->toBeFalse()
+        ->and($worker->fresh()->last_run_output)->toBe('drush php:script nightly.php exploded')
+        ->and($worker->fresh()->last_run_at)->not->toBeNull();
+
+    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
+        ->assertSee('Last run failed')
+        ->assertSee('drush php:script nightly.php exploded');
+});
+
+test('a scheduled run is skipped while the previous one is still going', function (): void {
+    [, , $env] = workersSite();
+    $provisioner = workerRecordingProvisioner();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    $worker = EnvironmentWorker::factory()->for($env)->schedule()->create();
+    $lock = Cache::lock("environment-worker-schedule-{$worker->id}", 60);
+    $lock->get();
+
+    $result = app(EnvironmentWorkerService::class)->runSchedule($worker);
+    $lock->release();
+
+    expect($result['skipped'])->toBeTrue()
+        ->and($provisioner->commands)->toBe([]);
+});
+
+test('Lifna\'s own Drupal cron skips environments that schedule drush cron themselves', function (): void {
+    [, $site, $env] = workersSite();
+    $site->update(['status' => 'active']);
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $drush = [];
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->drush[] = $command;
+
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return false;
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    EnvironmentWorker::factory()->for($env)->schedule('*/5 * * * *', 'drush cron')->create();
+
+    $this->artisan('lifna:run-drupal-cron')->assertSuccessful();
+    expect($provisioner->drush)->toBe([]);
+
+    $env->workers()->update(['enabled' => false]);
+    $this->artisan('lifna:run-drupal-cron')->assertSuccessful();
+    expect($provisioner->drush)->toBe(['cron']);
+});
+
+test('real workers run as www-data in their own container on the environment volume, looping the command', function (): void {
+    [$script, $capture] = workerFakeDocker();
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main', 'status' => 'active', 'env_vars' => ['STRIPE_KEY' => 'sk_test']]);
+    $worker = EnvironmentWorker::factory()->for($env)->create(['queues' => ['mail'], 'processes' => 2, 'sleep' => 7]);
+    EnvironmentWorker::factory()->for($env)->schedule()->create();
+
+    $result = (new RealSiteProvisioningService)->syncWorkers($env);
+    $runs = array_values(array_filter(workerDockerCalls($capture), fn (array $call): bool => $call[0] === 'run'));
+    $first = $runs[0];
+    $image = array_search('--entrypoint', $first, true);
+
+    expect($result['success'])->toBeTrue()
+        ->and($runs)->toHaveCount(2)
+        ->and($first)->toContain("lifna-demo-main-worker-{$worker->id}-1", '--init', 'unless-stopped', 'www-data', "lifna-demo-main-{$site->id}-data:/var/www/html")
+        ->and($first)->toContain('LIFNA_WORKER_COMMAND=drush queue:run mail --time-limit=60', 'LIFNA_WORKER_SLEEP=7', 'STRIPE_KEY=sk_test', "lifna.worker_environment_id={$env->id}")
+        ->and(implode(' ', $first))->not->toContain('traefik')
+        ->and($first[$image + 1])->toBe('bash')
+        ->and(file_get_contents($capture))->toContain('bash -c "$LIFNA_WORKER_COMMAND"')
+        ->and($runs[1])->toContain("lifna-demo-main-worker-{$worker->id}-2");
+
+    @unlink($script);
+    @unlink($capture);
+});
+
+test('real worker sync keeps unchanged workers, replaces changed ones and removes the rest', function (): void {
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main', 'status' => 'active']);
+    $worker = EnvironmentWorker::factory()->for($env)->create(['processes' => 1]);
+
+    // Learn the current hash from a first sync, then report that container as running.
+    [$script, $capture] = workerFakeDocker();
+    (new RealSiteProvisioningService)->syncWorkers($env);
+    $hash = collect(workerDockerCalls($capture))->firstWhere(0, 'run');
+    $hash = Str::after(collect($hash)->first(fn (string $arg): bool => str_starts_with($arg, 'lifna.worker_hash=')), '=');
+    @unlink($script);
+    @unlink($capture);
+
+    $ps = "lifna-demo-main-worker-{$worker->id}-1\t{$hash}\trunning\t{$worker->id}\t1\nlifna-demo-main-worker-999-1\told\trunning\t999\t1\n";
+    [$script, $capture] = workerFakeDocker($ps);
+    $result = (new RealSiteProvisioningService)->syncWorkers($env);
+    $calls = workerDockerCalls($capture);
+
+    expect(collect($calls)->where(0, 'run'))->toHaveCount(0)
+        ->and($calls)->toContain(['rm', '-f', 'lifna-demo-main-worker-999-1'])
+        ->and($result['output'])->toContain('Removed lifna-demo-main-worker-999-1')
+        ->and((new RealSiteProvisioningService)->workerStatuses($env))->toBe([$worker->id => [1 => 'running'], 999 => [1 => 'running']]);
+
+    file_put_contents($capture, '');
+    (new RealSiteProvisioningService)->syncWorkers($env, restart: true);
+    $calls = workerDockerCalls($capture);
+
+    expect($calls)->toContain(['rm', '-f', "lifna-demo-main-worker-{$worker->id}-1"])
+        ->and(collect($calls)->where(0, 'run'))->toHaveCount(1);
+
+    @unlink($script);
+    @unlink($capture);
+});
+
+test('real worker sync removes every worker of a paused environment', function (): void {
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main', 'status' => 'paused']);
+    $worker = EnvironmentWorker::factory()->for($env)->create();
+    [$script, $capture] = workerFakeDocker("lifna-demo-main-worker-{$worker->id}-1\tabc\trunning\t{$worker->id}\t1\n");
+
+    (new RealSiteProvisioningService)->syncWorkers($env);
+    $calls = workerDockerCalls($capture);
+
+    expect($calls)->toContain(['rm', '-f', "lifna-demo-main-worker-{$worker->id}-1"])
+        ->and(collect($calls)->where(0, 'run'))->toHaveCount(0);
+
+    @unlink($script);
+    @unlink($capture);
+});

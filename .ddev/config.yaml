@@ -113,6 +113,9 @@ web_environment:
   - LIFNA_OPENAI_BASE_URL=https://api.openai.com/v1
   - LIFNA_CLIENT_TASK_AI_MODEL=gpt-5.6-terra
   - LIFNA_SITE_TASKS_ENABLED=false
+  - LIFNA_ERROR_TRACKING_ENABLED=false
+  - LIFNA_ERROR_TRACKING_EVENTS_PER_HOUR=500
+  - LIFNA_ERROR_TRACKING_RETENTION_DAYS=30
   - LIFNA_GITHUB_WEBHOOK_SECRET=ddev-github-webhook-secret-change-in-prod
   - LIFNA_GITHUB_APP_ID=
   - LIFNA_GITHUB_APP_SLUG=
@@ -135,6 +138,24 @@ web_environment:
   - LIFNA_BACKUP_OFFSITE_PREFIX=lifna-backups
   - LIFNA_APP_VERSION=
   - LIFNA_APP_VERSION_URL=
+  - LIFNA_POD_ENABLED=false
+  - LIFNA_POD_ENROLMENT_TTL_MINUTES=15
+  - LIFNA_POD_CLOCK_SKEW_SECONDS=60
+  - LIFNA_POD_NONCE_TTL_SECONDS=300
+  - LIFNA_POD_HEARTBEAT_INTERVAL_SECONDS=30
+  - LIFNA_POD_CORE_URL=
+  - LIFNA_POD_AGENT_VERSION=latest
+  - LIFNA_POD_JOB_SIGNING_KEY=
+  - LIFNA_POD_JOB_LEASE_SECONDS=120
+  - LIFNA_POD_JOB_POLL_SECONDS=5
+  - LIFNA_POD_ROUTER_IMAGE=traefik:v3.6
+  - LIFNA_POD_ACME_EMAIL=
+  - LIFNA_HETZNER_API_TOKEN=
+  - LIFNA_HETZNER_API_URL=https://api.hetzner.cloud/v1
+  - LIFNA_HETZNER_SERVER_TYPE=cx33
+  - LIFNA_HETZNER_LOCATION=fsn1
+  - LIFNA_HETZNER_IMAGE=ubuntu-24.04
+  - LIFNA_HETZNER_SSH_KEYS=
   - LIFNA_ARTIFACT_DEPLOYS=false
   - LIFNA_RELEASES_DISK=releases
   - LIFNA_RELEASES_PREFIX=releases
@@ -178,7 +199,13 @@ web_environment:
   - LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
   - LIFNA_RUNNER_IMAGE_8_3=lifna/drupal-runner:8.3
   - LIFNA_RUNNER_IMAGE_8_4=lifna/drupal-runner:8.4
+  - LIFNA_RUNNER_IMAGE_8_5=lifna/drupal-runner:8.5
   - LIFNA_MARIADB_IMAGE=mariadb:11
+  - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1
+  - LIFNA_MEILISEARCH_MEMORY=512m
+  - LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY=256Mb
+  - LIFNA_MEILISEARCH_PRICE=1000
+  - LIFNA_MEILISEARCH_STRIPE_PRICE_ID=
   # Shell broker — DDEV exposes container 9223 → host https port 9223 (see web_extra_exposed_ports).
   # The browser connects directly to the broker on the host; Laravel and the broker
   # share these secrets via the same env. Both safe to commit (dev-only values).

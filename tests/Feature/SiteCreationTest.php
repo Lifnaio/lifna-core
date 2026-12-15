@@ -54,12 +54,35 @@ test('customer can choose PHP runtime version during site creation', function ()
         'name' => 'Runtime Site',
         'slug' => 'runtime-site',
         'type' => 'new',
-        'php_version' => '8.3',
+        'php_version' => '8.5',
     ])->assertRedirect();
 
     $site = Site::where('slug', 'runtime-site')->first();
 
-    expect($site->php_version)->toBe('8.3');
+    expect($site->php_version)->toBe('8.5');
+});
+
+test('new sites cannot choose legacy PHP 8.3', function (): void {
+    Queue::fake();
+
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+
+    $this->actingAs($user)
+        ->get(route('sites.create'))
+        ->assertOk()
+        ->assertSee('value="8.4"', false)
+        ->assertSee('value="8.5"', false)
+        ->assertDontSee('value="8.3"', false);
+
+    $this->actingAs($user)->post(route('sites.store'), [
+        'name' => 'Legacy Runtime',
+        'slug' => 'legacy-runtime',
+        'type' => 'new',
+        'php_version' => '8.3',
+    ])->assertSessionHasErrors(['php_version']);
+
+    expect(Site::where('slug', 'legacy-runtime')->exists())->toBeFalse();
 });
 
 test('site creation form does not expose solr controls', function (): void {
@@ -331,11 +354,9 @@ test('billing exempt users create exempt sites without trial billing', function 
 });
 
 test('real provisioner leaves new Drupal sites for browser installer', function (): void {
-    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $env = Environment::factory()->for(Site::factory())->create();
 
-    expect($source)
-        ->toContain("'LIFNA_AUTO_INSTALL=0'")
-        ->not->toContain("'LIFNA_AUTO_INSTALL=1'");
+    expect((new RealSiteProvisioningService)->runtimeSpec($env->site, $env)['env']['LIFNA_AUTO_INSTALL'])->toBe('0');
 });
 
 test('runner heal disables Drupal asset aggregation for predictable CSS serving', function (): void {
@@ -482,11 +503,12 @@ test('real provisioner keeps an existing recorded legacy environment volume', fu
 
 test('real provisioner labels runtime resources with database ids', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $env = Environment::factory()->for(Site::factory())->create();
+    $labels = (new RealSiteProvisioningService)->runtimeSpec($env->site, $env)['labels'];
 
-    expect($source)
-        ->toContain('"lifna.site_id={$site->id}"')
-        ->toContain('"lifna.environment_id={$env->id}"')
-        ->toContain('{{ with index .Config.Labels "lifna.site_id" }}{{ . }}{{ end }}');
+    expect($labels['lifna.site_id'])->toBe((string) $env->site_id)
+        ->and($labels['lifna.environment_id'])->toBe((string) $env->id)
+        ->and($source)->toContain('{{ with index .Config.Labels "lifna.site_id" }}{{ . }}{{ end }}');
 });
 
 test('tenant cleanup only preserves legacy volumes still recorded by active sites', function (): void {
@@ -516,17 +538,35 @@ test('runner supports current Drupal commerce platform requirements', function (
         ->toContain('ARG PHP_VERSION=8.4')
         ->toContain('FROM php:${PHP_VERSION}-apache')
         ->toContain('bcmath')
+        ->toContain('PHP_VERSION_ID < 80500 ? "opcache" : ""')
         ->and($build)
-        ->toContain('for version in 8.3 8.4')
+        ->toContain('for version in 8.3 8.4 8.5')
         ->toContain('docker build --pull')
         ->toContain('lifna/drupal-runner:${version}')
         ->toContain('lifna/drupal-runner:1.0')
         ->and($workflow)
         ->toContain('lifna/drupal-runner:8.3')
         ->toContain('lifna/drupal-runner:8.4')
+        ->toContain('lifna/drupal-runner:8.5')
+        ->toContain('extension_loaded("Zend OPcache")')
         ->toContain('version_compare(PHP_VERSION')
         ->toContain('8.4.1')
         ->toContain('bcmath|pdo_mysql');
+});
+
+test('every supported PHP version has a runner image and a weekly rebuild', function (): void {
+    $rebuild = file_get_contents(base_path('.github/workflows/rebuild-runner.yml'));
+
+    $images = config('lifna.docker.runner_images');
+
+    foreach (config('lifna.supported_php_versions') as $version) {
+        expect($images[$version] ?? null)->toBe("lifna/drupal-runner:{$version}");
+    }
+
+    expect(config('lifna.supported_php_versions'))->toContain('8.3', '8.4', '8.5')->not->toContain('8.6')
+        ->and(Site::phpVersionsForNewSites())->toBe(['8.4', '8.5'])
+        ->and(Site::phpVersionsForNewSites())->toContain(config('lifna.default_php_version'))
+        ->and(substr_count($rebuild, 'for version in 8.3 8.4 8.5; do'))->toBe(2);
 });
 
 test('real provisioner selects runner images from site PHP runtime version', function (): void {
@@ -535,8 +575,8 @@ test('real provisioner selects runner images from site PHP runtime version', fun
     expect($source)
         ->toContain('runnerImageFor')
         ->toContain('$env->site?->php_version')
-        ->toContain('LIFNA_PHP_VERSION=')
-        ->not->toContain('LIFNA_SOLR_VERSION=')
+        ->toContain("'LIFNA_PHP_VERSION' =>")
+        ->not->toContain('LIFNA_SOLR_VERSION')
         ->not->toContain('solrImageFor')
         ->not->toContain('solr-precreate');
 });
@@ -563,7 +603,7 @@ test('runner neutralizes imported redis overrides when Lifna redis is disabled',
         ->toContain('redis.services.yml')
         ->toContain('settings.ddev.redis.php')
         ->and($provisioner)
-        ->toContain('LIFNA_REDIS_ENABLED=');
+        ->toContain("'LIFNA_REDIS_ENABLED' =>");
 });
 
 test('runner enforces site search and IP access controls', function (): void {
@@ -572,14 +612,29 @@ test('runner enforces site search and IP access controls', function (): void {
     $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
 
     expect($source)
-        ->toContain('LIFNA_HIDE_FROM_SEARCH_ENGINES=')
-        ->toContain('LIFNA_ACCESS_ALLOWED_IPS=')
+        ->toContain("'LIFNA_HIDE_FROM_SEARCH_ENGINES' =>")
+        ->toContain("'LIFNA_ACCESS_ALLOWED_IPS' =>")
         ->and($dockerfile)
         ->toContain('remoteip')
         ->and($entrypoint)
         ->toContain('RemoteIPHeader X-Forwarded-For')
         ->toContain('X-Robots-Tag')
         ->toContain('Require ip');
+});
+
+test('runner disables PHP assertions for production environments only', function (): void {
+    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+    $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
+
+    expect($source)
+        ->toContain("'LIFNA_ENVIRONMENT_TYPE' => (string) \$env->type")
+        ->and($dockerfile)
+        ->toContain('zend.assertions = -1')
+        ->and($entrypoint)
+        ->toContain('"${LIFNA_ENVIRONMENT_TYPE}" != "production"')
+        ->toContain('zend.assertions = 1')
+        ->toContain('zend.assertions = -1');
 });
 
 test('customer can retry failed site provisioning', function (): void {

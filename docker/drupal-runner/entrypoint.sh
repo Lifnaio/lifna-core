@@ -17,6 +17,9 @@ PACKAGE="${LIFNA_DRUPAL_PACKAGE:-drupal/cms}"
 case "${PACKAGE}" in
     drupal/cms) DEFAULT_PACKAGE_VERSION="^2.1.0" ;;
     centarro/commerce-kickstart-project) DEFAULT_PACKAGE_VERSION="^5.2" ;;
+    # Drupal 12 needs PHP 8.5 and no stable Drush supports it yet, so an unpinned
+    # core project on PHP 8.5 would fail at `composer require drush/drush`.
+    drupal/recommended-project) DEFAULT_PACKAGE_VERSION="^11" ;;
     *) DEFAULT_PACKAGE_VERSION="" ;;
 esac
 PACKAGE_VERSION="${LIFNA_DRUPAL_VERSION-${DEFAULT_PACKAGE_VERSION}}"
@@ -203,6 +206,16 @@ fi
 mkdir -p "${DRUPAL_DOCROOT}"
 printf 'ok\n' > "${DRUPAL_DOCROOT}/lifna-healthz"
 chown www-data:www-data "${DRUPAL_DOCROOT}/lifna-healthz" 2>/dev/null || true
+
+# The image compiles assertions out for production. Development, preview and
+# update environments keep them on so contrib and custom code bugs surface
+# before they reach production. An unset type (older containers) stays safe.
+ASSERTIONS_INI="/usr/local/etc/php/conf.d/lifna-assertions.ini"
+if [ -n "${LIFNA_ENVIRONMENT_TYPE:-}" ] && [ "${LIFNA_ENVIRONMENT_TYPE}" != "production" ]; then
+    echo "zend.assertions = 1" > "${ASSERTIONS_INI}"
+else
+    echo "zend.assertions = -1" > "${ASSERTIONS_INI}"
+fi
 
 # Configure drush with the env's real URL so `drush uli` and friends print
 # the live URL instead of "default". Idempotent — refresh on every boot.

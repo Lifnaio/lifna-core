@@ -200,6 +200,9 @@
                     data-feature-modal-title="Drupal logs — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
                     Logs
                 </a>
+                @if (config('lifna.error_tracking.enabled'))
+                    <a href="{{ route('environments.issues', [$site->slug, $env->slug]) }}" class="{{ $tabBase }} {{ $tabInactive }}">Issues</a>
+                @endif
                 <a href="{{ route('backups.index', [$site->slug, $env->slug]) }}"
                     data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}" data-feature-modal-title="Backups — {{ $env->name }}"
                     class="{{ $tabBase }} {{ $tabInactive }}">
@@ -317,7 +320,8 @@
                         $runtimeDetails = [
                             'PHP' => $env->php_version ?: $site->php_version,
                             'Database' => 'MariaDB',
-                            'Redis' => 'Off',
+                            'Redis' => $site->redis_enabled ? 'On' : 'Off',
+                            'Meilisearch' => $site->meilisearch_enabled ? 'On' : 'Off',
                             'Email' => 'Lifna relay',
                         ];
                     @endphp
@@ -502,6 +506,31 @@
                         <input type="hidden" name="deploy_mode" value="{{ $deployModeTarget }}">
                         <button type="submit" class="{{ $quickButton }} w-full">Switch to {{ $deployModeToggleLabel }}</button>
                     </form>
+                    <a href="{{ route('environments.commands', [$site->slug, $env->slug]) }}" data-commands-link
+                        class="mt-3 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm transition-colors hover:border-purple-200 hover:bg-purple-50/50">
+                        <span class="flex items-center gap-2 font-semibold text-slate-800">
+                            <iconify-icon icon="lucide:square-code" class="text-base text-slate-500"></iconify-icon>
+                            Build and deploy commands
+                        </span>
+                        <span class="flex items-center gap-1.5">
+                            <x-badge :tone="$env->hasCustomBuildCommands() || $env->hasCustomDeployCommands() ? 'purple' : 'neutral'">
+                                {{ $env->hasCustomBuildCommands() || $env->hasCustomDeployCommands() ? 'Custom' : 'Defaults' }}
+                            </x-badge>
+                            <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
+                        </span>
+                    </a>
+                    @php($workerCount = $env->workers()->count())
+                    <a href="{{ route('environments.workers', [$site->slug, $env->slug]) }}" data-workers-link
+                        class="mt-2 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm transition-colors hover:border-purple-200 hover:bg-purple-50/50">
+                        <span class="flex items-center gap-2 font-semibold text-slate-800">
+                            <iconify-icon icon="lucide:cog" class="text-base text-slate-500"></iconify-icon>
+                            Workers and scheduled jobs
+                        </span>
+                        <span class="flex items-center gap-1.5">
+                            <x-badge :tone="$workerCount > 0 ? 'purple' : 'neutral'">{{ $workerCount > 0 ? $workerCount : 'None' }}</x-badge>
+                            <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
+                        </span>
+                    </a>
                 </section>
 
                 <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

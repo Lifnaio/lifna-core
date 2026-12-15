@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\Site;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -19,6 +20,73 @@ use Symfony\Component\Process\Process;
  */
 class RealSiteProvisioningService extends SiteProvisioningService
 {
+    /**
+     * Swaps the code tree for a release streamed on stdin. The old tree moves aside
+     * first so a failed swap can be put back; data paths then move from the old tree
+     * into the new one, which is a rename on the same volume, never a copy.
+     */
+    private const string RELEASE_ACTIVATION_SCRIPT = <<<'SH'
+root="$1"
+incoming="$root/.lifna-release-incoming"
+previous="$root/.lifna-release-previous"
+fail() { echo "$1" >&2; exit 1; }
+others() { find "$root" -mindepth 1 -maxdepth 1 ! -name .lifna-release-incoming ! -name .lifna-release-previous "$@"; }
+
+[ -e "$previous" ] && fail "An earlier release activation did not finish: $previous still holds the old code and data. Restore it before deploying again."
+rm -rf "$incoming"
+mkdir -p "$incoming" || fail "Could not create the release staging directory."
+tar -xzf - -C "$incoming" --no-same-owner || { rm -rf "$incoming"; fail "The release archive could not be extracted. Nothing changed."; }
+found=0
+for f in composer.json index.php web/index.php public_html/index.php docroot/index.php; do [ -f "$incoming/$f" ] && found=1; done
+[ "$found" = 1 ] || { rm -rf "$incoming"; fail "The release has no composer.json or index.php, so it was not activated. Nothing changed."; }
+chown -R www-data:www-data "$incoming" 2>/dev/null || echo "Warning: could not hand the release files to www-data."
+
+mkdir "$previous" || { rm -rf "$incoming"; fail "Could not set the current code aside. Nothing changed."; }
+if ! others -exec mv -t "$previous" {} +; then
+    find "$previous" -mindepth 1 -maxdepth 1 -exec mv -t "$root" {} +
+    rmdir "$previous"; rm -rf "$incoming"
+    fail "Could not set the current code aside. Nothing changed."
+fi
+if ! find "$incoming" -mindepth 1 -maxdepth 1 -exec mv -t "$root" {} +; then
+    others -exec rm -rf {} +
+    find "$previous" -mindepth 1 -maxdepth 1 -exec mv -t "$root" {} +
+    rmdir "$previous"; rm -rf "$incoming"
+    fail "Could not move the release into place. The previous code was put back."
+fi
+rmdir "$incoming"
+
+status=0
+keep() {
+    [ -e "$previous/$1" ] || [ -L "$previous/$1" ] || return 0
+    rm -rf "$root/$1" && mkdir -p "$(dirname "$root/$1")" && mv "$previous/$1" "$root/$1" || status=1
+}
+keep_if_missing() { [ -e "$root/$1" ] || keep "$1"; }
+
+for p in .git db private private_files backups .env; do keep "$p"; done
+for p in "$previous"/.env.* "$previous"/.lifna-*; do
+    [ -e "$p" ] || continue
+    case "${p##*/}" in .env.example|.env.dist|.env.sample) continue ;; esac
+    keep "${p#"$previous"/}"
+done
+for sites in "$previous"/sites "$previous"/*/sites; do
+    [ -d "$sites" ] || continue
+    for site in "$sites"/*/; do
+        [ -d "$site" ] || continue
+        rel="${site#"$previous"/}"; rel="${rel%/}"
+        keep "$rel/files"
+        keep "$rel/private"
+        keep "$rel/settings.local.php"
+        keep "$rel/lifna.settings.php"
+        keep_if_missing "$rel/settings.php"
+        keep_if_missing "$rel/services.yml"
+    done
+done
+
+[ "$status" = 0 ] || fail "The release is live, but some uploaded files or settings could not be moved back from $previous. It was kept; restore it before deploying again."
+rm -rf "$previous"
+echo "Release activated."
+SH;
+
     public function provisionSite(Site $site): bool
     {
         Log::info("[REAL] Provisioning site: {$site->slug}");
@@ -73,48 +141,20 @@ class RealSiteProvisioningService extends SiteProvisioningService
             }
         }
 
-        $traefikRule = "Host(`{$host}`)";
-        $serviceName = $container;
-
+        $spec = $this->runtimeSpec($site, $env);
         $args = [
             LocalDocker::binary(), 'run', '-d',
             '--name', $container,
             '--restart', 'unless-stopped',
             '--network', config('lifna.docker.network'),
-            '--label', 'traefik.enable=true',
-            '--label', "traefik.http.routers.{$serviceName}.rule={$traefikRule}",
-            '--label', "traefik.http.routers.{$serviceName}.entrypoints=websecure",
-            '--label', "traefik.http.routers.{$serviceName}.tls=true",
-            '--label', "traefik.http.routers.{$serviceName}.tls.certresolver=letsencrypt",
-            '--label', "traefik.http.services.{$serviceName}.loadbalancer.server.port=80",
-            '--label', "lifna.site={$site->slug}",
-            '--label', "lifna.site_id={$site->id}",
-            '--label', "lifna.environment={$env->slug}",
-            '--label', "lifna.environment_id={$env->id}",
-            '-v', "{$volume}:/var/www/html",
-            '-e', 'LIFNA_SITE_NAME=' . $site->name,
-            '-e', 'LIFNA_SITE_URL=' . $this->urlFor($host),
-            '-e', 'LIFNA_PHP_VERSION=' . $this->phpVersionFor($env),
-            '-e', 'LIFNA_REDIS_ENABLED=' . ($site->redis_enabled ? '1' : '0'),
-            '-e', 'LIFNA_EMAIL_SENDING_ENABLED=' . ($site->email_sending_enabled ? '1' : '0'),
-            '-e', 'LIFNA_HIDE_FROM_SEARCH_ENGINES=' . ($site->hide_from_search_engines ? '1' : '0'),
-            '-e', 'LIFNA_ACCESS_ALLOWED_IPS=' . implode(',', $site->accessAllowedIps()),
-            // Drush respects DRUSH_OPTIONS_URI as a global --uri flag, so
-            // `drush uli` (and any other URL-emitting command) renders the
-            // real env URL instead of "default".
-            '-e', 'DRUSH_OPTIONS_URI=' . $this->urlFor($host),
-            '-e', 'LIFNA_DRUPAL_PACKAGE=' . $site->starterPackage(),
-            '-e', 'LIFNA_DRUPAL_VERSION=' . $site->starterVersion(),
-            '-e', 'LIFNA_ADMIN_USER=admin',
-            '-e', 'LIFNA_ADMIN_PASS=' . $this->generateAdminPassword($env),
-            '-e', 'LIFNA_ADMIN_EMAIL=admin@lifna.local',
-            '-e', 'LIFNA_AUTO_INSTALL=0',
-            '-e', 'LIFNA_INSTALL_PROFILE=' . $site->starterInstallProfile(),
         ];
-
-        // User-defined env vars (Stripe keys, third-party API tokens, etc.) — encrypted at rest.
-        // Resolved across site (project) → parent envs → self, with later layers overriding.
-        foreach ($env->resolvedEnvVars() as $key => $value) {
+        foreach ($spec['labels'] as $key => $value) {
+            $args[] = '--label';
+            $args[] = "{$key}={$value}";
+        }
+        $args[] = '-v';
+        $args[] = "{$volume}:/var/www/html";
+        foreach ($spec['env'] as $key => $value) {
             $args[] = '-e';
             $args[] = $key . '=' . $value;
         }
@@ -176,9 +216,76 @@ class RealSiteProvisioningService extends SiteProvisioningService
             $message = "Container {$container} did not become healthy. " . $logs;
             $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
             Log::error("[REAL] {$message}");
+        } else {
+            $this->syncWorkers($env);
         }
 
         return $healthy;
+    }
+
+    /**
+     * The container a host runs for an environment: name, volume, image, labels and env vars.
+     * Pure, with no Docker calls, so a Pod can be given the same container Core would run locally.
+     *
+     * @return array{container: string, volume: string, image: string, url: string, labels: array<string, string>, env: array<string, string>}
+     */
+    public function runtimeSpec(Site $site, Environment $env): array
+    {
+        $container = $this->containerName($site, $env);
+        $host = $this->hostnameFor($site, $env);
+        $url = $this->urlFor($host);
+
+        $vars = [
+            'LIFNA_SITE_NAME' => (string) $site->name,
+            'LIFNA_SITE_URL' => $url,
+            'LIFNA_PHP_VERSION' => $this->phpVersionFor($env),
+            'LIFNA_ENVIRONMENT_TYPE' => (string) $env->type,
+            'LIFNA_REDIS_ENABLED' => $site->redis_enabled ? '1' : '0',
+            'LIFNA_EMAIL_SENDING_ENABLED' => $site->email_sending_enabled ? '1' : '0',
+            'LIFNA_HIDE_FROM_SEARCH_ENGINES' => $site->hide_from_search_engines ? '1' : '0',
+            'LIFNA_ACCESS_ALLOWED_IPS' => implode(',', $site->accessAllowedIps()),
+            // Drush respects DRUSH_OPTIONS_URI as a global --uri flag, so `drush uli`
+            // renders the real env URL instead of "default".
+            'DRUSH_OPTIONS_URI' => $url,
+            'LIFNA_DRUPAL_PACKAGE' => $site->starterPackage(),
+            'LIFNA_DRUPAL_VERSION' => $site->starterVersion(),
+            'LIFNA_ADMIN_USER' => 'admin',
+            'LIFNA_ADMIN_PASS' => $this->generateAdminPassword($env),
+            'LIFNA_ADMIN_EMAIL' => 'admin@lifna.local',
+            'LIFNA_AUTO_INSTALL' => '0',
+            'LIFNA_INSTALL_PROFILE' => $site->starterInstallProfile(),
+            'LIFNA_MEILISEARCH_ENABLED' => $site->meilisearch_enabled ? '1' : '0',
+        ];
+        // Named as the Meilisearch Drupal docs name them, and set before user vars so a
+        // site can point at its own Meilisearch Cloud instance instead.
+        if ($site->meilisearch_enabled) {
+            $vars['MEILISEARCH_URL'] = $this->meilisearchUrlFor($env);
+            $vars['MEILISEARCH_API_KEY'] = $env->ensureMeilisearchMasterKey();
+        }
+        // User-defined env vars, resolved site → parent envs → self; later layers override.
+        foreach ($env->resolvedEnvVars() as $key => $value) {
+            $vars[(string) $key] = (string) $value;
+        }
+
+        return [
+            'container' => $container,
+            'volume' => $this->volumeName($site, $env),
+            'image' => $this->runnerImageFor($env),
+            'url' => $url,
+            'labels' => [
+                'traefik.enable' => 'true',
+                "traefik.http.routers.{$container}.rule" => "Host(`{$host}`)",
+                "traefik.http.routers.{$container}.entrypoints" => 'websecure',
+                "traefik.http.routers.{$container}.tls" => 'true',
+                "traefik.http.routers.{$container}.tls.certresolver" => 'letsencrypt',
+                "traefik.http.services.{$container}.loadbalancer.server.port" => '80',
+                'lifna.site' => (string) $site->slug,
+                'lifna.site_id' => (string) $site->id,
+                'lifna.environment' => (string) $env->slug,
+                'lifna.environment_id' => (string) $env->id,
+            ],
+            'env' => $vars,
+        ];
     }
 
     public function resumeEnvironment(Site $site, Environment $env): array
@@ -216,6 +323,9 @@ class RealSiteProvisioningService extends SiteProvisioningService
         app(TraefikRouter::class)->regenerate();
 
         $healthy = $this->waitForHealthy($container, attempts: 90, sleepSeconds: 2);
+        if ($healthy) {
+            $this->syncWorkers($env);
+        }
 
         return [
             'success' => $healthy,
@@ -226,6 +336,7 @@ class RealSiteProvisioningService extends SiteProvisioningService
 
     public function pauseEnvironment(Environment $env): array
     {
+        $this->removeWorkers($env);
         $container = $this->containerName($env->site, $env);
         $inspect = $this->runProcess([
             LocalDocker::binary(), 'inspect', '--format', '{{.Id}}', $container,
@@ -239,7 +350,11 @@ class RealSiteProvisioningService extends SiteProvisioningService
             return ['success' => true, 'output' => "{$container} is not running.", 'exit_code' => 0];
         }
 
-        return $this->runProcess([LocalDocker::binary(), 'stop', $container], timeout: 90);
+        $stopped = $this->runProcess([LocalDocker::binary(), 'stop', $container], timeout: 90);
+        // A paused environment shouldn't keep its search engine's memory reserved.
+        $this->runProcess([LocalDocker::binary(), 'stop', $this->meilisearchContainerNameFor($env)], timeout: 30);
+
+        return $stopped;
     }
 
     /**
@@ -253,6 +368,12 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         $this->dockerRm($this->legacySolrContainerName($site, $env));
+
+        if ($site->meilisearch_enabled) {
+            $this->ensureMeilisearchSidecar($site, $env);
+        } else {
+            $this->removeMeilisearchSidecar($env);
+        }
 
         if ($site->usesMariadb()) {
             $this->ensureMariadbSidecar($site);
@@ -322,6 +443,79 @@ class RealSiteProvisioningService extends SiteProvisioningService
         }
 
         return ['success' => true, 'output' => implode("\n", $output), 'exit_code' => 0];
+    }
+
+    /**
+     * Run the environment's own Meilisearch (lifna-{site}-{env}-meilisearch) with its own
+     * master key and volume. Per environment, not per site, so reindexing a preview never
+     * overwrites production's index. No published port: only containers on the network reach it.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function ensureMeilisearchSidecar(Site $site, Environment $env): array
+    {
+        $name = $this->meilisearchContainerNameFor($env);
+        $image = config()->string('lifna.meilisearch.image');
+        $check = $this->runProcess([LocalDocker::binary(), 'inspect', '--format', '{{ index .Config.Labels "lifna.meilisearch_image" }}', $name], timeout: 5);
+        if ($check['success'] && trim($check['output']) === $image) {
+            return $this->runProcess([LocalDocker::binary(), 'start', $name], timeout: 30);
+        }
+        if ($check['success']) {
+            $this->dockerRm($name);
+        }
+
+        $volume = $this->meilisearchVolumeNameFor($env);
+        $this->ensureVolume($volume);
+
+        return $this->runProcess([
+            LocalDocker::binary(), 'run', '-d',
+            '--name', $name, '--restart', 'unless-stopped', '--network', config('lifna.docker.network'),
+            '--memory', config()->string('lifna.meilisearch.memory'),
+            '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}",
+            '--label', "lifna.environment={$env->slug}", '--label', "lifna.environment_id={$env->id}",
+            '--label', 'lifna.role=meilisearch', '--label', "lifna.meilisearch_image={$image}",
+            '-v', "{$volume}:/meili_data",
+            ...$this->meilisearchEnvArgs($env),
+            $image,
+        ], timeout: 60);
+    }
+
+    /** @return list<string> */
+    private function meilisearchEnvArgs(Environment $env): array
+    {
+        $args = [];
+        foreach ($this->meilisearchEnv($env) as $key => $value) {
+            $args[] = '-e';
+            $args[] = "{$key}={$value}";
+        }
+
+        return $args;
+    }
+
+    /**
+     * MEILI_UPGRADE_DB lets a bumped image migrate the existing index in place instead of
+     * refusing to start, so changing LIFNA_MEILISEARCH_IMAGE doesn't need a dump and import.
+     *
+     * @return array<string, string>
+     */
+    public function meilisearchEnv(Environment $env): array
+    {
+        return [
+            'MEILI_ENV' => 'production',
+            'MEILI_MASTER_KEY' => $env->ensureMeilisearchMasterKey(),
+            'MEILI_HTTP_ADDR' => '0.0.0.0:7700',
+            'MEILI_DB_PATH' => '/meili_data/data.ms',
+            'MEILI_NO_ANALYTICS' => 'true',
+            'MEILI_MAX_INDEXING_MEMORY' => config()->string('lifna.meilisearch.max_indexing_memory'),
+            'MEILI_UPGRADE_DB' => 'true',
+        ];
+    }
+
+    /** Turning the add-on off frees the disk too; the index is rebuilt from Drupal if it's turned back on. */
+    private function removeMeilisearchSidecar(Environment $env): void
+    {
+        $this->dockerRm($this->meilisearchContainerNameFor($env));
+        $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', $this->meilisearchVolumeNameFor($env)], timeout: 30);
     }
 
     private function ensureMariadbSidecar(Site $site): void
@@ -498,8 +692,10 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'health_ok' => false,
         ]);
 
+        $this->removeWorkers($env);
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
+        $this->removeMeilisearchSidecar($env);
         $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', $volume], timeout: 30);
         $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', app(TenantGitMirror::class)->volumeFor($volume)], timeout: 30);
         $this->dropMariadbDatabaseAndUser($env);
@@ -661,6 +857,169 @@ class RealSiteProvisioningService extends SiteProvisioningService
             'sh', '-lc', $command,
         ], timeout: 900);
     }
+
+    /**
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function runDeployCommand(Environment $env, string $command): array
+    {
+        return $this->runProcess([
+            LocalDocker::binary(), 'exec',
+            '-u', 'www-data',
+            '-w', '/var/www/html',
+            '-e', 'HOME=/tmp',
+            $this->containerNameFor($env),
+            'sh', '-lc', $command,
+        ], timeout: 900);
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    public function syncWorkers(Environment $env, bool $restart = false): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'output' => 'The environment has no site.', 'exit_code' => 1];
+        }
+        $existing = $this->workerContainers($env);
+        $spec = $this->runtimeSpec($site, $env);
+        $desired = [];
+        if ($env->status !== 'paused') {
+            foreach ($env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->get() as $worker) {
+                $hash = $this->workerHash($worker, $spec);
+                for ($n = 1; $n <= $worker->processes; $n++) {
+                    $desired["{$spec['container']}-worker-{$worker->id}-{$n}"] = [$worker, $n, $hash];
+                }
+            }
+        }
+
+        $log = [];
+        $ok = true;
+        foreach ($existing as $name => $current) {
+            $keep = isset($desired[$name]) && ! $restart && $current['hash'] === $desired[$name][2] && $current['state'] === 'running';
+            if ($keep) {
+                unset($desired[$name]);
+
+                continue;
+            }
+            $this->dockerRm($name);
+            if (! isset($desired[$name])) {
+                $log[] = "Removed {$name}";
+            }
+        }
+
+        foreach ($desired as $name => [$worker, $n, $hash]) {
+            $result = $this->runProcess($this->workerRunArgs($site, $env, $spec, $worker, $n, $hash), timeout: 60);
+            $ok = $ok && $result['success'];
+            $log[] = $result['success'] ? "Started {$name}" : "Could not start {$name}: " . trim($result['output']);
+        }
+
+        return ['success' => $ok, 'output' => implode("\n", $log) ?: 'Workers are up to date.', 'exit_code' => $ok ? 0 : 1];
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    public function removeWorkers(Environment $env): array
+    {
+        $names = array_keys($this->workerContainers($env));
+        foreach ($names as $name) {
+            $this->dockerRm($name);
+        }
+
+        return ['success' => true, 'output' => $names === [] ? 'No workers to remove.' : 'Removed ' . implode(', ', $names), 'exit_code' => 0];
+    }
+
+    /** @return array<int, array<int, string>> */
+    public function workerStatuses(Environment $env): array
+    {
+        $statuses = [];
+        foreach ($this->workerContainers($env) as $current) {
+            $statuses[$current['worker']][$current['process']] = $current['state'];
+        }
+
+        return $statuses;
+    }
+
+    /** @return array<string, array{hash: string, state: string, worker: int, process: int}> */
+    private function workerContainers(Environment $env): array
+    {
+        $result = $this->runProcess([
+            LocalDocker::binary(), 'ps', '-a',
+            '--filter', "label=lifna.worker_environment_id={$env->id}",
+            '--format', '{{.Names}}\t{{.Label "lifna.worker_hash"}}\t{{.State}}\t{{.Label "lifna.worker_id"}}\t{{.Label "lifna.worker_process"}}',
+        ], timeout: 15, stdoutOnlyOnSuccess: true);
+        if (! $result['success']) {
+            return [];
+        }
+
+        $containers = [];
+        foreach (preg_split('/\R/', trim($result['output'])) ?: [] as $line) {
+            $parts = explode("\t", $line);
+            if (count($parts) === 5 && $parts[0] !== '') {
+                $containers[$parts[0]] = ['hash' => $parts[1], 'state' => $parts[2], 'worker' => (int) $parts[3], 'process' => (int) $parts[4]];
+            }
+        }
+
+        return $containers;
+    }
+
+    /** @param  array{container: string, volume: string, image: string, env: array<string, string>}  $spec */
+    private function workerHash(EnvironmentWorker $worker, array $spec): string
+    {
+        return substr(hash('sha256', (string) json_encode([$worker->commandLine(), $worker->sleep, $spec['image'], $spec['volume'], $spec['env']])), 0, 16);
+    }
+
+    /**
+     * Same image, volume and variables as the environment's web container, but no Traefik
+     * route. Docker's restart policy supervises the loop; the loop reruns the command after it
+     * exits, since drush queue:run and most Drupal commands finish rather than run forever.
+     *
+     * @param  array{container: string, volume: string, image: string, env: array<string, string>}  $spec
+     * @return list<mixed>
+     */
+    private function workerRunArgs(Site $site, Environment $env, array $spec, EnvironmentWorker $worker, int $process, string $hash): array
+    {
+        $args = [
+            LocalDocker::binary(), 'run', '-d', '--init',
+            '--name', "{$spec['container']}-worker-{$worker->id}-{$process}",
+            '--restart', 'unless-stopped',
+            '--network', config('lifna.docker.network'),
+            '--user', 'www-data',
+            '-w', '/var/www/html',
+            '-v', "{$spec['volume']}:/var/www/html",
+            '--label', "lifna.site={$site->slug}",
+            '--label', "lifna.environment={$env->slug}",
+            '--label', "lifna.worker_environment_id={$env->id}",
+            '--label', "lifna.worker_id={$worker->id}",
+            '--label', "lifna.worker_process={$process}",
+            '--label', "lifna.worker_hash={$hash}",
+            '-e', 'HOME=/tmp',
+            '-e', 'LIFNA_WORKER_COMMAND=' . $worker->commandLine(),
+            '-e', 'LIFNA_WORKER_SLEEP=' . $worker->sleep,
+        ];
+        foreach ($spec['env'] as $key => $value) {
+            $args[] = '-e';
+            $args[] = "{$key}={$value}";
+        }
+        $args[] = '--entrypoint';
+        $args[] = 'bash';
+        $args[] = $spec['image'];
+        $args[] = '-c';
+        $args[] = self::WORKER_LOOP;
+
+        return $args;
+    }
+
+    // The command arrives as a variable, never interpolated into this script, and runs in the
+    // background so a stop signal reaches it straight away instead of after it finishes.
+    private const string WORKER_LOOP = <<<'SH'
+        trap 'kill -TERM "$child" 2>/dev/null; wait "$child"; exit 0' TERM INT
+        export PATH="/var/www/html/vendor/bin:$PATH"
+        while true; do
+            bash -c "$LIFNA_WORKER_COMMAND" & child=$!
+            wait "$child"
+            sleep "$LIFNA_WORKER_SLEEP" & child=$!
+            wait "$child"
+        done
+        SH;
 
     public function runComposerUpdate(Environment $env, array $packages): array
     {
@@ -1057,6 +1416,45 @@ class RealSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => 'Missing site.'];
+        }
+
+        $docker = LocalDocker::binary();
+        $container = $this->containerName($site, $env);
+        $image = $this->runnerImageFor($env);
+
+        $running = $this->runProcess([$docker, 'inspect', '--format', '{{.Image}}', $container], timeout: 15);
+        if (! $running['success']) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect {$container}: " . trim((string) $running['output'])];
+        }
+
+        $current = $this->runProcess([$docker, 'image', 'inspect', '--format', '{{.Id}}', $image], timeout: 15);
+        if (! $current['success']) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect image {$image}: " . trim((string) $current['output'])];
+        }
+
+        if (trim((string) $running['output']) === trim((string) $current['output'])) {
+            return ['success' => true, 'stale' => false, 'recreated' => false, 'output' => "{$container} runs the current {$image}."];
+        }
+
+        if (! $recreate) {
+            return ['success' => true, 'stale' => true, 'recreated' => false, 'output' => "{$container} runs an older {$image}."];
+        }
+
+        $recreated = $this->createEnvironment($site, $env);
+
+        return [
+            'success' => $recreated,
+            'stale' => ! $recreated,
+            'recreated' => $recreated,
+            'output' => $recreated ? "{$container} recreated on the current {$image}." : ($env->fresh()?->health_message ?: "Failed to recreate {$container}."),
+        ];
+    }
+
     public function dumpDatabase(Environment $env, string $outputPath): array
     {
         $site = $env->site;
@@ -1327,6 +1725,20 @@ SH,
         ], timeout: 10);
 
         return $this->runComposerInstall($target);
+    }
+
+    public function activateRelease(Environment $env, string $archivePath): array
+    {
+        if (! is_file($archivePath)) {
+            return ['success' => false, 'output' => "Release archive missing: {$archivePath}", 'exit_code' => 1];
+        }
+
+        // Root, because the swap renames directories the web user may not own and
+        // re-owns the new code; the archive itself is already signature-checked.
+        return $this->streamFromFile($archivePath, [
+            LocalDocker::binary(), 'exec', '-i', '-u', 'root', $this->containerNameFor($env),
+            'sh', '-c', self::RELEASE_ACTIVATION_SCRIPT, 'sh', '/var/www/html',
+        ], timeout: 600);
     }
 
     /** Pipe one process's stdout to another's stdin (in-PHP, no shell pipe needed). */
@@ -1612,6 +2024,7 @@ SH,
     }
 
     /** Pipe a host file to a process's stdin and capture stdout/stderr to log. */
+    /** @return array{success: bool, output: string, exit_code: int} */
     private function streamFromFile(string $inputPath, array $args, int $timeout): array
     {
         $fp = fopen($inputPath, 'rb');

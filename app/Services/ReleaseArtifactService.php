@@ -63,7 +63,7 @@ class ReleaseArtifactService
     public function __construct(private readonly ReleaseSigner $signer) {}
 
     /**
-     * @param  array{commit: string, ref?: string|null, repository?: string|null, builder?: string|null, validation?: array<string, mixed>}  $source
+     * @param  array{commit: string, ref?: string|null, repository?: string|null, builder?: string|null, validation?: array<string, mixed>, build_commands?: string|null}  $source
      * @param  list<string>  $knownSecrets  Values that must not appear anywhere in the artifact, e.g. the build's Git credential.
      * @param  Release|null  $release  A row the builder opened earlier; a new one is created when null.
      */
@@ -134,6 +134,8 @@ class ReleaseArtifactService
                 ],
                 'built_at' => $builtAt->toIso8601String(),
                 'builder' => $source['builder'] ?? 'lifna-core',
+                // Signed, so reuse can tell releases built with different environment build commands apart.
+                'build_commands' => $source['build_commands'] ?? null,
                 'runtime' => $composer['runtime'],
                 'artifact' => [
                     'path' => basename($artifactPath),
@@ -183,7 +185,7 @@ class ReleaseArtifactService
                 'signing_key_id' => $manifest['signing_key_id'],
                 'runtime' => $composer['runtime'],
                 'dependencies' => $composer['packages'],
-                'provenance' => ['builder' => $manifest['builder'], 'excluded' => $excluded, 'files' => count($files)],
+                'provenance' => ['builder' => $manifest['builder'], 'build_commands' => $manifest['build_commands'], 'excluded' => $excluded, 'files' => count($files)],
                 'built_at' => $builtAt,
                 'published_at' => now(),
             ]);

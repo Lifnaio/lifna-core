@@ -1,8 +1,10 @@
 <?php
 
 use App\Jobs\ProvisionSiteJob;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\RealSiteProvisioningService;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\Process\Process;
@@ -33,14 +35,14 @@ test('customer can start a site from Commerce Kickstart', function (): void {
         'name' => 'My Shop',
         'slug' => 'my-shop',
         'starter' => 'centarro/commerce-kickstart-project',
-        'php_version' => '8.3',
+        'php_version' => '8.5',
     ])->assertRedirect(route('sites.show', 'my-shop'));
 
     $site = Site::where('slug', 'my-shop')->first();
 
     expect($site->type)->toBe('new')
         ->and($site->drupal_package)->toBe('centarro/commerce-kickstart-project')
-        ->and($site->php_version)->toBe('8.3')
+        ->and($site->php_version)->toBe('8.5')
         ->and($site->starterInstallProfile())->toBe('commerce_kickstart');
 
     Queue::assertPushed(ProvisionSiteJob::class);
@@ -79,17 +81,18 @@ test('site starter resolves install profile and version pin', function (?string 
 })->with([
     [null, 'drupal_cms_installer', '^2.1.0'],
     ['drupal/cms', 'drupal_cms_installer', '^2.1.0'],
-    ['drupal/recommended-project', 'standard', ''],
+    ['drupal/recommended-project', 'standard', '^11'],
     ['centarro/commerce-kickstart-project', 'commerce_kickstart', '^5.2'],
 ]);
 
 test('real provisioner passes the starter profile and version to the runner', function (): void {
-    $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
+    $site = Site::factory()->create();
+    $env = Environment::factory()->for($site)->create();
+    $vars = (new RealSiteProvisioningService)->runtimeSpec($site, $env)['env'];
 
-    expect($source)
-        ->toContain("'LIFNA_DRUPAL_PACKAGE=' . \$site->starterPackage()")
-        ->toContain("'LIFNA_DRUPAL_VERSION=' . \$site->starterVersion()")
-        ->toContain("'LIFNA_INSTALL_PROFILE=' . \$site->starterInstallProfile()");
+    expect($vars['LIFNA_DRUPAL_PACKAGE'])->toBe($site->starterPackage())
+        ->and($vars['LIFNA_DRUPAL_VERSION'])->toBe((string) $site->starterVersion())
+        ->and($vars['LIFNA_INSTALL_PROFILE'])->toBe($site->starterInstallProfile());
 });
 
 test('runner entrypoint picks a create-project spec and profile per package', function (array $env, string $spec, string $profile): void {
@@ -104,7 +107,7 @@ test('runner entrypoint picks a create-project spec and profile per package', fu
     expect(trim($process->getOutput()))->toBe("{$spec}|{$profile}");
 })->with([
     'drupal cms default' => [[], 'drupal/cms:^2.1.0', 'drupal_cms_installer'],
-    'drupal core is not pinned to the cms version' => [['LIFNA_DRUPAL_PACKAGE' => 'drupal/recommended-project'], 'drupal/recommended-project', 'standard'],
+    'drupal core stays on drupal 11 until drush supports drupal 12' => [['LIFNA_DRUPAL_PACKAGE' => 'drupal/recommended-project'], 'drupal/recommended-project:^11', 'standard'],
     'commerce kickstart' => [['LIFNA_DRUPAL_PACKAGE' => 'centarro/commerce-kickstart-project'], 'centarro/commerce-kickstart-project:^5.2', 'commerce_kickstart'],
     'explicit version and profile win' => [
         ['LIFNA_DRUPAL_PACKAGE' => 'centarro/commerce-kickstart-project', 'LIFNA_DRUPAL_VERSION' => '^5.3', 'LIFNA_INSTALL_PROFILE' => 'custom'],

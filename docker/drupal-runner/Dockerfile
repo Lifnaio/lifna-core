@@ -7,6 +7,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     COMPOSER_HOME=/var/www/.composer \
     PATH="/var/www/html/vendor/bin:${PATH}"
 
+# PHP 8.5 compiles OPcache into the binary, and docker-php-ext-install opcache
+# fails there because there is no shared module to build.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git \
         curl \
@@ -28,6 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libxml2-dev \
         $PHPIZE_DEPS \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp --with-avif \
+    && opcache_ext="$(php -r 'echo PHP_VERSION_ID < 80500 ? "opcache" : "";')" \
     && docker-php-ext-install \
         pdo_sqlite \
         pdo_mysql \
@@ -37,8 +40,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         gd \
         intl \
         mbstring \
-        opcache \
+        ${opcache_ext} \
         xml \
+    && php -r 'exit(extension_loaded("Zend OPcache") ? 0 : 1);' \
     && a2enmod rewrite headers remoteip deflate expires \
     && rm -rf /var/lib/apt/lists/*
 
@@ -120,6 +124,11 @@ RUN echo "memory_limit = 1024M" > /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "upload_max_filesize = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "post_max_size = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini
 
+# Production-safe default: assertions compiled out. zend.assertions cannot be
+# raised from -1 at runtime, so the entrypoint re-enables them per container
+# for non-production environments instead.
+RUN echo "zend.assertions = -1" > /usr/local/etc/php/conf.d/lifna-assertions.ini
+
 # Healthcheck endpoint (cheap: HTTP 200 from Apache). First boot blocks in
 # composer create-project before Apache starts, so the start period must cover
 # a slow Drupal CMS scaffold on a small VPS. Check a Lifna-owned static file
@@ -131,6 +140,8 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=15m --retries=10 \
 # Bootstrap: install Drupal on first run if /var/www/html is empty, then start Apache
 COPY entrypoint.sh /usr/local/bin/lifna-entrypoint
 COPY lifna-heal.sh /usr/local/bin/lifna-heal
+# Loaded by lifna.settings.php only when error tracking is on for the environment.
+COPY error-reporter/ /usr/local/share/lifna/error-reporter/
 RUN chmod +x /usr/local/bin/lifna-entrypoint /usr/local/bin/lifna-heal \
  && touch /var/log/lifna-heal.log && chown www-data:www-data /var/log/lifna-heal.log
 

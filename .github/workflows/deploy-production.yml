@@ -101,9 +101,9 @@ jobs:
 
       - name: Verify runner tools
         run: |
-          for version in 8.3 8.4; do
+          for version in 8.3 8.4 8.5; do
             docker run --rm --entrypoint php "lifna/drupal-runner:${version}" -r '
-              exit(extension_loaded("redis") && class_exists("Redis") && phpversion("redis") === "6.3.0" ? 0 : 1);
+              exit(extension_loaded("redis") && class_exists("Redis") && phpversion("redis") === "6.3.0" && extension_loaded("Zend OPcache") ? 0 : 1);
             '
           done
           docker run --rm --entrypoint php lifna/drupal-runner:8.3 -r "exit(str_starts_with(PHP_VERSION, \"8.3.\") ? 0 : 1);"
@@ -111,6 +111,18 @@ jobs:
             php -v
             php -r "exit(version_compare(PHP_VERSION, \"8.4.1\", \">=\") ? 0 : 1);"
             php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            composer --version
+            git --version
+            node --version
+            npm --version
+            command -v lifna-heal
+            command -v lifna-sqlite3mysql
+          '
+          docker run --rm --entrypoint sh lifna/drupal-runner:8.5 -lc '
+            php -v
+            php -r "exit(str_starts_with(PHP_VERSION, \"8.5.\") ? 0 : 1);"
+            php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            php -r "exit(function_exists(\"imageavif\") && function_exists(\"imagewebp\") ? 0 : 1);"
             composer --version
             git --version
             node --version
@@ -152,7 +164,8 @@ jobs:
     concurrency:
       group: production-deploy
       cancel-in-progress: false
-    timeout-minutes: 30
+    # Recreating tenant containers one by one after a runner change adds to the deploy.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -674,5 +687,13 @@ jobs:
             smoke_check
 
             trap - EXIT
+
+            # The runner image was rebuilt above, but tenants keep the old one until
+            # their container is recreated. This runs after the rollback trap is
+            # cleared so one tenant failing to come back never rolls back the app.
+            echo "==> Recreating tenant containers on the new Drupal runner image"
+            php artisan lifna:refresh-runner-containers --recreate \
+              || echo "WARNING: some tenant containers were not recreated; see output above. Retry with php artisan lifna:refresh-runner-containers --recreate."
+
             echo "==> Production deploy complete"
           REMOTE

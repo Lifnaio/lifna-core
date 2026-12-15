@@ -83,18 +83,18 @@ test('site runtime changes require confirmation and apply to every environment',
     app()->instance(SiteProvisioningService::class, $provisioner);
 
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
-        'php_version' => '8.3',
+        'php_version' => '8.5',
     ])->assertSessionHasErrors(['confirm_runtime_change', 'confirm_site_slug']);
 
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
-        'php_version' => '8.3',
+        'php_version' => '8.5',
         'confirm_runtime_change' => '1',
         'confirm_site_slug' => $site->slug,
     ])->assertRedirect();
 
-    expect($site->fresh()->php_version)->toBe('8.3');
-    expect($env->fresh()->php_version)->toBe('8.3');
-    expect($other->fresh()->php_version)->toBe('8.3');
+    expect($site->fresh()->php_version)->toBe('8.5');
+    expect($env->fresh()->php_version)->toBe('8.5');
+    expect($other->fresh()->php_version)->toBe('8.5');
     expect($env->fresh()->status)->toBe('active');
     expect($env->fresh()->health_message)->toBeNull();
     expect(collect($provisioner->restarted)->sort()->values()->all())->toBe(['develop', 'main']);
@@ -121,7 +121,7 @@ test('site runtime restart records provisioner failure reason', function (): voi
     });
 
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
-        'php_version' => '8.3',
+        'php_version' => '8.5',
         'confirm_runtime_change' => '1',
         'confirm_site_slug' => $site->slug,
     ])->assertRedirect();
@@ -130,6 +130,41 @@ test('site runtime restart records provisioner failure reason', function (): voi
 
     expect($action->status)->toBe('failed');
     expect($action->message)->toBe('runner image missing bcmath');
+});
+
+test('sites already on PHP 8.3 keep it but cannot switch back once upgraded', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create(['php_version' => '8.3']);
+    $newer = Site::factory()->for($user)->create(['php_version' => '8.4']);
+
+    expect($site->phpVersionChoices())->toBe(['8.3', '8.4', '8.5'])
+        ->and($newer->phpVersionChoices())->toBe(['8.4', '8.5']);
+
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('value="8.3"', false)
+        ->assertSee('not offered for new sites');
+
+    $this->actingAs($user)->get(route('sites.settings', $newer->slug))
+        ->assertOk()
+        ->assertSee('value="8.5"', false)
+        ->assertDontSee('value="8.3"', false);
+
+    $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
+        'php_version' => '8.3',
+        'confirm_runtime_change' => '1',
+        'confirm_site_slug' => $site->slug,
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAs($user)->post(route('sites.runtime', $newer->slug), [
+        'php_version' => '8.3',
+        'confirm_runtime_change' => '1',
+        'confirm_site_slug' => $newer->slug,
+    ])->assertSessionHasErrors(['php_version']);
+
+    expect($site->fresh()->php_version)->toBe('8.3')
+        ->and($newer->fresh()->php_version)->toBe('8.4');
 });
 
 test('site settings page exposes runtime email and access controls', function (): void {

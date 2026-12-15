@@ -35,7 +35,10 @@ class ReleaseBuilder
         private readonly LogRedactor $redactor,
     ) {}
 
-    public function build(Site $site, string $commit, ?string $ref = null, string $environmentType = 'production', ?Release $release = null): Release
+    /**
+     * @param  string|null  $buildCommands  An environment's customised build commands; null runs the default Composer install.
+     */
+    public function build(Site $site, string $commit, ?string $ref = null, string $environmentType = 'production', ?Release $release = null, ?string $buildCommands = null): Release
     {
         $commit = strtolower(trim($commit));
         if (preg_match('/^[0-9a-f]{40}$/', $commit) !== 1) {
@@ -63,11 +66,17 @@ class ReleaseBuilder
         try {
             $this->step($release, 'Preparing build workspace', fn (): array => $this->prepareWorkspace($release, $image), $secrets);
             $this->step($release, "Checking out {$commit}", fn (): array => $this->fetchSource($release, $image, $site, $commit, $token), $secrets);
-            $this->step($release, 'Installing dependencies', fn (): array => $this->runInContainer(
-                $release,
-                $image,
-                'set -e; if [ -f composer.json ]; then composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader; else echo "No composer.json; skipping."; fi',
-            ), $secrets);
+            if ($buildCommands === null) {
+                $this->step($release, 'Installing dependencies', fn (): array => $this->runInContainer(
+                    $release,
+                    $image,
+                    'set -e; if [ -f composer.json ]; then composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader; else echo "No composer.json; skipping."; fi',
+                ), $secrets);
+            } else {
+                foreach (EnvironmentCommandService::lines($buildCommands) as $line) {
+                    $this->step($release, '$ ' . $line, fn (): array => $this->runInContainer($release, $image, $line), $secrets);
+                }
+            }
 
             foreach ($this->buildCommands($site, $environmentType) as $command) {
                 $this->step($release, "Compiling assets: {$command->name}", fn (): array => $this->runInContainer($release, $image, $command->command), $secrets);
@@ -90,9 +99,13 @@ class ReleaseBuilder
                 'repository' => TenantGitMirror::remoteUrl($site),
                 'builder' => 'lifna-core container (' . $image . ')',
                 'validation' => $validation,
+                'build_commands' => $buildCommands === null ? null : 'sha256:' . hash('sha256', $buildCommands),
             ], $secrets, $release);
             $packaged->appendBuildLog('==> Published release ' . $packaged->uid);
-            $packaged->update(['build_finished_at' => now()]);
+            $packaged->update([
+                'build_finished_at' => now(),
+                'provenance' => [...($packaged->provenance ?? []), 'environment_type' => $environmentType],
+            ]);
 
             return $packaged;
         } catch (\Throwable $e) {
@@ -110,6 +123,51 @@ class ReleaseBuilder
         } finally {
             $this->cleanup($release->uid);
         }
+    }
+
+    /**
+     * Turns a branch into the commit it points at right now, without a checkout and
+     * without a tenant container, so artifact deploys never need Git on the target.
+     */
+    public function resolveCommit(Site $site, string $ref): string
+    {
+        $ref = trim($ref);
+        if (preg_match('/^[0-9a-f]{40}$/i', $ref) === 1) {
+            return strtolower($ref);
+        }
+        if (blank($site->git_remote_url)) {
+            throw new ReleaseArtifactException('This site has no Git repository to build from.');
+        }
+        if (preg_match('#^[A-Za-z0-9][A-Za-z0-9._/-]*$#', $ref) !== 1 || str_contains($ref, '..')) {
+            throw new ReleaseArtifactException("\"{$ref}\" is not a valid branch name.");
+        }
+
+        $token = $this->repositoryToken($site);
+        $url = TenantGitMirror::remoteUrl($site);
+        [$env, $passEnv] = $this->gitCredentialEnv($url, $token);
+        $result = $this->docker([
+            'run', '--rm',
+            '--network', config()->string('lifna.releases.build.network', 'bridge'),
+            '--memory', '256m',
+            '--pids-limit', '64',
+            '--cap-drop', 'ALL',
+            '--security-opt', 'no-new-privileges',
+            '-u', 'www-data',
+            '-e', 'HOME=/tmp',
+            ...$passEnv,
+            '--entrypoint', 'git',
+            $this->imageFor($site),
+            'ls-remote', '--exit-code', $url, 'refs/heads/' . $ref,
+        ], $env, 60);
+
+        $commit = strtok(trim($result['output']), " \t\n");
+        if (! $result['success'] || ! is_string($commit) || preg_match('/^[0-9a-f]{40}$/', $commit) !== 1) {
+            $detail = trim($this->redact($result['output'], $token !== null ? [$token] : []));
+
+            throw new ReleaseArtifactException("Could not find branch {$ref} in the repository." . ($detail !== '' ? ' ' . mb_substr($detail, 0, 300) : ''));
+        }
+
+        return $commit;
     }
 
     /** Stops a running build. The worker notices on its next step or when its container dies. */
@@ -207,10 +265,26 @@ class ReleaseBuilder
     private function fetchSource(Release $release, string $image, Site $site, string $commit, ?string $token): array
     {
         $url = TenantGitMirror::remoteUrl($site);
+        [$env, $passEnv] = $this->gitCredentialEnv($url, $token);
+
+        // .git is deleted in the same container, so no later step (or the artifact) sees history or remotes.
+        $script = 'set -e; git init -q ' . self::WORKDIR . '; cd ' . self::WORKDIR . '; '
+            . 'git -c core.hooksPath=/dev/null fetch -q --depth 1 --no-tags "$1" "$2"; '
+            . 'git -c core.hooksPath=/dev/null -c advice.detachedHead=false checkout -q FETCH_HEAD; '
+            . 'test "$(git rev-parse HEAD)" = "$2"; rm -rf .git; echo "Checked out $2"';
+
+        return $this->runInContainer($release, $image, $script, [$url, $commit], $passEnv, $env);
+    }
+
+    /**
+     * Handed over by name only, so the token is never in argv, `ps` or `docker inspect`.
+     *
+     * @return array{0: array<string, string>, 1: list<string>}
+     */
+    private function gitCredentialEnv(string $url, ?string $token): array
+    {
         $env = ['GIT_TERMINAL_PROMPT' => '0'];
         $passEnv = ['-e', 'GIT_TERMINAL_PROMPT'];
-
-        // Handed over by name only, so the token is never in argv, `ps` or `docker inspect`.
         if ($token !== null) {
             $env += [
                 'GIT_CONFIG_COUNT' => '1',
@@ -220,13 +294,7 @@ class ReleaseBuilder
             $passEnv = [...$passEnv, '-e', 'GIT_CONFIG_COUNT', '-e', 'GIT_CONFIG_KEY_0', '-e', 'GIT_CONFIG_VALUE_0'];
         }
 
-        // .git is deleted in the same container, so no later step (or the artifact) sees history or remotes.
-        $script = 'set -e; git init -q ' . self::WORKDIR . '; cd ' . self::WORKDIR . '; '
-            . 'git -c core.hooksPath=/dev/null fetch -q --depth 1 --no-tags "$1" "$2"; '
-            . 'git -c core.hooksPath=/dev/null -c advice.detachedHead=false checkout -q FETCH_HEAD; '
-            . 'test "$(git rev-parse HEAD)" = "$2"; rm -rf .git; echo "Checked out $2"';
-
-        return $this->runInContainer($release, $image, $script, [$url, $commit], $passEnv, $env);
+        return [$env, $passEnv];
     }
 
     /** @return array{success: bool, output: string} */

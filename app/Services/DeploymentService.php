@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Exceptions\ReleaseArtifactException;
 use App\Jobs\DeployEnvironmentJob;
 use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\Release;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,9 @@ class DeploymentService
         private readonly ActionRecorder $recorder,
         private readonly BuildCommandRunner $buildCommandRunner,
         private readonly CdnPurgeService $cdnPurge,
+        private readonly ReleaseActivationService $releaseActivation,
+        private readonly EnvironmentCommandService $commands,
+        private readonly EnvironmentWorkerService $workers,
     ) {}
 
     /**
@@ -212,7 +217,7 @@ class DeploymentService
 
         $action->startStep('prepare_release', 5, 'Preparing the release...');
 
-        if ($this->provisioner instanceof RealSiteProvisioningService && blank($env->server_path)) {
+        if (! $this->provisioner instanceof MockSiteProvisioningService && blank($env->server_path)) {
             $reason = 'Environment has no provisioned container. Retry site provisioning before deploying.';
             $deployment->appendLog($reason);
             $this->failDeployment($deployment, $env, $reason);
@@ -225,10 +230,23 @@ class DeploymentService
         $previousGitHead = null;
         $targetGitHead = $deployment->commit_hash;
         $gitResetArgs = null;
+        $release = null;
 
-        // Step 0: git fetch + target preflight for git-sourced sites. Keep this before
-        // backup/reset so an impossible Composer platform never mutates production code.
-        if (in_array($site->type, ['github', 'gitlab'], true) && $site->git_remote_url) {
+        // LIFNA_ARTIFACT_DEPLOYS doubles as the kill switch: turned off, every env deploys from Git again.
+        $useRelease = $env->usesArtifactDeploys() && config()->boolean('lifna.releases.enabled');
+        if ($env->usesArtifactDeploys() && ! $useRelease) {
+            $deployment->appendLog('Artifact deploys are switched off for this installation; deploying from Git.');
+        }
+
+        if ($useRelease) {
+            $release = $this->prepareRelease($deployment, $env, $site, $action, $steps);
+            if (! $release instanceof Release) {
+                return;
+            }
+            $targetGitHead = $release->source_commit;
+        } elseif (in_array($site->type, ['github', 'gitlab'], true) && $site->git_remote_url) {
+            // Git fetch + target preflight. Keep this before backup/reset so an
+            // impossible Composer platform never mutates production code.
             $branch = $deployment->branch ?: $env->branch;
             $action->progress(15, "Fetching git origin and preflighting {$branch}");
             $deployment->appendLog("Fetching git origin and preflighting {$branch}...");
@@ -312,25 +330,75 @@ class DeploymentService
             }
         }
 
+        if ($release instanceof Release) {
+            $action->startStep('prepare_release', 20, "Activating release {$release->uid}");
+            $deployment->appendLog("Activating release {$release->uid}...");
+            $activation = $this->releaseActivation->activate($release, $env);
+            $steps[] = ['step' => 'release_activate', 'status' => $activation['success'] ? 'ok' : 'failed', 'release' => $release->uid, 'output' => $activation['output']];
+            $deployment->appendLog($activation['output']);
+            if (! $activation['success']) {
+                $reason = 'Release activation failed';
+                $this->failDeployment($deployment, $env, $reason);
+                $action->update(['log' => $deployment->log]);
+                $action->fail($reason . ': ' . trim(mb_substr($activation['output'], 0, 350)));
+
+                return;
+            }
+        }
+
         $action->completeStep('prepare_release');
 
-        // Step 1: composer install
-        $action->startStep('composer', 35, 'Installing Composer dependencies...');
-        $deployment->appendLog('Running composer install...');
-        $result = $this->provisioner->runComposerInstall($env);
-        $steps[] = ['step' => 'composer_install', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
-        if (! $result['success']) {
-            $reason = $this->composerFailureReason($env, (string) $result['output']);
-            $deployment->appendLog('composer install FAILED: ' . $result['output']);
-            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
-            $this->failDeployment($deployment, $env, $reason);
-            $action->update(['log' => $deployment->log]);
-            $action->fail($reason . ': ' . trim(substr((string) $result['output'], 0, 350)));
+        if ($release instanceof Release) {
+            // Dependencies and compiled assets are already inside the release.
+            $action->skipStep('build');
+            $steps[] = ['step' => 'composer_install', 'status' => 'skipped', 'reason' => 'Included in release ' . $release->uid];
+        } else {
+            // Step 1: build commands (Composer by default)
+            $action->startStep('build', 35, 'Running build commands...');
+            if ($env->hasCustomBuildCommands()) {
+                $deployment->appendLog('Running build commands...');
+                $build = $this->commands->runBuild(
+                    $env,
+                    function (string $line) use ($deployment): void {
+                        $deployment->appendLog($line);
+                    },
+                    function (string $message) use ($action): void {
+                        $action->progress(35, $message);
+                    },
+                );
+                $steps = array_merge($steps, $build['steps']);
+                if (! $build['success']) {
+                    $failedCommand = (string) $build['failed_command'];
+                    $lastOutput = end($build['steps'])['output'] ?? '';
+                    $output = is_string($lastOutput) ? $lastOutput : '';
+                    $reason = preg_match('/^composer\s+install\b/', $failedCommand) === 1
+                        ? $this->composerFailureReason($env, $output)
+                        : (string) $build['reason'];
+                    $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
+                    $this->failDeployment($deployment, $env, $reason);
+                    $action->update(['log' => $deployment->log]);
+                    $action->fail($reason . ': ' . trim(substr($output, 0, 350)));
 
-            return;
+                    return;
+                }
+            } else {
+                $deployment->appendLog('Running composer install...');
+                $result = $this->provisioner->runComposerInstall($env);
+                $steps[] = ['step' => 'composer_install', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
+                if (! $result['success']) {
+                    $reason = $this->composerFailureReason($env, (string) $result['output']);
+                    $deployment->appendLog('composer install FAILED: ' . $result['output']);
+                    $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
+                    $this->failDeployment($deployment, $env, $reason);
+                    $action->update(['log' => $deployment->log]);
+                    $action->fail($reason . ': ' . trim(substr((string) $result['output'], 0, 350)));
+
+                    return;
+                }
+                $deployment->appendLog($result['output']);
+            }
+            $action->completeStep('build');
         }
-        $deployment->appendLog($result['output']);
-        $action->completeStep('composer');
 
         $action->progress(45, 'Preparing Drupal runtime');
         $deployment->appendLog('Preparing Drupal runtime config...');
@@ -340,24 +408,27 @@ class DeploymentService
             $deployment->appendLog($result['output']);
         }
 
-        $buildResult = $this->buildCommandRunner->runForEnvironment(
-            $env,
-            function (string $line) use ($deployment): void {
-                $deployment->appendLog($line);
-            },
-            function (string $message) use ($action): void {
-                $action->progress(50, $message);
-            },
-        );
-        $steps = array_merge($steps, $buildResult['steps']);
-        if (! $buildResult['success']) {
-            $reason = (string) $buildResult['reason'];
-            $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
-            $this->failDeployment($deployment, $env, $reason);
-            $action->update(['log' => $deployment->log]);
-            $action->fail($reason);
+        // Build commands already ran when the release was built.
+        if (! $release instanceof Release) {
+            $buildResult = $this->buildCommandRunner->runForEnvironment(
+                $env,
+                function (string $line) use ($deployment): void {
+                    $deployment->appendLog($line);
+                },
+                function (string $message) use ($action): void {
+                    $action->progress(50, $message);
+                },
+            );
+            $steps = array_merge($steps, $buildResult['steps']);
+            if (! $buildResult['success']) {
+                $reason = (string) $buildResult['reason'];
+                $this->rollbackCodeBeforeMaintenance($deployment, $env, $previousGitHead, $targetGitHead);
+                $this->failDeployment($deployment, $env, $reason);
+                $action->update(['log' => $deployment->log]);
+                $action->fail($reason);
 
-            return;
+                return;
+            }
         }
 
         // Drupal bootstrap check — drush updb/cim/cr all need a working DB connection.
@@ -367,11 +438,15 @@ class DeploymentService
         $drupalReady = $bootstrap['success'] && stripos((string) $bootstrap['output'], 'Successful') !== false;
 
         if (! $drupalReady) {
-            $deployment->appendLog('Drupal not yet installed — skipping drush updb / cim / cr. Complete the browser installer at ' . $env->url);
+            $deployment->appendLog('Drupal not yet installed — skipping deploy commands. Complete the browser installer at ' . $env->url);
             $steps[] = ['step' => 'drupal_post_install', 'status' => 'skipped', 'reason' => 'Drupal not installed'];
-            $action->skipStep('updb');
-            $action->skipStep('cim');
-            $action->skipStep('cr');
+            if ($env->hasCustomDeployCommands()) {
+                $action->skipStep('deploy_commands');
+            } else {
+                $action->skipStep('updb');
+                $action->skipStep('cim');
+                $action->skipStep('cr');
+            }
             $action->startStep('health', 95, 'Running health checks...');
             $health = $this->provisioner->runHealthCheck($env);
             $steps[] = ['step' => 'health_check', 'status' => $health['success'] ? 'ok' : 'warning', 'message' => $health['message']];
@@ -397,8 +472,41 @@ class DeploymentService
                 'last_deploy_at' => $finished,
                 'health_ok' => $health['success'],
                 'health_message' => $health['message'],
+                'current_release_id' => $release?->id,
             ]);
             $site->update(['last_deploy_at' => $finished]);
+
+            return;
+        }
+
+        if ($env->hasCustomDeployCommands()) {
+            $action->startStep('deploy_commands', 60, 'Running deploy commands...');
+            $deployment->appendLog('Running deploy commands...');
+            $deploy = $this->commands->runDeploy(
+                $env,
+                function (string $line) use ($deployment): void {
+                    $deployment->appendLog($line);
+                },
+                function (string $message) use ($action): void {
+                    $action->progress(70, $message);
+                },
+            );
+            $steps = array_merge($steps, $deploy['steps']);
+            if (! $deploy['success']) {
+                $reason = (string) $deploy['reason'];
+                $this->failDeployment($deployment, $env, $reason);
+                $action->update(['log' => $deployment->log]);
+                $action->fail($reason);
+
+                return;
+            }
+            $purge = $this->cdnPurge->purgeAfterProductionChange($env);
+            if ($purge['attempted']) {
+                $deployment->appendLog($purge['message']);
+            }
+            $action->completeStep('deploy_commands');
+
+            $this->finishSuccessfulDeployment($deployment, $env, $site, $action, $steps, $targetGitHead, $release);
 
             return;
         }
@@ -424,8 +532,7 @@ class DeploymentService
         // and drush cim refuses to run on empty (it would delete everything).
         $action->startStep('cim', 75, 'Importing configuration...');
         $deployment->appendLog('Running drush cim...');
-        $hasConfig = $this->provisioner->runDrushCommand($env, 'php:eval "echo (count(glob(DRUPAL_ROOT.\"/../config/sync/*.yml\")) > 0) ? 1 : 0;"');
-        if (trim((string) $hasConfig['output']) === '1') {
+        if ($this->commands->configSyncHasFiles($env)) {
             $result = $this->provisioner->runDrushCommand($env, 'cim -y');
             $steps[] = ['step' => 'drush_cim', 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
             if (! $result['success']) {
@@ -464,6 +571,12 @@ class DeploymentService
         }
         $action->completeStep('cr');
 
+        $this->finishSuccessfulDeployment($deployment, $env, $site, $action, $steps, $targetGitHead, $release);
+    }
+
+    /** @param  array<int, array<string, mixed>>  $steps */
+    private function finishSuccessfulDeployment(Deployment $deployment, Environment $env, Site $site, Action $action, array $steps, ?string $targetGitHead, ?Release $release): void
+    {
         // Step 6: Health check
         $action->startStep('health', 95, 'Running health checks...');
         $deployment->appendLog('Running health checks...');
@@ -471,6 +584,10 @@ class DeploymentService
         $steps[] = ['step' => 'health_check', 'status' => $health['success'] ? 'ok' : 'warning', 'message' => $health['message']];
         $deployment->appendLog($health['message']);
         $action->completeStep('health');
+
+        $this->workers->restartAfterDeploy($env, function (string $line) use ($deployment): void {
+            $deployment->appendLog($line);
+        });
 
         $finished = now();
         $duration = (int) abs($deployment->started_at->diffInSeconds($finished));
@@ -493,9 +610,49 @@ class DeploymentService
             'last_deploy_at' => $finished,
             'health_ok' => $health['success'],
             'health_message' => $health['message'],
+            'current_release_id' => $release?->id,
         ]);
 
         $site->update(['last_deploy_at' => $finished]);
+    }
+
+    /**
+     * Finds or builds the release for this deploy before anything on the environment
+     * changes, so a broken build leaves the live code untouched.
+     *
+     * @param  array<int, array<string, mixed>>  $steps
+     */
+    private function prepareRelease(Deployment $deployment, Environment $env, Site $site, Action $action, array &$steps): ?Release
+    {
+        $branch = $deployment->branch ?: $env->branch;
+        $action->progress(15, "Preparing release from {$branch}");
+
+        try {
+            $release = $this->releaseActivation->releaseFor(
+                $site,
+                $env,
+                $branch,
+                $deployment->commit_hash,
+                function (string $line) use ($deployment): void {
+                    $deployment->appendLog($line);
+                },
+            );
+        } catch (ReleaseArtifactException $e) {
+            $reason = 'Release build failed';
+            $steps[] = ['step' => 'release_build', 'status' => 'failed', 'message' => $e->getMessage()];
+            $deployment->appendLog($reason . ': ' . $e->getMessage());
+            $deployment->update(['steps' => $steps]);
+            $this->failDeployment($deployment, $env, $reason);
+            $action->update(['log' => $deployment->log]);
+            $action->fail($reason . ': ' . mb_substr($e->getMessage(), 0, 350));
+
+            return null;
+        }
+
+        $steps[] = ['step' => 'release_build', 'status' => 'ok', 'release' => $release->uid];
+        $deployment->update(['release_id' => $release->id]);
+
+        return $release;
     }
 
     /**

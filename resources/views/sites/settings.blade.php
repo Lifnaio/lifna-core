@@ -58,11 +58,21 @@
             ['id' => 'runtime', 'label' => 'Runtime', 'icon' => 'lucide:cpu', 'hint' => 'PHP ' . $site->php_version],
             [
                 'id' => 'build-commands',
-                'label' => 'Build commands',
+                'label' => 'Site-wide build steps',
                 'icon' => 'lucide:hammer',
                 'hint' => $buildCommands->isEmpty() ? 'None' : $buildCommands->count(),
             ],
-            ['id' => 'add-ons', 'label' => 'Add-ons', 'icon' => 'lucide:puzzle', 'hint' => $site->redis_enabled ? 'Redis' : 'None'],
+            [
+                'id' => 'add-ons',
+                'label' => 'Add-ons',
+                'icon' => 'lucide:puzzle',
+                'hint' =>
+                    collect(['Redis' => $site->redis_enabled, 'Meilisearch' => $site->meilisearch_enabled])
+                        ->filter()
+                        ->keys()
+                        ->implode(', ') ?:
+                    'None',
+            ],
         ],
         'Security and access' => [
             [
@@ -596,9 +606,16 @@
                                 <select name="php_version"
                                     class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
                                     @foreach ($phpVersions as $version)
-                                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}</option>
+                                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}@if (in_array($version, config('lifna.legacy_php_versions', []), true))
+                                                (not offered for new sites)
+                                            @endif
+                                        </option>
                                     @endforeach
                                 </select>
+                                @if (in_array($site->php_version, config('lifna.legacy_php_versions', []), true))
+                                    <span class="mt-1 block text-xs text-slate-500">PHP {{ $site->php_version }} keeps working on this site. Once you switch
+                                        to a newer version you can't switch back.</span>
+                                @endif
                             </label>
                             <label class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
                                 <input type="checkbox" name="confirm_runtime_change" value="1"
@@ -615,9 +632,18 @@
                     </details>
                 </x-card>
 
-                <x-card id="build-commands" class="scroll-mt-6" title="Build commands"
-                    subtitle="Site build steps run during deploy for the environment types you choose.">
+                <x-card id="build-commands" class="scroll-mt-6" title="Site-wide build steps"
+                    subtitle="Extra build steps shared by every environment of the types you choose. They run after each environment's own build commands.">
                     <div class="space-y-4">
+                        @if ($site->productionEnvironment)
+                            <a href="{{ route('environments.commands', [$site->slug, $site->productionEnvironment->slug]) }}"
+                                class="flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-sm text-purple-900 hover:bg-purple-100">
+                                <iconify-icon icon="lucide:square-code" class="text-base text-purple-700"></iconify-icon>
+                                <span>Composer, deploy and Drush commands are set per environment. <span class="font-semibold">Edit
+                                        {{ $site->productionEnvironment->name }}'s
+                                        build and deploy commands</span></span>
+                            </a>
+                        @endif
                         @if ($buildCommands->isNotEmpty())
                             <div class="space-y-3">
                                 @foreach ($buildCommands as $buildCommand)
@@ -770,10 +796,40 @@
                                 <span class="block text-xs text-slate-500 mt-0.5">Page and entity cache for faster Drupal responses.</span>
                             </span>
                         </label>
+                        @php
+                            $meilisearchLocked = $site->isFree() && !$site->meilisearch_enabled;
+                            $meilisearchPrice = '£' . number_format(config('lifna.meilisearch.price_pence') / 100, 2) . '/mo';
+                        @endphp
+                        <input type="hidden" name="meilisearch_enabled" value="0">
+                        <label @class([
+                            'flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm',
+                            'cursor-pointer' => !$meilisearchLocked,
+                            'cursor-not-allowed opacity-75' => $meilisearchLocked,
+                        ]) data-addon="meilisearch">
+                            <input type="checkbox" name="meilisearch_enabled" value="1" @checked(old('meilisearch_enabled', $site->meilisearch_enabled)) @disabled($meilisearchLocked)
+                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                            <span class="min-w-0">
+                                <span class="block font-medium text-slate-900">Meilisearch <span
+                                        class="ml-1 text-xs text-purple-700">{{ $meilisearchPrice }}</span></span>
+                                <span class="block text-xs text-slate-500 mt-0.5">Fast, typo-tolerant site search. Each environment gets its own private
+                                    search engine ({{ config('lifna.meilisearch.memory') }} memory) with <code>MEILISEARCH_URL</code> and
+                                    <code>MEILISEARCH_API_KEY</code> set. Use it with the
+                                    <a href="{{ route('docs.setting-up-a-site') }}#use-meilisearch"
+                                        class="font-medium text-purple-700 hover:text-purple-900">Meilisearch Drupal module</a>.
+                                    Turning it off deletes the search indexes.</span>
+                                @if ($meilisearchLocked)
+                                    <span class="block text-xs text-amber-800 mt-1">Available on paid plans. Activate a plan to turn it on.</span>
+                                @endif
+                            </span>
+                        </label>
+                        @error('meilisearch_enabled')
+                            <p class="text-xs text-red-600">{{ $message }}</p>
+                        @enderror
                         <x-button variant="primary" size="sm">Save add-ons</x-button>
                     </form>
                     <p class="mt-3 text-xs text-slate-500">Extra storage and higher plan limits are on the <a
-                            href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-purple-700 hover:text-purple-900">Usage page</a>.</p>
+                            href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-purple-700 hover:text-purple-900">Usage page</a>.
+                    </p>
                 </x-card>
             </section>
 

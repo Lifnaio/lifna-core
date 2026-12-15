@@ -14,15 +14,19 @@ class Environment extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const string DEFAULT_BUILD_COMMANDS = 'composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader';
+
+    public const string DEFAULT_DEPLOY_COMMANDS = "drush updb -y\ndrush cim -y\ndrush cr";
+
     protected $fillable = [
         'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
         'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
-        'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode',
+        'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands',
         'last_deploy_at', 'last_health_check_at',
         'health_ok', 'health_message',
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
         'domain_last_checked_at', 'domain_check_error',
-        'db_name', 'db_user', 'db_password',
+        'db_name', 'db_user', 'db_password', 'meilisearch_master_key',
     ];
 
     #[\Override]
@@ -39,9 +43,40 @@ class Environment extends Model
         ];
     }
 
+    public function hasCustomBuildCommands(): bool
+    {
+        return $this->build_commands !== null;
+    }
+
+    public function hasCustomDeployCommands(): bool
+    {
+        return $this->deploy_commands !== null;
+    }
+
+    public function effectiveBuildCommands(): string
+    {
+        return $this->build_commands ?? self::DEFAULT_BUILD_COMMANDS;
+    }
+
+    public function effectiveDeployCommands(): string
+    {
+        return $this->deploy_commands ?? self::DEFAULT_DEPLOY_COMMANDS;
+    }
+
     public function isManualDeploy(): bool
     {
         return $this->deploy_mode === 'manual';
+    }
+
+    public function usesArtifactDeploys(): bool
+    {
+        return $this->deploy_strategy === 'artifact';
+    }
+
+    /** @return BelongsTo<Release, $this> */
+    public function currentRelease(): BelongsTo
+    {
+        return $this->belongsTo(Release::class, 'current_release_id');
     }
 
     public function queuedDeployments()
@@ -81,9 +116,34 @@ class Environment extends Model
         return $this->hasMany(Deployment::class)->latest();
     }
 
+    /** @return HasMany<EnvironmentWorker, $this> */
+    public function workers(): HasMany
+    {
+        return $this->hasMany(EnvironmentWorker::class)->orderBy('id');
+    }
+
     public function actions(): HasMany
     {
         return $this->hasMany(Action::class)->latest();
+    }
+
+    /** @return HasMany<ErrorIssue, $this> */
+    public function errorIssues(): HasMany
+    {
+        return $this->hasMany(ErrorIssue::class);
+    }
+
+    public function errorTrackingKey(): string
+    {
+        $key = config('app.key');
+        $key = is_string($key) ? $key : 'lifna';
+
+        return hash_hmac('sha256', 'lifna-error-tracking:environment:' . $this->id, $key);
+    }
+
+    public function validErrorTrackingKey(?string $token): bool
+    {
+        return filled($token) && hash_equals($this->errorTrackingKey(), $token);
     }
 
     public function latestDeployment(): HasOne
@@ -250,6 +310,37 @@ class Environment extends Model
         } catch (\Exception) {
             return null;
         }
+    }
+
+    public function setMeilisearchMasterKeyAttribute(?string $value): void
+    {
+        $this->attributes['meilisearch_master_key'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getMeilisearchMasterKeyDecrypted(): ?string
+    {
+        $encrypted = $this->attributes['meilisearch_master_key'] ?? null;
+        if (! is_string($encrypted) || $encrypted === '') {
+            return null;
+        }
+        try {
+            return Crypt::decryptString($encrypted);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    /** Meilisearch refuses to start in production mode with a master key under 16 bytes. */
+    public function ensureMeilisearchMasterKey(): string
+    {
+        $key = $this->getMeilisearchMasterKeyDecrypted();
+        if ($key === null) {
+            $key = bin2hex(random_bytes(24));
+            $this->meilisearch_master_key = $key;
+            $this->save();
+        }
+
+        return $key;
     }
 
     /**

@@ -12,7 +12,10 @@ return [
     'free_trial_days' => (int) env('LIFNA_FREE_TRIAL_DAYS', 60),
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
     'default_php_version' => env('LIFNA_DEFAULT_PHP_VERSION', '8.4'),
-    'supported_php_versions' => ['8.3', '8.4'],
+    'supported_php_versions' => ['8.3', '8.4', '8.5'],
+    // Still built and run for sites already on them, but not offered for new sites
+    // or runtime changes. PHP 8.3 has upstream security support until the end of 2027.
+    'legacy_php_versions' => ['8.3'],
     // Composer project templates a new site can start from. `version` pins the
     // create-project constraint so tenant installs stay reproducible; recipe
     // wreckage from untracked upgrades is far harder to heal than a stale pin.
@@ -42,7 +45,8 @@ return [
             'description' => 'Bare Drupal with the standard profile. Add only the modules you need.',
             'highlights' => ['Standard install profile', 'Smallest codebase', 'Full control over modules'],
             'install_profile' => 'standard',
-            'version' => '',
+            // Drupal 12 needs PHP 8.5 and no stable Drush supports it yet.
+            'version' => '^11',
         ],
     ],
     'legal' => [
@@ -68,6 +72,13 @@ return [
     ],
     'features' => [
         'site_tasks' => (bool) env('LIFNA_SITE_TASKS_ENABLED', false),
+    ],
+    'error_tracking' => [
+        'enabled' => (bool) env('LIFNA_ERROR_TRACKING_ENABLED', false),
+        // Events past this are only counted on their issue, never stored, so a
+        // crash loop can't fill the database or flood the owner's inbox.
+        'events_per_hour' => (int) env('LIFNA_ERROR_TRACKING_EVENTS_PER_HOUR', 500),
+        'retention_days' => (int) env('LIFNA_ERROR_TRACKING_RETENTION_DAYS', 30),
     ],
     'admin' => [
         'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
@@ -119,6 +130,7 @@ return [
         'runner_images' => [
             '8.3' => env('LIFNA_RUNNER_IMAGE_8_3', 'lifna/drupal-runner:8.3'),
             '8.4' => env('LIFNA_RUNNER_IMAGE_8_4', 'lifna/drupal-runner:8.4'),
+            '8.5' => env('LIFNA_RUNNER_IMAGE_8_5', 'lifna/drupal-runner:8.5'),
         ],
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],
@@ -155,6 +167,16 @@ return [
     ],
     'mariadb' => [
         'image' => env('LIFNA_MARIADB_IMAGE', 'mariadb:11'),
+    ],
+    // Optional per-environment search sidecar. Pinned to an exact release: a minor
+    // Meilisearch upgrade can need a dump/import of the index, so bumps are deliberate.
+    'meilisearch' => [
+        'image' => env('LIFNA_MEILISEARCH_IMAGE', 'getmeili/meilisearch:v1.60.1'),
+        'memory' => env('LIFNA_MEILISEARCH_MEMORY', '512m'),
+        'max_indexing_memory' => env('LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY', '256Mb'),
+        // Paid add-on, one flat monthly price per site. Only sites on a paid plan can turn it on.
+        'price_pence' => (int) env('LIFNA_MEILISEARCH_PRICE', 1000),
+        'stripe_price_id' => env('LIFNA_MEILISEARCH_STRIPE_PRICE_ID'),
     ],
 
     // Platform email relay — built-in SMTP so Drupal sites can send email out of the box.
@@ -222,6 +244,38 @@ return [
             'stale_minutes' => (int) env('LIFNA_RELEASE_BUILD_STALE_MINUTES', 30),
             'workspace_path' => env('LIFNA_RELEASE_BUILD_WORKSPACE_PATH') ?: storage_path('app/release-builds/exports'),
         ],
+    ],
+    // Lifna Pod agent protocol (v1). Off until a Pod agent exists to talk to.
+    'pod' => [
+        'enabled' => (bool) env('LIFNA_POD_ENABLED', false),
+        'enrolment_token_ttl_minutes' => (int) env('LIFNA_POD_ENROLMENT_TTL_MINUTES', 15),
+        'clock_skew_seconds' => (int) env('LIFNA_POD_CLOCK_SKEW_SECONDS', 60),
+        'nonce_ttl_seconds' => (int) env('LIFNA_POD_NONCE_TTL_SECONDS', 300),
+        'heartbeat_interval_seconds' => (int) env('LIFNA_POD_HEARTBEAT_INTERVAL_SECONDS', 30),
+        'degraded_after_missed' => 3,
+        'offline_after_missed' => 10,
+        // URL new Pods enrol with; defaults to APP_URL. Must be https outside localhost.
+        'core_url' => env('LIFNA_POD_CORE_URL', env('APP_URL')),
+        // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows main.
+        'agent_version' => env('LIFNA_POD_AGENT_VERSION', 'latest'),
+        // Base64 Ed25519 secret key that signs every job sent to a Pod. Generate with `artisan lifna:pod-job-key`.
+        'job_signing_key' => env('LIFNA_POD_JOB_SIGNING_KEY'),
+        'job_lease_seconds' => (int) env('LIFNA_POD_JOB_LEASE_SECONDS', 120),
+        'job_poll_seconds' => (int) env('LIFNA_POD_JOB_POLL_SECONDS', 5),
+        // Pods serve environments publicly through their own Traefik once an ACME email is set.
+        'router_image' => env('LIFNA_POD_ROUTER_IMAGE', 'traefik:v3.6'),
+        'acme_email' => env('LIFNA_POD_ACME_EMAIL'),
+    ],
+
+    // Hetzner Cloud: Lifna-run Pod servers created through the API and joined by cloud-init.
+    'hetzner' => [
+        'api_token' => env('LIFNA_HETZNER_API_TOKEN'),
+        'api_url' => env('LIFNA_HETZNER_API_URL', 'https://api.hetzner.cloud/v1'),
+        'default_server_type' => env('LIFNA_HETZNER_SERVER_TYPE', 'cx33'),
+        'default_location' => env('LIFNA_HETZNER_LOCATION', 'fsn1'),
+        'image' => env('LIFNA_HETZNER_IMAGE', 'ubuntu-24.04'),
+        // Comma-separated names of SSH keys already uploaded to the Hetzner project.
+        'ssh_keys' => env('LIFNA_HETZNER_SSH_KEYS', ''),
     ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),

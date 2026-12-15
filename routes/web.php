@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
+use App\Http\Controllers\Admin\AdminServerController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\Admin\AdminUserController;
@@ -24,11 +25,14 @@ use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
+use App\Http\Controllers\EnvironmentWorkerController;
+use App\Http\Controllers\ErrorIssueController;
 use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\LocalAccessTokenController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SecurityUpdateController;
+use App\Http\Controllers\ServerController;
 use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
 use App\Http\Controllers\SiteController;
@@ -110,6 +114,11 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
 
     // Account
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
+
+    // Customers' own servers
+    Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
+    Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
+    Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
 
     // AI assistants send people here to approve an MCP connection.
@@ -195,6 +204,15 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/environments/{envSlug}/run-cron', [EnvironmentController::class, 'runCron'])->name('environments.run-cron');
     Route::post('/sites/{slug}/environments/{envSlug}/restart-installer', [EnvironmentController::class, 'restartInstaller'])->name('environments.restart-installer');
     Route::get('/sites/{slug}/environments/{envSlug}/drupal-logs', [EnvironmentController::class, 'drupalLogs'])->name('environments.drupal-logs');
+    Route::get('/sites/{slug}/environments/{envSlug}/issues', [ErrorIssueController::class, 'index'])->name('environments.issues');
+    Route::get('/sites/{slug}/environments/{envSlug}/issues/{issue}', [ErrorIssueController::class, 'show'])->whereNumber('issue')->name('environments.issues.show');
+    Route::patch('/sites/{slug}/environments/{envSlug}/issues/{issue}', [ErrorIssueController::class, 'update'])->whereNumber('issue')->name('environments.issues.update');
+    Route::get('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'commands'])->name('environments.commands');
+    Route::put('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'updateCommands'])->name('environments.update-commands');
+    Route::get('/sites/{slug}/environments/{envSlug}/workers', [EnvironmentWorkerController::class, 'index'])->name('environments.workers');
+    Route::post('/sites/{slug}/environments/{envSlug}/workers', [EnvironmentWorkerController::class, 'store'])->name('environments.workers.store');
+    Route::put('/sites/{slug}/environments/{envSlug}/workers/{worker}', [EnvironmentWorkerController::class, 'update'])->whereNumber('worker')->name('environments.workers.update');
+    Route::delete('/sites/{slug}/environments/{envSlug}/workers/{worker}', [EnvironmentWorkerController::class, 'destroy'])->whereNumber('worker')->name('environments.workers.destroy');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'setEnvVar'])->name('environments.set-env-var');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars/export', [EnvironmentController::class, 'exportEnvVars'])->name('environments.export-env-vars');
@@ -290,6 +308,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
+        Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
+        Route::post('/servers', [AdminServerController::class, 'store'])->name('servers.store');
+        Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');
         Route::post('/support/{ticket}/reply', [AdminSupportController::class, 'reply'])->name('support.reply');

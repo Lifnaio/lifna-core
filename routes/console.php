@@ -37,6 +37,9 @@ Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverla
 // Process pending deletions daily at 4 AM
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping();
 
+// Drop tenant error events and issues past LIFNA_ERROR_TRACKING_RETENTION_DAYS.
+Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class]])->dailyAt('04:30')->withoutOverlapping()->onOneServer();
+
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping();
 
@@ -47,6 +50,9 @@ Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyFiveMinutes()-
 
 // Refresh tenant health so installed sites stop showing stale installer state.
 Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping()->when($usesLocalDocker);
+
+// Customers' own scheduled jobs (Workers page); each run is queued so a slow one never delays the rest
+Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOverlapping();
 
 // Run Drupal cron on every production environment every 15 minutes
 Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping()->when($usesLocalDocker);
@@ -71,6 +77,10 @@ Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOver
 
 // Expire release artifacts beyond the rollback policy; live and in-flight releases are kept
 Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping()->onOneServer();
+
+// Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
+Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping()->onOneServer();
 
 // Recover from crashed build workers and remove leftover build workspaces
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer()->when($usesLocalDocker);

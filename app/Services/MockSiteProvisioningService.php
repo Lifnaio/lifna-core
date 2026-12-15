@@ -174,6 +174,44 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function runDeployCommand(Environment $env, string $command): array
+    {
+        Log::info("[MOCK] deploy command on {$env->name}: {$command}");
+
+        return [
+            'success' => true,
+            'output' => "[MOCK] deploy command completed: {$command}\n",
+            'exit_code' => 0,
+        ];
+    }
+
+    public function syncWorkers(Environment $env, bool $restart = false): array
+    {
+        $count = $env->status === 'paused' ? 0 : (int) $env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->sum('processes');
+        Log::info("[MOCK] syncing {$count} worker processes on {$env->name}" . ($restart ? ' (restart)' : ''));
+
+        return ['success' => true, 'output' => "[MOCK] {$count} worker processes running", 'exit_code' => 0];
+    }
+
+    public function removeWorkers(Environment $env): array
+    {
+        return ['success' => true, 'output' => '[MOCK] workers removed', 'exit_code' => 0];
+    }
+
+    public function workerStatuses(Environment $env): array
+    {
+        if ($env->status === 'paused') {
+            return [];
+        }
+
+        $statuses = [];
+        foreach ($env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->get() as $worker) {
+            $statuses[$worker->id] = array_fill(1, $worker->processes, 'running');
+        }
+
+        return $statuses;
+    }
+
     public function runtimePhpVersion(Environment $env): ?string
     {
         return substr_count($env->php_version, '.') === 1 ? $env->php_version . '.0' : $env->php_version;
@@ -315,6 +353,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return ['success' => true, 'token_in_container_env' => false, 'recreated' => false, 'output' => '[MOCK] scrubbed'];
     }
 
+    public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+    {
+        Log::info("[MOCK] Checking runner image for {$env->slug}");
+
+        return ['success' => true, 'stale' => false, 'recreated' => false, 'output' => '[MOCK] current'];
+    }
+
     public function runGitCommand(Environment $env, array $args): array
     {
         Log::info('[MOCK] git ' . implode(' ', $args));
@@ -380,6 +425,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         Log::info("[MOCK] SQL on {$env->slug}: {$preview}");
 
         return ['success' => true, 'output' => '[MOCK] executed ' . substr_count($sql, ';') . " statement(s).\n", 'exit_code' => 0];
+    }
+
+    public function activateRelease(Environment $env, string $archivePath): array
+    {
+        Log::info("[MOCK] Activating release archive on {$env->name}");
+
+        return ['success' => true, 'output' => "[MOCK] Release activated.\n", 'exit_code' => 0];
     }
 
     public function syncCodebase(Environment $source, Environment $target): array

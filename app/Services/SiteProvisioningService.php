@@ -45,6 +45,32 @@ abstract class SiteProvisioningService
     abstract public function runBuildCommand(Environment $env, string $command): array;
 
     /**
+     * Runs one of the environment's deploy commands in its own container, before it goes live.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function runDeployCommand(Environment $env, string $command): array;
+
+    /**
+     * Brings the environment's continuous workers in line with its enabled queue and custom
+     * workers: starts missing ones, replaces changed ones and removes the rest. $restart
+     * replaces every worker, so long-running processes pick up newly deployed code.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function syncWorkers(Environment $env, bool $restart = false): array;
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    abstract public function removeWorkers(Environment $env): array;
+
+    /**
+     * Container state of each running worker process, keyed by worker id then process number.
+     *
+     * @return array<int, array<int, string>>
+     */
+    abstract public function workerStatuses(Environment $env): array;
+
+    /**
      * @param  array<string, string>  $packageVersions
      * @return array{success: bool, output: string, exit_code: int}
      */
@@ -115,6 +141,22 @@ abstract class SiteProvisioningService
         return 'lifna-' . $env->site->slug . '-' . $env->slug;
     }
 
+    public function meilisearchContainerNameFor(Environment $env): string
+    {
+        return $this->containerNameFor($env) . '-meilisearch';
+    }
+
+    /** Includes sites.id, like the code volumes, so a recreated same-slug site never inherits an index. */
+    public function meilisearchVolumeNameFor(Environment $env): string
+    {
+        return $this->containerNameFor($env) . '-' . $env->site_id . '-meilisearch-data';
+    }
+
+    public function meilisearchUrlFor(Environment $env): string
+    {
+        return 'http://' . $this->meilisearchContainerNameFor($env) . ':7700';
+    }
+
     /** Stream a tar.gz of the codebase (excluding generated DB/files state) to $outputPath. */
     abstract public function dumpCodebase(Environment $env, string $outputPath): array;
 
@@ -123,6 +165,14 @@ abstract class SiteProvisioningService
 
     /** List remote git branches available in the env's repo. Returns array of branch names. */
     abstract public function listBranches(Environment $env): array;
+
+    /**
+     * Replace the env's code with an already-verified release archive, keeping its
+     * uploaded files, local settings, data directories and any legacy .git checkout.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function activateRelease(Environment $env, string $archivePath): array;
 
     /** Copy composer.json/composer.lock from source to target, then composer install. */
     abstract public function syncCodebase(Environment $source, Environment $target): array;
@@ -134,6 +184,14 @@ abstract class SiteProvisioningService
      * @return array{success: bool, token_in_container_env: bool, recreated: bool, output: string}
      */
     abstract public function scrubGitCredentials(Environment $env, bool $recreate = false): array;
+
+    /**
+     * Compare an env's running container with the current runner image tag. A
+     * rebuilt image only reaches a tenant once its container is recreated.
+     *
+     * @return array{success: bool, stale: bool, recreated: bool, skipped?: bool, output: string}
+     */
+    abstract public function refreshRunnerContainer(Environment $env, bool $recreate = false): array;
 
     protected function sanitiseLogOutput(string $output): string
     {
