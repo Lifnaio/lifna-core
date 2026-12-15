@@ -118,6 +118,7 @@ class EnvVariableOverview
 
     public function mask(string $value): string
     {
-        return '••••' . mb_substr($value, -4);
+        // A short value would be mostly or fully given away by its last four characters.
+        return mb_strlen($value) < 12 ? '••••••••' : '••••' . mb_substr($value, -4);
     }
 }

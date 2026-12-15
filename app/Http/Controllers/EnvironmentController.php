@@ -198,6 +198,29 @@ class EnvironmentController extends Controller
         ]);
     }
 
+    public function settings(Request $request, string $slug, string $envSlug, EnvVariableOverview $overview): \Illuminate\Contracts\View\View
+    {
+        $site = $this->getSiteForUser($slug);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
+        $canEdit = $request->user()?->can('update', $site) ?? false;
+
+        return view('environments.settings', [
+            'site' => $site,
+            'env' => $env,
+            'canEdit' => $canEdit,
+            // Variable names can be sensitive too, so only editors see the list, matching the variables page.
+            'envVarRows' => $canEdit ? $overview->environmentRows($site, $env) : null,
+            'parentOptions' => $env->isProduction() ? collect() : Environment::query()
+                ->whereBelongsTo($site)
+                ->whereKeyNot($env->id)
+                ->orderBy('name')
+                ->get()
+                ->reject(fn (Environment $candidate): bool => $this->wouldCreateParentCycle($env, $candidate))
+                ->values(),
+            'workerCount' => $env->workers()->count(),
+        ]);
+    }
+
     public function commands(Request $request, string $slug, string $envSlug): \Illuminate\Contracts\View\View
     {
         $site = $this->getSiteForUser($slug);

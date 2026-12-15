@@ -90,11 +90,11 @@ test('the commands page shows Lifna\'s Drupal defaults for a new environment', f
         ->assertDontSee('readonly', false);
 });
 
-test('the environment page links to its build and deploy commands', function (): void {
+test('environment settings link to its build and deploy commands', function (): void {
     [$user, $site, $env] = commandsSite();
 
     $this->actingAs($user)
-        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->get(route('environments.settings', [$site->slug, $env->slug]))
         ->assertOk()
         ->assertSee(route('environments.commands', [$site->slug, $env->slug]))
         ->assertSee('Build and deploy commands');
