@@ -23,7 +23,7 @@ function settingsSite(): array
         'name' => 'staging', 'slug' => 'staging', 'type' => 'development', 'branch' => 'staging',
         'deploy_mode' => 'auto', 'source_environment_id' => $main->id,
     ]);
-    $staging->env_vars = ['STAGING_ONLY' => 'secret-1234'];
+    $staging->env_vars = ['STAGING_ONLY' => 'staging-secret-1234', 'DEBUG' => 'true'];
     $staging->save();
 
     return [$user, $site, $main, $staging];
@@ -38,6 +38,16 @@ test('the environment page has a settings tab', function (): void {
         ->assertSee('href="' . route('environments.settings', [$site->slug, 'staging']) . '"', false)
         ->assertDontSee('Danger zone')
         ->assertDontSee('Switch to manual');
+});
+
+test('the settings page keeps the environment tabs with settings marked current', function (): void {
+    [$user, $site] = settingsSite();
+
+    $this->actingAs($user)->get(route('environments.settings', [$site->slug, 'staging']))
+        ->assertOk()
+        ->assertSee('aria-label="Environment sections"', false)
+        ->assertSee('href="' . route('environments.show', [$site->slug, 'staging']) . '"', false)
+        ->assertSeeInOrder(['aria-current="page"', 'data-settings-tab'], false);
 });
 
 test('settings list every environment setting as a row', function (): void {
@@ -76,9 +86,11 @@ test('settings show own and inherited environment variables masked', function ()
         ->assertSee('From main')
         ->assertSee('From project')
         ->assertSee('••••1234')
-        ->assertDontSee('secret-1234')
+        ->assertDontSee('staging-secret-1234')
+        ->assertDontSee('••••true')
+        ->assertSee('••••••••')
         ->assertDontSee('main-value')
-        ->assertSee('1 set on staging')
+        ->assertSee('2 set on staging')
         ->assertSee(route('environments.env-vars', [$site->slug, 'staging']), false);
 });
 

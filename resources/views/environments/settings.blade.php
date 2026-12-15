@@ -32,17 +32,19 @@
         ['label' => 'Settings'],
     ]">
         <x-slot:meta><span>How <span class="font-medium text-slate-700">{{ $env->name }}</span> deploys and runs.</span></x-slot:meta>
-        <x-slot:actions>
-            <x-button variant="secondary" icon="lucide:arrow-left" :href="route('environments.show', [$site->slug, $env->slug])">Back to
-                {{ $env->name }}</x-button>
-        </x-slot:actions>
     </x-page-header>
+
+    @include('environments.partials.feature-modal')
+
+    <div class="mb-6">
+        @include('environments.partials.tabs', ['current' => 'settings'])
+    </div>
 
     @unless ($canEdit)
         <x-alert tone="info" class="mb-6">Only the site owner and agency admins can change these settings.</x-alert>
     @endunless
 
-    <div class="mx-auto max-w-4xl space-y-6 pb-12" data-environment-settings>
+    <div class="max-w-4xl space-y-6 pb-12" data-environment-settings>
         <x-card title="Environment" :subtitle="ucfirst($env->type) . ' · deploys from the ' . $env->branch . ' branch'" padding="p-0">
             <div class="divide-y divide-slate-100 border-t border-slate-100">
                 <div class="{{ $row }}" data-setting="deploy-mode">
@@ -198,16 +200,23 @@
             </div>
         </x-card>
 
-        <x-card id="variables" title="Environment variables" padding="p-0">
-            <x-slot:subtitle>Encrypted at rest. Drupal reads them with <code class="rounded bg-slate-100 px-1 font-mono text-xs">getenv()</code>.</x-slot:subtitle>
-            @if ($canEdit)
-                <x-slot:actions>
-                    <x-button variant="secondary" size="sm" icon="lucide:clipboard-paste"
-                        :href="route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'mode' => 'bulk'])">Paste .env</x-button>
-                    <x-button variant="primary" size="sm" icon="lucide:pencil" :href="route('environments.env-vars', [$site->slug, $env->slug])">Edit
-                        variables</x-button>
-                </x-slot:actions>
-            @endif
+        <x-card id="variables" padding="p-0">
+            {{-- Own header: the card's built-in one keeps actions beside the title, which crushes the title on phones. --}}
+            <div class="flex flex-col gap-3 px-5 pb-4 pt-5 sm:flex-row sm:items-start sm:justify-between">
+                <div class="min-w-0">
+                    <h3 class="text-base font-semibold text-slate-900">Environment variables</h3>
+                    <p class="mt-0.5 text-sm text-slate-500">Encrypted at rest. Drupal reads them with <code
+                            class="rounded bg-slate-100 px-1 font-mono text-xs">getenv()</code>.</p>
+                </div>
+                @if ($canEdit)
+                    <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
+                        <x-button variant="secondary" size="sm" icon="lucide:clipboard-paste"
+                            :href="route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'mode' => 'bulk'])">Paste .env</x-button>
+                        <x-button variant="primary" size="sm" icon="lucide:pencil" :href="route('environments.env-vars', [$site->slug, $env->slug])">Edit
+                            variables</x-button>
+                    </div>
+                @endif
+            </div>
 
             <div class="border-t border-slate-100" data-setting="variables">
                 @if (!$canEdit)
