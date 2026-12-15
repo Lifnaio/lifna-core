@@ -4,6 +4,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\TeamService;
 use App\Services\WorkspaceSpendService;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\StripeClient;
 
 function fakeWorkspaceStripe(array $invoices = []): ArrayObject
@@ -224,3 +225,86 @@ test('billing shows an active Live plan subscription', function (): void {
         ->assertSee('Subscribed')
         ->assertSee('1 × £25.00');
 });
+
+test('the billing page lets its portal form redirect to Stripe', function (): void {
+    fakeWorkspaceStripe();
+
+    $csp = $this->actingAs(User::factory()->create())->get(route('workspace.billing'))
+        ->assertOk()
+        ->headers->get('Content-Security-Policy');
+
+    expect($csp)->toContain("form-action 'self' https://billing.stripe.com");
+});
+
+test('other pages keep form-action to Lifna only', function (): void {
+    $csp = $this->actingAs(User::factory()->create())->get(route('workspace.usage'))
+        ->headers->get('Content-Security-Policy');
+
+    expect($csp)->toContain("form-action 'self'")->not->toContain('billing.stripe.com');
+});
+
+test('the billing portal replaces a Stripe customer these keys do not know', function (): void {
+    $user = User::factory()->create(['stripe_id' => 'cus_from_test_mode']);
+    $calls = new ArrayObject;
+    $stripe = Mockery::mock(StripeClient::class);
+    $stripe->customers = new class($calls)
+    {
+        public function __construct(private ArrayObject $calls) {}
+
+        public function create(array $params): stdClass
+        {
+            $this->calls[] = ['customers.create', $params];
+
+            return (object) ['id' => 'cus_live'];
+        }
+    };
+    $stripe->billingPortal = (object) ['sessions' => new class($calls)
+    {
+        public function __construct(private ArrayObject $calls) {}
+
+        public function create(array $params): stdClass
+        {
+            $this->calls[] = ['portal.create', $params];
+            if ($params['customer'] === 'cus_from_test_mode') {
+                throw InvalidRequestException::factory("No such customer: 'cus_from_test_mode'", 400, null, null, null, 'resource_missing', 'customer');
+            }
+
+            return (object) ['url' => 'https://billing.stripe.com/p/session/live_123'];
+        }
+    }];
+    app()->instance(StripeClient::class, $stripe);
+
+    $this->actingAs($user)->post(route('workspace.billing.portal'))
+        ->assertRedirect('https://billing.stripe.com/p/session/live_123');
+
+    expect($user->fresh()->stripe_id)->toBe('cus_live')
+        ->and(array_column($calls->getArrayCopy(), 0))->toBe(['portal.create', 'customers.create', 'portal.create']);
+});
+
+test('the billing portal tells the person when Stripe refuses', function (string $stripeMessage, string $shown): void {
+    $user = User::factory()->create(['stripe_id' => 'cus_123']);
+    $stripe = Mockery::mock(StripeClient::class);
+    $stripe->billingPortal = (object) ['sessions' => new class($stripeMessage)
+    {
+        public function __construct(private string $message) {}
+
+        public function create(array $params): never
+        {
+            throw InvalidRequestException::factory($this->message, 400);
+        }
+    }];
+    app()->instance(StripeClient::class, $stripe);
+
+    $this->actingAs($user)->from(route('workspace.billing'))->post(route('workspace.billing.portal'))
+        ->assertRedirect(route('workspace.billing'))
+        ->assertSessionHas('error', $shown);
+})->with([
+    'portal not activated' => [
+        'No configuration provided and your live mode default configuration has not been created. Provide a configuration or create your default by saving your customer portal settings in live mode at https://dashboard.stripe.com/settings/billing/portal.',
+        'Card payments are not fully set up yet: the Stripe customer portal has not been activated. Please contact support.',
+    ],
+    'anything else' => [
+        'Invalid email address.',
+        'Stripe could not open the billing portal: Invalid email address.',
+    ],
+]);

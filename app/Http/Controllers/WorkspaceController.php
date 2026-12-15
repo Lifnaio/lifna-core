@@ -48,6 +48,10 @@ class WorkspaceController extends Controller
         // Cashier bills the person who owns each site, so this page is about their own subscription, across every team.
         $sites = $user->sites()->orderBy('name')->get();
 
+        // The portal form posts to us and we redirect to Stripe; form-action covers that redirect,
+        // and without this the browser drops it silently.
+        $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
+
         return view('workspace.billing', [
             'user' => $user,
             'summary' => $this->spend->summarise($sites),
@@ -67,7 +71,7 @@ class WorkspaceController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            return back()->with('error', 'We could not open the billing portal just now. Please try again in a minute.');
+            return redirect()->route('workspace.billing')->with('error', $billing->portalErrorMessage($e));
         }
 
         return redirect()->away($url);
