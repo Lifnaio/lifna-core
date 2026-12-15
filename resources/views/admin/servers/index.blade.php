@@ -7,7 +7,12 @@
 
     @if (!$podsEnabled)
         <x-alert tone="warning" title="Pods are turned off" class="mb-4">
-            Set <code class="font-mono">LIFNA_POD_ENABLED=true</code> to add Pods. Until then every site runs on this host.
+            Set <code class="font-mono">LIFNA_POD_ENABLED=true</code> to add Pods.
+            @if (\App\Services\LocalDocker::enabled())
+                Until then every site runs on this host.
+            @else
+                This host can't run sites, so no new site can be created until a Pod is connected.
+            @endif
         </x-alert>
     @endif
 

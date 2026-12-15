@@ -149,7 +149,7 @@
             <div class="flex items-center gap-3">
                 <iconify-icon icon="lucide:credit-card" class="text-xl text-amber-700 flex-shrink-0"></iconify-icon>
                 <span class="flex-1 text-sm text-slate-900">{{ $bannerCopy[0] }}</span>
-                <a href="{{ route('account.show') }}" class="text-sm font-medium underline whitespace-nowrap">Update billing</a>
+                <a href="{{ route('workspace.billing') }}" class="text-sm font-medium underline whitespace-nowrap">Update billing</a>
             </div>
         </x-card>
     @elseif($site->billing_status === 'billing_required')

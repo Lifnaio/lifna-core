@@ -1,0 +1,226 @@
+<?php
+
+use App\Models\Site;
+use App\Models\User;
+use App\Services\TeamService;
+use App\Services\WorkspaceSpendService;
+use Stripe\StripeClient;
+
+function fakeWorkspaceStripe(array $invoices = []): ArrayObject
+{
+    $calls = new ArrayObject;
+    $stripe = Mockery::mock(StripeClient::class);
+    $stripe->invoices = new class($invoices, $calls)
+    {
+        public function __construct(private readonly array $invoices, private ArrayObject $calls) {}
+
+        public function all(array $params): stdClass
+        {
+            $this->calls[] = ['invoices.all', $params];
+
+            return (object) ['data' => array_map(fn (array $invoice): stdClass => (object) $invoice, $this->invoices)];
+        }
+    };
+    $stripe->customers = new class($calls)
+    {
+        public function __construct(private ArrayObject $calls) {}
+
+        public function create(array $params): stdClass
+        {
+            $this->calls[] = ['customers.create', $params];
+
+            return (object) ['id' => 'cus_new'];
+        }
+    };
+    $stripe->billingPortal = (object) ['sessions' => new class($calls)
+    {
+        public function __construct(private ArrayObject $calls) {}
+
+        public function create(array $params): stdClass
+        {
+            $this->calls[] = ['portal.create', $params];
+
+            return (object) ['url' => 'https://billing.stripe.com/p/session/test_123'];
+        }
+    }];
+    app()->instance(StripeClient::class, $stripe);
+
+    return $calls;
+}
+
+test('the sidebar workspace section links to members, usage and spend, billing, integrations and help', function (): void {
+    $user = User::factory()->create();
+
+    $html = (string) $this->actingAs($user)->get(route('workspace.usage'))->assertOk()->getContent();
+
+    expect($html)
+        ->toContain('data-workspace-nav')
+        ->toContain('href="' . route('workspace.members') . '"')
+        ->toContain('href="' . route('workspace.usage') . '"')
+        ->toContain('href="' . route('workspace.billing') . '"')
+        ->toContain('href="' . route('account.show') . '#integrations"')
+        ->toContain('<span class="truncate">Usage and spend</span>')
+        ->toContain('<span class="truncate">Help and support</span>');
+    expect(preg_match_all('/href="' . preg_quote(route('workspace.usage'), '/') . '"\s+aria-current="page"/', $html))->toBe(2);
+});
+
+test('members in the personal space offers to create a team', function (): void {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get(route('workspace.members'))
+        ->assertOk()
+        ->assertSee('Invite people with a team')
+        ->assertSee(route('teams.create'), false);
+});
+
+test('members in a team goes to that team', function (): void {
+    $user = User::factory()->create();
+    $team = app(TeamService::class)->create($user, 'Acme');
+
+    $this->actingAs($user)->withSession(['current_team_id' => $team->id])
+        ->get(route('workspace.members'))
+        ->assertRedirect(route('teams.show', $team));
+});
+
+test('usage and spend covers the selected team sites and adds up their monthly cost', function (): void {
+    $user = User::factory()->create();
+    $team = app(TeamService::class)->create($user, 'Acme');
+    Site::factory()->for($user)->create(['name' => 'Personal blog', 'slug' => 'personal-blog']);
+    Site::factory()->for($user)->create([
+        'team_id' => $team->id,
+        'name' => 'Acme shop',
+        'slug' => 'acme-shop',
+        'billing_status' => 'active',
+        'storage_addon_blocks' => 1,
+        'meilisearch_enabled' => true,
+    ]);
+
+    $this->actingAs($user)->withSession(['current_team_id' => $team->id])
+        ->get(route('workspace.usage'))
+        ->assertOk()
+        ->assertSee('Acme shop')
+        ->assertDontSee('Personal blog')
+        ->assertSee('£40.00');
+});
+
+test('spend rows price live, trial and exempt sites differently', function (): void {
+    $user = User::factory()->create();
+    $spend = app(WorkspaceSpendService::class);
+
+    $live = $spend->siteRow(Site::factory()->for($user)->create(['billing_status' => 'active', 'visitor_addon_blocks' => 2]));
+    $trial = $spend->siteRow(Site::factory()->for($user)->create(['billing_status' => 'free', 'trial_ends_at' => now()->addDays(5)]));
+    $exempt = $spend->siteRow(Site::factory()->for($user)->create(['billing_status' => 'exempt', 'storage_addon_blocks' => 3]));
+    $pastDue = $spend->siteRow(Site::factory()->for($user)->create(['billing_status' => 'past_due']));
+
+    expect($live['plan_label'])->toBe('Live')
+        ->and($live['total_pence'])->toBe(2500 + 2 * 500)
+        ->and($trial['plan_label'])->toBe('Trial')
+        ->and($trial['total_pence'])->toBe(0)
+        ->and($exempt['plan_label'])->toBe('Included')
+        ->and($exempt['total_pence'])->toBe(0)
+        ->and($pastDue['plan_label'])->toBe('Payment due')
+        ->and($pastDue['total_pence'])->toBe(2500);
+});
+
+test('billing shows the card on file and every site the person owns, in any team', function (): void {
+    $user = User::factory()->create(['pm_type' => 'visa', 'pm_last_four' => '4242']);
+    $team = app(TeamService::class)->create($user, 'Acme');
+    Site::factory()->for($user)->create(['team_id' => $team->id, 'name' => 'Acme shop', 'billing_status' => 'active']);
+    Site::factory()->for($user)->create(['name' => 'Personal blog']);
+
+    $this->actingAs($user)->get(route('workspace.billing'))
+        ->assertOk()
+        ->assertSee('Visa ending 4242')
+        ->assertSee('Manage payment method')
+        ->assertSee('Acme shop')
+        ->assertSee('Personal blog')
+        ->assertSee('No invoices yet');
+});
+
+test('billing asks for a card when there is none', function (): void {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get(route('workspace.billing'))
+        ->assertOk()
+        ->assertSee('No card on file')
+        ->assertSee('Add payment method');
+});
+
+test('billing lists Stripe invoices', function (): void {
+    $user = User::factory()->create(['stripe_id' => 'cus_123']);
+    $calls = fakeWorkspaceStripe([[
+        'id' => 'in_1',
+        'number' => 'LIFNA-0001',
+        'created' => now()->setDate(2026, 12, 1)->timestamp,
+        'total' => 3000,
+        'currency' => 'gbp',
+        'status' => 'paid',
+        'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
+    ]]);
+
+    $this->actingAs($user)->get(route('workspace.billing'))
+        ->assertOk()
+        ->assertSee('LIFNA-0001')
+        ->assertSee('1 Dec 2026')
+        ->assertSee('£30.00')
+        ->assertSee('Paid')
+        ->assertSee('https://invoice.stripe.com/i/test', false);
+
+    expect($calls[0])->toBe(['invoices.all', ['customer' => 'cus_123', 'limit' => 12]]);
+});
+
+test('billing says so when Stripe invoices cannot be loaded', function (): void {
+    $user = User::factory()->create(['stripe_id' => 'cus_123']);
+    $stripe = Mockery::mock(StripeClient::class);
+    $stripe->invoices = new class
+    {
+        public function all(array $params): never
+        {
+            throw new RuntimeException('Stripe is down');
+        }
+    };
+    app()->instance(StripeClient::class, $stripe);
+
+    $this->actingAs($user)->get(route('workspace.billing'))
+        ->assertOk()
+        ->assertSee('We could not load your invoices from Stripe just now.');
+});
+
+test('the billing portal creates a Stripe customer when needed and returns to billing', function (): void {
+    $user = User::factory()->create();
+    $calls = fakeWorkspaceStripe();
+
+    $this->actingAs($user)->post(route('workspace.billing.portal'))
+        ->assertRedirect('https://billing.stripe.com/p/session/test_123');
+
+    expect($user->fresh()->stripe_id)->toBe('cus_new')
+        ->and($calls[1])->toBe(['portal.create', ['customer' => 'cus_new', 'return_url' => route('workspace.billing')]]);
+});
+
+test('the billing portal is unavailable without Stripe keys', function (): void {
+    config(['cashier.secret' => null]);
+
+    $this->actingAs(User::factory()->create())->post(route('workspace.billing.portal'))->assertNotFound();
+});
+
+test('workspace pages need a signed-in person', function (): void {
+    $this->get(route('workspace.usage'))->assertRedirect(route('login'));
+    $this->get(route('workspace.billing'))->assertRedirect(route('login'));
+});
+
+test('billing shows an active Live plan subscription', function (): void {
+    $user = User::factory()->create(['pm_type' => 'visa', 'pm_last_four' => '4242']);
+    Site::factory()->for($user)->create(['billing_status' => 'active']);
+    $user->subscriptions()->create([
+        'type' => 'default',
+        'stripe_id' => 'sub_123',
+        'stripe_status' => 'active',
+        'stripe_price' => 'price_live',
+        'quantity' => 1,
+    ]);
+
+    $this->actingAs($user)->get(route('workspace.billing'))
+        ->assertOk()
+        ->assertSee('Subscribed')
+        ->assertSee('1 × £25.00');
+});
