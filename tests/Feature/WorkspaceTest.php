@@ -12,7 +12,7 @@ function fakeWorkspaceStripe(array $invoices = []): ArrayObject
     $stripe = Mockery::mock(StripeClient::class);
     $stripe->invoices = new class($invoices, $calls)
     {
-        public function __construct(private array $invoices, private ArrayObject $calls) {}
+        public function __construct(private readonly array $invoices, private ArrayObject $calls) {}
 
         public function all(array $params): stdClass
         {
