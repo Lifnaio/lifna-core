@@ -63,6 +63,12 @@ class SiteController extends Controller
             }
         }
 
+        $dedicatedServers = Server::where('user_id', auth()->id())
+            ->where('status', '!=', 'revoked')
+            ->withCount('environments')
+            ->orderBy('name')
+            ->get();
+
         return view('sites.create', [
             'isFirstSite' => $isFirstSite,
             'githubRepositories' => $githubRepositories,
@@ -70,13 +76,16 @@ class SiteController extends Controller
             'githubInstallUrl' => $this->github->installUrl(),
             'phpVersions' => Site::phpVersionsForNewSites(),
             'starters' => Site::starters(),
-            'githubImportRefusal' => $this->placement->newSiteRefusal('github'),
+            'sharedRefusals' => [
+                'new' => $this->placement->newSiteRefusal('new'),
+                'github' => $this->placement->newSiteRefusal('github'),
+            ],
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
-            'dedicatedServers' => Server::where('user_id', auth()->id())
-                ->where('status', '!=', 'revoked')
-                ->withCount('environments')
-                ->orderBy('name')
-                ->get(),
+            'dedicatedServers' => $dedicatedServers,
+            'githubReadyServerIds' => $dedicatedServers
+                ->filter(fn (Server $server): bool => $this->placement->serverCanHost($server, 'github'))
+                ->pluck('id')
+                ->all(),
             'dedicatedFromPence' => $this->dedicatedFromPence(),
         ]);
     }
@@ -136,7 +145,7 @@ class SiteController extends Controller
 
         $refusal = $this->placement->newSiteRefusal($validated['type'], $dedicated);
         if ($refusal !== null) {
-            return back()->withInput()->withErrors(['starter' => $refusal]);
+            return back()->withInput()->withErrors([$dedicated instanceof Server ? 'server_id' : 'hosting' => $refusal]);
         }
 
         $gitRemoteUrl = null;

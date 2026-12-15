@@ -40,10 +40,16 @@ class PodPlacementService
         if ($this->hasRoomForNewSites()) {
             return $this->hasRoomForNewSites($required)
                 ? null
-                : 'Sites from a git repository can\'t be hosted yet. Start from a Drupal starter instead.';
+                : 'Shared hosting can\'t take sites from a git repository yet. Choose a dedicated server instead.';
         }
 
-        return 'No server is ready to host new sites yet. An administrator needs to add a Pod on the Servers page.';
+        return 'Shared hosting has no server ready for new sites yet. Choose a dedicated server, or ask an administrator to add a Pod on the Servers page.';
+    }
+
+    /** Whether the customer's dedicated server can take a new site of this type right now. */
+    public function serverCanHost(Server $server, string $type): bool
+    {
+        return $this->newSiteRefusal($type, $server) === null;
     }
 
     /**
