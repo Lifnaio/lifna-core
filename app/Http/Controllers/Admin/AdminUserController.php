@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\InterestRegistration;
 use App\Models\User;
-use App\Services\BillingExemptionService;
 use App\Services\DeletionService;
 use App\Services\PasswordPolicy;
 use Illuminate\Http\RedirectResponse;
@@ -36,7 +35,6 @@ class AdminUserController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'company_name' => ['nullable', 'string', 'max:255'],
             'account_type' => ['required', Rule::in(['customer', 'agency', 'admin'])],
-            'billing_exempt' => ['boolean'],
             'password' => $passwordPolicy->rules(required: false),
         ]);
 
@@ -48,7 +46,6 @@ class AdminUserController extends Controller
             'password' => Hash::make($temporaryPassword),
             'account_type' => $validated['account_type'],
             'company_name' => $validated['company_name'] ?? null,
-            'billing_exempt' => (bool) ($validated['billing_exempt'] ?? false),
             'email_verified_at' => now(),
             'terms_accepted_at' => now(),
             'privacy_accepted_at' => now(),
@@ -147,20 +144,6 @@ class AdminUserController extends Controller
         return redirect()
             ->route('admin.users')
             ->with('success', "Unblocked {$user->email}.");
-    }
-
-    public function updateBillingExemption(Request $request, User $user, BillingExemptionService $billingExemptions): RedirectResponse
-    {
-        $validated = $request->validate([
-            'billing_exempt' => ['required', 'boolean'],
-        ]);
-
-        $billingExemptions->set($user, (bool) $validated['billing_exempt']);
-        $state = $user->fresh()->isBillingExempt() ? 'marked no billing' : 'returned to standard billing';
-
-        return redirect()
-            ->route('admin.users')
-            ->with('success', "{$user->email} has been {$state}.");
     }
 
     public function confirmDelete(Request $request, User $user): View|RedirectResponse

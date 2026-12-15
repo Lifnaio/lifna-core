@@ -1,5 +1,5 @@
 <x-app-layout title="Users (Admin)">
-    @php($createFields = ['name', 'email', 'company_name', 'account_type', 'password', 'billing_exempt'])
+    @php($createFields = ['name', 'email', 'company_name', 'account_type', 'password'])
     @php($openAddUser = collect($createFields)->contains(fn($field) => $errors->has($field)))
 
     <x-page-header title="Users" subtitle="Create accounts, block access, and reset temporary passwords." icon="lucide:users">
@@ -36,7 +36,6 @@
                         <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">User</th>
                         <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
                         <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Type</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Billing</th>
                         <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Agency</th>
                         <th class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Sites</th>
                         <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Joined</th>
@@ -81,13 +80,6 @@
                                     {{ ucfirst($user->account_type) }}
                                 </x-badge>
                             </td>
-                            <td class="whitespace-nowrap px-5 py-3">
-                                @if ($user->isBillingExempt())
-                                    <x-badge tone="success" icon="lucide:badge-pound-sterling">No billing</x-badge>
-                                @else
-                                    <x-badge tone="neutral" icon="lucide:credit-card">Standard</x-badge>
-                                @endif
-                            </td>
                             <td class="px-5 py-3 text-sm">
                                 @if ($agency)
                                     <p class="whitespace-nowrap font-medium text-slate-700">{{ $agency->name }}</p>
@@ -122,21 +114,6 @@
                                                 class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50">
                                                 <iconify-icon icon="lucide:key-round" class="text-base text-slate-500"></iconify-icon>
                                                 Set temporary password
-                                            </button>
-                                        </form>
-                                        <form method="POST" action="{{ route('admin.users.billing-exemption', $user) }}">
-                                            @csrf
-                                            @method('PATCH')
-                                            <input type="hidden" name="billing_exempt" value="{{ $user->isBillingExempt() ? '0' : '1' }}">
-                                            <button type="submit"
-                                                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50">
-                                                @if ($user->isBillingExempt())
-                                                    <iconify-icon icon="lucide:credit-card" class="text-base text-slate-500"></iconify-icon>
-                                                    Switch to standard billing
-                                                @else
-                                                    <iconify-icon icon="lucide:badge-pound-sterling" class="text-base text-slate-500"></iconify-icon>
-                                                    Switch to no billing
-                                                @endif
                                             </button>
                                         </form>
                                         @if (!$isSelf)
@@ -233,14 +210,6 @@
                     @enderror
                     <x-password-strength for="password" />
                 </div>
-                <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50">
-                    <input type="checkbox" name="billing_exempt" value="1" @checked(old('billing_exempt'))
-                        class="mt-0.5 rounded border-slate-300 text-purple-600 shadow-sm focus:ring-purple-500">
-                    <span>
-                        <span class="block text-sm font-medium text-slate-900">No billing</span>
-                        <span class="block text-xs text-slate-500">Their sites run without a plan or card on file.</span>
-                    </span>
-                </label>
             </div>
 
             <div class="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-6 py-4">

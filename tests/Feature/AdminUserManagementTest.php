@@ -47,78 +47,16 @@ test('admin can create a user from the users screen', function (): void {
     expect($user->hasRole('customer'))->toBeTrue();
 });
 
-test('admin can create a billing exempt user', function (): void {
+test('admin users screen no longer offers per-user billing', function (): void {
     $admin = adminUser();
-
-    $this->actingAs($admin)->post(route('admin.users.store'), [
-        'name' => 'Free Customer',
-        'email' => 'free@example.com',
-        'company_name' => 'Free Co',
-        'account_type' => 'customer',
-        'billing_exempt' => '1',
-    ])->assertRedirect(route('admin.users'));
-
-    $user = User::where('email', 'free@example.com')->first();
-
-    expect($user->isBillingExempt())->toBeTrue();
-});
-
-test('admin can mark an existing user no billing and apply it to their sites', function (): void {
-    $admin = adminUser();
-    $user = User::factory()->create(['billing_exempt' => false]);
-    $site = Site::factory()->create([
-        'user_id' => $user->id,
-        'billing_status' => 'active',
-        'billing_started_at' => now(),
-    ]);
-
-    $this->actingAs($admin)
-        ->patch(route('admin.users.billing-exemption', $user), ['billing_exempt' => '1'])
-        ->assertRedirect(route('admin.users'));
-
-    expect($user->fresh()->isBillingExempt())->toBeTrue();
-    expect($site->fresh()->billing_status)->toBe('exempt');
-    expect($site->fresh()->billing_started_at)->toBeNull();
-});
-
-test('admin can return an exempt user to standard billing', function (): void {
-    $admin = adminUser();
-    $user = User::factory()->create(['billing_exempt' => true]);
-    $site = Site::factory()->create([
-        'user_id' => $user->id,
-        'billing_status' => 'exempt',
-        'custom_domain' => 'www.example.com',
-        'status' => 'active',
-        'trial_ends_at' => null,
-    ]);
-
-    $this->actingAs($admin)
-        ->patch(route('admin.users.billing-exemption', $user), ['billing_exempt' => '0'])
-        ->assertRedirect(route('admin.users'));
-
-    $site->refresh();
-
-    expect($user->fresh()->isBillingExempt())->toBeFalse();
-    expect($site->billing_status)->toBe('free');
-    expect($site->status)->toBe('billing_required');
-    expect($site->trial_ends_at)->not->toBeNull();
-});
-
-test('admin users screen offers the billing switch from the row actions menu', function (): void {
-    $admin = adminUser();
-    $exempt = User::factory()->create(['email' => 'exempt@example.com', 'billing_exempt' => true]);
-    $standard = User::factory()->create(['email' => 'standard@example.com', 'billing_exempt' => false]);
+    User::factory()->create(['email' => 'customer@example.com']);
 
     $this->actingAs($admin)
         ->get(route('admin.users'))
         ->assertOk()
-        ->assertSee('data-user-actions', false)
-        ->assertSee('Actions for exempt@example.com', false)
-        ->assertSee(route('admin.users.billing-exemption', $exempt), false)
-        ->assertSee(route('admin.users.billing-exemption', $standard), false)
-        ->assertSee('Switch to standard billing')
-        ->assertSee('Switch to no billing')
-        ->assertDontSee('role="switch"', false);
+        ->assertSee('Actions for customer@example.com', false)
+        ->assertDontSee('Switch to no billing')
+        ->assertDontSee('name="billing_exempt"', false);
 });
 
 test('admin users screen hides the add user form behind a button', function (): void {

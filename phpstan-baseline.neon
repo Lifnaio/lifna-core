@@ -2413,12 +2413,6 @@ parameters:
 			path: app/Models/ShellSession.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$billing_exempt\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Site.php
-
-		-
 			message: '#^Binary operation "\." between ''\:'' and mixed results in an error\.$#'
 			identifier: binaryOp.invalid
 			count: 1

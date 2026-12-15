@@ -3,41 +3,41 @@
 namespace App\Services;
 
 use App\Models\Site;
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 class BillingExemptionService
 {
-    public function set(User $user, bool $exempt): void
-    {
-        DB::transaction(function () use ($user, $exempt): void {
-            $user->forceFill(['billing_exempt' => $exempt])->save();
+    public function __construct(private readonly BillingService $billing) {}
 
+    public function set(Site $site, bool $exempt): void
+    {
+        if ($exempt === $site->isBillingExempt()) {
+            return;
+        }
+
+        DB::transaction(function () use ($site, $exempt): void {
             if ($exempt) {
-                $user->sites()
-                    ->where('billing_status', '!=', 'exempt')
-                    ->update([
-                        'billing_status' => 'exempt',
-                        'billing_started_at' => null,
-                        'payment_failed_at' => null,
-                    ]);
+                $site->update([
+                    'billing_status' => 'exempt',
+                    'billing_started_at' => null,
+                    'payment_failed_at' => null,
+                ]);
+
+                if ($site->status === 'billing_required') {
+                    $site->update(['status' => 'active']);
+                }
 
                 return;
             }
 
-            $user->sites()
-                ->where('billing_status', 'exempt')
-                ->get()
-                ->each(function (Site $site): void {
-                    $site->update([
-                        'billing_status' => 'free',
-                        'trial_ends_at' => $site->trial_ends_at ?? now(),
-                    ]);
+            $site->update([
+                'billing_status' => 'free',
+                'trial_ends_at' => $site->trial_ends_at ?? now(),
+            ]);
 
-                    if (app(BillingService::class)->checkBillingRequired($site->fresh(['user']))) {
-                        $site->update(['status' => 'billing_required']);
-                    }
-                });
+            if ($this->billing->checkBillingRequired($site->fresh())) {
+                $site->update(['status' => 'billing_required']);
+            }
         });
     }
 }

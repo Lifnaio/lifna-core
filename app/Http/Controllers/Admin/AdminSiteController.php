@@ -7,6 +7,7 @@ use App\Models\Agency;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
+use App\Services\BillingExemptionService;
 use App\Services\DeletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,6 +54,20 @@ class AdminSiteController extends Controller
         ];
 
         return view('admin.sites.index', ['sites' => $sites, 'stats' => $stats]);
+    }
+
+    public function updateBillingExemption(Request $request, Site $site, BillingExemptionService $billingExemptions): RedirectResponse
+    {
+        $validated = $request->validate([
+            'billing_exempt' => ['required', 'boolean'],
+        ]);
+
+        $billingExemptions->set($site, (bool) $validated['billing_exempt']);
+        $state = $site->fresh()->isBillingExempt() ? 'is now free' : 'is back on standard billing';
+
+        return redirect()
+            ->back(fallback: route('admin.sites'))
+            ->with('success', "{$site->name} {$state}.");
     }
 
     public function confirmDelete(Site $site): View

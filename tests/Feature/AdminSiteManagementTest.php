@@ -122,3 +122,83 @@ test('non admins cannot access the system sites screen', function (): void {
         ->get(route('admin.sites'))
         ->assertForbidden();
 });
+
+test('admin can make a site free', function (): void {
+    $admin = adminSiteManager();
+    $site = Site::factory()->create([
+        'billing_status' => 'active',
+        'billing_started_at' => now(),
+        'status' => 'billing_required',
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.sites.billing-exemption', $site), ['billing_exempt' => '1'])
+        ->assertRedirect(route('admin.sites'))
+        ->assertSessionHas('success');
+
+    $site->refresh();
+
+    expect($site->isBillingExempt())->toBeTrue();
+    expect($site->billing_status)->toBe('exempt');
+    expect($site->billing_started_at)->toBeNull();
+    expect($site->status)->toBe('active');
+});
+
+test('making one site free leaves the owner\'s other sites billed', function (): void {
+    $admin = adminSiteManager();
+    $owner = User::factory()->create();
+    $free = Site::factory()->for($owner)->create(['billing_status' => 'active']);
+    $paid = Site::factory()->for($owner)->create(['billing_status' => 'active']);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.sites.billing-exemption', $free), ['billing_exempt' => '1']);
+
+    expect($free->fresh()->billing_status)->toBe('exempt');
+    expect($paid->fresh()->billing_status)->toBe('active');
+});
+
+test('admin can return a free site to standard billing', function (): void {
+    $admin = adminSiteManager();
+    $site = Site::factory()->create([
+        'billing_status' => 'exempt',
+        'custom_domain' => 'www.example.com',
+        'status' => 'active',
+        'trial_ends_at' => null,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.sites.billing-exemption', $site), ['billing_exempt' => '0'])
+        ->assertRedirect(route('admin.sites'));
+
+    $site->refresh();
+
+    expect($site->billing_status)->toBe('free');
+    expect($site->status)->toBe('billing_required');
+    expect($site->trial_ends_at)->not->toBeNull();
+});
+
+test('admin sites screen offers the free switch per site', function (): void {
+    $admin = adminSiteManager();
+    $free = Site::factory()->create(['billing_status' => 'exempt']);
+    $paid = Site::factory()->create(['billing_status' => 'active']);
+
+    $this->actingAs($admin)
+        ->get(route('admin.sites'))
+        ->assertOk()
+        ->assertSee(route('admin.sites.billing-exemption', $free), false)
+        ->assertSee(route('admin.sites.billing-exemption', $paid), false)
+        ->assertSee('Make free')
+        ->assertSee('Charge normally')
+        ->assertSee('No billing');
+});
+
+test('non admins cannot make a site free', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active']);
+
+    $this->actingAs($user)
+        ->patch(route('admin.sites.billing-exemption', $site), ['billing_exempt' => '1'])
+        ->assertForbidden();
+
+    expect($site->fresh()->billing_status)->toBe('active');
+});

@@ -161,7 +161,7 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3 align-top">
-                                <x-badge :tone="$billingTone">{{ str_replace('_', ' ', $site->billing_status) }}</x-badge>
+                                <x-badge :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
                                 <p class="mt-2 text-xs text-slate-500">{{ $site->php_version }} · MariaDB</p>
                             </td>
                             <td class="px-5 py-3 align-top text-xs text-slate-500">
@@ -171,6 +171,16 @@
                             <td class="px-5 py-3 align-top">
                                 <div class="flex flex-wrap justify-end gap-2">
                                     <x-button :href="route('sites.show', $site->slug)" size="sm" variant="secondary" icon="lucide:external-link">View</x-button>
+                                    <form method="POST" action="{{ route('admin.sites.billing-exemption', $site) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="billing_exempt" value="{{ $site->isBillingExempt() ? '0' : '1' }}">
+                                        @if ($site->isBillingExempt())
+                                            <x-button size="sm" variant="secondary" icon="lucide:credit-card">Charge normally</x-button>
+                                        @else
+                                            <x-button size="sm" variant="secondary" icon="lucide:badge-pound-sterling">Make free</x-button>
+                                        @endif
+                                    </form>
                                     <x-button :href="route('admin.sites.confirm-delete', $site)" size="sm" variant="danger" icon="lucide:trash-2">Delete</x-button>
                                 </div>
                             </td>
