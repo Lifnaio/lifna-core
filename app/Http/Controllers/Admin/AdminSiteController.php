@@ -63,7 +63,7 @@ class AdminSiteController extends Controller
         ]);
 
         $billingExemptions->set($site, (bool) $validated['billing_exempt']);
-        $state = $site->fresh()->isBillingExempt() ? 'is now free' : 'is back on standard billing';
+        $state = $site->refresh()->isBillingExempt() ? 'is now free' : 'is back on standard billing';
 
         return redirect()
             ->back(fallback: route('admin.sites'))

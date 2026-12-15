@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 test('moving billing exemption to sites makes exempt owners\' sites free and drops the user flag', function (): void {
-    $migration = require database_path('migrations/2026_12_15_110000_move_billing_exemption_to_sites.php');
+    $migration = require database_path('migrations/2026_12_15_120000_move_billing_exemption_to_sites.php');
     $migration->down();
 
     $exemptOwner = User::factory()->create();
