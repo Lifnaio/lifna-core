@@ -136,6 +136,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
 
     // Customers' own servers
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
+    Route::get('/servers/create', [ServerController::class, 'create'])->name('servers.create');
     Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
@@ -330,7 +331,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
+        Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');
         Route::post('/servers', [AdminServerController::class, 'store'])->name('servers.store');
+        Route::post('/servers/{server}/approve', [AdminServerController::class, 'approve'])->name('servers.approve');
         Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');

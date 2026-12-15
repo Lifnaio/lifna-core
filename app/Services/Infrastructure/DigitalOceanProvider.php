@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Infrastructure;
+
+use App\Models\Server;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+class DigitalOceanProvider implements ServerProvider
+{
+    // DigitalOcean region slugs carry no country, so map the city prefix to one for the picker.
+    private const COUNTRIES = [
+        'lon' => 'GB', 'ams' => 'NL', 'fra' => 'DE', 'nyc' => 'US', 'sfo' => 'US', 'atl' => 'US',
+        'tor' => 'CA', 'sgp' => 'SG', 'blr' => 'IN', 'syd' => 'AU',
+    ];
+
+    public function createServer(Server $server, string $cloudInit, array $options = []): ProvisionedServer
+    {
+        $size = $options['server_type'] ?? config()->string('lifna.digitalocean.default_size');
+        $region = $options['location'] ?? config()->string('lifna.digitalocean.default_region');
+        $sshKeys = array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.digitalocean.ssh_keys')))));
+
+        $payload = [
+            'name' => 'lifna-' . $server->slug,
+            'region' => $region,
+            'size' => $size,
+            'image' => config()->string('lifna.digitalocean.image'),
+            'user_data' => $cloudInit,
+            'ipv6' => true,
+            'tags' => ['lifna-pod', 'lifna-server-' . $server->id],
+        ];
+        if ($sshKeys !== []) {
+            $payload['ssh_keys'] = $sshKeys;
+        }
+        if ($options['backups'] ?? false) {
+            $payload['backups'] = true;
+            $payload['backup_policy'] = ['plan' => 'daily', 'hour' => 2];
+        }
+
+        $response = $this->client()->post('/droplets', $payload);
+        $this->assertOk($response, 'create the droplet');
+
+        $id = $response->json('droplet.id');
+        if (! is_int($id) && ! is_string($id)) {
+            throw new ServerProviderException('DigitalOcean returned no droplet id.');
+        }
+
+        // A new droplet has no addresses until it boots; addresses() picks them up afterwards.
+        return new ProvisionedServer(providerServerId: (string) $id, location: $region, serverType: $size, ipv4: null, ipv6: null);
+    }
+
+    public function destroyServer(Server $server): void
+    {
+        if ($server->provider_server_id === null) {
+            return;
+        }
+
+        $response = $this->client()->delete('/droplets/' . rawurlencode($server->provider_server_id));
+        if ($response->status() === 404) {
+            return;
+        }
+        $this->assertOk($response, 'delete the droplet');
+    }
+
+    /** @return array{ipv4: ?string, ipv6: ?string} */
+    public function addresses(Server $server): array
+    {
+        if ($server->provider_server_id === null) {
+            return ['ipv4' => null, 'ipv6' => null];
+        }
+        $response = $this->client()->get('/droplets/' . rawurlencode($server->provider_server_id));
+        $this->assertOk($response, 'look up the droplet');
+
+        $find = function (string $version) use ($response): ?string {
+            foreach ((array) $response->json("droplet.networks.{$version}", []) as $network) {
+                if (is_array($network) && ($network['type'] ?? null) === 'public' && is_string($network['ip_address'] ?? null)) {
+                    return $network['ip_address'];
+                }
+            }
+
+            return null;
+        };
+
+        return ['ipv4' => $find('v4'), 'ipv6' => $find('v6')];
+    }
+
+    public function configured(): bool
+    {
+        $token = config('lifna.digitalocean.api_token');
+
+        return is_string($token) && $token !== '';
+    }
+
+    public function catalogue(): array
+    {
+        return Cache::remember('lifna.digitalocean.catalogue', now()->addHour(), function (): array {
+            $regions = $this->client()->get('/regions', ['per_page' => 200]);
+            $this->assertOk($regions, 'list regions');
+            $sizes = $this->client()->get('/sizes', ['per_page' => 200]);
+            $this->assertOk($sizes, 'list sizes');
+
+            $locationRows = [];
+            foreach ((array) $regions->json('regions', []) as $row) {
+                if (! is_array($row) || ! is_string($row['slug'] ?? null) || ($row['available'] ?? false) !== true) {
+                    continue;
+                }
+                $locationRows[] = [
+                    'name' => $row['slug'],
+                    'city' => trim((string) preg_replace('/\s+\d+$/', '', is_string($row['name'] ?? null) ? $row['name'] : $row['slug'])),
+                    'country' => self::COUNTRIES[substr($row['slug'], 0, 3)] ?? '',
+                ];
+            }
+
+            $typeRows = [];
+            foreach ((array) $sizes->json('sizes', []) as $row) {
+                // Only the standard Basic (shared vCPU) and General Purpose (dedicated vCPU) plans, to keep the picker short.
+                if (! is_array($row) || ! is_string($row['slug'] ?? null) || ($row['available'] ?? false) !== true
+                    || ! preg_match('/^(s|g)-\d+vcpu-\d+gb$/', $row['slug'])) {
+                    continue;
+                }
+                $price = is_numeric($row['price_monthly'] ?? null) ? number_format((float) $row['price_monthly'], 2, '.', '') : null;
+                $typeRows[] = [
+                    'name' => $row['slug'],
+                    // Slugs like s-4vcpu-8gb repeat the specs, so show the plan family instead.
+                    'label' => str_starts_with($row['slug'], 'g-') ? 'General' : 'Basic',
+                    'cores' => is_numeric($row['vcpus'] ?? null) ? (int) $row['vcpus'] : 0,
+                    'memory_gb' => is_numeric($row['memory'] ?? null) ? round((float) $row['memory'] / 1024, 1) : 0.0,
+                    'disk_gb' => is_numeric($row['disk'] ?? null) ? (int) $row['disk'] : 0,
+                    'architecture' => 'x86',
+                    'family' => str_starts_with($row['slug'], 'g-') ? 'Dedicated vCPU' : 'Shared vCPU',
+                    'monthly_usd' => $price === null ? [] : array_fill_keys(array_filter((array) ($row['regions'] ?? []), is_string(...)), $price),
+                ];
+            }
+            usort($typeRows, fn (array $a, array $b): int => [$a['cores'], $a['memory_gb']] <=> [$b['cores'], $b['memory_gb']]);
+
+            return ['locations' => $locationRows, 'server_types' => $typeRows];
+        });
+    }
+
+    private function client(): PendingRequest
+    {
+        $token = config('lifna.digitalocean.api_token');
+        if (! is_string($token) || $token === '') {
+            throw new ServerProviderException('LIFNA_DIGITALOCEAN_API_TOKEN is not set.');
+        }
+
+        return Http::baseUrl(config()->string('lifna.digitalocean.api_url'))
+            ->withToken($token)
+            ->acceptJson()
+            ->timeout(30);
+    }
+
+    private function assertOk(Response $response, string $what): void
+    {
+        if ($response->successful()) {
+            return;
+        }
+        $message = $response->json('message');
+        $code = $response->json('id');
+        throw new ServerProviderException(sprintf(
+            'DigitalOcean could not %s (%d %s): %s',
+            $what,
+            $response->status(),
+            is_string($code) ? $code : 'error',
+            is_string($message) ? $message : 'no details',
+        ));
+    }
+}

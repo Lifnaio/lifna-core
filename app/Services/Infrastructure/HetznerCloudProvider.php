@@ -9,6 +9,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class HetznerCloudProvider implements ServerProvider
 {
@@ -38,6 +39,10 @@ class HetznerCloudProvider implements ServerProvider
         $id = $response->json('server.id');
         if (! is_int($id) && ! is_string($id)) {
             throw new ServerProviderException('Hetzner returned no server id.');
+        }
+        // The server already exists, so a refused backup switch is logged rather than failing the create.
+        if (($options['backups'] ?? false) && ! $this->client()->post("/servers/{$id}/actions/enable_backup")->successful()) {
+            Log::warning('Hetzner refused to turn on backups', ['server' => $server->slug, 'provider_id' => $id]);
         }
         $ipv4 = $response->json('server.public_net.ipv4.ip');
         $ipv6 = $response->json('server.public_net.ipv6.ip');
@@ -114,6 +119,7 @@ class HetznerCloudProvider implements ServerProvider
                     'memory_gb' => $this->number($row['memory'] ?? null),
                     'disk_gb' => (int) $this->number($row['disk'] ?? null),
                     'architecture' => $this->text($row['architecture'] ?? null) ?: 'x86',
+                    'family' => str_starts_with($row['name'], 'ccx') ? 'Dedicated vCPU' : 'Shared vCPU',
                     'monthly_eur' => $prices,
                 ];
             }

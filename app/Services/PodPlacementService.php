@@ -10,8 +10,9 @@ use App\Models\Site;
 use Illuminate\Support\Collection;
 
 /**
- * Chooses the Pod a new environment should run on, from the roles operators gave their Pods.
- * Returns null when no Pod fits, so the environment stays on Core's own host.
+ * Chooses the Pod a new environment should run on: the customer's own server for a dedicated site,
+ * otherwise Lifna's shared Pods by the roles operators gave them. Returns null when no Pod fits,
+ * so the environment stays on Core's own host.
  */
 class PodPlacementService
 {
@@ -21,15 +22,18 @@ class PodPlacementService
      * Why a new site can't be created on this Core, or null when it can. A Core without Docker
      * (Laravel Cloud) can only host sites on Pods, and Pods can't run git-based sites yet.
      */
-    public function newSiteRefusal(string $type): ?string
+    public function newSiteRefusal(string $type, ?Server $dedicated = null): ?string
     {
+        if ($dedicated instanceof Server && ! $dedicated->canHostNewSites()) {
+            return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Active.";
+        }
         if (LocalDocker::enabled()) {
             return null;
         }
         if ($type !== 'new') {
             return 'Sites from a git repository can\'t be hosted yet. Start from a Drupal starter instead.';
         }
-        if (! $this->hasRoomForNewSites()) {
+        if (! $dedicated instanceof Server && ! $this->hasRoomForNewSites()) {
             return 'No server is ready to host new sites yet. An administrator needs to add a Pod on the Servers page.';
         }
 
@@ -42,7 +46,7 @@ class PodPlacementService
         return LocalDocker::enabled() ? 'mariadb' : 'sqlite';
     }
 
-    private function hasRoomForNewSites(): bool
+    public function hasRoomForNewSites(): bool
     {
         return config('lifna.pod.enabled')
             && Server::where('provider', '!=', 'local')
@@ -52,7 +56,7 @@ class PodPlacementService
                 ->whereNull('agency_id')
                 ->whereIn('pool', ['production', 'shared'])
                 ->get()
-                ->contains(fn (Server $server): bool => in_array('environment.ensure@1', $server->capabilities ?? [], true));
+                ->contains(fn (Server $server): bool => $server->canHostNewSites());
     }
 
     public function choose(Environment $env): ?Server
@@ -62,21 +66,28 @@ class PodPlacementService
             return null;
         }
 
+        // A dedicated site lives only on the server its owner picked, never on the shared pool.
+        if ($site->isDedicated()) {
+            $server = $site->server;
+
+            return $server instanceof Server && $server->canHostNewSites() && $server->acceptsSite($site) ? $server : null;
+        }
+
         $pools = $env->type === 'production' ? ['production', 'shared'] : ['preview', 'shared'];
         /** @var Collection<int, Server> $candidates */
         $candidates = Server::where('provider', '!=', 'local')
             ->where('status', 'active')
             ->whereNull('revoked_at')
             ->whereIn('pool', $pools)
+            ->whereNull('user_id')
+            ->whereNull('agency_id')
             ->withCount('environments')
             ->get()
-            ->filter(fn (Server $server): bool => $server->acceptsSite($site)
-                && in_array('environment.ensure@1', $server->capabilities ?? [], true));
+            ->filter(fn (Server $server): bool => $server->canHostNewSites());
 
-        // A customer's own Pod comes first, then the role made for this kind of environment,
-        // then whichever has the fewest environments and the most free memory.
+        // The role made for this kind of environment comes first, then whichever has the fewest
+        // environments and the most free memory.
         return $candidates->sortBy([
-            fn (Server $a, Server $b): int => $b->isCustomerOwned() <=> $a->isCustomerOwned(),
             fn (Server $a, Server $b): int => ($a->pool === 'shared') <=> ($b->pool === 'shared'),
             fn (Server $a, Server $b): int => $a->environments_count <=> $b->environments_count,
             fn (Server $a, Server $b): int => ($a->usagePercent('memory') ?? 100) <=> ($b->usagePercent('memory') ?? 100),

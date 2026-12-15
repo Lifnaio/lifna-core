@@ -65,11 +65,14 @@ test('the page is closed while pods are off', function (): void {
     $this->actingAs($this->user)->post(route('servers.store'), ['name' => 'x', 'pool' => 'shared', 'owner' => 'me'])->assertNotFound();
 });
 
-test('a customer\'s own server runs only their sites and is chosen first for them', function (): void {
+test('a customer\'s own server runs only the sites they put on it', function (): void {
     $mine = Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1', 'environment.health@1']]);
-    Server::factory()->create(['pool' => 'production', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
+    $sharedPod = Server::factory()->create(['pool' => 'production', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
 
-    $own = Environment::factory()->for(Site::factory()->create(['user_id' => $this->user->id, 'db_driver' => 'sqlite']))->create(['type' => 'production', 'server_path' => null]);
+    $own = Environment::factory()->for(Site::factory()->create(['user_id' => $this->user->id, 'db_driver' => 'sqlite', 'hosting' => 'dedicated', 'server_id' => $mine->id]))->create(['type' => 'production', 'server_path' => null]);
+    $ownShared = Environment::factory()->for(Site::factory()->create(['user_id' => $this->user->id, 'db_driver' => 'sqlite']))->create(['type' => 'production', 'server_path' => null]);
+    expect(app(PodPlacementService::class)->choose($ownShared)?->id)->toBe($sharedPod->id);
+
     $theirs = Environment::factory()->for(Site::factory()->create(['db_driver' => 'sqlite']))->create(['type' => 'preview', 'server_path' => null]);
 
     expect(app(PodPlacementService::class)->choose($own)?->id)->toBe($mine->id)

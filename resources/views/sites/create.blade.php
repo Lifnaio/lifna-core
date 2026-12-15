@@ -19,6 +19,13 @@
     $selectedGithubRepository = old('github_repository');
     $selectedPhp = old('php_version', config('lifna.default_php_version'));
     $readyForDetails = $selectedStarter !== 'github' || ($githubConnected && filled($selectedGithubRepository));
+    $podsEnabled = $podsEnabled ?? false;
+    $dedicatedServers = $dedicatedServers ?? collect();
+    $dedicatedFromPence = $dedicatedFromPence ?? null;
+    $selectedHosting = old('hosting', request()->query('hosting') === 'dedicated' && $podsEnabled ? 'dedicated' : 'shared');
+    $readyServers = $dedicatedServers->filter(fn ($server) => $server->canHostNewSites());
+    $selectedServer = (int) old('server_id', $readyServers->count() === 1 ? $readyServers->first()->id : 0);
+    $sharedPrice = '£' . number_format(config('lifna.base_price_pence') / 100, 0);
     $inputClass = 'block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700';
 @endphp
 
@@ -192,6 +199,97 @@
                     </div>
                 </x-card>
             </div>
+
+            <x-card title="Where it runs" subtitle="Start on shared hosting and move to a server of your own whenever you need more room.">
+                <fieldset>
+                    <legend class="sr-only">Hosting</legend>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        @foreach ([
+        'shared' => ['Shared hosting', 'lucide:layers', $sharedPrice . ' / month per site', 'Runs on Lifna\'s managed servers alongside other sites. Right for most sites, and free while you build.', true],
+        'dedicated' => ['Dedicated server', 'lucide:server', $dedicatedFromPence ? 'Servers from £' . number_format($dedicatedFromPence / 100) . ' / month' : 'Your own server', 'A server that runs only your sites, at the provider and in the region you pick. Lifna sets it up and looks after it.', $podsEnabled],
+    ] as $value => [$label, $icon, $price, $description, $enabled])
+                            <label class="relative block cursor-pointer" data-hosting-option="{{ $value }}">
+                                <input type="radio" name="hosting" value="{{ $value }}" class="peer sr-only" @checked($selectedHosting === $value) @disabled(!$enabled)>
+                                <span
+                                    class="flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-60">
+                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                                        <iconify-icon class="text-lg" icon="{{ $icon }}"></iconify-icon>
+                                    </span>
+                                    <span class="min-w-0 flex-1 pr-5">
+                                        <span class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-semibold text-slate-900">{{ $label }}</span>
+                                            @if (!$enabled)
+                                                <x-badge class="!px-2 !py-0.5">Coming soon</x-badge>
+                                            @endif
+                                        </span>
+                                        <span class="mt-0.5 block text-sm font-medium text-purple-800">{{ $price }}</span>
+                                        <span class="mt-1 block text-xs leading-relaxed text-slate-500">{{ $description }}</span>
+                                    </span>
+                                </span>
+                                <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
+                                    icon="lucide:circle-check"></iconify-icon>
+                            </label>
+                        @endforeach
+                    </div>
+                </fieldset>
+
+                <div class="mt-5 border-t border-slate-100 pt-5 {{ $selectedHosting === 'dedicated' ? '' : 'hidden' }}" data-dedicated-step>
+                    @if ($dedicatedServers->isNotEmpty())
+                        <fieldset>
+                            <legend class="mb-2 text-sm font-medium text-slate-700">Choose a server</legend>
+                            <div class="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+                                @foreach ($dedicatedServers as $server)
+                                    @php($ready = $server->canHostNewSites())
+                                    <label
+                                        class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 has-[:checked]:bg-purple-50/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-white"
+                                        data-server-option="{{ $server->slug }}">
+                                        <input type="radio" name="server_id" value="{{ $server->id }}"
+                                            class="h-4 w-4 border-slate-300 text-purple-700 focus:ring-purple-600" @checked($selectedServer === $server->id) @disabled(!$ready)>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block text-sm font-semibold {{ $ready ? 'text-slate-900' : 'text-slate-500' }}">{{ $server->name }}</span>
+                                            <span class="block text-xs text-slate-500">
+                                                {{ $server->provider === 'manual' ? 'Connected by you' : 'Run by Lifna on ' . $server->providerLabel() }}
+                                                @if ($server->provider_server_type)
+                                                    · <span class="font-mono">{{ $server->provider_server_type }}</span>
+                                                @endif
+                                                @if ($server->provider_location)
+                                                    · {{ $server->provider_location }}
+                                                @endif
+                                                · {{ trans_choice('{0} no sites yet|{1} 1 environment|[2,*] :count environments', $server->environments_count) }}
+                                            </span>
+                                        </span>
+                                        <x-badge :tone="$server->isAwaitingApproval() ? 'purple' : $server->statusTone()">{{ $server->isAwaitingApproval() ? 'Order received' : $server->statusLabel() }}</x-badge>
+                                    </label>
+                                @endforeach
+                            </div>
+                            @error('server_id')
+                                <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                            @enderror
+                        </fieldset>
+                        <p class="mt-3 text-sm">
+                            <span class="text-slate-500">Need another?</span>
+                            <a href="{{ route('servers.create', ['return_to' => 'sites.create']) }}" class="font-medium text-purple-700 hover:text-purple-900">Order a
+                                server</a>
+                        </p>
+                    @else
+                        <a href="{{ $podsEnabled ? route('servers.create', ['return_to' => 'sites.create']) : '#' }}"
+                            class="flex items-center gap-4 rounded-xl border border-dashed border-slate-300 p-4 transition-colors hover:border-purple-400 hover:bg-purple-50/40">
+                            <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                                <iconify-icon class="text-xl" icon="lucide:server-cog"></iconify-icon>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-semibold text-slate-900">Order a dedicated server</span>
+                                <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">Pick a provider, region and size. Once it's running, come back and
+                                    choose it here.</span>
+                            </span>
+                            <iconify-icon class="text-lg text-slate-400" icon="lucide:arrow-right"></iconify-icon>
+                        </a>
+                        @error('server_id')
+                            <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                        @enderror
+                    @endif
+                </div>
+            </x-card>
         </div>
 
         <aside class="min-w-0 space-y-5 lg:sticky lg:top-6">
@@ -225,6 +323,10 @@
                             {{ old('slug') ?: 'your-site' }}.{{ config('lifna.domain') }}</dd>
                     </div>
                     <div class="flex items-center justify-between gap-3">
+                        <dt class="text-slate-500">Hosting</dt>
+                        <dd class="min-w-0 truncate text-right text-slate-900" data-summary-hosting>Shared</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
                         <dt class="text-slate-500">Runtime</dt>
                         <dd class="text-slate-900" data-summary-php>PHP {{ $selectedPhp }}</dd>
                     </div>
@@ -255,8 +357,8 @@
                         </li>
                     @endforeach
                 </ul>
-                <p class="mt-3 text-xs text-slate-500">£{{ number_format(config('lifna.base_price_pence') / 100, 0) }}/month when you add a custom domain and
-                    go live.</p>
+                <p class="mt-3 text-xs text-slate-500" data-price-shared>{{ $sharedPrice }}/month when you add a custom domain and go live.</p>
+                <p class="mt-3 hidden text-xs text-slate-500" data-price-dedicated>Runs on your dedicated server, billed with the server.</p>
             </div>
         </aside>
     </form>
@@ -278,6 +380,16 @@
                 document.querySelector('[data-summary-php]').textContent = php ? 'PHP ' + php.value : '';
             }
 
+            function syncHosting() {
+                const dedicated = document.querySelector('input[name="hosting"]:checked')?.value === 'dedicated';
+                const server = document.querySelector('input[name="server_id"]:checked');
+                toggle(document.querySelector('[data-dedicated-step]'), !dedicated);
+                toggle(document.querySelector('[data-price-shared]'), dedicated);
+                toggle(document.querySelector('[data-price-dedicated]'), !dedicated);
+                document.querySelector('[data-summary-hosting]').textContent = !dedicated ? 'Shared' :
+                    (server ? server.closest('label').querySelector('.font-semibold').textContent.trim() : 'Choose a server');
+            }
+
             function syncStarterUI() {
                 const starter = document.querySelector('input[name="starter"]:checked')?.value || 'drupal/cms';
                 const isGithub = starter === 'github';
@@ -294,6 +406,7 @@
 
             document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListener('change', syncStarterUI));
             document.querySelectorAll('input[name="php_version"]').forEach(r => r.addEventListener('change', syncSummary));
+            document.querySelectorAll('input[name="hosting"], input[name="server_id"]').forEach(r => r.addEventListener('change', syncHosting));
             name?.addEventListener('input', () => {
                 slug.value = slugifySiteName(name.value);
                 syncSummary();
@@ -315,6 +428,7 @@
             if (repo?.value) repo.dispatchEvent(new Event('change'));
             syncStarterUI();
             syncSummary();
+            syncHosting();
         })();
     </script>
 </x-app-layout>

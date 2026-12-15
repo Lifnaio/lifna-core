@@ -60,9 +60,59 @@ test('the servers page lists pods with role, status, load and sites, and offers 
         ->assertSee('Production only')
         ->assertSee('Memory 25% · Disk 25%')
         ->assertDontSee('Old pod')
-        ->assertSee('CX33 · 4 vCPU · 8 GB · 80 GB disk')
+        ->assertSee('Shared pool')
+        ->assertSee(route('admin.servers.create'));
+});
+
+test('the add a pod page offers provider sizes cheapest first with what the provider charges', function (): void {
+    config(['lifna.dedicated.eur_to_gbp' => 1.0]);
+
+    $this->actingAs($this->admin)->get(route('admin.servers.create'))
+        ->assertOk()
+        ->assertSee('Hetzner Cloud')
+        ->assertSee('Falkenstein')
         ->assertDontSee('CX11')
-        ->assertSeeInOrder(['CX33', 'CX43']);
+        ->assertSeeInOrder(['CX33', 'CX43'])
+        ->assertSee('"fsn1":779', false)
+        ->assertSee('DigitalOcean')
+        ->assertDontSee('data-provider-option="manual"', false);
+});
+
+test('customer orders show for approval apart from the shared pool', function (): void {
+    Server::factory()->create(['name' => 'Shared 1', 'pool' => 'shared', 'status' => 'active']);
+    $customer = User::factory()->create(['name' => 'Dana Customer']);
+    Server::factory()->create(['name' => 'Big box', 'provider' => 'hetzner', 'status' => 'pending', 'user_id' => $customer->id,
+        'ordered_at' => now(), 'provider_server_type' => 'cx43', 'provider_location' => 'fsn1', 'monthly_price_pence' => 4700]);
+
+    $this->actingAs($this->admin)->get(route('admin.servers'))
+        ->assertOk()
+        ->assertSeeInOrder(['Dedicated server orders', 'Big box', 'Dana Customer', '£47', 'Approve and create', 'Shared pool', 'Shared 1']);
+});
+
+test('approving an order creates it at hetzner with the size and region the customer picked', function (): void {
+    $order = Server::factory()->create(['name' => 'Big box', 'provider' => 'hetzner', 'status' => 'pending', 'user_id' => User::factory()->create()->id,
+        'ordered_at' => now(), 'provider_server_type' => 'cx43', 'provider_location' => 'hel1', 'provider_server_id' => null]);
+
+    $this->actingAs($this->admin)->post(route('admin.servers.approve', $order))->assertRedirect(route('admin.servers'))->assertSessionHas('success');
+
+    expect($order->fresh()->provider_server_id)->toBe('777')
+        ->and($order->fresh()->isAwaitingApproval())->toBeFalse();
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers')
+        && $request['server_type'] === 'cx43' && $request['location'] === 'hel1');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers/777/actions/enable_backup'));
+
+    $this->actingAs($this->admin)->post(route('admin.servers.approve', $order))->assertSessionHasErrors('server');
+});
+
+test('declining an order revokes it without calling the provider', function (): void {
+    $order = Server::factory()->create(['provider' => 'hetzner', 'status' => 'pending', 'user_id' => User::factory()->create()->id,
+        'ordered_at' => now(), 'provider_server_id' => null]);
+
+    $this->actingAs($this->admin)->delete(route('admin.servers.destroy', $order))
+        ->assertSessionHas('success', fn (string $message): bool => str_contains($message, 'Declined'));
+
+    expect($order->fresh()->isRevoked())->toBeTrue();
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'DELETE');
 });
 
 test('adding a hetzner pod creates the server with the chosen size, location and role', function (): void {

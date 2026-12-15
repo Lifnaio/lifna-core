@@ -1,0 +1,225 @@
+<?php
+
+use App\Models\Server;
+use App\Models\Site;
+use App\Models\User;
+use App\Services\Infrastructure\ServerCatalogue;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function (): void {
+    Cache::forget('lifna.hetzner.catalogue');
+    config([
+        'lifna.pod.enabled' => true,
+        'lifna.pod.core_url' => 'https://app.lifna.test',
+        'lifna.hetzner.api_token' => 'hcloud-test-token',
+        'lifna.hetzner.api_url' => 'https://api.hetzner.test/v1',
+        'lifna.dedicated.eur_to_gbp' => 1.0,
+        'lifna.dedicated.markup_percent' => 100,
+        'lifna.dedicated.management_fee_pence' => 2500,
+        'lifna.dedicated.provider_backups' => true,
+    ]);
+    Http::fake([
+        'api.hetzner.test/v1/locations*' => Http::response(['locations' => [
+            ['name' => 'fsn1', 'city' => 'Falkenstein', 'country' => 'DE'],
+            ['name' => 'hel1', 'city' => 'Helsinki', 'country' => 'FI'],
+            ['name' => 'sin', 'city' => 'Singapore', 'country' => 'SG'],
+        ]]),
+        'api.hetzner.test/v1/server_types*' => Http::response(['server_types' => [
+            ['name' => 'cx43', 'cores' => 8, 'memory' => 16.0, 'disk' => 160, 'architecture' => 'x86', 'deprecation' => null,
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '11.9900']], ['location' => 'hel1', 'price_monthly' => ['gross' => '11.9900']]]],
+            ['name' => 'cx33', 'cores' => 4, 'memory' => 8.0, 'disk' => 80, 'architecture' => 'x86', 'deprecation' => null,
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
+            ['name' => 'cx23', 'cores' => 2, 'memory' => 2.0, 'disk' => 40, 'architecture' => 'x86', 'deprecation' => null,
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '3.4900']]]],
+            ['name' => 'cax21', 'cores' => 4, 'memory' => 8.0, 'disk' => 80, 'architecture' => 'arm', 'deprecation' => null,
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
+        ]]),
+        'api.digitalocean.test/v2/regions*' => Http::response(['regions' => [
+            ['slug' => 'lon1', 'name' => 'London 1', 'available' => true],
+            ['slug' => 'ams3', 'name' => 'Amsterdam 3', 'available' => true],
+            ['slug' => 'nyc2', 'name' => 'New York 2', 'available' => false],
+        ]]),
+        'api.digitalocean.test/v2/sizes*' => Http::response(['sizes' => [
+            ['slug' => 's-4vcpu-8gb', 'vcpus' => 4, 'memory' => 8192, 'disk' => 160, 'price_monthly' => 48, 'available' => true, 'regions' => ['lon1', 'ams3']],
+            ['slug' => 's-4vcpu-8gb-amd', 'vcpus' => 4, 'memory' => 8192, 'disk' => 160, 'price_monthly' => 56, 'available' => true, 'regions' => ['lon1']],
+            ['slug' => 'g-2vcpu-8gb', 'vcpus' => 2, 'memory' => 8192, 'disk' => 25, 'price_monthly' => 63, 'available' => true, 'regions' => ['ams3']],
+            ['slug' => 's-1vcpu-2gb', 'vcpus' => 1, 'memory' => 2048, 'disk' => 50, 'price_monthly' => 12, 'available' => true, 'regions' => ['lon1']],
+        ]]),
+        'api.digitalocean.test/v2/droplets' => Http::response(['droplet' => ['id' => 4242]], 202),
+        'api.digitalocean.test/v2/droplets/4242' => Http::response(['droplet' => ['id' => 4242, 'networks' => [
+            'v4' => [['ip_address' => '10.0.0.5', 'type' => 'private'], ['ip_address' => '203.0.113.9', 'type' => 'public']],
+            'v6' => [['ip_address' => '2001:db8::9', 'type' => 'public']],
+        ]]]),
+        'api.hetzner.test/v1/*' => Http::response([], 500),
+    ]);
+    Cache::forget('lifna.digitalocean.catalogue');
+    config([
+        'lifna.digitalocean.api_url' => 'https://api.digitalocean.test/v2',
+        'lifna.dedicated.usd_to_gbp' => 0.5,
+    ]);
+    $this->user = User::factory()->create();
+});
+
+test('dedicated prices are the provider price in pounds, marked up, plus the management fee, rounded up to a pound', function (): void {
+    $catalogue = app(ServerCatalogue::class);
+
+    expect($catalogue->customerPrice(649))->toBe(3800)
+        ->and($catalogue->customerPrice(1199))->toBe(4900);
+
+    config(['lifna.dedicated.markup_percent' => 50, 'lifna.dedicated.management_fee_pence' => 0]);
+    expect($catalogue->customerPrice(1000))->toBe(1500);
+});
+
+test('the catalogue offers x86 sizes with at least 4 GB, cheapest first, only in regions that sell them', function (): void {
+    $options = app(ServerCatalogue::class)->options('hetzner');
+
+    expect(array_column($options['sizes'], 'name'))->toBe(['cx33', 'cx43'])
+        ->and($options['sizes'][0]['price_pence'])->toBe(['fsn1' => 4100])
+        ->and($options['sizes'][1]['cost_pence'])->toBe(['fsn1' => 1439, 'hel1' => 1439])
+        ->and(array_column($options['regions'], 'name'))->toBe(['fsn1', 'hel1'])
+        ->and(app(ServerCatalogue::class)->quote('hetzner', 'cx33', 'hel1'))->toBeNull();
+});
+
+test('turning provider backups off takes their cost out of every price', function (): void {
+    config(['lifna.dedicated.provider_backups' => false]);
+
+    expect(app(ServerCatalogue::class)->options('hetzner')['sizes'][0]['cost_pence'])->toBe(['fsn1' => 649]);
+});
+
+test('a provider without an api token shows as coming soon and cannot be ordered', function (): void {
+    $providers = app(ServerCatalogue::class)->providers();
+
+    expect($providers['hetzner']['available'])->toBeTrue()
+        ->and($providers['digitalocean']['available'])->toBeFalse();
+
+    $this->actingAs($this->user)->post(route('servers.store'), ['name' => 'Box', 'provider' => 'digitalocean', 'server_type' => 's-4vcpu-8gb', 'location' => 'lon1'])
+        ->assertSessionHasErrors('provider');
+});
+
+test('digitalocean offers its standard droplets in pounds, with london', function (): void {
+    config(['lifna.digitalocean.api_token' => 'do-test-token']);
+
+    $options = app(ServerCatalogue::class)->options('digitalocean');
+
+    expect(array_column($options['regions'], 'name'))->toBe(['lon1', 'ams3'])
+        ->and($options['regions'][0])->toBe(['name' => 'lon1', 'city' => 'London', 'country' => 'GB'])
+        ->and(array_column($options['sizes'], 'name'))->toBe(['s-4vcpu-8gb', 'g-2vcpu-8gb'])
+        ->and($options['sizes'][0]['cost_pence'])->toBe(['lon1' => 3120, 'ams3' => 3120])
+        ->and($options['sizes'][0]['price_pence'])->toBe(['lon1' => 8800, 'ams3' => 8800])
+        ->and($options['sizes'][1]['family'])->toBe('Dedicated vCPU');
+});
+
+test('a digitalocean order is created as a droplet when approved, and picks up its address once it boots', function (): void {
+    config(['lifna.digitalocean.api_token' => 'do-test-token', 'lifna.pod.agent_version' => 'v0.1.0']);
+    $this->actingAs($this->user)->post(route('servers.store'), ['name' => 'London box', 'provider' => 'digitalocean', 'server_type' => 's-4vcpu-8gb', 'location' => 'lon1'])
+        ->assertSessionHasNoErrors();
+    $server = Server::where('name', 'London box')->sole();
+    expect($server->provider)->toBe('digitalocean')->and($server->monthly_price_pence)->toBe(8800);
+
+    app(App\Services\Infrastructure\PodHostService::class)->approve($server);
+
+    expect($server->fresh()->provider_server_id)->toBe('4242');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/droplets')
+        && $request['size'] === 's-4vcpu-8gb' && $request['region'] === 'lon1' && $request['image'] === 'ubuntu-24-04-x64'
+        && $request['backups'] === true && $request['backup_policy']['plan'] === 'daily'
+        && str_contains($request['user_data'], 'lpe_'));
+
+    app(App\Services\Infrastructure\PodHostService::class)->refreshAddresses($server->fresh());
+    expect($server->fresh()->public_ipv4)->toBe('203.0.113.9')->and($server->fresh()->public_ipv6)->toBe('2001:db8::9');
+});
+
+test('customers pick a provider, region and size on the add a server page', function (): void {
+    $this->actingAs($this->user)->get(route('servers.create', ['return_to' => 'sites.create']))
+        ->assertOk()
+        ->assertSee('Where should it run?')
+        ->assertSee('Hetzner Cloud')
+        ->assertSee('Coming soon')
+        ->assertSee('Falkenstein')
+        ->assertSeeInOrder(['CX33', 'CX43'])
+        ->assertSee('"fsn1":4100', false)
+        ->assertDontSee('data-provider-option="manual"', false)
+        ->assertSee('name="return_to" value="sites.create"', false);
+});
+
+test('ordering a server records it for approval at the quoted price without creating anything at the provider', function (): void {
+    $this->actingAs($this->user)->post(route('servers.store'), [
+        'name' => 'Production server', 'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1', 'return_to' => 'sites.create',
+    ])->assertRedirect(route('servers.index'))->assertSessionHas('return_to_site', true);
+
+    $server = Server::where('name', 'Production server')->sole();
+    expect($server->user_id)->toBe($this->user->id)
+        ->and($server->isAwaitingApproval())->toBeTrue()
+        ->and($server->provider_server_type)->toBe('cx43')
+        ->and($server->provider_location)->toBe('hel1')
+        ->and($server->monthly_price_pence)->toBe(5400);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
+
+    $this->actingAs($this->user)->get(route('servers.index'))->assertSee('Order received')->assertSee('£54 / month')->assertSee('Back to new site');
+});
+
+test('a size the region does not sell cannot be ordered', function (): void {
+    $this->actingAs($this->user)->post(route('servers.store'), ['name' => 'Box', 'provider' => 'hetzner', 'server_type' => 'cx33', 'location' => 'hel1'])
+        ->assertSessionHasErrors('server_type');
+
+    expect(Server::count())->toBe(0);
+});
+
+test('customers can cancel an order before it is approved', function (): void {
+    $order = Server::factory()->create(['provider' => 'hetzner', 'status' => 'pending', 'user_id' => $this->user->id, 'ordered_at' => now(), 'provider_server_id' => null]);
+
+    $this->actingAs($this->user)->delete(route('servers.destroy', $order))
+        ->assertSessionHas('success', fn (string $message): bool => str_contains($message, 'Cancelled the order'));
+    expect($order->fresh()->isRevoked())->toBeTrue();
+});
+
+test('the new site page offers shared hosting at the per-site price and the customer\'s ready servers', function (): void {
+    config(['lifna.base_price_pence' => 2500]);
+    Server::factory()->create(['name' => 'Ready box', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
+    Server::factory()->create(['name' => 'Ordered box', 'provider' => 'hetzner', 'status' => 'pending', 'user_id' => $this->user->id, 'ordered_at' => now()]);
+    Server::factory()->create(['name' => 'Not mine', 'status' => 'active', 'user_id' => User::factory()->create()->id]);
+
+    $this->actingAs($this->user)->get(route('sites.create', ['hosting' => 'dedicated']))
+        ->assertOk()
+        ->assertSee('Shared hosting')
+        ->assertSee('£25 / month per site')
+        ->assertSee('Servers from £41 / month')
+        ->assertSee('Ready box')
+        ->assertSee('Ordered box')
+        ->assertSee('Order received')
+        ->assertDontSee('Not mine');
+});
+
+test('a dedicated site is created on the server the customer picked', function (): void {
+    $server = Server::factory()->create(['status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
+
+    $this->actingAs($this->user)->post(route('sites.store'), [
+        'starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $server->id,
+    ])->assertRedirect(route('sites.show', 'acme'));
+
+    $site = Site::where('slug', 'acme')->sole();
+    expect($site->hosting)->toBe('dedicated')
+        ->and($site->server_id)->toBe($server->id)
+        ->and($site->isDedicated())->toBeTrue();
+});
+
+test('a dedicated site needs one of the customer\'s own servers that is ready', function (): void {
+    $theirs = Server::factory()->create(['status' => 'active', 'user_id' => User::factory()->create()->id, 'capabilities' => ['environment.ensure@1']]);
+    $pending = Server::factory()->create(['name' => 'New box', 'status' => 'pending', 'user_id' => $this->user->id]);
+
+    $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated'])
+        ->assertSessionHasErrors('server_id');
+    $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $theirs->id])
+        ->assertSessionHasErrors(['server_id' => 'Choose one of your servers.']);
+    $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $pending->id])
+        ->assertSessionHasErrors(['starter' => "New box isn't ready to host sites yet. Pick another server, or wait until it shows Active."]);
+
+    expect(Site::where('slug', 'acme')->exists())->toBeFalse();
+});
+
+test('sites are shared by default', function (): void {
+    $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])->assertRedirect();
+
+    expect(Site::where('slug', 'acme')->sole())->hosting->toBe('shared')->server_id->toBeNull();
+});
