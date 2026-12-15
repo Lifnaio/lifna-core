@@ -18,7 +18,7 @@ class SitePolicy
         if ($user->isAdmin()) {
             return true;
         }
-        if ($this->ownsPersonally($user, $site) || $this->teamRole($user, $site) !== null) {
+        if ($this->ownsPersonally($user, $site) || $this->teamRole($user, $site) instanceof TeamRole) {
             return true;
         }
 
