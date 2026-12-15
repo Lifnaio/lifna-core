@@ -33,8 +33,13 @@
             'id' => 'environments',
             'eyebrow' => 'Environments',
             'title' => 'Production, test and a preview for every branch.',
-            'copy' => 'Every site starts with a live environment and a test one. Add previews for feature branches and they branch from their parent, with the same code, database and settings, so you can check a change before it goes anywhere near production.',
-            'points' => ['Push to deploy from GitHub', "Up to {$previewEnvs} preview environments per site", 'Clone the live database and files into any test environment'],
+            'copy' =>
+                'Every site starts with a live environment and a test one. Add previews for feature branches and they branch from their parent, with the same code, database and settings, so you can check a change before it goes anywhere near production.',
+            'points' => [
+                'Push to deploy from GitHub',
+                "Up to {$previewEnvs} preview environments per site",
+                'Clone the live database and files into any test environment',
+            ],
             'image' => 'site-overview',
             'alt' => 'A site in Lifna with its production, develop and preview environments',
         ],
@@ -42,8 +47,13 @@
             'id' => 'deploys',
             'eyebrow' => 'Deploys',
             'title' => 'Deploys you can approve, not just hope for.',
-            'copy' => 'Production deploys wait for a person by default. Lifna takes a backup first, runs your build and deploy commands, and shows each step as it happens. If the build fails, the site keeps running the code that worked.',
-            'points' => ['Manual or automatic deploys per environment', 'Your own Composer, npm and Drush commands', 'Health checks, Drupal logs and a browser shell'],
+            'copy' =>
+                'Production deploys wait for a person by default. Lifna takes a backup first, runs your build and deploy commands, and shows each step as it happens. If the build fails, the site keeps running the code that worked.',
+            'points' => [
+                'Manual or automatic deploys per environment',
+                'Your own Composer, npm and Drush commands',
+                'Health checks, Drupal logs and a browser shell',
+            ],
             'image' => 'environment',
             'alt' => 'A production environment in Lifna with deploy controls and environment health',
         ],
@@ -51,8 +61,13 @@
             'id' => 'workers',
             'eyebrow' => 'Workers and scheduled jobs',
             'title' => 'Queues and cron without a server to babysit.',
-            'copy' => 'Run Drupal queue workers and long-running processes next to your site, and schedule commands like cron or a nightly import. Lifna restarts workers when they stop and after every deploy.',
-            'points' => ['Queue workers with their own process count', 'Cron schedules with the last run and its output', 'Same code, database and variables as the site'],
+            'copy' =>
+                'Run Drupal queue workers and long-running processes next to your site, and schedule commands like cron or a nightly import. Lifna restarts workers when they stop and after every deploy.',
+            'points' => [
+                'Queue workers with their own process count',
+                'Cron schedules with the last run and its output',
+                'Same code, database and variables as the site',
+            ],
             'image' => 'workers',
             'alt' => 'Queue workers and scheduled jobs for an environment in Lifna',
         ],
@@ -60,7 +75,8 @@
             'id' => 'errors',
             'eyebrow' => 'Error tracking',
             'title' => 'See PHP errors before your client does.',
-            'copy' => 'Lifna catches unhandled errors on each environment and groups them by cause, with the stack trace, the request and the commit where each one first appeared. Resolve or ignore them as you work.',
+            'copy' =>
+                'Lifna catches unhandled errors on each environment and groups them by cause, with the stack trace, the request and the commit where each one first appeared. Resolve or ignore them as you work.',
             'points' => ['Grouped issues with occurrence counts', 'Stack traces with your code first', 'Built in, with nothing to install in Drupal'],
             'image' => 'error-tracking',
             'alt' => 'A list of grouped PHP errors for an environment in Lifna',
@@ -69,8 +85,13 @@
             'id' => 'variables',
             'eyebrow' => 'Variables',
             'title' => 'Secrets stay out of your repository.',
-            'copy' => 'Set API keys and settings once for the whole site, then override them per environment. Values are encrypted at rest and Drupal reads them with getenv(). Paste a whole .env file when you move a site in.',
-            'points' => ['Site-wide values with per-environment overrides', 'Encrypted at rest, revealed only on request', 'Changes on production wait for the next deploy'],
+            'copy' =>
+                'Set API keys and settings once for the whole site, then override them per environment. Values are encrypted at rest and Drupal reads them with getenv(). Paste a whole .env file when you move a site in.',
+            'points' => [
+                'Site-wide values with per-environment overrides',
+                'Encrypted at rest, revealed only on request',
+                'Changes on production wait for the next deploy',
+            ],
             'image' => 'variables',
             'alt' => 'Site-wide variables in Lifna with an explanation of inheritance',
         ],
@@ -78,7 +99,8 @@
             'id' => 'backups',
             'eyebrow' => 'Backups',
             'title' => 'Daily backups that are checked, not assumed.',
-            'copy' => 'Lifna backs up the database and files every night and before every deploy, copies them off the server and verifies them. Download a backup or restore it in a couple of clicks.',
+            'copy' =>
+                'Lifna backs up the database and files every night and before every deploy, copies them off the server and verifies them. Download a backup or restore it in a couple of clicks.',
             'points' => ['Nightly and pre-deploy backups', 'Stored off-site in EU object storage', 'One-click restore and download'],
             'image' => 'backups',
             'alt' => 'A list of verified backups with restore buttons in Lifna',
@@ -86,8 +108,16 @@
     ];
 
     $more = [
-        ['lucide:shield-check', 'Nightly security updates', 'Lifna checks Composer security advisories every night, prepares the update on its own environment, runs your checks and asks you to approve it.'],
-        ['lucide:sparkles', 'Drupal CMS, Commerce or core', 'Start from Drupal CMS, Commerce Kickstart or bare Drupal core, or connect a repository you already have.'],
+        [
+            'lucide:shield-check',
+            'Nightly security updates',
+            'Lifna checks Composer security advisories every night, prepares the update on its own environment, runs your checks and asks you to approve it.',
+        ],
+        [
+            'lucide:sparkles',
+            'Drupal CMS, Commerce or core',
+            'Start from Drupal CMS, Commerce Kickstart or bare Drupal core, or connect a repository you already have.',
+        ],
         ['lucide:code', "PHP {$phpVersions}", 'Pick the PHP version per environment and try an upgrade on a test environment before production.'],
         ['lucide:zap', 'Redis, Meilisearch and CDN', 'Turn on Redis caching and Meilisearch search per site, and put a CDN in front with one click.'],
         ['lucide:mail', 'Email that arrives', 'Send Drupal mail through the Lifna relay on your own domain, or bring your own SMTP server.'],
@@ -173,7 +203,8 @@
 
                 <div class="space-y-24 lg:space-y-32">
                     @foreach ($tour as $index => $item)
-                        <div id="{{ $item['id'] }}" class="scroll-mt-24 grid items-center gap-10 lg:gap-16 {{ $index % 2 ? 'lg:grid-cols-[1.2fr_0.8fr]' : 'lg:grid-cols-[0.8fr_1.2fr]' }}">
+                        <div id="{{ $item['id'] }}"
+                            class="scroll-mt-24 grid items-center gap-10 lg:gap-16 {{ $index % 2 ? 'lg:grid-cols-[1.2fr_0.8fr]' : 'lg:grid-cols-[0.8fr_1.2fr]' }}">
                             <div class="{{ $index % 2 ? 'lg:order-2' : '' }}">
                                 <p class="text-sm font-bold uppercase tracking-wider text-purple-700">{{ $item['eyebrow'] }}</p>
                                 <h3 class="mt-3 text-3xl font-black tracking-tight text-slate-950">{{ $item['title'] }}</h3>
@@ -309,13 +340,15 @@
                     </div>
                     <div class="rounded-2xl border-2 border-purple-700 bg-white p-7 shadow-xl shadow-purple-900/10">
                         <p class="text-sm font-bold text-purple-700">Live site</p>
-                        <p class="mt-3 text-4xl font-black text-slate-950">{{ $price }}<span class="text-lg font-semibold text-slate-500">/month</span></p>
+                        <p class="mt-3 text-4xl font-black text-slate-950">{{ $price }}<span
+                                class="text-lg font-semibold text-slate-500">/month</span></p>
                         <p class="mt-2 text-sm text-slate-600">Per live site, with {{ $visits }} visits/month included.</p>
                         <ul class="mt-6 space-y-3 text-sm text-slate-700">
                             <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Custom domains and HTTPS</li>
                             <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Live and test environments</li>
                             <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Security updates and daily backups</li>
-                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> {{ $storageGb }} GB storage, then add-on blocks</li>
+                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> {{ $storageGb }} GB storage, then add-on blocks
+                            </li>
                         </ul>
                     </div>
                 </div>
@@ -354,7 +387,8 @@
                         Register interest
                         <iconify-icon icon="lucide:arrow-right"></iconify-icon>
                     </a>
-                    <a href="{{ route('login') }}" class="px-4 py-3 text-sm font-semibold text-slate-600 hover:text-slate-950">Already have an account? Sign in</a>
+                    <a href="{{ route('login') }}" class="px-4 py-3 text-sm font-semibold text-slate-600 hover:text-slate-950">Already have an account? Sign
+                        in</a>
                 </div>
             </div>
         </section>
