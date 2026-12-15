@@ -82,6 +82,12 @@ return [
         'events_per_hour' => (int) env('LIFNA_ERROR_TRACKING_EVENTS_PER_HOUR', 500),
         'retention_days' => (int) env('LIFNA_ERROR_TRACKING_RETENTION_DAYS', 30),
     ],
+
+    // Request timings the runner reports for each environment's Performance tab.
+    'performance' => [
+        'enabled' => (bool) env('LIFNA_PERFORMANCE_ENABLED', false),
+        'retention_days' => (int) env('LIFNA_PERFORMANCE_RETENTION_DAYS', 30),
+    ],
     'admin' => [
         'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
         'password' => env('ADMIN_PASSWORD'),

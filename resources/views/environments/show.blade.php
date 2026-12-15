@@ -442,6 +442,47 @@
                     @endif
                 </section>
 
+                @if ($performance !== null)
+                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" data-performance-summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h2 class="text-xl font-bold tracking-tight text-slate-950">Performance</h2>
+                                <p class="mt-1 text-sm text-slate-500">Last 24 hours</p>
+                            </div>
+                            <a href="{{ route('environments.performance', [$site->slug, $env->slug]) }}"
+                                class="text-sm font-semibold text-purple-700 hover:text-purple-900">Details</a>
+                        </div>
+                        @if ($performance['requests'] > 0)
+                            <dl class="mt-4 grid grid-cols-3 gap-3 text-sm">
+                                <div>
+                                    <dt class="text-slate-500">Median</dt>
+                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">
+                                        {{ \App\Services\PerformanceService::formatDuration($performance['p50_ms']) }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-slate-500">p95</dt>
+                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">
+                                        {{ \App\Services\PerformanceService::formatDuration($performance['p95_ms']) }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-slate-500">Requests</dt>
+                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">{{ number_format($performance['requests']) }}</dd>
+                                </div>
+                            </dl>
+                            <div class="mt-4">
+                                @include('environments.partials.performance-bars', ['series' => $performance['series'], 'height' => 'h-14'])
+                            </div>
+                            @if (($performance['slowest'][0] ?? null) !== null)
+                                <p class="mt-3 truncate text-xs text-slate-500">Slowest page: <span
+                                        class="font-mono text-slate-700">{{ $performance['slowest'][0]['path'] }}</span>
+                                    ({{ \App\Services\PerformanceService::formatDuration($performance['slowest'][0]['avg_ms']) }} avg)</p>
+                            @endif
+                        @else
+                            <p class="mt-4 text-sm text-slate-500">No requests recorded yet. Timings appear about a minute after the site serves pages.</p>
+                        @endif
+                    </section>
+                @endif
+
                 <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <div>

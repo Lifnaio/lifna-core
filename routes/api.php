@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Cli\CliAuthController;
 use App\Http\Controllers\Api\Cli\CliSiteController;
 use App\Http\Controllers\Api\DdevEnvironmentController;
 use App\Http\Controllers\Api\ErrorIngestController;
+use App\Http\Controllers\Api\PerformanceIngestController;
 use App\Http\Controllers\Api\Pod\PodController;
 use App\Http\Controllers\Api\Pod\PodJobController;
 use App\Http\Controllers\Mcp\McpController;
@@ -26,6 +27,10 @@ Route::post('lifna/v1/sites/{site}/cdn/purge', [CdnPurgeController::class, 'stor
 // volume limits live in ErrorTrackingService, since tenants share an egress IP.
 Route::post('lifna/v1/environments/{environment}/errors', [ErrorIngestController::class, 'store'])
     ->name('api.lifna.errors.store');
+
+// Called by the performance recorder in tenant Drupal containers, about once a minute.
+Route::post('lifna/v1/environments/{environment}/performance', [PerformanceIngestController::class, 'store'])
+    ->name('api.lifna.performance.store');
 
 Route::prefix('ddev/v1/sites/{siteSlug}/environments/{envSlug}')
     ->name('api.ddev.environments.')

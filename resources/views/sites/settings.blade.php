@@ -77,6 +77,26 @@
                     'None',
             ],
         ],
+        'Monitoring' => [
+            [
+                'id' => 'logs',
+                'label' => 'Log shipping',
+                'icon' => 'lucide:scroll-text',
+                'hint' => $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::Logzio)
+                    ? 'Logz.io'
+                    : 'Off',
+            ],
+            [
+                'id' => 'performance',
+                'label' => 'Performance',
+                'icon' => 'lucide:gauge',
+                'hint' => $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::NewRelic)
+                    ? 'New Relic'
+                    : (config('lifna.performance.enabled')
+                        ? 'Built in'
+                        : 'Off'),
+            ],
+        ],
         'Security and access' => [
             [
                 'id' => 'security-updates',
@@ -869,6 +889,11 @@
                             href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-purple-700 hover:text-purple-900">Usage page</a>.
                     </p>
                 </x-card>
+            </section>
+
+            <section class="space-y-4" aria-labelledby="settings-group-monitoring">
+                <h2 id="settings-group-monitoring" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Monitoring</h2>
+                @include('sites._monitoring_cards')
             </section>
 
             <section class="space-y-4" aria-labelledby="settings-group-security">

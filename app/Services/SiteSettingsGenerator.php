@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\IntegrationProvider;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteIntegration;
 
 /**
  * Generates the contents of `web/sites/default/lifna.settings.php` for a given env.
@@ -46,6 +48,8 @@ class SiteSettingsGenerator
         $php .= $this->cdnPageCacheBlock($site, $env);
         $php .= $this->siteAccessBlock($site);
         $php .= $this->errorTrackingBlock($env);
+        $php .= $this->performanceBlock($env);
+        $php .= $this->logShippingBlock($site, $env);
 
         return $php . $this->emailBlock($site);
     }
@@ -247,6 +251,58 @@ if (is_file('/usr/local/share/lifna/error-reporter/reporter.php') && version_com
     \$settings['container_yamls'][] = '/usr/local/share/lifna/error-reporter/reporter.services.yml';
 }
 
+
+PHP;
+    }
+
+    private function performanceBlock(Environment $env): string
+    {
+        if (! config()->boolean('lifna.performance.enabled')) {
+            return '';
+        }
+
+        $appUrl = rtrim((string) config('app.url'), '/');
+        $endpoint = addslashes("{$appUrl}/api/lifna/v1/environments/{$env->id}/performance");
+        $key = $env->performanceKey();
+
+        return <<<PHP
+
+// --- Performance tracking (managed by Lifna) ---
+if (is_file('/usr/local/share/lifna/performance/recorder.php')) {
+    require_once '/usr/local/share/lifna/performance/recorder.php';
+    \\Lifna\Performance\Recorder::boot(['endpoint' => '{$endpoint}', 'key' => '{$key}']);
+}
+
+PHP;
+    }
+
+    private function logShippingBlock(Site $site, Environment $env): string
+    {
+        $logzio = $site->activeIntegration(IntegrationProvider::Logzio);
+        if (! $logzio instanceof SiteIntegration) {
+            return '';
+        }
+
+        $config = $this->phpArray([
+            'endpoint' => $logzio->logzioListenerUrl(),
+            'min_severity' => SiteIntegration::LOG_LEVELS[$logzio->logzioMinLevel()],
+            'fields' => [
+                'site' => $site->slug,
+                'environment' => $env->slug,
+                'environment_type' => (string) $env->type,
+                'source' => 'lifna',
+            ],
+        ]);
+
+        // Same guards as error tracking: older runner images lack the shipper, and its logger uses psr/log 3.
+        return <<<PHP
+
+// --- Log shipping to Logz.io (managed by Lifna) ---
+if (is_file('/usr/local/share/lifna/log-shipper/shipper.php') && version_compare(\\Drupal::VERSION, '10.0', '>=')) {
+    require_once '/usr/local/share/lifna/log-shipper/shipper.php';
+    \\Lifna\LogShipper\Shipper::boot({$config});
+    \$settings['container_yamls'][] = '/usr/local/share/lifna/log-shipper/shipper.services.yml';
+}
 
 PHP;
     }

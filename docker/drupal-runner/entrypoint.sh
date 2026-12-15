@@ -217,6 +217,23 @@ else
     echo "zend.assertions = -1" > "${ASSERTIONS_INI}"
 fi
 
+# New Relic is installed off. Turn it on only for sites that connected it;
+# rewriting the file on every boot also turns it off again after a disconnect.
+NEWRELIC_INI="/usr/local/etc/php/conf.d/zz-lifna-newrelic.ini"
+rm -f "${NEWRELIC_INI}"
+if [ -n "${LIFNA_NEW_RELIC_LICENSE_KEY:-}" ] && php -m 2>/dev/null | grep -qi '^newrelic$'; then
+    license="$(printf '%s' "${LIFNA_NEW_RELIC_LICENSE_KEY}" | tr -cd 'A-Za-z0-9')"
+    appname="$(printf '%s' "${LIFNA_NEW_RELIC_APP_NAME:-Lifna site}" | tr -d '"\\\n')"
+    {
+        echo "newrelic.enabled = true"
+        echo "newrelic.license = \"${license}\""
+        echo "newrelic.appname = \"${appname}\""
+        echo "newrelic.daemon.start_timeout = \"5s\""
+        echo "newrelic.daemon.app_connect_timeout = \"15s\""
+    } > "${NEWRELIC_INI}"
+    echo "[lifna] New Relic enabled as ${appname}."
+fi
+
 # Configure drush with the env's real URL so `drush uli` and friends print
 # the live URL instead of "default". Idempotent — refresh on every boot.
 if [ -n "${LIFNA_SITE_URL:-}" ] && [ -d /var/www/html ]; then

@@ -262,6 +262,9 @@ SH;
             $vars['MEILISEARCH_URL'] = $this->meilisearchUrlFor($env);
             $vars['MEILISEARCH_API_KEY'] = $env->ensureMeilisearchMasterKey();
         }
+        foreach (app(SiteIntegrationService::class)->containerEnv($site, $env) as $key => $value) {
+            $vars[$key] = $value;
+        }
         // User-defined env vars, resolved site → parent envs → self; later layers override.
         foreach ($env->resolvedEnvVars() as $key => $value) {
             $vars[(string) $key] = (string) $value;

@@ -39,7 +39,7 @@ Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverla
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping();
 
 // Drop tenant error events and issues past LIFNA_ERROR_TRACKING_RETENTION_DAYS.
-Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class]])->dailyAt('04:30')->withoutOverlapping()->onOneServer();
+Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class]])->dailyAt('04:30')->withoutOverlapping()->onOneServer();
 
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping();

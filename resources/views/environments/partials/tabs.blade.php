@@ -30,6 +30,10 @@
         @if (config('lifna.error_tracking.enabled'))
             <a href="{{ route('environments.issues', [$site->slug, $env->slug]) }}" class="{{ $tabBase }} {{ $tabInactive }}">Issues</a>
         @endif
+        @if (config('lifna.performance.enabled'))
+            <a href="{{ route('environments.performance', [$site->slug, $env->slug]) }}" @if ($current === 'performance') aria-current="page" @endif
+                class="{{ $tabBase }} {{ $current === 'performance' ? $tabActive : $tabInactive }}">Performance</a>
+        @endif
         <a href="{{ route('backups.index', [$site->slug, $env->slug]) }}" data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
             data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
             Backups

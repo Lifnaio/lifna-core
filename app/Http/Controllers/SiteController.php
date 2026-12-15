@@ -252,7 +252,7 @@ class SiteController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $site->load(['domains', 'primaryDomain']);
+        $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
 
         return view('sites.settings', [
             'site' => $site,
@@ -880,33 +880,7 @@ class SiteController extends Controller
      */
     private function restartAllEnvs(Site $site, string $reason): void
     {
-        $provisioner = app(SiteProvisioningService::class);
-        $recorder = app(\App\Services\ActionRecorder::class);
-        foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
-            if (! $env instanceof Environment) {
-                continue;
-            }
-
-            $action = $recorder->start('restart', $site, $env, request()->user(), "Auto-restart {$env->name} ({$reason})");
-            try {
-                $ok = $provisioner->createEnvironment($site, $env);
-                $env->refresh();
-                if (! $ok) {
-                    $action->fail($env->health_message ?: "Auto-restart failed after {$reason}.");
-
-                    continue;
-                }
-
-                $env->update(['status' => 'active', 'health_message' => null]);
-                $action->succeed("Restarted {$env->name} after {$reason}.");
-            } catch (\Throwable $e) {
-                $action->fail("Auto-restart failed: {$e->getMessage()}");
-            }
-        }
-
-        if (! $site->environments()->where('status', 'failed')->exists()) {
-            $site->update(['status' => 'active']);
-        }
+        app(\App\Services\EnvironmentService::class)->restartAll($site, $reason, request()->user());
     }
 
     public function envVars(Request $request, string $slug, EnvVariableOverview $overview)

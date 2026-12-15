@@ -129,6 +129,26 @@ RUN echo "memory_limit = 1024M" > /usr/local/etc/php/conf.d/lifna-memory.ini \
 # for non-production environments instead.
 RUN echo "zend.assertions = -1" > /usr/local/etc/php/conf.d/lifna-assertions.ini
 
+# New Relic PHP agent, off until a site connects New Relic: its license and
+# enabled flag can only be set from INI files, so the entrypoint writes them
+# from LIFNA_NEW_RELIC_* at container start. A PHP version the agent doesn't
+# support yet builds without it rather than failing the image.
+RUN set -e; \
+    version="$(curl -fsSL --retry 5 --connect-timeout 15 https://download.newrelic.com/php_agent/release/ \
+        | grep -o 'newrelic-php5-[0-9.]*-linux\.tar\.gz' | head -n1 | sed -E 's/newrelic-php5-(.*)-linux\.tar\.gz/\1/')"; \
+    if [ -n "$version" ] && curl -fsSL --retry 5 --connect-timeout 15 \
+            "https://download.newrelic.com/php_agent/release/newrelic-php5-${version}-linux.tar.gz" -o /tmp/newrelic.tar.gz; then \
+        tar -xzf /tmp/newrelic.tar.gz -C /tmp \
+        && NR_INSTALL_USE_CP_NOT_LN=1 NR_INSTALL_SILENT=1 /tmp/newrelic-php5-*/newrelic-install install \
+        && ini="$(php --ini | sed -n 's/^Scan for additional .ini files in: //p')/newrelic.ini" \
+        && if [ -f "$ini" ]; then \
+            sed -i -E 's/^;?\s*newrelic.enabled\s*=.*/newrelic.enabled = false/' "$ini"; \
+            grep -q '^newrelic.enabled' "$ini" || echo 'newrelic.enabled = false' >> "$ini"; \
+        fi \
+        || echo "New Relic agent ${version} not installed for PHP ${PHP_VERSION}"; \
+    fi; \
+    rm -rf /tmp/newrelic.tar.gz /tmp/newrelic-php5-*
+
 # Healthcheck endpoint (cheap: HTTP 200 from Apache). First boot blocks in
 # composer create-project before Apache starts, so the start period must cover
 # a slow Drupal CMS scaffold on a small VPS. Check a Lifna-owned static file
@@ -142,6 +162,9 @@ COPY entrypoint.sh /usr/local/bin/lifna-entrypoint
 COPY lifna-heal.sh /usr/local/bin/lifna-heal
 # Loaded by lifna.settings.php only when error tracking is on for the environment.
 COPY error-reporter/ /usr/local/share/lifna/error-reporter/
+# Loaded by lifna.settings.php when the site ships logs or performance tracking is on.
+COPY log-shipper/ /usr/local/share/lifna/log-shipper/
+COPY performance/ /usr/local/share/lifna/performance/
 RUN chmod +x /usr/local/bin/lifna-entrypoint /usr/local/bin/lifna-heal \
  && touch /var/log/lifna-heal.log && chown www-data:www-data /var/log/lifna-heal.log
 
