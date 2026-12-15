@@ -4,16 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\SupportTicket;
 use App\Notifications\SupportTicketCreatedNotification;
+use App\Services\Support\HelpArticles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 
 class SupportTicketController extends Controller
 {
+    public function __construct(private readonly HelpArticles $articles) {}
+
     public function index(Request $request)
     {
         $tickets = $request->user()->supportTickets()->latest()->paginate(15);
 
-        return view('support.index', ['tickets' => $tickets]);
+        return view('support.index', ['tickets' => $tickets, 'categories' => $this->articles->byCategory()]);
     }
 
     public function create(Request $request)
@@ -24,7 +27,15 @@ class SupportTicketController extends Controller
         $subject = mb_substr($request->string('subject')->toString(), 0, 255);
         $sites = $request->user()->sites()->with(['environments:id,site_id,name,slug,branch,url,type'])->get(['id', 'name', 'slug']);
 
-        return view('support.create', ['sites' => $sites, 'siteId' => $siteId, 'envId' => $envId, 'type' => $type, 'subject' => $subject]);
+        return view('support.create', [
+            'sites' => $sites,
+            'siteId' => $siteId,
+            'envId' => $envId,
+            'type' => $type,
+            'subject' => $subject,
+            'articles' => $this->articles->all(),
+            'suggestions' => $this->articles->suggestionMap(),
+        ]);
     }
 
     public function store(Request $request)

@@ -1,0 +1,21 @@
+<p>These options are in the site's <strong>Settings</strong> and apply to every environment of the site.</p>
+
+<h2>PHP version</h2>
+<p>Under the runtime section, choose <strong>Change runtime</strong> and pick a PHP version. Tick <strong>Restart every provisioned environment</strong> to apply it straight away, type the site's slug to confirm, and choose <strong>Save site runtime</strong>. Test the new version on a test environment first. <a href="{{ route('docs.php') }}">PHP on Lifna</a> lists the supported versions.</p>
+
+<h2>Redis and Meilisearch</h2>
+<dl>
+    <dt>Redis cache</dt>
+    <dd>Free. Speeds up Drupal's cache.</dd>
+    <dt>Meilisearch</dt>
+    <dd>£10 a month on the Live plan. A fast search server for Drupal's Search API.</dd>
+</dl>
+<p>Choose <strong>Save add-ons</strong>. Saving restarts every environment. Turning Meilisearch off deletes its search indexes.</p>
+
+<h2>Who can see the site</h2>
+<p>Under <strong>Access and search visibility</strong>:</p>
+<ul>
+    <li><strong>Hide this site from search engines</strong> asks search engines not to index it. Useful before launch.</li>
+    <li><strong>Allowed viewer IPs</strong> limits the site to the addresses you list, one per line. IPv4, IPv6 and ranges such as <code>203.0.113.0/24</code> all work.</li>
+</ul>
+<p>Choose <strong>Save access settings</strong>.</p>
