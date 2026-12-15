@@ -7,6 +7,7 @@ use App\Models\Backup;
 use App\Models\Environment;
 use App\Services\ActionRecorder;
 use App\Services\BackupService;
+use App\Services\PodBackupService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -42,25 +43,33 @@ class RestoreBackupJob implements ShouldQueue
             // Take a fresh pre-restore backup of the target so the user can roll back
             $backups->createPreSyncBackup($this->target->site, $this->target);
 
-            $action?->progress(35, 'Verifying and materializing isolated restore archives...');
+            $action?->progress(35, 'Verifying restore archives...');
             $backups->verifyBackupIntegrity($this->backup);
-            $dbArchive = $backups->materializeForRestore($this->backup, 'db');
-            $filesArchive = $backups->materializeForRestore($this->backup, 'files');
 
-            $action?->progress(40, 'Restoring database into ' . $this->target->name . '...');
-            $db = $provisioner->restoreDatabase($this->target, $dbArchive['path']);
-            if (! $db['success']) {
-                $action?->fail('Database restore failed: ' . substr(trim((string) $db['output']), -2000));
+            $pods = app(PodBackupService::class);
+            if ($pods->handles($this->target)) {
+                // The Pod fetches the sealed archives itself and checks them before it touches the site.
+                $action?->progress(40, 'Restoring database and files into ' . $this->target->name . ' on its Pod...');
+                $pods->restore($this->backup, $this->target);
+            } else {
+                $dbArchive = $backups->materializeForRestore($this->backup, 'db');
+                $filesArchive = $backups->materializeForRestore($this->backup, 'files');
 
-                return;
-            }
+                $action?->progress(40, 'Restoring database into ' . $this->target->name . '...');
+                $db = $provisioner->restoreDatabase($this->target, $dbArchive['path']);
+                if (! $db['success']) {
+                    $action?->fail('Database restore failed: ' . substr(trim((string) $db['output']), -2000));
 
-            $action?->progress(75, 'Restoring files into ' . $this->target->name . '...');
-            $files = $provisioner->restoreFiles($this->target, $filesArchive['path']);
-            if (! $files['success']) {
-                $action?->fail('Files restore failed: ' . substr(trim((string) $files['output']), -2000));
+                    return;
+                }
 
-                return;
+                $action?->progress(75, 'Restoring files into ' . $this->target->name . '...');
+                $files = $provisioner->restoreFiles($this->target, $filesArchive['path']);
+                if (! $files['success']) {
+                    $action?->fail('Files restore failed: ' . substr(trim((string) $files['output']), -2000));
+
+                    return;
+                }
             }
 
             $action?->progress(90, 'Rebuilding caches...');
@@ -74,7 +83,7 @@ class RestoreBackupJob implements ShouldQueue
 
             // Auto-sanitize when restoring INTO a non-prod env. The backup may originate
             // from production, and sanitizer refuses prod targets anyway as a safety belt.
-            if (! $this->target->isProduction()) {
+            if (! $this->target->isProduction() && ! $pods->handles($this->target)) {
                 $action?->progress(95, 'Sanitizing restored data (PII scrub)...');
                 $sanitize = app(\App\Services\DatabaseSanitizerService::class)->sanitize($this->target);
                 $action?->update(['log' => ($action->log ?? '') . "\n--- Sanitize ---\n" . $sanitize['output']]);

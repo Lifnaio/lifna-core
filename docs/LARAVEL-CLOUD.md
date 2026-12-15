@@ -63,7 +63,8 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | `FILESYSTEM_DISK` | `s3` | |
 | `LIFNA_RELEASES_DISK` | `s3` | Uses the Cloud bucket. Leave `LIFNA_RELEASES_S3_*` unset. |
 | `LIFNA_BACKUP_OFFSITE_DISK` | `s3` | |
-| `LIFNA_BACKUPS_ENABLED` | `false` | Site backups run on the Docker host. Laravel Cloud backs up the database. |
+| `LIFNA_BACKUPS_ENABLED` | `true` | Needed for backups of sites on Pods, which go straight from the Pod to the bucket. Laravel Cloud backs up Core's own database. |
+| `LIFNA_BACKUP_ENCRYPTION_KEY` | `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'` | Seals every site backup. Keep an offline copy: without it no backup can be read. |
 | `LIFNA_ARTIFACT_DEPLOYS` | `false` | Release builds need Docker. |
 | `LIFNA_GITHUB_APP_PRIVATE_KEY_BASE64` | `base64 -w0 github-app.pem` | Replaces `LIFNA_GITHUB_APP_PRIVATE_KEY_PATH`, since there is no persistent disk for the PEM file. |
 
@@ -99,7 +100,7 @@ It adds the `admin` role and keeps the account's other roles. Don't run `db:seed
 3. Import a production database dump into the Cloud database, with the same `APP_KEY`.
 4. Move DNS for `app.lifna.io`, then add it as a custom domain in Laravel Cloud.
 
-Until Pods can run every operation (create, deploy, git, backups, shell), existing customer sites must stay on a host with `LIFNA_LOCAL_DOCKER=true`.
+Until Pods can run every operation (create, deploy, git, shell), existing customer sites must stay on a host with `LIFNA_LOCAL_DOCKER=true`.
 
 ## Serving sites from Pods
 

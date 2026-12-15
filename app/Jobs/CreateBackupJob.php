@@ -22,7 +22,8 @@ class CreateBackupJob implements ShouldQueue
 
     public int $tries = 2;
 
-    public int $timeout = 300;
+    // Pod backups wait on the Pod; see PodBackupService::JOB_TIMEOUT_SECONDS.
+    public int $timeout = 1200;
 
     public function __construct(
         private readonly Site $site,

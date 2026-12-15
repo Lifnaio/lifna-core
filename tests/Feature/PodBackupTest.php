@@ -1,0 +1,286 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Jobs\CreateBackupJob;
+use App\Jobs\RestoreBackupJob;
+use App\Models\Backup;
+use App\Models\Environment;
+use App\Models\PodJob;
+use App\Models\Server;
+use App\Models\Site;
+use App\Models\User;
+use App\Services\BackupArchiveCryptor;
+use App\Services\BackupService;
+use App\Services\BackupTransferUrls;
+use App\Services\MockSiteProvisioningService;
+use App\Services\PodBackupService;
+use App\Services\PodJobRunner;
+use App\Services\PodJobService;
+use App\Services\RoutingSiteProvisioningService;
+use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+
+/** Seals like the Pod agent does (lifna-pod internal/sealed), so Core's reader is tested against it. */
+function podSeal(string $plain, int $backupId): string
+{
+    $key = app(BackupArchiveCryptor::class)->podArchiveKey($backupId);
+    [$state, $header] = sodium_crypto_secretstream_xchacha20poly1305_init_push($key);
+    $out = "LIFNA-BK2\0" . pack('P', $backupId) . $header;
+    $chunks = str_split($plain, 1024 * 1024);
+    foreach ($chunks as $i => $chunk) {
+        $tag = $i === count($chunks) - 1 ? SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL : SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE;
+        $out .= sodium_crypto_secretstream_xchacha20poly1305_push($state, $chunk, '', $tag);
+    }
+
+    return $out;
+}
+
+function filesTarball(): string
+{
+    $dir = sys_get_temp_dir() . '/lifna-pod-files-' . bin2hex(random_bytes(4));
+    mkdir($dir . '/files', 0755, true);
+    file_put_contents($dir . '/files/logo.png', 'png');
+    exec('tar -czf ' . escapeshellarg($dir . '.tar.gz') . ' -C ' . escapeshellarg($dir) . ' files');
+
+    return (string) file_get_contents($dir . '.tar.gz');
+}
+
+beforeEach(function (): void {
+    Storage::fake('s3');
+    config([
+        'lifna.pod.enabled' => true,
+        'lifna.backup.enabled' => true,
+        'lifna.backup.encryption_key' => base64_encode(random_bytes(32)),
+        'lifna.backup_offsite.disk' => 's3',
+        'lifna.backup_offsite.prefix' => 'lifna-backups',
+    ]);
+    app()->instance(BackupTransferUrls::class, new class extends BackupTransferUrls
+    {
+        public function supports(string $disk): bool
+        {
+            return true;
+        }
+
+        public function upload(string $disk, string $path): array
+        {
+            return ['url' => "https://storage.test/{$path}?X-Amz-Signature=put", 'headers' => ['Content-Type' => 'application/octet-stream']];
+        }
+
+        public function download(string $disk, string $path): array
+        {
+            return ['url' => "https://storage.test/{$path}?X-Amz-Signature=get", 'headers' => []];
+        }
+    });
+
+    // Plays the Pod: seals real archives with the key it was sent and "uploads" them to the fake disk.
+    $this->pod = new class(app(PodJobService::class)) extends PodJobRunner
+    {
+        /** @var list<array{operation: string, params: array<string, mixed>}> */
+        public array $calls = [];
+
+        public ?string $failWith = null;
+
+        public int $sizeSkew = 0;
+
+        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
+        {
+            $this->calls[] = ['operation' => $operation, 'params' => $params];
+            $job = new PodJob(['job_id' => 'test', 'operation' => $operation]);
+            if ($this->failWith !== null) {
+                return ['success' => false, 'result' => [], 'error' => $this->failWith, 'job' => $job];
+            }
+            $result = match ($operation) {
+                'environment.backup' => $this->backup($params),
+                'environment.drush' => ['exit_code' => 0, 'output' => ''],
+                default => [],
+            };
+
+            return ['success' => true, 'result' => $result, 'error' => null, 'job' => $job];
+        }
+
+        /** @param array<string, mixed> $params */
+        private function backup(array $params): array
+        {
+            $payloads = ['db' => gzencode('SQLite format 3 rows'), 'files' => filesTarball()];
+            $result = ['database_path' => '/var/www/html/db/drupal.sqlite'];
+            foreach ($params['uploads'] as $kind => $upload) {
+                $sealed = podSeal($payloads[$kind], $params['key_id']);
+                expect(base64_decode((string) $params['key']))->toBe(app(BackupArchiveCryptor::class)->podArchiveKey($params['key_id']));
+                Storage::disk('s3')->put(ltrim((string) parse_url((string) $upload['url'], PHP_URL_PATH), '/'), $sealed);
+                $result[$kind] = ['bytes' => strlen($sealed) + $this->sizeSkew, 'sha256' => hash('sha256', $sealed)];
+            }
+
+            return $result;
+        }
+    };
+    app()->instance(PodJobRunner::class, $this->pod);
+    app()->bind(SiteProvisioningService::class, fn (): SiteProvisioningService => RoutingSiteProvisioningService::wrap(new MockSiteProvisioningService));
+});
+
+function podSiteEnvironment(array $capabilities = [PodBackupService::BACKUP_CAPABILITY, PodBackupService::RESTORE_CAPABILITY, 'environment.drush@1']): Environment
+{
+    $pod = Server::factory()->create(['slug' => 'pod-1', 'capabilities' => $capabilities]);
+    $site = Site::factory()->create(['slug' => 'acme', 'db_driver' => 'sqlite', 'status' => 'active']);
+
+    return Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production', 'server_id' => $pod->id])->fresh();
+}
+
+test('a pod backup is sealed per backup, stored offsite only and verified', function (): void {
+    $env = podSiteEnvironment();
+
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+
+    expect($backup->status)->toBe('complete')
+        ->and($backup->db_path)->toBeNull()
+        ->and($backup->storage_disk)->toBe('s3')
+        ->and($backup->offsite_status)->toBe('complete')
+        ->and($backup->verified_at)->not->toBeNull()
+        ->and($backup->isPodArchive())->toBeTrue()
+        ->and($backup->offsite_paths['db'])->toStartWith("lifna-backups/acme/main/{$backup->id}/db/")
+        ->and($env->site->fresh()->last_backup_at)->not->toBeNull();
+    Storage::disk('s3')->assertExists($backup->offsite_paths['files']);
+
+    $sent = $this->pod->calls[0];
+    expect($sent['operation'])->toBe('environment.backup')
+        ->and($sent['params']['container'])->toBe('lifna-acme-main')
+        ->and($sent['params']['key_id'])->toBe($backup->id)
+        ->and($sent['params']['key'])->not->toBe(config('lifna.backup.encryption_key'));
+});
+
+test('each pod backup has its own key, so one archive cannot open another', function (): void {
+    $cryptor = app(BackupArchiveCryptor::class);
+    expect($cryptor->podArchiveKey(1))->not->toBe($cryptor->podArchiveKey(2));
+
+    $sealed = podSeal(gzencode('rows'), 5);
+    $relabelled = substr_replace($sealed, pack('P', 6), 10, 8);
+    $path = tempnam(sys_get_temp_dir(), 'lifna-sealed-');
+    file_put_contents($path, $relabelled);
+
+    expect($cryptor->isEncryptedFile($path))->toBeTrue()
+        ->and(fn () => $cryptor->decryptToTemporaryFile($path))->toThrow(RuntimeException::class);
+    @unlink($path);
+});
+
+test('a pod backup fails clearly when backups are not configured or the agent is too old', function (array $config, ?array $capabilities, string $message): void {
+    config($config);
+    $env = $capabilities === null ? podSiteEnvironment() : podSiteEnvironment($capabilities);
+
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+
+    expect($backup->status)->toBe('failed')
+        ->and($backup->notes)->toContain($message)
+        ->and($this->pod->calls)->toBe([]);
+})->with([
+    'backups off' => [['lifna.backup.enabled' => false], null, 'LIFNA_BACKUPS_ENABLED'],
+    'no key' => [['lifna.backup.encryption_key' => null], null, 'LIFNA_BACKUP_ENCRYPTION_KEY'],
+    'no disk' => [['lifna.backup_offsite.disk' => null], null, 'LIFNA_BACKUP_OFFSITE_DISK'],
+    'old agent' => [[], ['environment.drush@1'], 'older agent'],
+]);
+
+test('a pod backup fails when storage does not hold what the pod says it uploaded', function (): void {
+    $this->pod->sizeSkew = 1;
+    $env = podSiteEnvironment();
+
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+
+    expect($backup->status)->toBe('failed')->and($backup->notes)->toContain('not the size');
+});
+
+test('restoring a pod backup sends the pod its checksums and key, then rebuilds caches', function (): void {
+    $env = podSiteEnvironment();
+    $user = User::factory()->create();
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+    $this->pod->calls = [];
+
+    (new RestoreBackupJob($backup, $env, $user->id))->handle(app(SiteProvisioningService::class), app(App\Services\ActionRecorder::class), app(BackupService::class));
+
+    $operations = array_column($this->pod->calls, 'operation');
+    expect($operations)->toBe(['environment.backup', 'environment.restore', 'environment.drush']);
+    $restore = $this->pod->calls[1]['params'];
+    expect($restore['key_id'])->toBe($backup->id)
+        ->and($restore['downloads']['db']['sha256'])->toBe($backup->archive_checksums['db'])
+        ->and($restore['downloads']['files']['url'])->toContain($backup->offsite_paths['files'])
+        ->and($env->fresh()->health_message)->toBe("Restored from backup #{$backup->id}");
+});
+
+test('a pod only restores backups taken on a pod', function (): void {
+    $env = podSiteEnvironment();
+    $local = Backup::create(['site_id' => $env->site_id, 'environment_id' => $env->id, 'status' => 'complete', 'storage_disk' => 'local', 'type' => 'manual']);
+
+    expect(fn () => app(PodBackupService::class)->restore($local, $env))->toThrow(RuntimeException::class, 'taken on a Pod');
+});
+
+test('the nightly run backs up pod sites on a core without docker and skips the rest', function (): void {
+    Queue::fake();
+    config(['lifna.docker.enabled' => false]);
+    $env = podSiteEnvironment();
+    $local = Site::factory()->create(['status' => 'active']);
+    Environment::factory()->for($local)->create(['type' => 'production']);
+
+    $this->artisan('lifna:backup-sites')->assertSuccessful();
+
+    Queue::assertPushed(CreateBackupJob::class, 1);
+    Queue::assertPushed(CreateBackupJob::class, fn (CreateBackupJob $job): bool => (new ReflectionProperty($job, 'environment'))->getValue($job)->is($env));
+});
+
+test('the nightly run skips pod sites while backups are not configured', function (): void {
+    Queue::fake();
+    config(['lifna.backup_offsite.disk' => null]);
+    podSiteEnvironment();
+
+    $this->artisan('lifna:backup-sites')->expectsOutputToContain('LIFNA_BACKUP_OFFSITE_DISK')->assertSuccessful();
+
+    Queue::assertNothingPushed();
+});
+
+test('discarding a pod backup deletes its offsite archives', function (): void {
+    $env = podSiteEnvironment();
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+
+    app(BackupService::class)->discardBackup($backup);
+
+    Storage::disk('s3')->assertMissing($backup->offsite_paths['db']);
+    Storage::disk('s3')->assertMissing($backup->offsite_paths['files']);
+});
+
+test('the owner can download a decrypted copy of a pod backup', function (): void {
+    $env = podSiteEnvironment();
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+
+    $response = $this->actingAs($env->site->user)->get(route('backups.download', [$env->site->slug, $backup->id, 'db']));
+
+    $response->assertOk();
+    expect(gzdecode((string) file_get_contents($response->baseResponse->getFile()->getPathname())))->toBe('SQLite format 3 rows');
+});
+
+test('back up now explains why a pod environment cannot be backed up', function (): void {
+    Queue::fake();
+    config(['lifna.backup.enabled' => false]);
+    $env = podSiteEnvironment();
+
+    $this->actingAs($env->site->user)
+        ->post(route('backups.store', [$env->site->slug, $env->slug]))
+        ->assertSessionHas('error', 'Backups on Pods need LIFNA_BACKUPS_ENABLED=true.');
+
+    $this->actingAs($env->site->user)
+        ->get(route('backups.index', [$env->site->slug, $env->slug]))
+        ->assertSee('Backups are not running for this environment');
+    Queue::assertNothingPushed();
+});
+
+test('presigned transfer urls name the bucket object and carry no credentials beyond the signature', function (): void {
+    config(['filesystems.disks.pod-backups' => ['driver' => 's3', 'key' => 'AKIDEXAMPLE', 'secret' => 'not-in-the-url', 'region' => 'fsn1', 'bucket' => 'lifna-backups', 'endpoint' => 'https://fsn1.your-objectstorage.com', 'use_path_style_endpoint' => true, 'throw' => true]]);
+    $urls = new BackupTransferUrls;
+
+    $upload = $urls->upload('pod-backups', 'lifna-backups/acme/main/7/db/db.sql.gz.enc');
+    $download = $urls->download('pod-backups', 'lifna-backups/acme/main/7/db/db.sql.gz.enc');
+
+    expect($urls->supports('pod-backups'))->toBeTrue()
+        ->and($urls->supports('local'))->toBeFalse()
+        ->and($upload['url'])->toStartWith('https://fsn1.your-objectstorage.com/lifna-backups/lifna-backups/acme/main/7/db/db.sql.gz.enc?')
+        ->and($upload['url'])->toContain('X-Amz-Signature=')
+        ->and($upload['url'])->not->toContain('not-in-the-url')
+        ->and($download['url'])->not->toBe($upload['url']);
+});

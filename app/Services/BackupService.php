@@ -122,6 +122,16 @@ class BackupService
 
     private function performBackup(Backup $backup, Site $site, Environment $env): void
     {
+        $pods = app(PodBackupService::class);
+        if ($pods->handles($env)) {
+            $pods->backup($backup, $site, $env);
+            // Proves the archives in storage decrypt and unpack before anyone relies on them.
+            $this->verifyBackupIntegrity($backup->refresh());
+            $site->update(['last_backup_at' => now()]);
+
+            return;
+        }
+
         $basePath = config('lifna.backups_path') . '/' . $site->slug . '/' . $env->slug;
         $timestamp = now()->format('YmdHis');
 
@@ -288,6 +298,7 @@ class BackupService
 
     public function discardBackup(Backup $backup): void
     {
+        app(PodBackupService::class)->deleteArchives($backup);
         $this->deleteBackupFiles($backup);
         $backup->update(['status' => 'deleted', 'deleted_at_storage' => now()]);
         if (! $backup->trashed()) {

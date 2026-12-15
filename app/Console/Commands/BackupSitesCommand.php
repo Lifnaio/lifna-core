@@ -3,8 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Jobs\CreateBackupJob;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\BackupService;
+use App\Services\LocalDocker;
+use App\Services\PodBackupService;
 use Illuminate\Console\Command;
 
 class BackupSitesCommand extends Command
@@ -13,7 +16,7 @@ class BackupSitesCommand extends Command
 
     protected $description = 'Run daily automated backups for all active sites';
 
-    public function handle(BackupService $backupService): int
+    public function handle(BackupService $backupService, PodBackupService $pods): int
     {
         $query = Site::where('status', 'active');
 
@@ -26,7 +29,17 @@ class BackupSitesCommand extends Command
 
         foreach ($sites as $site) {
             $env = $site->productionEnvironment;
-            if (! $env) {
+            if (! $env instanceof Environment) {
+                continue;
+            }
+            if ($pods->handles($env)) {
+                if (($blocker = $pods->blockerFor($env)) !== null) {
+                    $this->warn("Skipped {$site->slug}: {$blocker}");
+
+                    continue;
+                }
+            } elseif (! LocalDocker::enabled()) {
+                // A Core without Docker (Laravel Cloud) can only back up sites on Pods.
                 continue;
             }
 
