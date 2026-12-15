@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Site;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 class BillingExemptionService
@@ -43,6 +44,6 @@ class BillingExemptionService
             }
         });
 
-        $this->livePlan->syncQuietly($site->user);
+        $this->livePlan->syncQuietly($site->user instanceof User ? $site->user : null);
     }
 }

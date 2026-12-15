@@ -29,7 +29,7 @@ class BillingService
             ]);
 
             try {
-                $this->livePlan->sync($site->user ?? $user);
+                $this->livePlan->sync($site->user instanceof User ? $site->user : $user);
             } catch (\Throwable $e) {
                 $site->update(['billing_status' => 'free', 'billing_started_at' => null]);
 
@@ -58,7 +58,9 @@ class BillingService
 
     private function basePrice(): int
     {
-        return (int) config('lifna.base_price_pence', 2500);
+        $price = config('lifna.base_price_pence', 2500);
+
+        return is_numeric($price) ? (int) $price : 2500;
     }
 
     public function getMarkup(Site $site): int
