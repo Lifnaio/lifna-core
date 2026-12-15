@@ -942,6 +942,37 @@ test('security page status reflects review, attention and secure states', functi
     $page()->assertSee('data-pilot-status="attention"', false)->assertSee('Needs your attention');
 });
 
+test('a site Pilot has never audited explains what happens and offers the first audit', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertOk()
+        ->assertSee('data-pilot-status="unknown"', false)
+        ->assertSee('data-pilot-first-audit', false)
+        ->assertSee('Run first audit')
+        ->assertDontSee('Run audit')
+        ->assertSee('data-pilot-how-it-works', false)
+        ->assertDontSee('Update runs');
+});
+
+test('a site with Pilot turned off can turn it on from the security page', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $site->update(['pilot_security_updates_enabled' => false]);
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertSee('data-pilot-status="disabled"', false)
+        ->assertSee('data-pilot-enable', false)
+        ->assertSee('Turn on Pilot');
+
+    $this->actingAs($user)->post(route('security-updates.settings', $site->slug), ['pilot_security_updates_enabled' => '1'])->assertRedirect();
+
+    expect($site->refresh()->pilot_security_updates_enabled)->toBeTrue();
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertSee('data-pilot-status="unknown"', false)
+        ->assertDontSee('data-pilot-how-it-works', false)
+        ->assertSee('Update runs');
+});
+
 test('running an audit shows it as pending until the audit finishes', function (): void {
     Queue::fake();
     [$user, $site] = pilotSecurityOwner();

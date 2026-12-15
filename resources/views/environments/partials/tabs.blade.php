@@ -34,8 +34,7 @@
             data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
             Backups
         </a>
-        <a href="{{ route('security-updates.index', $site->slug) }}" data-feature-modal-url="{{ route('security-updates.index', $site->slug) }}"
-            data-feature-modal-title="Drupal updates — {{ $site->name }}" class="{{ $tabBase }} {{ $tabInactive }}">Security</a>
+        <a href="{{ route('security-updates.index', $site->slug) }}" class="{{ $tabBase }} {{ $tabInactive }}">Security</a>
         <a href="{{ route('environments.settings', [$site->slug, $env->slug]) }}" @if ($current === 'settings') aria-current="page" @endif
             class="{{ $tabBase }} {{ $current === 'settings' ? $tabActive : $tabInactive }}" data-settings-tab>
             <iconify-icon icon="lucide:sliders-horizontal" class="mr-1.5 text-sm"></iconify-icon>
