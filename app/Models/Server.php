@@ -98,6 +98,14 @@ class Server extends Model
         return $this->user_id !== null || $this->agency_id !== null;
     }
 
+    /** @param  list<string>  $capabilities */
+    public function hasCapabilities(array $capabilities): bool
+    {
+        $offered = array_filter($this->capabilities ?? [], is_string(...));
+
+        return array_diff($capabilities, $offered) === [];
+    }
+
     /** A dedicated server a customer ordered that an operator hasn't created at the provider yet. */
     public function isAwaitingApproval(): bool
     {

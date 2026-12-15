@@ -6,6 +6,7 @@ use App\Models\PodJob;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\GitHubService;
 use App\Services\PodJobRunner;
 use App\Services\PodJobService;
 use App\Services\RealSiteProvisioningService;
@@ -69,12 +70,51 @@ test('a Core without Docker refuses new sites until a Pod can take them', functi
     expect(Site::count())->toBe(0);
 });
 
-test('a Core without Docker refuses git-based sites, which Pods cannot run yet', function (): void {
+test('a Core without Docker refuses git-based sites until a Pod can fetch git and run MariaDB', function (): void {
     Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
     $user = User::factory()->create();
 
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'github', 'name' => 'Acme', 'slug' => 'acme', 'github_repository' => 'acme/site'])
         ->assertSessionHasErrors(['starter' => "Sites from a git repository can't be hosted yet. Start from a Drupal starter instead."]);
+});
+
+test('a GitHub site created on a Core without Docker is cloned onto a Pod with MariaDB', function (): void {
+    Server::factory()->create(['slug' => 'pod-1', 'pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1']]);
+    $user = User::factory()->create(['github_connected_at' => now(), 'github_token' => 'gho_user']);
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('repository')->andReturn(['clone_url' => 'https://github.com/acme/site.git', 'full_name' => 'acme/site', 'default_branch' => 'main', 'private' => true]);
+    $github->shouldReceive('userToken')->andReturn(null);
+    $github->shouldReceive('usesGitHubApp')->andReturn(false);
+    $github->shouldReceive('ensurePushWebhook');
+    $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');
+    app()->instance(GitHubService::class, $github);
+
+    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'github', 'name' => 'Acme', 'slug' => 'acme', 'github_repository' => 'acme/site'])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    // The sync test queue has already run ProvisionSiteJob.
+    $site = Site::where('slug', 'acme')->firstOrFail();
+    expect($site->status)->toBe('active')
+        ->and($site->db_driver)->toBe('mariadb')
+        ->and($site->environments()->first()->server->slug)->toBe('pod-1')
+        ->and($this->runner->calls)->toBe(['database.ensure', 'git.fetch', 'environment.ensure']);
+});
+
+test('the new site page disables Import from GitHub while no Pod can host it', function (): void {
+    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
+    $user = User::factory()->create();
+
+    $page = $this->actingAs($user)->get(route('sites.create'))
+        ->assertOk()
+        ->assertSee('Not available yet')
+        ->assertSee("Sites from a git repository can't be hosted yet.");
+    expect($page->getContent())->toMatch('/value="github"[^>]*disabled/');
+
+    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1']]);
+    $this->actingAs($user)->get(route('sites.create'))
+        ->assertOk()
+        ->assertDontSee('Not available yet');
 });
 
 test('a Core with Docker keeps creating MariaDB sites without needing a Pod', function (): void {

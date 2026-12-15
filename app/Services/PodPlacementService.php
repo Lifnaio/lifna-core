@@ -20,33 +20,46 @@ class PodPlacementService
 
     /**
      * Why a new site can't be created on this Core, or null when it can. A Core without Docker
-     * (Laravel Cloud) can only host sites on Pods, and Pods can't run git-based sites yet.
+     * (Laravel Cloud) can only host sites on Pods, and git-based sites need a Pod whose agent can
+     * fetch repositories and run MariaDB.
      */
     public function newSiteRefusal(string $type, ?Server $dedicated = null): ?string
     {
         if ($dedicated instanceof Server && ! $dedicated->canHostNewSites()) {
             return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Active.";
         }
+        $required = $this->pods->requiredCapabilities($type, $this->databaseDriverForNewSites($type, $dedicated));
+        if ($dedicated instanceof Server) {
+            return $dedicated->hasCapabilities($required)
+                ? null
+                : "{$dedicated->name} needs an agent update to host this site. Re-run the Pod installer on it, then try again.";
+        }
         if (LocalDocker::enabled()) {
             return null;
         }
-        if ($type !== 'new') {
-            return 'Sites from a git repository can\'t be hosted yet. Start from a Drupal starter instead.';
-        }
-        if (! $dedicated instanceof Server && ! $this->hasRoomForNewSites()) {
-            return 'No server is ready to host new sites yet. An administrator needs to add a Pod on the Servers page.';
+        if ($this->hasRoomForNewSites()) {
+            return $this->hasRoomForNewSites($required)
+                ? null
+                : 'Sites from a git repository can\'t be hosted yet. Start from a Drupal starter instead.';
         }
 
-        return null;
+        return 'No server is ready to host new sites yet. An administrator needs to add a Pod on the Servers page.';
     }
 
-    /** Pods don't run MariaDB yet, so sites on a Core without Docker start on SQLite. */
-    public function databaseDriverForNewSites(): string
+    /**
+     * Starters on a Pod (any dedicated server, or every site on a Core without Docker) stay on
+     * SQLite, which the Pod scaffolds without a sidecar. Existing projects get MariaDB, because
+     * their code and database dumps assume MySQL.
+     */
+    public function databaseDriverForNewSites(string $type = 'new', ?Server $dedicated = null): string
     {
-        return LocalDocker::enabled() ? 'mariadb' : 'sqlite';
+        $onPod = $dedicated instanceof Server || ! LocalDocker::enabled();
+
+        return $type === 'new' && $onPod ? 'sqlite' : 'mariadb';
     }
 
-    public function hasRoomForNewSites(): bool
+    /** @param  list<string>  $capabilities  needed beyond creating environments */
+    public function hasRoomForNewSites(array $capabilities = []): bool
     {
         return config('lifna.pod.enabled')
             && Server::where('provider', '!=', 'local')
@@ -56,7 +69,7 @@ class PodPlacementService
                 ->whereNull('agency_id')
                 ->whereIn('pool', ['production', 'shared'])
                 ->get()
-                ->contains(fn (Server $server): bool => $server->canHostNewSites());
+                ->contains(fn (Server $server): bool => $server->canHostNewSites() && $server->hasCapabilities($capabilities));
     }
 
     public function choose(Environment $env): ?Server
@@ -70,7 +83,8 @@ class PodPlacementService
         if ($site->isDedicated()) {
             $server = $site->server;
 
-            return $server instanceof Server && $server->canHostNewSites() && $server->acceptsSite($site) ? $server : null;
+            return $server instanceof Server && $server->canHostNewSites() && $server->acceptsSite($site)
+                && $server->hasCapabilities($this->pods->requiredCapabilitiesFor($site)) ? $server : null;
         }
 
         $pools = $env->type === 'production' ? ['production', 'shared'] : ['preview', 'shared'];
@@ -83,7 +97,8 @@ class PodPlacementService
             ->whereNull('agency_id')
             ->withCount('environments')
             ->get()
-            ->filter(fn (Server $server): bool => $server->canHostNewSites());
+            ->filter(fn (Server $server): bool => $server->canHostNewSites()
+                && $server->hasCapabilities($this->pods->requiredCapabilitiesFor($site)));
 
         // The role made for this kind of environment comes first, then whichever has the fewest
         // environments and the most free memory.

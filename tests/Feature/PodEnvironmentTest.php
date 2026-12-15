@@ -6,6 +6,7 @@ use App\Models\PodJob;
 use App\Models\Server;
 use App\Models\Site;
 use App\Services\ExecutionTargetResolver;
+use App\Services\GitHubService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\PodJobRunner;
 use App\Services\PodJobService;
@@ -43,9 +44,9 @@ beforeEach(function (): void {
     app()->bind(SiteProvisioningService::class, fn (): SiteProvisioningService => RoutingSiteProvisioningService::wrap(new MockSiteProvisioningService));
 });
 
-function podHostedEnvironment(array $siteAttributes = [], array $envAttributes = []): Environment
+function podHostedEnvironment(array $siteAttributes = [], array $envAttributes = [], array $capabilities = ['environment.ensure@1']): Environment
 {
-    $pod = Server::factory()->create(['slug' => 'pod-1']);
+    $pod = Server::factory()->create(['slug' => 'pod-1', 'capabilities' => $capabilities]);
     $site = Site::factory()->create(array_merge(['slug' => 'acme', 'db_driver' => 'sqlite', 'redis_enabled' => true], $siteAttributes));
 
     return Environment::factory()->for($site)->create(array_merge(['slug' => 'main', 'server_id' => $pod->id, 'server_path' => null], $envAttributes))->fresh();
@@ -150,17 +151,87 @@ test('a failed pod create marks the environment failed with the pod error', func
         ->and($env->fresh()->health_message)->toContain('did not become healthy');
 });
 
-test('sites pods cannot host yet are refused before any job is sent', function (array $site, array $envAttributes, string $reason): void {
+test('sites a pod cannot host yet are refused before any job is sent', function (array $site, array $envAttributes, string $reason): void {
     $env = podHostedEnvironment($site, $envAttributes);
 
     expect(app(SiteProvisioningService::class)->createEnvironment($env->site, $env))->toBeFalse()
         ->and($this->runner->calls)->toBe([])
         ->and($env->fresh()->health_message)->toContain($reason);
 })->with([
-    'git' => [['type' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git'], [], 'git'],
-    'mariadb' => [['db_driver' => 'mariadb'], [], 'MariaDB'],
+    'git on an older agent' => [['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'db_driver' => 'mariadb'], [], 'needs an agent update'],
+    'mariadb on an older agent' => [['db_driver' => 'mariadb'], [], 'needs an agent update'],
+    'git over ssh' => [['type' => 'git', 'git_remote_url' => 'git@github.com:acme/site.git'], [], 'https'],
     'multi-line env' => [[], ['env_vars' => ['KEY' => "line1\nline2"]], 'multi-line'],
 ]);
+
+test('a GitHub site on a pod gets its database, its repository and then its container', function (): void {
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');
+    app()->instance(GitHubService::class, $github);
+    $env = podHostedEnvironment(
+        ['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'db_driver' => 'mariadb'],
+        ['branch' => 'main'],
+        ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1'],
+    );
+    $this->runner->responses['environment.ensure'] = ['success' => true, 'result' => ['docroot' => '/var/www/html/web', 'healthy' => true]];
+
+    expect(app(SiteProvisioningService::class)->createEnvironment($env->site, $env))->toBeTrue();
+
+    $site = $env->site->fresh();
+    $env->refresh();
+    expect(array_column($this->runner->calls, 'operation'))->toBe(['database.ensure', 'git.fetch', 'environment.ensure']);
+
+    [$database, $fetch, $ensure] = array_column($this->runner->calls, 'params');
+    expect($database)->toMatchArray([
+        'container' => 'lifna-acme-db',
+        'volume' => "lifna-acme-db-{$site->id}-data",
+        'database' => 'drupal_main',
+        'user' => $env->db_user,
+        'password' => $env->getDbPasswordDecrypted(),
+        'root_password' => $site->getDbRootPasswordDecrypted(),
+    ])->and($fetch)->toMatchArray([
+        'volume' => "lifna-acme-main-{$site->id}-git",
+        'url' => 'https://github.com/acme/site.git',
+        'token' => 'ghs_repotoken123',
+    ])->and($ensure['git'])->toBe([
+        'mirror_volume' => "lifna-acme-main-{$site->id}-git",
+        'url' => 'https://github.com/acme/site.git',
+        'branch' => 'main',
+    ])->and($ensure['settings_php'])->toContain("'host'      => 'lifna-acme-db'")
+        ->and(json_encode($ensure))->not->toContain('ghs_repotoken123')
+        ->and($env->status)->not->toBe('failed');
+});
+
+test('a GitHub site on a pod without a token fails before cloning', function (): void {
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('siteToken')->andReturn(null);
+    app()->instance(GitHubService::class, $github);
+    $env = podHostedEnvironment(
+        ['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'db_driver' => 'sqlite'],
+        [],
+        ['environment.ensure@1', 'git.fetch@1'],
+    );
+
+    expect(app(SiteProvisioningService::class)->createEnvironment($env->site, $env))->toBeFalse()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe([])
+        ->and($env->fresh()->health_message)->toContain('GitHub token missing');
+});
+
+test('a failed fetch marks the environment failed without starting it', function (): void {
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');
+    app()->instance(GitHubService::class, $github);
+    $env = podHostedEnvironment(
+        ['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'db_driver' => 'mariadb'],
+        [],
+        ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1'],
+    );
+    $this->runner->responses['git.fetch'] = ['success' => false, 'error' => 'fetching https://github.com/acme/site.git failed: repository not found'];
+
+    expect(app(SiteProvisioningService::class)->createEnvironment($env->site, $env))->toBeFalse()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['database.ensure', 'git.fetch'])
+        ->and($env->fresh()->health_message)->toContain('repository not found');
+});
 
 test('drush on a pod returns the exit code and output from the container', function (): void {
     $env = podHostedEnvironment();
@@ -182,7 +253,7 @@ test('pause, resume and delete use the matching pod operations', function (): vo
         ->and($provisioner->deleteEnvironment($env))->toBeTrue();
 
     expect(array_column($this->runner->calls, 'operation'))->toBe(['environment.stop', 'environment.health', 'environment.start', 'resources.remove'])
-        ->and($this->runner->calls[3]['params']['volumes'])->toBe(['lifna-acme-main-1-data', "lifna-acme-main-{$env->site_id}-meilisearch-data"])
+        ->and($this->runner->calls[3]['params']['volumes'])->toBe(['lifna-acme-main-1-data', "lifna-acme-main-{$env->site_id}-meilisearch-data", 'lifna-acme-main-1-git'])
         ->and($env->fresh()->status)->toBe('deleting');
 });
 
@@ -201,7 +272,7 @@ test('deleting a site removes its sidecars from the pods that hosted it', functi
     app(SiteProvisioningService::class)->deleteSite($env->site);
 
     expect($this->runner->calls)->toHaveCount(2)
-        ->and($this->runner->calls[1]['params'])->toBe(['site' => 'acme', 'containers' => ['lifna-acme-redis'], 'volumes' => []]);
+        ->and($this->runner->calls[1]['params'])->toBe(['site' => 'acme', 'containers' => ['lifna-acme-redis', 'lifna-acme-db'], 'volumes' => []]);
 });
 
 test('operations pods do not support yet stop instead of running on core docker', function (): void {
@@ -245,7 +316,7 @@ test('the job runner returns a finished job and cancels one that runs out of tim
 });
 
 test('placing a new environment on a pod creates it there', function (): void {
-    $pod = Server::factory()->create(['slug' => 'pod-1']);
+    $pod = Server::factory()->create(['slug' => 'pod-1', 'capabilities' => ['environment.ensure@1']]);
     $site = Site::factory()->create(['slug' => 'acme', 'db_driver' => 'sqlite']);
     $env = Environment::factory()->for($site)->create(['slug' => 'main', 'server_path' => null]);
 
@@ -257,7 +328,7 @@ test('placing a new environment on a pod creates it there', function (): void {
 });
 
 test('placing an environment that already has data needs --fresh', function (): void {
-    Server::factory()->create(['slug' => 'pod-1']);
+    Server::factory()->create(['slug' => 'pod-1', 'capabilities' => ['environment.ensure@1']]);
     $site = Site::factory()->create(['slug' => 'acme', 'db_driver' => 'sqlite']);
     $env = Environment::factory()->for($site)->create(['slug' => 'main', 'server_path' => 'lifna-acme-main-1-data']);
 
