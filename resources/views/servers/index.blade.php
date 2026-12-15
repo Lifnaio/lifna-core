@@ -1,10 +1,24 @@
 <x-app-layout title="Your servers">
-    <x-page-header title="Your servers" subtitle="Run your sites on a server you pay for directly. It only ever hosts your own sites, previews included."
-        icon="lucide:server" />
+    <x-page-header title="Your servers" subtitle="Dedicated servers that only ever run your own sites, previews included." icon="lucide:server">
+        @if ($podsEnabled)
+            <x-slot:actions>
+                <x-button :href="route('servers.create')" icon="lucide:plus">Add a server</x-button>
+            </x-slot:actions>
+        @endif
+    </x-page-header>
 
     @if (!$podsEnabled)
-        <x-alert tone="info" title="Coming soon" class="mb-4">Connecting your own server is not open yet. Your sites run on Lifna's shared servers.</x-alert>
+        <x-alert tone="info" title="Coming soon" class="mb-4">Dedicated servers are not open yet. Your sites run on Lifna's shared servers.</x-alert>
     @else
+        @if (session('return_to_site'))
+            <div class="mb-4 flex flex-col gap-3 rounded-xl border border-purple-200 bg-purple-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p class="text-sm text-slate-700">Once the server shows <strong class="font-semibold text-slate-900">Active</strong>, pick it when you create
+                    your
+                    site.</p>
+                <x-button :href="route('sites.create', ['hosting' => 'dedicated'])" variant="secondary" iconRight="lucide:arrow-right" class="whitespace-nowrap">Back to new site</x-button>
+            </div>
+        @endif
+
         @if (session('install_command'))
             <x-card title="Install the Lifna agent" subtitle="Run this once as root on a fresh Ubuntu 22.04 or 24.04 server. The token in it works once."
                 class="mb-4">
@@ -14,101 +28,80 @@
             </x-card>
         @endif
 
-        <div class="grid gap-6 lg:grid-cols-3">
-            <div class="lg:col-span-2">
-                <x-card padding="p-0">
-                    @if ($servers->isEmpty())
-                        <div class="p-6">
-                            <x-empty-state icon="lucide:server" title="No servers connected"
-                                description="Your sites run on Lifna's shared servers. Connect your own to give them a machine of their own." />
-                        </div>
-                    @else
-                        <table class="min-w-full divide-y divide-slate-100">
-                            <thead class="bg-slate-50">
-                                <tr>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Server</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Role</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Sites</th>
-                                    <th class="px-5 py-2"></th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                @foreach ($servers as $server)
-                                    @php
-                                        $tone = match ($server->status) {
-                                            'active' => 'success',
-                                            'degraded' => 'warning',
-                                            'offline' => 'danger',
-                                            default => 'info',
-                                        };
-                                    @endphp
-                                    <tr class="align-top" data-server="{{ $server->slug }}" @if ($server->status === 'pending') data-pending @endif>
-                                        <td class="px-5 py-3">
-                                            <p class="text-sm font-semibold text-slate-900">{{ $server->name }}</p>
-                                            <p class="text-xs text-slate-500">{{ $server->agency_id ? 'Agency server' : 'Your server' }}</p>
-                                        </td>
-                                        <td class="px-5 py-3 text-sm text-slate-700">{{ $server->roleLabel() }}</td>
-                                        <td class="px-5 py-3">
-                                            <x-badge :tone="$tone"
-                                                :pulse="$server->status === 'pending'">{{ $server->status === 'pending' ? 'Waiting for install' : ucfirst($server->status) }}</x-badge>
-                                            <p class="mt-1 text-xs text-slate-500">
+        <x-card padding="p-0">
+            @if ($servers->isEmpty())
+                <div class="p-6">
+                    <x-empty-state icon="lucide:server" title="No servers yet"
+                        description="Your sites run on Lifna's shared servers. Add a dedicated server to give them a machine of their own.">
+                        <x-slot:action>
+                            <x-button :href="route('servers.create')" icon="lucide:plus" variant="secondary">Add a server</x-button>
+                        </x-slot:action>
+                    </x-empty-state>
+                </div>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-100">
+                        <thead class="bg-slate-50">
+                            <tr>
+                                <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Server</th>
+                                <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Size</th>
+                                <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                                <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Sites</th>
+                                <th class="px-5 py-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($servers as $server)
+                                @php($ordered = $server->isAwaitingApproval())
+                                <tr class="align-top" data-server="{{ $server->slug }}" @if ($server->status === 'pending' && !$ordered) data-pending @endif>
+                                    <td class="px-5 py-3">
+                                        <p class="text-sm font-semibold text-slate-900">{{ $server->name }}</p>
+                                        <p class="text-xs text-slate-500">
+                                            {{ $server->provider === 'manual' ? ($server->agency_id ? 'Agency server' : 'Connected by you') : 'Run by Lifna on ' . $server->providerLabel() }}
+                                            @if ($server->provider_location)
+                                                · {{ $server->provider_location }}
+                                            @endif
+                                        </p>
+                                    </td>
+                                    <td class="px-5 py-3 text-sm text-slate-700">
+                                        @if ($server->provider_server_type)
+                                            <span class="font-mono">{{ $server->provider_server_type }}</span>
+                                        @else
+                                            <span class="text-slate-400">—</span>
+                                        @endif
+                                        @if ($server->monthly_price_pence)
+                                            <p class="text-xs text-slate-500">£{{ number_format($server->monthly_price_pence / 100) }} / month</p>
+                                        @endif
+                                    </td>
+                                    <td class="px-5 py-3">
+                                        <x-badge :tone="$ordered ? 'purple' : $server->statusTone()" :pulse="$server->status === 'pending' && !$ordered">{{ $ordered ? 'Order received' : $server->statusLabel() }}</x-badge>
+                                        <p class="mt-1 text-xs text-slate-500">
+                                            @if ($ordered)
+                                                Lifna is confirming your order
+                                            @else
                                                 {{ $server->last_heartbeat_at ? 'Seen ' . $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}
                                                 @if ($server->capacity)
                                                     · Memory {{ $server->usagePercent('memory') ?? '?' }}% · Disk {{ $server->usagePercent('disk') ?? '?' }}%
                                                 @endif
-                                            </p>
-                                        </td>
-                                        <td class="px-5 py-3 text-sm font-mono text-slate-700">{{ $server->environments_count }}</td>
-                                        <td class="px-5 py-3 text-right">
-                                            <button type="button" onclick="openConfirmModal('disconnect-server-{{ $server->id }}')"
-                                                class="text-xs font-medium text-red-700 hover:text-red-900">Disconnect</button>
-                                            <x-confirm-modal id="disconnect-server-{{ $server->id }}" title="Disconnect {{ $server->name }}?"
-                                                message="Lifna stops sending it work. The machine keeps running until you shut it down."
-                                                confirmLabel="Disconnect" method="DELETE" :action="route('servers.destroy', $server)" />
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    @endif
-                </x-card>
-            </div>
-
-            <div>
-                <x-card title="Connect a server">
-                    <form method="POST" action="{{ route('servers.store') }}" class="space-y-4">
-                        @csrf
-                        <div>
-                            <x-label for="name">Name</x-label>
-                            <x-input id="name" name="name" :value="old('name')" placeholder="My Hetzner box" required maxlength="60" class="w-full" />
-                        </div>
-                        <div>
-                            <x-label for="pool">Use it for</x-label>
-                            <select id="pool" name="pool" class="w-full rounded-lg border-slate-200 text-sm">
-                                @foreach (\App\Models\Server::ROLES as $value => $label)
-                                    <option value="{{ $value }}" @selected(old('pool', 'shared') === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        @if ($agency)
-                            <div>
-                                <x-label for="owner">Belongs to</x-label>
-                                <select id="owner" name="owner" class="w-full rounded-lg border-slate-200 text-sm">
-                                    <option value="me" @selected(old('owner') === 'me')>Me</option>
-                                    <option value="agency" @selected(old('owner', 'agency') === 'agency')>{{ $agency->name }} (all agency sites)</option>
-                                </select>
-                            </div>
-                        @else
-                            <input type="hidden" name="owner" value="me">
-                        @endif
-                        <p class="text-xs text-slate-500">You need a fresh Ubuntu 22.04 or 24.04 server with root access, from any provider. You pay the
-                            provider directly.</p>
-                        <x-button icon="lucide:plug" class="w-full">Get install command</x-button>
-                    </form>
-                </x-card>
-            </div>
-        </div>
+                                            @endif
+                                        </p>
+                                    </td>
+                                    <td class="px-5 py-3 text-sm font-mono text-slate-700">{{ $server->environments_count }}</td>
+                                    <td class="px-5 py-3 text-right">
+                                        @php($verb = $ordered ? 'Cancel order' : ($server->provider === 'manual' ? 'Disconnect' : 'Delete'))
+                                        <button type="button" onclick="openConfirmModal('disconnect-server-{{ $server->id }}')"
+                                            class="text-xs font-medium text-red-700 hover:text-red-900">{{ $verb }}</button>
+                                        @php($confirmMessage = $ordered ? 'Nothing has been created yet, so there is nothing to pay.' : ($server->provider === 'manual' ? 'Lifna stops sending it work. The machine keeps running until you shut it down.' : 'The server and everything on it are deleted, and its billing stops.'))
+                                        <x-confirm-modal id="disconnect-server-{{ $server->id }}" title="{{ $verb }}: {{ $server->name }}?"
+                                            :message="$confirmMessage" :confirmLabel="$verb" method="DELETE" :action="route('servers.destroy', $server)" />
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </x-card>
 
         <script>
             if (document.querySelector('[data-pending]') && !document.querySelector('[data-install-command]')) {

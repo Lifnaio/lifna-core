@@ -9,6 +9,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class HetznerCloudProvider implements ServerProvider
 {
@@ -16,7 +17,10 @@ class HetznerCloudProvider implements ServerProvider
     {
         $type = $options['server_type'] ?? config()->string('lifna.hetzner.default_server_type');
         $location = $options['location'] ?? config()->string('lifna.hetzner.default_location');
-        $sshKeys = array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.hetzner.ssh_keys')))));
+        $sshKeys = [
+            $this->ensurePlatformKey(),
+            ...array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.hetzner.ssh_keys'))))),
+        ];
 
         $payload = [
             'name' => 'lifna-' . $server->slug,
@@ -28,9 +32,7 @@ class HetznerCloudProvider implements ServerProvider
             'public_net' => ['enable_ipv4' => true, 'enable_ipv6' => true],
             'start_after_create' => true,
         ];
-        if ($sshKeys !== []) {
-            $payload['ssh_keys'] = $sshKeys;
-        }
+        $payload['ssh_keys'] = $sshKeys;
 
         $response = $this->client()->post('/servers', $payload);
         $this->assertOk($response, 'create the server');
@@ -38,6 +40,10 @@ class HetznerCloudProvider implements ServerProvider
         $id = $response->json('server.id');
         if (! is_int($id) && ! is_string($id)) {
             throw new ServerProviderException('Hetzner returned no server id.');
+        }
+        // The server already exists, so a refused backup switch is logged rather than failing the create.
+        if (($options['backups'] ?? false) && ! $this->client()->post("/servers/{$id}/actions/enable_backup")->successful()) {
+            Log::warning('Hetzner refused to turn on backups', ['server' => $server->slug, 'provider_id' => $id]);
         }
         $ipv4 = $response->json('server.public_net.ipv4.ip');
         $ipv6 = $response->json('server.public_net.ipv6.ip');
@@ -49,6 +55,31 @@ class HetznerCloudProvider implements ServerProvider
             ipv4: is_string($ipv4) ? $ipv4 : null,
             ipv6: is_string($ipv6) ? $ipv6 : null,
         );
+    }
+
+    /** Adds Lifna's own SSH key to the Hetzner project if it isn't there yet, and returns its id. */
+    private function ensurePlatformKey(): int
+    {
+        $key = app(PlatformSshKeyService::class)->current();
+        $found = $this->client()->get('/ssh_keys', ['fingerprint' => $key->fingerprint_md5]);
+        $this->assertOk($found, 'look up the Lifna SSH key');
+        $id = $found->json('ssh_keys.0.id');
+        if (is_int($id)) {
+            return $id;
+        }
+
+        $created = $this->client()->post('/ssh_keys', ['name' => $key->name, 'public_key' => $key->public_key]);
+        // Someone already has a key by this name in the project, so keep both apart by fingerprint.
+        if ($created->status() === 409) {
+            $created = $this->client()->post('/ssh_keys', ['name' => $key->name . '-' . substr(str_replace(':', '', $key->fingerprint_md5), 0, 8), 'public_key' => $key->public_key]);
+        }
+        $this->assertOk($created, 'add the Lifna SSH key');
+        $id = $created->json('ssh_key.id');
+        if (! is_int($id)) {
+            throw new ServerProviderException('Hetzner returned no SSH key id.');
+        }
+
+        return $id;
     }
 
     public function destroyServer(Server $server): void
@@ -74,7 +105,7 @@ class HetznerCloudProvider implements ServerProvider
     /**
      * Sizes and locations to offer when creating a Pod, cached because they rarely change.
      *
-     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur: array<string, string>}>}
+     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, family: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur: array<string, string>}>}
      */
     public function catalogue(): array
     {
@@ -114,6 +145,7 @@ class HetznerCloudProvider implements ServerProvider
                     'memory_gb' => $this->number($row['memory'] ?? null),
                     'disk_gb' => (int) $this->number($row['disk'] ?? null),
                     'architecture' => $this->text($row['architecture'] ?? null) ?: 'x86',
+                    'family' => str_starts_with($row['name'], 'ccx') ? 'Dedicated vCPU' : 'Shared vCPU',
                     'monthly_eur' => $prices,
                 ];
             }

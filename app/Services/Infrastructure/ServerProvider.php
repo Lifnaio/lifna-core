@@ -12,8 +12,20 @@ use App\Models\Server;
  */
 interface ServerProvider
 {
-    /** @param array{server_type?: string, location?: string} $options */
+    /** @param array{server_type?: string, location?: string, backups?: bool} $options */
     public function createServer(Server $server, string $cloudInit, array $options = []): ProvisionedServer;
 
     public function destroyServer(Server $server): void;
+
+    public function configured(): bool;
+
+    /**
+     * Regions and machine sizes on offer, with monthly prices keyed by region in the provider's
+     * currency (monthly_eur or monthly_usd).
+     *
+     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, label?: string, family?: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur?: array<string, string>, monthly_usd?: array<string, string>}>}
+     *
+     * @throws ServerProviderException
+     */
+    public function catalogue(): array;
 }

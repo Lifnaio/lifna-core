@@ -7,13 +7,14 @@ namespace App\Http\Controllers;
 use App\Models\Server;
 use App\Models\User;
 use App\Services\Infrastructure\PodHostService;
+use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** Customers' own servers: machines they pay for directly that run only their sites. */
+/** Customers' own servers: machines that run only their sites, ordered through Lifna or connected by them. */
 class ServerController extends Controller
 {
     public function index(Request $request): View
@@ -23,31 +24,62 @@ class ServerController extends Controller
         return view('servers.index', [
             'servers' => Server::ownedBy($user)->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get(),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
-            'agency' => $user->ownedAgency,
         ]);
     }
 
-    public function store(Request $request, PodHostService $hosts): RedirectResponse
+    public function create(Request $request, ServerCatalogue $catalogue): View
+    {
+        abort_unless((bool) config('lifna.pod.enabled'), 404);
+
+        return view('servers.create', [
+            ...$catalogue->orderForm(),
+            'agency' => $this->user($request)->ownedAgency,
+            'returnToSite' => $request->query('return_to') === 'sites.create',
+        ]);
+    }
+
+    public function store(Request $request, PodHostService $hosts, ServerCatalogue $catalogue): RedirectResponse
     {
         abort_unless((bool) config('lifna.pod.enabled'), 404);
         $user = $this->user($request);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:60'],
-            'pool' => ['required', Rule::in(array_keys(Server::ROLES))],
-            'owner' => ['required', Rule::in(['me', 'agency'])],
+            'provider' => ['nullable', Rule::in(['manual', ...array_keys(ServerCatalogue::PROVIDERS)])],
+            'pool' => ['nullable', Rule::in(array_keys(Server::ROLES))],
+            'owner' => ['nullable', Rule::in(['me', 'agency'])],
+            'server_type' => ['nullable', 'string', 'max:30'],
+            'location' => ['nullable', 'string', 'max:30'],
+            'return_to' => ['nullable', Rule::in(['sites.create'])],
         ]);
-        $agencyId = $data['owner'] === 'agency' ? $user->ownedAgency?->id : null;
-        if ($data['owner'] === 'agency' && $agencyId === null) {
+        $provider = $data['provider'] ?? 'manual';
+        $redirect = to_route('servers.index')->with('return_to_site', ($data['return_to'] ?? null) === 'sites.create');
+
+        if ($provider !== 'manual') {
+            try {
+                $price = $catalogue->quote($provider, (string) ($data['server_type'] ?? ''), (string) ($data['location'] ?? ''));
+            } catch (ServerProviderException $e) {
+                return back()->withInput()->withErrors(['provider' => $e->getMessage()]);
+            }
+            if ($price === null) {
+                return back()->withInput()->withErrors(['server_type' => 'That size isn\'t offered in this region. Pick another.']);
+            }
+            $server = $hosts->order($provider, $data['name'], (string) $data['server_type'], (string) $data['location'], $price, $user->id);
+
+            return $redirect->with('success', "Ordered {$server->name}. Lifna creates it once the order is confirmed, and it shows Active here when it's ready for sites.");
+        }
+
+        $agencyId = ($data['owner'] ?? 'me') === 'agency' ? $user->ownedAgency?->id : null;
+        if (($data['owner'] ?? 'me') === 'agency' && $agencyId === null) {
             return back()->withErrors(['owner' => 'Only an agency owner can add a server for the agency.']);
         }
 
         try {
-            $connected = $hosts->connect($data['name'], $data['pool'], $agencyId, $agencyId === null ? $user->id : null);
+            $connected = $hosts->connect($data['name'], $data['pool'] ?? 'shared', $agencyId, $agencyId === null ? $user->id : null);
         } catch (ServerProviderException $e) {
             return back()->withInput()->withErrors(['name' => $e->getMessage()]);
         }
 
-        return to_route('servers.index')
+        return $redirect
             ->with('success', "Added {$connected['server']->name}. Run the command below as root on the server within " . config()->integer('lifna.pod.enrolment_token_ttl_minutes') . ' minutes.')
             ->with('install_command', $connected['command']);
     }
@@ -55,6 +87,7 @@ class ServerController extends Controller
     public function destroy(Request $request, Server $server, PodHostService $hosts): RedirectResponse
     {
         abort_unless($server->isOwnedBy($this->user($request)), 404);
+        $wasOrder = $server->isAwaitingApproval();
 
         try {
             $hosts->destroy($server);
@@ -62,7 +95,13 @@ class ServerController extends Controller
             return back()->withErrors(['server' => $e->getMessage()]);
         }
 
-        return to_route('servers.index')->with('success', "{$server->name} is disconnected from Lifna. The machine keeps running until you shut it down.");
+        $message = match (true) {
+            $wasOrder => "Cancelled the order for {$server->name}.",
+            $server->provider === 'manual' => "{$server->name} is disconnected from Lifna. The machine keeps running until you shut it down.",
+            default => "{$server->name} is deleted and its billing stops.",
+        };
+
+        return to_route('servers.index')->with('success', $message);
     }
 
     private function user(Request $request): User

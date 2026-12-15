@@ -64,12 +64,25 @@ test('pods that are not ready, cannot run environments or belong to another cust
     expect(app(PodPlacementService::class)->choose(placeableEnvironment()))->toBeNull();
 });
 
-test('a customer\'s own pod is chosen for their sites before shared pods', function (): void {
+test('a dedicated site goes only to the server its owner picked', function (): void {
     $agency = Agency::factory()->create();
     placementPod(['pool' => 'production']);
     $own = placementPod(['pool' => 'shared', 'agency_id' => $agency->id]);
 
-    expect(app(PodPlacementService::class)->choose(placeableEnvironment('production', ['agency_id' => $agency->id]))?->id)->toBe($own->id);
+    expect(app(PodPlacementService::class)->choose(placeableEnvironment('production', ['agency_id' => $agency->id, 'hosting' => 'dedicated', 'server_id' => $own->id]))?->id)->toBe($own->id)
+        ->and(app(PodPlacementService::class)->choose(placeableEnvironment('preview', ['agency_id' => $agency->id, 'hosting' => 'dedicated', 'server_id' => $own->id]))?->id)->toBe($own->id);
+
+    $own->update(['status' => 'offline']);
+    expect(app(PodPlacementService::class)->choose(placeableEnvironment('production', ['agency_id' => $agency->id, 'hosting' => 'dedicated', 'server_id' => $own->id])))->toBeNull();
+});
+
+test('a shared site never lands on a customer\'s own server', function (): void {
+    $agency = Agency::factory()->create();
+    placementPod(['pool' => 'shared', 'agency_id' => $agency->id]);
+    $shared = placementPod(['pool' => 'production']);
+
+    expect(app(PodPlacementService::class)->choose(placeableEnvironment('production', ['agency_id' => $agency->id]))?->id)->toBe($shared->id)
+        ->and(app(PodPlacementService::class)->choose(placeableEnvironment('preview', ['agency_id' => $agency->id])))->toBeNull();
 });
 
 test('sites pods cannot host yet stay on the core host', function (): void {

@@ -28,6 +28,7 @@
         <env name="LIFNA_PROVISIONING_DRIVER" value="mock" force="true"/>
         <env name="LIFNA_GITHUB_PREVIEW_STATUS" value="false" force="true"/>
         <env name="LIFNA_DOMAIN" value="lifna.test" force="true"/>
+        <env name="LIFNA_EXCHANGE_RATES_URL" value="" force="true"/>
         <env name="LIFNA_TEST_SITE_DOMAIN" value="lifna.site" force="true"/>
         <env name="STRIPE_KEY" value="pk_test_fake" force="true"/>
         <env name="STRIPE_SECRET" value="sk_test_fake" force="true"/>

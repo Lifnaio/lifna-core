@@ -10,8 +10,9 @@ use App\Models\Site;
 use Illuminate\Support\Collection;
 
 /**
- * Chooses the Pod a new environment should run on, from the roles operators gave their Pods.
- * Returns null when no Pod fits, so the environment stays on Core's own host.
+ * Chooses the Pod a new environment should run on: the customer's own server for a dedicated site,
+ * otherwise Lifna's shared Pods by the roles operators gave them. Returns null when no Pod fits,
+ * so the environment stays on Core's own host.
  */
 class PodPlacementService
 {
@@ -22,13 +23,21 @@ class PodPlacementService
      * (Laravel Cloud) can only host sites on Pods, and git-based sites need a Pod whose agent can
      * fetch repositories and run MariaDB.
      */
-    public function newSiteRefusal(string $type): ?string
+    public function newSiteRefusal(string $type, ?Server $dedicated = null): ?string
     {
+        if ($dedicated instanceof Server && ! $dedicated->canHostNewSites()) {
+            return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Active.";
+        }
+        $required = $this->pods->requiredCapabilities($type, $this->databaseDriverForNewSites($type, $dedicated));
+        if ($dedicated instanceof Server) {
+            return $dedicated->hasCapabilities($required)
+                ? null
+                : "{$dedicated->name} needs an agent update to host this site. Re-run the Pod installer on it, then try again.";
+        }
         if (LocalDocker::enabled()) {
             return null;
         }
-        $required = $this->pods->requiredCapabilities($type, $this->databaseDriverForNewSites($type));
-        if ($this->hasRoomForNewSites(['environment.ensure@1'])) {
+        if ($this->hasRoomForNewSites()) {
             return $this->hasRoomForNewSites($required)
                 ? null
                 : 'Sites from a git repository can\'t be hosted yet. Start from a Drupal starter instead.';
@@ -38,16 +47,19 @@ class PodPlacementService
     }
 
     /**
-     * Starter sites on a Core without Docker stay on SQLite, which the Pod scaffolds without a
-     * sidecar. Existing projects get MariaDB, because their code and database dumps assume MySQL.
+     * Starters on a Pod (any dedicated server, or every site on a Core without Docker) stay on
+     * SQLite, which the Pod scaffolds without a sidecar. Existing projects get MariaDB, because
+     * their code and database dumps assume MySQL.
      */
-    public function databaseDriverForNewSites(string $type = 'new'): string
+    public function databaseDriverForNewSites(string $type = 'new', ?Server $dedicated = null): string
     {
-        return LocalDocker::enabled() || $type !== 'new' ? 'mariadb' : 'sqlite';
+        $onPod = $dedicated instanceof Server || ! LocalDocker::enabled();
+
+        return $type === 'new' && $onPod ? 'sqlite' : 'mariadb';
     }
 
-    /** @param  list<string>  $capabilities */
-    private function hasRoomForNewSites(array $capabilities): bool
+    /** @param  list<string>  $capabilities  needed beyond creating environments */
+    public function hasRoomForNewSites(array $capabilities = []): bool
     {
         return config('lifna.pod.enabled')
             && Server::where('provider', '!=', 'local')
@@ -57,7 +69,7 @@ class PodPlacementService
                 ->whereNull('agency_id')
                 ->whereIn('pool', ['production', 'shared'])
                 ->get()
-                ->contains(fn (Server $server): bool => $server->hasCapabilities($capabilities));
+                ->contains(fn (Server $server): bool => $server->canHostNewSites() && $server->hasCapabilities($capabilities));
     }
 
     public function choose(Environment $env): ?Server
@@ -67,21 +79,30 @@ class PodPlacementService
             return null;
         }
 
+        // A dedicated site lives only on the server its owner picked, never on the shared pool.
+        if ($site->isDedicated()) {
+            $server = $site->server;
+
+            return $server instanceof Server && $server->canHostNewSites() && $server->acceptsSite($site)
+                && $server->hasCapabilities($this->pods->requiredCapabilitiesFor($site)) ? $server : null;
+        }
+
         $pools = $env->type === 'production' ? ['production', 'shared'] : ['preview', 'shared'];
         /** @var Collection<int, Server> $candidates */
         $candidates = Server::where('provider', '!=', 'local')
             ->where('status', 'active')
             ->whereNull('revoked_at')
             ->whereIn('pool', $pools)
+            ->whereNull('user_id')
+            ->whereNull('agency_id')
             ->withCount('environments')
             ->get()
-            ->filter(fn (Server $server): bool => $server->acceptsSite($site)
+            ->filter(fn (Server $server): bool => $server->canHostNewSites()
                 && $server->hasCapabilities($this->pods->requiredCapabilitiesFor($site)));
 
-        // A customer's own Pod comes first, then the role made for this kind of environment,
-        // then whichever has the fewest environments and the most free memory.
+        // The role made for this kind of environment comes first, then whichever has the fewest
+        // environments and the most free memory.
         return $candidates->sortBy([
-            fn (Server $a, Server $b): int => $b->isCustomerOwned() <=> $a->isCustomerOwned(),
             fn (Server $a, Server $b): int => ($a->pool === 'shared') <=> ($b->pool === 'shared'),
             fn (Server $a, Server $b): int => $a->environments_count <=> $b->environments_count,
             fn (Server $a, Server $b): int => ($a->usagePercent('memory') ?? 100) <=> ($b->usagePercent('memory') ?? 100),
