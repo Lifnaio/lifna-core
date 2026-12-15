@@ -161,7 +161,8 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3 align-top">
-                                <x-badge :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
+                                <x-badge
+                                    :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
                                 <p class="mt-2 text-xs text-slate-500">{{ $site->php_version }} · MariaDB</p>
                             </td>
                             <td class="px-5 py-3 align-top text-xs text-slate-500">
