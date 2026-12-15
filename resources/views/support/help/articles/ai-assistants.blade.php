@@ -1,4 +1,5 @@
-<p>Connect Claude or another AI assistant that supports MCP, and ask it about your sites in plain language: what's deployed, why a deploy failed, what the logs say. You choose exactly what it can do.</p>
+<p>Connect Claude or another AI assistant that supports MCP, and ask it about your sites in plain language: what's deployed, why a deploy failed, what the logs
+    say. You choose exactly what it can do.</p>
 
 <h2>Connect an assistant</h2>
 <ol>
@@ -19,4 +20,5 @@
 <p>Assistants never see passwords, environment variable values, database credentials or access tokens.</p>
 
 <h2>Disconnect</h2>
-<p>Connected assistants are listed in <a href="{{ route('account.show') }}">Account settings</a> under <strong>AI assistants</strong>, with what each can do and when it was last used. Choose <strong>Disconnect</strong> to remove one.</p>
+<p>Connected assistants are listed in <a href="{{ route('account.show') }}">Account settings</a> under <strong>AI assistants</strong>, with what each can do and
+    when it was last used. Choose <strong>Disconnect</strong> to remove one.</p>

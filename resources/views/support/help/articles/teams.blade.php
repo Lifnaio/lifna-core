@@ -1,7 +1,8 @@
 <p>A team lets several people work on the same sites. Your own sites stay under <strong>Personal</strong>; team sites belong to the team.</p>
 
 <h2>Create a team</h2>
-<p>Open the team switcher in the sidebar and choose <strong>Create team</strong>. Name it and choose <strong>Create team</strong>. You become its owner. Use the switcher to move between Personal and your teams.</p>
+<p>Open the team switcher in the sidebar and choose <strong>Create team</strong>. Name it and choose <strong>Create team</strong>. You become its owner. Use the
+    switcher to move between Personal and your teams.</p>
 
 <h2>Roles</h2>
 <dl>
@@ -19,11 +20,14 @@
 <ol>
     <li>Open <strong>Team settings and members</strong> from the switcher.</li>
     <li>Under <strong>Invite people</strong>, enter their email address, choose a role and choose <strong>Send invite</strong>.</li>
-    <li>They sign in to Lifna with that email address and choose <strong>Accept and join</strong>. Invitations last 7 days, and you can <strong>Resend</strong> or <strong>Cancel</strong> them.</li>
+    <li>They sign in to Lifna with that email address and choose <strong>Accept and join</strong>. Invitations last 7 days, and you can <strong>Resend</strong>
+        or <strong>Cancel</strong> them.</li>
 </ol>
 
 <h2>Move a site into a team</h2>
-<p>In the site's <strong>Settings</strong>, under <strong>Team</strong>, choose the new owner and <strong>Move site</strong>. You need to own the site, or be an owner or admin of the team.</p>
+<p>In the site's <strong>Settings</strong>, under <strong>Team</strong>, choose the new owner and <strong>Move site</strong>. You need to own the site, or be an
+    owner or admin of the team.</p>
 
 <h2>Leaving and deleting</h2>
-<p>A team always keeps at least one owner. If you leave a team, you lose access to its sites, including ones you created there. Deleting a team returns each site to the person who created it.</p>
+<p>A team always keeps at least one owner. If you leave a team, you lose access to its sites, including ones you created there. Deleting a team returns each
+    site to the person who created it.</p>

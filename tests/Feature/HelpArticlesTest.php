@@ -4,11 +4,11 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Services\Support\HelpArticles;
 
-test('guests are sent to sign in for help articles', function (string $url) {
+test('guests are sent to sign in for help articles', function (string $url): void {
     $this->get($url)->assertRedirect('/login');
 })->with(['/support/help', '/support/help/deployments']);
 
-test('the support page lists every help article above the tickets', function () {
+test('the support page lists every help article above the tickets', function (): void {
     $user = User::factory()->create();
 
     $response = $this->actingAs($user)->get(route('support.index'))
@@ -22,7 +22,7 @@ test('the support page lists every help article above the tickets', function () 
     }
 });
 
-test('the support page still lists the user\'s tickets', function () {
+test('the support page still lists the user\'s tickets', function (): void {
     $user = User::factory()->create();
     SupportTicket::create(['user_id' => $user->id, 'type' => 'general', 'subject' => 'Cache will not clear', 'message' => 'Help']);
 
@@ -32,7 +32,7 @@ test('the support page still lists the user\'s tickets', function () {
         ->assertDontSee('No tickets yet');
 });
 
-test('every help article opens', function (string $slug) {
+test('every help article opens', function (string $slug): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)->get(route('support.help.show', $slug))
@@ -40,20 +40,20 @@ test('every help article opens', function (string $slug) {
         ->assertSee('data-help-article="' . $slug . '"', false)
         ->assertSee(app(HelpArticles::class)->find($slug)['title'])
         ->assertSee(route('support.create'), false);
-})->with(fn () => array_keys(app(HelpArticles::class)->all()));
+})->with(fn (): array => array_keys(app(HelpArticles::class)->all()));
 
-test('an unknown article is not found', function () {
+test('an unknown article is not found', function (): void {
     $this->actingAs(User::factory()->create())->get('/support/help/not-an-article')->assertNotFound();
 });
 
-test('ticket pages still resolve beside the help routes', function () {
+test('ticket pages still resolve beside the help routes', function (): void {
     $user = User::factory()->create();
     $ticket = SupportTicket::create(['user_id' => $user->id, 'type' => 'general', 'subject' => 'Ticket subject', 'message' => 'Help']);
 
     $this->actingAs($user)->get(route('support.show', $ticket->id))->assertOk()->assertSee('Ticket subject');
 });
 
-test('search ranks title matches first and searches article text', function () {
+test('search ranks title matches first and searches article text', function (): void {
     $articles = app(HelpArticles::class);
 
     expect(array_key_first($articles->search('domain')))->toBe('domains-and-ssl')
@@ -64,7 +64,7 @@ test('search ranks title matches first and searches article text', function () {
         ->and($articles->search('  '))->toBe([]);
 });
 
-test('the help search page shows matching articles', function () {
+test('the help search page shows matching articles', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)->get(route('support.help.index', ['q' => 'cname']))
@@ -73,7 +73,7 @@ test('the help search page shows matching articles', function () {
         ->assertSee(route('support.help.show', 'domains-and-ssl'), false);
 });
 
-test('a search with no matches offers a ticket with the query as the subject', function () {
+test('a search with no matches offers a ticket with the query as the subject', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)->get(route('support.help.index', ['q' => 'xyzzy']))
@@ -82,7 +82,7 @@ test('a search with no matches offers a ticket with the query as the subject', f
         ->assertSee(route('support.create', ['subject' => 'xyzzy']), false);
 });
 
-test('the new ticket form suggests articles for the chosen ticket type', function () {
+test('the new ticket form suggests articles for the chosen ticket type', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)->get(route('support.create', ['type' => 'domain_issue']))
@@ -92,7 +92,7 @@ test('the new ticket form suggests articles for the chosen ticket type', functio
         ->assertSee(route('support.help.show', 'domains-and-ssl'), false);
 });
 
-test('every suggested article exists', function () {
+test('every suggested article exists', function (): void {
     $articles = app(HelpArticles::class);
 
     foreach ($articles->suggestionMap() as $slugs) {
@@ -102,7 +102,7 @@ test('every suggested article exists', function () {
     }
 });
 
-test('articles link to their neighbours in reading order', function () {
+test('articles link to their neighbours in reading order', function (): void {
     $articles = app(HelpArticles::class);
     $first = array_key_first($articles->all());
 

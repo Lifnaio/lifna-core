@@ -24,7 +24,7 @@ class HelpArticleController extends Controller
     public function show(string $article): View
     {
         $found = $this->articles->find($article);
-        abort_unless($found, 404);
+        abort_if($found === null, 404);
 
         $neighbours = $this->articles->neighbours($article);
 

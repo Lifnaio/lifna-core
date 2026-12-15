@@ -2,15 +2,20 @@
 
 namespace App\Services\Support;
 
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 
-/** The help articles on the Support page. Each slug has a view at support/help/articles/{slug}. */
+/**
+ * The help articles on the Support page. Each slug has a view at support/help/articles/{slug}.
+ *
+ * @phpstan-type Article array{title: string, summary: string, icon: string, category: string, keywords: string}
+ */
 class HelpArticles
 {
     /** @var array<string, string> */
     private array $plainText = [];
 
-    private const CATEGORIES = [
+    private const array CATEGORIES = [
         'getting-started' => ['title' => 'Getting started', 'icon' => 'lucide:rocket'],
         'build-and-deploy' => ['title' => 'Build and deploy', 'icon' => 'lucide:git-branch'],
         'go-live' => ['title' => 'Go live', 'icon' => 'lucide:globe'],
@@ -19,7 +24,7 @@ class HelpArticles
         'tools' => ['title' => 'Tools', 'icon' => 'lucide:terminal'],
     ];
 
-    private const ARTICLES = [
+    private const array ARTICLES = [
         'account-and-sign-in' => [
             'title' => 'Your account and signing in',
             'summary' => 'Sign up with email or GitHub, sign in, change your password, and manage your data.',
@@ -142,7 +147,7 @@ class HelpArticles
     ];
 
     /** Articles to suggest on the new ticket form, keyed by ticket type. */
-    private const SUGGESTED_FOR_TICKET_TYPE = [
+    private const array SUGGESTED_FOR_TICKET_TYPE = [
         'general' => ['create-a-site', 'environments', 'cli'],
         'extend_free_period' => ['billing'],
         'agency_discount' => ['billing', 'teams'],
@@ -151,24 +156,24 @@ class HelpArticles
         'domain_issue' => ['domains-and-ssl', 'email-delivery'],
     ];
 
-    /** @return array<string, array{title: string, summary: string, icon: string, category: string, keywords: string}> */
+    /** @return array<string, Article> */
     public function all(): array
     {
         return self::ARTICLES;
     }
 
-    /** @return array{title: string, summary: string, icon: string, category: string, keywords: string}|null */
+    /** @return Article|null */
     public function find(string $slug): ?array
     {
         return self::ARTICLES[$slug] ?? null;
     }
 
-    /** @return array<string, array{title: string, icon: string, articles: array<string, array>}> */
+    /** @return array<string, array{title: string, icon: string, articles: array<string, Article>}> */
     public function byCategory(): array
     {
         $grouped = [];
         foreach (self::CATEGORIES as $key => $category) {
-            $grouped[$key] = [...$category, 'articles' => array_filter(self::ARTICLES, fn (array $article) => $article['category'] === $key)];
+            $grouped[$key] = [...$category, 'articles' => array_filter(self::ARTICLES, fn (array $article): bool => $article['category'] === $key)];
         }
 
         return $grouped;
@@ -182,11 +187,11 @@ class HelpArticles
     /**
      * Ranks articles by where the words appear: title, then summary and keywords, then the body.
      *
-     * @return array<string, array>
+     * @return array<string, Article>
      */
     public function search(string $query): array
     {
-        $words = array_filter(preg_split('/\s+/', Str::lower(trim($query))) ?: [], fn (string $word) => mb_strlen($word) > 1);
+        $words = array_filter(preg_split('/\s+/', Str::lower(trim($query))) ?: [], fn (string $word): bool => mb_strlen($word) > 1);
         if ($words === []) {
             return [];
         }
@@ -214,15 +219,7 @@ class HelpArticles
 
         arsort($scores);
 
-        return array_map(fn (string $slug) => self::ARTICLES[$slug], array_combine(array_keys($scores), array_keys($scores)));
-    }
-
-    /** @return array<string, array> */
-    public function suggestedForTicketType(string $type): array
-    {
-        $slugs = self::SUGGESTED_FOR_TICKET_TYPE[$type] ?? self::SUGGESTED_FOR_TICKET_TYPE['general'];
-
-        return array_intersect_key(self::ARTICLES, array_flip($slugs));
+        return array_map(fn (string $slug): array => self::ARTICLES[$slug], array_combine(array_keys($scores), array_keys($scores)));
     }
 
     /** @return array<string, list<string>> */
@@ -234,7 +231,7 @@ class HelpArticles
     /** @return array{previous: ?string, next: ?string} */
     public function neighbours(string $slug): array
     {
-        $slugs = array_keys(array_merge(...array_map(fn (array $c) => $c['articles'], array_values($this->byCategory()))));
+        $slugs = array_keys(array_merge(...array_map(fn (array $c): array => $c['articles'], array_values($this->byCategory()))));
         $index = array_search($slug, $slugs, true);
 
         return [
@@ -245,6 +242,6 @@ class HelpArticles
 
     private function plainText(string $slug): string
     {
-        return $this->plainText[$slug] ??= html_entity_decode(strip_tags(view('support.help.articles.' . $slug)->render()));
+        return $this->plainText[$slug] ??= html_entity_decode(strip_tags(View::make('support.help.articles.' . $slug)->render()));
     }
 }

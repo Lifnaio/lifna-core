@@ -85,7 +85,7 @@
                 </p>
                 <ul class="mt-3 space-y-2">
                     @foreach ($suggestedSlugs as $slug)
-                        @php($types = collect($suggestions)->filter(fn ($slugs) => in_array($slug, $slugs, true))->keys())
+                        @php($types = collect($suggestions)->filter(fn($slugs) => in_array($slug, $slugs, true))->keys())
                         <li data-suggested-for="{{ $types->implode(' ') }}" @unless ($types->contains($selectedType)) hidden @endunless>
                             <a href="{{ route('support.help.show', $slug) }}" target="_blank"
                                 class="group block rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm hover:border-purple-200">

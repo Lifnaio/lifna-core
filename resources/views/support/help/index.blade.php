@@ -1,6 +1,5 @@
 <x-app-layout :title="$query !== '' ? 'Search help' : 'Help articles'">
-    <x-page-header :title="$query !== '' ? 'Search help' : 'Help articles'" subtitle="Guides to each part of Lifna." icon="lucide:book-open"
-        :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => 'Help articles']]" />
+    <x-page-header :title="$query !== '' ? 'Search help' : 'Help articles'" subtitle="Guides to each part of Lifna." icon="lucide:book-open" :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => 'Help articles']]" />
 
     <div class="max-w-2xl">
         @include('support.help._search')
@@ -9,7 +8,7 @@
     @if ($query !== '')
         <section class="mt-6" aria-live="polite">
             <h2 class="text-sm font-semibold text-slate-900">
-                {{ count($results) === 1 ? '1 article' : count($results).' articles' }} for “{{ $query }}”
+                {{ count($results) === 1 ? '1 article' : count($results) . ' articles' }} for “{{ $query }}”
             </h2>
             @if ($results === [])
                 <x-card class="mt-3">

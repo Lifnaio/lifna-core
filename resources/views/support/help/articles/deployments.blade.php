@@ -2,10 +2,13 @@
 
 <h2>What starts a deploy</h2>
 <ul>
-    <li><strong>A push to the branch.</strong> On an <strong>Automatic</strong> environment, every push goes live straight away. On a <strong>Manual</strong> environment, pushes wait in a queue until someone deploys them.</li>
+    <li><strong>A push to the branch.</strong> On an <strong>Automatic</strong> environment, every push goes live straight away. On a <strong>Manual</strong>
+        environment, pushes wait in a queue until someone deploys them.</li>
     <li><strong>The Deploy button</strong> on the environment page. A deploy you start yourself always runs, whatever the mode.</li>
 </ul>
-<p>Production environments default to Manual, so nothing reaches your live site until you say so. When changes are waiting, the environment shows how many are ready, and the sidebar shows <strong>Deploy ready</strong>. Choose <strong>Deploy now</strong> to release the newest one. It includes the older changes, so those are cancelled rather than deployed one by one.</p>
+<p>Production environments default to Manual, so nothing reaches your live site until you say so. When changes are waiting, the environment shows how many are
+    ready, and the sidebar shows <strong>Deploy ready</strong>. Choose <strong>Deploy now</strong> to release the newest one. It includes the older changes, so
+    those are cancelled rather than deployed one by one.</p>
 <p>Change the mode on the environment's <strong>Settings</strong> tab, under <strong>Deploys</strong>.</p>
 
 <h2>What runs during a deploy</h2>
@@ -13,16 +16,21 @@
     <li>Lifna fetches the latest commit from GitHub.</li>
     <li>On a paid production site, it takes a backup first.</li>
     <li>It runs the <strong>build commands</strong>. By default that's <code>composer install --no-dev --optimize-autoloader</code>.</li>
-    <li>It runs the <strong>deploy commands</strong>. By default: <code>drush updb -y</code>, <code>drush cim -y</code> (skipped while <code>config/sync</code> is empty) and <code>drush cr</code>.</li>
+    <li>It runs the <strong>deploy commands</strong>. By default: <code>drush updb -y</code>, <code>drush cim -y</code> (skipped while <code>config/sync</code>
+        is empty) and <code>drush cr</code>.</li>
     <li>It checks the site responds.</li>
 </ol>
-<p>Change the commands under <strong>Settings</strong>, <strong>Build and deploy commands</strong>, <strong>Configure</strong>. Each line runs on its own. Lines starting with <code>#</code> are comments. The first line that fails stops the deploy. <strong>Restore defaults</strong> puts Lifna's commands back.</p>
+<p>Change the commands under <strong>Settings</strong>, <strong>Build and deploy commands</strong>, <strong>Configure</strong>. Each line runs on its own. Lines
+    starting with <code>#</code> are comments. The first line that fails stops the deploy. <strong>Restore defaults</strong> puts Lifna's commands back.</p>
 
 <h2>When a deploy fails</h2>
-<p>Open <strong>Deployments</strong> in the site sidebar and choose <strong>View logs</strong> to see each step's output. If the build fails, Lifna puts the previous code back and the live site stays as it was. Common causes:</p>
+<p>Open <strong>Deployments</strong> in the site sidebar and choose <strong>View logs</strong> to see each step's output. If the build fails, Lifna puts the
+    previous code back and the live site stays as it was. Common causes:</p>
 <ul>
     <li>A Composer error: run <code>composer install</code> locally and commit the updated <code>composer.lock</code>.</li>
     <li>A missing setting: check the <a href="{{ route('support.help.show', 'environment-variables') }}">environment variables</a>.</li>
-    <li>A failed database update or config import: run the same Drush command from the <a href="{{ route('support.help.show', 'shell-database-and-logs') }}">shell</a> to see the full error.</li>
+    <li>A failed database update or config import: run the same Drush command from the <a
+            href="{{ route('support.help.show', 'shell-database-and-logs') }}">shell</a> to see the full error.</li>
 </ul>
-<p>There's no one-click rollback. To undo a change, revert it in Git and deploy, or <a href="{{ route('support.help.show', 'backups') }}">restore a backup</a>.</p>
+<p>There's no one-click rollback. To undo a change, revert it in Git and deploy, or <a href="{{ route('support.help.show', 'backups') }}">restore a backup</a>.
+</p>
