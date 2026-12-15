@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\TeamRole;
 use App\Models\Site;
 use App\Models\User;
 
@@ -17,7 +18,7 @@ class SitePolicy
         if ($user->isAdmin()) {
             return true;
         }
-        if ($site->user_id === $user->id) {
+        if ($this->ownsPersonally($user, $site) || $this->teamRole($user, $site) !== null) {
             return true;
         }
 
@@ -31,7 +32,7 @@ class SitePolicy
 
     public function update(User $user, Site $site): bool
     {
-        if ($user->isAdmin() || $site->user_id === $user->id) {
+        if ($user->isAdmin() || $this->ownsPersonally($user, $site) || $this->teamRole($user, $site)?->canChangeSites()) {
             return true;
         }
 
@@ -40,7 +41,7 @@ class SitePolicy
 
     public function delete(User $user, Site $site): bool
     {
-        if ($user->isAdmin() || $site->user_id === $user->id) {
+        if ($user->isAdmin() || $this->ownsPersonally($user, $site) || $this->teamRole($user, $site)?->canDeleteSites()) {
             return true;
         }
 
@@ -57,11 +58,28 @@ class SitePolicy
         if ($site->deploysBlocked()) {
             return false;
         }
-        if ($site->user_id === $user->id) {
+        if ($this->ownsPersonally($user, $site) || $this->teamRole($user, $site)?->canChangeSites()) {
             return true;
         }
 
         return $this->hasAgencySiteManagerRole($user, $site);
+    }
+
+    // Once a site is in a team, the team decides who has access, so removing someone from the team locks them out of sites they created there.
+    private function ownsPersonally(User $user, Site $site): bool
+    {
+        return $site->user_id === $user->id && ! $site->team_id;
+    }
+
+    private function teamRole(User $user, Site $site): ?TeamRole
+    {
+        if (! $site->team_id) {
+            return null;
+        }
+
+        $role = $user->teams()->whereKey($site->team_id)->first()?->membership->role;
+
+        return $role instanceof TeamRole ? $role : null;
     }
 
     private function hasAgencySiteManagerRole(User $user, Site $site): bool

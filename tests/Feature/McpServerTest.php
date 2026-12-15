@@ -390,3 +390,60 @@ test('notifications are accepted without a body and GET has no stream', function
 
     $this->withToken($token)->get(route('api.mcp.stream'))->assertStatus(405);
 });
+
+test('a team connection reaches every team site, follows team roles and stops when the person leaves', function (): void {
+    $owner = User::factory()->create();
+    $team = app(App\Services\TeamService::class)->create($owner, 'Acme Agency');
+    $team->members()->attach($this->user->id, ['role' => App\Enums\TeamRole::Viewer]);
+    $teamSite = Site::factory()->for($owner)->create(['slug' => 'team-shop', 'team_id' => $team->id]);
+    Environment::factory()->for($teamSite)->create(['slug' => 'develop', 'type' => 'development', 'deploy_mode' => 'auto', 'status' => 'active']);
+
+    [$verifier, $challenge] = pkcePair();
+    $params = [
+        'response_type' => 'code', 'client_id' => $this->client->client_id, 'redirect_uri' => MCP_REDIRECT,
+        'code_challenge' => $challenge, 'code_challenge_method' => 'S256', 'state' => 's',
+    ];
+
+    $this->actingAs($this->user)->get(route('mcp.oauth.authorize', $params))->assertSee('Acme Agency');
+
+    $location = $this->post(route('mcp.oauth.authorize.decide'), $params + [
+        'decision' => 'approve', 'scopes' => ['mcp:read', 'mcp:write'], 'site_mode' => 'team', 'team_id' => $team->id,
+    ])->assertRedirect()->headers->get('Location');
+    parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
+    $token = app(McpOAuthService::class)->exchangeCode($query['code'], $this->client->client_id, MCP_REDIRECT, $verifier)['access_token'];
+
+    expect(McpGrant::sole()->team_id)->toBe($team->id);
+
+    $listed = mcpCall($this, $token, 'list_sites')['structuredContent'];
+    expect($listed['team'])->toBe(['name' => 'Acme Agency', 'slug' => $team->slug])
+        ->and(collect($listed['sites'])->pluck('slug')->all())->toBe(['team-shop']);
+
+    // A viewer's connection can read but not deploy, whatever scopes it was given.
+    expect(mcpCall($this, $token, 'deploy', ['site' => 'team-shop', 'environment' => 'develop'])['isError'])->toBeTrue();
+
+    $team->members()->detach($this->user->id);
+    expect(mcpCall($this, $token, 'list_sites')['structuredContent']['sites'])->toBe([]);
+});
+
+test('only teams the person belongs to can be connected', function (): void {
+    $team = app(App\Services\TeamService::class)->create(User::factory()->create(), 'Not mine');
+    [, $challenge] = pkcePair();
+
+    $this->actingAs($this->user)->post(route('mcp.oauth.authorize.decide'), [
+        'response_type' => 'code', 'client_id' => $this->client->client_id, 'redirect_uri' => MCP_REDIRECT,
+        'code_challenge' => $challenge, 'code_challenge_method' => 'S256',
+        'decision' => 'approve', 'site_mode' => 'team', 'team_id' => $team->id,
+    ])->assertSessionHasErrors('team_id');
+
+    expect(McpGrant::count())->toBe(0);
+});
+
+test('personal connections skip sites in teams the person has left', function (): void {
+    $owner = User::factory()->create();
+    $team = app(App\Services\TeamService::class)->create($owner, 'Old team');
+    Site::factory()->for($this->user)->create(['slug' => 'left-behind', 'team_id' => $team->id]);
+
+    [$token] = mcpAccess($this->user, $this->client);
+
+    expect(collect(mcpCall($this, $token, 'list_sites')['structuredContent']['sites'])->pluck('slug')->all())->toBe(['acme']);
+});

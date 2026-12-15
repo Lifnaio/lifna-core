@@ -46,6 +46,72 @@
         </button>
     </div>
 
+    @php
+        $sidebarTeams = auth()->user()->teams()->orderBy('name')->get();
+        $sidebarCurrentTeam = app(\App\Services\CurrentTeam::class)->for(auth()->user());
+    @endphp
+    <div class="relative mb-2" data-project-switcher data-team-switcher>
+        <button type="button" data-project-toggle aria-haspopup="menu" aria-expanded="false" title="Switch team"
+            class="group w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300">
+            <span class="flex items-center gap-2">
+                <span class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold text-white">
+                    {{ strtoupper(substr($sidebarCurrentTeam?->name ?? auth()->user()->name, 0, 1)) }}
+                </span>
+                <span class="min-w-0 flex-1">
+                    <span data-site-switcher-label
+                        class="block truncate text-xs font-semibold text-slate-800">{{ $sidebarCurrentTeam?->name ?? 'Personal' }}</span>
+                </span>
+                <iconify-icon icon="lucide:chevrons-up-down" class="flex-shrink-0 text-slate-400"></iconify-icon>
+            </span>
+        </button>
+        <div data-project-menu role="menu" aria-label="Switch team"
+            class="absolute left-0 right-0 z-40 mt-1 hidden max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-xl shadow-slate-950/20">
+            <p class="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">Teams</p>
+            <form method="POST" action="{{ route('teams.switch') }}">
+                @csrf
+                <button type="submit" role="menuitem"
+                    class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm {{ $sidebarCurrentTeam ? 'text-slate-700 hover:bg-slate-50' : 'bg-purple-50 font-semibold text-purple-800' }}">
+                    <iconify-icon icon="lucide:user-round"
+                        class="flex-shrink-0 text-base {{ $sidebarCurrentTeam ? 'text-slate-400' : 'text-purple-600' }}"></iconify-icon>
+                    <span class="truncate">Personal</span>
+                    @unless ($sidebarCurrentTeam)
+                        <iconify-icon icon="lucide:check" class="ml-auto text-purple-700"></iconify-icon>
+                    @endunless
+                </button>
+            </form>
+            @foreach ($sidebarTeams as $sidebarTeam)
+                @php($isCurrentTeam = $sidebarCurrentTeam?->id === $sidebarTeam->id)
+                <form method="POST" action="{{ route('teams.switch', $sidebarTeam) }}">
+                    @csrf
+                    <button type="submit" role="menuitem"
+                        class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm {{ $isCurrentTeam ? 'bg-purple-50 font-semibold text-purple-800' : 'text-slate-700 hover:bg-slate-50' }}">
+                        <iconify-icon icon="lucide:users"
+                            class="flex-shrink-0 text-base {{ $isCurrentTeam ? 'text-purple-600' : 'text-slate-400' }}"></iconify-icon>
+                        <span class="truncate">{{ $sidebarTeam->name }}</span>
+                        <span class="ml-auto flex-shrink-0 text-[11px] text-slate-400">{{ $sidebarTeam->membership->role->label() }}</span>
+                        @if ($isCurrentTeam)
+                            <iconify-icon icon="lucide:check" class="text-purple-700"></iconify-icon>
+                        @endif
+                    </button>
+                </form>
+            @endforeach
+            <div class="mt-1 border-t border-slate-100 pt-1">
+                @if ($sidebarCurrentTeam)
+                    <a href="{{ route('teams.show', $sidebarCurrentTeam) }}" role="menuitem"
+                        class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                        <iconify-icon icon="lucide:settings" class="flex-shrink-0 text-slate-400"></iconify-icon>
+                        <span>Team settings and members</span>
+                    </a>
+                @endif
+                <a href="{{ route('teams.create') }}" role="menuitem"
+                    class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-purple-700 hover:bg-purple-50">
+                    <iconify-icon icon="lucide:plus" class="flex-shrink-0"></iconify-icon>
+                    <span>Create team</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
     @if ($contextSite)
         <div class="relative" data-project-switcher>
             <button type="button" data-project-toggle aria-haspopup="menu" aria-expanded="false"
@@ -190,6 +256,16 @@
     <div>
         <p class="{{ $sectionLabelClass }}">Workspace</p>
         <div class="space-y-1">
+            @if ($sidebarCurrentTeam)
+                @php($teamActive = request()->routeIs('teams.show'))
+                <a href="{{ route('teams.show', $sidebarCurrentTeam) }}" @if ($teamActive) aria-current="page" @endif
+                    class="{{ $navLinkBase }} {{ $teamActive ? $navLinkActive : $navLinkInactive }}">
+                    <span class="{{ $navIconBase }} {{ $teamActive ? $navIconActive : $navIconInactive }}">
+                        <iconify-icon icon="lucide:users" class="text-lg"></iconify-icon>
+                    </span>
+                    <span class="truncate">Team members</span>
+                </a>
+            @endif
             @if (auth()->user()->isAgency())
                 @php($agencyActive = request()->routeIs('agency.dashboard'))
                 <a href="{{ route('agency.dashboard') }}" @if ($agencyActive) aria-current="page" @endif
@@ -229,7 +305,8 @@
                 @php($serversActive = request()->routeIs('servers.*'))
                 <a href="{{ route('servers.index') }}" @if ($serversActive) aria-current="page" @endif
                     class="{{ $navLinkBase }} {{ $serversActive ? $navLinkActive : $navLinkInactive }}">
-                    <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $serversActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                    <span aria-hidden="true"
+                        class="{{ $navMarkerBase }} {{ $serversActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                     <span class="{{ $navIconBase }} {{ $serversActive ? $navIconActive : $navIconInactive }}">
                         <iconify-icon icon="lucide:server" class="text-lg"></iconify-icon>
                     </span>

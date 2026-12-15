@@ -4,16 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\Action;
 use App\Models\PilotTask;
+use App\Services\CurrentTeam;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class DashboardOverviewController extends Controller
 {
-    public function failedDeploys(Request $request): View
+    public function failedDeploys(Request $request, CurrentTeam $currentTeam): View
     {
         /** @var \App\Models\User $user */
         $user = $request->user();
-        $siteIds = $user->sites()->pluck('id');
+        $siteIds = $currentTeam->sites($user)->pluck('id');
 
         $actions = Action::query()
             ->whereIn('site_id', $siteIds)
@@ -26,11 +27,11 @@ class DashboardOverviewController extends Controller
         return view('dashboard.failed-deploys', ['actions' => $actions]);
     }
 
-    public function securityUpdates(Request $request): View
+    public function securityUpdates(Request $request, CurrentTeam $currentTeam): View
     {
         /** @var \App\Models\User $user */
         $user = $request->user();
-        $siteIds = $user->sites()->pluck('id');
+        $siteIds = $currentTeam->sites($user)->pluck('id');
 
         $tasks = PilotTask::query()
             ->whereIn('site_id', $siteIds)

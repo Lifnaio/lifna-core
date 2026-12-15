@@ -70,7 +70,23 @@
                                     class="border-slate-300 text-purple-700 focus:ring-purple-700">
                                 <span>Only the sites ticked below</span>
                             </label>
+                            @if ($teams->isNotEmpty())
+                                <label class="flex items-center gap-2">
+                                    <input type="radio" name="site_mode" value="team" @checked(old('site_mode') === 'team')
+                                        class="border-slate-300 text-purple-700 focus:ring-purple-700">
+                                    <span>Every site in a team:</span>
+                                    <select name="team_id" aria-label="Team" data-consent-team
+                                        class="rounded-lg border-slate-300 py-1 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                        @foreach ($teams as $team)
+                                            <option value="{{ $team->id }}" @selected((int) old('team_id') === $team->id)>{{ $team->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                            @endif
                         </div>
+                        @error('team_id')
+                            <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
+                        @enderror
                         <div class="mt-3 ml-6 space-y-1 max-h-48 overflow-y-auto">
                             @forelse ($sites as $site)
                                 <label class="flex items-center gap-2 text-sm">

@@ -4,14 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Action;
 use App\Models\SupportTicket;
+use App\Services\CurrentTeam;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, CurrentTeam $currentTeam)
     {
         $user = $request->user();
-        $sites = $user->sites()
+        $sites = $currentTeam->sites($user)
             ->with(['environments', 'currentUsage'])
             ->withCount(['environments', 'deployments', 'queuedDeployments', 'openPilotTasks'])
             ->latest()
@@ -35,7 +36,7 @@ class DashboardController extends Controller
             }
         }
 
-        $pendingUpdates = $user->sites()
+        $pendingUpdates = $currentTeam->sites($user)
             ->join('pilot_tasks', 'sites.id', '=', 'pilot_tasks.site_id')
             ->whereIn('pilot_tasks.state', ['ready_for_review', 'needs_review'])
             ->count();

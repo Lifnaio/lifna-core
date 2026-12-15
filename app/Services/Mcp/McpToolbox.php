@@ -244,7 +244,9 @@ class McpToolbox
     {
         $sites = $grant->sitesQuery()->orderBy('slug')->get();
 
-        return ['data' => ['sites' => $sites->map(fn (Site $site): array => [
+        $team = $grant->team;
+
+        return ['data' => ['team' => $team ? ['name' => $team->name, 'slug' => $team->slug] : null, 'sites' => $sites->map(fn (Site $site): array => [
             'slug' => $site->slug,
             'name' => $site->name,
             'status' => $site->status,
