@@ -140,3 +140,12 @@ test('the logo names the product in purple after Lifna', function (): void {
 
     expect(Blade::render('<x-logo product="" />'))->not->toContain('data-logo-product');
 });
+
+test('the logo does not repeat the product when the app name already has it', function (): void {
+    config()->set('app.name', 'Lifna Cloud');
+
+    $html = Blade::render('<x-logo />');
+
+    expect(substr_count($html, 'Cloud'))->toBe(1)
+        ->and($html)->toContain('Lifna');
+});
