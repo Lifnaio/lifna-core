@@ -23,7 +23,7 @@ interface ServerProvider
      * Regions and machine sizes on offer, with monthly prices keyed by region in the provider's
      * currency (monthly_eur or monthly_usd).
      *
-     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array<string, mixed>>}
+     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, label?: string, family?: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur?: array<string, string>, monthly_usd?: array<string, string>}>}
      *
      * @throws ServerProviderException
      */

@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->string('hosting', 20)->default('shared')->after('type');
             $table->foreignId('server_id')->nullable()->after('hosting')->constrained()->nullOnDelete();
         });
@@ -16,7 +16,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('sites', function (Blueprint $table) {
+        Schema::table('sites', function (Blueprint $table): void {
             $table->dropConstrainedForeignId('server_id');
             $table->dropColumn('hosting');
         });

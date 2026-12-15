@@ -124,7 +124,7 @@ test('a digitalocean order is created as a droplet when approved, and picks up i
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/droplets')
         && $request['size'] === 's-4vcpu-8gb' && $request['region'] === 'lon1' && $request['image'] === 'ubuntu-24-04-x64'
         && $request['backups'] === true && $request['backup_policy']['plan'] === 'daily'
-        && str_contains($request['user_data'], 'lpe_'));
+        && str_contains((string) $request['user_data'], 'lpe_'));
 
     app(App\Services\Infrastructure\PodHostService::class)->refreshAddresses($server->fresh());
     expect($server->fresh()->public_ipv4)->toBe('203.0.113.9')->and($server->fresh()->public_ipv6)->toBe('2001:db8::9');

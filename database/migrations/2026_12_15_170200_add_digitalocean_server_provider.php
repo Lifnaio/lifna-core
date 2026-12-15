@@ -28,7 +28,7 @@ return new class extends Migration
         }
 
         // SQLite enforces enums with a CHECK constraint, which only a table rebuild can change.
-        Schema::table('servers', function (Blueprint $table) use ($providers) {
+        Schema::table('servers', function (Blueprint $table) use ($providers): void {
             $table->enum('provider', $providers)->default('manual')->change();
         });
     }

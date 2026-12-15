@@ -5,22 +5,31 @@
 @php
     $forAdmin = $mode === 'admin';
     $countries = ['DE' => 'Germany', 'FI' => 'Finland', 'US' => 'United States', 'SG' => 'Singapore', 'GB' => 'United Kingdom', 'NL' => 'Netherlands'];
-    $firstAvailable = collect($providers)->filter(fn ($p, $key) => isset($options[$key]))->keys()->first();
+    $firstAvailable = collect($providers)->filter(fn($p, $key) => isset($options[$key]))->keys()->first();
     // Connecting a server someone already runs is switched off for now; the backend still supports it.
     $allowConnect = $allowConnect ?? false;
     $selectedProvider = old('provider', $selectedProvider ?? ($firstAvailable ?? ($allowConnect ? 'manual' : null)));
     $priceKey = $forAdmin ? 'cost_pence' : 'price_pence';
     $jsOptions = collect($options)->map(
-        fn ($o) => [
-            'regions' => collect($o['regions'])->mapWithKeys(fn ($r) => [$r['name'] => $r['city']]),
-            'sizes' => collect($o['sizes'])->mapWithKeys(fn ($s) => [$s['name'] => ['label' => $s['label'], 'specs' => "{$s['cores']} vCPU · " . rtrim(rtrim(number_format($s['memory_gb'], 1), '0'), '.') . " GB · {$s['disk_gb']} GB", 'prices' => $s[$priceKey]]]),
+        fn($o) => [
+            'regions' => collect($o['regions'])->mapWithKeys(fn($r) => [$r['name'] => $r['city']]),
+            'sizes' => collect($o['sizes'])->mapWithKeys(
+                fn($s) => [
+                    $s['name'] => [
+                        'label' => $s['label'],
+                        'specs' => "{$s['cores']} vCPU · " . rtrim(rtrim(number_format($s['memory_gb'], 1), '0'), '.') . " GB · {$s['disk_gb']} GB",
+                        'prices' => $s[$priceKey],
+                    ],
+                ],
+            ),
         ],
     );
     $tile =
         'flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-60 peer-disabled:hover:border-slate-200';
 @endphp
 
-<form method="POST" action="{{ $action }}" class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr),340px]" data-server-order data-mode="{{ $mode }}">
+<form method="POST" action="{{ $action }}" class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr),340px]" data-server-order
+    data-mode="{{ $mode }}">
     @csrf
     @if (!empty($returnToSite))
         <input type="hidden" name="return_to" value="sites.create">
@@ -35,7 +44,8 @@
                     @foreach ($providers as $key => $provider)
                         @php($orderable = isset($options[$key]))
                         <label class="relative block cursor-pointer" data-provider-option="{{ $key }}">
-                            <input type="radio" name="provider" value="{{ $key }}" class="peer sr-only" @checked($selectedProvider === $key) @disabled(!$orderable)>
+                            <input type="radio" name="provider" value="{{ $key }}" class="peer sr-only" @checked($selectedProvider === $key)
+                                @disabled(!$orderable)>
                             <span class="{{ $tile }}">
                                 <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
                                     <iconify-icon class="text-lg" icon="{{ $provider['icon'] }}"></iconify-icon>
@@ -55,21 +65,21 @@
                         </label>
                     @endforeach
                     @if ($allowConnect)
-                    <label class="relative block cursor-pointer" data-provider-option="manual">
-                        <input type="radio" name="provider" value="manual" class="peer sr-only" @checked($selectedProvider === 'manual')>
-                        <span class="{{ $tile }}">
-                            <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-                                <iconify-icon class="text-lg" icon="lucide:terminal"></iconify-icon>
+                        <label class="relative block cursor-pointer" data-provider-option="manual">
+                            <input type="radio" name="provider" value="manual" class="peer sr-only" @checked($selectedProvider === 'manual')>
+                            <span class="{{ $tile }}">
+                                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                                    <iconify-icon class="text-lg" icon="lucide:terminal"></iconify-icon>
+                                </span>
+                                <span class="min-w-0 flex-1 pr-5">
+                                    <span class="text-sm font-semibold text-slate-900">{{ $forAdmin ? 'A server we already run' : 'Your own server' }}</span>
+                                    <span class="mt-1 block text-xs leading-relaxed text-slate-500">Any Ubuntu 22.04 or 24.04 server with root access, from any
+                                        provider. Connect it with one command.</span>
+                                </span>
                             </span>
-                            <span class="min-w-0 flex-1 pr-5">
-                                <span class="text-sm font-semibold text-slate-900">{{ $forAdmin ? 'A server we already run' : 'Your own server' }}</span>
-                                <span class="mt-1 block text-xs leading-relaxed text-slate-500">Any Ubuntu 22.04 or 24.04 server with root access, from any
-                                    provider. Connect it with one command.</span>
-                            </span>
-                        </span>
-                        <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
-                            icon="lucide:circle-check"></iconify-icon>
-                    </label>
+                            <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
+                                icon="lucide:circle-check"></iconify-icon>
+                        </label>
                     @endif
                 </div>
                 @error('provider')
@@ -96,8 +106,7 @@
                         <div class="grid gap-3 sm:grid-cols-3">
                             @foreach ($offer['regions'] as $region)
                                 <label class="relative block cursor-pointer">
-                                    <input type="radio" data-name="location" value="{{ $region['name'] }}" class="peer sr-only"
-                                        @checked($selectedLocation === $region['name'] || ($loop->first && !collect($offer['regions'])->contains('name', $selectedLocation)))>
+                                    <input type="radio" data-name="location" value="{{ $region['name'] }}" class="peer sr-only" @checked($selectedLocation === $region['name'] || ($loop->first && !collect($offer['regions'])->contains('name', $selectedLocation)))>
                                     <span class="{{ $tile }} !items-center !p-3">
                                         <span
                                             class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-slate-100 font-mono text-[11px] font-semibold text-slate-600">{{ $region['country'] }}</span>
@@ -124,11 +133,13 @@
                             @foreach ($offer['sizes'] as $size)
                                 @php($memory = rtrim(rtrim(number_format($size['memory_gb'], 1), '0'), '.'))
                                 <li>
-                                    <label class="group flex cursor-pointer items-center gap-4 px-5 py-3 transition-colors hover:bg-slate-50 has-[:checked]:bg-purple-50/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
+                                    <label
+                                        class="group flex cursor-pointer items-center gap-4 px-5 py-3 transition-colors hover:bg-slate-50 has-[:checked]:bg-purple-50/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
                                         data-size-option="{{ $size['name'] }}" data-prices='@json($size[$priceKey])'>
-                                        <input type="radio" data-name="server_type" value="{{ $size['name'] }}" class="h-4 w-4 border-slate-300 text-purple-700 focus:ring-purple-600"
-                                            @checked($selectedType === $size['name'])>
-                                        <span class="w-16 flex-shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-slate-900">{{ $size['label'] }}</span>
+                                        <input type="radio" data-name="server_type" value="{{ $size['name'] }}"
+                                            class="h-4 w-4 border-slate-300 text-purple-700 focus:ring-purple-600" @checked($selectedType === $size['name'])>
+                                        <span
+                                            class="w-16 flex-shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-slate-900">{{ $size['label'] }}</span>
                                         <span class="min-w-0 flex-1">
                                             <span class="grid grid-cols-3 gap-2 text-sm text-slate-700 sm:max-w-sm">
                                                 <span><strong class="font-semibold text-slate-900">{{ $size['cores'] }}</strong> vCPU</span>
@@ -154,22 +165,22 @@
         @endforeach
 
         @if ($allowConnect)
-        <div data-provider-fields="manual" @if ($selectedProvider !== 'manual') hidden @endif>
-            <x-card title="How connecting works">
-                <ol class="space-y-4">
-                    @foreach ([['Get a fresh server', 'Ubuntu 22.04 or 24.04 with root access, at any provider. 2 vCPU and 4 GB of memory is the smallest that runs Drupal well.'], ['Run one command', 'Lifna gives you a one-time install command. It installs Docker and the Lifna agent, and opens only the web ports.'], ['It shows up here', 'The agent connects out to Lifna, usually within a minute. Lifna never logs in to the server.']] as [$step, $detail])
-                        <li class="flex gap-3">
-                            <span
-                                class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-purple-100 text-xs font-semibold text-purple-700">{{ $loop->iteration }}</span>
-                            <div>
-                                <p class="text-sm font-semibold text-slate-900">{{ $step }}</p>
-                                <p class="mt-0.5 text-xs leading-relaxed text-slate-500">{{ $detail }}</p>
-                            </div>
-                        </li>
-                    @endforeach
-                </ol>
-            </x-card>
-        </div>
+            <div data-provider-fields="manual" @if ($selectedProvider !== 'manual') hidden @endif>
+                <x-card title="How connecting works">
+                    <ol class="space-y-4">
+                        @foreach ([['Get a fresh server', 'Ubuntu 22.04 or 24.04 with root access, at any provider. 2 vCPU and 4 GB of memory is the smallest that runs Drupal well.'], ['Run one command', 'Lifna gives you a one-time install command. It installs Docker and the Lifna agent, and opens only the web ports.'], ['It shows up here', 'The agent connects out to Lifna, usually within a minute. Lifna never logs in to the server.']] as [$step, $detail])
+                            <li class="flex gap-3">
+                                <span
+                                    class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-purple-100 text-xs font-semibold text-purple-700">{{ $loop->iteration }}</span>
+                                <div>
+                                    <p class="text-sm font-semibold text-slate-900">{{ $step }}</p>
+                                    <p class="mt-0.5 text-xs leading-relaxed text-slate-500">{{ $detail }}</p>
+                                </div>
+                            </li>
+                        @endforeach
+                    </ol>
+                </x-card>
+            </div>
         @endif
 
         <x-card title="Details">
@@ -217,7 +228,8 @@
                 </div>
                 <div class="flex items-center justify-between gap-3" data-summary-cloud>
                     <dt class="text-slate-500">Size</dt>
-                    <dd class="text-right text-slate-900"><span class="font-mono" data-summary-size></span> <span class="block text-xs text-slate-500" data-summary-specs></span>
+                    <dd class="text-right text-slate-900"><span class="font-mono" data-summary-size></span> <span class="block text-xs text-slate-500"
+                            data-summary-specs></span>
                     </dd>
                 </div>
             </dl>
@@ -235,7 +247,8 @@
                 <x-button :href="$cancelUrl" variant="ghost" class="w-full justify-center">Cancel</x-button>
             </div>
             @if (!$forAdmin)
-                <p class="mt-3 text-xs text-slate-500" data-summary-cloud>Lifna confirms each order before the server is created. You can cancel any time before
+                <p class="mt-3 text-xs text-slate-500" data-summary-cloud>Lifna confirms each order before the server is created. You can cancel any time
+                    before
                     then.</p>
             @endif
         </x-card>

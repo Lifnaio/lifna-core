@@ -23,7 +23,7 @@
     $dedicatedServers = $dedicatedServers ?? collect();
     $dedicatedFromPence = $dedicatedFromPence ?? null;
     $selectedHosting = old('hosting', request()->query('hosting') === 'dedicated' && $podsEnabled ? 'dedicated' : 'shared');
-    $readyServers = $dedicatedServers->filter(fn ($server) => $server->canHostNewSites());
+    $readyServers = $dedicatedServers->filter(fn($server) => $server->canHostNewSites());
     $selectedServer = (int) old('server_id', $readyServers->count() === 1 ? $readyServers->first()->id : 0);
     $sharedPrice = '£' . number_format(config('lifna.base_price_pence') / 100, 0);
     $inputClass = 'block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700';
@@ -209,7 +209,8 @@
         'dedicated' => ['Dedicated server', 'lucide:server', $dedicatedFromPence ? 'Servers from £' . number_format($dedicatedFromPence / 100) . ' / month' : 'Your own server', 'A server that runs only your sites, at the provider and in the region you pick. Lifna sets it up and looks after it.', $podsEnabled],
     ] as $value => [$label, $icon, $price, $description, $enabled])
                             <label class="relative block cursor-pointer" data-hosting-option="{{ $value }}">
-                                <input type="radio" name="hosting" value="{{ $value }}" class="peer sr-only" @checked($selectedHosting === $value) @disabled(!$enabled)>
+                                <input type="radio" name="hosting" value="{{ $value }}" class="peer sr-only" @checked($selectedHosting === $value)
+                                    @disabled(!$enabled)>
                                 <span
                                     class="flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-60">
                                     <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
@@ -244,9 +245,11 @@
                                         class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 has-[:checked]:bg-purple-50/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-white"
                                         data-server-option="{{ $server->slug }}">
                                         <input type="radio" name="server_id" value="{{ $server->id }}"
-                                            class="h-4 w-4 border-slate-300 text-purple-700 focus:ring-purple-600" @checked($selectedServer === $server->id) @disabled(!$ready)>
+                                            class="h-4 w-4 border-slate-300 text-purple-700 focus:ring-purple-600" @checked($selectedServer === $server->id)
+                                            @disabled(!$ready)>
                                         <span class="min-w-0 flex-1">
-                                            <span class="block text-sm font-semibold {{ $ready ? 'text-slate-900' : 'text-slate-500' }}">{{ $server->name }}</span>
+                                            <span
+                                                class="block text-sm font-semibold {{ $ready ? 'text-slate-900' : 'text-slate-500' }}">{{ $server->name }}</span>
                                             <span class="block text-xs text-slate-500">
                                                 {{ $server->provider === 'manual' ? 'Connected by you' : 'Run by Lifna on ' . $server->providerLabel() }}
                                                 @if ($server->provider_server_type)
@@ -255,7 +258,8 @@
                                                 @if ($server->provider_location)
                                                     · {{ $server->provider_location }}
                                                 @endif
-                                                · {{ trans_choice('{0} no sites yet|{1} 1 environment|[2,*] :count environments', $server->environments_count) }}
+                                                ·
+                                                {{ trans_choice('{0} no sites yet|{1} 1 environment|[2,*] :count environments', $server->environments_count) }}
                                             </span>
                                         </span>
                                         <x-badge :tone="$server->isAwaitingApproval() ? 'purple' : $server->statusTone()">{{ $server->isAwaitingApproval() ? 'Order received' : $server->statusLabel() }}</x-badge>
@@ -268,7 +272,8 @@
                         </fieldset>
                         <p class="mt-3 text-sm">
                             <span class="text-slate-500">Need another?</span>
-                            <a href="{{ route('servers.create', ['return_to' => 'sites.create']) }}" class="font-medium text-purple-700 hover:text-purple-900">Order a
+                            <a href="{{ route('servers.create', ['return_to' => 'sites.create']) }}"
+                                class="font-medium text-purple-700 hover:text-purple-900">Order a
                                 server</a>
                         </p>
                     @else
@@ -279,7 +284,8 @@
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold text-slate-900">Order a dedicated server</span>
-                                <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">Pick a provider, region and size. Once it's running, come back and
+                                <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">Pick a provider, region and size. Once it's running, come
+                                    back and
                                     choose it here.</span>
                             </span>
                             <iconify-icon class="text-lg text-slate-400" icon="lucide:arrow-right"></iconify-icon>

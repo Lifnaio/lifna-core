@@ -12,10 +12,10 @@
     @else
         @if (session('return_to_site'))
             <div class="mb-4 flex flex-col gap-3 rounded-xl border border-purple-200 bg-purple-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm text-slate-700">Once the server shows <strong class="font-semibold text-slate-900">Active</strong>, pick it when you create your
+                <p class="text-sm text-slate-700">Once the server shows <strong class="font-semibold text-slate-900">Active</strong>, pick it when you create
+                    your
                     site.</p>
-                <x-button :href="route('sites.create', ['hosting' => 'dedicated'])" variant="secondary" iconRight="lucide:arrow-right"
-                    class="whitespace-nowrap">Back to new site</x-button>
+                <x-button :href="route('sites.create', ['hosting' => 'dedicated'])" variant="secondary" iconRight="lucide:arrow-right" class="whitespace-nowrap">Back to new site</x-button>
             </div>
         @endif
 
@@ -91,12 +91,9 @@
                                         @php($verb = $ordered ? 'Cancel order' : ($server->provider === 'manual' ? 'Disconnect' : 'Delete'))
                                         <button type="button" onclick="openConfirmModal('disconnect-server-{{ $server->id }}')"
                                             class="text-xs font-medium text-red-700 hover:text-red-900">{{ $verb }}</button>
-                                        <x-confirm-modal id="disconnect-server-{{ $server->id }}" title="{{ $verb }}: {{ $server->name }}?" :message="match (true) {
-                                            $ordered => 'Nothing has been created yet, so there is nothing to pay.',
-                                            $server->provider === 'manual' => 'Lifna stops sending it work. The machine keeps running until you shut it down.',
-                                            default => 'The server and everything on it are deleted, and its billing stops.',
-                                        }"
-                                            :confirmLabel="$verb" method="DELETE" :action="route('servers.destroy', $server)" />
+                                        @php($confirmMessage = $ordered ? 'Nothing has been created yet, so there is nothing to pay.' : ($server->provider === 'manual' ? 'Lifna stops sending it work. The machine keeps running until you shut it down.' : 'The server and everything on it are deleted, and its billing stops.'))
+                                        <x-confirm-modal id="disconnect-server-{{ $server->id }}" title="{{ $verb }}: {{ $server->name }}?"
+                                            :message="$confirmMessage" :confirmLabel="$verb" method="DELETE" :action="route('servers.destroy', $server)" />
                                     </td>
                                 </tr>
                             @endforeach

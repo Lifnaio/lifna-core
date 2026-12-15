@@ -46,7 +46,8 @@
                                 </p>
                             </div>
                             @if ($server->monthly_price_pence)
-                                <p class="text-sm text-slate-700"><strong class="font-semibold text-slate-900">£{{ number_format($server->monthly_price_pence / 100) }}</strong> /
+                                <p class="text-sm text-slate-700"><strong
+                                        class="font-semibold text-slate-900">£{{ number_format($server->monthly_price_pence / 100) }}</strong> /
                                     month</p>
                             @endif
                             <div class="flex items-center gap-2">
@@ -70,7 +71,8 @@
             <x-card padding="p-0">
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                     <div>
-                        <h2 class="text-sm font-semibold text-slate-900">{{ $heading }} <span class="ml-1 font-normal text-slate-400">{{ $list->count() }}</span></h2>
+                        <h2 class="text-sm font-semibold text-slate-900">{{ $heading }} <span
+                                class="ml-1 font-normal text-slate-400">{{ $list->count() }}</span></h2>
                         <p class="text-xs text-slate-500">{{ $blurb }}</p>
                     </div>
                 </div>
@@ -93,7 +95,8 @@
                             <thead class="bg-slate-50">
                                 <tr>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Pod</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">{{ $isShared ? 'Role' : 'Customer' }}</th>
+                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                        {{ $isShared ? 'Role' : 'Customer' }}</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Load</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Sites</th>
@@ -140,9 +143,8 @@
                                         <td class="px-5 py-3 text-right">
                                             <button type="button" onclick="openConfirmModal('remove-server-{{ $server->id }}')"
                                                 class="text-xs font-medium text-red-700 hover:text-red-900">Remove</button>
-                                            <x-confirm-modal id="remove-server-{{ $server->id }}" title="Remove {{ $server->name }}?" :message="$server->provider === 'manual'
-                                                ? 'Its agent is disconnected from Lifna. The machine keeps running until you shut it down.'
-                                                : 'The server is deleted at ' . $server->providerLabel() . ' along with everything on it.'"
+                                            @php($removeMessage = $server->provider === 'manual' ? 'Its agent is disconnected from Lifna. The machine keeps running until you shut it down.' : 'The server is deleted at ' . $server->providerLabel() . ' along with everything on it.')
+                                            <x-confirm-modal id="remove-server-{{ $server->id }}" title="Remove {{ $server->name }}?" :message="$removeMessage"
                                                 confirmLabel="Remove" method="DELETE" :action="route('admin.servers.destroy', $server)" />
                                         </td>
                                     </tr>

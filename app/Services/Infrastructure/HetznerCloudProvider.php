@@ -79,7 +79,7 @@ class HetznerCloudProvider implements ServerProvider
     /**
      * Sizes and locations to offer when creating a Pod, cached because they rarely change.
      *
-     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur: array<string, string>}>}
+     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, family: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur: array<string, string>}>}
      */
     public function catalogue(): array
     {

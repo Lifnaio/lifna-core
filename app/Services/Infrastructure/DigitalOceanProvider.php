@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Http;
 class DigitalOceanProvider implements ServerProvider
 {
     // DigitalOcean region slugs carry no country, so map the city prefix to one for the picker.
-    private const COUNTRIES = [
+    private const array COUNTRIES = [
         'lon' => 'GB', 'ams' => 'NL', 'fra' => 'DE', 'nyc' => 'US', 'sfo' => 'US', 'atl' => 'US',
         'tor' => 'CA', 'sgp' => 'SG', 'blr' => 'IN', 'syd' => 'AU',
     ];
@@ -105,7 +105,13 @@ class DigitalOceanProvider implements ServerProvider
 
             $locationRows = [];
             foreach ((array) $regions->json('regions', []) as $row) {
-                if (! is_array($row) || ! is_string($row['slug'] ?? null) || ($row['available'] ?? false) !== true) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                if (! is_string($row['slug'] ?? null)) {
+                    continue;
+                }
+                if (($row['available'] ?? false) !== true) {
                     continue;
                 }
                 $locationRows[] = [
@@ -118,8 +124,16 @@ class DigitalOceanProvider implements ServerProvider
             $typeRows = [];
             foreach ((array) $sizes->json('sizes', []) as $row) {
                 // Only the standard Basic (shared vCPU) and General Purpose (dedicated vCPU) plans, to keep the picker short.
-                if (! is_array($row) || ! is_string($row['slug'] ?? null) || ($row['available'] ?? false) !== true
-                    || ! preg_match('/^(s|g)-\d+vcpu-\d+gb$/', $row['slug'])) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                if (! is_string($row['slug'] ?? null)) {
+                    continue;
+                }
+                if (($row['available'] ?? false) !== true) {
+                    continue;
+                }
+                if (! preg_match('/^(s|g)-\d+vcpu-\d+gb$/', $row['slug'])) {
                     continue;
                 }
                 $price = is_numeric($row['price_monthly'] ?? null) ? number_format((float) $row['price_monthly'], 2, '.', '') : null;

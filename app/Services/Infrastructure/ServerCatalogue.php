@@ -65,10 +65,20 @@ class ServerCatalogue
         $catalogue = $this->driver($provider)->catalogue();
         $sizes = [];
         foreach ($catalogue['server_types'] as $type) {
-            [$prices, $rate] = isset($type['monthly_usd'])
-                ? [$type['monthly_usd'], config()->float('lifna.dedicated.usd_to_gbp')]
-                : [$type['monthly_eur'] ?? [], config()->float('lifna.dedicated.eur_to_gbp')];
-            if ($type['architecture'] !== 'x86' || $type['memory_gb'] < 4 || $prices === []) {
+            if (isset($type['monthly_usd'])) {
+                $prices = $type['monthly_usd'];
+                $rate = config()->float('lifna.dedicated.usd_to_gbp');
+            } else {
+                $prices = $type['monthly_eur'] ?? [];
+                $rate = config()->float('lifna.dedicated.eur_to_gbp');
+            }
+            if ($type['architecture'] !== 'x86') {
+                continue;
+            }
+            if ($type['memory_gb'] < 4) {
+                continue;
+            }
+            if ($prices === []) {
                 continue;
             }
             $withBackups = 1 + ($this->backupSurchargePercent($provider) / 100);
@@ -81,10 +91,10 @@ class ServerCatalogue
                 'memory_gb' => $type['memory_gb'],
                 'disk_gb' => $type['disk_gb'],
                 'cost_pence' => $cost,
-                'price_pence' => array_map(fn (int $pence): int => $this->customerPrice($pence), $cost),
+                'price_pence' => array_map($this->customerPrice(...), $cost),
             ];
         }
-        usort($sizes, fn (array $a, array $b): int => (min($a['cost_pence']) <=> min($b['cost_pence'])) ?: ($a['cores'] <=> $b['cores']));
+        usort($sizes, fn (array $a, array $b): int => (min([PHP_INT_MAX, ...$a['cost_pence']]) <=> min([PHP_INT_MAX, ...$b['cost_pence']])) ?: ($a['cores'] <=> $b['cores']));
 
         $offered = array_unique(array_merge(...array_map(fn (array $size): array => array_keys($size['cost_pence']), $sizes ?: [['cost_pence' => []]])));
         $regions = array_values(array_filter($catalogue['locations'], fn (array $location): bool => in_array($location['name'], $offered, true)));
@@ -96,7 +106,7 @@ class ServerCatalogue
      * Everything the order form needs: every provider, and the regions and sizes of those that can be
      * ordered. A provider that can't be reached is left out with its error, so the form still renders.
      *
-     * @return array{providers: array<string, array{label: string, icon: string, blurb: string, available: bool}>, options: array<string, array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array<string, mixed>>}>, catalogueError: ?string, defaults: array<string, array{location: mixed, server_type: mixed}>}
+     * @return array{providers: array<string, array{label: string, icon: string, blurb: string, available: bool}>, options: array<string, array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, price_pence: array<string, int>}>}>, catalogueError: ?string, defaults: array<string, array{location: mixed, server_type: mixed}>}
      */
     public function orderForm(): array
     {

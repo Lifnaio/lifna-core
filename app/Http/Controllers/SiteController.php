@@ -71,7 +71,7 @@ class SiteController extends Controller
             'phpVersions' => Site::phpVersionsForNewSites(),
             'starters' => Site::starters(),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
-            'dedicatedServers' => Server::where('user_id', $request->user()->id)
+            'dedicatedServers' => Server::where('user_id', auth()->id())
                 ->where('status', '!=', 'revoked')
                 ->withCount('environments')
                 ->orderBy('name')
