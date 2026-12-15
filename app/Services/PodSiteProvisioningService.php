@@ -8,6 +8,7 @@ use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
+use App\Services\Infrastructure\PodDns;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -31,6 +32,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         private readonly SiteSettingsGenerator $settings,
         private readonly TenantGitMirror $mirror,
         private readonly GitHubService $github,
+        private readonly PodDns $dns,
     ) {}
 
     public function provisionSite(Site $site): bool
@@ -85,6 +87,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
             $git = ['mirror_volume' => $mirror, 'url' => $url, 'branch' => $env->branch ?: $site->git_default_branch];
         }
 
+        // The Pod requests the certificate as soon as the environment starts, so the name must resolve to it first.
+        $this->dns->point((string) parse_url($spec['url'], PHP_URL_HOST), $server);
         $run = $this->runner->run($server, 'environment.ensure', $this->runtimeParams($site, $env, $spec + ['wait_seconds' => self::ENSURE_WAIT_SECONDS, 'git' => $git]), $env, self::ENSURE_WAIT_SECONDS + 300);
         if (! $run['success']) {
             return $this->failEnvironment($env, (string) $run['error'], $run);
@@ -157,6 +161,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         if (! $run['success']) {
             Log::error('[POD] Environment delete failed', ['environment' => $env->id, 'error' => $run['error']]);
         }
+        $this->dns->remove((string) parse_url($spec['url'], PHP_URL_HOST), $this->serverOf($env));
 
         return $run['success'];
     }

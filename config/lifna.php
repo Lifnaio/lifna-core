@@ -275,6 +275,10 @@ return [
         // Pods serve environments publicly through their own Traefik once an ACME email is set.
         'router_image' => env('LIFNA_POD_ROUTER_IMAGE', 'traefik:v3.6'),
         'acme_email' => env('LIFNA_POD_ACME_EMAIL'),
+        // "bunny" makes Lifna add each environment's hostname to Bunny DNS, pointing at its Pod, and remove it again.
+        // Uses LIFNA_BUNNY_API_KEY; the domain's zone must be hosted in Bunny DNS.
+        'dns' => env('LIFNA_POD_DNS', 'none'),
+        'dns_ttl' => (int) env('LIFNA_POD_DNS_TTL', 300),
     ],
 
     // Hetzner Cloud: Lifna-run Pod servers created through the API and joined by cloud-init.
