@@ -46,7 +46,10 @@ class PerformanceService
                 break;
             }
             $sample = json_decode(trim($line), true);
-            if (! is_array($sample) || ! is_numeric($sample['ms'] ?? null)) {
+            if (! is_array($sample)) {
+                continue;
+            }
+            if (! is_numeric($sample['ms'] ?? null)) {
                 continue;
             }
 

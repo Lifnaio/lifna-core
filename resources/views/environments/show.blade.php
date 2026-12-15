@@ -456,11 +456,13 @@
                             <dl class="mt-4 grid grid-cols-3 gap-3 text-sm">
                                 <div>
                                     <dt class="text-slate-500">Median</dt>
-                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">{{ \App\Services\PerformanceService::formatDuration($performance['p50_ms']) }}</dd>
+                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">
+                                        {{ \App\Services\PerformanceService::formatDuration($performance['p50_ms']) }}</dd>
                                 </div>
                                 <div>
                                     <dt class="text-slate-500">p95</dt>
-                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">{{ \App\Services\PerformanceService::formatDuration($performance['p95_ms']) }}</dd>
+                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">
+                                        {{ \App\Services\PerformanceService::formatDuration($performance['p95_ms']) }}</dd>
                                 </div>
                                 <div>
                                     <dt class="text-slate-500">Requests</dt>

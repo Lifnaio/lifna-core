@@ -72,13 +72,18 @@
             <x-button variant="primary" size="sm">{{ $logzio ? 'Save Logz.io settings' : 'Connect Logz.io' }}</x-button>
             @if ($logzio)
                 <x-button variant="secondary" size="sm" icon="lucide:send" type="submit"
-                    formaction="{{ route('sites.integrations.test', [$site->slug, 'logzio']) }}" formmethod="POST" name="_method" value="POST">Send test log</x-button>
-                <x-button variant="ghost" size="sm" type="submit" formaction="{{ route('sites.integrations.destroy', [$site->slug, 'logzio']) }}" name="_method"
-                    value="DELETE">Disconnect</x-button>
+                    formaction="{{ route('sites.integrations.test', [$site->slug, 'logzio']) }}" formmethod="POST" name="_method" value="POST">Send test
+                    log</x-button>
+                <x-button variant="ghost" size="sm" type="submit" formaction="{{ route('sites.integrations.destroy', [$site->slug, 'logzio']) }}"
+                    name="_method" value="DELETE">Disconnect</x-button>
             @endif
         </div>
         @if ($logzio?->last_tested_at)
-            <p @class(['text-xs', 'text-emerald-700' => $logzio->last_test_ok, 'text-red-600' => !$logzio->last_test_ok])>
+            <p @class([
+                'text-xs',
+                'text-emerald-700' => $logzio->last_test_ok,
+                'text-red-600' => !$logzio->last_test_ok,
+            ])>
                 <iconify-icon icon="{{ $logzio->last_test_ok ? 'lucide:circle-check' : 'lucide:circle-alert' }}" class="align-[-2px]"></iconify-icon>
                 {{ $logzio->last_test_message }} <span class="text-slate-400">{{ $logzio->last_tested_at->diffForHumans() }}</span>
             </p>
@@ -111,21 +116,22 @@
                     </span>
                 </div>
                 @if ($firstEnv)
-                    <x-button variant="secondary" size="sm" icon="lucide:arrow-right"
-                        :href="route('environments.performance', [$site->slug, $firstEnv->slug])">View</x-button>
+                    <x-button variant="secondary" size="sm" icon="lucide:arrow-right" :href="route('environments.performance', [$site->slug, $firstEnv->slug])">View</x-button>
                 @endif
             </div>
         @endif
 
-        <form method="POST" action="{{ route('sites.integrations.update', [$site->slug, 'newrelic']) }}" class="space-y-4 rounded-xl border border-slate-200 px-4 py-4"
-            data-integration="newrelic">
+        <form method="POST" action="{{ route('sites.integrations.update', [$site->slug, 'newrelic']) }}"
+            class="space-y-4 rounded-xl border border-slate-200 px-4 py-4" data-integration="newrelic">
             <div class="flex items-center gap-3">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 ring-1 ring-slate-200">
                     <iconify-icon icon="lucide:activity" class="text-lg text-slate-700"></iconify-icon>
                 </span>
                 <span class="min-w-0 text-sm">
-                    <span class="block font-medium text-slate-900">New Relic <span class="ml-1 text-xs text-slate-500">optional, billed by New Relic</span></span>
-                    <span class="block text-xs text-slate-500">Turns on the New Relic PHP agent for Drupal transaction traces, slow queries and hooks. Each environment
+                    <span class="block font-medium text-slate-900">New Relic <span class="ml-1 text-xs text-slate-500">optional, billed by New
+                            Relic</span></span>
+                    <span class="block text-xs text-slate-500">Turns on the New Relic PHP agent for Drupal transaction traces, slow queries and hooks. Each
+                        environment
                         reports as its own app, for example “{{ $site->name }} ({{ $firstEnv?->name ?? 'main' }})”.</span>
                 </span>
             </div>
@@ -152,8 +158,9 @@
             <div class="flex flex-wrap items-center gap-2">
                 <x-button variant="primary" size="sm">{{ $newRelic ? 'Save New Relic settings' : 'Connect New Relic' }}</x-button>
                 @if ($newRelic)
-                    <x-button variant="ghost" size="sm" type="submit" formaction="{{ route('sites.integrations.destroy', [$site->slug, 'newrelic']) }}"
-                        name="_method" value="DELETE">Disconnect</x-button>
+                    <x-button variant="ghost" size="sm" type="submit"
+                        formaction="{{ route('sites.integrations.destroy', [$site->slug, 'newrelic']) }}" name="_method"
+                        value="DELETE">Disconnect</x-button>
                 @endif
             </div>
             <p class="text-xs text-slate-500">Saving restarts this site's environments. Data shows up in New Relic a few minutes after the next page view.</p>
