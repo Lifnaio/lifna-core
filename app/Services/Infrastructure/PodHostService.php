@@ -6,6 +6,8 @@ namespace App\Services\Infrastructure;
 
 use App\Models\Server;
 use App\Services\PodEnrolmentService;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -83,6 +85,7 @@ class PodHostService
     /** @param array{server_type?: string, location?: string, backups?: bool} $options */
     private function launch(Server $server, array $options): void
     {
+        $this->assertAgentReleased(config()->string('lifna.pod.agent_version'));
         $token = $this->enrolment->issueToken($server);
         $options['backups'] ??= (bool) config('lifna.dedicated.provider_backups');
         $created = $this->providerFor($server->provider)
@@ -161,5 +164,29 @@ class PodHostService
         }
 
         return $url;
+    }
+
+    /**
+     * A server whose installer can't download the agent boots fine but never checks in, and its join code
+     * expires, so refuse before creating it rather than leave the operator guessing.
+     */
+    private function assertAgentReleased(string $version): void
+    {
+        $releases = rtrim(config()->string('lifna.pod.agent_release_url'), '/');
+        if ($releases === '') {
+            return;
+        }
+        $url = $version === 'latest' ? "{$releases}/latest/download/checksums.txt" : "{$releases}/download/" . rawurlencode($version) . '/checksums.txt';
+
+        $found = Cache::remember('lifna.pod.agent_release.' . md5($url), now()->addMinutes(10), function () use ($url): bool {
+            try {
+                return Http::timeout(10)->head($url)->successful();
+            } catch (\Throwable) {
+                return false;
+            }
+        });
+        if (! $found) {
+            throw new ServerProviderException("Lifna Pod agent {$version} has no release to install. Set LIFNA_POD_AGENT_VERSION to a published release (or latest) and try again.");
+        }
     }
 }

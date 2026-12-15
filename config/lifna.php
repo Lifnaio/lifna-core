@@ -268,6 +268,8 @@ return [
         'core_url' => env('LIFNA_POD_CORE_URL', env('APP_URL')),
         // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows main.
         'agent_version' => env('LIFNA_POD_AGENT_VERSION', 'latest'),
+        // Where new Pods download the agent from; Lifna checks the version is published there before creating one.
+        'agent_release_url' => env('LIFNA_POD_AGENT_RELEASE_URL', 'https://github.com/lifnaio/lifna-pod/releases'),
         // Base64 Ed25519 secret key that signs every job sent to a Pod. Generate with `artisan lifna:pod-job-key`.
         'job_signing_key' => env('LIFNA_POD_JOB_SIGNING_KEY'),
         'job_lease_seconds' => (int) env('LIFNA_POD_JOB_LEASE_SECONDS', 120),

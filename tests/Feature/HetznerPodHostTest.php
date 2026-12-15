@@ -126,3 +126,21 @@ test('the create command reports the new server', function (): void {
     expect(Server::where('slug', 'cli-pod')->value('provider_location'))->toBe('nbg1');
     $this->artisan('lifna:pod-list')->expectsOutputToContain('cli-pod')->assertSuccessful();
 });
+
+test('a pod is not created when its agent version has no release to download', function (): void {
+    config(['lifna.pod.agent_release_url' => 'https://releases.test/lifna-pod/releases']);
+    Http::fake([
+        'releases.test/lifna-pod/releases/download/v0.1.0/*' => Http::response('', 404),
+        'releases.test/lifna-pod/releases/download/v0.1.1/*' => Http::response('', 200),
+    ]);
+    fakeHetznerCreate();
+
+    config(['lifna.pod.agent_version' => 'v0.1.0']);
+    expect(fn () => app(PodHostService::class)->create('hetzner', 'Old Agent'))
+        ->toThrow(ServerProviderException::class, 'v0.1.0 has no release');
+    expect(Server::where('slug', 'old-agent')->exists())->toBeFalse();
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers'));
+
+    config(['lifna.pod.agent_version' => 'v0.1.1']);
+    expect(app(PodHostService::class)->create('hetzner', 'New Agent')->slug)->toBe('new-agent');
+});
