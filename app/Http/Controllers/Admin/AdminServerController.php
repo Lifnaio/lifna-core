@@ -86,7 +86,6 @@ class AdminServerController extends Controller
         }
 
         $rules = [
-            'name' => ['nullable', 'string', 'max:60'],
             'provider' => ['required', Rule::in(['manual', ...array_keys(ServerCatalogue::PROVIDERS)])],
             'pool' => ['required', Rule::in(array_keys(Server::ROLES))],
         ];
@@ -101,7 +100,7 @@ class AdminServerController extends Controller
             $rules['location'] = ['required', Rule::in(array_column($offer['locations'], 'name'))];
         }
         $data = $request->validate($rules);
-        $data['name'] = trim((string) ($data['name'] ?? '')) ?: $this->suggestedNames()[$data['pool']];
+        $data['name'] = $this->suggestedNames()[$data['pool']];
 
         try {
             if ($data['provider'] === 'manual') {
