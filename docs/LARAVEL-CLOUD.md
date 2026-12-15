@@ -82,6 +82,16 @@ Keep three in step with production when you move traffic over:
 - `APP_KEY`. Encrypted secrets in the database (`Crypt::encryptString`) only decrypt with the same key. Override the injected one with production's.
 - `LIFNA_BACKUP_ENCRYPTION_KEY` and `LIFNA_RELEASE_SIGNING_KEY`, for the same reason.
 
+## Making someone an admin
+
+Sign up with the address first, then run this from the environment's **Commands** tab:
+
+```
+php artisan lifna:super-admin someone@example.com
+```
+
+It adds the `admin` role and keeps the account's other roles. Don't run `db:seed` on a live database to get an admin: it also creates the demo accounts.
+
 ## Before moving production
 
 1. Deploy with a fresh database and check that the dashboard, sign-in, Stripe checkout in test mode and the MCP server work.
