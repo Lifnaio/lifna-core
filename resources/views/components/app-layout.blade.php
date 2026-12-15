@@ -178,9 +178,8 @@
 <body class="h-full text-slate-900 antialiased">
     @php
         /* Sidebar nav groups. Each item: ['label', 'icon', 'route', 'matches' (optional)]. */
-        $userSites = auth()
-            ->user()
-            ->sites()
+        $userSites = app(\App\Services\CurrentTeam::class)
+            ->sites(auth()->user())
             ->orderBy('name')
             ->withCount(['queuedDeployments', 'openPilotTasks'])
             ->get(['id', 'slug', 'name']);

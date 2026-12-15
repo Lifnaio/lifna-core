@@ -38,7 +38,10 @@
         'preview' => 'Preview',
     ];
     $sectionGroups = [
-        'General' => [['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null]],
+        'General' => [
+            ['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null],
+            ['id' => 'team', 'label' => 'Team', 'icon' => 'lucide:users', 'hint' => $site->team?->name ?? 'Personal'],
+        ],
         'Domains and email' => [
             [
                 'id' => 'domains',
@@ -161,6 +164,40 @@
                         <x-button variant="primary" size="sm" icon="lucide:save" class="sm:mb-0.5">Save site name</x-button>
                     </form>
                 </x-card>
+
+                @php
+                    $teamChoices = auth()->user()->teams()->orderBy('name')->get()->filter(fn($t) => $t->membership->role->canChangeSites());
+                @endphp
+                <x-card id="team" class="scroll-mt-6" title="Team"
+                    subtitle="Everyone in the team can see this site. Developers and above can deploy and change it.">
+                    @can('delete', $site)
+                        <form method="POST" action="{{ route('sites.team.update', $site->slug) }}" data-site-team-form
+                            class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                            @csrf
+                            @method('PATCH')
+                            <label class="block flex-1">
+                                <span class="block text-xs font-medium text-slate-600 mb-1">Owned by</span>
+                                <select name="team_id"
+                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                    <option value="" @selected(!$site->team_id)>{{ $site->user?->name ?? 'Creator' }} (personal)</option>
+                                    @foreach ($teamChoices as $choice)
+                                        <option value="{{ $choice->id }}" @selected($site->team_id === $choice->id)>{{ $choice->name }}</option>
+                                    @endforeach
+                                    @if ($site->team && !$teamChoices->contains('id', $site->team_id))
+                                        <option value="{{ $site->team_id }}" selected>{{ $site->team->name }}</option>
+                                    @endif
+                                </select>
+                            </label>
+                            <x-button variant="primary" size="sm" icon="lucide:arrow-right-left" class="sm:mb-0.5">Move site</x-button>
+                        </form>
+                        @if ($teamChoices->isEmpty())
+                            <p class="mt-3 text-xs text-slate-500">You're not in a team yet. <a href="{{ route('teams.create') }}"
+                                    class="font-medium text-purple-700 hover:text-purple-900">Create a team</a> to share this site.</p>
+                        @endif
+                    @else
+                        <p class="text-sm text-slate-700">{{ $site->team?->name ?? 'Personal' }}</p>
+                    @endcan
+                </x-card>
             </section>
 
             <section class="space-y-4" aria-labelledby="settings-group-domains">
@@ -241,7 +278,8 @@
                                                                 <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
                                                             </form>
                                                             @if ($domain->verified && !$domain->is_primary)
-                                                                <form method="POST" action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
+                                                                <form method="POST"
+                                                                    action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
                                                                     @csrf
                                                                     <x-button variant="secondary" size="sm" icon="lucide:star">Set default</x-button>
                                                                 </form>
