@@ -85,8 +85,11 @@ class DeletionService
             $site->backups()->update(['expires_at' => now(), 'status' => 'deleted']);
             $log .= "Expired all backups\n";
 
+            $owner = $site->user instanceof User ? $site->user : null;
+
             // Force delete site record
             $site->forceDelete();
+            app(LivePlanSubscriptionService::class)->syncQuietly($owner);
             app(TraefikRouter::class)->regenerate();
             $log .= "Site record permanently deleted\n";
 

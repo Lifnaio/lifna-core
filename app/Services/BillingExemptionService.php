@@ -3,11 +3,15 @@
 namespace App\Services;
 
 use App\Models\Site;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 class BillingExemptionService
 {
-    public function __construct(private readonly BillingService $billing) {}
+    public function __construct(
+        private readonly BillingService $billing,
+        private readonly LivePlanSubscriptionService $livePlan,
+    ) {}
 
     public function set(Site $site, bool $exempt): void
     {
@@ -39,5 +43,7 @@ class BillingExemptionService
                 $site->update(['status' => 'billing_required']);
             }
         });
+
+        $this->livePlan->syncQuietly($site->user instanceof User ? $site->user : null);
     }
 }

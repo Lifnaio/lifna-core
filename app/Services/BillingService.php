@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Log;
 
 class BillingService
 {
-    public const BASE_PRICE_PENCE = 2500; // £25/month
+    public function __construct(private readonly LivePlanSubscriptionService $livePlan) {}
 
     public function activateBilling(Site $site, User $user): void
     {
@@ -23,12 +23,18 @@ class BillingService
                 $user->createAsStripeCustomer();
             }
 
-            // In test mode, use a price ID from Stripe dashboard
-            // For MVP: record intent, real subscription created when PM added
             $site->update([
                 'billing_status' => 'active',
                 'billing_started_at' => now(),
             ]);
+
+            try {
+                $this->livePlan->sync($site->user instanceof User ? $site->user : $user);
+            } catch (\Throwable $e) {
+                $site->update(['billing_status' => 'free', 'billing_started_at' => null]);
+
+                throw $e;
+            }
 
             Log::info("Billing activated for site {$site->slug}, price: {$price}p/month");
         } catch (\Exception $e) {
@@ -44,10 +50,17 @@ class BillingService
         }
 
         if ($site->agency_markup) {
-            return $site->agency_markup['price_pence'] ?? self::BASE_PRICE_PENCE;
+            return $site->agency_markup['price_pence'] ?? $this->basePrice();
         }
 
-        return self::BASE_PRICE_PENCE;
+        return $this->basePrice();
+    }
+
+    private function basePrice(): int
+    {
+        $price = config('lifna.base_price_pence', 2500);
+
+        return is_numeric($price) ? (int) $price : 2500;
     }
 
     public function getMarkup(Site $site): int
