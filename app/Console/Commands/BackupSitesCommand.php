@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Jobs\CreateBackupJob;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\BackupService;
 use App\Services\LocalDocker;
@@ -28,7 +29,7 @@ class BackupSitesCommand extends Command
 
         foreach ($sites as $site) {
             $env = $site->productionEnvironment;
-            if (! $env) {
+            if (! $env instanceof Environment) {
                 continue;
             }
             if ($pods->handles($env)) {

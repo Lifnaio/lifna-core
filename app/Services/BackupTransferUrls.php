@@ -52,11 +52,16 @@ class BackupTransferUrls
         $headers = [];
         foreach ($request->getHeaders() as $name => $values) {
             if (strcasecmp((string) $name, 'host') !== 0) {
-                $headers[$name] = implode(', ', $values);
+                $headers[(string) $name] = implode(', ', $values);
             }
         }
 
+        $transfer = ['url' => (string) $request->getUri()];
         // An empty PHP array would reach the Pod as a JSON list, not an object, so leave it out.
-        return array_filter(['url' => (string) $request->getUri(), 'headers' => $headers]);
+        if ($headers !== []) {
+            $transfer['headers'] = $headers;
+        }
+
+        return $transfer;
     }
 }
