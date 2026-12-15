@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Services;
+
+use Laravel\Cashier\Cashier;
+use Stripe\StripeClient;
+
+class BillingPlanCatalog
+{
+    /**
+     * Every recurring charge Lifna puts on a customer's "default" subscription.
+     *
+     * @return list<array{key: string, name: string, price_pence: int, env: string, stripe_price_id: ?string, creatable: bool}>
+     */
+    public function items(): array
+    {
+        $items = [
+            ['live_plan', 'Live plan (per site)', config('lifna.base_price_pence'), 'LIFNA_LIVE_PLAN_STRIPE_PRICE_ID', config('lifna.live_plan_stripe_price_id'), true],
+            ['storage_block', 'Extra storage block', config('lifna.storage.block_price_pence'), 'LIFNA_STORAGE_STRIPE_PRICE_ID', config('lifna.storage.stripe_price_id'), true],
+            ['visitor_block', 'Extra visitors block', config('lifna.visitors.block_price_pence'), 'LIFNA_VISITOR_STRIPE_PRICE_ID', config('lifna.visitors.stripe_price_id'), true],
+            ['search', 'Search (Meilisearch)', config('lifna.meilisearch.price_pence'), 'LIFNA_MEILISEARCH_STRIPE_PRICE_ID', config('lifna.meilisearch.stripe_price_id'), true],
+            ['agency_seat', 'Agency team seat', config('lifna.agency_seat_price_pence'), 'LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID', config('lifna.agency_seat_stripe_price_id'), true],
+            // Usage-based: Stripe needs a billing meter for this, which is set up in the dashboard.
+            ['cdn_overage_gb', 'CDN bandwidth overage (per GB)', config('lifna.bunny.overage_price_pence_per_gb'), 'LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID', config('lifna.bunny.overage_stripe_price_id'), false],
+        ];
+
+        return array_map(fn (array $item): array => [
+            'key' => $item[0],
+            'name' => $item[1],
+            'price_pence' => is_numeric($item[2]) ? (int) $item[2] : 0,
+            'env' => $item[3],
+            'stripe_price_id' => is_string($item[4]) && $item[4] !== '' ? $item[4] : null,
+            'creatable' => $item[5],
+        ], $items);
+    }
+
+    /**
+     * Finds the monthly GBP price for an item by its lookup key, creating the product and price if Stripe has none.
+     *
+     * @param  array{key: string, name: string, price_pence: int}  $item
+     */
+    public function findOrCreatePrice(array $item): string
+    {
+        $stripe = $this->stripe();
+        $lookupKey = 'lifna_' . $item['key'] . '_monthly_' . $item['price_pence'];
+
+        $existing = $stripe->prices->all(['lookup_keys' => [$lookupKey], 'active' => true, 'limit' => 1]);
+        if (isset($existing->data[0])) {
+            return $existing->data[0]->id;
+        }
+
+        $product = $stripe->products->create(['name' => 'Lifna ' . $item['name']]);
+
+        return $stripe->prices->create([
+            'product' => $product->id,
+            'currency' => 'gbp',
+            'unit_amount' => $item['price_pence'],
+            'recurring' => ['interval' => 'month'],
+            'lookup_key' => $lookupKey,
+        ])->id;
+    }
+
+    private function stripe(): StripeClient
+    {
+        return app()->bound(StripeClient::class) ? app(StripeClient::class) : Cashier::stripe();
+    }
+}

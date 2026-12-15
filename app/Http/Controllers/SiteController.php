@@ -574,7 +574,13 @@ class SiteController extends Controller
             return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
         }
 
-        $this->billingService->activateBilling($site, $user);
+        try {
+            $this->billingService->activateBilling($site, $user);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->withErrors(['billing' => 'We could not start your plan with our payment provider. Please check your card and try again.']);
+        }
 
         return back()->with('success', 'Plan activated — MariaDB and other paid features are now unlocked.');
     }
