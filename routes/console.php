@@ -12,8 +12,9 @@ $usesLocalDocker = static fn (): bool => LocalDocker::enabled();
 // Control-plane snapshot runs first so application state is recoverable independently.
 Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping();
 
-// Daily automated backups at 2 AM
-Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping()->when($usesLocalDocker);
+// Daily automated backups at 2 AM. Without local Docker it still backs up sites on Pods.
+Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping()->onOneServer()
+    ->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
 
 // Mirror local backup archives to off-host Object Storage after the backup window
 Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping()->when($usesLocalDocker);

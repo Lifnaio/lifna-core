@@ -1,8 +1,17 @@
 {{-- Inner content shared by /backups page (full) and the env-show modal. --}}
 <div class="space-y-4">
     <div class="flex items-start justify-between gap-4 flex-wrap">
+        @php
+            $backupBlocker = app(\App\Services\PodBackupService::class)->blockerFor($env);
+        @endphp
         <div class="text-sm text-slate-600">
-            @if ($env->isProduction())
+            @if ($backupBlocker)
+                <p class="font-medium text-amber-800 inline-flex items-center gap-1.5">
+                    <iconify-icon icon="lucide:triangle-alert" class="text-amber-600"></iconify-icon>
+                    Backups are not running for this environment
+                </p>
+                <p class="text-xs text-slate-500 mt-0.5">{{ $backupBlocker }}</p>
+            @elseif ($env->isProduction())
                 <p class="font-medium text-slate-900 inline-flex items-center gap-1.5">
                     <iconify-icon icon="lucide:shield-check" class="text-emerald-600"></iconify-icon>
                     Daily auto-backups active
@@ -15,7 +24,7 @@
         </div>
         <form method="POST" action="{{ route('backups.store', [$site->slug, $env->slug]) }}">
             @csrf
-            <x-button variant="primary" icon="lucide:plus">Back up now</x-button>
+            <x-button variant="primary" icon="lucide:plus" :disabled="(bool) $backupBlocker">Back up now</x-button>
         </form>
     </div>
 

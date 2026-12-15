@@ -71,6 +71,29 @@ tenant database or volume. It is not a substitute for the disposable-environment
 restore exercise above; record that exercise in `restore_tested_at` only after Drupal
 health has passed.
 
+## Sites on Pods
+
+A Pod backs up its own sites. Core sends the Pod a presigned upload URL for each
+archive, valid for an hour, and a key derived from `LIFNA_BACKUP_ENCRYPTION_KEY` for
+that one backup (`sodium_crypto_kdf_derive_from_key`, context `LifnaBk2`, the backup
+id as subkey id). The Pod snapshots the SQLite database with SQLite's online backup,
+tars `sites/default/files`, seals both on the server (`LIFNA-BK2` archives) and
+uploads them. Core then checks the object sizes, downloads and decrypts each archive
+and tests the gzip and tar streams before marking the backup verified. Storage
+credentials and the master key never reach a Pod, and archives never pass through Core.
+
+Pod backups need `LIFNA_BACKUPS_ENABLED=true`, `LIFNA_BACKUP_ENCRYPTION_KEY` and
+`LIFNA_BACKUP_OFFSITE_DISK` pointing at an S3-compatible disk, and a Pod agent that
+advertises `environment.backup@1`. Until then the backups page says what is missing
+and the nightly run skips the site. `lifna:backup-sites` runs on instances without
+Docker too, so Laravel Cloud backs up its Pod sites at 02:00 UTC.
+
+Offsite is the only copy, so tiered retention deletes the objects when it prunes, and
+so does discarding a deleted site's backups. Restores go the other way: the Pod gets
+presigned download URLs plus each archive's SHA-256, checks and decrypts everything,
+and only then replaces the database and files. `scripts/recover-encrypted-backup.php`
+reads `LIFNA-BK2` archives with the master key alone.
+
 ## Full server-loss recovery
 
 This procedure assumes the original server, `/var/lib/mysql`, Docker volumes, and
