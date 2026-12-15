@@ -289,11 +289,14 @@ return [
         // Comma-separated ids or fingerprints of SSH keys already added to the DigitalOcean team.
         'ssh_keys' => env('LIFNA_DIGITALOCEAN_SSH_KEYS', ''),
     ],
+    // Daily ECB reference rates for pricing provider servers in pounds; empty uses the fixed rates below.
+    'exchange_rates_url' => env('LIFNA_EXCHANGE_RATES_URL', 'https://api.frankfurter.dev/v1'),
     // Servers Lifna rents from a provider and runs for one customer. The customer pays the provider's
     // monthly price, converted to pounds and marked up, plus a flat management fee.
     'dedicated' => [
         'markup_percent' => (int) env('LIFNA_DEDICATED_MARKUP_PERCENT', 100),
         'management_fee_pence' => (int) env('LIFNA_DEDICATED_MANAGEMENT_FEE_PENCE', 2500),
+        // Fallback rates, used only when LIFNA_EXCHANGE_RATES_URL can't be reached.
         'eur_to_gbp' => (float) env('LIFNA_DEDICATED_EUR_TO_GBP', 0.86),
         'usd_to_gbp' => (float) env('LIFNA_DEDICATED_USD_TO_GBP', 0.79),
         // Every server Lifna creates gets the provider's daily whole-server backups, and every price

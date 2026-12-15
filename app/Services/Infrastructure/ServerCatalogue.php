@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Infrastructure;
 
+use App\Services\ExchangeRates;
+
 /**
  * What can be ordered at each provider, with the provider's own monthly cost and the price a
  * customer pays Lifna for it as a dedicated server.
@@ -16,6 +18,8 @@ class ServerCatalogue
         'hetzner' => ['label' => 'Hetzner Cloud', 'icon' => 'lucide:cloud', 'blurb' => 'Low-cost, fast servers in Germany, Finland and the US.', 'driver' => HetznerCloudProvider::class],
         'digitalocean' => ['label' => 'DigitalOcean', 'icon' => 'lucide:droplet', 'blurb' => 'Droplets in London, Amsterdam, Frankfurt, New York and more.', 'driver' => DigitalOceanProvider::class],
     ];
+
+    public function __construct(private readonly ExchangeRates $rates) {}
 
     /** @return array<string, array{label: string, icon: string, blurb: string, available: bool}> */
     public function providers(): array
@@ -67,10 +71,10 @@ class ServerCatalogue
         foreach ($catalogue['server_types'] as $type) {
             if (isset($type['monthly_usd'])) {
                 $prices = $type['monthly_usd'];
-                $rate = config()->float('lifna.dedicated.usd_to_gbp');
+                $rate = $this->rates->toGbp('USD');
             } else {
                 $prices = $type['monthly_eur'] ?? [];
-                $rate = config()->float('lifna.dedicated.eur_to_gbp');
+                $rate = $this->rates->toGbp('EUR');
             }
             if ($type['architecture'] !== 'x86') {
                 continue;

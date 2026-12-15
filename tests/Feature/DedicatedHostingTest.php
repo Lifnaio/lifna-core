@@ -82,6 +82,20 @@ test('the catalogue offers x86 sizes with at least 4 GB, cheapest first, only in
         ->and(app(ServerCatalogue::class)->quote('hetzner', 'cx33', 'hel1'))->toBeNull();
 });
 
+test('prices use the day\'s ECB rate, cached, and fall back to the configured rate when it can\'t be fetched', function (): void {
+    config(['lifna.exchange_rates_url' => 'https://rates.test/v1']);
+    Cache::forget('lifna.exchange_rate.EUR.GBP');
+    Http::fake(['rates.test/v1/latest*' => Http::response(['base' => 'EUR', 'rates' => ['GBP' => 0.5]])]);
+
+    expect(app(App\Services\ExchangeRates::class)->toGbp('EUR'))->toBe(0.5)
+        ->and(app(ServerCatalogue::class)->options('hetzner')['sizes'][0]['cost_pence'])->toBe(['fsn1' => 389]);
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'rates.test/v1/latest') && $request['base'] === 'EUR' && $request['symbols'] === 'GBP');
+
+    Cache::forget('lifna.exchange_rate.USD.GBP');
+    Http::fake(['rates.test/*' => Http::response([], 503)]);
+    expect(app(App\Services\ExchangeRates::class)->toGbp('USD'))->toBe(0.5);
+});
+
 test('turning provider backups off takes their cost out of every price', function (): void {
     config(['lifna.dedicated.provider_backups' => false]);
 
