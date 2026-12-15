@@ -40,7 +40,8 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
 
     public function provisionSite(Site $site): bool
     {
-        return $this->local->provisionSite($site);
+        // A Core without Docker (Laravel Cloud) has no local network to prepare; its environments go to Pods.
+        return ! LocalDocker::enabled() || $this->local->provisionSite($site);
     }
 
     public function createEnvironment(Site $site, Environment $env): bool

@@ -60,10 +60,17 @@ class ProvisionSiteJob implements ShouldQueue
             $prodEnv = $environmentService->createProductionEnvironment($site);
             $action->progress(75, "Production environment ready at {$prodEnv->url}.");
 
-            $action->startStep('deploy', 85, 'Running initial deploy…');
-            $deployment = $deploymentService->deploy($site, $prodEnv, $site->git_default_branch, null, 'manual');
-            if ($deployment->status !== 'success') {
-                throw new \RuntimeException('Initial deploy failed: ' . trim(substr($deployment->log ?? $deployment->status, -350)));
+            // A Pod scaffolds the starter, writes its settings and waits for it to be healthy when it
+            // creates the environment, and Pods can't run Composer for a deploy yet.
+            $onPod = $prodEnv->server instanceof \App\Models\Server && ! $prodEnv->server->isLocal();
+            if ($onPod && $site->type === 'new') {
+                $action->skipStep('deploy');
+            } else {
+                $action->startStep('deploy', 85, 'Running initial deploy…');
+                $deployment = $deploymentService->deploy($site, $prodEnv, $site->git_default_branch, null, 'manual');
+                if ($deployment->status !== 'success') {
+                    throw new \RuntimeException('Initial deploy failed: ' . trim(substr($deployment->log ?? $deployment->status, -350)));
+                }
             }
 
             $action->startStep('health', 95, 'Performing health checks…');
