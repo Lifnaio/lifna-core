@@ -4,7 +4,7 @@
     $tabActive = 'border-purple-700 text-purple-700';
     $tabInactive = 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900';
 @endphp
-<div class="overflow-x-auto border-b border-slate-200">
+<div class="overflow-x-auto border-b border-slate-200" data-env-tabs>
     <nav class="flex min-w-max gap-4" aria-label="Environment sections">
         <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" @if ($current === 'overview') aria-current="page" @endif
             class="{{ $tabBase }} {{ $current === 'overview' ? $tabActive : $tabInactive }}">Overview</a>
@@ -44,3 +44,10 @@
         </a>
     </nav>
 </div>
+<script>
+    // On phones the tab bar scrolls sideways, so bring the current tab into view.
+    document.querySelector('[data-env-tabs] [aria-current="page"]')?.scrollIntoView({
+        block: 'nearest',
+        inline: 'center'
+    });
+</script>
