@@ -5,19 +5,20 @@ namespace App\Http\Controllers;
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Services\CurrentTeam;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class SearchController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, CurrentTeam $currentTeam): View
     {
         $query = trim((string) $request->query('q', ''));
         $user = $request->user();
         assert($user !== null);
         $siteIds = $user->isAdmin()
             ? Site::query()->pluck('id')
-            : $user->sites()->pluck('sites.id');
+            : $currentTeam->sites($user)->pluck('sites.id');
 
         $sites = collect();
         $environments = collect();

@@ -103,6 +103,7 @@ class McpOAuthController extends Controller
             'params' => $request->only(['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'scope', 'resource']),
             'redirectHost' => $client ? $this->redirectLabel($this->str($request->input('redirect_uri'))) : null,
             'sites' => $sites,
+            'teams' => $user->teams()->orderBy('name')->get(['teams.id', 'teams.name']),
             'requestedScopes' => $requested,
         ]);
     }
@@ -121,7 +122,8 @@ class McpOAuthController extends Controller
             'decision' => ['required', 'in:approve,deny'],
             'scopes' => ['nullable', 'array'],
             'scopes.*' => ['string', 'in:' . implode(',', McpGrant::SCOPES)],
-            'site_mode' => ['nullable', 'in:all,selected'],
+            'site_mode' => ['nullable', 'in:all,selected,team'],
+            'team_id' => ['nullable', 'required_if:site_mode,team', 'integer'],
             'site_ids' => ['nullable', 'array'],
             'site_ids.*' => ['integer'],
             'allow_production' => ['nullable', 'boolean'],
@@ -138,7 +140,14 @@ class McpOAuthController extends Controller
         }
 
         $siteIds = null;
-        if (($validated['site_mode'] ?? 'all') === 'selected') {
+        $teamId = null;
+        if (($validated['site_mode'] ?? 'all') === 'team') {
+            $teamId = $user->teams()->whereKey($validated['team_id'] ?? 0)->value('teams.id');
+
+            if ($teamId === null) {
+                return back()->withInput()->withErrors(['team_id' => 'Pick one of your teams.']);
+            }
+        } elseif (($validated['site_mode'] ?? 'all') === 'selected') {
             $agencyIds = $user->agencies()->pluck('agencies.id');
             $siteIds = Site::query()
                 ->where(fn (Builder $q) => $q->where('user_id', $user->id)->orWhereIn('agency_id', $agencyIds))
@@ -161,6 +170,7 @@ class McpOAuthController extends Controller
             $validated['scopes'] ?? [McpGrant::SCOPE_READ],
             $siteIds === null ? null : array_values($siteIds),
             (bool) ($validated['allow_production'] ?? false),
+            is_numeric($teamId) ? (int) $teamId : null,
         );
 
         return redirect()->away($this->withQuery($redirectUri, array_filter([

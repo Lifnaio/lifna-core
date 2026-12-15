@@ -16,7 +16,7 @@ class Site extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'user_id', 'agency_id', 'name', 'slug', 'type',
+        'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type',
         'git_repo_path', 'git_remote_url', 'git_provider', 'git_token', 'github_installation_id',
         'git_default_branch', 'git_develop_branch', 'github_webhook_checked_at', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
@@ -179,6 +179,11 @@ class Site extends Model
     public function agency(): BelongsTo
     {
         return $this->belongsTo(Agency::class);
+    }
+
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(Team::class);
     }
 
     public function environments(): HasMany

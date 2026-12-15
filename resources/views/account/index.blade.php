@@ -127,7 +127,7 @@
                                 <p class="text-xs text-slate-500">
                                     Can {{ $mcpGrant->scopeLabel() }}
                                     ·
-                                    {{ is_array($mcpGrant->site_ids) ? count($mcpGrant->site_ids) . ' ' . Str::plural('site', count($mcpGrant->site_ids)) : 'all sites' }}
+                                    {{ $mcpGrant->team ? 'every site in ' . $mcpGrant->team->name : (is_array($mcpGrant->site_ids) ? count($mcpGrant->site_ids) . ' ' . Str::plural('site', count($mcpGrant->site_ids)) : 'all sites') }}
                                     · production {{ $mcpGrant->allow_production ? 'changes allowed' : 'read-only' }}
                                     · last used {{ $mcpGrant->last_used_at?->diffForHumans() ?? 'never' }}
                                 </p>

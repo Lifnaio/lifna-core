@@ -37,6 +37,7 @@ use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SupportTicketController;
+use App\Http\Controllers\Teams;
 use Illuminate\Support\Facades\Route;
 
 // Marketing site — logged-in users go straight to their dashboard
@@ -115,6 +116,21 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     // Account
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
 
+    // Teams
+    Route::get('/teams/create', [Teams\TeamController::class, 'create'])->name('teams.create');
+    Route::post('/teams', [Teams\TeamController::class, 'store'])->name('teams.store');
+    Route::post('/teams/switch/{team?}', [Teams\TeamController::class, 'switch'])->name('teams.switch');
+    Route::get('/teams/{team:slug}', [Teams\TeamController::class, 'show'])->name('teams.show');
+    Route::patch('/teams/{team:slug}', [Teams\TeamController::class, 'update'])->name('teams.update');
+    Route::delete('/teams/{team:slug}', [Teams\TeamController::class, 'destroy'])->name('teams.destroy');
+    Route::patch('/teams/{team:slug}/members/{member}', [Teams\TeamMemberController::class, 'update'])->name('teams.members.update');
+    Route::delete('/teams/{team:slug}/members/{member}', [Teams\TeamMemberController::class, 'destroy'])->name('teams.members.destroy');
+    Route::post('/teams/{team:slug}/invitations', [Teams\TeamInvitationController::class, 'store'])->middleware('throttle:20,1')->name('teams.invitations.store');
+    Route::post('/teams/{team:slug}/invitations/{invitation}/resend', [Teams\TeamInvitationController::class, 'resend'])->middleware('throttle:20,1')->name('teams.invitations.resend');
+    Route::delete('/teams/{team:slug}/invitations/{invitation}', [Teams\TeamInvitationController::class, 'destroy'])->name('teams.invitations.destroy');
+    Route::get('/team-invitations/{token}', [Teams\AcceptTeamInvitationController::class, 'show'])->name('team-invitations.show');
+    Route::post('/team-invitations/{token}', [Teams\AcceptTeamInvitationController::class, 'accept'])->name('team-invitations.accept');
+
     // Customers' own servers
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
     Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
@@ -151,6 +167,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');
+    Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
