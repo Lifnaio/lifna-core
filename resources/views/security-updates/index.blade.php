@@ -60,13 +60,13 @@
         </x-slot:actions>
     </x-page-header>
 
-    <section class="mb-6 flex items-start gap-4 rounded-xl border p-5 {{ $style['box'] }}" data-pilot-status="{{ $status['key'] }}"
+    <section class="mb-6 flex flex-wrap items-start gap-4 rounded-xl border p-5 {{ $style['box'] }}" data-pilot-status="{{ $status['key'] }}"
         @if ($shouldPoll) data-poll-url="{{ route('security-updates.index', $site->slug) }}" data-poll-signature="{{ $pollSignature }}" @endif>
         <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg {{ $style['icon'] }}">
             <iconify-icon class="text-xl {{ in_array($status['key'], ['updating', 'auditing'], true) ? 'animate-spin' : '' }}"
                 icon="{{ $status['key'] === 'auditing' ? 'lucide:loader-circle' : $status['icon'] }}"></iconify-icon>
         </span>
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-1 basis-64">
             <p class="text-base font-semibold {{ $style['title'] }}">{{ $status['title'] }}</p>
             <p class="mt-0.5 text-sm {{ $style['text'] }}">{{ $status['detail'] }}</p>
             @if ($latestAudit)
@@ -102,11 +102,11 @@
     </section>
 
     @if ($isFirstVisit)
-        <x-card title="How Pilot keeps this site secure" subtitle="Nothing to review yet. Here is what happens once Pilot finds an advisory." data-pilot-how-it-works>
+        <x-card title="How Pilot keeps this site secure" :subtitle="$site->pilot_security_updates_enabled ? 'Nothing to review yet. Here is what happens once Pilot finds an advisory.' : 'Here is what Pilot does once you turn it on.'" data-pilot-how-it-works>
             <ol class="grid gap-4 sm:grid-cols-3">
                 @foreach ([
                     ['lucide:scan-line', 'Audit', 'Every night, and whenever you run an audit, Pilot checks composer.lock against published security advisories.'],
-                    ['lucide:flask-conical', 'Prepare and test', 'For each advisory Pilot updates the package on its own branch and tests it in a temporary copy of production.'],
+                    ['lucide:git-branch', 'Prepare and test', 'For each advisory Pilot updates the package on its own branch and tests it in a temporary copy of production.'],
                     ['lucide:git-pull-request', 'Review and deploy', 'Pilot opens a pull request and tells you when it is ready. Anything that needs a closer look waits for you.'],
                 ] as [$stepIcon, $stepTitle, $stepCopy])
                     <li class="flex gap-3 rounded-lg bg-slate-50 p-4">
