@@ -64,7 +64,27 @@ class GitHubAppService
 
     public function repositoryToken(int $installationId, string $fullName, bool $readOnly = false): string
     {
-        $cacheKey = 'lifna:github-app-token:' . $installationId . ':' . strtolower($fullName) . ($readOnly ? ':read' : '');
+        return $this->mintToken($installationId, $fullName, $readOnly ? self::READ_ONLY_PERMISSIONS : self::PERMISSIONS, $readOnly ? ':read' : '');
+    }
+
+    /**
+     * A token with only $permissions, for features that need a permission the
+     * main token doesn't ask for. GitHub refuses the whole request if the App
+     * was never granted one of them, so the main token can't carry it.
+     *
+     * @param  array<string, string>  $permissions
+     */
+    public function scopedToken(int $installationId, string $fullName, array $permissions): string
+    {
+        ksort($permissions);
+
+        return $this->mintToken($installationId, $fullName, $permissions, ':' . md5((string) json_encode($permissions)));
+    }
+
+    /** @param  array<string, string>  $permissions */
+    private function mintToken(int $installationId, string $fullName, array $permissions, string $cacheSuffix): string
+    {
+        $cacheKey = 'lifna:github-app-token:' . $installationId . ':' . strtolower($fullName) . $cacheSuffix;
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
             try {
@@ -80,7 +100,7 @@ class GitHubAppService
             ->withHeaders($this->headers())
             ->post(self::API_URL . '/app/installations/' . $installationId . '/access_tokens', [
                 'repositories' => [$repository],
-                'permissions' => $readOnly ? self::READ_ONLY_PERMISSIONS : self::PERMISSIONS,
+                'permissions' => $permissions,
             ]);
 
         $token = $response->json('token');

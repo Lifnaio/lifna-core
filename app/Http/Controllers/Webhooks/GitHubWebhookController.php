@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Webhooks;
 use App\Http\Controllers\Controller;
 use App\Jobs\DeployEnvironmentJob;
 use App\Jobs\ReconcilePilotUpdatesJob;
+use App\Jobs\ReportPreviewStatusJob;
 use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
@@ -89,6 +90,10 @@ class GitHubWebhookController extends Controller
 
     private function handlePullRequest(Request $request, PreviewEnvironmentCleanupService $previews): JsonResponse
     {
+        if (in_array($request->input('action'), ['opened', 'reopened'], true)) {
+            return $this->reportPreviewForPullRequest($request);
+        }
+
         if ($request->input('action') !== 'closed' || $request->input('pull_request.merged') !== true) {
             return response()->json(['ok' => true, 'ignored' => true]);
         }
@@ -124,6 +129,39 @@ class GitHubWebhookController extends Controller
         }
 
         return response()->json(['ok' => true, 'queued' => $queued]);
+    }
+
+    /** A test environment made before its pull request was opened says so on the new pull request. */
+    private function reportPreviewForPullRequest(Request $request): JsonResponse
+    {
+        $payload = $request->validate([
+            'repository.full_name' => ['required', 'string', 'max:255'],
+            'pull_request.head.ref' => ['required', 'string', 'max:255'],
+            'pull_request.head.repo.full_name' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $repository = strtolower((string) $payload['repository']['full_name']);
+        if (strtolower((string) ($payload['pull_request']['head']['repo']['full_name'] ?? '')) !== $repository) {
+            return response()->json(['ok' => true, 'ignored' => true]);
+        }
+
+        $branch = (string) $payload['pull_request']['head']['ref'];
+        $reported = 0;
+
+        $sites = Site::query()
+            ->where('type', 'github')
+            ->where('git_provider', 'github')
+            ->get()
+            ->filter(fn (Site $site): bool => $this->repositoryMatches($site, $repository));
+
+        foreach ($sites as $site) {
+            $site->previewEnvironments()->where('branch', $branch)->get()->each(function (Environment $env) use (&$reported): void {
+                ReportPreviewStatusJob::dispatchFor($env);
+                $reported++;
+            });
+        }
+
+        return response()->json(['ok' => true, 'reported' => $reported]);
     }
 
     private function branchFromRef(string $ref): ?string

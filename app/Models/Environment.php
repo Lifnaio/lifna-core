@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jobs\ReportPreviewStatusJob;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +29,18 @@ class Environment extends Model
         'domain_last_checked_at', 'domain_check_error',
         'db_name', 'db_user', 'db_password', 'meilisearch_master_key',
     ];
+
+    #[\Override]
+    protected static function booted(): void
+    {
+        static::created(fn (Environment $env) => ReportPreviewStatusJob::dispatchFor($env));
+        static::updated(function (Environment $env): void {
+            if ($env->wasChanged('status')) {
+                ReportPreviewStatusJob::dispatchFor($env);
+            }
+        });
+        static::deleted(fn (Environment $env) => ReportPreviewStatusJob::dispatchFor($env));
+    }
 
     #[\Override]
     protected function casts(): array

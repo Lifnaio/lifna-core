@@ -232,7 +232,7 @@ test('pull requests for a branch are read from the site repository', function ()
     ]);
 
     expect(app(GitHubService::class)->pullRequestsForBranch($site, 'feature-search'))
-        ->toBe([['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z']]);
+        ->toBe([['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z', 'head_sha' => null]]);
 
     Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'head=acme%3Afeature-search')
         && str_contains((string) $request->url(), 'state=all'));

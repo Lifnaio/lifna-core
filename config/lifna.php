@@ -105,6 +105,8 @@ return [
         'app_slug' => env('LIFNA_GITHUB_APP_SLUG'),
         'app_private_key_path' => env('LIFNA_GITHUB_APP_PRIVATE_KEY_PATH'),
         'app_private_key_base64' => env('LIFNA_GITHUB_APP_PRIVATE_KEY_BASE64'),
+        // Comment on pull requests and set a commit status as their test environment builds.
+        'preview_status' => (bool) env('LIFNA_GITHUB_PREVIEW_STATUS', true),
     ],
 
     'bunny' => [
