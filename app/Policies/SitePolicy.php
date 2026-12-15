@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Enums\TeamRole;
 use App\Models\Site;
+use App\Models\TeamMembership;
 use App\Models\User;
 
 class SitePolicy
@@ -77,9 +78,7 @@ class SitePolicy
             return null;
         }
 
-        $role = $user->teams()->whereKey($site->team_id)->first()?->membership->role;
-
-        return $role instanceof TeamRole ? $role : null;
+        return TeamMembership::query()->where('team_id', $site->team_id)->where('user_id', $user->id)->first()?->role;
     }
 
     private function hasAgencySiteManagerRole(User $user, Site $site): bool

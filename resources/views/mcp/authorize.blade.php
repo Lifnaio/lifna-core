@@ -70,6 +70,19 @@
                                     class="border-slate-300 text-purple-700 focus:ring-purple-700">
                                 <span>Only the sites ticked below</span>
                             </label>
+                        </div>
+                        <div class="mt-3 ml-6 space-y-1 max-h-48 overflow-y-auto">
+                            @forelse ($sites as $site)
+                                <label class="flex items-center gap-2 text-sm">
+                                    <input type="checkbox" name="site_ids[]" value="{{ $site->id }}" @checked(in_array($site->id, old('site_ids', [])))
+                                        class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                    <span>{{ $site->name }} <span class="text-slate-400 font-mono">{{ $site->slug }}</span></span>
+                                </label>
+                            @empty
+                                <p class="text-sm text-slate-500">You don't have any sites yet.</p>
+                            @endforelse
+                        </div>
+                        <div class="mt-3 text-sm">
                             @if ($teams->isNotEmpty())
                                 <label class="flex items-center gap-2">
                                     <input type="radio" name="site_mode" value="team" @checked(old('site_mode') === 'team')
@@ -87,17 +100,6 @@
                         @error('team_id')
                             <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
                         @enderror
-                        <div class="mt-3 ml-6 space-y-1 max-h-48 overflow-y-auto">
-                            @forelse ($sites as $site)
-                                <label class="flex items-center gap-2 text-sm">
-                                    <input type="checkbox" name="site_ids[]" value="{{ $site->id }}" @checked(in_array($site->id, old('site_ids', [])))
-                                        class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                    <span>{{ $site->name }} <span class="text-slate-400 font-mono">{{ $site->slug }}</span></span>
-                                </label>
-                            @empty
-                                <p class="text-sm text-slate-500">You don't have any sites yet.</p>
-                            @endforelse
-                        </div>
                         @error('site_ids')
                             <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
                         @enderror

@@ -22,10 +22,11 @@ class TeamInvitationNotification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         $team = $this->invitation->team;
-        $inviter = $this->invitation->inviter?->name ?? 'A teammate';
+        $inviterName = $this->invitation->inviter()->value('name');
+        $inviter = is_string($inviterName) && $inviterName !== '' ? $inviterName : 'A teammate';
 
         return (new MailMessage)
-            ->subject("Join {$team->name} on " . config('app.name'))
+            ->subject("Join {$team->name} on " . config()->string('app.name'))
             ->greeting('Hi,')
             ->line("{$inviter} invited you to join **{$team->name}** as {$this->invitation->role->label()}.")
             ->action('Accept invitation', route('team-invitations.show', $this->token))

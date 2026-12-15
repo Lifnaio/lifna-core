@@ -22,16 +22,16 @@ class TeamController extends Controller
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
 
-        $team = $teams->create($request->user(), $data['name']);
-        $currentTeam->switch($request->user(), $team);
+        $team = $teams->create($this->signedInUser($request), $data['name']);
+        $currentTeam->switch($this->signedInUser($request), $team);
 
         return redirect()->route('teams.show', $team)->with('success', "{$team->name} is ready. Invite your team next.");
     }
 
     public function show(Request $request, Team $team): View
     {
-        $role = $team->roleOf($request->user());
-        abort_unless($role, 404);
+        $role = $team->roleOf($this->signedInUser($request));
+        abort_unless($role instanceof TeamRole, 404);
 
         return view('teams.show', [
             'team' => $team,
@@ -46,22 +46,22 @@ class TeamController extends Controller
     public function update(Request $request, Team $team, TeamService $teams): RedirectResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
-        $teams->rename($team, $request->user(), $data['name']);
+        $teams->rename($team, $this->signedInUser($request), $data['name']);
 
         return back()->with('success', 'Team renamed.');
     }
 
     public function destroy(Request $request, Team $team, TeamService $teams, CurrentTeam $currentTeam): RedirectResponse
     {
-        $teams->delete($team, $request->user());
-        $currentTeam->switch($request->user(), null);
+        $teams->delete($team, $this->signedInUser($request));
+        $currentTeam->switch($this->signedInUser($request), null);
 
         return redirect()->route('dashboard')->with('success', "Deleted {$team->name}. Its sites went back to the people who created them.");
     }
 
     public function switch(Request $request, CurrentTeam $currentTeam, ?Team $team = null): RedirectResponse
     {
-        $currentTeam->switch($request->user(), $team);
+        $currentTeam->switch($this->signedInUser($request), $team);
 
         return redirect()->route('dashboard');
     }
