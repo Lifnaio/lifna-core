@@ -50,7 +50,8 @@
 
             <x-card title="Payment method" subtitle="The card your Live plan and add-ons are charged to." data-billing-payment-method>
                 <div class="flex items-center gap-4">
-                    <div class="flex h-12 w-16 flex-shrink-0 items-center justify-center rounded-lg {{ $hasCard ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400' }}">
+                    <div
+                        class="flex h-12 w-16 flex-shrink-0 items-center justify-center rounded-lg {{ $hasCard ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400' }}">
                         <iconify-icon icon="lucide:credit-card" class="text-2xl"></iconify-icon>
                     </div>
                     <div class="min-w-0">

@@ -12,7 +12,13 @@
         [
             'label' => 'Estimated spend this month',
             'value' => $money($summary['total_pence']),
-            'sub' => $money($summary['plan_pence']) . ' plans · ' . $money($summary['addons_pence']) . ' add-ons · ' . $money($summary['overage_pence']) . ' overage',
+            'sub' =>
+                $money($summary['plan_pence']) .
+                ' plans · ' .
+                $money($summary['addons_pence']) .
+                ' add-ons · ' .
+                $money($summary['overage_pence']) .
+                ' overage',
             'icon' => 'lucide:pound-sterling',
             'tone' => 'purple',
         ],
@@ -32,7 +38,8 @@
         ],
         [
             'label' => 'Storage',
-            'value' => $summary['storage_mb'] >= 1024 ? number_format($summary['storage_mb'] / 1024, 1) . ' GB' : number_format($summary['storage_mb'], 0) . ' MB',
+            'value' =>
+                $summary['storage_mb'] >= 1024 ? number_format($summary['storage_mb'] / 1024, 1) . ' GB' : number_format($summary['storage_mb'], 0) . ' MB',
             'sub' => 'databases and files',
             'icon' => 'lucide:hard-drive',
             'tone' => 'neutral',

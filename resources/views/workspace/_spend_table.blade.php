@@ -34,7 +34,8 @@
                         @endphp
                         <tr data-spend-row="{{ $row['site']->slug }}">
                             <td class="px-5 py-3">
-                                <a href="{{ route('sites.usage', $row['site']->slug) }}" class="font-semibold text-slate-900 hover:text-purple-700">{{ $row['site']->name }}</a>
+                                <a href="{{ route('sites.usage', $row['site']->slug) }}"
+                                    class="font-semibold text-slate-900 hover:text-purple-700">{{ $row['site']->name }}</a>
                                 <p class="text-xs text-slate-500">{{ $row['site']->slug }}</p>
                             </td>
                             <td class="px-5 py-3"><x-badge :tone="$row['plan_tone']">{{ $row['plan_label'] }}</x-badge></td>
