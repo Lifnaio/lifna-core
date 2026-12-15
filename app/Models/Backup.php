@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property array<string, string>|null $offsite_paths
+ * @property array<string, string>|null $archive_checksums
  */
 class Backup extends Model
 {
@@ -17,7 +18,7 @@ class Backup extends Model
     protected $fillable = [
         'site_id', 'environment_id', 'created_by', 'type', 'status',
         'retention_tier', 'storage_disk', 'offsite_status', 'offsite_paths', 'db_path', 'files_path', 'private_files_path',
-        'size_bytes', 'checksum', 'integrity_checksum', 'notes', 'expires_at', 'deleted_at_storage', 'verified_at', 'restore_tested_at',
+        'size_bytes', 'checksum', 'archive_checksums', 'integrity_checksum', 'notes', 'expires_at', 'deleted_at_storage', 'verified_at', 'restore_tested_at',
     ];
 
     #[\Override]
@@ -29,6 +30,7 @@ class Backup extends Model
             'verified_at' => 'datetime',
             'restore_tested_at' => 'datetime',
             'offsite_paths' => 'array',
+            'archive_checksums' => 'array',
         ];
     }
 
@@ -61,6 +63,12 @@ class Backup extends Model
         }
 
         return round($size, 2) . ' ' . $units[$unit];
+    }
+
+    /** Taken on a Pod: it exists only offsite, sealed with a key derived for this backup alone. */
+    public function isPodArchive(): bool
+    {
+        return $this->archive_checksums !== null;
     }
 
     public function isExpired(): bool

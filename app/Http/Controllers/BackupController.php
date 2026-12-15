@@ -7,6 +7,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\BackupService;
+use App\Services\PodBackupService;
 use Illuminate\Http\Request;
 
 class BackupController extends Controller
@@ -30,6 +31,9 @@ class BackupController extends Controller
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
         $user = $request->user();
         abort_unless($env instanceof Environment && $user instanceof User, 403);
+        if (($blocker = app(PodBackupService::class)->blockerFor($env)) !== null) {
+            return back()->with('error', $blocker);
+        }
 
         $backup = $this->backupService->queueManualBackup($site, $env, $user);
 
@@ -43,6 +47,12 @@ class BackupController extends Controller
         abort_unless(in_array($kind, ['db', 'files'], true), 404);
 
         $path = $kind === 'db' ? $backup->db_path : $backup->files_path;
+        $archive = null;
+        if ($backup->isPodArchive() && $backup->status === 'complete') {
+            // Pod backups only exist offsite, sealed: hand over a decrypted copy and drop it after.
+            $archive = $this->backupService->materializeForRestore($backup, $kind);
+            $path = $archive['path'];
+        }
         abort_unless($path && file_exists($path), 404);
 
         $extension = $kind === 'db' ? 'sql.gz' : 'tar.gz';
@@ -55,6 +65,12 @@ class BackupController extends Controller
 
         $response = response()->download($path, $filename);
         $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+        if ($archive !== null) {
+            $response->deleteFileAfterSend();
+            foreach (array_diff($archive['temporary_paths'], [$archive['path']]) as $temporary) {
+                @unlink($temporary);
+            }
+        }
 
         return $response;
     }

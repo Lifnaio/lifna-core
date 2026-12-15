@@ -8,7 +8,22 @@ class BackupArchiveCryptor
 {
     private const string MAGIC = "LIFNA-BK1\0";
 
+    // Written by Pods: the 8-byte backup id follows, and the key is derived for that backup only.
+    private const string POD_MAGIC = "LIFNA-BK2\0";
+
+    private const string POD_KEY_CONTEXT = 'LifnaBk2';
+
     private const int HEADER_BYTES = 24;
+
+    /** The key that seals one Pod backup. A Pod gets this, never the master key. */
+    public function podArchiveKey(int $backupId): string
+    {
+        if ($backupId < 1) {
+            throw new RuntimeException('A Pod archive key needs a backup id.');
+        }
+
+        return sodium_crypto_kdf_derive_from_key(SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_KEYBYTES, $backupId, self::POD_KEY_CONTEXT, $this->key());
+    }
 
     public function encrypt(string $source): string
     {
@@ -66,14 +81,16 @@ class BackupArchiveCryptor
 
         try {
             $magic = fread($input, strlen(self::MAGIC));
-            if ($magic !== self::MAGIC) {
-                throw new RuntimeException('Encrypted backup format is not recognised.');
-            }
+            $key = match ($magic) {
+                self::MAGIC => $this->key(),
+                self::POD_MAGIC => $this->podArchiveKey($this->readKeyId($input)),
+                default => throw new RuntimeException('Encrypted backup format is not recognised.'),
+            };
             $header = fread($input, self::HEADER_BYTES);
             if ($header === false || strlen($header) !== self::HEADER_BYTES) {
                 throw new RuntimeException('Encrypted backup header is invalid.');
             }
-            $state = sodium_crypto_secretstream_xchacha20poly1305_init_pull($header, $this->key());
+            $state = sodium_crypto_secretstream_xchacha20poly1305_init_pull($header, $key);
             $final = false;
             while (! feof($input)) {
                 $chunk = fread($input, 1024 * 1024 + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES);
@@ -116,10 +133,22 @@ class BackupArchiveCryptor
             return false;
         }
         try {
-            return fread($handle, strlen(self::MAGIC)) === self::MAGIC;
+            return in_array(fread($handle, strlen(self::MAGIC)), [self::MAGIC, self::POD_MAGIC], true);
         } finally {
             fclose($handle);
         }
+    }
+
+    /** @param resource $input */
+    private function readKeyId($input): int
+    {
+        $raw = fread($input, 8);
+        if ($raw === false || strlen($raw) !== 8) {
+            throw new RuntimeException('Encrypted backup header is invalid.');
+        }
+        $id = unpack('P', $raw)[1] ?? 0;
+
+        return is_int($id) ? $id : 0;
     }
 
     private function key(): string
