@@ -207,6 +207,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/environments/{envSlug}/issues', [ErrorIssueController::class, 'index'])->name('environments.issues');
     Route::get('/sites/{slug}/environments/{envSlug}/issues/{issue}', [ErrorIssueController::class, 'show'])->whereNumber('issue')->name('environments.issues.show');
     Route::patch('/sites/{slug}/environments/{envSlug}/issues/{issue}', [ErrorIssueController::class, 'update'])->whereNumber('issue')->name('environments.issues.update');
+    Route::get('/sites/{slug}/environments/{envSlug}/settings', [EnvironmentController::class, 'settings'])->name('environments.settings');
     Route::get('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'commands'])->name('environments.commands');
     Route::put('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'updateCommands'])->name('environments.update-commands');
     Route::get('/sites/{slug}/environments/{envSlug}/workers', [EnvironmentWorkerController::class, 'index'])->name('environments.workers');

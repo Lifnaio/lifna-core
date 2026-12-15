@@ -38,10 +38,6 @@
     $isManualDeploy = $env->isManualDeploy();
     $deployModeTone = $isManualDeploy ? 'warning' : 'success';
     $deployModeLabel = $isManualDeploy ? 'Manual' : 'Automatic';
-    $deployModeTarget = $isManualDeploy ? 'auto' : 'manual';
-    $deployModeToggleLabel = $isManualDeploy ? 'automatic' : 'manual';
-    $deployModeCopyStart = $isManualDeploy ? 'Pushes to' : 'Every push to';
-    $deployModeCopyEnd = $isManualDeploy ? 'queue here.' : 'deploys.';
     $autoSecurityUpdatesEnabled = $site->pilot_security_updates_enabled ?? true;
     $hasRecentBackup = $lastBackup && $lastBackup->created_at->gt(now()->subDay());
     $backupTone = $hasRecentBackup ? 'success' : 'warning';
@@ -57,11 +53,6 @@
     $showCurrentError = filled($currentErrorMessage);
     $showLastErrorLink = (bool) $lastError;
     $lastErrorUrl = $lastError ? route('actions.show', [$site->slug, $lastError->id]) : '#';
-    $showEnvironmentManagement = !$env->isProduction();
-    $hasCustomDomain = filled($env->custom_domain);
-    $dnsTone = ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$env->domain_status] ?? 'neutral';
-    $sslTone = ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$env->ssl_status] ?? 'neutral';
-    $customDomainTarget = parse_url($env->url, PHP_URL_HOST);
     $syncWarning = session('sync_warning');
     $syncSource = session('sync_source');
     $syncMode = session('sync_mode', 'full');
@@ -210,6 +201,10 @@
                 </a>
                 <a href="{{ route('security-updates.index', $site->slug) }}" data-feature-modal-url="{{ route('security-updates.index', $site->slug) }}"
                     data-feature-modal-title="Drupal updates — {{ $site->name }}" class="{{ $tabBase }} {{ $tabInactive }}">Security</a>
+                <a href="{{ route('environments.settings', [$site->slug, $env->slug]) }}" class="{{ $tabBase }} {{ $tabInactive }}" data-settings-tab>
+                    <iconify-icon icon="lucide:sliders-horizontal" class="mr-1.5 text-sm"></iconify-icon>
+                    Settings
+                </a>
             </nav>
         </div>
 
@@ -493,49 +488,6 @@
                 <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <h2 class="text-xl font-bold tracking-tight text-slate-950">Deployment mode</h2>
-                            <p class="mt-1 text-sm text-slate-500">
-                                {{ $deployModeCopyStart }} <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{{ $env->branch }}</code>
-                                {{ $deployModeCopyEnd }}
-                            </p>
-                        </div>
-                        <x-badge :tone="$deployModeTone">{{ $deployModeLabel }}</x-badge>
-                    </div>
-                    <form method="POST" action="{{ route('deployments.deploy-mode', [$site->slug, $env->slug]) }}" class="mt-4">
-                        @csrf
-                        <input type="hidden" name="deploy_mode" value="{{ $deployModeTarget }}">
-                        <button type="submit" class="{{ $quickButton }} w-full">Switch to {{ $deployModeToggleLabel }}</button>
-                    </form>
-                    <a href="{{ route('environments.commands', [$site->slug, $env->slug]) }}" data-commands-link
-                        class="mt-3 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm transition-colors hover:border-purple-200 hover:bg-purple-50/50">
-                        <span class="flex items-center gap-2 font-semibold text-slate-800">
-                            <iconify-icon icon="lucide:square-code" class="text-base text-slate-500"></iconify-icon>
-                            Build and deploy commands
-                        </span>
-                        <span class="flex items-center gap-1.5">
-                            <x-badge :tone="$env->hasCustomBuildCommands() || $env->hasCustomDeployCommands() ? 'purple' : 'neutral'">
-                                {{ $env->hasCustomBuildCommands() || $env->hasCustomDeployCommands() ? 'Custom' : 'Defaults' }}
-                            </x-badge>
-                            <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
-                        </span>
-                    </a>
-                    @php($workerCount = $env->workers()->count())
-                    <a href="{{ route('environments.workers', [$site->slug, $env->slug]) }}" data-workers-link
-                        class="mt-2 flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm transition-colors hover:border-purple-200 hover:bg-purple-50/50">
-                        <span class="flex items-center gap-2 font-semibold text-slate-800">
-                            <iconify-icon icon="lucide:cog" class="text-base text-slate-500"></iconify-icon>
-                            Workers and scheduled jobs
-                        </span>
-                        <span class="flex items-center gap-1.5">
-                            <x-badge :tone="$workerCount > 0 ? 'purple' : 'neutral'">{{ $workerCount > 0 ? $workerCount : 'None' }}</x-badge>
-                            <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
-                        </span>
-                    </a>
-                </section>
-
-                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
                             <h2 class="text-xl font-bold tracking-tight text-slate-950">Tools</h2>
                             <p class="mt-1 text-sm text-slate-500">Runtime utilities for this environment.</p>
                         </div>
@@ -559,62 +511,6 @@
                         </button>
                     </div>
                 </section>
-
-                @if ($showEnvironmentManagement)
-                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <h2 class="text-xl font-bold tracking-tight text-slate-950">Custom domain</h2>
-                        @if ($hasCustomDomain)
-                            <code class="mt-4 block truncate rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-700">{{ $env->custom_domain }}</code>
-                            <div class="mt-3 flex flex-wrap gap-1.5">
-                                <x-badge :tone="$dnsTone">DNS {{ ucfirst($env->domain_status) }}</x-badge>
-                                <x-badge :tone="$sslTone">SSL {{ ucfirst($env->ssl_status) }}</x-badge>
-                            </div>
-                            @if ($env->domain_status !== 'verified')
-                                <div class="mt-3 space-y-2">
-                                    <p class="text-xs text-slate-600">Add this CNAME at your registrar:</p>
-                                    <code class="block break-all rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">CNAME
-                                        {{ $env->custom_domain }} -> {{ $customDomainTarget }}</code>
-                                    @if (filled($env->domain_check_error))
-                                        <p class="text-xs text-red-600">{{ $env->domain_check_error }}</p>
-                                    @endif
-                                    <form method="POST" action="{{ route('environments.domain.verify', [$site->slug, $env->slug]) }}">
-                                        @csrf
-                                        <x-button variant="ghost" size="sm">Verify now</x-button>
-                                    </form>
-                                </div>
-                            @endif
-                            <form method="POST" action="{{ route('environments.domain.remove', [$site->slug, $env->slug]) }}"
-                                class="mt-4 border-t border-slate-100 pt-4" onsubmit="return confirm('Remove custom domain from this branch?')">
-                                @csrf @method('DELETE')
-                                <button type="submit" class="text-sm font-semibold text-red-700 hover:text-red-900">Remove domain</button>
-                            </form>
-                        @else
-                            <p class="mt-1 text-sm text-slate-500">Add a per-branch URL for testing or stakeholder review.</p>
-                            <form method="POST" action="{{ route('environments.domain', [$site->slug, $env->slug]) }}" class="mt-4 space-y-3">
-                                @csrf
-                                <input type="text" name="custom_domain" placeholder="staging.example.com" required
-                                    class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                                <button type="submit" class="{{ $quickPrimary }} w-full">Add domain</button>
-                            </form>
-                        @endif
-                    </section>
-
-                    <section class="rounded-xl border border-red-200 bg-red-50 p-5 shadow-sm shadow-red-100/70">
-                        <h2 class="text-xl font-bold tracking-tight text-red-950">Danger zone</h2>
-                        <div class="mt-4 space-y-2">
-                            <form method="POST" action="{{ route('environments.sanitize', [$site->slug, $env->slug]) }}"
-                                onsubmit="return confirm('Sanitize {{ $env->name }}? This scrubs PII from the database. Cannot be undone.')">
-                                @csrf
-                                <x-button variant="secondary" size="sm" icon="lucide:shield-check" class="w-full">Sanitize database</x-button>
-                            </form>
-                            <form method="POST" action="{{ route('environments.destroy', [$site->slug, $env->slug]) }}"
-                                onsubmit="return confirm('Delete this environment? This cannot be undone.')">
-                                @csrf @method('DELETE')
-                                <x-button variant="danger" size="sm" icon="lucide:trash-2" class="w-full">Delete environment</x-button>
-                            </form>
-                        </div>
-                    </section>
-                @endif
             </aside>
         </div>
     </div>

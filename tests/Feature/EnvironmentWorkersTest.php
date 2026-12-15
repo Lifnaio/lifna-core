@@ -112,10 +112,10 @@ test('a scheduled job knows when it is due and recognises Drupal cron', function
         ->and(EnvironmentWorker::factory()->make()->isDue())->toBeFalse();
 });
 
-test('the environment page links to its workers', function (): void {
+test('environment settings link to its workers', function (): void {
     [$user, $site, $env] = workersSite();
 
-    $this->actingAs($user)->get(route('environments.show', [$site->slug, $env->slug]))
+    $this->actingAs($user)->get(route('environments.settings', [$site->slug, $env->slug]))
         ->assertOk()
         ->assertSee(route('environments.workers', [$site->slug, $env->slug]), false)
         ->assertSee('Workers and scheduled jobs');
