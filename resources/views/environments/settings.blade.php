@@ -19,7 +19,8 @@
         $rowLabel = 'flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900';
         $rowHelp = 'mt-0.5 text-sm text-slate-500';
         $rowControl = 'flex shrink-0 flex-wrap items-center gap-2 sm:justify-end';
-        $segment = 'inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-500 disabled:cursor-not-allowed';
+        $segment =
+            'inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-500 disabled:cursor-not-allowed';
         $segmentOn = 'bg-white text-slate-950 shadow-sm ring-1 ring-slate-200';
         $segmentOff = 'text-slate-500 hover:text-slate-900 disabled:hover:text-slate-500';
         $select = 'block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700 sm:w-56';
@@ -98,7 +99,8 @@
                         <form method="POST" action="{{ route('environments.parent', [$site->slug, $env->slug]) }}" class="{{ $rowControl }}">
                             @csrf
                             <label for="parent-environment" class="sr-only">Parent environment</label>
-                            <select id="parent-environment" name="source" class="{{ $select }}" onchange="this.form.requestSubmit()" @disabled(!$canEdit)>
+                            <select id="parent-environment" name="source" class="{{ $select }}" onchange="this.form.requestSubmit()"
+                                @disabled(!$canEdit)>
                                 @if (!$env->source)
                                     <option value="" selected disabled>Choose an environment</option>
                                 @endif
@@ -210,8 +212,7 @@
                 </div>
                 @if ($canEdit)
                     <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
-                        <x-button variant="secondary" size="sm" icon="lucide:clipboard-paste"
-                            :href="route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'mode' => 'bulk'])">Paste .env</x-button>
+                        <x-button variant="secondary" size="sm" icon="lucide:clipboard-paste" :href="route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'mode' => 'bulk'])">Paste .env</x-button>
                         <x-button variant="primary" size="sm" icon="lucide:pencil" :href="route('environments.env-vars', [$site->slug, $env->slug])">Edit
                             variables</x-button>
                     </div>

@@ -236,8 +236,7 @@
                             @forelse ($activity as $entry)
                                 @include('environments.partials.activity-row', ['action' => $entry['action'], 'runs' => $entry['runs']])
                             @empty
-                                <x-empty-state icon="lucide:activity" title="No activity yet"
-                                    description="Deploys, syncs, and cron runs will appear here." />
+                                <x-empty-state icon="lucide:activity" title="No activity yet" description="Deploys, syncs, and cron runs will appear here." />
                             @endforelse
                         </div>
                         @if ($activity->isNotEmpty())

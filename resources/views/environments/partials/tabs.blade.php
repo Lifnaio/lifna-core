@@ -30,9 +30,8 @@
         @if (config('lifna.error_tracking.enabled'))
             <a href="{{ route('environments.issues', [$site->slug, $env->slug]) }}" class="{{ $tabBase }} {{ $tabInactive }}">Issues</a>
         @endif
-        <a href="{{ route('backups.index', [$site->slug, $env->slug]) }}"
-            data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}" data-feature-modal-title="Backups — {{ $env->name }}"
-            class="{{ $tabBase }} {{ $tabInactive }}">
+        <a href="{{ route('backups.index', [$site->slug, $env->slug]) }}" data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
+            data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
             Backups
         </a>
         <a href="{{ route('security-updates.index', $site->slug) }}" data-feature-modal-url="{{ route('security-updates.index', $site->slug) }}"
