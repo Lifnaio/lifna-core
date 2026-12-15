@@ -28,6 +28,7 @@ use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentWorkerController;
 use App\Http\Controllers\ErrorIssueController;
 use App\Http\Controllers\GitHubController;
+use App\Http\Controllers\HelpArticleController;
 use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\LocalAccessTokenController;
 use App\Http\Controllers\SearchController;
@@ -293,6 +294,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     // Support tickets
     Route::get('/support', [SupportTicketController::class, 'index'])->name('support.index');
     Route::get('/support/create', [SupportTicketController::class, 'create'])->name('support.create');
+    Route::get('/support/help', [HelpArticleController::class, 'index'])->name('support.help.index');
+    Route::get('/support/help/{article}', [HelpArticleController::class, 'show'])->where('article', '[a-z-]+')->name('support.help.show');
     Route::post('/support', [SupportTicketController::class, 'store'])->name('support.store');
     Route::get('/support/{ticket}', [SupportTicketController::class, 'show'])->name('support.show');
     Route::post('/support/{ticket}/reply', [SupportTicketController::class, 'reply'])->name('support.reply');

@@ -1,14 +1,29 @@
 <x-app-layout title="Support">
-    <x-page-header title="Support" subtitle="Tickets you've raised with the Lifna team." icon="lucide:life-buoy">
+    <x-page-header title="Support" subtitle="Find answers in the help articles, or raise a ticket with the Lifna team." icon="lucide:life-buoy">
         <x-slot:actions>
+            <x-button :href="route('docs.index')" variant="secondary" icon="lucide:book-open">Developer docs</x-button>
             <x-button :href="route('support.create')" icon="lucide:plus">New ticket</x-button>
         </x-slot:actions>
     </x-page-header>
 
+    <section id="help" aria-labelledby="help-heading" class="scroll-mt-6">
+        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <h2 id="help-heading" class="text-base font-semibold text-slate-900">Help articles</h2>
+                <p class="mt-0.5 text-sm text-slate-500">Step-by-step guides to each part of Lifna.</p>
+            </div>
+            <div class="w-full sm:max-w-sm">
+                @include('support.help._search', ['query' => ''])
+            </div>
+        </div>
+        @include('support.help._categories')
+    </section>
+
+    <h2 class="mb-4 mt-10 text-base font-semibold text-slate-900">Your tickets</h2>
     @if ($tickets->isEmpty())
         <x-card>
             <x-empty-state icon="lucide:life-buoy" title="No tickets yet"
-                description="Open a ticket if you need help with billing, deployments, or anything else.">
+                description="Can't find your answer above? Open a ticket about billing, deploys, domains or anything else.">
                 <x-slot:action>
                     <x-button :href="route('support.create')" icon="lucide:plus">Open a ticket</x-button>
                 </x-slot:action>

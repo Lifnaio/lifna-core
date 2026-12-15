@@ -1,7 +1,7 @@
 <x-app-layout title="New Support Ticket">
     <x-page-header title="New support ticket" icon="lucide:life-buoy" :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => 'New ticket']]" />
 
-    <div class="max-w-2xl">
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,42rem)_18rem]">
         <form method="POST" action="{{ route('support.store') }}" class="space-y-5">
             @csrf
             <x-card>
@@ -72,6 +72,37 @@
                 <x-button variant="primary" iconRight="lucide:send" class="flex-1 justify-center">Submit ticket</x-button>
             </div>
         </form>
+
+        @php
+            $selectedType = array_key_exists(old('type', $type), $suggestions) ? old('type', $type) : 'general';
+            $suggestedSlugs = collect($suggestions)->flatten()->unique();
+        @endphp
+        <aside aria-labelledby="suggested-heading" class="space-y-3 lg:pt-5">
+            <div class="rounded-xl border border-purple-100 bg-purple-50/50 p-4">
+                <p id="suggested-heading" class="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <iconify-icon icon="lucide:lightbulb" class="text-purple-700"></iconify-icon>
+                    These articles might help
+                </p>
+                <ul class="mt-3 space-y-2">
+                    @foreach ($suggestedSlugs as $slug)
+                        @php($types = collect($suggestions)->filter(fn($slugs) => in_array($slug, $slugs, true))->keys())
+                        <li data-suggested-for="{{ $types->implode(' ') }}" @unless ($types->contains($selectedType)) hidden @endunless>
+                            <a href="{{ route('support.help.show', $slug) }}" target="_blank"
+                                class="group block rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm hover:border-purple-200">
+                                <span class="flex items-center gap-2 font-medium text-slate-900 group-hover:text-purple-800">
+                                    <iconify-icon icon="{{ $articles[$slug]['icon'] }}" class="text-purple-700"></iconify-icon>
+                                    {{ $articles[$slug]['title'] }}
+                                </span>
+                                <span class="mt-1 block text-xs text-slate-600">{{ $articles[$slug]['summary'] }}</span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+                <a href="{{ route('support.index') }}#help" class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:underline">
+                    Browse all help articles <iconify-icon icon="lucide:arrow-right"></iconify-icon>
+                </a>
+            </div>
+        </aside>
     </div>
 
     <script>
@@ -104,6 +135,12 @@
                 envInfo.innerHTML = 'URL: <code class="bg-slate-100 px-1 rounded">' + opt.dataset.url +
                     '</code> · branch: <code class="bg-slate-100 px-1 rounded">' + opt.dataset.branch + '</code>';
             }
+            const typeSelect = document.getElementById('type');
+            typeSelect.addEventListener('change', () => {
+                document.querySelectorAll('[data-suggested-for]').forEach(item => {
+                    item.hidden = !item.dataset.suggestedFor.split(' ').includes(typeSelect.value);
+                });
+            });
             siteSelect.addEventListener('change', refresh);
             envSelect.addEventListener('change', showInfo);
             refresh();
