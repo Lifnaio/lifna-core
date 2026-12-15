@@ -12,7 +12,7 @@ Create the environment from the `main` branch of `lifnaio/lifna-core`.
 
 | Setting | Value |
 | --- | --- |
-| PHP | 8.3 |
+| PHP | 8.4 (Laravel 11 supports up to 8.4; newer versions need a Laravel upgrade first) |
 | Node | 20 or newer |
 | Build command | `composer install --no-dev --optimize-autoloader && npm ci && npm run build && php artisan optimize` |
 | Deploy command | `php artisan migrate --force` |
