@@ -43,7 +43,16 @@ class AdminServerController extends Controller
         return view('admin.servers.create', [
             ...$catalogue->orderForm(),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'suggestedNames' => $this->suggestedNames(),
         ]);
+    }
+
+    /** @return array<string, string> */
+    private function suggestedNames(): array
+    {
+        $lifnaOwned = fn () => Server::query()->whereNull('user_id')->whereNull('agency_id');
+
+        return array_map(fn (string $prefix): string => Server::suggestName($prefix, $lifnaOwned()), Server::ROLE_NAMES);
     }
 
     /** Lifna's own key for getting in to a server when the agent can't help; every download is logged. */
@@ -77,7 +86,7 @@ class AdminServerController extends Controller
         }
 
         $rules = [
-            'name' => ['required', 'string', 'max:60'],
+            'name' => ['nullable', 'string', 'max:60'],
             'provider' => ['required', Rule::in(['manual', ...array_keys(ServerCatalogue::PROVIDERS)])],
             'pool' => ['required', Rule::in(array_keys(Server::ROLES))],
         ];
@@ -92,6 +101,7 @@ class AdminServerController extends Controller
             $rules['location'] = ['required', Rule::in(array_column($offer['locations'], 'name'))];
         }
         $data = $request->validate($rules);
+        $data['name'] = trim((string) ($data['name'] ?? '')) ?: $this->suggestedNames()[$data['pool']];
 
         try {
             if ($data['provider'] === 'manual') {
