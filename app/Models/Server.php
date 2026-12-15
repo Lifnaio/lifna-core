@@ -101,7 +101,9 @@ class Server extends Model
     /** @param  list<string>  $capabilities */
     public function hasCapabilities(array $capabilities): bool
     {
-        return array_diff($capabilities, $this->capabilities ?? []) === [];
+        $offered = array_filter($this->capabilities ?? [], is_string(...));
+
+        return array_diff($capabilities, $offered) === [];
     }
 
     /** A dedicated server a customer ordered that an operator hasn't created at the provider yet. */
