@@ -76,7 +76,7 @@ class PreviewStatusReporter
             ->whereIn('status', ['pending', 'running', 'success', 'failed'])
             ->latest('id')
             ->first();
-        $commit = $deployment?->commit_hash && preg_match('/^[a-f0-9]{40}$/i', $deployment->commit_hash) ? $deployment->commit_hash : null;
+        $commit = $deployment?->commit_hash && preg_match('/^[a-f0-9]{40}$/i', (string) $deployment->commit_hash) ? $deployment->commit_hash : null;
 
         return match ($env->status) {
             'provisioning', 'syncing' => ['key' => 'creating', 'status' => 'pending', 'description' => 'Creating test environment', 'commit' => null, 'deployment' => null],
