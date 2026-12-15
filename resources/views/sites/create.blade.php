@@ -5,7 +5,8 @@
     $githubConnected = auth()->user()?->hasGithubConnection();
     $phpVersions = $phpVersions ?? \App\Models\Site::phpVersionsForNewSites();
     $starters = $starters ?? config('lifna.site_starters');
-    $githubImportRefusal = $githubImportRefusal ?? null;
+    $sharedRefusals = $sharedRefusals ?? ['new' => null, 'github' => null];
+    $githubReadyServerIds = $githubReadyServerIds ?? [];
     $choices = $starters + [
         'github' => [
             'label' => 'Import from GitHub',
@@ -13,19 +14,18 @@
             'tagline' => 'Existing project',
             'description' => 'Bring an existing Drupal repository. Lifna clones it and runs composer install.',
             'highlights' => ['Deploys when you push', 'Production and test branches', 'Private repositories supported'],
-            'unavailable' => $githubImportRefusal,
         ],
     ];
     $selectedStarter = old('starter') ?: (old('type') === 'github' ? 'github' : old('drupal_package', 'drupal/cms'));
-    $selectedStarter =
-        array_key_exists($selectedStarter, $choices) && blank($choices[$selectedStarter]['unavailable'] ?? null) ? $selectedStarter : 'drupal/cms';
+    $selectedStarter = array_key_exists($selectedStarter, $choices) ? $selectedStarter : 'drupal/cms';
     $selectedGithubRepository = old('github_repository');
     $selectedPhp = old('php_version', config('lifna.default_php_version'));
     $readyForDetails = $selectedStarter !== 'github' || ($githubConnected && filled($selectedGithubRepository));
     $podsEnabled = $podsEnabled ?? false;
     $dedicatedServers = $dedicatedServers ?? collect();
     $dedicatedFromPence = $dedicatedFromPence ?? null;
-    $selectedHosting = old('hosting', request()->query('hosting') === 'dedicated' && $podsEnabled ? 'dedicated' : 'shared');
+    $sharedRefusal = $sharedRefusals[$selectedStarter === 'github' ? 'github' : 'new'] ?? null;
+    $selectedHosting = old('hosting', (request()->query('hosting') === 'dedicated' || $sharedRefusal) && $podsEnabled ? 'dedicated' : 'shared');
     $readyServers = $dedicatedServers->filter(fn($server) => $server->canHostNewSites());
     $selectedServer = (int) old('server_id', $readyServers->count() === 1 ? $readyServers->first()->id : 0);
     $sharedPrice = '£' . number_format(config('lifna.base_price_pence') / 100, 0);
@@ -60,31 +60,19 @@
                     <legend class="sr-only">Starting point</legend>
                     <div class="grid gap-3 sm:grid-cols-2">
                         @foreach ($choices as $value => $choice)
-                            @php($unavailable = $choice['unavailable'] ?? null)
-                            <label class="{{ $unavailable ? 'cursor-not-allowed' : 'cursor-pointer' }} relative block" data-starter-option="{{ $value }}"
-                                @if ($unavailable) aria-disabled="true" @endif>
-                                <input type="radio" name="starter" value="{{ $value }}" class="peer sr-only" @checked($selectedStarter === $value)
-                                    @disabled($unavailable)
-                                    @if ($unavailable) aria-describedby="starter-unavailable-{{ $loop->index }}" @endif>
+                            <label class="relative block cursor-pointer" data-starter-option="{{ $value }}">
+                                <input type="radio" name="starter" value="{{ $value }}" class="peer sr-only" @checked($selectedStarter === $value)>
                                 <span
-                                    class="{{ $unavailable ? 'bg-slate-50 opacity-70' : 'bg-white hover:border-purple-300' }} flex h-full items-start gap-3 rounded-xl border border-slate-200 p-4 transition-colors peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40">
+                                    class="flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40">
                                     <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
                                         <iconify-icon class="text-lg" icon="{{ $choice['icon'] }}"></iconify-icon>
                                     </span>
                                     <span class="min-w-0 flex-1 pr-5">
                                         <span class="flex flex-wrap items-center gap-2">
                                             <span class="text-sm font-semibold text-slate-900">{{ $choice['label'] }}</span>
-                                            <x-badge class="!px-2 !py-0.5"
-                                                :tone="$loop->first ? 'purple' : 'neutral'">{{ $unavailable ? 'Not available yet' : $choice['tagline'] }}</x-badge>
+                                            <x-badge class="!px-2 !py-0.5" :tone="$loop->first ? 'purple' : 'neutral'">{{ $choice['tagline'] }}</x-badge>
                                         </span>
                                         <span class="mt-1 block text-xs leading-relaxed text-slate-500">{{ $choice['description'] }}</span>
-                                        @if ($unavailable)
-                                            <span id="starter-unavailable-{{ $loop->index }}"
-                                                class="mt-2 flex items-start gap-1.5 text-xs font-medium text-amber-700">
-                                                <iconify-icon class="mt-px flex-shrink-0" icon="lucide:info"></iconify-icon>
-                                                <span>{{ $unavailable }}</span>
-                                            </span>
-                                        @endif
                                     </span>
                                 </span>
                                 <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
@@ -225,7 +213,7 @@
     ] as $value => [$label, $icon, $price, $description, $enabled])
                             <label class="relative block cursor-pointer" data-hosting-option="{{ $value }}">
                                 <input type="radio" name="hosting" value="{{ $value }}" class="peer sr-only" @checked($selectedHosting === $value)
-                                    @disabled(!$enabled)>
+                                    @disabled(!$enabled || ($value === 'shared' && $sharedRefusal))>
                                 <span
                                     class="flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-60">
                                     <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
@@ -240,6 +228,14 @@
                                         </span>
                                         <span class="mt-0.5 block text-sm font-medium text-purple-800">{{ $price }}</span>
                                         <span class="mt-1 block text-xs leading-relaxed text-slate-500">{{ $description }}</span>
+                                        @if ($value === 'shared')
+                                            <span
+                                                class="{{ $sharedRefusal ? '' : 'hidden' }} mt-2 flex items-start gap-1.5 text-xs font-medium text-amber-700"
+                                                data-shared-refusal>
+                                                <iconify-icon class="mt-px flex-shrink-0" icon="lucide:info"></iconify-icon>
+                                                <span data-shared-refusal-text>{{ $sharedRefusal }}</span>
+                                            </span>
+                                        @endif
                                     </span>
                                 </span>
                                 <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
@@ -247,6 +243,9 @@
                             </label>
                         @endforeach
                     </div>
+                    @error('hosting')
+                        <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                    @enderror
                 </fieldset>
 
                 <div class="mt-5 border-t border-slate-100 pt-5 {{ $selectedHosting === 'dedicated' ? '' : 'hidden' }}" data-dedicated-step>
@@ -259,9 +258,11 @@
                                     <label
                                         class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 has-[:checked]:bg-purple-50/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-white"
                                         data-server-option="{{ $server->slug }}">
+                                        @php($githubReady = in_array($server->id, $githubReadyServerIds, true))
                                         <input type="radio" name="server_id" value="{{ $server->id }}"
                                             class="h-4 w-4 border-slate-300 text-purple-700 focus:ring-purple-600" @checked($selectedServer === $server->id)
-                                            @disabled(!$ready)>
+                                            data-ready="{{ $ready ? '1' : '0' }}" data-github-ready="{{ $githubReady ? '1' : '0' }}"
+                                            @disabled(!$ready || ($selectedStarter === 'github' && !$githubReady))>
                                         <span class="min-w-0 flex-1">
                                             <span
                                                 class="block text-sm font-semibold {{ $ready ? 'text-slate-900' : 'text-slate-500' }}">{{ $server->name }}</span>
@@ -276,6 +277,10 @@
                                                 ·
                                                 {{ trans_choice('{0} no sites yet|{1} 1 environment|[2,*] :count environments', $server->environments_count) }}
                                             </span>
+                                            @if ($ready && !$githubReady)
+                                                <span class="{{ $selectedStarter === 'github' ? '' : 'hidden' }} block text-xs font-medium text-amber-700"
+                                                    data-github-unready>Needs a Pod agent update before it can host sites from GitHub.</span>
+                                            @endif
                                         </span>
                                         <x-badge :tone="$server->isAwaitingApproval() ? 'purple' : $server->statusTone()">{{ $server->isAwaitingApproval() ? 'Order received' : $server->statusLabel() }}</x-badge>
                                     </label>
@@ -411,9 +416,32 @@
                     (server ? server.closest('label').querySelector('.font-semibold').textContent.trim() : 'Choose a server');
             }
 
+            const sharedRefusals = @json($sharedRefusals);
+
+            // Shared hosting or a server may take starters but not git sites (or nothing yet), so
+            // the hosting choices follow the starting point instead of the starter being blocked.
+            function syncHostingForStarter(isGithub) {
+                const refusal = sharedRefusals[isGithub ? 'github' : 'new'];
+                const shared = document.querySelector('input[name="hosting"][value="shared"]');
+                const dedicated = document.querySelector('input[name="hosting"][value="dedicated"]');
+                if (shared) {
+                    shared.disabled = Boolean(refusal);
+                    toggle(document.querySelector('[data-shared-refusal]'), !refusal);
+                    document.querySelector('[data-shared-refusal-text]').textContent = refusal || '';
+                    if (refusal && shared.checked && dedicated && !dedicated.disabled) dedicated.checked = true;
+                }
+                document.querySelectorAll('input[name="server_id"]').forEach(input => {
+                    input.disabled = input.dataset.ready !== '1' || (isGithub && input.dataset.githubReady !== '1');
+                    if (input.disabled) input.checked = false;
+                });
+                document.querySelectorAll('[data-github-unready]').forEach(el => toggle(el, !isGithub));
+                syncHosting();
+            }
+
             function syncStarterUI() {
                 const starter = document.querySelector('input[name="starter"]:checked')?.value || 'drupal/cms';
                 const isGithub = starter === 'github';
+                syncHostingForStarter(isGithub);
                 const readyForDetails = !isGithub || Boolean(repo && repo.value);
 
                 toggle(document.getElementById('github-import-step'), !isGithub);

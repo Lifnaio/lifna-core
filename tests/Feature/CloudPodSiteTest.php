@@ -55,17 +55,17 @@ test('a Core without Docker refuses new sites until a Pod can take them', functi
     $user = User::factory()->create();
 
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
-        ->assertSessionHasErrors(['starter' => 'No server is ready to host new sites yet. An administrator needs to add a Pod on the Servers page.']);
+        ->assertSessionHasErrors(['hosting' => 'Shared hosting has no server ready for new sites yet. Choose a dedicated server, or ask an administrator to add a Pod on the Servers page.']);
 
     Server::factory()->create(['pool' => 'shared', 'status' => 'pending', 'capabilities' => ['environment.ensure@1']]);
     Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1'], 'user_id' => $user->id]);
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
-        ->assertSessionHasErrors('starter');
+        ->assertSessionHasErrors('hosting');
 
     config(['lifna.pod.enabled' => false]);
     Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
-        ->assertSessionHasErrors('starter');
+        ->assertSessionHasErrors('hosting');
 
     expect(Site::count())->toBe(0);
 });
@@ -75,7 +75,7 @@ test('a Core without Docker refuses git-based sites until a Pod can fetch git an
     $user = User::factory()->create();
 
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'github', 'name' => 'Acme', 'slug' => 'acme', 'github_repository' => 'acme/site'])
-        ->assertSessionHasErrors(['starter' => "Sites from a git repository can't be hosted yet. Start from a Drupal starter instead."]);
+        ->assertSessionHasErrors(['hosting' => "Shared hosting can't take sites from a git repository yet. Choose a dedicated server instead."]);
 });
 
 test('a GitHub site created on a Core without Docker is cloned onto a Pod with MariaDB', function (): void {
@@ -101,20 +101,44 @@ test('a GitHub site created on a Core without Docker is cloned onto a Pod with M
         ->and($this->runner->calls)->toBe(['database.ensure', 'git.fetch', 'environment.ensure']);
 });
 
-test('the new site page disables Import from GitHub while no Pod can host it', function (): void {
+test('Import from GitHub stays selectable and the hosting step says where it can run', function (): void {
     Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
     $user = User::factory()->create();
+    $old = Server::factory()->create(['name' => 'Old agent', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1']]);
+    $new = Server::factory()->create(['name' => 'New agent', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1']]);
 
-    $page = $this->actingAs($user)->get(route('sites.create'))
-        ->assertOk()
-        ->assertSee('Not available yet')
-        ->assertSee("Sites from a git repository can't be hosted yet.");
-    expect($page->getContent())->toMatch('/value="github"[^>]*disabled/');
+    $page = $this->actingAs($user)->get(route('sites.create'))->assertOk();
+    $html = $page->getContent();
 
-    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1']]);
-    $this->actingAs($user)->get(route('sites.create'))
-        ->assertOk()
-        ->assertDontSee('Not available yet');
+    expect($html)->not->toMatch('/value="github"[^>]*disabled/')
+        ->and($html)->toMatch('/value="' . $old->id . '"[^>]*data-github-ready="0"/')
+        ->and($html)->toMatch('/value="' . $new->id . '"[^>]*data-github-ready="1"/')
+        ->and($html)->toContain('take sites from a git repository yet');
+    $page->assertSee('Needs a Pod agent update before it can host sites from GitHub.');
+});
+
+test('a GitHub site can be created on a dedicated server whose agent can host it', function (): void {
+    $user = User::factory()->create(['github_connected_at' => now(), 'github_token' => 'gho_user']);
+    $old = Server::factory()->create(['name' => 'Old agent', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1']]);
+    $new = Server::factory()->create(['slug' => 'mine', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1']]);
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('repository')->andReturn(['clone_url' => 'https://github.com/acme/site.git', 'full_name' => 'acme/site', 'default_branch' => 'main', 'private' => true]);
+    $github->shouldReceive('userToken')->andReturn(null);
+    $github->shouldReceive('usesGitHubApp')->andReturn(false);
+    $github->shouldReceive('ensurePushWebhook');
+    $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');
+    app()->instance(GitHubService::class, $github);
+    $post = ['starter' => 'github', 'name' => 'Acme', 'slug' => 'acme', 'github_repository' => 'acme/site', 'hosting' => 'dedicated'];
+
+    $this->actingAs($user)->post(route('sites.store'), $post + ['server_id' => $old->id])
+        ->assertSessionHasErrors(['server_id' => 'Old agent needs an agent update to host this site. Re-run the Pod installer on it, then try again.']);
+
+    $this->actingAs($user)->post(route('sites.store'), $post + ['server_id' => $new->id])->assertSessionHasNoErrors();
+
+    $site = Site::where('slug', 'acme')->firstOrFail();
+    expect($site->db_driver)->toBe('mariadb')
+        ->and($site->environments()->first()->server->slug)->toBe('mine')
+        ->and($this->runner->calls)->toBe(['database.ensure', 'git.fetch', 'environment.ensure']);
 });
 
 test('a Core with Docker keeps creating MariaDB sites without needing a Pod', function (): void {
