@@ -33,6 +33,7 @@ beforeEach(function (): void {
                 'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
             ['name' => 'cx11', 'cores' => 1, 'memory' => 2.0, 'disk' => 20, 'architecture' => 'x86', 'deprecation' => ['announced' => '2024-01-01']],
         ]]),
+        'api.hetzner.test/v1/firewalls*' => Http::sequence()->push(['firewalls' => []])->push(['firewall' => ['id' => 41]], 201)->whenEmpty(Http::response(['firewalls' => [['id' => 41]]])),
         'api.hetzner.test/v1/ssh_keys*' => Http::sequence()->push(['ssh_keys' => []])->push(['ssh_key' => ['id' => 55]], 201)->whenEmpty(Http::response(['ssh_keys' => [['id' => 55]]])),
         'api.hetzner.test/v1/servers' => Http::response(['server' => [
             'id' => 777,
@@ -130,7 +131,18 @@ test('adding a hetzner pod creates the server with the chosen size, location and
         ->and($server->provider_server_id)->toBe('777')
         ->and($server->provider_location)->toBe('hel1');
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers')
-        && $request['server_type'] === 'cx43' && $request['location'] === 'hel1');
+        && $request['server_type'] === 'cx43' && $request['location'] === 'hel1' && $request['firewalls'] === [['firewall' => 41]]);
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/firewalls')
+        && $request['name'] === 'lifna-pods'
+        && collect($request['rules'])->pluck('port')->filter()->values()->all() === ['22', '80', '443']
+        && collect($request['rules'])->every(fn (array $rule): bool => $rule['direction'] === 'in'));
+});
+
+test('pod ssh can be limited to given addresses through the firewall', function (): void {
+    config(['lifna.pod.ssh_sources' => '198.51.100.7/32']);
+
+    expect(App\Services\Infrastructure\PodFirewall::inbound()[0])->toMatchArray(['port' => '22', 'sources' => ['198.51.100.7/32']])
+        ->and(App\Services\Infrastructure\PodFirewall::inbound()[1]['sources'])->toBe(['0.0.0.0/0', '::/0']);
 });
 
 test('sizes and locations hetzner does not offer are rejected', function (): void {

@@ -33,6 +33,7 @@ class HetznerCloudProvider implements ServerProvider
             'start_after_create' => true,
         ];
         $payload['ssh_keys'] = $sshKeys;
+        $payload['firewalls'] = [['firewall' => $this->ensureFirewall()]];
 
         $response = $this->client()->post('/servers', $payload);
         $this->assertOk($response, 'create the server');
@@ -55,6 +56,36 @@ class HetznerCloudProvider implements ServerProvider
             ipv4: is_string($ipv4) ? $ipv4 : null,
             ipv6: is_string($ipv6) ? $ipv6 : null,
         );
+    }
+
+    /**
+     * The project's "lifna-pods" firewall, created on first use: SSH, HTTP, HTTPS and ping in, everything out.
+     * Docker-published ports skip the Pod's own ufw, so this is what actually keeps the rest closed.
+     */
+    private function ensureFirewall(): int
+    {
+        $found = $this->client()->get('/firewalls', ['name' => PodFirewall::NAME]);
+        $this->assertOk($found, 'look up the Pod firewall');
+        $id = $found->json('firewalls.0.id');
+        if (is_int($id)) {
+            return $id;
+        }
+
+        $rules = array_map(fn (array $rule): array => array_filter([
+            'direction' => 'in',
+            'protocol' => $rule['protocol'],
+            'port' => $rule['port'],
+            'source_ips' => $rule['sources'],
+            'description' => $rule['description'],
+        ], fn ($value): bool => $value !== null), PodFirewall::inbound());
+        $created = $this->client()->post('/firewalls', ['name' => PodFirewall::NAME, 'labels' => ['lifna-role' => 'pod'], 'rules' => $rules]);
+        $this->assertOk($created, 'create the Pod firewall');
+        $id = $created->json('firewall.id');
+        if (! is_int($id)) {
+            throw new ServerProviderException('Hetzner returned no firewall id.');
+        }
+
+        return $id;
     }
 
     /** Adds Lifna's own SSH key to the Hetzner project if it isn't there yet, and returns its id. */
