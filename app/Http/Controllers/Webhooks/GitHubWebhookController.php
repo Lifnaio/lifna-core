@@ -155,10 +155,11 @@ class GitHubWebhookController extends Controller
             ->filter(fn (Site $site): bool => $this->repositoryMatches($site, $repository));
 
         foreach ($sites as $site) {
-            $site->previewEnvironments()->where('branch', $branch)->get()->each(function (Environment $env) use (&$reported): void {
+            $environments = Environment::query()->where('site_id', $site->id)->where('type', 'preview')->where('branch', $branch)->get();
+            foreach ($environments as $env) {
                 ReportPreviewStatusJob::dispatchFor($env);
                 $reported++;
-            });
+            }
         }
 
         return response()->json(['ok' => true, 'reported' => $reported]);

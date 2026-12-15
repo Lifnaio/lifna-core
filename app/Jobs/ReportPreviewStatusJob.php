@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Jobs;
 
 use App\Models\Environment;
@@ -34,7 +36,7 @@ class ReportPreviewStatusJob implements ShouldBeUniqueUntilProcessing, ShouldQue
             return;
         }
 
-        $site = $env->site()->withTrashed()->first();
+        $site = Site::withTrashed()->find($env->site_id);
         if (! $site instanceof Site || $site->git_provider !== 'github' || blank($site->git_remote_url)) {
             return;
         }

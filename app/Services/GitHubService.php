@@ -360,7 +360,7 @@ class GitHubService
             $comments = $response->json();
             $comments = is_array($comments) ? $comments : [];
             foreach ($comments as $comment) {
-                if (is_array($comment) && data_get($comment, 'user.type') === 'Bot' && str_contains((string) ($comment['body'] ?? ''), $marker) && is_int($comment['id'] ?? null)) {
+                if (is_array($comment) && data_get($comment, 'user.type') === 'Bot' && is_string($comment['body'] ?? null) && str_contains($comment['body'], $marker) && is_int($comment['id'] ?? null)) {
                     $existingId = $comment['id'];
                     break 2;
                 }

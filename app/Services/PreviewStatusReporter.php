@@ -17,7 +17,7 @@ class PreviewStatusReporter
 
     public function report(Environment $env): void
     {
-        $site = $env->site()->withTrashed()->first();
+        $site = Site::withTrashed()->find($env->site_id);
         if (! $env->isPreview() || ! $site instanceof Site || $site->git_provider !== 'github' || blank($env->branch)) {
             return;
         }
@@ -51,8 +51,11 @@ class PreviewStatusReporter
             return;
         }
 
-        $shas = $state['commit'] !== null ? [$state['commit']] : $pulls->pluck('head_sha')->filter()->unique()->all();
+        $shas = $state['commit'] !== null ? [$state['commit']] : $pulls->pluck('head_sha')->filter(fn (mixed $sha): bool => is_string($sha) && $sha !== '')->unique()->all();
         foreach ($shas as $sha) {
+            if (! is_string($sha)) {
+                continue;
+            }
             $this->github->createCommitStatus($site, $statusToken, $sha, $state['status'], $state['description'], $state['status'] === 'success' ? $env->url : $this->environmentUrl($site, $env));
         }
     }
@@ -63,7 +66,7 @@ class PreviewStatusReporter
     }
 
     /**
-     * @return array{key: string, status: ?string, description: string, commit: ?string, deployment: ?Deployment}
+     * @return array{key: string, status: 'pending'|'success'|'failure'|null, description: string, commit: ?string, deployment: ?Deployment}
      */
     public function stateFor(Environment $env): array
     {
@@ -87,7 +90,7 @@ class PreviewStatusReporter
         };
     }
 
-    /** @param  array{key: string, status: ?string, description: string, commit: ?string, deployment: ?Deployment}  $state */
+    /** @param  array{key: string, status: 'pending'|'success'|'failure'|null, description: string, commit: ?string, deployment: ?Deployment}  $state */
     public function commentBody(Environment $env, Site $site, array $state): string
     {
         $environmentUrl = $this->environmentUrl($site, $env);
@@ -108,7 +111,7 @@ class PreviewStatusReporter
                 "A test [environment]({$environmentUrl}) for this pull request was created.",
                 '',
                 '⏳ **Deploying**',
-                $shortSha ? "Deploying {$shortSha}, started at {$this->time($deployment?->started_at)}." : "Deploying the latest commit, started at {$this->time($deployment?->started_at)}.",
+                ($shortSha ? "Deploying {$shortSha}" : 'Deploying the latest commit') . ', started at ' . $this->time($deployment instanceof Deployment ? $deployment->started_at : null) . '.',
                 '',
                 $logsLink,
             ],
@@ -151,7 +154,7 @@ class PreviewStatusReporter
 
     private function heading(): string
     {
-        $appUrl = rtrim((string) config('app.url'), '/');
+        $appUrl = rtrim(config()->string('app.url'), '/');
         $host = (string) parse_url($appUrl, PHP_URL_HOST);
 
         // GitHub fetches images through its proxy, so a local Lifna's icon would show as broken.
@@ -167,8 +170,14 @@ class PreviewStatusReporter
         return route('environments.show', ['slug' => $site->slug, 'envSlug' => $env->slug]);
     }
 
-    private function time(?Carbon $time): string
+    private function time(\DateTimeInterface|string|null $time): string
     {
-        return ($time ?? now())->copy()->utc()->format('M j, Y g:i A') . ' UTC';
+        $time = match (true) {
+            $time instanceof \DateTimeInterface => Carbon::instance($time),
+            is_string($time) && $time !== '' => Carbon::parse($time),
+            default => now(),
+        };
+
+        return $time->utc()->format('M j, Y g:i A') . ' UTC';
     }
 }
