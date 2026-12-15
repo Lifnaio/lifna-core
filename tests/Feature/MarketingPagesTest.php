@@ -23,6 +23,20 @@ test('marketing homepage renders Lifna positioning and interest CTA', function (
         ->assertSee('£25');
 });
 
+test('marketing homepage shows product screenshots and links to sign in', function (): void {
+    $response = $this->get(route('welcome'))->assertOk();
+
+    foreach (['dashboard', 'site-overview', 'environment', 'workers', 'error-tracking', 'variables', 'backups'] as $image) {
+        $response->assertSee("images/marketing/{$image}.webp", false);
+        expect(file_exists(public_path("images/marketing/{$image}.webp")))->toBeTrue();
+    }
+
+    $response->assertSee('href="' . route('login') . '"', false)
+        ->assertSee('Workers and scheduled jobs')
+        ->assertSee('Error tracking')
+        ->assertSee('brew install lifnaio/tap/lifna');
+});
+
 test('logged in users visiting marketing homepage are sent to dashboard', function (): void {
     $user = User::factory()->create();
 
