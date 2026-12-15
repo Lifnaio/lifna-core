@@ -148,7 +148,7 @@ test('making a site free resyncs the owner\'s live plan quantity', function (): 
 });
 
 test('billing plans command shows which plans are linked to stripe', function (): void {
-    config()->set('lifna.storage.stripe_price_id', null);
+    config()->set('lifna.storage.stripe_price_id');
 
     $this->artisan('lifna:billing-plans')
         ->expectsOutputToContain('price_live')
@@ -157,12 +157,12 @@ test('billing plans command shows which plans are linked to stripe', function ()
 });
 
 test('billing plans command creates missing monthly prices and reuses ones stripe already has', function (): void {
-    config()->set('lifna.live_plan_stripe_price_id', null);
-    config()->set('lifna.storage.stripe_price_id', null);
+    config()->set('lifna.live_plan_stripe_price_id');
+    config()->set('lifna.storage.stripe_price_id');
     config()->set('lifna.visitors.stripe_price_id', 'price_visitors');
     config()->set('lifna.meilisearch.stripe_price_id', 'price_search');
     config()->set('lifna.agency_seat_stripe_price_id', 'price_seat');
-    config()->set('lifna.bunny.overage_stripe_price_id', null);
+    config()->set('lifna.bunny.overage_stripe_price_id');
     config()->set('lifna.base_price_pence', 2500);
     config()->set('lifna.storage.block_price_pence', 500);
 
@@ -171,14 +171,14 @@ test('billing plans command creates missing monthly prices and reuses ones strip
     {
         public function __construct(public array &$created) {}
 
-        public function all(array $params): object
+        public function all(array $params): stdClass
         {
             $id = $params['lookup_keys'][0] === 'lifna_storage_block_monthly_500' ? 'price_existing_storage' : null;
 
             return (object) ['data' => $id ? [(object) ['id' => $id]] : []];
         }
 
-        public function create(array $params): object
+        public function create(array $params): stdClass
         {
             $this->created[] = $params;
 
@@ -187,7 +187,7 @@ test('billing plans command creates missing monthly prices and reuses ones strip
     };
     $products = new class
     {
-        public function create(array $params): object
+        public function create(array $params): stdClass
         {
             return (object) ['id' => 'prod_new'];
         }
