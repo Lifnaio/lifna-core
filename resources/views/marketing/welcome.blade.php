@@ -144,8 +144,8 @@
             </div>
             <div class="flex items-center gap-2">
                 <a href="{{ route('login') }}" class="px-3 py-2 text-sm font-semibold text-slate-700 hover:text-slate-950">Sign in</a>
-                <a href="{{ route('interest.create') }}"
-                    class="rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-purple-800">Register interest</a>
+                <a href="{{ route('register') }}"
+                    class="rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-purple-800">Create an account</a>
             </div>
         </div>
     </nav>
@@ -167,9 +167,9 @@
                     Everything a Drupal site needs to stay healthy, without a server to look after.
                 </p>
                 <div class="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
-                    <a href="{{ route('interest.create') }}"
+                    <a href="{{ route('register') }}"
                         class="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-purple-800">
-                        Register interest
+                        Create an account
                         <iconify-icon icon="lucide:arrow-right"></iconify-icon>
                     </a>
                     <a href="#features"
@@ -379,14 +379,19 @@
         <section id="interest" class="bg-slate-50 px-5 py-24 sm:px-6 lg:px-8">
             <div class="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm shadow-slate-200/70">
                 <x-logo class="justify-center" markClass="w-12 h-12 rounded-lg" textClass="text-2xl font-semibold text-slate-950" />
-                <h2 class="mt-6 text-4xl font-bold tracking-tight text-slate-950">Register interest in Lifna early access.</h2>
-                <p class="mx-auto mt-4 max-w-xl text-base leading-7 text-slate-600">We’re opening Lifna carefully for Drupal site owners and agencies who want
-                    simple hosting, safe deploys, and calmer updates.</p>
+                <h2 class="mt-6 text-4xl font-bold tracking-tight text-slate-950">Start your first Drupal site today.</h2>
+                <p class="mx-auto mt-4 max-w-xl text-base leading-7 text-slate-600">Sign up with GitHub or your email address. Every site gets a
+                    {{ $trialDays }}-day free trial.
+                    Running several client sites? Register interest and we'll help you move them over.</p>
                 <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                    <a href="{{ route('interest.create') }}"
+                    <a href="{{ route('register') }}"
                         class="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-purple-800">
-                        Register interest
+                        Create an account
                         <iconify-icon icon="lucide:arrow-right"></iconify-icon>
+                    </a>
+                    <a href="{{ route('interest.create') }}"
+                        class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-6 py-3.5 text-base font-semibold text-slate-900 shadow-sm hover:bg-slate-50">
+                        Register interest
                     </a>
                     <a href="{{ route('login') }}" class="px-4 py-3 text-sm font-semibold text-slate-600 hover:text-slate-950">Already have an account? Sign
                         in</a>

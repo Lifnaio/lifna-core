@@ -82,7 +82,10 @@ Route::middleware('guest')->group(function (): void {
     Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
     Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:6,1')->name('password.store');
     Route::get('/register', [RegisterController::class, 'showForm'])->name('register');
-    Route::post('/register', [RegisterController::class, 'register'])->name('register.post');
+    Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:5,1')->name('register.post');
+    Route::get('/register/sent', [RegisterController::class, 'sent'])->name('register.sent');
+    Route::get('/register/complete', [RegisterController::class, 'showComplete'])->middleware('signed')->name('register.complete');
+    Route::post('/register/complete', [RegisterController::class, 'complete'])->middleware(['signed', 'throttle:6,1'])->name('register.complete.store');
 });
 
 Route::get('/github/connect', [GitHubController::class, 'redirect'])->middleware(['password.safe', 'throttle:10,1'])->name('github.connect');
