@@ -6,6 +6,7 @@ use App\Jobs\CreateEnvironmentJob;
 use App\Jobs\EnsureTenantCertificatesJob;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\User;
 
 class EnvironmentService
 {
@@ -143,5 +144,38 @@ class EnvironmentService
     private function sanitiseBranchSlug(string $branch): string
     {
         return substr((string) preg_replace('/[^a-z0-9\-]/', '-', strtolower($branch)), 0, 63);
+    }
+
+    /**
+     * Recreates every running environment so container env vars and lifna.settings.php
+     * pick up a site-wide settings change.
+     */
+    public function restartAll(Site $site, string $reason, ?User $user): void
+    {
+        foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
+            if (! $env instanceof Environment) {
+                continue;
+            }
+
+            $action = $this->recorder->start('restart', $site, $env, $user, "Auto-restart {$env->name} ({$reason})");
+            try {
+                $ok = $this->provisioner->createEnvironment($site, $env);
+                $env->refresh();
+                if (! $ok) {
+                    $action->fail($env->health_message ?: "Auto-restart failed after {$reason}.");
+
+                    continue;
+                }
+
+                $env->update(['status' => 'active', 'health_message' => null]);
+                $action->succeed("Restarted {$env->name} after {$reason}.");
+            } catch (\Throwable $e) {
+                $action->fail("Auto-restart failed: {$e->getMessage()}");
+            }
+        }
+
+        if (! $site->environments()->where('status', 'failed')->exists()) {
+            $site->update(['status' => 'active']);
+        }
     }
 }

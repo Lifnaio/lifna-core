@@ -1,0 +1,5 @@
+services:
+  logger.lifna_log_shipper:
+    class: Lifna\LogShipper\Logger
+    tags:
+      - { name: logger }

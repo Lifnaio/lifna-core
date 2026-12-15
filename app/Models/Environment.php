@@ -146,6 +146,31 @@ class Environment extends Model
         return filled($token) && hash_equals($this->errorTrackingKey(), $token);
     }
 
+    public function performanceKey(): string
+    {
+        $key = config('app.key');
+        $key = is_string($key) ? $key : 'lifna';
+
+        return hash_hmac('sha256', 'lifna-performance:environment:' . $this->id, $key);
+    }
+
+    public function validPerformanceKey(?string $token): bool
+    {
+        return filled($token) && hash_equals($this->performanceKey(), $token);
+    }
+
+    /** @return HasMany<PerformanceHour, $this> */
+    public function performanceHours(): HasMany
+    {
+        return $this->hasMany(PerformanceHour::class);
+    }
+
+    /** @return HasMany<PerformanceRoute, $this> */
+    public function performanceRoutes(): HasMany
+    {
+        return $this->hasMany(PerformanceRoute::class);
+    }
+
     public function latestDeployment(): HasOne
     {
         return $this->hasOne(Deployment::class)->latestOfMany();

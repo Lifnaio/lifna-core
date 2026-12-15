@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\IntegrationProvider;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -190,6 +191,21 @@ class Site extends Model
     public function environments(): HasMany
     {
         return $this->hasMany(Environment::class);
+    }
+
+    /** @return HasMany<SiteIntegration, $this> */
+    public function integrations(): HasMany
+    {
+        return $this->hasMany(SiteIntegration::class);
+    }
+
+    public function activeIntegration(IntegrationProvider $provider): ?SiteIntegration
+    {
+        $integration = $this->relationLoaded('integrations')
+            ? $this->integrations->first(fn (SiteIntegration $integration): bool => $integration->provider === $provider)
+            : $this->integrations()->where('provider', $provider->value)->first();
+
+        return $integration instanceof SiteIntegration && $integration->enabled && $integration->getSecretDecrypted() ? $integration : null;
     }
 
     /** @return HasMany<SiteDomain, $this> */

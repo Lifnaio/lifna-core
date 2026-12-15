@@ -25,6 +25,7 @@ use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
+use App\Http\Controllers\EnvironmentPerformanceController;
 use App\Http\Controllers\EnvironmentWorkerController;
 use App\Http\Controllers\ErrorIssueController;
 use App\Http\Controllers\GitHubController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\ServerController;
 use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
 use App\Http\Controllers\SiteController;
+use App\Http\Controllers\SiteIntegrationController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
 use App\Http\Controllers\WorkspaceController;
@@ -196,6 +198,12 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/storage/refresh', [App\Http\Controllers\StorageController::class, 'refresh'])->name('sites.storage.refresh');
     Route::post('/sites/{slug}/cdn/enable', [SiteCdnController::class, 'enable'])->name('sites.cdn.enable');
     Route::post('/sites/{slug}/cdn/purge', [SiteCdnController::class, 'purge'])->name('sites.cdn.purge');
+    Route::put('/sites/{slug}/integrations/{provider}', [SiteIntegrationController::class, 'update'])
+        ->whereIn('provider', ['logzio', 'newrelic'])->name('sites.integrations.update');
+    Route::delete('/sites/{slug}/integrations/{provider}', [SiteIntegrationController::class, 'destroy'])
+        ->whereIn('provider', ['logzio', 'newrelic'])->name('sites.integrations.destroy');
+    Route::post('/sites/{slug}/integrations/{provider}/test', [SiteIntegrationController::class, 'test'])
+        ->whereIn('provider', ['logzio'])->name('sites.integrations.test');
     Route::post('/sites/{slug}/runtime', [SiteController::class, 'setRuntime'])->name('sites.runtime');
     Route::post('/sites/{slug}/addons', [SiteController::class, 'setAddons'])->name('sites.addons');
     Route::post('/sites/{slug}/billing/activate', [SiteController::class, 'activateBilling'])->name('sites.billing.activate');
@@ -235,6 +243,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/environments/{envSlug}/issues', [ErrorIssueController::class, 'index'])->name('environments.issues');
     Route::get('/sites/{slug}/environments/{envSlug}/issues/{issue}', [ErrorIssueController::class, 'show'])->whereNumber('issue')->name('environments.issues.show');
     Route::patch('/sites/{slug}/environments/{envSlug}/issues/{issue}', [ErrorIssueController::class, 'update'])->whereNumber('issue')->name('environments.issues.update');
+    Route::get('/sites/{slug}/environments/{envSlug}/performance', [EnvironmentPerformanceController::class, 'show'])->name('environments.performance');
     Route::get('/sites/{slug}/environments/{envSlug}/settings', [EnvironmentController::class, 'settings'])->name('environments.settings');
     Route::get('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'commands'])->name('environments.commands');
     Route::put('/sites/{slug}/environments/{envSlug}/commands', [EnvironmentController::class, 'updateCommands'])->name('environments.update-commands');

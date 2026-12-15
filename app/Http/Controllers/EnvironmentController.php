@@ -12,6 +12,7 @@ use App\Services\EnvironmentCommandService;
 use App\Services\EnvironmentService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
+use App\Services\PerformanceService;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
 use Illuminate\Http\JsonResponse;
@@ -537,9 +538,12 @@ class EnvironmentController extends Controller
             'backups' => fn ($q) => $q->latest()->take(5),
         ]);
 
+        $performance = app(PerformanceService::class);
+
         return view('environments.show', [
             'site' => $site,
             'env' => $env,
+            'performance' => $performance->enabled() && $env instanceof Environment ? $performance->summary($env) : null,
         ]);
     }
 
