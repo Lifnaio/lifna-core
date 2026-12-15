@@ -210,7 +210,8 @@ class EnvironmentController extends Controller
             'canEdit' => $canEdit,
             // Variable names can be sensitive too, so only editors see the list, matching the variables page.
             'envVarRows' => $canEdit ? $overview->environmentRows($site, $env) : null,
-            'parentOptions' => $env->isProduction() ? collect() : $site->environments()
+            'parentOptions' => $env->isProduction() ? collect() : Environment::query()
+                ->whereBelongsTo($site)
                 ->whereKeyNot($env->id)
                 ->orderBy('name')
                 ->get()
