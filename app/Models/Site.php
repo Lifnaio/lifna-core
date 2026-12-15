@@ -516,12 +516,12 @@ class Site extends Model
 
     public function isBillingExempt(): bool
     {
-        return $this->billing_status === 'exempt' || (bool) $this->user?->billing_exempt;
+        return $this->billing_status === 'exempt';
     }
 
     public function hasActiveBillingEntitlement(): bool
     {
-        return in_array($this->billing_status, ['active', 'exempt'], true) || $this->isBillingExempt();
+        return in_array($this->billing_status, ['active', 'exempt'], true);
     }
 
     public function isInTrialPeriod(): bool

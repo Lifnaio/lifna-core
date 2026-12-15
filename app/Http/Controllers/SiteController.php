@@ -168,8 +168,8 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
             'db_driver' => 'mariadb',
             'status' => 'provisioning',
-            'billing_status' => $user->isBillingExempt() ? 'exempt' : 'free',
-            'trial_ends_at' => $user->isBillingExempt() ? null : now()->addDays(config('lifna.free_trial_days')),
+            'billing_status' => 'free',
+            'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),
         ]);
 
         // Open a pending Action up-front so the site page shows progress immediately,
@@ -287,7 +287,7 @@ class SiteController extends Controller
 
         // Require billing before activating custom domain
         $user = $request->user();
-        if (! $user->isBillingExempt() && ! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
+        if (! $site->isBillingExempt() && ! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
             return back()->withErrors(['billing' => 'Please add a payment method before adding a custom domain.']);
         }
 
@@ -570,7 +570,7 @@ class SiteController extends Controller
         }
 
         $user = $request->user();
-        if (! $user->isBillingExempt() && ! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
+        if (! $site->isBillingExempt() && ! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
             return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
         }
 

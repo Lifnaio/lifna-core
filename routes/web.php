@@ -313,13 +313,13 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::delete('/interest/{registration}/spam', [AdminInterestRegistrationController::class, 'unmarkSpam'])->name('interest.not-spam');
         Route::delete('/interest/{registration}', [AdminInterestRegistrationController::class, 'destroy'])->name('interest.destroy');
         Route::get('/sites', [AdminSiteController::class, 'index'])->name('sites');
+        Route::patch('/sites/{site}/billing-exemption', [AdminSiteController::class, 'updateBillingExemption'])->name('sites.billing-exemption');
         Route::get('/sites/{site}/delete', [AdminSiteController::class, 'confirmDelete'])->name('sites.confirm-delete');
         Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');
         Route::get('/users', [AdminUserController::class, 'index'])->name('users');
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
         Route::post('/users/{user}/password-reset-link', [AdminUserController::class, 'sendPasswordResetLink'])->name('users.password-reset-link');
         Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset-password');
-        Route::patch('/users/{user}/billing-exemption', [AdminUserController::class, 'updateBillingExemption'])->name('users.billing-exemption');
         Route::post('/users/{user}/block', [AdminUserController::class, 'block'])->name('users.block');
         Route::post('/users/{user}/unblock', [AdminUserController::class, 'unblock'])->name('users.unblock');
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');

@@ -27,16 +27,13 @@ test('adding custom domain requires billing', function (): void {
     $response->assertSessionHasErrors('billing');
 });
 
-test('billing exempt users can add custom domains without payment method', function (): void {
-    $user = User::factory()->create([
-        'account_type' => 'customer',
-        'billing_exempt' => true,
-    ]);
+test('free sites can add custom domains without payment method', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
 
     $site = Site::factory()->create([
         'user_id' => $user->id,
-        'billing_status' => 'free',
+        'billing_status' => 'exempt',
         'custom_domain' => null,
     ]);
 
@@ -73,13 +70,12 @@ test('billing service returns agency markup price', function (): void {
     expect($service->getMarkup($site))->toBe(2000);
 });
 
-test('billing service returns zero price for exempt users', function (): void {
-    $user = User::factory()->create(['billing_exempt' => true]);
-    $site = Site::factory()->create(['user_id' => $user->id]);
+test('billing service returns zero price for free sites', function (): void {
+    $site = Site::factory()->create(['billing_status' => 'exempt']);
 
     $service = app(BillingService::class);
 
-    expect($service->getSitePrice($site->fresh(['user'])))->toBe(0);
+    expect($service->getSitePrice($site))->toBe(0);
 });
 
 test('billing service estimates cdn overage beyond included bandwidth', function (): void {
@@ -130,15 +126,13 @@ test('billing required check for custom domain without active billing', function
     expect($service->checkBillingRequired($site))->toBeTrue();
 });
 
-test('billing required check ignores exempt users', function (): void {
-    $user = User::factory()->create(['billing_exempt' => true]);
+test('billing required check ignores free sites', function (): void {
     $site = Site::factory()->create([
-        'user_id' => $user->id,
         'custom_domain' => 'example.com',
-        'billing_status' => 'free',
+        'billing_status' => 'exempt',
     ]);
 
     $service = app(BillingService::class);
 
-    expect($service->checkBillingRequired($site->fresh(['user'])))->toBeFalse();
+    expect($service->checkBillingRequired($site))->toBeFalse();
 });

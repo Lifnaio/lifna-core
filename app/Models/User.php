@@ -22,7 +22,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'email_verified_at', 'password', 'account_type', 'company_name', 'phone', 'country',
         'terms_accepted_at', 'privacy_accepted_at', 'dpa_accepted_at',
-        'marketing_consent', 'marketing_consent_at', 'blocked_at', 'billing_exempt',
+        'marketing_consent', 'marketing_consent_at', 'blocked_at',
         'github_id', 'github_username', 'github_token', 'github_refresh_token', 'github_token_expires_at', 'github_connected_at',
     ];
 
@@ -41,7 +41,6 @@ class User extends Authenticatable
             'marketing_consent_at' => 'datetime',
             'marketing_consent' => 'boolean',
             'blocked_at' => 'datetime',
-            'billing_exempt' => 'boolean',
             'github_connected_at' => 'datetime',
             'github_token_expires_at' => 'datetime',
             'password' => 'hashed',
@@ -144,11 +143,6 @@ class User extends Authenticatable
     public function isBlocked(): bool
     {
         return $this->blocked_at !== null;
-    }
-
-    public function isBillingExempt(): bool
-    {
-        return (bool) $this->billing_exempt;
     }
 
     #[\Override]

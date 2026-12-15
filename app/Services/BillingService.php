@@ -16,18 +16,6 @@ class BillingService
             return;
         }
 
-        if ($user->isBillingExempt()) {
-            $site->update([
-                'billing_status' => 'exempt',
-                'billing_started_at' => null,
-                'payment_failed_at' => null,
-            ]);
-
-            Log::info("Billing exemption applied for site {$site->slug}");
-
-            return;
-        }
-
         $price = $this->getSitePrice($site);
 
         try {

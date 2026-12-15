@@ -42,10 +42,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
 });
 
 test('site overview hides plan card when billing is disabled', function (): void {
-    $user = User::factory()->create([
-        'account_type' => 'customer',
-        'billing_exempt' => true,
-    ]);
+    $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'exempt']);
 
     $this->actingAs($user)

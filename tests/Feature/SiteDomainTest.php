@@ -16,10 +16,7 @@ use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 test('owner can add more than one production custom domain', function (): void {
-    $user = User::factory()->create([
-        'account_type' => 'customer',
-        'billing_exempt' => true,
-    ]);
+    $user = User::factory()->create(['account_type' => 'customer']);
 
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'exempt',
@@ -149,13 +146,10 @@ test('traefik ignores an unverified primary domain when routing live domains', f
 test('adding a verified live domain redirects the production platform domain to the default', function (): void {
     Queue::fake();
 
-    $user = User::factory()->create([
-        'account_type' => 'customer',
-        'billing_exempt' => true,
-    ]);
+    $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'slug' => 'canonical',
-        'billing_status' => 'free',
+        'billing_status' => 'exempt',
         'custom_domain' => null,
     ]);
     Environment::factory()->for($site)->create([
