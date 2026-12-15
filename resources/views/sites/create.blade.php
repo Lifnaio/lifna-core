@@ -221,7 +221,7 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                         @foreach ([
         'shared' => ['Shared hosting', 'lucide:layers', $sharedPrice . ' / month per site', 'Runs on Lifna\'s managed servers alongside other sites. Right for most sites, and free while you build.', true],
-        'dedicated' => ['Dedicated server', 'lucide:server', $dedicatedFromPence ? 'Servers from £' . number_format($dedicatedFromPence / 100) . ' / month' : 'Your own server', 'A server that runs only your sites, at the provider and in the region you pick. Lifna sets it up and looks after it.', $podsEnabled],
+        'dedicated' => ['Dedicated server', 'lucide:server', $dedicatedFromPence ? 'Servers from £' . number_format($dedicatedFromPence / 100) . ' / month' : 'Your own server', 'A server that runs only your sites, at the provider and in the region you pick. One monthly price covers the server, daily backups and Lifna looking after it.', $podsEnabled],
     ] as $value => [$label, $icon, $price, $description, $enabled])
                             <label class="relative block cursor-pointer" data-hosting-option="{{ $value }}">
                                 <input type="radio" name="hosting" value="{{ $value }}" class="peer sr-only" @checked($selectedHosting === $value)

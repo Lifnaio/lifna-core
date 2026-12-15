@@ -19,6 +19,7 @@
                         'label' => $s['label'],
                         'specs' => "{$s['cores']} vCPU · " . rtrim(rtrim(number_format($s['memory_gb'], 1), '0'), '.') . " GB · {$s['disk_gb']} GB",
                         'prices' => $s[$priceKey],
+                        'breakdown' => $s[$forAdmin ? 'cost_breakdown' : 'price_breakdown'],
                     ],
                 ],
             ),
@@ -126,7 +127,7 @@
                 </x-card>
 
                 <x-card title="Size" padding="p-0">
-                    <x-slot:subtitle>{{ $forAdmin ? 'Prices are what the provider charges Lifna each month, daily backups included.' : 'Prices are per month and include daily backups and Lifna managing the server for you.' }}</x-slot:subtitle>
+                    <x-slot:subtitle>{{ $forAdmin ? 'Prices are what the provider charges Lifna each month, daily backups included.' : 'One monthly price covering the server, daily backups and Lifna managing it for you. No setup fee.' }}</x-slot:subtitle>
                     <fieldset>
                         <legend class="sr-only">Size</legend>
                         <ul class="divide-y divide-slate-100">
@@ -150,7 +151,7 @@
                                         </span>
                                         <span class="text-right">
                                             <span class="block text-sm font-semibold text-slate-900" data-size-price></span>
-                                            <span class="block text-xs text-slate-500" data-size-per>per month</span>
+                                            <span class="block text-xs text-slate-500" data-size-per>{{ $forAdmin ? 'per month' : 'per month, all in' }}</span>
                                         </span>
                                     </label>
                                 </li>
@@ -187,7 +188,9 @@
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
                     <x-label for="name">Server name</x-label>
-                    <x-input id="name" name="name" :value="old('name')" :placeholder="$forAdmin ? 'Shared 1' : 'Production server'" required maxlength="60" class="w-full" />
+                    <x-input id="name" name="name" :value="old('name', $suggestedNames[old('pool', 'shared')] ?? '')" :placeholder="$suggestedNames['shared'] ?? 'Server 1'" maxlength="60" class="w-full"
+                        data-suggested-names="{{ json_encode($suggestedNames ?? []) }}" />
+                    <p class="mt-1 text-xs text-slate-500">Lifna picks the next free name. Change it if you like.</p>
                     @error('name')
                         <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
                     @enderror
@@ -234,7 +237,25 @@
                 </div>
             </dl>
 
+            <dl class="mt-4 space-y-1.5 border-t border-slate-100 pt-4 text-sm" data-summary-cloud data-summary-breakdown>
+                <div class="flex items-center justify-between gap-3">
+                    <dt class="text-slate-500">Server</dt>
+                    <dd class="text-right tabular-nums text-slate-900" data-line="server"></dd>
+                </div>
+                <div class="flex items-center justify-between gap-3">
+                    <dt class="text-slate-500">Daily backups, kept 7 days</dt>
+                    <dd class="text-right tabular-nums text-slate-900" data-line="backups"></dd>
+                </div>
+                @unless ($forAdmin)
+                    <div class="flex items-center justify-between gap-3">
+                        <dt class="text-slate-500">Lifna management</dt>
+                        <dd class="text-right tabular-nums text-slate-900" data-line="management"></dd>
+                    </div>
+                @endunless
+            </dl>
+
             <div class="mt-4 rounded-lg bg-slate-50 px-4 py-3">
+                <p class="text-xs font-medium uppercase tracking-wide text-slate-500" data-summary-cloud>Total</p>
                 <p class="flex items-baseline gap-1">
                     <span class="text-2xl font-semibold tracking-tight text-slate-900" data-summary-price></span>
                     <span class="text-sm text-slate-500" data-summary-per>/ month</span>
@@ -263,12 +284,24 @@
         const options = @json($jsOptions);
         const providers = @json(collect($providers)->map(fn($p) => $p['label']));
         const money = (pence) => '£' + (pence % 100 === 0 ? (pence / 100).toFixed(0) : (pence / 100).toFixed(2));
+        const nameInput = form.querySelector('#name');
+        const poolSelect = form.querySelector('#pool');
+        if (nameInput && poolSelect) {
+            const suggested = JSON.parse(nameInput.dataset.suggestedNames || '{}');
+            poolSelect.addEventListener('change', () => {
+                if (Object.values(suggested).includes(nameInput.value.trim()) || nameInput.value.trim() === '') {
+                    nameInput.value = suggested[poolSelect.value] ?? nameInput.value;
+                }
+            });
+        }
         const text = (sel, value) => form.querySelectorAll(sel).forEach((el) => el.textContent = value);
         const copy = forAdmin ? {
-            cloud: ['Create Pod', 'What the provider charges each month, including daily server backups kept for 7 days. Billed to Lifna\'s account.'],
+            cloud: ['Create Pod', 'What the provider charges Lifna each month. Shared Pods carry no Lifna fee.'],
             manual: ['Get install command', 'Billed by whoever runs the server.'],
         } : {
-            cloud: ['Order server', 'Billed monthly by Lifna. Includes daily server backups kept for 7 days, monitoring and security updates.'],
+            cloud: ['Order server',
+                'Everything included: the server, daily backups kept for 7 days, monitoring, security updates and support. No setup fee, billed monthly by Lifna.'
+            ],
             manual: ['Get install command', 'You pay your provider directly for the server.'],
         };
 
@@ -319,6 +352,8 @@
             text('[data-summary-size]', sizeInfo ? sizeInfo.label : 'Pick a size');
             text('[data-summary-specs]', sizeInfo ? sizeInfo.specs : '');
             text('[data-summary-price]', sizeInfo && sizeInfo.prices[region] !== undefined ? money(sizeInfo.prices[region]) : '—');
+            const lines = sizeInfo ? sizeInfo.breakdown[region] : null;
+            form.querySelectorAll('[data-line]').forEach((el) => el.textContent = lines ? money(lines[el.dataset.line]) : '—');
             text('[data-summary-per]', '/ month');
         };
 

@@ -56,7 +56,7 @@ class ServerCatalogue
      * Regions and sizes on offer. Sizes are x86 machines with at least 4 GB of memory, cheapest first;
      * prices are in pence per month, keyed by region, and include the provider's backups.
      *
-     * @return array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, price_pence: array<string, int>}>}
+     * @return array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}
      *
      * @throws ServerProviderException
      */
@@ -85,8 +85,14 @@ class ServerCatalogue
             if ($prices === []) {
                 continue;
             }
-            $withBackups = 1 + ($this->backupSurchargePercent($provider) / 100);
-            $cost = array_map(fn (string $price): int => (int) round((float) str_replace(',', '', $price) * $withBackups * $rate * 100), $prices);
+            $cost = $costBreakdown = $priceBreakdown = [];
+            foreach ($prices as $region => $price) {
+                $server = (int) round((float) str_replace(',', '', $price) * $rate * 100);
+                $backups = (int) round($server * $this->backupSurchargePercent($provider) / 100);
+                $cost[$region] = $server + $backups;
+                $costBreakdown[$region] = ['server' => $server, 'backups' => $backups];
+                $priceBreakdown[$region] = $this->priceBreakdown($server, $backups);
+            }
             $sizes[] = [
                 'name' => $type['name'],
                 'label' => $type['label'] ?? strtoupper($type['name']),
@@ -96,6 +102,8 @@ class ServerCatalogue
                 'disk_gb' => $type['disk_gb'],
                 'cost_pence' => $cost,
                 'price_pence' => array_map($this->customerPrice(...), $cost),
+                'cost_breakdown' => $costBreakdown,
+                'price_breakdown' => $priceBreakdown,
             ];
         }
         usort($sizes, fn (array $a, array $b): int => (min([PHP_INT_MAX, ...$a['cost_pence']]) <=> min([PHP_INT_MAX, ...$b['cost_pence']])) ?: ($a['cores'] <=> $b['cores']));
@@ -110,7 +118,7 @@ class ServerCatalogue
      * Everything the order form needs: every provider, and the regions and sizes of those that can be
      * ordered. A provider that can't be reached is left out with its error, so the form still renders.
      *
-     * @return array{providers: array<string, array{label: string, icon: string, blurb: string, available: bool}>, options: array<string, array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, price_pence: array<string, int>}>}>, catalogueError: ?string, defaults: array<string, array{location: mixed, server_type: mixed}>}
+     * @return array{providers: array<string, array{label: string, icon: string, blurb: string, available: bool}>, options: array<string, array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}>, catalogueError: ?string, defaults: array<string, array{location: mixed, server_type: mixed}>}
      */
     public function orderForm(): array
     {
@@ -157,6 +165,25 @@ class ServerCatalogue
         $percent = config("lifna.dedicated.backup_surcharge_percent.{$provider}");
 
         return is_numeric($percent) ? (int) $percent : 0;
+    }
+
+    /**
+     * What the customer's monthly price is made of. The server and backups carry Lifna's markup; the
+     * management line is the fixed fee plus the rounding up to a whole pound, so the lines add up to the total.
+     *
+     * @return array{server: int, backups: int, management: int}
+     */
+    public function priceBreakdown(int $serverCostPence, int $backupCostPence): array
+    {
+        $factor = 1 + config()->integer('lifna.dedicated.markup_percent') / 100;
+        $server = (int) round($serverCostPence * $factor);
+        $backups = (int) round($backupCostPence * $factor);
+
+        return [
+            'server' => $server,
+            'backups' => $backups,
+            'management' => $this->customerPrice($serverCostPence + $backupCostPence) - $server - $backups,
+        ];
     }
 
     public function customerPrice(int $costPence): int

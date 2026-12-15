@@ -187,3 +187,20 @@ test('lifna generates its own ssh key once, shows its fingerprint and lets admin
 
     $this->actingAs(User::factory()->create())->get(route('admin.servers.ssh-key'))->assertForbidden();
 });
+
+test('a new pod is named after its role, counting on from the highest live one', function (): void {
+    Server::factory()->create(['name' => 'Shared 1', 'pool' => 'shared', 'status' => 'active']);
+    Server::factory()->create(['name' => 'Shared 4', 'pool' => 'shared', 'status' => 'revoked']);
+    Server::factory()->create(['name' => 'Shared 9', 'pool' => 'shared', 'status' => 'active', 'user_id' => User::factory()->create()->id]);
+
+    expect(Server::suggestName('Shared'))->toBe('Shared 10');
+    $this->actingAs($this->admin)->get(route('admin.servers.create'))
+        ->assertSee('value="Shared 2"', false)
+        ->assertSee('Production 1')
+        ->assertSee('Previews 1');
+
+    $this->actingAs($this->admin)->post(route('admin.servers.store'), [
+        'name' => '', 'provider' => 'hetzner', 'pool' => 'production', 'server_type' => 'cx43', 'location' => 'fsn1',
+    ])->assertRedirect(route('admin.servers'));
+    expect(Server::where('name', 'Production 1')->where('pool', 'production')->exists())->toBeTrue();
+});

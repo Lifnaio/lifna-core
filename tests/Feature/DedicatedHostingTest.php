@@ -90,7 +90,7 @@ test('prices use the day\'s ECB rate, cached, and fall back to the configured ra
     Http::fake(['rates.test/v1/latest*' => Http::response(['base' => 'EUR', 'rates' => ['GBP' => 0.5]])]);
 
     expect(app(App\Services\ExchangeRates::class)->toGbp('EUR'))->toBe(0.5)
-        ->and(app(ServerCatalogue::class)->options('hetzner')['sizes'][0]['cost_pence'])->toBe(['fsn1' => 389]);
+        ->and(app(ServerCatalogue::class)->options('hetzner')['sizes'][0]['cost_pence'])->toBe(['fsn1' => 390]);
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'rates.test/v1/latest') && $request['base'] === 'EUR' && $request['symbols'] === 'GBP');
 
     Cache::forget('lifna.exchange_rate.USD.GBP');
@@ -242,4 +242,36 @@ test('sites are shared by default', function (): void {
     $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])->assertRedirect();
 
     expect(Site::where('slug', 'acme')->sole())->hosting->toBe('shared')->server_id->toBeNull();
+});
+
+test('each customer price breaks down into server, daily backups and lifna management that add up to the total', function (): void {
+    $sizes = app(ServerCatalogue::class)->options('hetzner')['sizes'];
+    $cx33 = collect($sizes)->firstWhere('name', 'cx33');
+
+    expect($cx33['cost_breakdown']['fsn1'])->toBe(['server' => 649, 'backups' => 130])
+        ->and($cx33['price_breakdown']['fsn1'])->toBe(['server' => 1298, 'backups' => 260, 'management' => 2542])
+        ->and($cx33['price_pence']['fsn1'])->toBe(4100);
+    foreach ($sizes as $size) {
+        foreach ($size['price_breakdown'] as $region => $lines) {
+            expect(array_sum($lines))->toBe($size['price_pence'][$region]);
+        }
+    }
+
+    $this->actingAs($this->user)->get(route('servers.create'))
+        ->assertSee('Daily backups, kept 7 days')
+        ->assertSee('Lifna management')
+        ->assertSee('per month, all in')
+        ->assertSee('"management":2542', false);
+});
+
+test('the server name is filled in with the customer\'s next free one, and a blank name gets it too', function (): void {
+    Server::factory()->create(['name' => 'Server 1', 'user_id' => $this->user->id, 'status' => 'active']);
+    Server::factory()->create(['name' => 'Server 7', 'status' => 'active']);
+
+    $this->actingAs($this->user)->get(route('servers.create'))->assertSee('value="Server 2"', false);
+
+    $this->actingAs($this->user)->post(route('servers.store'), [
+        'name' => '', 'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1',
+    ])->assertRedirect(route('servers.index'));
+    expect(Server::where('user_id', $this->user->id)->where('name', 'Server 2')->exists())->toBeTrue();
 });
