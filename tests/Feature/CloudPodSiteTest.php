@@ -86,3 +86,15 @@ test('a Core with Docker keeps creating MariaDB sites without needing a Pod', fu
 
     expect(Site::where('slug', 'acme')->value('db_driver'))->toBe('mariadb');
 });
+
+test('the servers page says a Core without Docker cannot host sites while Pods are off', function (): void {
+    config(['lifna.pod.enabled' => false]);
+    Spatie\Permission\Models\Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+    $admin = User::factory()->create(['account_type' => 'admin']);
+    $admin->assignRole('admin');
+
+    $this->actingAs($admin)->get(route('admin.servers.index'))
+        ->assertOk()
+        ->assertSee("This host can't run sites", false)
+        ->assertDontSee('Until then every site runs on this host');
+});
