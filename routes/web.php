@@ -38,6 +38,7 @@ use App\Http\Controllers\SiteClientTaskController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
+use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 // Marketing site — logged-in users go straight to their dashboard
@@ -133,6 +134,12 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::delete('/teams/{team:slug}/invitations/{invitation}', [Teams\TeamInvitationController::class, 'destroy'])->name('teams.invitations.destroy');
     Route::get('/team-invitations/{token}', [Teams\AcceptTeamInvitationController::class, 'show'])->name('team-invitations.show');
     Route::post('/team-invitations/{token}', [Teams\AcceptTeamInvitationController::class, 'accept'])->name('team-invitations.accept');
+
+    // Workspace: whichever team (or personal space) is selected in the sidebar
+    Route::get('/workspace/members', [WorkspaceController::class, 'members'])->name('workspace.members');
+    Route::get('/workspace/usage', [WorkspaceController::class, 'usage'])->name('workspace.usage');
+    Route::get('/workspace/billing', [WorkspaceController::class, 'billing'])->name('workspace.billing');
+    Route::post('/workspace/billing/portal', [WorkspaceController::class, 'billingPortal'])->middleware('throttle:10,1')->name('workspace.billing.portal');
 
     // Customers' own servers
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');

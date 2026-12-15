@@ -17,6 +17,50 @@
         'billing_required' => 'bg-amber-50 text-amber-700 ring-amber-200',
         default => 'bg-slate-100 text-slate-600 ring-slate-200',
     };
+    $workspaceNav = [
+        [
+            'label' => 'Members',
+            'icon' => 'lucide:users',
+            'href' => route('workspace.members'),
+            'active' => request()->routeIs('workspace.members', 'teams.show', 'teams.create'),
+        ],
+        [
+            'label' => 'Usage and spend',
+            'icon' => 'lucide:chart-column',
+            'href' => route('workspace.usage'),
+            'active' => request()->routeIs('workspace.usage'),
+        ],
+        [
+            'label' => 'Billing',
+            'icon' => 'lucide:credit-card',
+            'href' => route('workspace.billing'),
+            'active' => request()->routeIs('workspace.billing'),
+        ],
+        [
+            'label' => 'Integrations',
+            'icon' => 'lucide:plug',
+            'href' => route('account.show') . '#integrations',
+            'active' => false,
+        ],
+    ];
+    if (config('lifna.pod.enabled')) {
+        $workspaceNav[] = [
+            'label' => 'Hosting',
+            'icon' => 'lucide:server',
+            'href' => route('servers.index'),
+            'active' => request()->routeIs('servers.*'),
+        ];
+    }
+    if (auth()->user()->isAgency()) {
+        array_push(
+            $workspaceNav,
+            ['label' => 'Clients', 'icon' => 'lucide:building-2', 'href' => route('agency.dashboard'), 'active' => request()->routeIs('agency.dashboard')],
+            ['label' => 'Tasks', 'icon' => 'lucide:list-checks', 'href' => route('agency.tasks.index'), 'active' => request()->routeIs('agency.tasks.*')],
+            ['label' => 'Agency markup', 'icon' => 'lucide:tag', 'href' => route('agency.dashboard') . '#markup', 'active' => false],
+            ['label' => 'Payouts', 'icon' => 'lucide:banknote', 'href' => route('agency.dashboard') . '#payouts', 'active' => false],
+        );
+    }
+    $supportActive = request()->routeIs('support.*');
 @endphp
 
 {{-- Logo + project switcher --}}
@@ -252,75 +296,27 @@
 
     @endif
 
-    {{-- Workspace --}}
-    <div>
+    {{-- Workspace: scoped to the team picked in the switcher above --}}
+    <div data-workspace-nav>
         <p class="{{ $sectionLabelClass }}">Workspace</p>
         <div class="space-y-1">
-            @if ($sidebarCurrentTeam)
-                @php($teamActive = request()->routeIs('teams.show'))
-                <a href="{{ route('teams.show', $sidebarCurrentTeam) }}" @if ($teamActive) aria-current="page" @endif
-                    class="{{ $navLinkBase }} {{ $teamActive ? $navLinkActive : $navLinkInactive }}">
-                    <span class="{{ $navIconBase }} {{ $teamActive ? $navIconActive : $navIconInactive }}">
-                        <iconify-icon icon="lucide:users" class="text-lg"></iconify-icon>
+            @foreach ($workspaceNav as $item)
+                <a href="{{ $item['href'] }}" @if ($item['active']) aria-current="page" @endif
+                    class="{{ $navLinkBase }} {{ $item['active'] ? $navLinkActive : $navLinkInactive }}">
+                    <span class="{{ $navIconBase }} {{ $item['active'] ? $navIconActive : $navIconInactive }}">
+                        <iconify-icon icon="{{ $item['icon'] }}" class="text-lg"></iconify-icon>
                     </span>
-                    <span class="truncate">Team members</span>
+                    <span class="truncate">{{ $item['label'] }}</span>
                 </a>
-            @endif
-            @if (auth()->user()->isAgency())
-                @php($agencyActive = request()->routeIs('agency.dashboard'))
-                <a href="{{ route('agency.dashboard') }}" @if ($agencyActive) aria-current="page" @endif
-                    class="{{ $navLinkBase }} {{ $agencyActive ? $navLinkActive : $navLinkInactive }}">
-                    <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $agencyActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
-                    <span class="{{ $navIconBase }} {{ $agencyActive ? $navIconActive : $navIconInactive }}">
-                        <iconify-icon icon="lucide:building-2" class="text-lg"></iconify-icon>
-                    </span>
-                    <span class="truncate">Clients</span>
-                </a>
-                @php($agencyTasksActive = request()->routeIs('agency.tasks.*'))
-                <a href="{{ route('agency.tasks.index') }}" @if ($agencyTasksActive) aria-current="page" @endif
-                    class="{{ $navLinkBase }} {{ $agencyTasksActive ? $navLinkActive : $navLinkInactive }}">
-                    <span aria-hidden="true"
-                        class="{{ $navMarkerBase }} {{ $agencyTasksActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
-                    <span class="{{ $navIconBase }} {{ $agencyTasksActive ? $navIconActive : $navIconInactive }}">
-                        <iconify-icon icon="lucide:list-checks" class="text-lg"></iconify-icon>
-                    </span>
-                    <span class="truncate">Tasks</span>
-                </a>
-                <a href="{{ route('agency.dashboard') }}#markup" class="{{ $navLinkBase }} {{ $navLinkInactive }}">
-                    <span aria-hidden="true" class="{{ $navMarkerBase }} opacity-0 group-hover:opacity-50"></span>
-                    <span class="{{ $navIconBase }} {{ $navIconInactive }}">
-                        <iconify-icon icon="lucide:tag" class="text-lg"></iconify-icon>
-                    </span>
-                    <span class="truncate">Billing &amp; markup</span>
-                </a>
-                <a href="{{ route('agency.dashboard') }}#payouts" class="{{ $navLinkBase }} {{ $navLinkInactive }}">
-                    <span aria-hidden="true" class="{{ $navMarkerBase }} opacity-0 group-hover:opacity-50"></span>
-                    <span class="{{ $navIconBase }} {{ $navIconInactive }}">
-                        <iconify-icon icon="lucide:banknote" class="text-lg"></iconify-icon>
-                    </span>
-                    <span class="truncate">Payouts</span>
-                </a>
-            @endif
-            @if (config('lifna.pod.enabled'))
-                @php($serversActive = request()->routeIs('servers.*'))
-                <a href="{{ route('servers.index') }}" @if ($serversActive) aria-current="page" @endif
-                    class="{{ $navLinkBase }} {{ $serversActive ? $navLinkActive : $navLinkInactive }}">
-                    <span aria-hidden="true"
-                        class="{{ $navMarkerBase }} {{ $serversActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
-                    <span class="{{ $navIconBase }} {{ $serversActive ? $navIconActive : $navIconInactive }}">
-                        <iconify-icon icon="lucide:server" class="text-lg"></iconify-icon>
-                    </span>
-                    <span class="truncate">Your servers</span>
-                </a>
-            @endif
-            @php($supportActive = request()->routeIs('support.*'))
+            @endforeach
+        </div>
+        <div class="mt-5">
             <a href="{{ route('support.index') }}" @if ($supportActive) aria-current="page" @endif
                 class="{{ $navLinkBase }} {{ $supportActive ? $navLinkActive : $navLinkInactive }}">
-                <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $supportActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                 <span class="{{ $navIconBase }} {{ $supportActive ? $navIconActive : $navIconInactive }}">
                     <iconify-icon icon="lucide:life-buoy" class="text-lg"></iconify-icon>
                 </span>
-                <span class="truncate">Support</span>
+                <span class="truncate">Help and support</span>
             </a>
         </div>
     </div>

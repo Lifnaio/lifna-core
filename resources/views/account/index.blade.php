@@ -57,7 +57,7 @@
             </form>
         </x-card>
 
-        <x-card title="GitHub" subtitle="Import private repositories without pasting access tokens into each site.">
+        <x-card id="integrations" class="scroll-mt-6" title="GitHub" subtitle="Import private repositories without pasting access tokens into each site.">
             @if ($user->hasGithubConnection())
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div class="flex items-center gap-3 min-w-0">
