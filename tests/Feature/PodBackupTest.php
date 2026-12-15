@@ -107,8 +107,8 @@ beforeEach(function (): void {
             $result = ['database_path' => '/var/www/html/db/drupal.sqlite'];
             foreach ($params['uploads'] as $kind => $upload) {
                 $sealed = podSeal($payloads[$kind], $params['key_id']);
-                expect(base64_decode($params['key']))->toBe(app(BackupArchiveCryptor::class)->podArchiveKey($params['key_id']));
-                Storage::disk('s3')->put(ltrim((string) parse_url($upload['url'], PHP_URL_PATH), '/'), $sealed);
+                expect(base64_decode((string) $params['key']))->toBe(app(BackupArchiveCryptor::class)->podArchiveKey($params['key_id']));
+                Storage::disk('s3')->put(ltrim((string) parse_url((string) $upload['url'], PHP_URL_PATH), '/'), $sealed);
                 $result[$kind] = ['bytes' => strlen($sealed) + $this->sizeSkew, 'sha256' => hash('sha256', $sealed)];
             }
 

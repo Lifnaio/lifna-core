@@ -51,7 +51,7 @@ class BackupTransferUrls
         );
         $headers = [];
         foreach ($request->getHeaders() as $name => $values) {
-            if (strcasecmp($name, 'host') !== 0) {
+            if (strcasecmp((string) $name, 'host') !== 0) {
                 $headers[$name] = implode(', ', $values);
             }
         }
