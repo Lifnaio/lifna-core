@@ -53,9 +53,9 @@
             <x-card title="Response time" subtitle="95th percentile per hour. Hover a bar for the hour's numbers.">
                 <x-slot:actions>
                     <div class="flex items-center gap-3 text-xs text-slate-500">
-                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-purple-600"></span>Under 800 ms</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-amber-500"></span>Slow</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-red-500"></span>Over 2 s</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-purple-300"></span>Under 800 ms</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-purple-600"></span>800 ms to 2 s</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-purple-900"></span>Over 2 s</span>
                     </div>
                 </x-slot:actions>
                 @include('environments.partials.performance-bars', ['series' => $summary['series'], 'height' => 'h-40'])
@@ -87,8 +87,8 @@
                                         </td>
                                         <td @class([
                                             'px-3 py-2.5 text-right tabular-nums font-semibold',
-                                            'text-red-600' => $route['avg_ms'] >= 2000,
-                                            'text-amber-700' => $route['avg_ms'] >= 800 && $route['avg_ms'] < 2000,
+                                            'text-purple-900' => $route['avg_ms'] >= 2000,
+                                            'text-purple-700' => $route['avg_ms'] >= 800 && $route['avg_ms'] < 2000,
                                             'text-slate-900' => $route['avg_ms'] < 800,
                                         ])>{{ $fmt($route['avg_ms']) }}</td>
                                         <td class="px-3 py-2.5 text-right tabular-nums text-slate-600">{{ $fmt($route['max_ms']) }}</td>

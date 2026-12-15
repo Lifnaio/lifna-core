@@ -9,7 +9,7 @@
         @php
             $p95 = $point['p95_ms'];
             $barHeight = $p95 && $peak > 0 ? max(6, (int) round(($p95 / $peak) * 100)) : 3;
-            $tone = $p95 === null ? 'bg-slate-200' : ($p95 >= 2000 ? 'bg-red-500' : ($p95 >= 800 ? 'bg-amber-500' : 'bg-purple-600'));
+            $tone = $p95 === null ? 'bg-slate-200' : ($p95 >= 2000 ? 'bg-purple-900' : ($p95 >= 800 ? 'bg-purple-600' : 'bg-purple-300'));
         @endphp
         <div class="flex h-full flex-1 items-end"
             title="{{ $point['hour']->timezone(config('app.timezone'))->format('D j M, H:00') }} · {{ $p95 === null ? 'no requests' : 'p95 ' . \App\Services\PerformanceService::formatDuration($p95) . ' · ' . number_format($point['requests']) . ' requests' }}">
