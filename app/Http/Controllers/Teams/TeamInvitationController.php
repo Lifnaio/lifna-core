@@ -22,7 +22,7 @@ class TeamInvitationController extends Controller
         ]);
 
         try {
-            $invitation = $invitations->invite($team, $request->user(), $data['email'], TeamRole::from($data['role']));
+            $invitation = $invitations->invite($team, $this->signedInUser($request), $data['email'], TeamRole::from($data['role']));
         } catch (InvalidArgumentException $e) {
             return back()->withErrors(['email' => $e->getMessage()])->withInput();
         }
@@ -33,7 +33,7 @@ class TeamInvitationController extends Controller
     public function resend(Request $request, Team $team, TeamInvitation $invitation, TeamInvitationService $invitations): RedirectResponse
     {
         abort_unless($invitation->team_id === $team->id, 404);
-        $invitations->resend($invitation, $request->user());
+        $invitations->resend($invitation, $this->signedInUser($request));
 
         return back()->with('success', "Invitation sent to {$invitation->email} again.");
     }
@@ -41,7 +41,7 @@ class TeamInvitationController extends Controller
     public function destroy(Request $request, Team $team, TeamInvitation $invitation, TeamInvitationService $invitations): RedirectResponse
     {
         abort_unless($invitation->team_id === $team->id, 404);
-        $invitations->revoke($invitation, $request->user());
+        $invitations->revoke($invitation, $this->signedInUser($request));
 
         return back()->with('success', "Cancelled the invitation to {$invitation->email}.");
     }

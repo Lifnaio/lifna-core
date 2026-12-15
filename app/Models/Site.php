@@ -181,6 +181,7 @@ class Site extends Model
         return $this->belongsTo(Agency::class);
     }
 
+    /** @return BelongsTo<Team, $this> */
     public function team(): BelongsTo
     {
         return $this->belongsTo(Team::class);
