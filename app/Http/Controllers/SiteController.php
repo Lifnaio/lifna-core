@@ -174,7 +174,7 @@ class SiteController extends Controller
             'git_develop_branch' => ($validated['git_develop_branch'] ?? null) ?: 'develop',
             'drupal_package' => $validated['type'] === 'new' ? ($validated['drupal_package'] ?? 'drupal/cms') : 'drupal/cms',
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
-            'db_driver' => $this->placement->databaseDriverForNewSites(),
+            'db_driver' => $this->placement->databaseDriverForNewSites($validated['type']),
             'status' => 'provisioning',
             'billing_status' => 'free',
             'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),

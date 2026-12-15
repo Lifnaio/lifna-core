@@ -19,30 +19,35 @@ class PodPlacementService
 
     /**
      * Why a new site can't be created on this Core, or null when it can. A Core without Docker
-     * (Laravel Cloud) can only host sites on Pods, and Pods can't run git-based sites yet.
+     * (Laravel Cloud) can only host sites on Pods, and git-based sites need a Pod whose agent can
+     * fetch repositories and run MariaDB.
      */
     public function newSiteRefusal(string $type): ?string
     {
         if (LocalDocker::enabled()) {
             return null;
         }
-        if ($type !== 'new') {
-            return 'Sites from a git repository can\'t be hosted yet. Start from a Drupal starter instead.';
-        }
-        if (! $this->hasRoomForNewSites()) {
-            return 'No server is ready to host new sites yet. An administrator needs to add a Pod on the Servers page.';
+        $required = $this->pods->requiredCapabilities($type, $this->databaseDriverForNewSites($type));
+        if ($this->hasRoomForNewSites(['environment.ensure@1'])) {
+            return $this->hasRoomForNewSites($required)
+                ? null
+                : 'Sites from a git repository can\'t be hosted yet. Start from a Drupal starter instead.';
         }
 
-        return null;
+        return 'No server is ready to host new sites yet. An administrator needs to add a Pod on the Servers page.';
     }
 
-    /** Pods don't run MariaDB yet, so sites on a Core without Docker start on SQLite. */
-    public function databaseDriverForNewSites(): string
+    /**
+     * Starter sites on a Core without Docker stay on SQLite, which the Pod scaffolds without a
+     * sidecar. Existing projects get MariaDB, because their code and database dumps assume MySQL.
+     */
+    public function databaseDriverForNewSites(string $type = 'new'): string
     {
-        return LocalDocker::enabled() ? 'mariadb' : 'sqlite';
+        return LocalDocker::enabled() || $type !== 'new' ? 'mariadb' : 'sqlite';
     }
 
-    private function hasRoomForNewSites(): bool
+    /** @param  list<string>  $capabilities */
+    private function hasRoomForNewSites(array $capabilities): bool
     {
         return config('lifna.pod.enabled')
             && Server::where('provider', '!=', 'local')
@@ -52,7 +57,7 @@ class PodPlacementService
                 ->whereNull('agency_id')
                 ->whereIn('pool', ['production', 'shared'])
                 ->get()
-                ->contains(fn (Server $server): bool => in_array('environment.ensure@1', $server->capabilities ?? [], true));
+                ->contains(fn (Server $server): bool => $server->hasCapabilities($capabilities));
     }
 
     public function choose(Environment $env): ?Server
@@ -71,7 +76,7 @@ class PodPlacementService
             ->withCount('environments')
             ->get()
             ->filter(fn (Server $server): bool => $server->acceptsSite($site)
-                && in_array('environment.ensure@1', $server->capabilities ?? [], true));
+                && $server->hasCapabilities($this->pods->requiredCapabilitiesFor($site)));
 
         // A customer's own Pod comes first, then the role made for this kind of environment,
         // then whichever has the fewest environments and the most free memory.

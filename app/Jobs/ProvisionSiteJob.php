@@ -60,10 +60,11 @@ class ProvisionSiteJob implements ShouldQueue
             $prodEnv = $environmentService->createProductionEnvironment($site);
             $action->progress(75, "Production environment ready at {$prodEnv->url}.");
 
-            // A Pod scaffolds the starter, writes its settings and waits for it to be healthy when it
-            // creates the environment, and Pods can't run Composer for a deploy yet.
+            // A Pod scaffolds the starter or clones the repository and runs composer install, writes
+            // the settings and waits for it to be healthy when it creates the environment, and Pods
+            // can't run a deploy yet.
             $onPod = $prodEnv->server instanceof \App\Models\Server && ! $prodEnv->server->isLocal();
-            if ($onPod && $site->type === 'new') {
+            if ($onPod) {
                 $action->skipStep('deploy');
             } else {
                 $action->startStep('deploy', 85, 'Running initial deploy…');

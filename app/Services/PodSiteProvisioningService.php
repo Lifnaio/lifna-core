@@ -12,17 +12,25 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Runs environment operations on the Pod that hosts the environment, through signed Pod jobs.
- * Only the lifecycle and drush are supported so far; everything else stops with
+ * The lifecycle (including cloning git sites and their MariaDB) and drush are supported so far; everything else stops with
  * ServerExecutionUnavailableException rather than falling back to Core's own Docker.
  */
 class PodSiteProvisioningService extends SiteProvisioningService
 {
     private const int ENSURE_WAIT_SECONDS = 900;
 
+    public const string ENSURE = 'environment.ensure@1';
+
+    public const string GIT_FETCH = 'git.fetch@1';
+
+    public const string DATABASE = 'database.ensure@1';
+
     public function __construct(
         private readonly PodJobRunner $runner,
         private readonly RealSiteProvisioningService $spec,
         private readonly SiteSettingsGenerator $settings,
+        private readonly TenantGitMirror $mirror,
+        private readonly GitHubService $github,
     ) {}
 
     public function provisionSite(Site $site): bool
@@ -32,7 +40,12 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function createEnvironment(Site $site, Environment $env): bool
     {
+        $server = $this->serverOf($env);
         $refusal = $this->unsupportedSiteReason($site);
+        // Every Pod agent has offered environment.ensure, so only the later operations are checked.
+        if ($refusal === null && ! $server->hasCapabilities(array_values(array_diff($this->requiredCapabilitiesFor($site), [self::ENSURE])))) {
+            $refusal = "Pod {$server->name} needs an agent update to host this site. Re-run the Pod installer, then retry.";
+        }
         $spec = $this->spec->runtimeSpec($site, $env);
         foreach ($spec['env'] as $key => $value) {
             if ($refusal === null && preg_match('/[\r\n\0]/', $value) === 1) {
@@ -40,18 +53,41 @@ class PodSiteProvisioningService extends SiteProvisioningService
             }
         }
         if ($refusal !== null) {
-            $env->update(['status' => 'failed', 'health_message' => $refusal]);
-
-            return false;
+            return $this->failEnvironment($env, $refusal);
         }
 
         $env->update(['health_message' => null]);
-        $run = $this->runner->run($this->serverOf($env), 'environment.ensure', $this->runtimeParams($site, $env, $spec + ['wait_seconds' => self::ENSURE_WAIT_SECONDS]), $env, self::ENSURE_WAIT_SECONDS + 300);
-        if (! $run['success']) {
-            $env->update(['status' => 'failed', 'health_message' => substr((string) $run['error'], 0, 4000)]);
-            Log::error('[POD] Environment create failed', ['environment' => $env->id, 'job' => $run['job']->job_id]);
+        if ($site->usesMariadb()) {
+            $run = $this->runner->run($server, 'database.ensure', $this->databaseParams($site, $env), $env, 300);
+            if (! $run['success']) {
+                return $this->failEnvironment($env, 'Could not start the database: ' . $run['error'], $run);
+            }
+        }
 
-            return false;
+        $git = null;
+        if (filled($site->git_remote_url)) {
+            $token = $this->gitTokenFor($site);
+            if ($site->type === 'github' && blank($token)) {
+                return $this->failEnvironment($env, 'GitHub token missing. Reconnect GitHub and retry provisioning.');
+            }
+            $mirror = $this->mirror->volumeFor($spec['volume']);
+            $url = TenantGitMirror::remoteUrl($site);
+            $run = $this->runner->run($server, 'git.fetch', [
+                'site' => $site->slug,
+                'volume' => $mirror,
+                'image' => $spec['image'],
+                'url' => $url,
+                'token' => (string) $token,
+            ], $env, 600);
+            if (! $run['success']) {
+                return $this->failEnvironment($env, 'Could not fetch the git repository: ' . $run['error'], $run);
+            }
+            $git = ['mirror_volume' => $mirror, 'url' => $url, 'branch' => $env->branch ?: $site->git_default_branch];
+        }
+
+        $run = $this->runner->run($server, 'environment.ensure', $this->runtimeParams($site, $env, $spec + ['wait_seconds' => self::ENSURE_WAIT_SECONDS, 'git' => $git]), $env, self::ENSURE_WAIT_SECONDS + 300);
+        if (! $run['success']) {
+            return $this->failEnvironment($env, (string) $run['error'], $run);
         }
 
         $docroot = $run['result']['docroot'] ?? null;
@@ -62,6 +98,27 @@ class PodSiteProvisioningService extends SiteProvisioningService
         ]);
 
         return true;
+    }
+
+    /**
+     * Operations a Pod must offer to host the site: git sites need the repository fetched into
+     * a mirror, MariaDB sites need the database sidecar.
+     *
+     * @return list<string>
+     */
+    public function requiredCapabilities(string $type, string $dbDriver): array
+    {
+        return array_values(array_filter([
+            self::ENSURE,
+            $type !== 'new' ? self::GIT_FETCH : null,
+            $dbDriver === 'mariadb' ? self::DATABASE : null,
+        ]));
+    }
+
+    /** @return list<string> */
+    public function requiredCapabilitiesFor(Site $site): array
+    {
+        return $this->requiredCapabilities(filled($site->git_remote_url) ? 'git' : 'new', (string) $site->db_driver);
     }
 
     /** @return array<mixed> */
@@ -95,7 +152,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         $run = $this->runner->run($this->serverOf($env), 'resources.remove', [
             'site' => $this->siteOf($env)->slug,
             'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env)],
-            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env)],
+            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
         ], $env, 300);
         if (! $run['success']) {
             Log::error('[POD] Environment delete failed', ['environment' => $env->id, 'error' => $run['error']]);
@@ -118,8 +175,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
             }
             $run = $this->runner->run($server, 'resources.remove', [
                 'site' => $site->slug,
-                'containers' => ['lifna-' . $site->slug . '-redis'],
-                'volumes' => [],
+                'containers' => ['lifna-' . $site->slug . '-redis', 'lifna-' . $site->slug . '-db'],
+                'volumes' => $site->usesMariadb() ? [$this->mariadbVolumeName($site)] : [],
             ], null, 300);
             $ok = $ok && $run['success'];
         }
@@ -360,14 +417,67 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function unsupportedSiteReason(Site $site): ?string
     {
-        if (filled($site->git_remote_url)) {
-            return 'Sites deployed from git cannot run on a Pod yet.';
-        }
-        if ($site->usesMariadb()) {
-            return 'Sites using MariaDB cannot run on a Pod yet.';
+        if (filled($site->git_remote_url) && ! str_starts_with(TenantGitMirror::remoteUrl($site), 'https://')) {
+            return 'Pods can only fetch git repositories over https.';
         }
 
         return null;
+    }
+
+    /**
+     * Same names and credentials as Core's own MariaDB sidecar, so an environment keeps its
+     * database settings whichever host runs it.
+     *
+     * @return array<string, mixed>
+     */
+    private function databaseParams(Site $site, Environment $env): array
+    {
+        if (! $site->getDbRootPasswordDecrypted()) {
+            $site->update(['db_root_password' => bin2hex(random_bytes(24))]);
+        }
+        $slug = (string) preg_replace('/[^a-z0-9_]/', '_', (string) $env->slug);
+        $env->db_name = $env->db_name ?: 'drupal_' . $slug;
+        $env->db_user = $env->db_user ?: 'drupal_' . substr($slug, 0, 14);
+        if (! $env->getDbPasswordDecrypted()) {
+            $env->db_password = bin2hex(random_bytes(20));
+        }
+        $env->save();
+
+        return [
+            'site' => $site->slug,
+            'container' => 'lifna-' . $site->slug . '-db',
+            'volume' => $this->mariadbVolumeName($site),
+            'network' => 'lifna-' . $site->slug . '-net',
+            'image' => config()->string('lifna.mariadb.image', 'mariadb:11'),
+            'root_password' => $site->getDbRootPasswordDecrypted(),
+            'database' => $env->db_name,
+            'user' => $env->db_user,
+            'password' => $env->getDbPasswordDecrypted(),
+            'wait_seconds' => 120,
+        ];
+    }
+
+    private function mariadbVolumeName(Site $site): string
+    {
+        return 'lifna-' . $site->slug . '-db-' . $site->id . '-data';
+    }
+
+    private function gitTokenFor(Site $site): ?string
+    {
+        if ($site->git_provider === 'github' || $site->type === 'github') {
+            return $this->github->siteToken($site, readOnly: true);
+        }
+
+        return $site->getGitTokenDecrypted() ?: null;
+    }
+
+    /** @param  array{job: \App\Models\PodJob}|null  $run */
+    private function failEnvironment(Environment $env, string $message, ?array $run = null): bool
+    {
+        $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);
+        Log::error('[POD] Environment create failed', ['environment' => $env->id, 'job' => $run['job']->job_id ?? null, 'error' => $message]);
+
+        return false;
     }
 
     /**

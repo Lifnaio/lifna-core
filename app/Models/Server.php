@@ -95,6 +95,12 @@ class Server extends Model
         return $this->user_id !== null || $this->agency_id !== null;
     }
 
+    /** @param  list<string>  $capabilities */
+    public function hasCapabilities(array $capabilities): bool
+    {
+        return array_diff($capabilities, $this->capabilities ?? []) === [];
+    }
+
     public function acceptsSite(Site $site): bool
     {
         if ($this->user_id !== null) {
