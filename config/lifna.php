@@ -280,6 +280,9 @@ return [
         // "bunny" makes Lifna add each environment's hostname to Bunny DNS, pointing at its Pod, and remove it again.
         // Uses LIFNA_BUNNY_API_KEY; the domain's zone must be hosted in Bunny DNS.
         'dns' => env('LIFNA_POD_DNS', 'none'),
+        // Domain for sites that run on Pods, e.g. lifna.site, so they can move off LIFNA_DOMAIN while older
+        // hosts keep it. Empty means Pod sites use LIFNA_DOMAIN too.
+        'domain' => env('LIFNA_POD_DOMAIN'),
         'dns_ttl' => (int) env('LIFNA_POD_DNS_TTL', 300),
     ],
 

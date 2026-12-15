@@ -148,7 +148,7 @@ class DomainVerifier
             return $site->bunnyDnsTarget();
         }
 
-        return $site->slug . '.' . config('lifna.domain');
+        return $site->slug . '.' . $site->siteDomain();
     }
 
     private function hasBunnyEdgeAddress(string $domain): bool
@@ -195,7 +195,7 @@ class DomainVerifier
         }
 
         // The env's URL host is the natural CNAME target (it's already the *.lifna.io subdomain).
-        $expected = parse_url($env->url, PHP_URL_HOST) ?: ($env->slug . '.' . $env->site->slug . '.' . config('lifna.domain'));
+        $expected = parse_url($env->url, PHP_URL_HOST) ?: ($env->slug . '.' . $env->site->slug . '.' . ($env->site instanceof Site ? $env->site->siteDomain() : config('lifna.domain')));
         $domain = $env->custom_domain;
         $error = null;
         $status = 'failed';

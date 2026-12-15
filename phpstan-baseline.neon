@@ -3811,12 +3811,6 @@ parameters:
 			path: app/Services/RealSiteProvisioningService.php
 
 		-
-			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:domainFor\(\) should return string but returns mixed\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/RealSiteProvisioningService.php
-
-		-
 			message: '#^Method App\\Services\\RealSiteProvisioningService\:\:domainFromHost\(\) should return string but returns mixed\.$#'
 			identifier: return.type
 			count: 2

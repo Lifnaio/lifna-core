@@ -91,7 +91,7 @@ class PodDns
     private function locate(string $host): array
     {
         $host = strtolower(rtrim($host, '.'));
-        $domain = collect([config('lifna.domain'), config('lifna.test_site_domain')])
+        $domain = collect([config('lifna.domain'), config('lifna.test_site_domain'), config('lifna.pod.domain')])
             ->filter(fn ($d): bool => is_string($d) && $d !== '' && str_ends_with($host, '.' . strtolower($d)))
             ->sortByDesc(fn (string $d): int => strlen($d))
             ->first();

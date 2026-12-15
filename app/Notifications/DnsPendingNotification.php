@@ -22,7 +22,7 @@ class DnsPendingNotification extends Notification
     {
         $target = $this->site->hasBunnyCdn() && $this->site->bunnyDnsTarget()
             ? $this->site->bunnyDnsTarget()
-            : $this->site->slug . '.' . config('lifna.domain');
+            : $this->site->slug . '.' . $this->site->siteDomain();
 
         return (new MailMessage)
             ->subject("[Lifna] DNS not yet pointed — {$this->site->custom_domain}")

@@ -2397,9 +2397,15 @@ SH,
 
     private function domainFor(Environment $env): string
     {
-        return $env->type === 'update'
-            ? config('lifna.test_site_domain', 'lifna.site')
-            : config('lifna.domain');
+        if ($env->type === 'update') {
+            return config()->string('lifna.test_site_domain', 'lifna.site');
+        }
+        $podDomain = config('lifna.pod.domain');
+        if (is_string($podDomain) && $podDomain !== '' && $env->server !== null && ! $env->server->isLocal()) {
+            return $podDomain;
+        }
+
+        return config()->string('lifna.domain');
     }
 
     private function urlFor(string $host): string
@@ -2417,6 +2423,10 @@ SH,
 
         if (str_ends_with($host, '.' . $testSiteDomain)) {
             return $testSiteDomain;
+        }
+        $podDomain = config('lifna.pod.domain');
+        if (is_string($podDomain) && $podDomain !== '' && str_ends_with($host, '.' . $podDomain)) {
+            return $podDomain;
         }
 
         return config('lifna.domain');

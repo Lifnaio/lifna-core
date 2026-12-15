@@ -25,7 +25,9 @@ beforeEach(function (): void {
     $this->records = [];
     $this->putStatus = 201;
     Http::fake([
-        'api.bunny.test/dnszone?*' => Http::response(['Items' => [['Id' => 5, 'Domain' => 'other.io'], ['Id' => 7, 'Domain' => 'lifna.io']]]),
+        'api.bunny.test/dnszone?*' => Http::response(['Items' => [['Id' => 5, 'Domain' => 'other.io'], ['Id' => 7, 'Domain' => 'lifna.io'], ['Id' => 8, 'Domain' => 'lifna.site']]]),
+        'api.bunny.test/dnszone/8' => fn () => Http::response(['Id' => 8, 'Records' => [['Id' => 1, 'Type' => 0, 'Name' => '*', 'Value' => '46.224.189.45']]]),
+        'api.bunny.test/dnszone/8/records' => Http::response(['Id' => 2], 201),
         'api.bunny.test/dnszone/7' => fn () => Http::response(['Id' => 7, 'Records' => $this->records]),
         'api.bunny.test/dnszone/7/records' => fn () => Http::response(['Id' => 99], $this->putStatus),
         'api.bunny.test/dnszone/7/records/*' => Http::response([], 204),
@@ -114,4 +116,26 @@ test('creating a pod environment points its hostname at the pod before starting 
     $this->records = [['Id' => 11, 'Type' => 0, 'Name' => 'acme', 'Value' => '203.0.113.10']];
     app(SiteProvisioningService::class)->deleteEnvironment($env->fresh());
     Http::assertSent(fn (Request $r): bool => $r->method() === 'DELETE' && str_ends_with($r->url(), '/records/11'));
+});
+
+test('with a pod domain, sites on pods get hostnames under it while other sites keep lifna_domain', function (): void {
+    config(['lifna.pod.domain' => 'lifna.site', 'lifna.test_site_domain' => 'lifna.site']);
+    $local = Server::factory()->create(['slug' => 'local-host', 'provider' => 'local']);
+    $podSite = Site::factory()->create(['slug' => 'acme']);
+    $podEnv = Environment::factory()->for($podSite)->create(['slug' => 'pr-4', 'type' => 'preview', 'server_id' => $this->previews->id]);
+    $oldSite = Site::factory()->create(['slug' => 'legacy']);
+    $oldEnv = Environment::factory()->for($oldSite)->create(['slug' => 'main', 'type' => 'production', 'server_id' => $local->id]);
+    $spec = app(App\Services\RealSiteProvisioningService::class);
+
+    expect($spec->runtimeSpec($podSite, $podEnv)['url'])->toBe('https://pr-4.acme.lifna.site')
+        ->and($spec->runtimeSpec($oldSite, $oldEnv)['url'])->toBe('https://legacy.lifna.io')
+        ->and($podSite->fresh()->default_domain_url)->toBe('https://acme.lifna.site')
+        ->and($podSite->fresh()->develop_url)->toBe('https://develop.acme.lifna.site')
+        ->and($oldSite->fresh()->default_domain_url)->toBe('https://legacy.lifna.io');
+
+    Cache::forget('lifna.pod_dns.zone.lifna.site');
+
+    expect(app(PodDns::class)->point('pr-4.acme.lifna.site', $this->previews))->toBeTrue();
+    Http::assertSent(fn (Request $r): bool => $r->method() === 'PUT' && $r->url() === 'https://api.bunny.test/dnszone/8/records' && $r['Name'] === 'pr-4.acme' && $r['Value'] === '203.0.113.20');
+    Http::assertNotSent(fn (Request $r): bool => $r->method() === 'DELETE');
 });
