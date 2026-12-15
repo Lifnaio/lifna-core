@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\ProvisionSiteJob;
 use App\Models\Environment;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\User;
@@ -14,6 +15,7 @@ use App\Services\EnvFileParser;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
+use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\PodPlacementService;
 use App\Services\ResendDomainService;
 use App\Services\SiteProvisioningService;
@@ -30,6 +32,7 @@ class SiteController extends Controller
         private readonly BillingService $billingService,
         private readonly GitHubService $github,
         private readonly PodPlacementService $placement,
+        private readonly ServerCatalogue $catalogue,
     ) {}
 
     public function index(Request $request, CurrentTeam $currentTeam)
@@ -67,7 +70,28 @@ class SiteController extends Controller
             'githubInstallUrl' => $this->github->installUrl(),
             'phpVersions' => Site::phpVersionsForNewSites(),
             'starters' => Site::starters(),
+            'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'dedicatedServers' => Server::where('user_id', auth()->id())
+                ->where('status', '!=', 'revoked')
+                ->withCount('environments')
+                ->orderBy('name')
+                ->get(),
+            'dedicatedFromPence' => $this->dedicatedFromPence(),
         ]);
+    }
+
+    /** The cheapest dedicated server a customer can order today, to show next to the shared price. */
+    private function dedicatedFromPence(): ?int
+    {
+        if (! config('lifna.pod.enabled')) {
+            return null;
+        }
+        $prices = collect($this->catalogue->orderForm()['options'])
+            ->flatMap(fn (array $offer): array => $offer['sizes'])
+            ->flatMap(fn (array $size): array => array_values($size['price_pence']));
+        $cheapest = $prices->min();
+
+        return is_int($cheapest) ? $cheapest : null;
     }
 
     public function store(Request $request, CurrentTeam $currentTeam)
@@ -95,9 +119,21 @@ class SiteController extends Controller
             'git_develop_branch' => ['nullable', 'string', 'max:100'],
             'drupal_package' => ['nullable', Rule::in(array_keys(Site::starters()))],
             'php_version' => ['nullable', Rule::in(Site::phpVersionsForNewSites())],
+            'hosting' => ['nullable', Rule::in(['shared', 'dedicated'])],
+            'server_id' => ['nullable', 'required_if:hosting,dedicated', 'integer'],
         ]);
 
-        $refusal = $this->placement->newSiteRefusal($validated['type']);
+        $dedicated = null;
+        if (($validated['hosting'] ?? 'shared') === 'dedicated') {
+            $dedicated = config('lifna.pod.enabled')
+                ? Server::whereKey($validated['server_id'])->where('user_id', $user->id)->where('status', '!=', 'revoked')->first()
+                : null;
+            if (! $dedicated instanceof Server) {
+                return back()->withInput()->withErrors(['server_id' => 'Choose one of your servers.']);
+            }
+        }
+
+        $refusal = $this->placement->newSiteRefusal($validated['type'], $dedicated);
         if ($refusal !== null) {
             return back()->withInput()->withErrors(['starter' => $refusal]);
         }
@@ -165,6 +201,8 @@ class SiteController extends Controller
             'name' => $validated['name'],
             'slug' => $validated['slug'],
             'type' => $validated['type'],
+            'hosting' => $dedicated instanceof Server ? 'dedicated' : 'shared',
+            'server_id' => $dedicated?->id,
             'git_remote_url' => $gitRemoteUrl,
             'git_provider' => $validated['type'] !== 'new' ? $validated['type'] : null,
             'git_token' => $gitToken,

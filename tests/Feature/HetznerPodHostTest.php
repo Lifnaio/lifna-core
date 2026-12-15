@@ -30,6 +30,8 @@ function fakeHetznerCreate(): void
                 'public_net' => ['ipv4' => ['ip' => '203.0.113.10'], 'ipv6' => ['ip' => '2001:db8::/64']],
             ],
         ], 201),
+        'api.hetzner.test/v1/ssh_keys*' => Http::response(['ssh_keys' => [['id' => 99, 'name' => 'lifna-cloud']]]),
+        'api.hetzner.test/v1/servers/4242/actions/enable_backup' => Http::response(['action' => ['id' => 2]], 201),
     ]);
 }
 
@@ -49,12 +51,12 @@ test('creating a hetzner pod sends cloud-init that enrols it with a single-use t
     Http::assertSent(function (Request $request) use ($server): bool {
         $data = $request->data();
 
-        return $request->method() === 'POST'
+        return $request->method() === 'POST' && str_ends_with($request->url(), '/servers')
             && $request->hasHeader('Authorization', 'Bearer hcloud-test-token')
             && $data['name'] === 'lifna-pod-falkenstein'
             && $data['server_type'] === 'cx43'
             && $data['image'] === 'ubuntu-24.04'
-            && $data['ssh_keys'] === ['ops-laptop', 'ci']
+            && $data['ssh_keys'] === [99, 'ops-laptop', 'ci']
             && $data['labels']['lifna-server-id'] === (string) $server->id
             && str_starts_with((string) $data['user_data'], '#cloud-config')
             && str_contains((string) $data['user_data'], 'lifnaio/lifna-pod/v0.1.0/deploy/install.sh')
@@ -64,7 +66,10 @@ test('creating a hetzner pod sends cloud-init that enrols it with a single-use t
 });
 
 test('a failed hetzner call leaves no server behind', function (): void {
-    Http::fake(['api.hetzner.test/v1/servers' => Http::response(['error' => ['code' => 'resource_limit_exceeded', 'message' => 'server limit reached']], 403)]);
+    Http::fake([
+        'api.hetzner.test/v1/ssh_keys*' => Http::response(['ssh_keys' => [['id' => 99, 'name' => 'lifna-cloud']]]),
+        'api.hetzner.test/v1/servers' => Http::response(['error' => ['code' => 'resource_limit_exceeded', 'message' => 'server limit reached']], 403),
+    ]);
 
     expect(fn () => app(PodHostService::class)->create('hetzner', 'Too Many'))
         ->toThrow(ServerProviderException::class, 'server limit reached');

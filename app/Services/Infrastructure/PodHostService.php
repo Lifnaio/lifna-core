@@ -23,25 +23,70 @@ class PodHostService
     {
         return match ($provider) {
             'hetzner' => app(HetznerCloudProvider::class),
+            'digitalocean' => app(DigitalOceanProvider::class),
             default => throw new ServerProviderException("Lifna cannot create servers at provider {$provider}; install the agent by hand instead."),
         };
     }
 
-    /** @param array{server_type?: string, location?: string} $options */
+    /** @param array{server_type?: string, location?: string, backups?: bool} $options */
     public function create(string $provider, string $name, string $pool = 'shared', ?int $agencyId = null, array $options = []): Server
     {
-        $coreUrl = $this->coreUrl();
-        $driver = $this->providerFor($provider);
+        $this->coreUrl();
+        $this->providerFor($provider);
         $server = $this->enrolment->register($name, $pool, $agencyId, $provider);
-        $token = $this->enrolment->issueToken($server);
 
         try {
-            $created = $driver->createServer($server, $this->cloudInit->render($coreUrl, $token, config()->string('lifna.pod.agent_version')), $options);
+            $this->launch($server, $options);
         } catch (\Throwable $e) {
             // Nothing exists at the provider, so leave no half-registered server behind.
             $server->delete();
             throw $e;
         }
+
+        return $server;
+    }
+
+    /**
+     * Records a customer's order for a dedicated server. Nothing is created at the provider until
+     * an operator approves it, so an order alone never costs Lifna anything.
+     */
+    public function order(string $provider, string $name, string $serverType, string $location, int $monthlyPricePence, ?int $userId, ?int $agencyId = null): Server
+    {
+        $this->providerFor($provider);
+        $server = $this->enrolment->register($name, 'shared', $agencyId, $provider);
+        $server->update([
+            'user_id' => $agencyId === null ? $userId : null,
+            'provider_server_type' => $serverType,
+            'provider_location' => $location,
+            'ordered_at' => now(),
+            'monthly_price_pence' => $monthlyPricePence,
+        ]);
+        Log::info('Dedicated server ordered', ['server' => $server->slug, 'provider' => $provider, 'type' => $serverType, 'location' => $location]);
+
+        return $server;
+    }
+
+    public function approve(Server $server): Server
+    {
+        if (! $server->isAwaitingApproval()) {
+            throw new ServerProviderException("{$server->name} is not waiting for approval.");
+        }
+        $this->coreUrl();
+        $this->launch($server, array_filter([
+            'server_type' => $server->provider_server_type,
+            'location' => $server->provider_location,
+        ]));
+
+        return $server;
+    }
+
+    /** @param array{server_type?: string, location?: string, backups?: bool} $options */
+    private function launch(Server $server, array $options): void
+    {
+        $token = $this->enrolment->issueToken($server);
+        $options['backups'] ??= (bool) config('lifna.dedicated.provider_backups');
+        $created = $this->providerFor($server->provider)
+            ->createServer($server, $this->cloudInit->render($this->coreUrl(), $token, config()->string('lifna.pod.agent_version')), $options);
 
         $server->update([
             'provider_server_id' => $created->providerServerId,
@@ -50,9 +95,7 @@ class PodHostService
             'public_ipv4' => $created->ipv4,
             'public_ipv6' => $created->ipv6,
         ]);
-        Log::info('Pod host created', ['server' => $server->slug, 'provider' => $provider, 'provider_id' => $created->providerServerId]);
-
-        return $server;
+        Log::info('Pod host created', ['server' => $server->slug, 'provider' => $server->provider, 'provider_id' => $created->providerServerId]);
     }
 
     /**
@@ -71,6 +114,22 @@ class PodHostService
         $token = $this->enrolment->issueToken($server);
 
         return ['server' => $server, 'command' => $this->cloudInit->installCommand($coreUrl, $token, config()->string('lifna.pod.agent_version'))];
+    }
+
+    /** Droplets have no address until they boot, so fill it in from the provider once they have one. */
+    public function refreshAddresses(Server $server): void
+    {
+        if ($server->public_ipv4 !== null || $server->provider_server_id === null || $server->provider !== 'digitalocean') {
+            return;
+        }
+        try {
+            $addresses = app(DigitalOceanProvider::class)->addresses($server);
+        } catch (ServerProviderException) {
+            return;
+        }
+        if ($addresses['ipv4'] !== null) {
+            $server->update(['public_ipv4' => $addresses['ipv4'], 'public_ipv6' => $addresses['ipv6']]);
+        }
     }
 
     public function destroy(Server $server): void

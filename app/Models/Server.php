@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $slug
  * @property string $pool
  * @property string $provider
+ * @property \Illuminate\Support\Carbon|null $ordered_at
+ * @property int|null $monthly_price_pence
  * @property string|null $provider_server_id
  * @property string|null $provider_location
  * @property string|null $provider_server_type
@@ -42,7 +44,7 @@ class Server extends Model
 
     public const POOLS = ['production', 'preview', 'build', 'shared', 'dedicated'];
 
-    public const PROVIDERS = ['local', 'manual', 'hetzner'];
+    public const PROVIDERS = ['local', 'manual', 'hetzner', 'digitalocean'];
 
     public const STATUSES = ['pending', 'active', 'degraded', 'offline', 'revoked'];
 
@@ -54,7 +56,7 @@ class Server extends Model
     ];
 
     protected $fillable = [
-        'name', 'slug', 'pool', 'provider', 'status', 'agency_id', 'user_id',
+        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'status', 'agency_id', 'user_id',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
         'capabilities', 'capacity', 'pod_public_key', 'pod_version',
         'last_heartbeat_at', 'revoked_at',
@@ -66,6 +68,7 @@ class Server extends Model
         return [
             'capabilities' => 'array',
             'capacity' => 'array',
+            'ordered_at' => 'datetime',
             'last_heartbeat_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];
@@ -93,6 +96,48 @@ class Server extends Model
     public function isCustomerOwned(): bool
     {
         return $this->user_id !== null || $this->agency_id !== null;
+    }
+
+    /** A dedicated server a customer ordered that an operator hasn't created at the provider yet. */
+    public function isAwaitingApproval(): bool
+    {
+        return $this->ordered_at !== null && $this->provider_server_id === null && $this->status === 'pending';
+    }
+
+    /** Ready to take new environments: enrolled, healthy and able to create them. */
+    public function canHostNewSites(): bool
+    {
+        return $this->status === 'active' && ! $this->isRevoked() && ! $this->isLocal()
+            && in_array('environment.ensure@1', $this->capabilities ?? [], true);
+    }
+
+    public function providerLabel(): string
+    {
+        return match ($this->provider) {
+            'manual' => 'Own server',
+            'digitalocean' => 'DigitalOcean',
+            'hetzner' => 'Hetzner',
+            default => ucfirst($this->provider),
+        };
+    }
+
+    public function statusLabel(): string
+    {
+        return match (true) {
+            $this->isAwaitingApproval() => 'Ordered',
+            $this->status === 'pending' => $this->provider === 'manual' ? 'Waiting for install' : 'Creating',
+            default => ucfirst($this->status),
+        };
+    }
+
+    public function statusTone(): string
+    {
+        return match ($this->status) {
+            'active' => 'success',
+            'degraded' => 'warning',
+            'offline' => 'danger',
+            default => 'info',
+        };
     }
 
     public function acceptsSite(Site $site): bool

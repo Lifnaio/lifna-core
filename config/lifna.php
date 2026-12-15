@@ -284,8 +284,33 @@ return [
         'default_server_type' => env('LIFNA_HETZNER_SERVER_TYPE', 'cx33'),
         'default_location' => env('LIFNA_HETZNER_LOCATION', 'fsn1'),
         'image' => env('LIFNA_HETZNER_IMAGE', 'ubuntu-24.04'),
-        // Comma-separated names of SSH keys already uploaded to the Hetzner project.
+        // Optional extra SSH keys (names already in the Hetzner project). Lifna adds its own key itself.
         'ssh_keys' => env('LIFNA_HETZNER_SSH_KEYS', ''),
+    ],
+    // DigitalOcean: Lifna-run Pod droplets created through the API and joined by cloud-init.
+    'digitalocean' => [
+        'api_token' => env('LIFNA_DIGITALOCEAN_API_TOKEN'),
+        'api_url' => env('LIFNA_DIGITALOCEAN_API_URL', 'https://api.digitalocean.com/v2'),
+        'default_size' => env('LIFNA_DIGITALOCEAN_SIZE', 's-4vcpu-8gb'),
+        'default_region' => env('LIFNA_DIGITALOCEAN_REGION', 'lon1'),
+        'image' => env('LIFNA_DIGITALOCEAN_IMAGE', 'ubuntu-24-04-x64'),
+        // Optional extra SSH keys (ids or fingerprints in the DigitalOcean team). Lifna adds its own key itself.
+        'ssh_keys' => env('LIFNA_DIGITALOCEAN_SSH_KEYS', ''),
+    ],
+    // Daily ECB reference rates for pricing provider servers in pounds; empty uses the fixed rates below.
+    'exchange_rates_url' => env('LIFNA_EXCHANGE_RATES_URL', 'https://api.frankfurter.dev/v1'),
+    // Servers Lifna rents from a provider and runs for one customer. The customer pays the provider's
+    // monthly price, converted to pounds and marked up, plus a flat management fee.
+    'dedicated' => [
+        'markup_percent' => (int) env('LIFNA_DEDICATED_MARKUP_PERCENT', 100),
+        'management_fee_pence' => (int) env('LIFNA_DEDICATED_MANAGEMENT_FEE_PENCE', 2500),
+        // Fallback rates, used only when LIFNA_EXCHANGE_RATES_URL can't be reached.
+        'eur_to_gbp' => (float) env('LIFNA_DEDICATED_EUR_TO_GBP', 0.86),
+        'usd_to_gbp' => (float) env('LIFNA_DEDICATED_USD_TO_GBP', 0.79),
+        // Every server Lifna creates gets the provider's daily whole-server backups, and every price
+        // shown includes them: Hetzner charges 20% of the server price, DigitalOcean daily backups 30%.
+        'provider_backups' => (bool) env('LIFNA_PROVIDER_BACKUPS', true),
+        'backup_surcharge_percent' => ['hetzner' => 20, 'digitalocean' => 30],
     ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),

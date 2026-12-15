@@ -21,7 +21,7 @@ class PodEnrolmentService
         if (! in_array($pool, Server::POOLS, true)) {
             throw new \InvalidArgumentException("Unknown server pool {$pool}.");
         }
-        if (! in_array($provider, ['manual', 'hetzner'], true)) {
+        if (! in_array($provider, ['manual', 'hetzner', 'digitalocean'], true)) {
             throw new \InvalidArgumentException("Pod servers cannot use provider {$provider}.");
         }
 
