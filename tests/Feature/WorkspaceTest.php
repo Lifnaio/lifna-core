@@ -284,7 +284,7 @@ test('the billing portal replaces a Stripe customer these keys do not know', fun
 test('the billing portal tells the person when Stripe refuses', function (string $stripeMessage, string $shown): void {
     $user = User::factory()->create(['stripe_id' => 'cus_123']);
     $stripe = Mockery::mock(StripeClient::class);
-    $stripe->billingPortal = (object) ['sessions' => new class($stripeMessage)
+    $stripe->billingPortal = (object) ['sessions' => new readonly class($stripeMessage)
     {
         public function __construct(private string $message) {}
 
