@@ -93,7 +93,7 @@ class ExchangeRates
             return null;
         }
         // On weekends and holidays the ECB has no rate, and the service answers with the last working day's.
-        $published = $response?->json('date');
+        $published = $response->json('date');
 
         return ['rate' => (float) $rate, 'date' => CarbonImmutable::parse(is_string($published) ? $published : $date)];
     }

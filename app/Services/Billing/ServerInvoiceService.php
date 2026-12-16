@@ -18,7 +18,7 @@ class ServerInvoiceService
         private readonly ExchangeRates $rates,
     ) {}
 
-    /** @return \Illuminate\Support\Collection<int, int> */
+    /** @return \Illuminate\Support\Collection<array-key, mixed> */
     public function customersBilledIn(CarbonImmutable $month): \Illuminate\Support\Collection
     {
         return $this->periodsQuery($month->startOfMonth())->distinct()->pluck('user_id');
@@ -153,12 +153,14 @@ class ServerInvoiceService
     {
         $amounts = [];
         foreach ($lines as $line) {
-            $amounts[] = $line['cost_passed_through'] ? $line['server_cost_pence'] : 0;
-            $amounts[] = $line['management_fee_pence'];
-            $amounts[] = $line['cover_pence'];
+            foreach ([$line['cost_passed_through'] ? $line['server_cost_pence'] : 0, $line['management_fee_pence'], $line['cover_pence']] as $amount) {
+                if (is_int($amount) && $amount > 0) {
+                    $amounts[] = $amount;
+                }
+            }
         }
 
-        return array_values(array_filter($amounts, fn (int $amount): bool => $amount > 0));
+        return $amounts;
     }
 
     /** @return \Illuminate\Database\Eloquent\Builder<ServerBillingPeriod> */

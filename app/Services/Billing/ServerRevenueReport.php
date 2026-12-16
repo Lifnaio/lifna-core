@@ -28,20 +28,27 @@ class ServerRevenueReport
         foreach (User::whereIn('id', $userIds)->orderBy('name')->get() as $user) {
             $invoice = $sent->get($user->id);
             $totals = $invoice !== null
-                ? [...$invoice->only(['server_cost_pence', 'management_fee_pence', 'cover_pence', 'subtotal_pence']), 'lines' => $invoice->lines->toArray()]
+                ? [...$invoice->only(['server_cost_pence', 'management_fee_pence', 'cover_pence', 'subtotal_pence']), 'lines' => $invoice->lines->all()]
                 : $this->invoices->calculate($user, $start);
             if ($totals['lines'] === []) {
                 continue;
+            }
+            $servers = [];
+            $minimumLines = 0;
+            foreach ($totals['lines'] as $line) {
+                $server = $line['server_id'] ?? $line['server_name'];
+                $servers[is_scalar($server) ? (string) $server : ''] = true;
+                $minimumLines += $line['minimum_applied'] ? 1 : 0;
             }
 
             $rows[] = [
                 'user' => $user,
                 'terms' => FeeTerms::for($user),
                 'negotiated' => $user->management_fee_percent !== null || $user->management_fee_minimum_pence !== null || $user->cover_margin_percent !== null,
-                'servers' => count(array_unique(array_map(fn (array $line): string => (string) ($line['server_id'] ?? $line['server_name']), $totals['lines']))),
+                'servers' => count($servers),
                 'server_cost_pence' => (int) $totals['server_cost_pence'],
                 'management_fee_pence' => (int) $totals['management_fee_pence'],
-                'minimum_lines' => count(array_filter($totals['lines'], fn (array $line): bool => (bool) $line['minimum_applied'])),
+                'minimum_lines' => $minimumLines,
                 'cover_pence' => (int) $totals['cover_pence'],
                 'subtotal_pence' => (int) $totals['subtotal_pence'],
                 'status' => match (true) {

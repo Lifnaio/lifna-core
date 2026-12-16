@@ -1,6 +1,6 @@
 @php
-    $money = fn (int $pence): string => '£' . number_format($pence / 100, 2);
-    $percent = fn (float $value): string => rtrim(rtrim(number_format($value, 2), '0'), '.') . '%';
+    $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
+    $percent = fn(float $value): string => rtrim(rtrim(number_format($value, 2), '0'), '.') . '%';
     $th = 'px-5 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wider';
 @endphp
 <x-app-layout title="Revenue (Admin)">
@@ -60,7 +60,8 @@
                                         <p class="text-xs text-slate-500">{{ $row['minimum_lines'] }} at the minimum</p>
                                     @endif
                                 </td>
-                                <td class="px-5 py-3 text-right text-sm tabular-nums text-slate-900">{{ $row['cover_pence'] > 0 ? $money($row['cover_pence']) : '—' }}</td>
+                                <td class="px-5 py-3 text-right text-sm tabular-nums text-slate-900">
+                                    {{ $row['cover_pence'] > 0 ? $money($row['cover_pence']) : '—' }}</td>
                                 <td class="px-5 py-3 text-right text-sm tabular-nums text-slate-500">{{ $money($row['server_cost_pence']) }}</td>
                                 <td class="px-5 py-3 text-right text-sm font-semibold tabular-nums text-slate-900">{{ $money($row['subtotal_pence']) }}</td>
                                 <td class="px-5 py-3 text-sm">
@@ -72,7 +73,8 @@
                                                 Standard
                                             @endif
                                             <span class="text-xs text-slate-500">{{ $percent($row['terms']->managementPercent) }}, min
-                                                {{ $money($row['terms']->managementMinimumPence) }}, cover +{{ $percent($row['terms']->coverMarginPercent) }}</span>
+                                                {{ $money($row['terms']->managementMinimumPence) }}, cover
+                                                +{{ $percent($row['terms']->coverMarginPercent) }}</span>
                                         </summary>
                                         <form method="POST" action="{{ route('admin.revenue.terms', $row['user']) }}" class="mt-3 w-64 space-y-2">
                                             @csrf
@@ -80,8 +82,8 @@
                                             @foreach ([['management_fee_percent', 'Management fee %', $row['user']->management_fee_percent, $defaults->managementPercent], ['management_fee_minimum', 'Minimum fee £', $row['user']->management_fee_minimum_pence !== null ? $row['user']->management_fee_minimum_pence / 100 : null, $defaults->managementMinimumPence / 100], ['cover_margin_percent', '24/7 cover margin %', $row['user']->cover_margin_percent, $defaults->coverMarginPercent]] as [$name, $label, $value, $placeholder])
                                                 <div>
                                                     <x-label :for="$name . '-' . $row['user']->id">{{ $label }}</x-label>
-                                                    <input id="{{ $name }}-{{ $row['user']->id }}" name="{{ $name }}" type="number" step="0.01" min="0"
-                                                        value="{{ $value }}" placeholder="{{ $placeholder }} (standard)"
+                                                    <input id="{{ $name }}-{{ $row['user']->id }}" name="{{ $name }}" type="number"
+                                                        step="0.01" min="0" value="{{ $value }}" placeholder="{{ $placeholder }} (standard)"
                                                         class="w-full rounded-lg border-slate-200 text-sm">
                                                 </div>
                                             @endforeach
@@ -97,7 +99,8 @@
                         <tr>
                             <td class="px-5 py-3 text-sm font-semibold text-slate-900">Total</td>
                             <td></td>
-                            <td class="px-5 py-3 text-right text-sm font-semibold tabular-nums text-slate-900">{{ $money($totals['management_fee_pence']) }}</td>
+                            <td class="px-5 py-3 text-right text-sm font-semibold tabular-nums text-slate-900">{{ $money($totals['management_fee_pence']) }}
+                            </td>
                             <td class="px-5 py-3 text-right text-sm font-semibold tabular-nums text-slate-900">{{ $money($totals['cover_pence']) }}</td>
                             <td class="px-5 py-3 text-right text-sm tabular-nums text-slate-500">{{ $money($totals['server_cost_pence']) }}</td>
                             <td class="px-5 py-3 text-right text-sm font-semibold tabular-nums text-slate-900">{{ $money($totals['subtotal_pence']) }}</td>

@@ -19,21 +19,22 @@ class ServerInvoiceSender
         if ($invoice->stripe_invoice_id !== null) {
             return true;
         }
-        $user = $invoice->user;
-        if (! $user->hasStripeId()) {
+        $customerId = $invoice->user?->stripe_id;
+        if ($customerId === null) {
             return false;
         }
 
         $stripe = $this->stripe();
         $month = $invoice->period_start->format('F Y');
         $stripeInvoice = $stripe->invoices->create([
-            'customer' => $user->stripe_id,
+            'customer' => $customerId,
             'collection_method' => 'charge_automatically',
             'pending_invoice_items_behavior' => 'exclude',
             'default_tax_rates' => [$this->vatRateId((float) $invoice->vat_percent)],
             'description' => "Dedicated servers, {$month}",
             'metadata' => ['lifna_server_invoice_id' => (string) $invoice->id],
         ]);
+        $stripeInvoiceId = $stripeInvoice->id ?? throw new \RuntimeException('Stripe returned an invoice without an id.');
 
         foreach ($invoice->lines as $line) {
             $period = $line->days_billed < $line->days_in_month
@@ -41,7 +42,7 @@ class ServerInvoiceSender
                 : '';
             $fee = $line->minimum_applied
                 ? 'management fee (£' . number_format($line->management_minimum_pence / 100, 2) . ' minimum)'
-                : 'management fee (' . rtrim(rtrim($line->management_percent, '0'), '.') . '% of server cost)';
+                : 'management fee (' . rtrim(rtrim((string) $line->management_percent, '0'), '.') . '% of server cost)';
             $items = [
                 [$line->cost_passed_through ? $line->server_cost_pence : 0, "{$line->server_name}: server{$period}"],
                 [$line->management_fee_pence, "{$line->server_name}: {$fee}{$period}"],
@@ -52,8 +53,8 @@ class ServerInvoiceSender
                     continue;
                 }
                 $stripe->invoiceItems->create([
-                    'customer' => $user->stripe_id,
-                    'invoice' => $stripeInvoice->id,
+                    'customer' => $customerId,
+                    'invoice' => $stripeInvoiceId,
                     'amount' => $amount,
                     'currency' => 'gbp',
                     'description' => $description,
@@ -61,8 +62,8 @@ class ServerInvoiceSender
             }
         }
 
-        $stripe->invoices->finalizeInvoice($stripeInvoice->id, ['auto_advance' => true]);
-        $invoice->update(['stripe_invoice_id' => $stripeInvoice->id, 'status' => 'sent']);
+        $stripe->invoices->finalizeInvoice($stripeInvoiceId, ['auto_advance' => true]);
+        $invoice->update(['stripe_invoice_id' => $stripeInvoiceId, 'status' => 'sent']);
 
         return true;
     }

@@ -20,7 +20,8 @@
     <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0 space-y-5">
             <x-card title="Size" padding="p-0">
-                <x-slot:subtitle>Prices are the server and its daily backups at cost, plus Lifna's management fee. Resizing restarts the server, so its sites are offline for a few
+                <x-slot:subtitle>Prices are the server and its daily backups at cost, plus Lifna's management fee. Resizing restarts the server, so its sites
+                    are offline for a few
                     minutes.</x-slot:subtitle>
                 @if ($catalogueError)
                     <div class="p-5">

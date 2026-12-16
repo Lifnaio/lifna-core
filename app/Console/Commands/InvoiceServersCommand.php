@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\ServerInvoice;
 use App\Models\User;
 use App\Services\Billing\ServerInvoiceSender;
 use App\Services\Billing\ServerInvoiceService;
@@ -32,7 +33,7 @@ class InvoiceServersCommand extends Command
         foreach (User::whereIn('id', $invoices->customersBilledIn($month))->get() as $user) {
             try {
                 $invoice = $invoices->build($user, $month);
-                if ($invoice === null) {
+                if (! $invoice instanceof ServerInvoice) {
                     continue;
                 }
                 $sent = ! $this->option('draft') && $sender->send($invoice);
