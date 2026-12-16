@@ -110,6 +110,9 @@ class DigitalOceanProvider implements ServerProvider
     {
         $this->assertOk($started, $what);
         $id = $started->json('action.id');
+        if (! is_int($id) && ! is_string($id)) {
+            throw new ServerProviderException("DigitalOcean returned no action id when asked to {$what}.");
+        }
         for ($i = 0; $i < 180; $i++) {
             $status = $started->json('action.status');
             if ($i > 0) {

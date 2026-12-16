@@ -151,7 +151,10 @@ class ServerResizeService
 
         foreach ($servers as $server) {
             // Give a resized server a day of fresh samples before judging it again.
-            if (! $server->canResize() || $server->last_resized_at?->gt(now()->subDay())) {
+            if (! $server->canResize()) {
+                continue;
+            }
+            if ($server->last_resized_at?->gt(now()->subDay())) {
                 continue;
             }
             $reason = $this->usage->pressure($server);

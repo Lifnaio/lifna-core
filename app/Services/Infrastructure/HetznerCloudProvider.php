@@ -138,6 +138,9 @@ class HetznerCloudProvider implements ServerProvider
     {
         $this->assertOk($started, $what);
         $id = $started->json('action.id');
+        if (! is_int($id) && ! is_string($id)) {
+            throw new ServerProviderException("Hetzner returned no action id when asked to {$what}.");
+        }
         // Resizing a large server can take several minutes; 15 minutes is well past Hetzner's slowest.
         for ($i = 0; $i < 180; $i++) {
             $status = $started->json('action.status');

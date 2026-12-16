@@ -22,13 +22,13 @@ class ServerUsageService
     /** @param  array<string, mixed>  $capacity */
     public function record(Server $server, array $capacity): ?ServerUsageSample
     {
-        $latest = $server->usageSamples()->max('recorded_at');
-        if ($latest !== null && now()->subMinutes(self::SAMPLE_MINUTES)->lt($latest)) {
+        $latest = $server->usageSamples()->latest('recorded_at')->first();
+        if ($latest instanceof ServerUsageSample && $latest->recorded_at->gt(now()->subMinutes(self::SAMPLE_MINUTES))) {
             return null;
         }
 
-        $cores = max(1, (int) ($capacity['cpu_cores'] ?? 1));
-        $load = max(0.0, (float) ($capacity['load_1m'] ?? 0));
+        $cores = is_numeric($capacity['cpu_cores'] ?? null) ? max(1, (int) $capacity['cpu_cores']) : 1;
+        $load = is_numeric($capacity['load_1m'] ?? null) ? max(0.0, (float) $capacity['load_1m']) : 0.0;
 
         return $server->usageSamples()->create([
             'recorded_at' => now(),
@@ -54,11 +54,11 @@ class ServerUsageService
 
         return [
             'samples' => $samples->count(),
-            'cpu_avg' => (int) round((float) $samples->avg('cpu_percent')),
-            'cpu_p95' => $this->p95($samples->pluck('cpu_percent')->all()),
-            'memory_avg' => (int) round((float) $samples->avg('memory_percent')),
-            'memory_p95' => $this->p95($samples->pluck('memory_percent')->all()),
-            'disk_max' => (int) $samples->max('disk_percent'),
+            'cpu_avg' => $this->average($cpu = array_values($samples->map(fn (ServerUsageSample $s): int => $s->cpu_percent)->all())),
+            'cpu_p95' => $this->p95($cpu),
+            'memory_avg' => $this->average($memory = array_values($samples->map(fn (ServerUsageSample $s): int => $s->memory_percent)->all())),
+            'memory_p95' => $this->p95($memory),
+            'disk_max' => max([0, ...$samples->map(fn (ServerUsageSample $s): int => $s->disk_percent)->all()]),
         ];
     }
 
@@ -91,10 +91,18 @@ class ServerUsageService
         return (int) round(min(100, max(0, (float) $used / (float) $total * 100)));
     }
 
-    /** @param  list<mixed>  $values */
+    /** @param  list<int>  $values */
+    private function average(array $values): int
+    {
+        return $values === [] ? 0 : (int) round(array_sum($values) / count($values));
+    }
+
+    /** @param  list<int>  $values */
     private function p95(array $values): int
     {
-        $values = array_map(intval(...), $values);
+        if ($values === []) {
+            return 0;
+        }
         sort($values);
 
         return $values[(int) max(0, ceil(count($values) * 0.95) - 1)];

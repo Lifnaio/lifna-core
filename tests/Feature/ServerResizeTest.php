@@ -142,7 +142,7 @@ test('resizing a hetzner server shuts it down, changes its type without growing 
         ->and($server->last_resized_at)->not->toBeNull()
         ->and($server->resize_error)->toBeNull();
 
-    $sent = collect(Http::recorded())->map(fn (array $pair): string => $pair[0]->method() . ' ' . parse_url($pair[0]->url(), PHP_URL_PATH))->all();
+    $sent = collect(Http::recorded())->map(fn (array $pair): string => $pair[0]->method() . ' ' . parse_url((string) $pair[0]->url(), PHP_URL_PATH))->all();
     expect(array_values(array_filter($sent, fn (string $line): bool => str_starts_with($line, 'POST'))))->toBe([
         'POST /v1/servers/4242/actions/shutdown',
         'POST /v1/servers/4242/actions/change_type',
