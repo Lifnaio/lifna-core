@@ -31,6 +31,19 @@ class ServerFactory extends Factory
         return $this->state(['name' => 'Control plane host', 'slug' => Server::LOCAL_SLUG, 'provider' => 'local']);
     }
 
+    // A Hetzner server Lifna runs for one customer, billed at the given monthly cost in euro cents.
+    public function dedicatedFor(\App\Models\User $user, int $monthlyCostCents = 45240): static
+    {
+        return $this->state([
+            'provider' => 'hetzner',
+            'provider_server_id' => (string) fake()->unique()->numberBetween(1000, 999999),
+            'provider_server_type' => 'cx42',
+            'user_id' => $user->id,
+            'monthly_cost_minor' => $monthlyCostCents,
+            'cost_currency' => 'EUR',
+        ]);
+    }
+
     public function revoked(): static
     {
         return $this->state(['status' => 'revoked', 'revoked_at' => now()]);

@@ -70,7 +70,7 @@
                                             <span class="text-slate-400">—</span>
                                         @endif
                                         @if ($server->monthly_price_pence)
-                                            <p class="text-xs text-slate-500">£{{ number_format($server->monthly_price_pence / 100) }} / month</p>
+                                            <p class="text-xs text-slate-500">£{{ number_format($server->monthly_price_pence / 100, 2) }} / month</p>
                                         @endif
                                         @if ($server->isResizing())
                                             <p class="text-xs text-slate-500">Moving to <span class="font-mono">{{ $server->resizing_to }}</span></p>

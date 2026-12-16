@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Billing\ServerBillingService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $provider
  * @property \Illuminate\Support\Carbon|null $ordered_at
  * @property int|null $monthly_price_pence
+ * @property int|null $monthly_cost_minor
+ * @property string|null $cost_currency
+ * @property bool|null $cover_enabled
+ * @property int|null $cover_partner_cost_pence
  * @property string|null $provider_server_id
  * @property string|null $provider_location
  * @property string|null $provider_server_type
@@ -63,7 +68,7 @@ class Server extends Model
     ];
 
     protected $fillable = [
-        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'status', 'agency_id', 'user_id',
+        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
         'capabilities', 'capacity', 'pod_public_key', 'pod_version',
         'last_heartbeat_at', 'revoked_at',
@@ -84,7 +89,17 @@ class Server extends Model
             'last_resized_at' => 'datetime',
             'autoscale_enabled' => 'boolean',
             'autoscale_window_hour' => 'integer',
+            'monthly_cost_minor' => 'integer',
+            'cover_enabled' => 'boolean',
+            'cover_partner_cost_pence' => 'integer',
         ];
+    }
+
+    #[\Override]
+    protected static function booted(): void
+    {
+        static::saved(fn (self $server) => app(ServerBillingService::class)->sync($server));
+        static::deleting(fn (self $server) => app(ServerBillingService::class)->stop($server));
     }
 
     public static function local(): self
@@ -257,6 +272,25 @@ class Server extends Model
     public function usageSamples(): HasMany
     {
         return $this->hasMany(ServerUsageSample::class);
+    }
+
+    // The provider keeps charging while a server is offline, so only an unbuilt or revoked server stops billing.
+    public function isBillable(): bool
+    {
+        return $this->user_id !== null && $this->monthly_cost_minor !== null
+            && $this->provider_server_id !== null && ! $this->isRevoked();
+    }
+
+    // A customer's own server is paid at their provider; Lifna only lists the cost to work out its fee.
+    public function costIsPassedThrough(): bool
+    {
+        return $this->provider !== 'manual';
+    }
+
+    /** @return HasMany<ServerBillingPeriod, $this> */
+    public function billingPeriods(): HasMany
+    {
+        return $this->hasMany(ServerBillingPeriod::class);
     }
 
     /** @return HasMany<Environment, $this> */

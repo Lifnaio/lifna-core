@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Billing;
+
+use App\Models\ServerInvoice;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+
+class ServerRevenueReport
+{
+    public function __construct(private readonly ServerInvoiceService $invoices) {}
+
+    /**
+     * Each customer's dedicated server revenue for a month, ex VAT. Sent invoices are read as they were
+     * raised; anything not yet sent is worked out now, so the current month shows as a projection.
+     *
+     * @return list<array{user: User, terms: FeeTerms, negotiated: bool, servers: int, server_cost_pence: int, management_fee_pence: int, minimum_lines: int, cover_pence: int, subtotal_pence: int, status: string}>
+     */
+    public function forMonth(CarbonImmutable $month): array
+    {
+        $start = $month->startOfMonth();
+        $sent = ServerInvoice::with('lines')->whereDate('period_start', $start->toDateString())->where('status', '!=', 'draft')->get()->keyBy('user_id');
+        $userIds = $this->invoices->customersBilledIn($start)->merge($sent->keys())->unique();
+
+        $rows = [];
+        foreach (User::whereIn('id', $userIds)->orderBy('name')->get() as $user) {
+            $invoice = $sent->get($user->id);
+            $totals = $invoice !== null
+                ? [...$invoice->only(['server_cost_pence', 'management_fee_pence', 'cover_pence', 'subtotal_pence']), 'lines' => $invoice->lines->toArray()]
+                : $this->invoices->calculate($user, $start);
+            if ($totals['lines'] === []) {
+                continue;
+            }
+
+            $rows[] = [
+                'user' => $user,
+                'terms' => FeeTerms::for($user),
+                'negotiated' => $user->management_fee_percent !== null || $user->management_fee_minimum_pence !== null || $user->cover_margin_percent !== null,
+                'servers' => count(array_unique(array_map(fn (array $line): string => (string) ($line['server_id'] ?? $line['server_name']), $totals['lines']))),
+                'server_cost_pence' => (int) $totals['server_cost_pence'],
+                'management_fee_pence' => (int) $totals['management_fee_pence'],
+                'minimum_lines' => count(array_filter($totals['lines'], fn (array $line): bool => (bool) $line['minimum_applied'])),
+                'cover_pence' => (int) $totals['cover_pence'],
+                'subtotal_pence' => (int) $totals['subtotal_pence'],
+                'status' => match (true) {
+                    $invoice !== null => 'Invoiced',
+                    $start->isSameMonth(now()) => 'Projected',
+                    default => 'Not invoiced yet',
+                },
+            ];
+        }
+
+        return $rows;
+    }
+}

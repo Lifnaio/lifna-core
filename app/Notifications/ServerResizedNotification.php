@@ -35,7 +35,7 @@ class ServerResizedNotification extends Notification
                 ->action('View servers', route('servers.index'));
         }
 
-        $price = $this->server->monthly_price_pence !== null ? ' It now costs £' . number_format($this->server->monthly_price_pence / 100) . ' a month.' : '';
+        $price = $this->server->monthly_price_pence !== null ? ' It now costs £' . number_format($this->server->monthly_price_pence / 100, 2) . ' a month.' : '';
 
         return $mail
             ->subject("[Lifna] {$this->server->name} was resized to {$this->to}")
