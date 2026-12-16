@@ -98,3 +98,11 @@ test('admins are told when a dedicated server order is waiting', function (): vo
         ->assertSee('1 dedicated server order waiting for approval')
         ->assertSee('1 server order to approve');
 });
+
+test('ordering a server from the new-site form keeps what was typed', function (): void {
+    config(['lifna.pod.enabled' => true]);
+
+    $this->actingAs(User::factory()->create())->get(route('sites.create', ['hosting' => 'dedicated']))->assertOk()
+        ->assertSee('data-save-site-draft', false)
+        ->assertSee('lifna.newSiteDraft', false);
+});

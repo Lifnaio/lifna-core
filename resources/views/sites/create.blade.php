@@ -316,12 +316,12 @@
                         </fieldset>
                         <p class="mt-3 text-sm">
                             <span class="text-slate-500">Need another?</span>
-                            <a href="{{ route('servers.create', ['return_to' => 'sites.create']) }}"
+                            <a href="{{ route('servers.create', ['return_to' => 'sites.create']) }}" data-save-site-draft
                                 class="font-medium text-purple-700 hover:text-purple-900">Order a
                                 server</a>
                         </p>
                     @else
-                        <a href="{{ $podsEnabled ? route('servers.create', ['return_to' => 'sites.create']) : '#' }}"
+                        <a href="{{ $podsEnabled ? route('servers.create', ['return_to' => 'sites.create']) : '#' }}" data-save-site-draft
                             class="flex items-center gap-4 rounded-xl border border-dashed border-slate-300 p-4 transition-colors hover:border-purple-400 hover:bg-purple-50/40">
                             <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
                                 <iconify-icon class="text-xl" icon="lucide:server-cog"></iconify-icon>
@@ -475,6 +475,31 @@
                 document.querySelectorAll('[data-starter-summary]').forEach(el => toggle(el, el.dataset.starterSummary !== starter));
                 toggle(document.querySelector('[data-next-new]'), isGithub);
                 toggle(document.querySelector('[data-next-github]'), !isGithub);
+            }
+
+            // Ordering a server leaves this page, so keep what was typed and put it back on return.
+            const draftKey = 'lifna.newSiteDraft';
+            document.querySelectorAll('[data-save-site-draft]').forEach(link => link.addEventListener('click', () => {
+                sessionStorage.setItem(draftKey, JSON.stringify({
+                    name: name?.value || '',
+                    starter: document.querySelector('input[name="starter"]:checked')?.value || '',
+                    php: document.querySelector('input[name="php_version"]:checked')?.value || '',
+                }));
+            }));
+            const draft = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
+            sessionStorage.removeItem(draftKey);
+            if (draft && name && !name.value) {
+                name.value = draft.name;
+                slug.value = slugifySiteName(draft.name);
+                const pick = (field, value) => {
+                    const input = value && document.querySelector(`input[name="${field}"][value="${CSS.escape(value)}"]`);
+                    if (input && !input.disabled) input.checked = true;
+                };
+                pick('starter', draft.starter);
+                pick('php_version', draft.php);
+                pick('hosting', 'dedicated');
+                syncStarterUI();
+                syncSummary();
             }
 
             document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListener('change', syncStarterUI));
