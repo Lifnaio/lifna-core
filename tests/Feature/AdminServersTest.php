@@ -218,3 +218,47 @@ test('lifna names a new pod after its role, lowercase with no spaces, and ignore
     ])->assertRedirect(route('admin.servers'));
     expect(Server::where('pool', 'production')->pluck('name')->all())->toBe(['production-1']);
 });
+
+function fakeOperatorPublicKey(string $comment = 'chris@laptop'): string
+{
+    $blob = pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . random_bytes(32);
+
+    return 'ssh-ed25519 ' . base64_encode($blob) . ' ' . $comment;
+}
+
+test('admins add their own public ssh key, see it listed and can remove it', function (): void {
+    $publicKey = fakeOperatorPublicKey();
+
+    $this->actingAs($this->admin)->post(route('admin.servers.ssh-keys.store'), ['key_name' => 'chris-macbook', 'public_key' => "  {$publicKey}\n"])
+        ->assertRedirect(route('admin.servers'))->assertSessionHas('success');
+
+    $key = App\Models\OperatorSshKey::sole();
+    $blob = base64_decode(explode(' ', $publicKey)[1]);
+    expect($key->name)->toBe('chris-macbook')
+        ->and($key->public_key)->toBe($publicKey)
+        ->and($key->fingerprint_md5)->toBe(implode(':', str_split(md5($blob), 2)))
+        ->and($key->added_by)->toBe($this->admin->id);
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertSee('chris-macbook')->assertSee('Download private key');
+
+    $this->actingAs($this->admin)->post(route('admin.servers.ssh-keys.store'), ['key_name' => 'again', 'public_key' => $publicKey])
+        ->assertSessionHasErrors('public_key');
+
+    $this->actingAs($this->admin)->delete(route('admin.servers.ssh-keys.destroy', $key))->assertRedirect(route('admin.servers'));
+    expect(App\Models\OperatorSshKey::count())->toBe(0);
+});
+
+test('only real public keys are accepted, and only from admins', function (string $text): void {
+    $this->actingAs($this->admin)->post(route('admin.servers.ssh-keys.store'), ['key_name' => 'bad', 'public_key' => $text])
+        ->assertSessionHasErrors('public_key');
+    expect(App\Models\OperatorSshKey::count())->toBe(0);
+})->with([
+    'a private key' => "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----",
+    'a mismatched type' => 'ssh-rsa ' . base64_encode(pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . str_repeat('a', 32)),
+    'not base64' => 'ssh-ed25519 not-a-key!',
+]);
+
+test('people who are not admins cannot add ssh keys', function (): void {
+    $this->actingAs(User::factory()->create())->post(route('admin.servers.ssh-keys.store'), ['key_name' => 'sneaky', 'public_key' => fakeOperatorPublicKey()])
+        ->assertForbidden();
+    expect(App\Models\OperatorSshKey::count())->toBe(0);
+});

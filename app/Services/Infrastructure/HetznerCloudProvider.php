@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Infrastructure;
 
+use App\Models\OperatorSshKey;
 use App\Models\Server;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -18,8 +19,10 @@ class HetznerCloudProvider implements ServerProvider
     {
         $type = $options['server_type'] ?? config()->string('lifna.hetzner.default_server_type');
         $location = $options['location'] ?? config()->string('lifna.hetzner.default_location');
+        $platform = app(PlatformSshKeyService::class)->current();
         $sshKeys = [
-            $this->ensurePlatformKey(),
+            $this->ensureKey($platform->name, $platform->public_key, $platform->fingerprint_md5),
+            ...OperatorSshKey::all()->map(fn (OperatorSshKey $key): int => $this->ensureKey('lifna-' . $key->name, $key->public_key, $key->fingerprint_md5))->all(),
             ...array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.hetzner.ssh_keys'))))),
         ];
 
@@ -89,23 +92,22 @@ class HetznerCloudProvider implements ServerProvider
         return $id;
     }
 
-    /** Adds Lifna's own SSH key to the Hetzner project if it isn't there yet, and returns its id. */
-    private function ensurePlatformKey(): int
+    /** Adds an SSH key to the Hetzner project if it isn't there yet, and returns its id. */
+    private function ensureKey(string $name, string $publicKey, string $fingerprintMd5): int
     {
-        $key = app(PlatformSshKeyService::class)->current();
-        $found = $this->client()->get('/ssh_keys', ['fingerprint' => $key->fingerprint_md5]);
-        $this->assertOk($found, 'look up the Lifna SSH key');
+        $found = $this->client()->get('/ssh_keys', ['fingerprint' => $fingerprintMd5]);
+        $this->assertOk($found, "look up the {$name} SSH key");
         $id = $found->json('ssh_keys.0.id');
         if (is_int($id)) {
             return $id;
         }
 
-        $created = $this->client()->post('/ssh_keys', ['name' => $key->name, 'public_key' => $key->public_key]);
+        $created = $this->client()->post('/ssh_keys', ['name' => $name, 'public_key' => $publicKey]);
         // Someone already has a key by this name in the project, so keep both apart by fingerprint.
         if ($created->status() === 409) {
-            $created = $this->client()->post('/ssh_keys', ['name' => $key->name . '-' . substr(str_replace(':', '', $key->fingerprint_md5), 0, 8), 'public_key' => $key->public_key]);
+            $created = $this->client()->post('/ssh_keys', ['name' => $name . '-' . substr(str_replace(':', '', $fingerprintMd5), 0, 8), 'public_key' => $publicKey]);
         }
-        $this->assertOk($created, 'add the Lifna SSH key');
+        $this->assertOk($created, "add the {$name} SSH key");
         $id = $created->json('ssh_key.id');
         if (! is_int($id)) {
             throw new ServerProviderException('Hetzner returned no SSH key id.');

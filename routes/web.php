@@ -359,6 +359,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
         Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');
         Route::get('/servers/ssh-key', [AdminServerController::class, 'sshKey'])->name('servers.ssh-key');
+        Route::post('/servers/ssh-keys', [AdminServerController::class, 'storeSshKey'])->name('servers.ssh-keys.store');
+        Route::delete('/servers/ssh-keys/{operatorSshKey}', [AdminServerController::class, 'destroySshKey'])->name('servers.ssh-keys.destroy');
         Route::post('/servers', [AdminServerController::class, 'store'])->name('servers.store');
         Route::post('/servers/{server}/approve', [AdminServerController::class, 'approve'])->name('servers.approve');
         Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
