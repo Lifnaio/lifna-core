@@ -65,6 +65,19 @@ test('site deletion request marks site as deleting', function (): void {
     expect($deletionRequest->type)->toBe('site');
 });
 
+test('deleting a site queues the teardown instead of waiting on its servers in the request', function (): void {
+    Illuminate\Support\Facades\Queue::fake();
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'status' => 'failed']);
+
+    $this->actingAs($user)->delete(route('sites.destroy', $site->slug))
+        ->assertRedirect(route('sites.index'))
+        ->assertSessionHas('success', "Site '{$site->name}' is being deleted. It disappears from this list once its servers have removed it.");
+
+    expect($site->fresh()->status)->toBe('deleting');
+    Illuminate\Support\Facades\Queue::assertPushedOn('deletions', App\Jobs\ProcessDeletionJob::class);
+});
+
 test('expired data export files are purged', function (): void {
     $user = User::factory()->create();
     $path = storage_path('framework/testing/expired-export.sql.gz');

@@ -607,12 +607,10 @@ class SiteController extends Controller
 
         $deletionService = app(\App\Services\DeletionService::class);
         $deletionRequest = $deletionService->requestSiteDeletion($request->user(), $site, $request->input('reason'));
-        // Local-first behaviour: tear down containers/volumes and remove the row immediately.
-        // (For GDPR-style retention, run via the scheduled `lifna:process-deletions` instead.)
-        $deletionService->processSiteDeletion($deletionRequest);
+        $deletionService->queueSiteDeletion($deletionRequest);
 
         return redirect()->route('sites.index')
-            ->with('success', "Site '{$site->name}' has been deleted.");
+            ->with('success', "Site '{$site->name}' is being deleted. It disappears from this list once its servers have removed it.");
     }
 
     public function activateBilling(Request $request, string $slug)
