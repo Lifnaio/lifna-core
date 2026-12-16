@@ -37,134 +37,23 @@
         'development' => 'Development',
         'preview' => 'Preview',
     ];
-    $sectionGroups = [
-        'General' => [
-            ['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null],
-            ['id' => 'team', 'label' => 'Team', 'icon' => 'lucide:users', 'hint' => $site->team?->name ?? 'Personal'],
-        ],
-        'Domains and email' => [
-            [
-                'id' => 'domains',
-                'label' => 'Domains',
-                'icon' => 'lucide:globe',
-                'hint' => $domainsNeedingDns->isNotEmpty()
-                    ? $domainsNeedingDns->count() . ' need DNS'
-                    : ($siteDomains->isEmpty()
-                        ? 'None'
-                        : $siteDomains->count()),
-                'attention' => $domainsNeedingDns->isNotEmpty(),
-            ],
-            ['id' => 'cdn', 'label' => 'CDN', 'icon' => 'lucide:cloud', 'hint' => $site->hasBunnyCdn() ? 'Bunny' : 'Off'],
-            ['id' => 'email', 'label' => 'Outgoing email', 'icon' => 'lucide:mail', 'hint' => $emailSummary],
-        ],
-        'Build and runtime' => [
-            ['id' => 'runtime', 'label' => 'Runtime', 'icon' => 'lucide:cpu', 'hint' => 'PHP ' . $site->php_version],
-            [
-                'id' => 'build-commands',
-                'label' => 'Site-wide build steps',
-                'icon' => 'lucide:hammer',
-                'hint' => $buildCommands->isEmpty() ? 'None' : $buildCommands->count(),
-            ],
-            [
-                'id' => 'add-ons',
-                'label' => 'Add-ons',
-                'icon' => 'lucide:puzzle',
-                'hint' =>
-                    collect(['Redis' => $site->redis_enabled, 'Meilisearch' => $site->meilisearch_enabled])
-                        ->filter()
-                        ->keys()
-                        ->implode(', ') ?:
-                    'None',
-            ],
-        ],
-        'Monitoring' => [
-            [
-                'id' => 'logs',
-                'label' => 'Log shipping',
-                'icon' => 'lucide:scroll-text',
-                'hint' => $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::Logzio)
-                    ? 'Logz.io'
-                    : 'Off',
-            ],
-            [
-                'id' => 'performance',
-                'label' => 'Performance',
-                'icon' => 'lucide:gauge',
-                'hint' => $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::NewRelic)
-                    ? 'New Relic'
-                    : (config('lifna.performance.enabled')
-                        ? 'Built in'
-                        : 'Off'),
-            ],
-        ],
-        'Security and access' => [
-            [
-                'id' => 'security-updates',
-                'label' => 'Security updates',
-                'icon' => 'lucide:shield-check',
-                'hint' => $site->pilot_security_updates_enabled ? 'On' : 'Off',
-            ],
-            ['id' => 'access', 'label' => 'Access', 'icon' => 'lucide:lock', 'hint' => $accessRestricted ? 'Restricted' : 'Public'],
-        ],
-    ];
 @endphp
 
 <x-app-layout :title="$site->name . ' settings'" :currentSite="$site">
-    <x-page-header :title="$site->name . ' settings'" icon="lucide:settings" :breadcrumbs="[
+    <x-page-header title="Settings" icon="lucide:sliders-horizontal" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Settings'],
     ]">
         <x-slot:meta>
-            <span>Site-wide settings apply to every environment.</span>
+            <span>Site-wide settings for <span class="font-medium text-slate-700">{{ $site->name }}</span>, shared by every environment.</span>
         </x-slot:meta>
-        <x-slot:actions>
-            <x-button variant="secondary" icon="lucide:arrow-left" :href="route('sites.show', $site->slug)">Back to site</x-button>
-        </x-slot:actions>
     </x-page-header>
 
     <div class="grid grid-cols-1 lg:grid-cols-[220px,minmax(0,1fr)] gap-6">
-        <nav aria-label="Settings sections" data-settings-nav class="min-w-0">
-            <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
-                @foreach ($sectionGroups as $sections)
-                    @foreach ($sections as $section)
-                        <a href="#{{ $section['id'] }}" data-settings-nav-link="{{ $section['id'] }}"
-                            class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900">
-                            <iconify-icon icon="{{ $section['icon'] }}" class="text-sm"></iconify-icon>
-                            {{ $section['label'] }}
-                            @if (!empty($section['attention']))
-                                <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                            @endif
-                        </a>
-                    @endforeach
-                @endforeach
-            </div>
+        @include('settings.nav', ['scope' => 'site'])
 
-            <div class="sticky top-4 hidden space-y-5 lg:block">
-                @foreach ($sectionGroups as $group => $sections)
-                    <div>
-                        <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $group }}</p>
-                        <ul class="mt-1.5 space-y-0.5">
-                            @foreach ($sections as $section)
-                                <li>
-                                    <a href="#{{ $section['id'] }}" data-settings-nav-link="{{ $section['id'] }}"
-                                        class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-white hover:text-slate-900">
-                                        <iconify-icon icon="{{ $section['icon'] }}" class="text-base text-slate-400"></iconify-icon>
-                                        <span class="min-w-0 flex-1 truncate">{{ $section['label'] }}</span>
-                                        @if ($section['hint'] !== null)
-                                            <span
-                                                class="shrink-0 text-xs {{ !empty($section['attention']) ? 'font-medium text-amber-700' : 'text-slate-400' }}">{{ $section['hint'] }}</span>
-                                        @endif
-                                    </a>
-                                </li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endforeach
-            </div>
-        </nav>
-
-        <div class="space-y-8 min-w-0">
+        <div class="min-w-0 max-w-4xl space-y-8">
             <section class="space-y-4" aria-labelledby="settings-group-general">
                 <h2 id="settings-group-general" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">General</h2>
 
@@ -298,8 +187,7 @@
                                                                 <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
                                                             </form>
                                                             @if ($domain->verified && !$domain->is_primary)
-                                                                <form method="POST"
-                                                                    action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
+                                                                <form method="POST" action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
                                                                     @csrf
                                                                     <x-button variant="secondary" size="sm" icon="lucide:star">Set default</x-button>
                                                                 </form>
@@ -959,33 +847,6 @@
         </div>
     </div>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const links = document.querySelectorAll('[data-settings-nav-link]');
-            const activeClasses = ['bg-white', 'text-purple-700', 'font-semibold', 'shadow-sm'];
-            const setActive = (id) => {
-                links.forEach((link) => {
-                    const active = link.dataset.settingsNavLink === id;
-                    activeClasses.forEach((cls) => link.classList.toggle(cls, active));
-                    link.toggleAttribute('aria-current', active);
-                });
-            };
-            const sections = [...new Set([...links].map((link) => link.dataset.settingsNavLink))]
-                .map((id) => document.getElementById(id))
-                .filter(Boolean);
-            const observer = new IntersectionObserver((entries) => {
-                const visible = entries.filter((entry) => entry.isIntersecting)
-                    .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-                if (visible.length) {
-                    setActive(visible[0].target.id);
-                }
-            }, {
-                rootMargin: '0px 0px -60% 0px'
-            });
-            sections.forEach((section) => observer.observe(section));
-            setActive(location.hash.slice(1) || sections[0]?.id);
-        });
-    </script>
 
     @if ($site->isFree())
         <x-confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate your Live site plan"

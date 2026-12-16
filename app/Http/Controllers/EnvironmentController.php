@@ -13,6 +13,7 @@ use App\Services\EnvironmentService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\PerformanceService;
+use App\Services\SettingsNavigation;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
 use Illuminate\Http\JsonResponse;
@@ -199,16 +200,21 @@ class EnvironmentController extends Controller
         ]);
     }
 
-    public function settings(Request $request, string $slug, string $envSlug, EnvVariableOverview $overview): \Illuminate\Contracts\View\View
+    public function settings(Request $request, string $slug, string $envSlug, EnvVariableOverview $overview, SettingsNavigation $navigation): \Illuminate\Contracts\View\View
     {
         $site = $this->getSiteForUser($slug);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
         $canEdit = $request->user()?->can('update', $site) ?? false;
+        $site->load(['domains', 'integrations']);
 
         return view('environments.settings', [
             'site' => $site,
             'env' => $env,
             'canEdit' => $canEdit,
+            'environments' => Environment::query()->whereBelongsTo($site)->orderBy('name')->get(),
+            'canEditSite' => $canEdit,
+            'envSections' => $navigation->environmentSections($env, $canEdit),
+            'siteGroups' => $canEdit ? $navigation->siteGroups($site) : [],
             // Variable names can be sensitive too, so only editors see the list, matching the variables page.
             'envVarRows' => $canEdit ? $overview->environmentRows($site, $env) : null,
             'parentOptions' => $env->isProduction() ? collect() : Environment::query()

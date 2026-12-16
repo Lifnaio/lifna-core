@@ -61,8 +61,8 @@ test('settings list every environment setting as a row', function (): void {
             'data-setting="parent"',
             'data-setting="commands"',
             'data-setting="workers"',
-            'data-setting="custom-domain"',
             'data-setting="variables"',
+            'data-setting="custom-domain"',
         ], false)
         ->assertSee('PHP 8.4')
         ->assertDontSee('Ends soon')
@@ -153,4 +153,56 @@ test('people outside the site cannot open environment settings', function (): vo
     $this->actingAs(User::factory()->create())
         ->get(route('environments.settings', [$site->slug, 'staging']))
         ->assertForbidden();
+});
+
+test('environment settings share the site settings nav, with environment sections in page and site sections linked', function (): void {
+    [$user, $site] = settingsSite();
+
+    $response = $this->actingAs($user)->get(route('environments.settings', [$site->slug, 'staging']))
+        ->assertOk()
+        ->assertSee('aria-label="Settings sections"', false)
+        ->assertSee('data-settings-scope="environment"', false)
+        ->assertSeeInOrder(['data-settings-nav-scope="environment"', 'data-settings-nav-scope="site"'], false)
+        ->assertSee('<option value="' . route('environments.settings', [$site->slug, 'main']) . '"', false)
+        ->assertSee(route('sites.settings', ['slug' => $site->slug, 'environment' => 'staging']) . '#runtime', false);
+
+    foreach (['general', 'build-and-deploy', 'workers', 'variables', 'custom-domain', 'danger-zone'] as $section) {
+        expect($response->getContent())
+            ->toContain('href="#' . $section . '"')
+            ->toContain('id="' . $section . '"');
+    }
+});
+
+test('changing PHP from environment settings opens site settings with that environment kept in the nav', function (): void {
+    [$user, $site] = settingsSite();
+
+    $this->actingAs($user)->get(route('sites.settings', ['slug' => $site->slug, 'environment' => 'staging']))
+        ->assertOk()
+        ->assertSee('data-settings-scope="site"', false)
+        ->assertSee('id="runtime"', false)
+        ->assertSee('href="' . route('environments.settings', [$site->slug, 'staging']) . '#variables"', false)
+        ->assertSee('<option value="' . route('environments.settings', [$site->slug, 'staging']) . '" selected>staging</option>', false);
+});
+
+test('site settings point the environment nav at production by default', function (): void {
+    [$user, $site] = settingsSite();
+
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('href="' . route('environments.settings', [$site->slug, 'main']) . '#general"', false)
+        ->assertDontSee('Danger zone');
+});
+
+test('members who cannot manage the site see no site-wide settings links', function (): void {
+    $owner = User::factory()->create();
+    $member = User::factory()->create(['account_type' => 'agency']);
+    $agency = Agency::factory()->create(['owner_id' => $owner->id]);
+    AgencyMembership::create(['agency_id' => $agency->id, 'user_id' => $member->id, 'role' => 'member', 'joined_at' => now()]);
+    $site = Site::factory()->create(['user_id' => $owner->id, 'agency_id' => $agency->id]);
+    Environment::factory()->for($site)->create(['slug' => 'staging', 'type' => 'development']);
+
+    $this->actingAs($member)->get(route('environments.settings', [$site->slug, 'staging']))
+        ->assertOk()
+        ->assertDontSee('data-settings-nav-scope="site"', false)
+        ->assertDontSee(route('sites.settings', ['slug' => $site->slug, 'environment' => 'staging']), false);
 });
