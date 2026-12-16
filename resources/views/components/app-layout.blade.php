@@ -479,7 +479,8 @@
                             );
                         }
                         if (icon) {
-                            icon.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 bg-white ' +
+                            icon.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ' +
+                                (state === 'success' ? '' : 'bg-white ') +
                                 (
                                     state === 'success' ? 'border-emerald-500 bg-emerald-500 text-white' :
                                     state === 'failed' ? 'border-red-600 text-red-600' :
