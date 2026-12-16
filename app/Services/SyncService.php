@@ -152,31 +152,50 @@ class SyncService
             $sourceSnapshot = $this->backupService->createManualBackup($site, $source, $user ?? $site->user);
 
             if ($sourceSnapshot->status !== 'complete') {
-                $msg = 'Sync failed: source snapshot did not complete (' . $sourceSnapshot->status . ')';
+                $reason = trim((string) $sourceSnapshot->notes);
+                $msg = 'Sync failed: source snapshot did not complete (' . $sourceSnapshot->status . ')' . ($reason !== '' ? ': ' . $reason : '');
                 $target->update(['status' => 'active', 'health_message' => $msg]);
                 $action->fail($msg);
 
                 return;
             }
 
-            $progress(55, 'Restoring database into target...', 'database');
-            $dbResult = $this->provisioner->restoreDatabase($target, $sourceSnapshot->db_path);
-            if (! $dbResult['success']) {
-                $msg = $this->recordSyncCommandFailure($action, 'Database restore', 'The database could not be restored into this environment.', (string) $dbResult['output']);
-                $target->update(['status' => 'active', 'health_message' => $msg]);
-                $action->fail($msg);
+            $pods = app(PodBackupService::class);
+            if ($pods->handles($target) || $sourceSnapshot->isPodArchive()) {
+                $progress(55, 'Restoring database & files into target on its Pod...', 'database');
+                try {
+                    if (! $pods->handles($target) || ! $sourceSnapshot->isPodArchive()) {
+                        throw new \RuntimeException('Copying data between a Pod and a server that is not a Pod is not available yet.');
+                    }
+                    // A copy of production into a test environment is scrubbed further down.
+                    $pods->restore($sourceSnapshot, $target, sanitisedAfter: $source->isProduction() && ! $target->isProduction());
+                } catch (\Throwable $e) {
+                    $msg = 'Sync failed: ' . $e->getMessage();
+                    $target->update(['status' => 'active', 'health_message' => $msg]);
+                    $action->fail($msg);
 
-                return;
-            }
+                    return;
+                }
+            } else {
+                $progress(55, 'Restoring database into target...', 'database');
+                $dbResult = $this->provisioner->restoreDatabase($target, $sourceSnapshot->db_path);
+                if (! $dbResult['success']) {
+                    $msg = $this->recordSyncCommandFailure($action, 'Database restore', 'The database could not be restored into this environment.', (string) $dbResult['output']);
+                    $target->update(['status' => 'active', 'health_message' => $msg]);
+                    $action->fail($msg);
 
-            $progress(80, 'Restoring files into target...', 'files');
-            $filesResult = $this->provisioner->restoreFiles($target, $sourceSnapshot->files_path);
-            if (! $filesResult['success']) {
-                $msg = $this->recordSyncCommandFailure($action, 'Files restore', 'The files could not be restored into this environment.', (string) $filesResult['output']);
-                $target->update(['status' => 'active', 'health_message' => $msg]);
-                $action->fail($msg);
+                    return;
+                }
 
-                return;
+                $progress(80, 'Restoring files into target...', 'files');
+                $filesResult = $this->provisioner->restoreFiles($target, $sourceSnapshot->files_path);
+                if (! $filesResult['success']) {
+                    $msg = $this->recordSyncCommandFailure($action, 'Files restore', 'The files could not be restored into this environment.', (string) $filesResult['output']);
+                    $target->update(['status' => 'active', 'health_message' => $msg]);
+                    $action->fail($msg);
+
+                    return;
+                }
             }
         }
 
