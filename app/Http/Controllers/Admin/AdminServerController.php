@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\OperatorSshKey;
 use App\Models\Server;
 use App\Services\Infrastructure\PlatformSshKeyService;
 use App\Services\Infrastructure\PodHostService;
@@ -35,7 +36,37 @@ class AdminServerController extends Controller
             'dedicated' => $servers->filter(fn (Server $server): bool => $server->isCustomerOwned() && ! $server->isAwaitingApproval()),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
             'sshKey' => $keys->current(),
+            'operatorKeys' => OperatorSshKey::with('addedBy')->orderBy('name')->get(),
         ]);
+    }
+
+    public function storeSshKey(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'key_name' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
+            'public_key' => ['required', 'string', 'max:8000'],
+        ], ['key_name.regex' => 'Use letters, numbers, dots, dashes or underscores.']);
+        $publicKey = trim((string) $data['public_key']);
+        $fingerprint = OperatorSshKey::fingerprintOf($publicKey);
+        if ($fingerprint === null) {
+            return back()->withInput()->withErrors(['public_key' => 'Paste a public key: one line starting with ssh-ed25519, ssh-rsa or ecdsa-sha2. Never the private key.']);
+        }
+        if (OperatorSshKey::where('fingerprint_md5', $fingerprint)->exists()) {
+            return back()->withInput()->withErrors(['public_key' => 'That key is already added.']);
+        }
+
+        OperatorSshKey::create(['name' => $data['key_name'], 'public_key' => $publicKey, 'fingerprint_md5' => $fingerprint, 'added_by' => $request->user()?->getKey()]);
+        Log::info('Operator SSH key added', ['user_id' => $request->user()?->getKey(), 'fingerprint' => $fingerprint]);
+
+        return to_route('admin.servers')->with('success', "Added {$data['key_name']}. Servers Lifna creates from now on accept it; existing ones keep the keys they were made with.");
+    }
+
+    public function destroySshKey(Request $request, OperatorSshKey $operatorSshKey): RedirectResponse
+    {
+        $operatorSshKey->delete();
+        Log::info('Operator SSH key removed', ['user_id' => $request->user()?->getKey(), 'fingerprint' => $operatorSshKey->fingerprint_md5]);
+
+        return to_route('admin.servers')->with('success', "Removed {$operatorSshKey->name}. New servers won't get it; servers that already have it keep it until you remove it there.");
     }
 
     public function create(ServerCatalogue $catalogue): View

@@ -157,16 +157,60 @@
         @endforeach
     </div>
 
-    <div class="mt-6 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 sm:flex-row sm:items-center" data-ssh-key>
-        <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><iconify-icon class="text-lg"
-                icon="lucide:key-round"></iconify-icon></span>
-        <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold text-slate-900">Lifna's SSH key</p>
-            <p class="text-xs text-slate-500">Added to every server Lifna creates, for getting in if the agent can't. <span
-                    class="font-mono">{{ $sshKey->fingerprint_sha256 }}</span></p>
-        </div>
-        <x-button :href="route('admin.servers.ssh-key')" variant="secondary" size="sm" icon="lucide:download">Download private key</x-button>
-    </div>
+    <x-card title="SSH access" subtitle="Every server Lifna creates accepts these keys, so you can log in as root if the agent can't help." class="mt-6"
+        data-ssh-key>
+        <ul class="-mx-6 divide-y divide-slate-100 border-y border-slate-100">
+            <li class="flex flex-col gap-3 px-6 py-3 sm:flex-row sm:items-center">
+                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-700"><iconify-icon class="text-lg"
+                        icon="lucide:key-round"></iconify-icon></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-sm font-semibold text-slate-900">lifna-cloud <span class="font-normal text-slate-500">· made by Lifna</span></p>
+                    <p class="truncate font-mono text-xs text-slate-500">{{ $sshKey->fingerprint_sha256 }}</p>
+                </div>
+                <x-button :href="route('admin.servers.ssh-key')" variant="secondary" size="sm" icon="lucide:download">Download private key</x-button>
+            </li>
+            @foreach ($operatorKeys as $key)
+                <li class="flex flex-col gap-3 px-6 py-3 sm:flex-row sm:items-center" data-operator-key="{{ $key->name }}">
+                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><iconify-icon class="text-lg"
+                            icon="lucide:user-round"></iconify-icon></span>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-semibold text-slate-900">{{ $key->name }} <span class="font-normal text-slate-500">· added by
+                                {{ $key->addedBy?->name ?? 'an admin' }} {{ $key->created_at?->diffForHumans() }}</span></p>
+                        <p class="truncate font-mono text-xs text-slate-500">MD5 {{ $key->fingerprint_md5 }}</p>
+                    </div>
+                    <form method="POST" action="{{ route('admin.servers.ssh-keys.destroy', $key) }}">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="text-sm font-medium text-red-700 hover:text-red-800">Remove</button>
+                    </form>
+                </li>
+            @endforeach
+        </ul>
+
+        <form method="POST" action="{{ route('admin.servers.ssh-keys.store') }}" class="mt-4 grid gap-3 md:grid-cols-[200px,1fr,auto] md:items-start">
+            @csrf
+            <div>
+                <x-label for="key_name">Name</x-label>
+                <x-input id="key_name" name="key_name" :value="old('key_name')" placeholder="chris-macbook" maxlength="40" required class="w-full" />
+                @error('key_name')
+                    <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                @enderror
+            </div>
+            <div>
+                <x-label for="public_key">Your public key</x-label>
+                <textarea id="public_key" name="public_key" rows="2" required placeholder="ssh-ed25519 AAAA… you@laptop"
+                    class="w-full rounded-lg border-slate-200 font-mono text-xs">{{ old('public_key') }}</textarea>
+                <p class="mt-1 text-xs text-slate-500">On a Mac: <span class="font-mono">cat ~/.ssh/id_ed25519.pub</span>. Applies to servers created from now
+                    on.</p>
+                @error('public_key')
+                    <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                @enderror
+            </div>
+            <div class="md:pt-6">
+                <x-button variant="primary" icon="lucide:plus">Add key</x-button>
+            </div>
+        </form>
+    </x-card>
 
     <script>
         // Creating and joining take a few minutes; refresh while a Pod is on its way, but never

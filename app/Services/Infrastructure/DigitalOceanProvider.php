@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Infrastructure;
 
+use App\Models\OperatorSshKey;
 use App\Models\Server;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -23,8 +24,10 @@ class DigitalOceanProvider implements ServerProvider
     {
         $size = $options['server_type'] ?? config()->string('lifna.digitalocean.default_size');
         $region = $options['location'] ?? config()->string('lifna.digitalocean.default_region');
+        $platform = app(PlatformSshKeyService::class)->current();
         $sshKeys = [
-            $this->ensurePlatformKey(),
+            $this->ensureKey($platform->name, $platform->public_key, $platform->fingerprint_md5),
+            ...OperatorSshKey::all()->map(fn (OperatorSshKey $key): string => $this->ensureKey('lifna-' . $key->name, $key->public_key, $key->fingerprint_md5))->all(),
             ...array_values(array_filter(array_map(trim(...), explode(',', config()->string('lifna.digitalocean.ssh_keys'))))),
         ];
 
@@ -86,21 +89,20 @@ class DigitalOceanProvider implements ServerProvider
         ]), 'create the Pod firewall');
     }
 
-    /** Adds Lifna's own SSH key to the DigitalOcean team if it isn't there yet, and returns its fingerprint. */
-    private function ensurePlatformKey(): string
+    /** Adds an SSH key to the DigitalOcean team if it isn't there yet, and returns its fingerprint. */
+    private function ensureKey(string $name, string $publicKey, string $fingerprintMd5): string
     {
-        $key = app(PlatformSshKeyService::class)->current();
-        $found = $this->client()->get('/account/keys/' . $key->fingerprint_md5);
+        $found = $this->client()->get('/account/keys/' . $fingerprintMd5);
         if ($found->successful()) {
-            return $key->fingerprint_md5;
+            return $fingerprintMd5;
         }
         if ($found->status() !== 404) {
-            $this->assertOk($found, 'look up the Lifna SSH key');
+            $this->assertOk($found, "look up the {$name} SSH key");
         }
 
-        $this->assertOk($this->client()->post('/account/keys', ['name' => $key->name, 'public_key' => $key->public_key]), 'add the Lifna SSH key');
+        $this->assertOk($this->client()->post('/account/keys', ['name' => $name, 'public_key' => $publicKey]), "add the {$name} SSH key");
 
-        return $key->fingerprint_md5;
+        return $fingerprintMd5;
     }
 
     public function destroyServer(Server $server): void

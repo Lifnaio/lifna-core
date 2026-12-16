@@ -147,3 +147,26 @@ test('a pod is not created when its agent version has no release to download', f
     config(['lifna.pod.agent_version' => 'v0.1.1']);
     expect(app(PodHostService::class)->create('hetzner', 'New Agent')->slug)->toBe('new-agent');
 });
+
+test('operator keys go on new servers alongside lifna\'s own', function (): void {
+    $blob = pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . random_bytes(32);
+    App\Models\OperatorSshKey::create(['name' => 'chris-macbook', 'public_key' => 'ssh-ed25519 ' . base64_encode($blob), 'fingerprint_md5' => implode(':', str_split(md5($blob), 2))]);
+    Http::fake([
+        'api.hetzner.test/v1/ssh_keys?fingerprint=' . rawurlencode(implode(':', str_split(md5($blob), 2))) => Http::response(['ssh_keys' => []]),
+        'api.hetzner.test/v1/ssh_keys' => Http::response(['ssh_key' => ['id' => 77]], 201),
+    ]);
+    fakeHetznerCreate();
+
+    app(PodHostService::class)->create('hetzner', 'With Keys');
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/ssh_keys') && $request['name'] === 'lifna-chris-macbook');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers') && $request['ssh_keys'] === [99, 77, 'ops-laptop', 'ci']);
+});
+
+test('a pod agent version that is not a plain release tag is refused before anything is created', function (string $version): void {
+    fakeHetznerCreate();
+    config(['lifna.pod.agent_version' => $version]);
+
+    expect(fn () => app(PodHostService::class)->create('hetzner', 'Odd Version'))->toThrow(ServerProviderException::class, 'must be a release tag');
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers'));
+})->with(['trailing space' => 'v0.2.0 ', 'quoted' => '"v0.2.0"', 'newline' => "v0.2.0\n", 'no v' => '0.2.0']);

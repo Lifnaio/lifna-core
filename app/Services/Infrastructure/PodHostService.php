@@ -175,6 +175,10 @@ class PodHostService
      */
     private function assertAgentReleased(string $version): void
     {
+        // The version lands in a shell command and a URL on the new server, so anything but a plain tag is refused.
+        if (preg_match('/\A(latest|v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?)\z/', $version) !== 1) {
+            throw new ServerProviderException('LIFNA_POD_AGENT_VERSION must be a release tag like v0.2.0, or latest; it is "' . addcslashes($version, "\0..\37\177..\377") . '".');
+        }
         $releases = rtrim(config()->string('lifna.pod.agent_release_url'), '/');
         if ($releases === '') {
             return;
