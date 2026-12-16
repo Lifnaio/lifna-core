@@ -308,7 +308,7 @@ class SiteController extends Controller
         $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
         $this->allowCardCheckoutRedirect($site);
 
-        $environments = $site->environments->sortBy('name')->values();
+        $environments = Environment::query()->whereBelongsTo($site)->orderBy('name')->get();
         $env = $environments->firstWhere('slug', request()->query('environment'))
             ?? $environments->first(fn (Environment $candidate): bool => $candidate->isProduction())
             ?? $environments->first();

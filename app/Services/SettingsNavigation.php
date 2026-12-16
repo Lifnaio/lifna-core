@@ -57,7 +57,7 @@ class SettingsNavigation
         return [
             'General' => [
                 ['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null],
-                ['id' => 'team', 'label' => 'Team', 'icon' => 'lucide:users', 'hint' => $site->team?->name ?? 'Personal'],
+                ['id' => 'team', 'label' => 'Team', 'icon' => 'lucide:users', 'hint' => $site->team->name ?? 'Personal'],
             ],
             'Domains and email' => [
                 [
