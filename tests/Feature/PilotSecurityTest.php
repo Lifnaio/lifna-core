@@ -555,6 +555,25 @@ test('nightly audit records a failure when composer does not produce a report', 
     Queue::assertNothingPushed();
 });
 
+test('an audit on a host that cannot run it ends as failed instead of hanging', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    app()->instance(SiteProvisioningService::class, new class extends App\Services\MockSiteProvisioningService
+    {
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            throw new App\Exceptions\ServerExecutionUnavailableException('Git is not available for environments on Pods yet.');
+        }
+    });
+
+    (new SecurityUpdateCheckJob($site))->handle(app(PilotSecurityService::class), app(SiteProvisioningService::class));
+
+    $audit = $site->securityAudits()->latest('id')->firstOrFail();
+    expect($audit->status)->toBe('failed')
+        ->and($audit->failure)->toBe('Git is not available for environments on Pods yet.');
+});
+
 test('nightly audit does not start a new run for a fix already on the default branch', function (bool $stillOnMain): void {
     Queue::fake();
     $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
