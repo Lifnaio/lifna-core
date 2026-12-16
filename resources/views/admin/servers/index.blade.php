@@ -130,6 +130,27 @@
                                             <p class="mt-1 text-xs text-slate-500">
                                                 {{ $server->last_heartbeat_at ? 'Seen ' . $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}
                                             </p>
+                                            @if ($server->pod_version)
+                                                @php($lastUpgrade = $server->agent_upgrade)
+                                                <p class="mt-1 text-xs text-slate-500" data-agent-version>
+                                                    Agent {{ str_starts_with($server->pod_version, 'v') ? '' : 'v' }}{{ $server->pod_version }}
+                                                    @if ($upgrading->has($server->id))
+                                                        <span class="text-purple-700">· upgrading to {{ $upgrading->get($server->id)->params['version'] ?? 'a new release' }}</span>
+                                                    @elseif ($needsReenrol->has($server->id))
+                                                        <span class="text-amber-700" title="Agents before v0.3.0 can't upgrade themselves">· Re-enrol once to update to {{ $agentTarget }}</span>
+                                                    @endif
+                                                </p>
+                                                @if (is_array($lastUpgrade) && in_array($lastUpgrade['status'] ?? '', ['failed', 'rolled_back'], true) && $agentTarget === ($lastUpgrade['version'] ?? null) && !$upgrading->has($server->id))
+                                                    <p class="mt-1 max-w-xs text-xs text-red-700" title="{{ $lastUpgrade['error'] ?? '' }}" data-agent-upgrade-failed>
+                                                        Upgrade to {{ $lastUpgrade['version'] }} {{ $lastUpgrade['status'] === 'rolled_back' ? 'rolled back' : 'failed' }}
+                                                    </p>
+                                                @endif
+                                            @endif
+                                            @if ($server->reboot_required)
+                                                <p class="mt-1 text-xs text-amber-700" data-reboot-pending>
+                                                    <iconify-icon icon="lucide:rotate-cw" class="align-[-2px]"></iconify-icon> Restarts at 04:00 for security updates
+                                                </p>
+                                            @endif
                                         </td>
                                         <td class="px-5 py-3 text-xs text-slate-600">
                                             @if ($server->capacity)

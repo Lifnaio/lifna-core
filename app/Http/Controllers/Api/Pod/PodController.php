@@ -63,6 +63,8 @@ class PodController extends Controller
             'pod_version' => $validated['pod_version'],
             'capabilities' => array_values($validated['capabilities']),
             'capacity' => $validated['capacity'],
+            'reboot_required' => (bool) ($validated['reboot_required'] ?? false),
+            'agent_upgrade' => $validated['agent_upgrade'] ?? null,
         ]);
 
         return response()->json([
@@ -86,6 +88,14 @@ class PodController extends Controller
             'capacity.disk_bytes' => ['required', 'integer', 'min:0'],
             'capacity.disk_used_bytes' => ['required', 'integer', 'min:0'],
             'capacity.containers' => ['required', 'integer', 'min:0'],
+            // Agents before v0.3.0 send neither of these.
+            'reboot_required' => ['sometimes', 'boolean'],
+            'agent_upgrade' => ['sometimes', 'nullable', 'array:version,from,status,error,finished_at'],
+            'agent_upgrade.version' => ['required_with:agent_upgrade', 'string', 'max:32', 'regex:/^v?[0-9A-Za-z.+-]+$/'],
+            'agent_upgrade.from' => ['nullable', 'string', 'max:32', 'regex:/^v?[0-9A-Za-z.+-]+$/'],
+            'agent_upgrade.status' => ['required_with:agent_upgrade', 'string', 'in:succeeded,failed,rolled_back'],
+            'agent_upgrade.error' => ['nullable', 'string', 'max:2000'],
+            'agent_upgrade.finished_at' => ['required_with:agent_upgrade', 'integer', 'min:0'],
         ];
     }
 }

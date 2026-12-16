@@ -11,6 +11,7 @@ use App\Services\Infrastructure\PlatformSshKeyService;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
+use App\Services\PodAgentUpgradeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -20,7 +21,7 @@ use Illuminate\View\View;
 
 class AdminServerController extends Controller
 {
-    public function index(PodHostService $hosts, PlatformSshKeyService $keys): View
+    public function index(PodHostService $hosts, PlatformSshKeyService $keys, PodAgentUpgradeService $upgrades): View
     {
         $servers = Server::where('provider', '!=', 'local')
             ->where('status', '!=', 'revoked')
@@ -30,11 +31,19 @@ class AdminServerController extends Controller
             ->get()
             ->each(fn (Server $server) => $hosts->refreshAddresses($server));
 
+        $agentTarget = $servers->isEmpty() ? null : $upgrades->targetVersion();
+
         return view('admin.servers.index', [
             'shared' => $servers->reject(fn (Server $server): bool => $server->isCustomerOwned()),
             'orders' => $servers->filter(fn (Server $server): bool => $server->isAwaitingApproval())->sortBy('ordered_at'),
             'dedicated' => $servers->filter(fn (Server $server): bool => $server->isCustomerOwned() && ! $server->isAwaitingApproval()),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'agentTarget' => $agentTarget,
+            'upgrading' => $upgrades->inFlight(),
+            // Agents before automatic upgrades only move to a new release when the installer runs again.
+            'needsReenrol' => $agentTarget === null ? collect() : $servers
+                ->filter(fn (Server $server): bool => $upgrades->isBehind($server, $agentTarget) && ! $server->hasCapabilities([PodAgentUpgradeService::CAPABILITY]))
+                ->keyBy('id'),
             'sshKey' => $keys->current(),
             'operatorKeys' => OperatorSshKey::with('addedBy')->orderBy('name')->get(),
         ]);
