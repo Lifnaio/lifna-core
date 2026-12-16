@@ -500,3 +500,14 @@ test('a dedicated pod only takes environments of its own customer', function ():
     $own = Environment::factory()->for(Site::factory()->create(['agency_id' => $agency->id]))->create(['server_id' => $pod->id]);
     expect(app(PodJobService::class)->dispatch($pod, 'environment.health', [], $own)->server_id)->toBe($pod->id);
 });
+
+test('pod job params can hold a codebase sync payload', function (): void {
+    $pod = Server::factory()->create(['capabilities' => ['environment.exec@1']]);
+    $lock = str_repeat('{"name":"drupal/core","version":"11.2.1"},', 8000);
+
+    $job = app(PodJobService::class)->dispatch($pod, 'environment.exec', ['argv' => ['sh', '-c', 'cat > "$1"', 'sh', 'composer.lock'], 'stdin' => $lock]);
+
+    expect(strlen($lock))->toBeGreaterThan(65535)
+        ->and($job->fresh()->params['stdin'])->toBe($lock)
+        ->and(file_get_contents(database_path('migrations/2026_12_16_223000_widen_pod_job_params.php')))->toContain("longText('params')");
+});
