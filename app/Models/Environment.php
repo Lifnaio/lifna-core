@@ -33,6 +33,12 @@ class Environment extends Model
     #[\Override]
     protected static function booted(): void
     {
+        // The column defaults to manual for production's sake; test and preview environments should deploy on push.
+        static::creating(function (Environment $env): void {
+            if ($env->getAttribute('deploy_mode') === null) {
+                $env->deploy_mode = $env->type === 'production' ? 'manual' : 'auto';
+            }
+        });
         static::created(fn (Environment $env) => ReportPreviewStatusJob::dispatchFor($env));
         static::updated(function (Environment $env): void {
             if ($env->wasChanged('status')) {

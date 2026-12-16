@@ -19,7 +19,7 @@
                         <th scope="col" class="px-5 py-3">Plan</th>
                         <th scope="col" class="px-5 py-3">Visitors</th>
                         <th scope="col" class="px-5 py-3">Storage</th>
-                        <th scope="col" class="px-5 py-3 text-right">Plan</th>
+                        <th scope="col" class="px-5 py-3 text-right">Plan price</th>
                         <th scope="col" class="px-5 py-3 text-right">Add-ons</th>
                         <th scope="col" class="px-5 py-3 text-right">CDN overage</th>
                         <th scope="col" class="px-5 py-3 text-right">This month</th>

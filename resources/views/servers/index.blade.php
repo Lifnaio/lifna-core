@@ -85,8 +85,8 @@
                                                 Lifna is confirming your order
                                             @else
                                                 {{ $server->last_heartbeat_at ? 'Seen ' . $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}
-                                                @if ($server->capacity)
-                                                    · Memory {{ $server->usagePercent('memory') ?? '?' }}% · Disk {{ $server->usagePercent('disk') ?? '?' }}%
+                                                @if ($server->usageSummary())
+                                                    · {{ $server->usageSummary() }}
                                                 @endif
                                             @endif
                                         </p>

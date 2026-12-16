@@ -163,7 +163,9 @@
                                         <td class="px-5 py-3 text-xs text-slate-600">
                                             @if ($server->capacity)
                                                 <p>{{ $server->capacity['cpu_cores'] ?? '?' }} cores · load {{ $server->capacity['load_1m'] ?? '?' }}</p>
-                                                <p>Memory {{ $server->usagePercent('memory') ?? '?' }}% · Disk {{ $server->usagePercent('disk') ?? '?' }}%</p>
+                                                @if ($server->usageSummary())
+                                                    <p>{{ $server->usageSummary() }}</p>
+                                                @endif
                                             @else
                                                 <span class="text-slate-400">—</span>
                                             @endif

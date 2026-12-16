@@ -1,5 +1,5 @@
 <x-app-layout title="Dashboard">
-    <x-page-header title="Welcome back, {{ explode(' ', auth()->user()->name)[0] }}" subtitle="Here's what's happening across your Drupal sites.">
+    <x-page-header title="{{ $sites->isEmpty() ? 'Welcome' : 'Welcome back' }}, {{ explode(' ', auth()->user()->name)[0] }}" subtitle="Here's what's happening across your Drupal sites.">
         <x-slot:actions>
             <x-button :href="route('sites.create')" icon="lucide:plus">New site</x-button>
         </x-slot:actions>

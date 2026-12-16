@@ -298,6 +298,9 @@
                                                 ·
                                                 {{ trans_choice('{0} no sites yet|{1} 1 environment|[2,*] :count environments', $server->environments_count) }}
                                             </span>
+                                            @unless ($ready)
+                                                <span class="block text-xs font-medium text-amber-700" data-server-blocker>{{ $server->newSiteBlocker() }}</span>
+                                            @endunless
                                             @if ($ready && !$githubReady)
                                                 <span class="{{ $selectedStarter === 'github' ? '' : 'hidden' }} block text-xs font-medium text-amber-700"
                                                     data-github-unready>Needs a Pod agent update before it can host sites from GitHub.</span>

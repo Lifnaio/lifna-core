@@ -166,6 +166,19 @@ class Server extends Model
             && in_array('environment.ensure@1', $this->capabilities ?? [], true);
     }
 
+    /** Why this server can't take a new site yet, in words for its owner; null when it can. */
+    public function newSiteBlocker(): ?string
+    {
+        return match (true) {
+            $this->canHostNewSites() => null,
+            $this->isAwaitingApproval() => 'Lifna is confirming your order. You can pick it once it shows Active.',
+            $this->isResizing() => 'Being resized. It takes new sites again once that finishes.',
+            $this->status === 'pending' => 'Being set up. It can take new sites once it shows Active, usually within a few minutes.',
+            $this->status === 'active' => 'Updating its Pod agent. It can take new sites once the update finishes.',
+            default => 'Not reachable right now, so it can\'t take new sites.',
+        };
+    }
+
     public function providerLabel(): string
     {
         return match ($this->provider) {
@@ -273,6 +286,17 @@ class Server extends Model
         }
 
         return (int) round(min(100, max(0, (float) $used / (float) $total * 100)));
+    }
+
+    /** Memory and disk use for the servers list, leaving out whatever the agent hasn't reported yet. */
+    public function usageSummary(): ?string
+    {
+        $parts = array_filter([
+            'Memory' => $this->usagePercent('memory'),
+            'Disk' => $this->usagePercent('disk'),
+        ], fn (?int $percent): bool => $percent !== null);
+
+        return $parts === [] ? null : implode(' · ', array_map(fn (string $label, int $percent): string => "{$label} {$percent}%", array_keys($parts), $parts));
     }
 
     /** @return HasMany<ServerUsageSample, $this> */

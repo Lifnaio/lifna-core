@@ -132,6 +132,8 @@ class SiteController extends Controller
             'php_version' => ['nullable', Rule::in(Site::phpVersionsForNewSites())],
             'hosting' => ['nullable', Rule::in(['shared', 'dedicated'])],
             'server_id' => ['nullable', 'required_if:hosting,dedicated', 'integer'],
+        ], [
+            'server_id.required_if' => 'Pick one of your servers for this site, or order one first.',
         ]);
 
         $dedicated = null;
@@ -700,7 +702,7 @@ class SiteController extends Controller
         }
 
         return redirect()->route('sites.show', $site->slug)
-            ->with('success', 'Plan activated — MariaDB and other paid features are now unlocked.');
+            ->with('success', 'Live plan active. You can now add a custom domain.');
     }
 
     public function setAddons(Request $request, string $slug)
