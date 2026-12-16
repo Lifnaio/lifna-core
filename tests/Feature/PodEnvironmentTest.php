@@ -217,6 +217,17 @@ test('a GitHub site on a pod without a token fails before cloning', function ():
         ->and($env->fresh()->health_message)->toContain('GitHub token missing');
 });
 
+test('a pod environment shows its pod hostname while it is still being created', function (): void {
+    config(['lifna.domain' => 'lifna.io', 'lifna.pod.domain' => 'lifna.site']);
+    $env = podHostedEnvironment([], ['url' => 'https://acme.lifna.io'], ['environment.ensure@1', 'database.ensure@1']);
+    $env->site->update(['db_driver' => 'mariadb']);
+    $this->runner->responses['database.ensure'] = ['success' => false, 'error' => 'still starting'];
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site->fresh(), $env);
+
+    expect($env->fresh()->url)->toBe('https://acme.lifna.site');
+});
+
 test('a failed fetch marks the environment failed without starting it', function (): void {
     $github = Mockery::mock(GitHubService::class);
     $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');

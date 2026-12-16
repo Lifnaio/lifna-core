@@ -242,6 +242,29 @@ test('active deployment uses a compact chronological step timeline', function ()
         ->assertDontSee('>View logs<', false);
 });
 
+test('first provisioning is headed as setting up the site, not a deploy', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold', 'status' => 'provisioning']);
+    Action::create([
+        'site_id' => $site->id,
+        'user_id' => $user->id,
+        'type' => 'provision',
+        'status' => 'running',
+        'progress' => 35,
+        'steps' => [
+            ['key' => 'allocate', 'label' => 'Allocating resources', 'status' => 'success'],
+            ['key' => 'environment', 'label' => 'Creating the Drupal environment', 'status' => 'running'],
+        ],
+        'started_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Setting up Pinfold Pottery')
+        ->assertDontSee('Deploying to this environment');
+});
+
 test('control panel can open a drupal admin one-time login link', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);

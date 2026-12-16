@@ -19,6 +19,7 @@ use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\PodPlacementService;
 use App\Services\ResendDomainService;
 use App\Services\SiteProvisioningService;
+use App\Services\WorkspaceBillingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -290,9 +291,12 @@ class SiteController extends Controller
             }
         }
 
+        $this->allowCardCheckoutRedirect($site);
+
         return view('sites.show', [
             'site' => $site,
             'branches' => $branches,
+            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);
     }
 
@@ -301,10 +305,12 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
+        $this->allowCardCheckoutRedirect($site);
 
         return view('sites.settings', [
             'site' => $site,
             'phpVersions' => $site->phpVersionChoices(),
+            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);
     }
 
@@ -613,7 +619,7 @@ class SiteController extends Controller
             ->with('success', "Site '{$site->name}' is being deleted. It disappears from this list once its servers have removed it.");
     }
 
-    public function activateBilling(Request $request, string $slug)
+    public function activateBilling(Request $request, string $slug, WorkspaceBillingService $billing): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -622,20 +628,79 @@ class SiteController extends Controller
             return back()->with('success', 'Your plan is already active.');
         }
 
-        $user = $request->user();
-        if (! $site->isBillingExempt() && ! $user->hasDefaultPaymentMethod() && ! $site->agency_id) {
-            return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
+        $user = $this->signedInUser($request);
+        if ($this->billingService->needsCardToActivate($site, $user)) {
+            if (blank(config('cashier.secret'))) {
+                return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
+            }
+
+            try {
+                return redirect()->away($billing->cardSetupUrl(
+                    $user,
+                    route('sites.billing.card-added', $site->slug),
+                    route('sites.show', $site->slug),
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+
+                return back()->withErrors(['billing' => 'We could not open the card form just now. Please try again in a minute.']);
+            }
         }
 
+        return $this->startLivePlan($site, $user);
+    }
+
+    public function billingCardAdded(Request $request, string $slug, WorkspaceBillingService $billing): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $user = $this->signedInUser($request);
+        $sessionId = $request->query('session_id');
+
+        if ($site->isFree() && is_string($sessionId) && $sessionId !== '') {
+            try {
+                $saved = $billing->saveCardFromCheckout($user, $sessionId);
+            } catch (\Throwable $e) {
+                report($e);
+                $saved = false;
+            }
+
+            if (! $saved) {
+                return redirect()->route('sites.show', $site->slug)
+                    ->withErrors(['billing' => 'We could not save your card. Please try activating the plan again.']);
+            }
+        }
+
+        if (! $site->isFree()) {
+            return redirect()->route('sites.show', $site->slug)->with('success', 'Your plan is already active.');
+        }
+
+        return $this->startLivePlan($site, $user);
+    }
+
+    private function allowCardCheckoutRedirect(Site $site): void
+    {
+        // The plan modal posts to us and we redirect to Stripe Checkout; form-action covers that
+        // redirect, and without this the browser drops it silently.
+        if ($site->isFree()) {
+            request()->attributes->set('csp_form_action', WorkspaceBillingService::CHECKOUT_ORIGIN);
+        }
+    }
+
+    private function startLivePlan(Site $site, User $user): RedirectResponse
+    {
         try {
             $this->billingService->activateBilling($site, $user);
         } catch (\Throwable $e) {
             report($e);
 
-            return back()->withErrors(['billing' => 'We could not start your plan with our payment provider. Please check your card and try again.']);
+            return redirect()->route('sites.show', $site->slug)
+                ->withErrors(['billing' => 'We could not start your plan with our payment provider. Please check your card and try again.']);
         }
 
-        return back()->with('success', 'Plan activated — MariaDB and other paid features are now unlocked.');
+        return redirect()->route('sites.show', $site->slug)
+            ->with('success', 'Plan activated — MariaDB and other paid features are now unlocked.');
     }
 
     public function setAddons(Request $request, string $slug)
