@@ -20,7 +20,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertSee('£25/mo')
         ->assertSee('after trial')
         ->assertSee('Activate Live plan')
-        ->assertSee('Activate — £25/mo')
+        ->assertSee('Add card and activate — £25/mo')
         ->assertSee(route('sites.billing.activate', $site->slug), false)
         ->assertSee('Essentials')
         ->assertSee('MariaDB')

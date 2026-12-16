@@ -80,6 +80,11 @@ web_environment:
   - SESSION_SECURE_COOKIE=true
   - SESSION_SAME_SITE=lax
   - QUEUE_CONNECTION=database
+  - REDIS_CLIENT=phpredis
+  - REDIS_MAX_RETRIES=3
+  - REDIS_BACKOFF_ALGORITHM=decorrelated_jitter
+  - REDIS_BACKOFF_BASE=100
+  - REDIS_BACKOFF_CAP=1000
   - DB_QUEUE_RETRY_AFTER=1800
   # DDEV ships a MailHog-compatible Mailpit inbox; web UI at
   # https://lifna.ddev.site:8026, SMTP at 127.0.0.1:1025.

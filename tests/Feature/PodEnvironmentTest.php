@@ -217,6 +217,17 @@ test('a GitHub site on a pod without a token fails before cloning', function ():
         ->and($env->fresh()->health_message)->toContain('GitHub token missing');
 });
 
+test('a pod environment shows its pod hostname while it is still being created', function (): void {
+    config(['lifna.domain' => 'lifna.io', 'lifna.pod.domain' => 'lifna.site']);
+    $env = podHostedEnvironment([], ['url' => 'https://acme.lifna.io'], ['environment.ensure@1', 'database.ensure@1']);
+    $env->site->update(['db_driver' => 'mariadb']);
+    $this->runner->responses['database.ensure'] = ['success' => false, 'error' => 'still starting'];
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site->fresh(), $env);
+
+    expect($env->fresh()->url)->toBe('https://acme.lifna.site');
+});
+
 test('a failed fetch marks the environment failed without starting it', function (): void {
     $github = Mockery::mock(GitHubService::class);
     $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');
@@ -278,10 +289,145 @@ test('deleting a site removes its sidecars from the pods that hosted it', functi
 test('operations pods do not support yet stop instead of running on core docker', function (): void {
     $env = podHostedEnvironment();
 
-    expect(fn () => app(SiteProvisioningService::class)->runComposerInstall($env))
-        ->toThrow(ServerExecutionUnavailableException::class, 'not available for environments on Pods yet')
-        ->and(fn () => app(SiteProvisioningService::class)->runDeployCommand($env, 'drush cr'))
-        ->toThrow(ServerExecutionUnavailableException::class, 'Deploy commands');
+    expect(fn () => app(SiteProvisioningService::class)->activateRelease($env, '/tmp/release.tar.gz'))
+        ->toThrow(ServerExecutionUnavailableException::class, 'Release deploys is not available for environments on Pods yet')
+        ->and($this->runner->calls)->toBe([]);
+});
+
+test('codebase sync between pods copies the composer files through core and installs', function (): void {
+    $source = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $otherPod = Server::factory()->create(['slug' => 'pod-2', 'capabilities' => ['environment.ensure@1', 'environment.exec@1']]);
+    $target = Environment::factory()->for($source->site)->create(['slug' => 'develop', 'server_id' => $otherPod->id, 'server_path' => null])->fresh();
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '{"name":"acme/site"}', 'stderr' => '']];
+
+    $result = app(SiteProvisioningService::class)->syncCodebase($source, $target);
+
+    $calls = collect($this->runner->calls);
+    expect($result['success'])->toBeTrue()
+        ->and($calls->pluck('server')->all())->toBe(['pod-1', 'pod-1', 'pod-2', 'pod-2', 'pod-2'])
+        ->and($calls[0]['params']['argv'])->toBe(['cat', 'composer.json'])
+        ->and($calls[1]['params']['argv'])->toBe(['cat', 'composer.lock'])
+        ->and($calls[2]['params'])->toMatchArray(['container' => 'lifna-acme-develop', 'argv' => ['sh', '-c', 'cat > "$1"', 'sh', 'composer.json'], 'stdin' => '{"name":"acme/site"}'])
+        ->and($calls[4]['params']['argv'][2])->toContain('composer install');
+});
+
+test('codebase sync on a pod stops when a composer file is too large to read in one command', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '{', 'stderr' => '', 'stdout_truncated' => true]];
+
+    $result = app(SiteProvisioningService::class)->syncCodebase($env, $env);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('Could not read composer.json')
+        ->and($this->runner->calls)->toHaveCount(1);
+});
+
+test('commands on a pod whose agent predates environment.exec ask for an agent update', function (): void {
+    $env = podHostedEnvironment();
+
+    expect(fn () => app(SiteProvisioningService::class)->runDeployCommand($env, 'drush cr'))
+        ->toThrow(ServerExecutionUnavailableException::class, 'needs an agent update to run commands')
+        ->and($this->runner->calls)->toBe([]);
+});
+
+test('deploy and build commands run as an argv in the environment container on the pod', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => 'Cache rebuild complete.', 'stderr' => '']];
+
+    $result = app(SiteProvisioningService::class)->runDeployCommand($env, 'drush cr');
+    app(SiteProvisioningService::class)->runBuildCommand($env, 'npm ci');
+
+    expect($result)->toBe(['success' => true, 'output' => 'Cache rebuild complete.', 'exit_code' => 0])
+        ->and($this->runner->calls[0]['params'])->toBe(['site' => 'acme', 'container' => 'lifna-acme-main', 'argv' => ['sh', '-lc', 'drush cr']])
+        ->and($this->runner->calls[1]['params']['env'])->toBe(['NPM_CONFIG_CACHE' => '/tmp/.npm']);
+});
+
+test('composer audit on a pod returns the JSON unredacted and treats advisory exit codes as success', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $json = json_encode(['advisories' => ['drupal/core' => [['title' => 'Access bypass via password reset token']]]]);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 1, 'stdout' => $json, 'stderr' => 'Found 1 security vulnerability']];
+
+    $result = app(SiteProvisioningService::class)->runComposerAudit($env);
+
+    expect($result['success'])->toBeTrue()
+        ->and($result['output'])->toBe($json)
+        ->and($this->runner->calls[0]['params']['argv'])->toBe(['composer', 'audit', '--format=json', '--no-interaction']);
+});
+
+test('composer update and SQL on a pod pass their environment and stdin', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $provisioner = app(SiteProvisioningService::class);
+
+    $provisioner->runComposerUpdate($env, ['drupal/core', 'drupal/core']);
+    $provisioner->runSqlOnDrupalDb($env, 'UPDATE users SET status = 1;');
+
+    expect($this->runner->calls[0]['params']['argv'])->toBe(['composer', 'update', 'drupal/core', '--with-all-dependencies', '--no-interaction', '--prefer-dist', '--optimize-autoloader'])
+        ->and($this->runner->calls[0]['params']['env'])->toBe(['COMPOSER_ALLOW_SUPERUSER' => '1', 'COMPOSER_NO_SECURITY_BLOCKING' => '1'])
+        ->and($this->runner->calls[1]['params'])->toMatchArray(['argv' => ['vendor/bin/drush', 'sql:cli'], 'stdin' => 'UPDATE users SET status = 1;']);
+});
+
+test('git fetch on a pod refreshes the mirror and then the checkout, never passing the token into the container', function (): void {
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');
+    app()->instance(GitHubService::class, $github);
+    $env = podHostedEnvironment(
+        ['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git'],
+        [],
+        ['environment.ensure@1', 'git.fetch@1', 'environment.exec@1'],
+    );
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->runGitCommand($env, ['fetch', '--prune', 'origin'])['success'])->toBeTrue();
+
+    expect(array_column($this->runner->calls, 'operation'))->toBe(['git.fetch', 'environment.exec', 'environment.exec'])
+        ->and($this->runner->calls[0]['params']['token'])->toBe('ghs_repotoken123')
+        ->and($this->runner->calls[1]['params']['argv'])->toBe(['git', 'fetch', '--prune', '/var/lib/lifna-git', '+refs/heads/*:refs/remotes/origin/*'])
+        ->and(json_encode(array_slice($this->runner->calls, 1)))->not->toContain('ghs_repotoken123');
+});
+
+test('git push on a pod goes through git.push with a write token and then syncs the checkout', function (): void {
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('siteToken')->andReturn('ghs_writetoken456');
+    app()->instance(GitHubService::class, $github);
+    $env = podHostedEnvironment(
+        ['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git'],
+        [],
+        ['environment.ensure@1', 'git.fetch@1', 'git.push@1', 'environment.exec@1'],
+    );
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->runGitCommand($env, ['push', '-u', 'origin', 'pilot/security/run-7'])['success'])->toBeTrue();
+
+    expect(array_column($this->runner->calls, 'operation'))->toBe(['git.push', 'environment.exec', 'environment.exec', 'environment.exec'])
+        ->and($this->runner->calls[0]['params'])->toMatchArray([
+            'volume' => "lifna-acme-main-{$env->site_id}-data",
+            'mirror' => "lifna-acme-main-{$env->site_id}-git",
+            'token' => 'ghs_writetoken456',
+            'source' => 'pilot/security/run-7',
+            'destination' => 'pilot/security/run-7',
+        ])
+        ->and($this->runner->calls[3]['params']['argv'])->toBe(['git', 'branch', '--set-upstream-to=origin/pilot/security/run-7', 'pilot/security/run-7']);
+});
+
+test('local git commands on a pod run in the checkout and a hard reset keeps the lifna settings include', function (): void {
+    $env = podHostedEnvironment(envAttributes: ['drupal_docroot' => '/var/www/html/web'], capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => "abc123\n", 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->runGitCommand($env, ['rev-parse', 'HEAD'])['output'])->toBe("abc123\n");
+    app(SiteProvisioningService::class)->runGitCommand($env, ['reset', '--hard', 'origin/main']);
+
+    $argvs = array_map(fn (array $call): array => $call['params']['argv'], array_slice($this->runner->calls, 1));
+    expect($argvs[1])->toBe(['git', 'reset', '--hard', 'origin/main'])
+        ->and($argvs[0][0])->toBe('sh')
+        ->and($argvs[2][2])->toContain('LIFNA_SETTINGS_INCLUDE')
+        ->and($argvs[2][2])->toContain("docroot='/var/www/html/web'");
+});
+
+test('scrubbing git credentials on a pod has nothing to do', function (): void {
+    $env = podHostedEnvironment();
+
+    expect(app(SiteProvisioningService::class)->scrubGitCredentials($env)['success'])->toBeTrue()
+        ->and($this->runner->calls)->toBe([]);
 });
 
 test('pods refuse to run workers but let environments without any carry on', function (): void {

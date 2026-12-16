@@ -20,6 +20,11 @@ Create the environment from the `main` branch of `lifnaio/lifna-core`.
 
 Don't add `queue:restart`, `storage:link` or `optimize:clear`. Laravel Cloud restarts workers on deploy, and deploy commands don't keep filesystem changes.
 
+Laravel Cloud marks the build step "Finished with errors" whenever npm prints a warning, even though the deploy goes ahead. Keep `npm ci` quiet:
+
+- `@lifnaio/ui` comes from a GitHub tarball pinned to a commit, not a `github:` git dependency, so the lockfile carries its integrity hash. `.npmrc` sets `allow-remote=root` because npm 12 refuses URL dependencies otherwise. To move to a newer lifna-ui commit, change the SHA in the URL and run `npm install`.
+- New dependencies with install scripts need an `allowScripts` entry in `package.json` (`npm install-scripts approve <pkg>` or `deny <pkg>`). Approve ones the build needs, such as `esbuild`, and deny ones that only print messages, such as `core-js-pure`.
+
 `lifnaio/lifna-ui` is a public repository, so Composer installs it without credentials. If it ever becomes private, add `composer config github-oauth.github.com "$LIFNA_UI_COMPOSER_TOKEN"` before `composer install` and store a read-only fine-grained token as a secret.
 
 ## Resources
@@ -58,6 +63,7 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | `SESSION_DRIVER` | `redis` | |
 | `QUEUE_CONNECTION` | `redis` | Matches the worker cluster's command. |
 | `REDIS_QUEUE_RETRY_AFTER` | `1860` | Must be longer than the worker's `--timeout=1800`. |
+| `REDIS_CLIENT` | `phpredis` | Reconnects on the next command after Valkey restarts or wakes from scale-to-zero, and retries with backoff (`REDIS_MAX_RETRIES`, `REDIS_BACKOFF_*`) on phpredis 6+. Predis reports each drop as an exception. |
 | `APP_MAINTENANCE_DRIVER` | `cache` | Keeps `php artisan down` consistent across replicas. |
 | `APP_MAINTENANCE_STORE` | `redis` | |
 | `FILESYSTEM_DISK` | `s3` | |

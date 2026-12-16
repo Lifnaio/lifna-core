@@ -163,3 +163,39 @@ test('code sync gives a clear composer failure summary and retains the full log'
         ->and($action->log)->toContain('--- Composer dependency sync ---')
         ->and($action->log)->toContain($composerOutput);
 });
+
+test('a sync step the host cannot run fails the action instead of leaving it running', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
+    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test', 'status' => 'syncing']);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function syncCodebase(Environment $source, Environment $target): array
+        {
+            throw new App\Exceptions\ServerExecutionUnavailableException('Codebase sync is not available here.');
+        }
+    });
+
+    (new App\Jobs\SyncEnvironmentJob($main, $preview, $user->id, 'code'))->handle(app(SyncService::class));
+
+    $action = $site->actions()->where('type', 'sync')->latest('id')->firstOrFail();
+    expect($action->status)->toBe('failed')
+        ->and($action->message)->toBe('Sync failed: Codebase sync is not available here.')
+        ->and($preview->fresh()->status)->toBe('active');
+});
+
+test('a sync job that times out fails its running action', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
+    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test', 'status' => 'syncing']);
+    $action = app(App\Services\ActionRecorder::class)->start('sync', $site, $preview, $user, 'Sync (code) from main');
+
+    (new App\Jobs\SyncEnvironmentJob($main, $preview, $user->id, 'code'))->failed(new RuntimeException('Job timed out.'));
+
+    expect($action->fresh()->status)->toBe('failed')
+        ->and($action->fresh()->message)->toBe('Sync stopped: Job timed out.')
+        ->and($preview->fresh()->status)->toBe('active');
+});

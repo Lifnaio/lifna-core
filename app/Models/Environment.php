@@ -23,7 +23,7 @@ class Environment extends Model
         'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
         'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
         'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands',
-        'last_deploy_at', 'last_health_check_at',
+        'last_deploy_at', 'last_health_check_at', 'drupal_installed_at',
         'health_ok', 'health_message',
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
         'domain_last_checked_at', 'domain_check_error',
@@ -52,6 +52,7 @@ class Environment extends Model
             'custom_domain_verified' => 'boolean',
             'last_deploy_at' => 'datetime',
             'last_health_check_at' => 'datetime',
+            'drupal_installed_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',
         ];
     }
@@ -203,6 +204,18 @@ class Environment extends Model
     public function usageRecords(): HasMany
     {
         return $this->hasMany(UsageRecord::class);
+    }
+
+    /** @param  array<mixed>  $health  a runHealthCheck() result */
+    public function recordHealth(array $health): void
+    {
+        $this->update([
+            'health_ok' => ($health['success'] ?? false) === true,
+            'health_message' => is_string($health['message'] ?? null) ? $health['message'] : null,
+            'last_health_check_at' => now(),
+            // Sticky, so a later outage doesn't send the customer back to the installer.
+            'drupal_installed_at' => $this->drupal_installed_at ?? (($health['drush_status'] ?? false) === true ? now() : null),
+        ]);
     }
 
     public function isProduction(): bool

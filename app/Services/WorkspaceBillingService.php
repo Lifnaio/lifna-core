@@ -12,6 +12,8 @@ class WorkspaceBillingService
 {
     public const string PORTAL_ORIGIN = 'https://billing.stripe.com';
 
+    public const string CHECKOUT_ORIGIN = 'https://checkout.stripe.com';
+
     /**
      * The person's recent Stripe invoices, newest first. Null when Stripe could not be reached,
      * so the page can say so instead of claiming there are none.
@@ -52,22 +54,52 @@ class WorkspaceBillingService
      */
     public function portalUrl(User $user, string $returnUrl): string
     {
-        if (! $user->hasStripeId()) {
-            $this->createCustomer($user);
+        return $this->withCustomer($user, fn (): string => $this->createPortalSession($user, $returnUrl));
+    }
+
+    /**
+     * A Stripe Checkout page in setup mode, where the person saves a card without being charged.
+     * Stripe swaps {CHECKOUT_SESSION_ID} in the success URL for the session id.
+     */
+    public function cardSetupUrl(User $user, string $successUrl, string $cancelUrl): string
+    {
+        return $this->withCustomer($user, fn (): string => (string) $this->stripe()->checkout->sessions->create([
+            'mode' => 'setup',
+            'customer' => $user->stripe_id,
+            'payment_method_types' => ['card'],
+            'success_url' => $successUrl . (str_contains($successUrl, '?') ? '&' : '?') . 'session_id={CHECKOUT_SESSION_ID}',
+            'cancel_url' => $cancelUrl,
+        ])->url);
+    }
+
+    /**
+     * Makes the card saved in a finished setup Checkout session the person's default, so Cashier can bill it.
+     * Returns false when the session is not theirs or the card was not saved.
+     */
+    public function saveCardFromCheckout(User $user, string $sessionId): bool
+    {
+        $customerId = $user->stripe_id;
+        if (! is_string($customerId) || $customerId === '') {
+            return false;
         }
 
-        try {
-            return $this->createPortalSession($user, $returnUrl);
-        } catch (InvalidRequestException $e) {
-            // A customer id saved under other keys (test mode, or another Stripe account) is unknown to these ones.
-            if ($e->getStripeParam() !== 'customer' || $e->getStripeCode() !== 'resource_missing') {
-                throw $e;
-            }
+        $session = $this->stripe()->checkout->sessions->retrieve($sessionId, ['expand' => ['setup_intent.payment_method']]);
+        $paymentMethod = $session->setup_intent->payment_method ?? null;
 
-            $this->createCustomer($user);
-
-            return $this->createPortalSession($user, $returnUrl);
+        if ($session->customer !== $customerId || $session->status !== 'complete' || ! is_object($paymentMethod)) {
+            return false;
         }
+
+        $this->stripe()->customers->update($customerId, [
+            'invoice_settings' => ['default_payment_method' => $paymentMethod->id],
+        ]);
+
+        $user->forceFill([
+            'pm_type' => $paymentMethod->card->brand ?? $paymentMethod->type,
+            'pm_last_four' => $paymentMethod->card->last4 ?? null,
+        ])->save();
+
+        return true;
     }
 
     public function portalErrorMessage(\Throwable $e): string
@@ -81,6 +113,32 @@ class WorkspaceBillingService
         }
 
         return 'Stripe could not open the billing portal: ' . $e->getMessage();
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $call
+     * @return T
+     */
+    private function withCustomer(User $user, callable $call): mixed
+    {
+        if (! $user->hasStripeId()) {
+            $this->createCustomer($user);
+        }
+
+        try {
+            return $call();
+        } catch (InvalidRequestException $e) {
+            // A customer id saved under other keys (test mode, or another Stripe account) is unknown to these ones.
+            if ($e->getStripeParam() !== 'customer' || $e->getStripeCode() !== 'resource_missing') {
+                throw $e;
+            }
+
+            $this->createCustomer($user);
+
+            return $call();
+        }
     }
 
     private function createCustomer(User $user): void

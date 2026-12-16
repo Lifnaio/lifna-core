@@ -43,13 +43,22 @@
     };
     $trigger = ($action->metadata ?? [])['trigger'] ?? null;
     $environmentName = $action->environment?->name ?? 'this environment';
-    $headline = match ($action->status) {
-        'success' => 'Deployed to ' . $environmentName,
-        'failed' => 'Deployment to ' . $environmentName . ' failed',
-        'cancelled' => 'Deployment to ' . $environmentName . ' cancelled',
-        'pending' => 'Deployment to ' . $environmentName . ' queued',
-        default => 'Deploying to ' . $environmentName,
-    };
+    $headline =
+        $action->type === 'provision'
+            ? match ($action->status) {
+                'success' => $site->name . ' is ready',
+                'failed' => 'Setting up ' . $site->name . ' failed',
+                'cancelled' => 'Setting up ' . $site->name . ' cancelled',
+                'pending' => 'Setting up ' . $site->name . ' is queued',
+                default => 'Setting up ' . $site->name,
+            }
+            : match ($action->status) {
+                'success' => 'Deployed to ' . $environmentName,
+                'failed' => 'Deployment to ' . $environmentName . ' failed',
+                'cancelled' => 'Deployment to ' . $environmentName . ' cancelled',
+                'pending' => 'Deployment to ' . $environmentName . ' queued',
+                default => $action->type === 'sync' ? 'Syncing ' . $environmentName : 'Deploying to ' . $environmentName,
+            };
 @endphp
 <div data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}"
     class="rounded-xl border border-slate-200 bg-white p-5 shadow-md shadow-slate-200/70 sm:p-6" role="status" aria-live="polite" tabindex="-1">
@@ -87,6 +96,13 @@
                 </p>
             @endif
         </div>
+        @if ($action->isRunning())
+            <form method="POST" action="{{ route('actions.cancel', [$site->slug, $action->id]) }}" class="shrink-0"
+                onsubmit="return confirm('Cancel this action? Running operations will be stopped.')">
+                @csrf
+                <button type="submit" class="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Cancel</button>
+            </form>
+        @endif
         @if ($action->status === 'success' && $action->environment?->server_path)
             <a href="{{ route('environments.open', [$site->slug, $action->environment->slug]) }}" target="_blank" rel="noopener"
                 class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-900">

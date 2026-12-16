@@ -989,8 +989,8 @@
 
     @if ($site->isFree())
         <x-confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate your Live site plan"
-            message="Unlock MariaDB, custom domains, and all production features." confirmLabel="Activate — £25/mo" confirmTone="primary"
-            cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
+            message="Unlock MariaDB, custom domains, and all production features." :confirmLabel="$needsCardToActivate ? 'Add card and activate — £25/mo' : 'Activate — £25/mo'" confirmTone="primary" cancelLabel="Maybe later"
+            :action="route('sites.billing.activate', $site->slug)">
             <x-slot:extra>
                 <ul class="space-y-1.5 text-sm text-slate-700">
                     <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
@@ -1002,6 +1002,10 @@
                     <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
                         5 GB storage</li>
                 </ul>
+                @if ($needsCardToActivate)
+                    <p class="mt-3 flex items-center gap-2 text-xs text-slate-500"><iconify-icon icon="lucide:lock" class="flex-shrink-0"></iconify-icon>
+                        You'll enter your card details on Stripe's secure page next.</p>
+                @endif
             </x-slot:extra>
         </x-confirm-modal>
     @endif
