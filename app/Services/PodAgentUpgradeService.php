@@ -36,7 +36,7 @@ class PodAgentUpgradeService
             return preg_match(self::TAG, $configured) === 1 ? $configured : null;
         }
 
-        $tag = Cache::remember('lifna.pod.agent_latest_tag', now()->addMinutes(10), function (): string {
+        $tag = (string) Cache::remember('lifna.pod.agent_latest_tag', now()->addMinutes(10), function (): string {
             try {
                 // GitHub answers /releases/latest with a redirect to /releases/tag/<tag>.
                 $location = Http::timeout(10)->withoutRedirecting()->head($this->releaseUrl() . '/latest')->header('Location');
