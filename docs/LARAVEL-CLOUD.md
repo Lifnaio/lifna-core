@@ -63,6 +63,7 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | `SESSION_DRIVER` | `redis` | |
 | `QUEUE_CONNECTION` | `redis` | Matches the worker cluster's command. |
 | `REDIS_QUEUE_RETRY_AFTER` | `1860` | Must be longer than the worker's `--timeout=1800`. |
+| `REDIS_CLIENT` | `phpredis` | Reconnects on the next command after Valkey restarts or wakes from scale-to-zero, and retries with backoff (`REDIS_MAX_RETRIES`, `REDIS_BACKOFF_*`) on phpredis 6+. Predis reports each drop as an exception. |
 | `APP_MAINTENANCE_DRIVER` | `cache` | Keeps `php artisan down` consistent across replicas. |
 | `APP_MAINTENANCE_STORE` | `redis` | |
 | `FILESYSTEM_DISK` | `s3` | |
