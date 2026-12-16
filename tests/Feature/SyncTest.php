@@ -235,7 +235,7 @@ test('a data sync onto a pod restores the source snapshot through the pod and th
     }));
     app()->instance(App\Services\PodBackupService::class, Mockery::mock(App\Services\PodBackupService::class, function ($mock) use ($snapshot, $preview): void {
         $mock->shouldReceive('handles')->andReturnTrue();
-        $mock->shouldReceive('restore')->once()->withArgs(fn ($backup, $target, $sanitisedAfter) => $backup->is($snapshot) && $target->is($preview) && $sanitisedAfter === true);
+        $mock->shouldReceive('restore')->once()->withArgs(fn ($backup, $target, $sanitisedAfter): bool => $backup->is($snapshot) && $target->is($preview) && $sanitisedAfter === true);
     }));
     app()->instance(App\Services\DatabaseSanitizerService::class, Mockery::mock(App\Services\DatabaseSanitizerService::class, function ($mock): void {
         $mock->shouldReceive('sanitize')->once()->andReturn(['success' => true, 'output' => 'Scrubbed.']);
