@@ -283,12 +283,36 @@ test('a pod that never checked in gets a fresh join command that voids the old t
     $this->actingAs($this->admin)->get(route('admin.servers'))->assertSee($command);
 });
 
-test('a pod that already joined gets no join command', function (): void {
+test('a pod that already joined can be enrolled again and restarts its agent', function (): void {
     $server = Server::factory()->create(['provider' => 'hetzner', 'status' => 'active', 'last_heartbeat_at' => now()]);
 
-    $this->actingAs($this->admin)->get(route('admin.servers'))->assertDontSee('Get join command');
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertSee('Re-enrol');
+    $this->actingAs($this->admin)->post(route('admin.servers.join-command', $server))->assertSessionHas('install_command');
+
+    expect(session('install_command'))->toEndWith(' && sudo systemctl restart lifna-pod')
+        ->and(App\Models\PodEnrolmentToken::where('server_id', $server->id)->whereNull('used_at')->count())->toBe(1);
+});
+
+test('a revoked pod gets no join command', function (): void {
+    $server = Server::factory()->create(['provider' => 'hetzner', 'status' => 'revoked', 'revoked_at' => now()]);
+
     $this->actingAs($this->admin)->post(route('admin.servers.join-command', $server))->assertSessionHasErrors('server');
     expect(App\Models\PodEnrolmentToken::where('server_id', $server->id)->count())->toBe(0);
+});
+
+test('no pod is added or enrolled again without a job signing key', function (): void {
+    config(['lifna.pod.job_signing_key' => null]);
+    $server = Server::factory()->create(['provider' => 'hetzner', 'status' => 'pending']);
+
+    $this->actingAs($this->admin)->post(route('admin.servers.join-command', $server))
+        ->assertSessionHasErrors(['server' => 'Set LIFNA_POD_JOB_SIGNING_KEY before adding a Pod (generate it with `php artisan lifna:pod-job-key`). Without it the Pod can never run sites.']);
+    $this->actingAs($this->admin)->post(route('admin.servers.store'), ['provider' => 'hetzner', 'pool' => 'production', 'server_type' => 'cx33', 'location' => 'fsn1'])
+        ->assertSessionHasErrors('provider');
+    $this->actingAs($this->admin)->post(route('admin.servers.store'), ['provider' => 'manual', 'pool' => 'production'])
+        ->assertSessionHasErrors('provider');
+
+    expect(Server::where('pool', 'production')->count())->toBe(0);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers'));
 });
 
 test('only admins can get a join command', function (): void {

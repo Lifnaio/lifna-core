@@ -85,6 +85,20 @@ test('a pod enrols once with a token and its public key', function (): void {
         ->assertUnauthorized();
 });
 
+test('enrolment is refused while core has no job signing key, leaving the token usable', function (): void {
+    config(['lifna.pod.job_signing_key' => null]);
+    $service = app(PodEnrolmentService::class);
+    $server = $service->register('Keyless Pod');
+    $token = $service->issueToken($server);
+    [$public] = podKeys();
+
+    $this->postJson('/api/pod/v1/enrol', podReport(['token' => $token, 'public_key' => $public, 'protocol_versions' => ['1.0']]))
+        ->assertStatus(503)
+        ->assertJson(['error' => 'Core has no job signing key configured.']);
+    expect($server->fresh()->status)->toBe('pending')
+        ->and(PodEnrolmentToken::first()->used_at)->toBeNull();
+});
+
 test('expired enrolment tokens are refused', function (): void {
     $service = app(PodEnrolmentService::class);
     $server = $service->register('Late Pod');

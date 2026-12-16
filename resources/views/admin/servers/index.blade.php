@@ -141,12 +141,13 @@
                                         </td>
                                         <td class="px-5 py-3 text-sm font-mono text-slate-700">{{ $server->environments_count }}</td>
                                         <td class="px-5 py-3 text-right">
-                                            @if ($server->status === 'pending' && !$server->last_heartbeat_at)
+                                            @if (!$server->isLocal() && !$server->isRevoked())
+                                                @php($joined = $server->last_heartbeat_at !== null)
                                                 <form method="POST" action="{{ route('admin.servers.join-command', $server) }}" class="mb-2"
                                                     data-join-command>
                                                     @csrf
                                                     <button type="submit" class="text-xs font-medium text-purple-700 hover:text-purple-900"
-                                                        title="For when it hasn't checked in: run the command on the server yourself">Get join command</button>
+                                                        title="{{ $joined ? 'Enrol the agent again, for example after setting or changing the job signing key' : 'For when it has not checked in: run the command on the server yourself' }}">{{ $joined ? 'Re-enrol' : 'Get join command' }}</button>
                                                 </form>
                                             @endif
                                             <button type="button" onclick="openConfirmModal('remove-server-{{ $server->id }}')"
