@@ -40,17 +40,17 @@ class PreviewController extends PilotApiController
                 throw new PilotApiException('invalid_request', $validator->errors()->first(), 422);
             }
 
-            $site = $this->site($request, (string) $request->input('site'), 'update');
+            $site = $this->site($request, $request->string('site')->toString(), 'update');
             $log->site = $site;
 
             $preview = $this->previews->request(
                 $this->grant($request),
                 $this->user($request),
                 $site,
-                (string) $request->input('branch'),
-                $request->filled('commit_sha') ? strtolower((string) $request->input('commit_sha')) : null,
-                $request->filled('repository') ? (string) $request->input('repository') : null,
-                $request->filled('task_id') ? (string) $request->input('task_id') : null,
+                $request->string('branch')->toString(),
+                $request->filled('commit_sha') ? $request->string('commit_sha')->lower()->toString() : null,
+                $request->filled('repository') ? $request->string('repository')->toString() : null,
+                $request->filled('task_id') ? $request->string('task_id')->toString() : null,
             );
             $log->environment = $preview->environment;
             $log->finish('ok');

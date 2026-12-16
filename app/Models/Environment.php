@@ -3,13 +3,13 @@
 namespace App\Models;
 
 use App\Jobs\ReportPreviewStatusJob;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 
 class Environment extends Model
@@ -223,16 +223,17 @@ class Environment extends Model
     }
 
     /** When a running preview will be stopped to free its resources, or null if it won't be. */
-    public function autoStopsAt(): ?Carbon
+    public function autoStopsAt(): ?CarbonInterface
     {
-        $minutes = $this->site?->preview_auto_stop_minutes ?? 0;
+        $site = $this->site;
+        $minutes = $site instanceof Site ? $site->preview_auto_stop_minutes : 0;
         if (! $this->isPreview() || $this->status !== 'active' || $minutes <= 0) {
             return null;
         }
 
         $since = $this->started_at ?? $this->created_at;
 
-        return $since?->copy()->addMinutes($minutes);
+        return $since instanceof CarbonInterface ? $since->copy()->addMinutes($minutes) : null;
     }
 
     public function getEnvVarsDecrypted(): array

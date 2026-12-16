@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\StartPreviewEnvironmentJob;
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -33,7 +34,8 @@ class PreviewLifecycleService
 
         foreach ($previews as $env) {
             try {
-                $this->stop($env, null, 'Stopped after ' . $env->site?->previewAutoStopLabel() . ' to save resources. Start it again when you need it.');
+                $label = $env->site instanceof Site ? $env->site->previewAutoStopLabel() : 'its time limit';
+                $this->stop($env, null, "Stopped after {$label} to save resources. Start it again when you need it.");
                 $stopped++;
             } catch (\Throwable $e) {
                 report($e);
@@ -45,7 +47,8 @@ class PreviewLifecycleService
 
     public function stop(Environment $env, ?User $user, string $reason): void
     {
-        $action = $this->recorder->start('restart', $env->site, $env, $user, "Stopping preview {$env->name}");
+        $site = $env->site instanceof Site ? $env->site : null;
+        $action = $this->recorder->start('restart', $site, $env, $user, "Stopping preview {$env->name}");
         $env->update(['status' => 'pausing']);
 
         $result = $this->provisioner->pauseEnvironment($env);
@@ -73,7 +76,8 @@ class PreviewLifecycleService
                 return null;
             }
 
-            $action = $this->recorder->start('restart', $env->site, $env, $user, $message);
+            $site = $env->site instanceof Site ? $env->site : null;
+            $action = $this->recorder->start('restart', $site, $env, $user, $message);
             $env->update(['status' => 'provisioning', 'health_message' => 'Starting the preview.']);
             StartPreviewEnvironmentJob::dispatch($env->id, $action->id)->onQueue('provisioning')->afterCommit();
 

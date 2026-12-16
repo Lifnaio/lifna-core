@@ -93,7 +93,7 @@ class PilotPreviewService
         $live = PreviewRequest::live()
             ->where('site_id', $site->id)
             ->where('branch', $branch)
-            ->when($existing instanceof Environment, fn ($q) => $q->where('environment_id', $existing->id))
+            ->when($existing instanceof Environment, fn ($q) => $q->where('environment_id', $existing?->id))
             ->where('external_ref', $externalRef)
             ->latest('id')
             ->first();
@@ -120,13 +120,14 @@ class PilotPreviewService
         }
 
         if (! $site->canAddTestEnvironment()) {
-            throw new PilotApiException('preview_limit_reached', 'This site already has its maximum of ' . config('lifna.max_preview_environments') . ' test environments. Remove one in Lifna, or wait for a pull request to merge or close.', 409, [
+            throw new PilotApiException('preview_limit_reached', 'This site already has its maximum of ' . config()->integer('lifna.max_preview_environments') . ' test environments. Remove one in Lifna, or wait for a pull request to merge or close.', 409, [
                 'limit' => config()->integer('lifna.max_preview_environments'),
                 'in_use' => $site->testEnvironmentCount(),
             ]);
         }
 
-        $env = $this->environments->createPreviewEnvironment($site, $branch, $site->productionEnvironment?->slug ?? 'main');
+        $production = $site->productionEnvironment;
+        $env = $this->environments->createPreviewEnvironment($site, $branch, $production instanceof Environment ? $production->slug : 'main');
 
         return PreviewRequest::create([
             'site_id' => $site->id,

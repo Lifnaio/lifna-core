@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Environment;
+use App\Models\Site;
 use App\Models\User;
 use App\Services\ActionRecorder;
 use App\Services\EnvironmentService;
@@ -37,7 +38,8 @@ class RemovePilotPreviewJob implements ShouldQueue
             return;
         }
 
-        $action = $recorder->start('environment_delete', $env->site, $env, User::find($this->userId), "Deleting preview {$env->name}: Lifna Pilot no longer needs it");
+        $site = $env->site instanceof Site ? $env->site : null;
+        $action = $recorder->start('environment_delete', $site, $env, User::find($this->userId), "Deleting preview {$env->name}: Lifna Pilot no longer needs it");
 
         try {
             $environments->deleteEnvironment($env);
