@@ -262,3 +262,37 @@ test('people who are not admins cannot add ssh keys', function (): void {
         ->assertForbidden();
     expect(App\Models\OperatorSshKey::count())->toBe(0);
 });
+
+test('a pod that never checked in gets a fresh join command that voids the old token', function (): void {
+    $server = Server::factory()->create(['name' => 'production-1', 'provider' => 'hetzner', 'status' => 'pending',
+        'provider_server_id' => '777', 'last_heartbeat_at' => null]);
+    $old = app(App\Services\PodEnrolmentService::class)->issueToken($server);
+
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertSee('Get join command');
+
+    $this->actingAs($this->admin)->post(route('admin.servers.join-command', $server))
+        ->assertRedirect(route('admin.servers'))
+        ->assertSessionHas('success');
+    $command = session('install_command');
+
+    expect($command)->toContain("'--core-url' 'https://app.lifna.test'")
+        ->and($command)->toContain("'--version' 'v0.1.0'")
+        ->and($command)->toContain("'--token' 'lpe_")
+        ->and($command)->not->toContain($old)
+        ->and(App\Models\PodEnrolmentToken::where('server_id', $server->id)->whereNull('used_at')->count())->toBe(1);
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertSee($command);
+});
+
+test('a pod that already joined gets no join command', function (): void {
+    $server = Server::factory()->create(['provider' => 'hetzner', 'status' => 'active', 'last_heartbeat_at' => now()]);
+
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertDontSee('Get join command');
+    $this->actingAs($this->admin)->post(route('admin.servers.join-command', $server))->assertSessionHasErrors('server');
+    expect(App\Models\PodEnrolmentToken::where('server_id', $server->id)->count())->toBe(0);
+});
+
+test('only admins can get a join command', function (): void {
+    $server = Server::factory()->create(['provider' => 'hetzner', 'status' => 'pending']);
+
+    $this->actingAs(User::factory()->create())->post(route('admin.servers.join-command', $server))->assertForbidden();
+});

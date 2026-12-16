@@ -141,6 +141,14 @@
                                         </td>
                                         <td class="px-5 py-3 text-sm font-mono text-slate-700">{{ $server->environments_count }}</td>
                                         <td class="px-5 py-3 text-right">
+                                            @if ($server->status === 'pending' && !$server->last_heartbeat_at)
+                                                <form method="POST" action="{{ route('admin.servers.join-command', $server) }}" class="mb-2"
+                                                    data-join-command>
+                                                    @csrf
+                                                    <button type="submit" class="text-xs font-medium text-purple-700 hover:text-purple-900"
+                                                        title="For when it hasn't checked in: run the command on the server yourself">Get join command</button>
+                                                </form>
+                                            @endif
                                             <button type="button" onclick="openConfirmModal('remove-server-{{ $server->id }}')"
                                                 class="text-xs font-medium text-red-700 hover:text-red-900">Remove</button>
                                             @php($removeMessage = $server->provider === 'manual' ? 'Its agent is disconnected from Lifna. The machine keeps running until you shut it down.' : 'The server is deleted at ' . $server->providerLabel() . ' along with everything on it.')

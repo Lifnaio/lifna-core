@@ -85,6 +85,22 @@ class PodHostService
         return $server;
     }
 
+    /**
+     * A fresh one-time command that installs the agent on a server that never checked in, for
+     * when its first-boot install failed. Issuing it voids any earlier unused token.
+     */
+    public function joinCommand(Server $server): string
+    {
+        if ($server->status !== 'pending' || $server->last_heartbeat_at !== null || $server->isAwaitingApproval()) {
+            throw new ServerProviderException("{$server->name} has already joined Lifna.");
+        }
+        $coreUrl = $this->coreUrl();
+        $version = config()->string('lifna.pod.agent_version');
+        $this->assertAgentReleased($version);
+
+        return $this->cloudInit->installCommand($coreUrl, $this->enrolment->issueToken($server), $version);
+    }
+
     /** @param array{server_type?: string, location?: string, backups?: bool} $options */
     private function launch(Server $server, array $options): void
     {
