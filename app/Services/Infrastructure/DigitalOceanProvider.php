@@ -9,6 +9,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 
 class DigitalOceanProvider implements ServerProvider
 {
@@ -82,6 +83,49 @@ class DigitalOceanProvider implements ServerProvider
             return;
         }
         $this->assertOk($response, 'delete the droplet');
+    }
+
+    public function resizeServer(Server $server, string $serverType): void
+    {
+        if ($server->provider_server_id === null) {
+            throw new ServerProviderException("{$server->name} has no droplet to resize.");
+        }
+        $path = '/droplets/' . rawurlencode($server->provider_server_id) . '/actions';
+
+        // A graceful shutdown errors when the OS doesn't stop in time; then cut the power instead.
+        try {
+            $this->waitForAction($this->client()->post($path, ['type' => 'shutdown']), 'shut the droplet down');
+        } catch (ServerProviderException) {
+            $this->waitForAction($this->client()->post($path, ['type' => 'power_off']), 'power the droplet off');
+        }
+
+        try {
+            $this->waitForAction($this->client()->post($path, ['type' => 'resize', 'size' => $serverType, 'disk' => false]), 'resize the droplet');
+        } finally {
+            $this->waitForAction($this->client()->post($path, ['type' => 'power_on']), 'power the droplet on');
+        }
+    }
+
+    private function waitForAction(Response $started, string $what): void
+    {
+        $this->assertOk($started, $what);
+        $id = $started->json('action.id');
+        for ($i = 0; $i < 180; $i++) {
+            $status = $started->json('action.status');
+            if ($i > 0) {
+                $response = $this->client()->get('/actions/' . rawurlencode((string) $id));
+                $this->assertOk($response, $what);
+                $status = $response->json('action.status');
+            }
+            if ($status === 'completed') {
+                return;
+            }
+            if ($status === 'errored') {
+                throw new ServerProviderException("DigitalOcean could not {$what}.");
+            }
+            Sleep::for(5)->seconds();
+        }
+        throw new ServerProviderException("DigitalOcean did not finish trying to {$what} in time.");
     }
 
     /** @return array{ipv4: ?string, ipv6: ?string} */

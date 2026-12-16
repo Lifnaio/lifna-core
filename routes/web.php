@@ -149,6 +149,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/servers/create', [ServerController::class, 'create'])->name('servers.create');
     Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
+    Route::get('/servers/{server}/size', [ServerController::class, 'size'])->name('servers.size');
+    Route::post('/servers/{server}/resize', [ServerController::class, 'resize'])->middleware('throttle:10,1')->name('servers.resize');
+    Route::put('/servers/{server}/autoscale', [ServerController::class, 'autoscale'])->name('servers.autoscale');
     Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
 
     // AI assistants send people here to approve an MCP connection.

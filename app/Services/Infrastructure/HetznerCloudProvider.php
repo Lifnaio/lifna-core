@@ -10,6 +10,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 
 class HetznerCloudProvider implements ServerProvider
 {
@@ -93,6 +94,68 @@ class HetznerCloudProvider implements ServerProvider
             return;
         }
         $this->assertOk($response, 'delete the server');
+    }
+
+    public function resizeServer(Server $server, string $serverType): void
+    {
+        if ($server->provider_server_id === null) {
+            throw new ServerProviderException("{$server->name} has no Hetzner server to resize.");
+        }
+        $path = '/servers/' . rawurlencode($server->provider_server_id);
+
+        $shutdown = $this->client()->post("{$path}/actions/shutdown");
+        $this->assertOk($shutdown, 'shut the server down');
+        // A graceful shutdown only sends ACPI, so give the OS a couple of minutes, then cut the power.
+        if (! $this->waitForStatus($path, 'off', 24)) {
+            $this->waitForAction($this->client()->post("{$path}/actions/poweroff"), 'power the server off');
+        }
+
+        try {
+            $this->waitForAction(
+                $this->client()->post("{$path}/actions/change_type", ['server_type' => $serverType, 'upgrade_disk' => false]),
+                'change the server type',
+            );
+        } finally {
+            $this->waitForAction($this->client()->post("{$path}/actions/poweron"), 'power the server on');
+        }
+    }
+
+    private function waitForStatus(string $path, string $status, int $attempts): bool
+    {
+        for ($i = 0; $i < $attempts; $i++) {
+            $response = $this->client()->get($path);
+            $this->assertOk($response, 'look up the server');
+            if ($response->json('server.status') === $status) {
+                return true;
+            }
+            Sleep::for(5)->seconds();
+        }
+
+        return false;
+    }
+
+    private function waitForAction(Response $started, string $what): void
+    {
+        $this->assertOk($started, $what);
+        $id = $started->json('action.id');
+        // Resizing a large server can take several minutes; 15 minutes is well past Hetzner's slowest.
+        for ($i = 0; $i < 180; $i++) {
+            $status = $started->json('action.status');
+            if ($i > 0) {
+                $response = $this->client()->get('/servers/actions/' . rawurlencode((string) $id));
+                $this->assertOk($response, $what);
+                $status = $response->json('action.status');
+                if ($status === 'error') {
+                    $message = $response->json('action.error.message');
+                    throw new ServerProviderException("Hetzner could not {$what}: " . (is_string($message) ? $message : 'no details'));
+                }
+            }
+            if ($status === 'success') {
+                return;
+            }
+            Sleep::for(5)->seconds();
+        }
+        throw new ServerProviderException("Hetzner did not finish trying to {$what} in time.");
     }
 
     public function configured(): bool
