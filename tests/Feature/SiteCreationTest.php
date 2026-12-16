@@ -514,7 +514,7 @@ test('runner supports current Drupal commerce platform requirements', function (
 
     expect($dockerfile)
         ->toContain('ARG PHP_VERSION=8.4')
-        ->toContain('FROM php:${PHP_VERSION}-apache')
+        ->toContain('FROM public.ecr.aws/docker/library/php:${PHP_VERSION}-apache')
         ->toContain('bcmath')
         ->toContain('PHP_VERSION_ID < 80500 ? "opcache" : ""')
         ->and($build)

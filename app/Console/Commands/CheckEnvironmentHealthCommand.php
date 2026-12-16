@@ -18,7 +18,8 @@ class CheckEnvironmentHealthCommand extends Command
         $query = Environment::query()
             ->with('site')
             ->where('status', 'active')
-            ->whereNotNull('server_path');
+            // Pod-hosted environments have no server_path; their Pod runs the check.
+            ->where(fn ($q) => $q->whereNotNull('server_path')->orWhereHas('server', fn ($server) => $server->where('provider', '!=', 'local')));
 
         if ($siteSlug = $this->option('site')) {
             $query->whereHas('site', fn ($siteQuery) => $siteQuery->where('slug', $siteSlug));
@@ -36,11 +37,7 @@ class CheckEnvironmentHealthCommand extends Command
             }
 
             $health = $provisioner->runHealthCheck($env);
-            $env->update([
-                'health_ok' => $health['success'],
-                'health_message' => $health['message'],
-                'last_health_check_at' => now(),
-            ]);
+            $env->recordHealth($health);
 
             $checked++;
             $this->line(sprintf(

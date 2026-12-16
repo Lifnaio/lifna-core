@@ -6,10 +6,12 @@ use App\Enums\PilotTaskState;
 use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
 use App\Jobs\SecurityUpdateCheckJob;
+use App\Models\Environment;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\SecurityAudit;
 use App\Models\SecurityFinding;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -93,6 +95,15 @@ class PilotSecurityService
                     ]);
                 }
 
+                if ($uncovered !== [] && $this->hostedOnPod($site)) {
+                    $summary[] = count($uncovered) . ' to update by hand';
+                    $packages = collect($uncovered)->pluck('package')->unique()->implode(', ');
+                    $this->event($site, null, 'pilot_unavailable_on_pod', 'needs_review', "Pilot can't prepare updates for sites on Pods yet. Update {$packages} on a branch and deploy it.", [
+                        'advisories' => collect($uncovered)->pluck('advisory_id')->values()->all(),
+                    ]);
+                    $uncovered = [];
+                }
+
                 if ($uncovered !== []) {
                     $task = PilotTask::create([
                         'site_id' => $site->id,
@@ -157,6 +168,7 @@ class PilotSecurityService
             $site = Site::whereKey($task->site_id)->lockForUpdate()->firstOrFail();
             $task = PilotTask::with(['finding', 'findings'])->whereKey($task->id)->lockForUpdate()->firstOrFail();
             abort_unless($task->canBeRerun(), 409, 'Only failed, stopped or cancelled Pilot runs can be rerun.');
+            abort_if($this->hostedOnPod($site), 409, "Pilot can't prepare updates for sites on Pods yet.");
 
             $findingIds = $task->advisoryFindings()->modelKeys();
             $coveredElsewhere = PilotTask::query()
@@ -189,6 +201,15 @@ class PilotSecurityService
         $this->discardEnvironment($task->refresh(), "Temporary security environment deleted; run #{$replacement->id} builds a fresh one.");
 
         return $replacement;
+    }
+
+    // A run copies production data into a test environment, and Pods can't do that yet.
+    private function hostedOnPod(Site $site): bool
+    {
+        $production = $site->productionEnvironment;
+        $server = $production instanceof Environment ? $production->server : null;
+
+        return $server instanceof Server && ! $server->isLocal();
     }
 
     private function discardEnvironment(PilotTask $task, string $message): void

@@ -4,7 +4,7 @@ image="${1:-lifna/shell-broker:socket-check}"
 target="lifna-shell-smoke-target-$$"
 broker="lifna-shell-smoke-broker-$$"
 trap 'docker logs "$broker" 2>&1 || true; docker rm -f "$broker" "$target" >/dev/null 2>&1 || true' EXIT
-docker run -d --name "$target" --entrypoint sleep node:20-bookworm-slim 120 >/dev/null
+docker run -d --name "$target" --entrypoint sleep public.ecr.aws/docker/library/node:20-bookworm-slim 120 >/dev/null
 docker run -d --name "$broker" \
   --group-add "$(stat -c '%g' /var/run/docker.sock)" \
   -v /var/run/docker.sock:/var/run/docker.sock \

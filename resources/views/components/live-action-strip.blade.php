@@ -57,7 +57,7 @@
                 'failed' => 'Deployment to ' . $environmentName . ' failed',
                 'cancelled' => 'Deployment to ' . $environmentName . ' cancelled',
                 'pending' => 'Deployment to ' . $environmentName . ' queued',
-                default => 'Deploying to ' . $environmentName,
+                default => $action->type === 'sync' ? 'Syncing ' . $environmentName : 'Deploying to ' . $environmentName,
             };
 @endphp
 <div data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}"
@@ -96,6 +96,13 @@
                 </p>
             @endif
         </div>
+        @if ($action->isRunning())
+            <form method="POST" action="{{ route('actions.cancel', [$site->slug, $action->id]) }}" class="shrink-0"
+                onsubmit="return confirm('Cancel this action? Running operations will be stopped.')">
+                @csrf
+                <button type="submit" class="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Cancel</button>
+            </form>
+        @endif
         @if ($action->status === 'success' && $action->environment?->server_path)
             <a href="{{ route('environments.open', [$site->slug, $action->environment->slug]) }}" target="_blank" rel="noopener"
                 class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-900">

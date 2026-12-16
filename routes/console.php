@@ -53,7 +53,7 @@ Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping();
 Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyFiveMinutes()->withoutOverlapping();
 
 // Refresh tenant health so installed sites stop showing stale installer state.
-Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping()->when($usesLocalDocker);
+Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping()->onOneServer()->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
 
 // Customers' own scheduled jobs (Workers page); each run is queued so a slow one never delays the rest
 Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOverlapping();
