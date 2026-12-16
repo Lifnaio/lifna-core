@@ -97,8 +97,8 @@ test('a failed install or refused login is recorded and shown', function (Closur
     $page = (string) $this->actingAs($this->admin)->get(route('admin.servers'))->getContent();
     expect(preg_replace('/\s+/', ' ', strip_tags($page)))->toContain('Re-enrol over SSH to v0.3.0 failed');
 })->with([
-    'installer fails' => [fn () => new FakeSshRunner(1, "line one\nE: Unable to locate package"), 'Unable to locate package'],
-    'key refused' => [fn () => new FakeSshRunner(throw: new App\Services\Infrastructure\ServerProviderException("203.0.113.9 refused Lifna's SSH key.")), 'refused'],
+    'installer fails' => [fn (): FakeSshRunner => new FakeSshRunner(1, "line one\nE: Unable to locate package"), 'Unable to locate package'],
+    'key refused' => [fn (): FakeSshRunner => new FakeSshRunner(throw: new App\Services\Infrastructure\ServerProviderException("203.0.113.9 refused Lifna's SSH key.")), 'refused'],
 ]);
 
 test('servers lifna did not create only get the command to run by hand', function (): void {
