@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\GitHubService;
@@ -49,9 +50,16 @@ class SecurityUpdateCheckJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $commit = $provisioner->runGitCommand($environment, ['rev-parse', 'HEAD']);
-        $commitSha = $commit['success'] ? trim((string) $commit['output']) : null;
-        $result = $provisioner->runComposerAudit($environment);
+        try {
+            $commit = $provisioner->runGitCommand($environment, ['rev-parse', 'HEAD']);
+            $commitSha = $commit['success'] ? trim((string) $commit['output']) : null;
+            $result = $provisioner->runComposerAudit($environment);
+        } catch (ServerExecutionUnavailableException $e) {
+            // Otherwise the job dies and the Security page shows "Audit running" forever.
+            $service->recordFailure($site, null, $e->getMessage());
+
+            return;
+        }
         $report = json_decode($result['output'], true);
 
         if (! $result['success'] || ! is_array($report) || ! array_key_exists('advisories', $report)) {

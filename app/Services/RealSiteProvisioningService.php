@@ -1951,11 +1951,19 @@ SH,
 
         $container = $this->containerName($site, $env);
         $docroot ??= $this->drupalDocrootFor($env);
-        $escapedDocroot = escapeshellarg($docroot);
 
         $this->runProcess([
             LocalDocker::binary(), 'exec', '-u', 'www-data', $container,
-            'sh', '-lc', <<<SH
+            'sh', '-lc', self::lifnaSettingsIncludeScript($docroot),
+        ], timeout: 15);
+    }
+
+    /** Shell that makes settings.php include lifna.settings.php last; Pods run it too. */
+    public static function lifnaSettingsIncludeScript(string $docroot): string
+    {
+        $escapedDocroot = escapeshellarg($docroot);
+
+        return <<<SH
 docroot={$escapedDocroot}
 sites_default="\${docroot}/sites/default"
 settings_file="\${sites_default}/settings.php"
@@ -1983,8 +1991,7 @@ if (file_exists(__DIR__ . "/lifna.settings.php")) {
 }
 EOF
 fi
-SH,
-        ], timeout: 15);
+SH;
     }
 
     private function clearCompiledDrupalCaches(Environment $env, ?string $docroot = null): void
@@ -2381,7 +2388,7 @@ SH,
         $version = $this->phpVersionFor($env);
         $images = config('lifna.docker.runner_images', []);
 
-        return $images[$version] ?? config('lifna.docker.runner_image', 'lifna/drupal-runner:1.0');
+        return $images[$version] ?? config('lifna.docker.runner_image', 'ghcr.io/lifnaio/drupal-runner:1.0');
     }
 
     private function hostnameFor(Site $site, Environment $env): string

@@ -18,7 +18,8 @@ class ProcessDeletionJob implements ShouldQueue
 
     public int $tries = 2;
 
-    public int $timeout = 600;
+    // Each Pod teardown can wait several minutes for an offline Pod; match the worker's --timeout.
+    public int $timeout = 1800;
 
     public function __construct(private readonly DeletionRequest $request) {}
 

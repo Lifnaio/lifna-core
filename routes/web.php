@@ -213,7 +213,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         ->whereIn('provider', ['logzio'])->name('sites.integrations.test');
     Route::post('/sites/{slug}/runtime', [SiteController::class, 'setRuntime'])->name('sites.runtime');
     Route::post('/sites/{slug}/addons', [SiteController::class, 'setAddons'])->name('sites.addons');
-    Route::post('/sites/{slug}/billing/activate', [SiteController::class, 'activateBilling'])->name('sites.billing.activate');
+    Route::post('/sites/{slug}/billing/activate', [SiteController::class, 'activateBilling'])->middleware('throttle:10,1')->name('sites.billing.activate');
+    Route::get('/sites/{slug}/billing/card-added', [SiteController::class, 'billingCardAdded'])->name('sites.billing.card-added');
     Route::get('/sites/{slug}/email', [SiteController::class, 'emailSettings'])->name('sites.email');
     Route::post('/sites/{slug}/email', [SiteController::class, 'setEmailSettings'])->name('sites.email.save');
     Route::post('/sites/{slug}/access', [SiteController::class, 'setAccessSettings'])->name('sites.access.save');

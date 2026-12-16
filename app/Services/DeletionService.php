@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\ProcessDeletionJob;
 use App\Models\DeletionRequest;
 use App\Models\Site;
 use App\Models\User;
@@ -52,6 +53,15 @@ class DeletionService
             'reason' => $reason,
             'scheduled_for' => $scheduledFor ?? now()->addDays(config('lifna.deletion_retention_days', 30)),
         ]);
+    }
+
+    /**
+     * Tearing a site down waits on its Pods, which can take minutes or be offline, so it runs on
+     * the queue rather than in the request.
+     */
+    public function queueSiteDeletion(DeletionRequest $request): void
+    {
+        ProcessDeletionJob::dispatch($request)->onQueue('deletions');
     }
 
     public function processSiteDeletion(DeletionRequest $request): void

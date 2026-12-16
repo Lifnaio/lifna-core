@@ -223,10 +223,10 @@ web_environment:
   - LIFNA_VISITOR_STRIPE_PRICE_ID=
   - LIFNA_LOCAL_DOCKER=true
   - LIFNA_DOCKER_NETWORK=lifna-net
-  - LIFNA_RUNNER_IMAGE=lifna/drupal-runner:1.0
-  - LIFNA_RUNNER_IMAGE_8_3=lifna/drupal-runner:8.3
-  - LIFNA_RUNNER_IMAGE_8_4=lifna/drupal-runner:8.4
-  - LIFNA_RUNNER_IMAGE_8_5=lifna/drupal-runner:8.5
+  - LIFNA_RUNNER_IMAGE=ghcr.io/lifnaio/drupal-runner:1.0
+  - LIFNA_RUNNER_IMAGE_8_3=ghcr.io/lifnaio/drupal-runner:8.3
+  - LIFNA_RUNNER_IMAGE_8_4=ghcr.io/lifnaio/drupal-runner:8.4
+  - LIFNA_RUNNER_IMAGE_8_5=ghcr.io/lifnaio/drupal-runner:8.5
   - LIFNA_MARIADB_IMAGE=mariadb:11
   - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1
   - LIFNA_MEILISEARCH_MEMORY=512m

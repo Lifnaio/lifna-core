@@ -131,7 +131,7 @@ jobs:
               esac
             done < <(docker ps --filter 'name=^lifna-' --format '{{.Names}}' | while read -r c; do
               ancestor="$(docker inspect --format '{{.Config.Image}}' "$c")"
-              case "$ancestor" in lifna/drupal-runner:*) echo "$c $(docker inspect --format '{{.Image}}' "$c")" ;; esac
+              case "$ancestor" in lifna/drupal-runner:*|ghcr.io/lifnaio/drupal-runner:*) echo "$c $(docker inspect --format '{{.Image}}' "$c")" ;; esac
             done)
             echo "${stale} container(s) will pick up the new image when recreated (php artisan lifna:recreate-env)."
 

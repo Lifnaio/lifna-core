@@ -60,8 +60,6 @@ class SyncService
     public function runSync(Environment $source, Environment $target, ?User $user, string $mode = 'full'): void
     {
         $site = $target->site;
-        $doCode = in_array($mode, ['full', 'code'], true);
-        $doData = in_array($mode, ['full', 'data'], true);
 
         // Auto-clean any actions left running by a previously-killed worker on this env
         Action::where('environment_id', $target->id)
@@ -77,6 +75,27 @@ class SyncService
 
         $action = $this->recorder->start('sync', $site, $target, $user, "Sync ({$mode}) from {$source->name}");
         $action->update(['metadata' => ['source_id' => $source->id, 'mode' => $mode]]);
+
+        try {
+            $this->performSync($source, $target, $user, $mode, $action);
+        } catch (\Throwable $e) {
+            // Without this the Action stays "running" forever once the job dies, e.g. on a Pod
+            // that can't run a step yet.
+            $msg = 'Sync failed: ' . $e->getMessage();
+            $target->update(['status' => 'active', 'health_message' => substr($msg, 0, 60000)]);
+            if ($action->refresh()->isRunning()) {
+                $action->fail($msg);
+            }
+
+            throw $e;
+        }
+    }
+
+    private function performSync(Environment $source, Environment $target, ?User $user, string $mode, Action $action): void
+    {
+        $site = $target->site;
+        $doCode = in_array($mode, ['full', 'code'], true);
+        $doData = in_array($mode, ['full', 'data'], true);
 
         $progress = function (int $pct, string $msg, ?string $step = null) use ($target, $action): void {
             $target->update(['health_message' => "{$pct}% — {$msg}"]);

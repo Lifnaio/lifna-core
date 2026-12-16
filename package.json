@@ -12,7 +12,7 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@lifnaio/ui": "github:Lifnaio/lifna-ui#00b81bf09c6287dc28e42ea61ea3630083c2c32e",
+        "@lifnaio/ui": "https://codeload.github.com/Lifnaio/lifna-ui/tar.gz/00b81bf09c6287dc28e42ea61ea3630083c2c32e",
         "@tailwindcss/forms": "^0.5.7",
         "@tailwindcss/typography": "^0.5.10",
         "autoprefixer": "^10.4.19",
@@ -24,5 +24,9 @@
         "postcss": "^8.4.38",
         "tailwindcss": "^3.4.3",
         "vite": "^5.0"
+    },
+    "allowScripts": {
+        "esbuild": true,
+        "core-js-pure": false
     }
 }

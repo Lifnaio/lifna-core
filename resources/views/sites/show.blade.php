@@ -107,7 +107,7 @@
     </x-page-header>
 
     {{-- "What's next?" panel for first-time / unconfigured sites --}}
-    @if ($deployCount === 0 && $site->status === 'active')
+    @if ($deployCount === 0 && $site->status === 'active' && !$prodEnv?->drupal_installed_at)
         <x-card padding="px-5 py-4" class="mb-5 border-purple-200 bg-purple-50">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex items-start gap-3">
@@ -618,7 +618,7 @@
             {{-- Plan activation modal (used by the plan and launch CTAs) --}}
             @if ($site->isFree())
                 <x-confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate your Live site plan"
-                    message="Unlock MariaDB, custom domains, and all production features." :confirmLabel="'Activate — ' . $monthlyPriceLabel" confirmTone="primary" cancelLabel="Maybe later"
+                    message="Unlock MariaDB, custom domains, and all production features." :confirmLabel="($needsCardToActivate ? 'Add card and activate — ' : 'Activate — ') . $monthlyPriceLabel" confirmTone="primary" cancelLabel="Maybe later"
                     :action="route('sites.billing.activate', $site->slug)">
                     <x-slot:extra>
                         <ul class="space-y-1.5 text-sm text-slate-700">
@@ -631,6 +631,11 @@
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
                                 5 GB storage</li>
                         </ul>
+                        @if ($needsCardToActivate)
+                            <p class="mt-3 flex items-center gap-2 text-xs text-slate-500"><iconify-icon icon="lucide:lock"
+                                    class="flex-shrink-0"></iconify-icon>
+                                You'll enter your card details on Stripe's secure page next.</p>
+                        @endif
                     </x-slot:extra>
                 </x-confirm-modal>
             @endif

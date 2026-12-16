@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\ActionRecorder;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentService;
+use App\Services\GitHubService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\SiteProvisioningService;
@@ -513,7 +514,7 @@ test('runner supports current Drupal commerce platform requirements', function (
 
     expect($dockerfile)
         ->toContain('ARG PHP_VERSION=8.4')
-        ->toContain('FROM php:${PHP_VERSION}-apache')
+        ->toContain('FROM public.ecr.aws/docker/library/php:${PHP_VERSION}-apache')
         ->toContain('bcmath')
         ->toContain('PHP_VERSION_ID < 80500 ? "opcache" : ""')
         ->and($build)
@@ -537,13 +538,26 @@ test('every supported PHP version has a runner image and a weekly rebuild', func
     $images = config('lifna.docker.runner_images');
 
     foreach (config('lifna.supported_php_versions') as $version) {
-        expect($images[$version] ?? null)->toBe("lifna/drupal-runner:{$version}");
+        expect($images[$version] ?? null)->toBe("ghcr.io/lifnaio/drupal-runner:{$version}");
     }
 
     expect(config('lifna.supported_php_versions'))->toContain('8.3', '8.4', '8.5')->not->toContain('8.6')
         ->and(Site::phpVersionsForNewSites())->toBe(['8.4', '8.5'])
         ->and(Site::phpVersionsForNewSites())->toContain(config('lifna.default_php_version'))
         ->and(substr_count($rebuild, 'for version in 8.3 8.4 8.5; do'))->toBe(2);
+});
+
+test('runner images are published where pods can pull them', function (): void {
+    $publish = file_get_contents(base_path('.github/workflows/runner-image.yml'));
+    $build = file_get_contents(base_path('docker/drupal-runner/build.sh'));
+
+    expect($build)->toContain('-t "ghcr.io/lifnaio/drupal-runner:${version}"')
+        ->toContain('docker tag lifna/drupal-runner:8.4 ghcr.io/lifnaio/drupal-runner:1.0')
+        ->and($publish)->toContain('packages: write')
+        ->toContain('docker login ghcr.io')
+        ->toContain('for tag in 8.3 8.4 8.5 1.0; do')
+        ->toContain('docker push "ghcr.io/lifnaio/drupal-runner:${tag}"')
+        ->and(config('lifna.docker.runner_image'))->toBe('ghcr.io/lifnaio/drupal-runner:1.0');
 });
 
 test('real provisioner selects runner images from site PHP runtime version', function (): void {
@@ -709,4 +723,24 @@ test('retrying a failed deploy without a provisioned container requeues provisio
     expect($env->fresh()->status)->toBe('provisioning');
     expect(Action::where('site_id', $site->id)->where('type', 'provision')->where('status', 'pending')->exists())->toBeTrue();
     Queue::assertPushed(ProvisionSiteJob::class);
+});
+
+test('the GitHub repository picker can be searched and still submits the chosen repository', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer', 'github_connected_at' => now(), 'github_token' => 'gho_user']);
+    $user->assignRole('customer');
+    $github = Mockery::mock(GitHubService::class)->makePartial();
+    $github->shouldReceive('repositories')->andReturn([
+        ['full_name' => 'acme/pinfold', 'default_branch' => 'main', 'private' => true],
+        ['full_name' => 'acme/intranet', 'default_branch' => 'develop', 'private' => false],
+    ]);
+    $github->shouldReceive('installUrl')->andReturn(null);
+    app()->instance(GitHubService::class, $github);
+
+    $html = $this->actingAs($user)->get(route('sites.create'))->assertOk()->getContent();
+
+    expect($html)->toContain('role="combobox"')
+        ->and($html)->toContain('placeholder="Search your repositories"')
+        ->and($html)->toMatch('/role="option"[^>]*data-value="acme\/pinfold"/')
+        ->and($html)->toMatch('/<select id="github_repository" name="github_repository"/')
+        ->and($html)->toContain('data-default-branch="develop"');
 });

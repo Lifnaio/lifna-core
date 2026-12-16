@@ -242,6 +242,29 @@ test('active deployment uses a compact chronological step timeline', function ()
         ->assertDontSee('>View logs<', false);
 });
 
+test('first provisioning is headed as setting up the site, not a deploy', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold', 'status' => 'provisioning']);
+    Action::create([
+        'site_id' => $site->id,
+        'user_id' => $user->id,
+        'type' => 'provision',
+        'status' => 'running',
+        'progress' => 35,
+        'steps' => [
+            ['key' => 'allocate', 'label' => 'Allocating resources', 'status' => 'success'],
+            ['key' => 'environment', 'label' => 'Creating the Drupal environment', 'status' => 'running'],
+        ],
+        'started_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Setting up Pinfold Pottery')
+        ->assertDontSee('Deploying to this environment');
+});
+
 test('control panel can open a drupal admin one-time login link', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);
@@ -793,4 +816,31 @@ test('connection info hides CLI commands from people who cannot manage the site'
         ->assertOk()
         ->assertDontSee('lifna shell')
         ->assertDontSee('brew install lifnaio/tap/lifna');
+});
+
+test('a running sync on the environment page is labelled as a sync and can be cancelled from there', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['name' => 'develop', 'slug' => 'develop', 'status' => 'syncing']);
+    $action = Action::create([
+        'site_id' => $site->id,
+        'environment_id' => $env->id,
+        'user_id' => $user->id,
+        'type' => 'sync',
+        'status' => 'running',
+        'progress' => 20,
+        'message' => 'Syncing composer dependencies (modules)...',
+        'started_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('Syncing develop')
+        ->assertSee(route('actions.cancel', [$site->slug, $action->id]), false);
+
+    $this->actingAs($user)->post(route('actions.cancel', [$site->slug, $action->id]))->assertRedirect();
+
+    expect($action->fresh()->status)->toBe('cancelled')
+        ->and($env->fresh()->status)->toBe('active');
 });
