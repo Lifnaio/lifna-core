@@ -30,6 +30,8 @@
         <env name="LIFNA_DOMAIN" value="lifna.test" force="true"/>
         <env name="LIFNA_EXCHANGE_RATES_URL" value="" force="true"/>
         <env name="LIFNA_POD_AGENT_RELEASE_URL" value="" force="true"/>
+        <!-- Test-only key: a real one must never be committed. -->
+        <env name="LIFNA_POD_JOB_SIGNING_KEY" value="XzRXXUrMTE+47pp773KJf6cqZfqvH7U684VllEtPeYwJnDD5ZfBbH5sWuUEhOo1OotMQi+SP0pE/wS7myAHq2A==" force="true"/>
         <env name="LIFNA_TEST_SITE_DOMAIN" value="lifna.site" force="true"/>
         <env name="STRIPE_KEY" value="pk_test_fake" force="true"/>
         <env name="STRIPE_SECRET" value="sk_test_fake" force="true"/>

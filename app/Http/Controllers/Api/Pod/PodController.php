@@ -25,6 +25,10 @@ class PodController extends Controller
             'protocol_versions' => ['required', 'array', 'min:1', 'max:10'],
             'protocol_versions.*' => ['string', 'max:16'],
         ]);
+        // A Pod enrolled without a job key would only ever send heartbeats, so refuse rather than half-join.
+        if (! $this->signer->configured()) {
+            return response()->json(['error' => 'Core has no job signing key configured.'], 503);
+        }
 
         try {
             $server = $this->enrolment->enrol($validated['token'], [
@@ -44,8 +48,8 @@ class PodController extends Controller
             'protocol_version' => PodEnrolmentService::PROTOCOL_VERSION,
             'heartbeat_interval_seconds' => config()->integer('lifna.pod.heartbeat_interval_seconds'),
             // Pinned by the Pod at enrolment; it refuses any job not signed by this key.
-            'job_signing_public_key' => $this->signer->configured() ? $this->signer->publicKey() : null,
-            'job_signing_key_id' => $this->signer->configured() ? $this->signer->keyId() : null,
+            'job_signing_public_key' => $this->signer->publicKey(),
+            'job_signing_key_id' => $this->signer->keyId(),
         ], 201);
     }
 

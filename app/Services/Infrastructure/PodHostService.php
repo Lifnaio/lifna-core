@@ -6,6 +6,7 @@ namespace App\Services\Infrastructure;
 
 use App\Models\Server;
 use App\Services\PodEnrolmentService;
+use App\Services\PodJobSigner;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -19,6 +20,7 @@ class PodHostService
     public function __construct(
         private readonly PodEnrolmentService $enrolment,
         private readonly PodCloudInit $cloudInit,
+        private readonly PodJobSigner $signer,
     ) {}
 
     public function providerFor(string $provider): ServerProvider
@@ -34,6 +36,7 @@ class PodHostService
     public function create(string $provider, string $name, string $pool = 'shared', ?int $agencyId = null, array $options = []): Server
     {
         $this->coreUrl();
+        $this->assertCanSignJobs();
         $this->providerFor($provider);
         $server = $this->enrolment->register($name, $pool, $agencyId, $provider);
 
@@ -86,24 +89,28 @@ class PodHostService
     }
 
     /**
-     * A fresh one-time command that installs the agent on a server that never checked in, for
-     * when its first-boot install failed. Issuing it voids any earlier unused token.
+     * A fresh one-time command that installs the agent and enrols it again: for a server whose
+     * first-boot install failed, or one that pinned the wrong job key (or none) when it enrolled.
+     * Issuing it voids any earlier unused token.
      */
     public function joinCommand(Server $server): string
     {
-        if ($server->status !== 'pending' || $server->last_heartbeat_at !== null || $server->isAwaitingApproval()) {
-            throw new ServerProviderException("{$server->name} has already joined Lifna.");
+        if ($server->isRevoked() || $server->isLocal() || $server->isAwaitingApproval()) {
+            throw new ServerProviderException("{$server->name} cannot be enrolled.");
         }
         $coreUrl = $this->coreUrl();
+        $this->assertCanSignJobs();
         $version = config()->string('lifna.pod.agent_version');
         $this->assertAgentReleased($version);
 
-        return $this->cloudInit->installCommand($coreUrl, $this->enrolment->issueToken($server), $version);
+        // A running agent only reads its enrolment at start, so restart it to pick up the new one.
+        return $this->cloudInit->installCommand($coreUrl, $this->enrolment->issueToken($server), $version) . ' && sudo systemctl restart lifna-pod';
     }
 
     /** @param array{server_type?: string, location?: string, backups?: bool} $options */
     private function launch(Server $server, array $options): void
     {
+        $this->assertCanSignJobs();
         $this->assertAgentReleased(config()->string('lifna.pod.agent_version'));
         $token = $this->enrolment->issueToken($server);
         $options['backups'] ??= (bool) config('lifna.dedicated.provider_backups');
@@ -129,6 +136,7 @@ class PodHostService
     public function connect(string $name, string $pool = 'shared', ?int $agencyId = null, ?int $userId = null): array
     {
         $coreUrl = $this->coreUrl();
+        $this->assertCanSignJobs();
         $server = $this->enrolment->register($name, $pool, $agencyId, 'manual');
         if ($userId !== null) {
             $server->update(['user_id' => $userId]);
@@ -189,6 +197,14 @@ class PodHostService
      * A server whose installer can't download the agent boots fine but never checks in, and its join code
      * expires, so refuse before creating it rather than leave the operator guessing.
      */
+    /** A Pod pins Core's job key when it enrols; without one it only ever sends heartbeats. */
+    private function assertCanSignJobs(): void
+    {
+        if (! $this->signer->configured()) {
+            throw new ServerProviderException('Set LIFNA_POD_JOB_SIGNING_KEY before adding a Pod (generate it with `php artisan lifna:pod-job-key`). Without it the Pod can never run sites.');
+        }
+    }
+
     private function assertAgentReleased(string $version): void
     {
         // The version lands in a shell command and a URL on the new server, so anything but a plain tag is refused.
