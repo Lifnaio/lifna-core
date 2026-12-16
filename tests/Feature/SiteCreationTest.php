@@ -537,13 +537,26 @@ test('every supported PHP version has a runner image and a weekly rebuild', func
     $images = config('lifna.docker.runner_images');
 
     foreach (config('lifna.supported_php_versions') as $version) {
-        expect($images[$version] ?? null)->toBe("lifna/drupal-runner:{$version}");
+        expect($images[$version] ?? null)->toBe("ghcr.io/lifnaio/drupal-runner:{$version}");
     }
 
     expect(config('lifna.supported_php_versions'))->toContain('8.3', '8.4', '8.5')->not->toContain('8.6')
         ->and(Site::phpVersionsForNewSites())->toBe(['8.4', '8.5'])
         ->and(Site::phpVersionsForNewSites())->toContain(config('lifna.default_php_version'))
         ->and(substr_count($rebuild, 'for version in 8.3 8.4 8.5; do'))->toBe(2);
+});
+
+test('runner images are published where pods can pull them', function (): void {
+    $publish = file_get_contents(base_path('.github/workflows/runner-image.yml'));
+    $build = file_get_contents(base_path('docker/drupal-runner/build.sh'));
+
+    expect($build)->toContain('-t "ghcr.io/lifnaio/drupal-runner:${version}"')
+        ->toContain('docker tag lifna/drupal-runner:8.4 ghcr.io/lifnaio/drupal-runner:1.0')
+        ->and($publish)->toContain('packages: write')
+        ->toContain('docker login ghcr.io')
+        ->toContain('for tag in 8.3 8.4 8.5 1.0; do')
+        ->toContain('docker push "ghcr.io/lifnaio/drupal-runner:${tag}"')
+        ->and(config('lifna.docker.runner_image'))->toBe('ghcr.io/lifnaio/drupal-runner:1.0');
 });
 
 test('real provisioner selects runner images from site PHP runtime version', function (): void {

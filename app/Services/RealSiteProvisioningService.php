@@ -2381,7 +2381,7 @@ SH,
         $version = $this->phpVersionFor($env);
         $images = config('lifna.docker.runner_images', []);
 
-        return $images[$version] ?? config('lifna.docker.runner_image', 'lifna/drupal-runner:1.0');
+        return $images[$version] ?? config('lifna.docker.runner_image', 'ghcr.io/lifnaio/drupal-runner:1.0');
     }
 
     private function hostnameFor(Site $site, Environment $env): string

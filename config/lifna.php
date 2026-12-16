@@ -136,11 +136,11 @@ return [
         // false on hosts with no Docker daemon (Laravel Cloud): every local docker call then refuses.
         'enabled' => (bool) env('LIFNA_LOCAL_DOCKER', true),
         'network' => env('LIFNA_DOCKER_NETWORK', 'lifna-net'),
-        'runner_image' => env('LIFNA_RUNNER_IMAGE', 'lifna/drupal-runner:1.0'),
+        'runner_image' => env('LIFNA_RUNNER_IMAGE', 'ghcr.io/lifnaio/drupal-runner:1.0'),
         'runner_images' => [
-            '8.3' => env('LIFNA_RUNNER_IMAGE_8_3', 'lifna/drupal-runner:8.3'),
-            '8.4' => env('LIFNA_RUNNER_IMAGE_8_4', 'lifna/drupal-runner:8.4'),
-            '8.5' => env('LIFNA_RUNNER_IMAGE_8_5', 'lifna/drupal-runner:8.5'),
+            '8.3' => env('LIFNA_RUNNER_IMAGE_8_3', 'ghcr.io/lifnaio/drupal-runner:8.3'),
+            '8.4' => env('LIFNA_RUNNER_IMAGE_8_4', 'ghcr.io/lifnaio/drupal-runner:8.4'),
+            '8.5' => env('LIFNA_RUNNER_IMAGE_8_5', 'ghcr.io/lifnaio/drupal-runner:8.5'),
         ],
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],

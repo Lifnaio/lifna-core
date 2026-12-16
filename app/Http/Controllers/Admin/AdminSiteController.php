@@ -95,18 +95,11 @@ class AdminSiteController extends Controller
         $reason = trim('Admin deletion by ' . $request->user()->email . '. ' . ($validated['reason'] ?? ''));
         $deletionRequest = $deletionService->requestSiteDeletion($request->user(), $site, $reason, now());
 
-        $deletionService->processSiteDeletion($deletionRequest);
-        $deletionRequest->refresh();
-
-        if ($deletionRequest->status === 'failed') {
-            return redirect()
-                ->route('admin.sites')
-                ->with('error', "Deletion for {$name} failed. {$deletionRequest->processing_log}");
-        }
+        $deletionService->queueSiteDeletion($deletionRequest);
 
         return redirect()
             ->route('admin.sites')
-            ->with('success', "Deleted {$name}.");
+            ->with('success', "Deleting {$name}. It disappears from this list once its servers have removed it.");
     }
 
     public function agencies(): View

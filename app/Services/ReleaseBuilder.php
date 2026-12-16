@@ -466,7 +466,7 @@ class ReleaseBuilder
         $version = in_array($site->php_version, $supported, true) ? (string) $site->php_version : $default;
         $image = config()->array('lifna.docker.runner_images', [])[$version] ?? null;
 
-        return is_string($image) && $image !== '' ? $image : config()->string('lifna.docker.runner_image', 'lifna/drupal-runner:1.0');
+        return is_string($image) && $image !== '' ? $image : config()->string('lifna.docker.runner_image', 'ghcr.io/lifnaio/drupal-runner:1.0');
     }
 
     private function assertNotCancelled(Release $release): void
