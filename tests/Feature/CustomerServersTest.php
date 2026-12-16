@@ -27,11 +27,11 @@ test('customers see only their own servers', function (): void {
 });
 
 test('connecting a server makes it the customer\'s and shows a one-time install command', function (): void {
-    $this->actingAs($this->user)->post(route('servers.store'), ['name' => 'My box', 'pool' => 'shared', 'owner' => 'me'])
+    $this->actingAs($this->user)->post(route('servers.store'), ['pool' => 'shared', 'owner' => 'me'])
         ->assertRedirect(route('servers.index'))
         ->assertSessionHas('install_command', fn (string $command): bool => str_contains($command, "'--token' 'lpe_"));
 
-    $server = Server::where('name', 'My box')->sole();
+    $server = Server::where('name', 'server-1')->sole();
     expect($server->user_id)->toBe($this->user->id)
         ->and($server->agency_id)->toBeNull()
         ->and($server->provider)->toBe('manual');
@@ -39,12 +39,12 @@ test('connecting a server makes it the customer\'s and shows a one-time install 
 
 test('an agency owner can connect a server for the whole agency, others cannot', function (): void {
     $agency = Agency::factory()->create(['owner_id' => $this->user->id]);
-    $this->actingAs($this->user)->post(route('servers.store'), ['name' => 'Agency box', 'pool' => 'production', 'owner' => 'agency']);
-    expect(Server::where('name', 'Agency box')->sole()->agency_id)->toBe($agency->id);
+    $this->actingAs($this->user)->post(route('servers.store'), ['pool' => 'production', 'owner' => 'agency']);
+    expect(Server::where('name', 'server-1')->sole()->agency_id)->toBe($agency->id);
 
-    $this->actingAs(User::factory()->create())->post(route('servers.store'), ['name' => 'Sneaky', 'pool' => 'shared', 'owner' => 'agency'])
+    $this->actingAs(User::factory()->create())->post(route('servers.store'), ['pool' => 'shared', 'owner' => 'agency'])
         ->assertSessionHasErrors('owner');
-    expect(Server::where('name', 'Sneaky')->exists())->toBeFalse();
+    expect(Server::count())->toBe(1);
 });
 
 test('customers can only disconnect their own empty servers', function (): void {

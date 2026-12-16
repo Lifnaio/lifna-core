@@ -38,6 +38,8 @@ class DigitalOceanProvider implements ServerProvider
             'tags' => ['lifna-pod', 'lifna-server-' . $server->id],
         ];
         $payload['ssh_keys'] = $sshKeys;
+        // The firewall applies to every droplet tagged lifna-pod, this one included.
+        $this->ensureFirewall();
         if ($options['backups'] ?? false) {
             $payload['backups'] = true;
             $payload['backup_policy'] = ['plan' => 'daily', 'hour' => 2];
@@ -53,6 +55,35 @@ class DigitalOceanProvider implements ServerProvider
 
         // A new droplet has no addresses until it boots; addresses() picks them up afterwards.
         return new ProvisionedServer(providerServerId: (string) $id, location: $region, serverType: $size, ipv4: null, ipv6: null);
+    }
+
+    /** The team's "lifna-pods" firewall, created on first use and applied by tag: SSH, HTTP, HTTPS and ping in, everything out. */
+    private function ensureFirewall(): void
+    {
+        $found = $this->client()->get('/firewalls', ['per_page' => 200]);
+        $this->assertOk($found, 'look up the Pod firewall');
+        foreach ((array) $found->json('firewalls', []) as $firewall) {
+            if (is_array($firewall) && ($firewall['name'] ?? null) === PodFirewall::NAME) {
+                return;
+            }
+        }
+
+        $everywhere = ['addresses' => ['0.0.0.0/0', '::/0']];
+        $inbound = array_map(fn (array $rule): array => [
+            'protocol' => $rule['protocol'],
+            ...($rule['port'] !== null ? ['ports' => $rule['port']] : []),
+            'sources' => ['addresses' => $rule['sources']],
+        ], PodFirewall::inbound());
+        $this->assertOk($this->client()->post('/firewalls', [
+            'name' => PodFirewall::NAME,
+            'tags' => ['lifna-pod'],
+            'inbound_rules' => $inbound,
+            'outbound_rules' => [
+                ['protocol' => 'tcp', 'ports' => 'all', 'destinations' => $everywhere],
+                ['protocol' => 'udp', 'ports' => 'all', 'destinations' => $everywhere],
+                ['protocol' => 'icmp', 'destinations' => $everywhere],
+            ],
+        ]), 'create the Pod firewall');
     }
 
     /** Adds Lifna's own SSH key to the DigitalOcean team if it isn't there yet, and returns its fingerprint. */

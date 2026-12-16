@@ -39,7 +39,7 @@ class ServerController extends Controller
             ...$catalogue->orderForm(),
             'agency' => $this->user($request)->ownedAgency,
             'returnToSite' => $request->query('return_to') === 'sites.create',
-            'suggestedNames' => ['shared' => Server::suggestName('Server', Server::ownedBy($this->user($request)))],
+            'suggestedNames' => ['shared' => Server::suggestName(Server::CUSTOMER_NAME, Server::ownedBy($this->user($request)))],
         ]);
     }
 
@@ -48,7 +48,6 @@ class ServerController extends Controller
         abort_unless((bool) config('lifna.pod.enabled'), 404);
         $user = $this->user($request);
         $data = $request->validate([
-            'name' => ['nullable', 'string', 'max:60'],
             'provider' => ['nullable', Rule::in(['manual', ...array_keys(ServerCatalogue::PROVIDERS)])],
             'pool' => ['nullable', Rule::in(array_keys(Server::ROLES))],
             'owner' => ['nullable', Rule::in(['me', 'agency'])],
@@ -56,7 +55,7 @@ class ServerController extends Controller
             'location' => ['nullable', 'string', 'max:30'],
             'return_to' => ['nullable', Rule::in(['sites.create'])],
         ]);
-        $data['name'] = trim((string) ($data['name'] ?? '')) ?: Server::suggestName('Server', Server::ownedBy($user));
+        $data['name'] = Server::suggestName(Server::CUSTOMER_NAME, Server::ownedBy($user));
         $provider = $data['provider'] ?? 'manual';
         $redirect = to_route('servers.index')->with('return_to_site', ($data['return_to'] ?? null) === 'sites.create');
 

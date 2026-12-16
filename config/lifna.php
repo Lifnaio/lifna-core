@@ -268,6 +268,8 @@ return [
         'core_url' => env('LIFNA_POD_CORE_URL', env('APP_URL')),
         // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows main.
         'agent_version' => env('LIFNA_POD_AGENT_VERSION', 'latest'),
+        // Where new Pods download the agent from; Lifna checks the version is published there before creating one.
+        'agent_release_url' => env('LIFNA_POD_AGENT_RELEASE_URL', 'https://github.com/lifnaio/lifna-pod/releases'),
         // Base64 Ed25519 secret key that signs every job sent to a Pod. Generate with `artisan lifna:pod-job-key`.
         'job_signing_key' => env('LIFNA_POD_JOB_SIGNING_KEY'),
         'job_lease_seconds' => (int) env('LIFNA_POD_JOB_LEASE_SECONDS', 120),
@@ -275,6 +277,15 @@ return [
         // Pods serve environments publicly through their own Traefik once an ACME email is set.
         'router_image' => env('LIFNA_POD_ROUTER_IMAGE', 'traefik:v3.6'),
         'acme_email' => env('LIFNA_POD_ACME_EMAIL'),
+        // "bunny" makes Lifna add each environment's hostname to Bunny DNS, pointing at its Pod, and remove it again.
+        // Uses LIFNA_BUNNY_API_KEY; the domain's zone must be hosted in Bunny DNS.
+        // Who may reach Pods on SSH through the provider firewall Lifna creates; comma-separated CIDRs.
+        'ssh_sources' => env('LIFNA_POD_SSH_SOURCES', '0.0.0.0/0,::/0'),
+        'dns' => env('LIFNA_POD_DNS', 'none'),
+        // Domain for sites that run on Pods, e.g. lifna.site, so they can move off LIFNA_DOMAIN while older
+        // hosts keep it. Empty means Pod sites use LIFNA_DOMAIN too.
+        'domain' => env('LIFNA_POD_DOMAIN'),
+        'dns_ttl' => (int) env('LIFNA_POD_DNS_TTL', 300),
     ],
 
     // Hetzner Cloud: Lifna-run Pod servers created through the API and joined by cloud-init.

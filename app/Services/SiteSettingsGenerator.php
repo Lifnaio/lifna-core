@@ -88,8 +88,7 @@ PHP;
         $hashSalt = hash_hmac('sha256', "site:{$site->id}:environment:{$env->id}", $key);
         $patterns = ['^localhost$'];
 
-        $domain = config('lifna.domain');
-        $defaultHost = $site->slug . '.' . (is_string($domain) ? $domain : 'lifna.site');
+        $defaultHost = $site->slug . '.' . $site->siteDomain();
         $customHosts = $site->verifiedCustomDomains();
         if ($customHosts === [] && $site->custom_domain) {
             $customHosts[] = $site->custom_domain;
@@ -201,8 +200,8 @@ PHP;
             }
         }
 
-        $domain = config('lifna.domain');
-        if (is_string($domain) && $domain !== '') {
+        $domain = $site->siteDomain();
+        if ($domain !== '') {
             $hosts[] = $site->slug . '.' . $domain;
         }
 

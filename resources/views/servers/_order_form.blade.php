@@ -188,9 +188,9 @@
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
                     <x-label for="name">Server name</x-label>
-                    <x-input id="name" name="name" :value="old('name', $suggestedNames[old('pool', 'shared')] ?? '')" :placeholder="$suggestedNames['shared'] ?? 'Server 1'" maxlength="60" class="w-full"
+                    <x-input id="name" :value="$suggestedNames[old('pool', 'shared')] ?? ''" readonly class="w-full cursor-default bg-slate-50 font-mono text-slate-700 focus:ring-0"
                         data-suggested-names="{{ json_encode($suggestedNames ?? []) }}" />
-                    <p class="mt-1 text-xs text-slate-500">Lifna picks the next free name. Change it if you like.</p>
+                    <p class="mt-1 text-xs text-slate-500">Set by Lifna{{ $forAdmin ? ' from the role' : '' }}. It can't be changed.</p>
                     @error('name')
                         <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
                     @enderror
@@ -289,9 +289,7 @@
         if (nameInput && poolSelect) {
             const suggested = JSON.parse(nameInput.dataset.suggestedNames || '{}');
             poolSelect.addEventListener('change', () => {
-                if (Object.values(suggested).includes(nameInput.value.trim()) || nameInput.value.trim() === '') {
-                    nameInput.value = suggested[poolSelect.value] ?? nameInput.value;
-                }
+                nameInput.value = suggested[poolSelect.value] ?? nameInput.value;
             });
         }
         const text = (sel, value) => form.querySelectorAll(sel).forEach((el) => el.textContent = value);

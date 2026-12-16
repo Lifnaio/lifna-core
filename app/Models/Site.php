@@ -16,6 +16,8 @@ class Site extends Model
 {
     use HasFactory, SoftDeletes;
 
+    private ?bool $runsOnPods = null;
+
     protected $fillable = [
         'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type', 'hosting', 'server_id',
         'git_repo_path', 'git_remote_url', 'git_provider', 'git_token', 'github_installation_id',
@@ -530,10 +532,28 @@ class Site extends Model
         return $this->buildSiteUrl($safe . '.' . $this->slug);
     }
 
+    /** The domain the site's Lifna hostnames live under: the Pod domain once it runs on Pods, else LIFNA_DOMAIN. */
+    public function siteDomain(): string
+    {
+        $podDomain = config('lifna.pod.domain');
+        if (is_string($podDomain) && $podDomain !== '' && $this->runsOnPods()) {
+            return $podDomain;
+        }
+
+        return config()->string('lifna.domain');
+    }
+
+    public function runsOnPods(): bool
+    {
+        return $this->runsOnPods ??= $this->environments()
+            ->whereHas('server', fn ($q) => $q->where('provider', '!=', 'local'))
+            ->exists();
+    }
+
     private function buildSiteUrl(string $hostPrefix): string
     {
-        $domain = config('lifna.domain');
-        $isLocal = str_ends_with((string) $domain, '.test');
+        $domain = $this->siteDomain();
+        $isLocal = str_ends_with($domain, '.test');
         $scheme = $isLocal ? 'http' : 'https';
         $port = $isLocal ? ':' . config('lifna.local_port') : '';
 

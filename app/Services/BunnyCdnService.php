@@ -243,12 +243,12 @@ class BunnyCdnService
     public function drupalSessionCookieNames(Site $site): array
     {
         $hosts = [];
-        $domain = config('lifna.domain');
+        $domain = $site->siteDomain();
         $candidates = [
             $site->productionEnvironment()->value('url'),
             $site->bunny_cdn_hostname,
             $site->custom_domain,
-            is_string($domain) && $domain !== '' ? "{$site->slug}.{$domain}" : null,
+            $domain !== '' ? "{$site->slug}.{$domain}" : null,
             ...$site->domains()->pluck('domain')->all(),
         ];
 
@@ -655,9 +655,9 @@ class BunnyCdnService
             return rtrim((string) $productionUrl, '/');
         }
 
-        $domain = config('lifna.domain');
-        $scheme = str_ends_with((string) $domain, '.test') ? 'http' : 'https';
-        $port = str_ends_with((string) $domain, '.test') ? ':' . config('lifna.local_port') : '';
+        $domain = $site->siteDomain();
+        $scheme = str_ends_with($domain, '.test') ? 'http' : 'https';
+        $port = str_ends_with($domain, '.test') ? ':' . config('lifna.local_port') : '';
 
         return "{$scheme}://{$site->slug}.{$domain}{$port}";
     }

@@ -33,6 +33,7 @@ beforeEach(function (): void {
                 'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
             ['name' => 'cx11', 'cores' => 1, 'memory' => 2.0, 'disk' => 20, 'architecture' => 'x86', 'deprecation' => ['announced' => '2024-01-01']],
         ]]),
+        'api.hetzner.test/v1/firewalls*' => Http::sequence()->push(['firewalls' => []])->push(['firewall' => ['id' => 41]], 201)->whenEmpty(Http::response(['firewalls' => [['id' => 41]]])),
         'api.hetzner.test/v1/ssh_keys*' => Http::sequence()->push(['ssh_keys' => []])->push(['ssh_key' => ['id' => 55]], 201)->whenEmpty(Http::response(['ssh_keys' => [['id' => 55]]])),
         'api.hetzner.test/v1/servers' => Http::response(['server' => [
             'id' => 777,
@@ -120,41 +121,52 @@ test('declining an order revokes it without calling the provider', function (): 
 
 test('adding a hetzner pod creates the server with the chosen size, location and role', function (): void {
     $this->actingAs($this->admin)->post(route('admin.servers.store'), [
-        'name' => 'Production 1', 'provider' => 'hetzner', 'pool' => 'production', 'server_type' => 'cx43', 'location' => 'hel1',
+        'provider' => 'hetzner', 'pool' => 'production', 'server_type' => 'cx43', 'location' => 'hel1',
     ])->assertRedirect(route('admin.servers'))->assertSessionHas('success');
 
-    $server = Server::where('name', 'Production 1')->sole();
+    $server = Server::where('name', 'production-1')->sole();
     expect($server->pool)->toBe('production')
         ->and($server->provider)->toBe('hetzner')
         ->and($server->status)->toBe('pending')
         ->and($server->provider_server_id)->toBe('777')
         ->and($server->provider_location)->toBe('hel1');
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers')
-        && $request['server_type'] === 'cx43' && $request['location'] === 'hel1');
+        && $request['server_type'] === 'cx43' && $request['location'] === 'hel1' && $request['firewalls'] === [['firewall' => 41]]);
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/firewalls')
+        && $request['name'] === 'lifna-pods'
+        && collect($request['rules'])->pluck('port')->filter()->values()->all() === ['22', '80', '443']
+        && collect($request['rules'])->every(fn (array $rule): bool => $rule['direction'] === 'in'));
+});
+
+test('pod ssh can be limited to given addresses through the firewall', function (): void {
+    config(['lifna.pod.ssh_sources' => '198.51.100.7/32']);
+
+    expect(App\Services\Infrastructure\PodFirewall::inbound()[0])->toMatchArray(['port' => '22', 'sources' => ['198.51.100.7/32']])
+        ->and(App\Services\Infrastructure\PodFirewall::inbound()[1]['sources'])->toBe(['0.0.0.0/0', '::/0']);
 });
 
 test('sizes and locations hetzner does not offer are rejected', function (): void {
     $this->actingAs($this->admin)->post(route('admin.servers.store'), [
-        'name' => 'Pod', 'provider' => 'hetzner', 'pool' => 'production', 'server_type' => 'cx11', 'location' => 'mars1',
+        'provider' => 'hetzner', 'pool' => 'production', 'server_type' => 'cx11', 'location' => 'mars1',
     ])->assertSessionHasErrors(['server_type', 'location']);
 
-    expect(Server::where('name', 'Pod')->exists())->toBeFalse();
+    expect(Server::where('name', 'production-1')->exists())->toBeFalse();
 });
 
 test('connecting your own server shows a one-time install command', function (): void {
     $this->actingAs($this->admin)->post(route('admin.servers.store'), [
-        'name' => 'Office box', 'provider' => 'manual', 'pool' => 'preview',
+        'provider' => 'manual', 'pool' => 'preview',
     ])->assertRedirect(route('admin.servers'))->assertSessionHas('install_command', fn (string $command): bool => str_contains($command, 'lifnaio/lifna-pod/v0.1.0/deploy/install.sh')
         && str_contains($command, "'--token' 'lpe_")
         && str_contains($command, "'--core-url' 'https://app.lifna.test'"));
 
-    expect(Server::where('name', 'Office box')->sole()->provider)->toBe('manual');
+    expect(Server::where('name', 'previews-1')->sole()->provider)->toBe('manual');
 });
 
 test('pods cannot be added while the pod protocol is off', function (): void {
     config(['lifna.pod.enabled' => false]);
 
-    $this->actingAs($this->admin)->post(route('admin.servers.store'), ['name' => 'Pod', 'provider' => 'manual', 'pool' => 'shared'])
+    $this->actingAs($this->admin)->post(route('admin.servers.store'), ['provider' => 'manual', 'pool' => 'shared'])
         ->assertSessionHasErrors('provider');
     expect(Server::count())->toBe(0);
 });
@@ -188,19 +200,21 @@ test('lifna generates its own ssh key once, shows its fingerprint and lets admin
     $this->actingAs(User::factory()->create())->get(route('admin.servers.ssh-key'))->assertForbidden();
 });
 
-test('a new pod is named after its role, counting on from the highest live one', function (): void {
+test('lifna names a new pod after its role, lowercase with no spaces, and ignores a typed name', function (): void {
     Server::factory()->create(['name' => 'Shared 1', 'pool' => 'shared', 'status' => 'active']);
-    Server::factory()->create(['name' => 'Shared 4', 'pool' => 'shared', 'status' => 'revoked']);
-    Server::factory()->create(['name' => 'Shared 9', 'pool' => 'shared', 'status' => 'active', 'user_id' => User::factory()->create()->id]);
+    Server::factory()->create(['name' => 'shared-4', 'pool' => 'shared', 'status' => 'revoked']);
+    Server::factory()->create(['name' => 'shared-9', 'pool' => 'shared', 'status' => 'active', 'user_id' => User::factory()->create()->id]);
 
-    expect(Server::suggestName('Shared'))->toBe('Shared 10');
+    expect(Server::suggestName('shared'))->toBe('shared-10');
     $this->actingAs($this->admin)->get(route('admin.servers.create'))
-        ->assertSee('value="Shared 2"', false)
-        ->assertSee('Production 1')
-        ->assertSee('Previews 1');
+        ->assertSee('value="shared-2"', false)
+        ->assertSee('readonly', false)
+        ->assertDontSee('name="name"', false)
+        ->assertSee('production-1')
+        ->assertSee('previews-1');
 
     $this->actingAs($this->admin)->post(route('admin.servers.store'), [
-        'name' => '', 'provider' => 'hetzner', 'pool' => 'production', 'server_type' => 'cx43', 'location' => 'fsn1',
+        'name' => 'My Pod', 'provider' => 'hetzner', 'pool' => 'production', 'server_type' => 'cx43', 'location' => 'fsn1',
     ])->assertRedirect(route('admin.servers'));
-    expect(Server::where('name', 'Production 1')->where('pool', 'production')->exists())->toBeTrue();
+    expect(Server::where('pool', 'production')->pluck('name')->all())->toBe(['production-1']);
 });

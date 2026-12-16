@@ -31,6 +31,7 @@ function fakeHetznerCreate(): void
             ],
         ], 201),
         'api.hetzner.test/v1/ssh_keys*' => Http::response(['ssh_keys' => [['id' => 99, 'name' => 'lifna-cloud']]]),
+        'api.hetzner.test/v1/firewalls*' => Http::response(['firewalls' => [['id' => 31, 'name' => 'lifna-pods']]]),
         'api.hetzner.test/v1/servers/4242/actions/enable_backup' => Http::response(['action' => ['id' => 2]], 201),
     ]);
 }
@@ -57,6 +58,7 @@ test('creating a hetzner pod sends cloud-init that enrols it with a single-use t
             && $data['server_type'] === 'cx43'
             && $data['image'] === 'ubuntu-24.04'
             && $data['ssh_keys'] === [99, 'ops-laptop', 'ci']
+            && $data['firewalls'] === [['firewall' => 31]]
             && $data['labels']['lifna-server-id'] === (string) $server->id
             && str_starts_with((string) $data['user_data'], '#cloud-config')
             && str_contains((string) $data['user_data'], 'lifnaio/lifna-pod/v0.1.0/deploy/install.sh')
@@ -68,6 +70,7 @@ test('creating a hetzner pod sends cloud-init that enrols it with a single-use t
 test('a failed hetzner call leaves no server behind', function (): void {
     Http::fake([
         'api.hetzner.test/v1/ssh_keys*' => Http::response(['ssh_keys' => [['id' => 99, 'name' => 'lifna-cloud']]]),
+        'api.hetzner.test/v1/firewalls*' => Http::response(['firewalls' => [['id' => 31, 'name' => 'lifna-pods']]]),
         'api.hetzner.test/v1/servers' => Http::response(['error' => ['code' => 'resource_limit_exceeded', 'message' => 'server limit reached']], 403),
     ]);
 
@@ -125,4 +128,22 @@ test('the create command reports the new server', function (): void {
 
     expect(Server::where('slug', 'cli-pod')->value('provider_location'))->toBe('nbg1');
     $this->artisan('lifna:pod-list')->expectsOutputToContain('cli-pod')->assertSuccessful();
+});
+
+test('a pod is not created when its agent version has no release to download', function (): void {
+    config(['lifna.pod.agent_release_url' => 'https://releases.test/lifna-pod/releases']);
+    Http::fake([
+        'releases.test/lifna-pod/releases/download/v0.1.0/*' => Http::response('', 404),
+        'releases.test/lifna-pod/releases/download/v0.1.1/*' => Http::response('', 200),
+    ]);
+    fakeHetznerCreate();
+
+    config(['lifna.pod.agent_version' => 'v0.1.0']);
+    expect(fn () => app(PodHostService::class)->create('hetzner', 'Old Agent'))
+        ->toThrow(ServerProviderException::class, 'v0.1.0 has no release');
+    expect(Server::where('slug', 'old-agent')->exists())->toBeFalse();
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/servers'));
+
+    config(['lifna.pod.agent_version' => 'v0.1.1']);
+    expect(app(PodHostService::class)->create('hetzner', 'New Agent')->slug)->toBe('new-agent');
 });

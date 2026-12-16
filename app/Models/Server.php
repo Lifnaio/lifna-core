@@ -226,21 +226,24 @@ class Server extends Model
             ->when($agencyId !== null, fn (Builder $inner) => $inner->orWhere('agency_id', $agencyId)));
     }
 
-    /** Pod names that follow a role, e.g. "Shared 3", so operators don't have to invent one. */
+    /** Lifna names every server after its role, e.g. "shared-3"; nobody picks or edits the name. */
     public const ROLE_NAMES = [
-        'production' => 'Production',
-        'preview' => 'Previews',
-        'shared' => 'Shared',
+        'production' => 'production',
+        'preview' => 'previews',
+        'shared' => 'shared',
     ];
 
+    public const CUSTOMER_NAME = 'server';
+
     /**
-     * The next free "{prefix} N" among live servers, counting up from the highest so a removed Pod's name isn't reused.
+     * The next free "{prefix}-N" among live servers, counting up from the highest so a removed Pod's name isn't reused.
      *
      * @param  Builder<Server>|null  $among
      */
     public static function suggestName(string $prefix, ?Builder $among = null): string
     {
-        $pattern = '/^' . preg_quote($prefix, '/') . ' (\d+)$/i';
+        // Older servers were named "Shared 2"; count those too so a new name never repeats one.
+        $pattern = '/^' . preg_quote($prefix, '/') . '[ -](\d+)$/i';
         $highest = 0;
         foreach (($among ?? self::query())->where('status', '!=', 'revoked')->get(['name']) as $server) {
             if (preg_match($pattern, trim($server->name), $m) === 1) {
@@ -248,7 +251,7 @@ class Server extends Model
             }
         }
 
-        return $prefix . ' ' . ($highest + 1);
+        return $prefix . '-' . ($highest + 1);
     }
 
     public function roleLabel(): string

@@ -49,6 +49,9 @@ beforeEach(function (): void {
         ]]),
         'api.digitalocean.test/v2/account/keys/*' => Http::response(['id' => 'not_found'], 404),
         'api.digitalocean.test/v2/account/keys' => Http::response(['ssh_key' => ['id' => 7]], 201),
+        'api.digitalocean.test/v2/firewalls*' => fn (Request $request) => $request->method() === 'GET'
+            ? Http::response(['firewalls' => [['name' => 'someone-else']]])
+            : Http::response(['firewall' => ['id' => 'fw-1']], 202),
         'api.digitalocean.test/v2/droplets' => Http::response(['droplet' => ['id' => 4242]], 202),
         'api.digitalocean.test/v2/droplets/4242' => Http::response(['droplet' => ['id' => 4242, 'networks' => [
             'v4' => [['ip_address' => '10.0.0.5', 'type' => 'private'], ['ip_address' => '203.0.113.9', 'type' => 'public']],
@@ -129,9 +132,9 @@ test('digitalocean offers its standard droplets in pounds, with london', functio
 
 test('a digitalocean order is created as a droplet when approved, and picks up its address once it boots', function (): void {
     config(['lifna.digitalocean.api_token' => 'do-test-token', 'lifna.pod.agent_version' => 'v0.1.0']);
-    $this->actingAs($this->user)->post(route('servers.store'), ['name' => 'London box', 'provider' => 'digitalocean', 'server_type' => 's-4vcpu-8gb', 'location' => 'lon1'])
+    $this->actingAs($this->user)->post(route('servers.store'), ['provider' => 'digitalocean', 'server_type' => 's-4vcpu-8gb', 'location' => 'lon1'])
         ->assertSessionHasNoErrors();
-    $server = Server::where('name', 'London box')->sole();
+    $server = Server::where('name', 'server-1')->sole();
     expect($server->provider)->toBe('digitalocean')->and($server->monthly_price_pence)->toBe(5620)
         ->and($server->cost_currency)->toBe('USD');
 
@@ -146,6 +149,10 @@ test('a digitalocean order is created as a droplet when approved, and picks up i
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/account/keys')
         && str_starts_with((string) $request['public_key'], 'ssh-ed25519 ') && $request['name'] === 'lifna-cloud');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/firewalls')
+        && $request['name'] === 'lifna-pods' && $request['tags'] === ['lifna-pod']
+        && collect($request['inbound_rules'])->pluck('ports')->filter()->values()->all() === ['22', '80', '443']
+        && $request['outbound_rules'][0] === ['protocol' => 'tcp', 'ports' => 'all', 'destinations' => ['addresses' => ['0.0.0.0/0', '::/0']]]);
 
     app(App\Services\Infrastructure\PodHostService::class)->refreshAddresses($server->fresh());
     expect($server->fresh()->public_ipv4)->toBe('203.0.113.9')->and($server->fresh()->public_ipv6)->toBe('2001:db8::9');
@@ -166,10 +173,10 @@ test('customers pick a provider, region and size on the add a server page', func
 
 test('ordering a server records it for approval at the quoted price without creating anything at the provider', function (): void {
     $this->actingAs($this->user)->post(route('servers.store'), [
-        'name' => 'Production server', 'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1', 'return_to' => 'sites.create',
+        'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1', 'return_to' => 'sites.create',
     ])->assertRedirect(route('servers.index'))->assertSessionHas('return_to_site', true);
 
-    $server = Server::where('name', 'Production server')->sole();
+    $server = Server::where('name', 'server-1')->sole();
     expect($server->user_id)->toBe($this->user->id)
         ->and($server->isAwaitingApproval())->toBeTrue()
         ->and($server->provider_server_type)->toBe('cx43')
@@ -267,14 +274,14 @@ test('each customer price breaks down into server, daily backups and lifna manag
         ->assertSee('"management":2500', false);
 });
 
-test('the server name is filled in with the customer\'s next free one, and a blank name gets it too', function (): void {
+test('lifna names a customer\'s server after their own, and ignores a typed name', function (): void {
     Server::factory()->create(['name' => 'Server 1', 'user_id' => $this->user->id, 'status' => 'active']);
-    Server::factory()->create(['name' => 'Server 7', 'status' => 'active']);
+    Server::factory()->create(['name' => 'server-7', 'status' => 'active']);
 
-    $this->actingAs($this->user)->get(route('servers.create'))->assertSee('value="Server 2"', false);
+    $this->actingAs($this->user)->get(route('servers.create'))->assertSee('value="server-2"', false)->assertDontSee('name="name"', false);
 
     $this->actingAs($this->user)->post(route('servers.store'), [
-        'name' => '', 'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1',
+        'name' => 'Big Box', 'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1',
     ])->assertRedirect(route('servers.index'));
-    expect(Server::where('user_id', $this->user->id)->where('name', 'Server 2')->exists())->toBeTrue();
+    expect(Server::where('user_id', $this->user->id)->pluck('name')->sort()->values()->all())->toBe(['Server 1', 'server-2']);
 });
