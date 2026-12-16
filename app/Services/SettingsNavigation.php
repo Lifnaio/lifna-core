@@ -72,7 +72,7 @@ class SettingsNavigation
                     'id' => 'email',
                     'label' => 'Outgoing email',
                     'icon' => 'lucide:mail',
-                    'hint' => ! $site->email_sending_enabled ? 'Off' : ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP'),
+                    'hint' => $site->email_sending_enabled ? ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP') : 'Off',
                 ],
             ],
             'Build and runtime' => [
