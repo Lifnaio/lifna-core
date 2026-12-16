@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
+use App\Http\Controllers\Admin\AdminRevenueController;
 use App\Http\Controllers\Admin\AdminServerController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
@@ -152,6 +153,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/servers/{server}/size', [ServerController::class, 'size'])->name('servers.size');
     Route::post('/servers/{server}/resize', [ServerController::class, 'resize'])->middleware('throttle:10,1')->name('servers.resize');
     Route::put('/servers/{server}/autoscale', [ServerController::class, 'autoscale'])->name('servers.autoscale');
+    Route::put('/servers/{server}/cover', [ServerController::class, 'cover'])->name('servers.cover');
     Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
 
     // AI assistants send people here to approve an MCP connection.
@@ -352,6 +354,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
+        Route::get('/revenue', [AdminRevenueController::class, 'index'])->name('revenue');
+        Route::put('/revenue/customers/{user}/terms', [AdminRevenueController::class, 'updateTerms'])->name('revenue.terms');
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
         Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');
         Route::get('/servers/ssh-key', [AdminServerController::class, 'sshKey'])->name('servers.ssh-key');

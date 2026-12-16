@@ -20,7 +20,8 @@
     <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0 space-y-5">
             <x-card title="Size" padding="p-0">
-                <x-slot:subtitle>Prices include daily backups and Lifna managing the server. Resizing restarts the server, so its sites are offline for a few
+                <x-slot:subtitle>Prices are the server and its daily backups at cost, plus Lifna's management fee. Resizing restarts the server, so its sites
+                    are offline for a few
                     minutes.</x-slot:subtitle>
                 @if ($catalogueError)
                     <div class="p-5">
@@ -51,7 +52,7 @@
                                             </span>
                                             <span class="text-right">
                                                 <span
-                                                    class="block text-sm font-semibold text-slate-900">£{{ number_format($size['price_pence'] / 100) }}</span>
+                                                    class="block text-sm font-semibold text-slate-900">£{{ number_format($size['price_pence'] / 100, 2) }}</span>
                                                 <span class="block text-xs text-slate-500">
                                                     @if ($size['current'])
                                                         <x-badge tone="purple">Current</x-badge>
@@ -119,7 +120,7 @@
                             <option value="">No limit</option>
                             @foreach ($sizes as $size)
                                 <option value="{{ $size['name'] }}" @selected(old('autoscale_max_server_type', $server->autoscale_max_server_type) === $size['name'])>
-                                    {{ $size['label'] }} (£{{ number_format($size['price_pence'] / 100) }} / month)</option>
+                                    {{ $size['label'] }} (£{{ number_format($size['price_pence'] / 100, 2) }} / month)</option>
                             @endforeach
                         </select>
                         @error('autoscale_max_server_type')
@@ -139,6 +140,27 @@
                     <x-button type="submit" variant="secondary" class="w-full">Save auto resize</x-button>
                 </form>
             </x-card>
+
+            @if ($coverPricePence !== null)
+                <x-card title="24/7 cover" data-cover>
+                    <p class="text-sm text-slate-700">An engineer on call around the clock, and a 99.9% uptime guarantee for this server.</p>
+                    <p class="mt-2 text-sm text-slate-500">
+                        <strong class="font-semibold text-slate-900">£{{ number_format($coverPricePence / 100, 2) }}</strong> / month, charged for the days
+                        it's on.
+                    </p>
+                    <form method="POST" action="{{ route('servers.cover', $server) }}" class="mt-4">
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="cover_enabled" value="{{ $server->cover_enabled ? 0 : 1 }}">
+                        @if ($server->cover_enabled)
+                            <p class="mb-3"><x-badge tone="success">On</x-badge></p>
+                            <x-button type="submit" variant="secondary" class="w-full">Turn off 24/7 cover</x-button>
+                        @else
+                            <x-button type="submit" class="w-full" icon="lucide:shield-check">Turn on 24/7 cover</x-button>
+                        @endif
+                    </form>
+                </x-card>
+            @endif
         </aside>
     </div>
 

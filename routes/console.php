@@ -35,6 +35,9 @@ Schedule::command('lifna:collect-usage')->hourly()->withoutOverlapping()->when($
 // Monthly payout calculation — 1st of each month at 6 AM
 Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverlapping();
 
+// Dedicated servers are billed in arrears for the month just ended. Reruns skip invoices already sent.
+Schedule::command('lifna:invoice-servers')->monthlyOn(1, '07:00')->withoutOverlapping()->onOneServer();
+
 // Process pending deletions daily at 4 AM
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping();
 

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Infrastructure;
 
+use App\Services\Billing\FeeTerms;
+use App\Services\Billing\ServerFeeCalculator;
 use App\Services\ExchangeRates;
 
 /**
  * What can be ordered at each provider, with the provider's own monthly cost and the price a
- * customer pays Lifna for it as a dedicated server.
+ * customer pays Lifna for it as a dedicated server: that cost plus the management fee.
  */
 class ServerCatalogue
 {
@@ -19,7 +21,10 @@ class ServerCatalogue
         'digitalocean' => ['label' => 'DigitalOcean', 'icon' => 'lucide:droplet', 'blurb' => 'Droplets in London, Amsterdam, Frankfurt, New York and more.', 'driver' => DigitalOceanProvider::class],
     ];
 
-    public function __construct(private readonly ExchangeRates $rates) {}
+    public function __construct(
+        private readonly ExchangeRates $rates,
+        private readonly ServerFeeCalculator $fees,
+    ) {}
 
     /** @return array<string, array{label: string, icon: string, blurb: string, available: bool}> */
     public function providers(): array
@@ -56,7 +61,7 @@ class ServerCatalogue
      * Regions and sizes on offer. Sizes are x86 machines with at least 4 GB of memory, cheapest first;
      * prices are in pence per month, keyed by region, and include the provider's backups.
      *
-     * @return array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}
+     * @return array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, provider_cost: array<string, array{minor: int, currency: string}>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}
      *
      * @throws ServerProviderException
      */
@@ -69,13 +74,9 @@ class ServerCatalogue
         $catalogue = $this->driver($provider)->catalogue();
         $sizes = [];
         foreach ($catalogue['server_types'] as $type) {
-            if (isset($type['monthly_usd'])) {
-                $prices = $type['monthly_usd'];
-                $rate = $this->rates->toGbp('USD');
-            } else {
-                $prices = $type['monthly_eur'] ?? [];
-                $rate = $this->rates->toGbp('EUR');
-            }
+            $currency = isset($type['monthly_usd']) ? 'USD' : 'EUR';
+            $prices = $type['monthly_usd'] ?? $type['monthly_eur'] ?? [];
+            $rate = $this->rates->toGbp($currency);
             if ($type['architecture'] !== 'x86') {
                 continue;
             }
@@ -85,9 +86,11 @@ class ServerCatalogue
             if ($prices === []) {
                 continue;
             }
-            $cost = $costBreakdown = $priceBreakdown = [];
+            $cost = $costBreakdown = $priceBreakdown = $providerCost = [];
             foreach ($prices as $region => $price) {
-                $server = (int) round((float) str_replace(',', '', $price) * $rate * 100);
+                $serverMinor = (int) round((float) str_replace(',', '', $price) * 100);
+                $providerCost[$region] = ['minor' => $serverMinor + (int) round($serverMinor * $this->backupSurchargePercent($provider) / 100), 'currency' => $currency];
+                $server = (int) round($serverMinor * $rate);
                 $backups = (int) round($server * $this->backupSurchargePercent($provider) / 100);
                 $cost[$region] = $server + $backups;
                 $costBreakdown[$region] = ['server' => $server, 'backups' => $backups];
@@ -101,6 +104,7 @@ class ServerCatalogue
                 'memory_gb' => $type['memory_gb'],
                 'disk_gb' => $type['disk_gb'],
                 'cost_pence' => $cost,
+                'provider_cost' => $providerCost,
                 'price_pence' => array_map($this->customerPrice(...), $cost),
                 'cost_breakdown' => $costBreakdown,
                 'price_breakdown' => $priceBreakdown,
@@ -118,7 +122,7 @@ class ServerCatalogue
      * Everything the order form needs: every provider, and the regions and sizes of those that can be
      * ordered. A provider that can't be reached is left out with its error, so the form still renders.
      *
-     * @return array{providers: array<string, array{label: string, icon: string, blurb: string, available: bool}>, options: array<string, array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}>, catalogueError: ?string, defaults: array<string, array{location: mixed, server_type: mixed}>}
+     * @return array{providers: array<string, array{label: string, icon: string, blurb: string, available: bool}>, options: array<string, array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, provider_cost: array<string, array{minor: int, currency: string}>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}>, catalogueError: ?string, defaults: array<string, array{location: mixed, server_type: mixed}>}
      */
     public function orderForm(): array
     {
@@ -157,6 +161,24 @@ class ServerCatalogue
         return null;
     }
 
+    /**
+     * What the provider charges for a size in a region each month, backups included, in its own currency.
+     *
+     * @return array{minor: int, currency: string}|null
+     *
+     * @throws ServerProviderException
+     */
+    public function providerCost(string $provider, string $size, string $region): ?array
+    {
+        foreach ($this->options($provider)['sizes'] as $option) {
+            if ($option['name'] === $size) {
+                return $option['provider_cost'][$region] ?? null;
+            }
+        }
+
+        return null;
+    }
+
     public function backupSurchargePercent(string $provider): int
     {
         if (! config('lifna.dedicated.provider_backups')) {
@@ -168,29 +190,22 @@ class ServerCatalogue
     }
 
     /**
-     * What the customer's monthly price is made of. The server and backups carry Lifna's markup; the
-     * management line is the fixed fee plus the rounding up to a whole pound, so the lines add up to the total.
+     * What the customer's monthly price is made of: the server and backups at cost, and Lifna's
+     * management fee on top. The invoice converts at the rate on the day it's raised, so this is an estimate.
      *
      * @return array{server: int, backups: int, management: int}
      */
     public function priceBreakdown(int $serverCostPence, int $backupCostPence): array
     {
-        $factor = 1 + config()->integer('lifna.dedicated.markup_percent') / 100;
-        $server = (int) round($serverCostPence * $factor);
-        $backups = (int) round($backupCostPence * $factor);
-
         return [
-            'server' => $server,
-            'backups' => $backups,
-            'management' => $this->customerPrice($serverCostPence + $backupCostPence) - $server - $backups,
+            'server' => $serverCostPence,
+            'backups' => $backupCostPence,
+            'management' => $this->fees->managementFee($serverCostPence + $backupCostPence, FeeTerms::defaults())['fee_pence'],
         ];
     }
 
     public function customerPrice(int $costPence): int
     {
-        $markedUp = (int) round($costPence * (1 + config()->integer('lifna.dedicated.markup_percent') / 100));
-
-        // Round up to a whole pound so prices read cleanly on the order page.
-        return (int) (ceil(($markedUp + config()->integer('lifna.dedicated.management_fee_pence')) / 100) * 100);
+        return $costPence + $this->fees->managementFee($costPence, FeeTerms::defaults())['fee_pence'];
     }
 }

@@ -6,6 +6,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Server;
 use App\Models\User;
+use App\Services\Billing\FeeTerms;
+use App\Services\Billing\ServerFeeCalculator;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
@@ -61,13 +63,14 @@ class ServerController extends Controller
         if ($provider !== 'manual') {
             try {
                 $price = $catalogue->quote($provider, (string) ($data['server_type'] ?? ''), (string) ($data['location'] ?? ''));
+                $cost = $catalogue->providerCost($provider, (string) ($data['server_type'] ?? ''), (string) ($data['location'] ?? ''));
             } catch (ServerProviderException $e) {
                 return back()->withInput()->withErrors(['provider' => $e->getMessage()]);
             }
             if ($price === null) {
                 return back()->withInput()->withErrors(['server_type' => 'That size isn\'t offered in this region. Pick another.']);
             }
-            $server = $hosts->order($provider, $data['name'], (string) $data['server_type'], (string) $data['location'], $price, $user->id);
+            $server = $hosts->order($provider, $data['name'], (string) $data['server_type'], (string) $data['location'], $price, $user->id, providerCost: $cost);
 
             return $redirect->with('success', "Ordered {$server->name}. Lifna creates it once the order is confirmed, and it shows Active here when it's ready for sites.");
         }
@@ -88,7 +91,7 @@ class ServerController extends Controller
             ->with('install_command', $connected['command']);
     }
 
-    public function size(Request $request, Server $server, ServerResizeService $resizes, ServerUsageService $usage): View
+    public function size(Request $request, Server $server, ServerResizeService $resizes, ServerUsageService $usage, ServerFeeCalculator $fees): View
     {
         abort_unless($server->isOwnedBy($this->user($request)) && in_array($server->provider, array_keys(ServerCatalogue::PROVIDERS), true), 404);
 
@@ -106,6 +109,7 @@ class ServerController extends Controller
             'catalogueError' => $error,
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),
+            'coverPricePence' => $server->user !== null ? $fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), FeeTerms::for($server->user)) : null,
         ]);
     }
 
@@ -152,6 +156,18 @@ class ServerController extends Controller
 
         return to_route('servers.size', $server)
             ->with('success', $server->autoscale_enabled ? 'Auto resize is on.' : 'Auto resize is off.');
+    }
+
+    public function cover(Request $request, Server $server): RedirectResponse
+    {
+        abort_unless($server->isOwnedBy($this->user($request)) && $server->user_id !== null, 404);
+        $data = $request->validate(['cover_enabled' => ['required', 'boolean']]);
+
+        $server->update(['cover_enabled' => (bool) $data['cover_enabled']]);
+
+        return to_route('servers.size', $server)->with('success', $server->cover_enabled
+            ? "24/7 cover is on for {$server->name}, billed from today."
+            : "24/7 cover is off for {$server->name}. You're billed for it up to today.");
     }
 
     public function destroy(Request $request, Server $server, PodHostService $hosts): RedirectResponse

@@ -47,7 +47,7 @@
                             </div>
                             @if ($server->monthly_price_pence)
                                 <p class="text-sm text-slate-700"><strong
-                                        class="font-semibold text-slate-900">£{{ number_format($server->monthly_price_pence / 100) }}</strong> /
+                                        class="font-semibold text-slate-900">£{{ number_format($server->monthly_price_pence / 100, 2) }}</strong> /
                                     month</p>
                             @endif
                             <div class="flex items-center gap-2">

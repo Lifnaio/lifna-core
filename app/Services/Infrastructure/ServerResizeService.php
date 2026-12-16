@@ -111,6 +111,7 @@ class ServerResizeService
 
         try {
             $price = $this->catalogue->quote($server->provider, $target, (string) $server->provider_location);
+            $cost = $this->catalogue->providerCost($server->provider, $target, (string) $server->provider_location);
             $this->catalogue->driver($server->provider)->resizeServer($server, $target);
         } catch (\Throwable $e) {
             $server->update(['resizing_to' => null, 'resize_started_at' => null, 'resize_error' => mb_substr($e->getMessage(), 0, 500)]);
@@ -125,6 +126,9 @@ class ServerResizeService
         $server->update([
             'provider_server_type' => $target,
             'monthly_price_pence' => $price ?? $server->monthly_price_pence,
+            // Updating the cost closes the billing period at the old size, so the month is pro-rated.
+            'monthly_cost_minor' => $cost['minor'] ?? $server->monthly_cost_minor,
+            'cost_currency' => $cost['currency'] ?? $server->cost_currency,
             'resizing_to' => null,
             'resize_started_at' => null,
             'last_resized_at' => now(),
