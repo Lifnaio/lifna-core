@@ -132,11 +132,7 @@ class EnvironmentService
     {
         $result = $this->provisioner->runHealthCheck($env);
 
-        $env->update([
-            'health_ok' => $result['success'],
-            'health_message' => $result['message'],
-            'last_health_check_at' => now(),
-        ]);
+        $env->recordHealth($result);
 
         return $result;
     }

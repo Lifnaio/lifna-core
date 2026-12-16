@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Services\SyncService;
 use Illuminate\Bus\Queueable;
@@ -41,5 +42,17 @@ class SyncEnvironmentJob implements ShouldQueue
                 'health_message' => substr('Sync failed: ' . $e->getMessage(), 0, 60000),
             ]);
         }
+    }
+
+    // A timeout kills the worker before handle() can clean up.
+    public function failed(?\Throwable $exception): void
+    {
+        $msg = 'Sync stopped: ' . ($exception?->getMessage() ?? 'the worker ended before it finished.');
+        Action::where('environment_id', $this->target->id)
+            ->where('type', 'sync')
+            ->whereIn('status', ['pending', 'running'])
+            ->get()
+            ->each(fn (Action $action) => $action->fail($msg));
+        $this->target->update(['status' => 'active', 'health_message' => substr($msg, 0, 60000)]);
     }
 }

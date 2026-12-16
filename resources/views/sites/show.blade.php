@@ -107,7 +107,7 @@
     </x-page-header>
 
     {{-- "What's next?" panel for first-time / unconfigured sites --}}
-    @if ($deployCount === 0 && $site->status === 'active')
+    @if ($deployCount === 0 && $site->status === 'active' && !$prodEnv?->drupal_installed_at)
         <x-card padding="px-5 py-4" class="mb-5 border-purple-200 bg-purple-50">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex items-start gap-3">

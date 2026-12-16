@@ -68,6 +68,24 @@ test('audit finding creation and remediation dispatch are idempotent', function 
     Queue::assertPushed(PreparePilotSecurityUpdateJob::class, 1);
 });
 
+test('pilot records advisories on a pod-hosted site but does not start a run there yet', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    $pod = App\Models\Server::factory()->create();
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'server_id' => $pod->id, 'server_path' => null]);
+    $payload = ['advisories' => ['drupal/core' => [[
+        'advisoryId' => 'SA-CORE-2026-001', 'title' => 'Security update', 'affectedVersions' => '<11.2.1',
+    ]]]];
+
+    $audit = app(PilotSecurityService::class)->recordAudit($site, 'abc123', $payload);
+
+    expect($audit->status)->toBe('findings_detected')
+        ->and($site->securityFindings()->count())->toBe(1)
+        ->and($site->pilotTasks()->count())->toBe(0)
+        ->and($site->pilotEvents()->where('type', 'pilot_unavailable_on_pod')->value('message'))->toContain('Update drupal/core on a branch');
+    Queue::assertNotPushed(PreparePilotSecurityUpdateJob::class);
+});
+
 test('branch names are deterministic and sanitised', function (): void {
     expect(PilotSecurityService::branchName('drupal/core-recommended', 'SA-CORE-2026-001'))
         ->toBe('pilot/security/drupal-core-recommended-sa-core-2026-001');
