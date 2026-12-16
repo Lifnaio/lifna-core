@@ -2,6 +2,19 @@
 
 use Illuminate\Support\Str;
 
+// Laravel sets these before connecting, which phpredis only allows from 6.0 (Ubuntu 24.04 ships 5.3).
+// Laravel 11 also hands backoff_algorithm over as-is, and phpredis only takes its own integer constants.
+$redisRetryOptions = [];
+if (version_compare((string) phpversion('redis'), '6.0', '>=')) {
+    $backoffAlgorithm = 'Redis::BACKOFF_ALGORITHM_' . strtoupper((string) env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'));
+    $redisRetryOptions = [
+        'max_retries' => (int) env('REDIS_MAX_RETRIES', 3),
+        'backoff_algorithm' => defined($backoffAlgorithm) ? constant($backoffAlgorithm) : 0,
+        'backoff_base' => (int) env('REDIS_BACKOFF_BASE', 100),
+        'backoff_cap' => (int) env('REDIS_BACKOFF_CAP', 1000),
+    ];
+}
+
 return [
     'default' => env('DB_CONNECTION', 'mysql'),
 
@@ -48,7 +61,10 @@ return [
     ],
 
     'redis' => [
-        'client' => env('REDIS_CLIENT', 'predis'),
+        // phpredis rather than Predis: after the cache restarts (Laravel Cloud Valkey restarts for
+        // updates and wakes from scale-to-zero) phpredis reconnects on the next command, where
+        // Predis throws "Error while reading line from the server" into the queue worker first.
+        'client' => env('REDIS_CLIENT', 'phpredis'),
         'options' => [
             'cluster' => env('REDIS_CLUSTER', 'redis'),
             'prefix' => env('REDIS_PREFIX', Str::slug(env('APP_NAME', 'laravel'), '_') . '_database_'),
@@ -60,6 +76,7 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
             'database' => env('REDIS_DB', '0'),
+            ...$redisRetryOptions,
         ],
         'cache' => [
             'url' => env('REDIS_URL'),
@@ -68,6 +85,7 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
             'database' => env('REDIS_CACHE_DB', '1'),
+            ...$redisRetryOptions,
         ],
     ],
 ];
