@@ -199,11 +199,12 @@ test('the servers page shows agent versions, upgrades and pending restarts', fun
     $rolledBack->update(['reboot_required' => true, 'agent_upgrade' => ['version' => 'v0.3.0', 'status' => 'rolled_back', 'error' => 'no check-in', 'finished_at' => 1]]);
     app(PodAgentUpgradeService::class)->dispatchDue();
 
-    $this->actingAs($admin)->get(route('admin.servers'))
-        ->assertOk()
-        ->assertSee('Agent v0.2.1')
-        ->assertSee('upgrading to v0.3.0')
-        ->assertSee('Re-enrol once to update to v0.3.0')
-        ->assertSee('Upgrade to v0.3.0 rolled back')
-        ->assertSee('Restarts at 04:00 for security updates');
+    $page = $this->actingAs($admin)->get(route('admin.servers'))->assertOk();
+    $text = preg_replace('/\s+/', ' ', strip_tags((string) $page->getContent()));
+
+    expect($text)->toContain('Agent v0.2.1')
+        ->toContain('upgrading to v0.3.0')
+        ->toContain('Re-enrol once to update to v0.3.0')
+        ->toContain('Upgrade to v0.3.0 rolled back')
+        ->toContain('Restarts at 04:00 for security updates');
 });
