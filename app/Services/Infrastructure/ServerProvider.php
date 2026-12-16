@@ -17,6 +17,14 @@ interface ServerProvider
 
     public function destroyServer(Server $server): void;
 
+    /**
+     * Moves the server to another size in place: shut down, change type, power on. The disk is never
+     * grown, so the server can be resized down again later. Blocks until the server is back on.
+     *
+     * @throws ServerProviderException
+     */
+    public function resizeServer(Server $server, string $serverType): void;
+
     public function configured(): bool;
 
     /**

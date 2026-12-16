@@ -53,7 +53,7 @@
                         <tbody class="divide-y divide-slate-100">
                             @foreach ($servers as $server)
                                 @php($ordered = $server->isAwaitingApproval())
-                                <tr class="align-top" data-server="{{ $server->slug }}" @if ($server->status === 'pending' && !$ordered) data-pending @endif>
+                                <tr class="align-top" data-server="{{ $server->slug }}" @if (($server->status === 'pending' && !$ordered) || $server->isResizing()) data-pending @endif>
                                     <td class="px-5 py-3">
                                         <p class="text-sm font-semibold text-slate-900">{{ $server->name }}</p>
                                         <p class="text-xs text-slate-500">
@@ -70,7 +70,12 @@
                                             <span class="text-slate-400">—</span>
                                         @endif
                                         @if ($server->monthly_price_pence)
-                                            <p class="text-xs text-slate-500">£{{ number_format($server->monthly_price_pence / 100) }} / month</p>
+                                            <p class="text-xs text-slate-500">£{{ number_format($server->monthly_price_pence / 100, 2) }} / month</p>
+                                        @endif
+                                        @if ($server->isResizing())
+                                            <p class="text-xs text-slate-500">Moving to <span class="font-mono">{{ $server->resizing_to }}</span></p>
+                                        @elseif ($server->autoscale_enabled)
+                                            <p class="text-xs text-slate-500">Auto resize on</p>
                                         @endif
                                     </td>
                                     <td class="px-5 py-3">
@@ -87,7 +92,11 @@
                                         </p>
                                     </td>
                                     <td class="px-5 py-3 text-sm font-mono text-slate-700">{{ $server->environments_count }}</td>
-                                    <td class="px-5 py-3 text-right">
+                                    <td class="px-5 py-3 text-right whitespace-nowrap">
+                                        @if (!$ordered && in_array($server->provider, ['hetzner', 'digitalocean'], true) && $server->provider_server_id)
+                                            <a href="{{ route('servers.size', $server) }}"
+                                                class="mr-3 text-xs font-medium text-purple-700 hover:text-purple-900">Resize</a>
+                                        @endif
                                         @php($verb = $ordered ? 'Cancel order' : ($server->provider === 'manual' ? 'Disconnect' : 'Delete'))
                                         <button type="button" onclick="openConfirmModal('disconnect-server-{{ $server->id }}')"
                                             class="text-xs font-medium text-red-700 hover:text-red-900">{{ $verb }}</button>

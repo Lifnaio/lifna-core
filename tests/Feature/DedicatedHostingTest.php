@@ -16,8 +16,8 @@ beforeEach(function (): void {
         'lifna.hetzner.api_token' => 'hcloud-test-token',
         'lifna.hetzner.api_url' => 'https://api.hetzner.test/v1',
         'lifna.dedicated.eur_to_gbp' => 1.0,
-        'lifna.dedicated.markup_percent' => 100,
-        'lifna.dedicated.management_fee_pence' => 2500,
+        'lifna.server_billing.management_percent' => 15,
+        'lifna.server_billing.management_minimum_pence' => 2500,
         'lifna.dedicated.provider_backups' => true,
     ]);
     Http::fake([
@@ -67,21 +67,21 @@ beforeEach(function (): void {
     $this->user = User::factory()->create();
 });
 
-test('dedicated prices are the provider price in pounds, marked up, plus the management fee, rounded up to a pound', function (): void {
+test('dedicated prices are the provider cost in pounds plus the management fee, which has a minimum', function (): void {
     $catalogue = app(ServerCatalogue::class);
 
-    expect($catalogue->customerPrice(649))->toBe(3800)
-        ->and($catalogue->customerPrice(1199))->toBe(4900);
+    expect($catalogue->customerPrice(649))->toBe(3149)
+        ->and($catalogue->customerPrice(38900))->toBe(44735);
 
-    config(['lifna.dedicated.markup_percent' => 50, 'lifna.dedicated.management_fee_pence' => 0]);
-    expect($catalogue->customerPrice(1000))->toBe(1500);
+    config(['lifna.server_billing.management_percent' => 10, 'lifna.server_billing.management_minimum_pence' => 0]);
+    expect($catalogue->customerPrice(1000))->toBe(1100);
 });
 
 test('the catalogue offers x86 sizes with at least 4 GB, cheapest first, only in regions that sell them', function (): void {
     $options = app(ServerCatalogue::class)->options('hetzner');
 
     expect(array_column($options['sizes'], 'name'))->toBe(['cx33', 'cx43'])
-        ->and($options['sizes'][0]['price_pence'])->toBe(['fsn1' => 4100])
+        ->and($options['sizes'][0]['price_pence'])->toBe(['fsn1' => 3279])
         ->and($options['sizes'][1]['cost_pence'])->toBe(['fsn1' => 1439, 'hel1' => 1439])
         ->and(array_column($options['regions'], 'name'))->toBe(['fsn1', 'hel1'])
         ->and(app(ServerCatalogue::class)->quote('hetzner', 'cx33', 'hel1'))->toBeNull();
@@ -126,7 +126,7 @@ test('digitalocean offers its standard droplets in pounds, with london', functio
         ->and($options['regions'][0])->toBe(['name' => 'lon1', 'city' => 'London', 'country' => 'GB'])
         ->and(array_column($options['sizes'], 'name'))->toBe(['s-4vcpu-8gb', 'g-2vcpu-8gb'])
         ->and($options['sizes'][0]['cost_pence'])->toBe(['lon1' => 3120, 'ams3' => 3120])
-        ->and($options['sizes'][0]['price_pence'])->toBe(['lon1' => 8800, 'ams3' => 8800])
+        ->and($options['sizes'][0]['price_pence'])->toBe(['lon1' => 5620, 'ams3' => 5620])
         ->and($options['sizes'][1]['family'])->toBe('Dedicated vCPU');
 });
 
@@ -135,7 +135,8 @@ test('a digitalocean order is created as a droplet when approved, and picks up i
     $this->actingAs($this->user)->post(route('servers.store'), ['provider' => 'digitalocean', 'server_type' => 's-4vcpu-8gb', 'location' => 'lon1'])
         ->assertSessionHasNoErrors();
     $server = Server::where('name', 'server-1')->sole();
-    expect($server->provider)->toBe('digitalocean')->and($server->monthly_price_pence)->toBe(8800);
+    expect($server->provider)->toBe('digitalocean')->and($server->monthly_price_pence)->toBe(5620)
+        ->and($server->cost_currency)->toBe('USD');
 
     app(App\Services\Infrastructure\PodHostService::class)->approve($server);
 
@@ -165,7 +166,7 @@ test('customers pick a provider, region and size on the add a server page', func
         ->assertSee('Coming soon')
         ->assertSee('Falkenstein')
         ->assertSeeInOrder(['CX33', 'CX43'])
-        ->assertSee('"fsn1":4100', false)
+        ->assertSee('"fsn1":3279', false)
         ->assertDontSee('data-provider-option="manual"', false)
         ->assertSee('name="return_to" value="sites.create"', false);
 });
@@ -180,10 +181,12 @@ test('ordering a server records it for approval at the quoted price without crea
         ->and($server->isAwaitingApproval())->toBeTrue()
         ->and($server->provider_server_type)->toBe('cx43')
         ->and($server->provider_location)->toBe('hel1')
-        ->and($server->monthly_price_pence)->toBe(5400);
+        ->and($server->monthly_price_pence)->toBe(3939)
+        ->and($server->monthly_cost_minor)->toBe(1439)
+        ->and($server->cost_currency)->toBe('EUR');
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
 
-    $this->actingAs($this->user)->get(route('servers.index'))->assertSee('Order received')->assertSee('£54 / month')->assertSee('Back to new site');
+    $this->actingAs($this->user)->get(route('servers.index'))->assertSee('Order received')->assertSee('£39.39 / month')->assertSee('Back to new site');
 });
 
 test('a size the region does not sell cannot be ordered', function (): void {
@@ -211,7 +214,7 @@ test('the new site page offers shared hosting at the per-site price and the cust
         ->assertOk()
         ->assertSee('Shared hosting')
         ->assertSee('£25 / month per site')
-        ->assertSee('Servers from £41 / month')
+        ->assertSee('Servers from £32.79 / month')
         ->assertSee('Ready box')
         ->assertSee('Ordered box')
         ->assertSee('Order received')
@@ -256,8 +259,8 @@ test('each customer price breaks down into server, daily backups and lifna manag
     $cx33 = collect($sizes)->firstWhere('name', 'cx33');
 
     expect($cx33['cost_breakdown']['fsn1'])->toBe(['server' => 649, 'backups' => 130])
-        ->and($cx33['price_breakdown']['fsn1'])->toBe(['server' => 1298, 'backups' => 260, 'management' => 2542])
-        ->and($cx33['price_pence']['fsn1'])->toBe(4100);
+        ->and($cx33['price_breakdown']['fsn1'])->toBe(['server' => 649, 'backups' => 130, 'management' => 2500])
+        ->and($cx33['price_pence']['fsn1'])->toBe(3279);
     foreach ($sizes as $size) {
         foreach ($size['price_breakdown'] as $region => $lines) {
             expect(array_sum($lines))->toBe($size['price_pence'][$region]);
@@ -268,7 +271,7 @@ test('each customer price breaks down into server, daily backups and lifna manag
         ->assertSee('Daily backups, kept 7 days')
         ->assertSee('Lifna management')
         ->assertSee('per month, all in')
-        ->assertSee('"management":2542', false);
+        ->assertSee('"management":2500', false);
 });
 
 test('lifna names a customer\'s server after their own, and ignores a typed name', function (): void {

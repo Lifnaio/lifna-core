@@ -16,6 +16,8 @@ class PodEnrolmentService
 {
     public const PROTOCOL_VERSION = '1.0';
 
+    public function __construct(private readonly ServerUsageService $usage) {}
+
     public function register(string $name, string $pool = 'shared', ?int $agencyId = null, string $provider = 'manual'): Server
     {
         if (! in_array($pool, Server::POOLS, true)) {
@@ -118,6 +120,7 @@ class PodEnrolmentService
             'status' => 'active',
             'last_heartbeat_at' => now(),
         ]);
+        $this->usage->record($server, $report['capacity']);
     }
 
     /** @return array{degraded: int, offline: int} */

@@ -311,10 +311,8 @@ return [
     // Daily ECB reference rates for pricing provider servers in pounds; empty uses the fixed rates below.
     'exchange_rates_url' => env('LIFNA_EXCHANGE_RATES_URL', 'https://api.frankfurter.dev/v1'),
     // Servers Lifna rents from a provider and runs for one customer. The customer pays the provider's
-    // monthly price, converted to pounds and marked up, plus a flat management fee.
+    // monthly price at cost, converted to pounds, plus the management fee in server_billing.
     'dedicated' => [
-        'markup_percent' => (int) env('LIFNA_DEDICATED_MARKUP_PERCENT', 100),
-        'management_fee_pence' => (int) env('LIFNA_DEDICATED_MANAGEMENT_FEE_PENCE', 2500),
         // Fallback rates, used only when LIFNA_EXCHANGE_RATES_URL can't be reached.
         'eur_to_gbp' => (float) env('LIFNA_DEDICATED_EUR_TO_GBP', 0.86),
         'usd_to_gbp' => (float) env('LIFNA_DEDICATED_USD_TO_GBP', 0.79),
@@ -322,6 +320,23 @@ return [
         // shown includes them: Hetzner charges 20% of the server price, DigitalOcean daily backups 30%.
         'provider_backups' => (bool) env('LIFNA_PROVIDER_BACKUPS', true),
         'backup_surcharge_percent' => ['hetzner' => 20, 'digitalocean' => 30],
+    ],
+    // Dedicated server billing: a management fee of a share of the server's cost with a floor, and an
+    // optional 24/7 cover add-on priced at the support partner's cost plus a margin. Customers can have
+    // negotiated percentages and minimums on their account; these are the defaults.
+    'server_billing' => [
+        'management_percent' => (float) env('LIFNA_MANAGEMENT_FEE_PERCENT', 15),
+        'management_minimum_pence' => (int) env('LIFNA_MANAGEMENT_FEE_MINIMUM_PENCE', 2500),
+        'cover_margin_percent' => (float) env('LIFNA_COVER_MARGIN_PERCENT', 40),
+        'cover_partner_cost_pence' => (int) env('LIFNA_COVER_PARTNER_COST_PENCE', 5000),
+        'vat_percent' => (float) env('LIFNA_VAT_PERCENT', 20),
+    ],
+    // Resizing Lifna-run servers. Auto resize only ever goes up, one size at a time, in the hour the
+    // customer picked, and only when a day of heartbeats shows the server is short of memory or CPU.
+    'autoscale' => [
+        'memory_percent' => (int) env('LIFNA_AUTOSCALE_MEMORY_PERCENT', 85),
+        'cpu_percent' => (int) env('LIFNA_AUTOSCALE_CPU_PERCENT', 80),
+        'usage_retention_days' => (int) env('LIFNA_POD_USAGE_RETENTION_DAYS', 30),
     ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),

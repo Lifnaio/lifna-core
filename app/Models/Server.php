@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Billing\ServerBillingService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $provider
  * @property \Illuminate\Support\Carbon|null $ordered_at
  * @property int|null $monthly_price_pence
+ * @property int|null $monthly_cost_minor
+ * @property string|null $cost_currency
+ * @property bool|null $cover_enabled
+ * @property int|null $cover_partner_cost_pence
  * @property string|null $provider_server_id
  * @property string|null $provider_location
  * @property string|null $provider_server_type
@@ -34,6 +39,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property \Illuminate\Support\Carbon|null $last_heartbeat_at
  * @property int|null $user_id
  * @property \Illuminate\Support\Carbon|null $revoked_at
+ * @property string|null $resizing_to
+ * @property \Illuminate\Support\Carbon|null $resize_started_at
+ * @property \Illuminate\Support\Carbon|null $last_resized_at
+ * @property string|null $resize_error
+ * @property bool $autoscale_enabled
+ * @property string|null $autoscale_max_server_type
+ * @property int $autoscale_window_hour
  */
 class Server extends Model
 {
@@ -56,10 +68,12 @@ class Server extends Model
     ];
 
     protected $fillable = [
-        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'status', 'agency_id', 'user_id',
+        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
         'capabilities', 'capacity', 'pod_public_key', 'pod_version',
         'last_heartbeat_at', 'revoked_at',
+        'resizing_to', 'resize_started_at', 'last_resized_at', 'resize_error',
+        'autoscale_enabled', 'autoscale_max_server_type', 'autoscale_window_hour',
     ];
 
     #[\Override]
@@ -71,7 +85,21 @@ class Server extends Model
             'ordered_at' => 'datetime',
             'last_heartbeat_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'resize_started_at' => 'datetime',
+            'last_resized_at' => 'datetime',
+            'autoscale_enabled' => 'boolean',
+            'autoscale_window_hour' => 'integer',
+            'monthly_cost_minor' => 'integer',
+            'cover_enabled' => 'boolean',
+            'cover_partner_cost_pence' => 'integer',
         ];
+    }
+
+    #[\Override]
+    protected static function booted(): void
+    {
+        static::saved(fn (self $server) => app(ServerBillingService::class)->sync($server));
+        static::deleting(fn (self $server) => app(ServerBillingService::class)->stop($server));
     }
 
     public static function local(): self
@@ -112,10 +140,25 @@ class Server extends Model
         return $this->ordered_at !== null && $this->provider_server_id === null && $this->status === 'pending';
     }
 
+    public function isResizing(): bool
+    {
+        return $this->resizing_to !== null;
+    }
+
+    /** A server Lifna rents from a provider can be moved to another size through the provider's API. */
+    public function canResize(): bool
+    {
+        return in_array($this->provider, ['hetzner', 'digitalocean'], true)
+            && $this->provider_server_id !== null
+            && in_array($this->status, ['active', 'degraded'], true)
+            && ! $this->isRevoked()
+            && ! $this->isResizing();
+    }
+
     /** Ready to take new environments: enrolled, healthy and able to create them. */
     public function canHostNewSites(): bool
     {
-        return $this->status === 'active' && ! $this->isRevoked() && ! $this->isLocal()
+        return $this->status === 'active' && ! $this->isRevoked() && ! $this->isLocal() && ! $this->isResizing()
             && in_array('environment.ensure@1', $this->capabilities ?? [], true);
     }
 
@@ -133,6 +176,7 @@ class Server extends Model
     {
         return match (true) {
             $this->isAwaitingApproval() => 'Ordered',
+            $this->isResizing() => 'Resizing',
             $this->status === 'pending' => $this->provider === 'manual' ? 'Waiting for install' : 'Creating',
             default => ucfirst($this->status),
         };
@@ -140,6 +184,10 @@ class Server extends Model
 
     public function statusTone(): string
     {
+        if ($this->isResizing()) {
+            return 'info';
+        }
+
         return match ($this->status) {
             'active' => 'success',
             'degraded' => 'warning',
@@ -221,6 +269,31 @@ class Server extends Model
         }
 
         return (int) round(min(100, max(0, (float) $used / (float) $total * 100)));
+    }
+
+    /** @return HasMany<ServerUsageSample, $this> */
+    public function usageSamples(): HasMany
+    {
+        return $this->hasMany(ServerUsageSample::class);
+    }
+
+    // The provider keeps charging while a server is offline, so only an unbuilt or revoked server stops billing.
+    public function isBillable(): bool
+    {
+        return $this->user_id !== null && $this->monthly_cost_minor !== null
+            && $this->provider_server_id !== null && ! $this->isRevoked();
+    }
+
+    // A customer's own server is paid at their provider; Lifna only lists the cost to work out its fee.
+    public function costIsPassedThrough(): bool
+    {
+        return $this->provider !== 'manual';
+    }
+
+    /** @return HasMany<ServerBillingPeriod, $this> */
+    public function billingPeriods(): HasMany
+    {
+        return $this->hasMany(ServerBillingPeriod::class);
     }
 
     /** @return HasMany<Environment, $this> */

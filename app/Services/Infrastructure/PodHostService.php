@@ -52,7 +52,8 @@ class PodHostService
      * Records a customer's order for a dedicated server. Nothing is created at the provider until
      * an operator approves it, so an order alone never costs Lifna anything.
      */
-    public function order(string $provider, string $name, string $serverType, string $location, int $monthlyPricePence, ?int $userId, ?int $agencyId = null): Server
+    /** @param array{minor: int, currency: string}|null $providerCost */
+    public function order(string $provider, string $name, string $serverType, string $location, int $monthlyPricePence, ?int $userId, ?int $agencyId = null, ?array $providerCost = null): Server
     {
         $this->providerFor($provider);
         $server = $this->enrolment->register($name, 'shared', $agencyId, $provider);
@@ -62,6 +63,8 @@ class PodHostService
             'provider_location' => $location,
             'ordered_at' => now(),
             'monthly_price_pence' => $monthlyPricePence,
+            'monthly_cost_minor' => $providerCost['minor'] ?? null,
+            'cost_currency' => $providerCost['currency'] ?? 'EUR',
         ]);
         Log::info('Dedicated server ordered', ['server' => $server->slug, 'provider' => $provider, 'type' => $serverType, 'location' => $location]);
 

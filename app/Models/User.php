@@ -23,6 +23,7 @@ class User extends Authenticatable
         'name', 'email', 'email_verified_at', 'password', 'account_type', 'company_name', 'phone', 'country',
         'terms_accepted_at', 'privacy_accepted_at', 'dpa_accepted_at',
         'marketing_consent', 'marketing_consent_at', 'blocked_at',
+        'management_fee_percent', 'management_fee_minimum_pence', 'cover_margin_percent',
         'github_id', 'github_username', 'github_token', 'github_refresh_token', 'github_token_expires_at', 'github_connected_at',
     ];
 
@@ -41,6 +42,7 @@ class User extends Authenticatable
             'marketing_consent_at' => 'datetime',
             'marketing_consent' => 'boolean',
             'blocked_at' => 'datetime',
+            'management_fee_minimum_pence' => 'integer',
             'github_connected_at' => 'datetime',
             'github_token_expires_at' => 'datetime',
             'password' => 'hashed',
