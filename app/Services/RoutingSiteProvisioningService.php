@@ -317,6 +317,10 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
 
     private function forPair(Environment $source, Environment $target): SiteProvisioningService
     {
+        $targetProvisioner = $this->resolver->for($target);
+        if ($targetProvisioner instanceof PodSiteProvisioningService && $this->resolver->for($source) instanceof PodSiteProvisioningService) {
+            return $targetProvisioner;
+        }
         if ($this->resolver->serverFor($source)->id !== $this->resolver->serverFor($target)->id) {
             throw new ServerExecutionUnavailableException('Copying a codebase between servers is not available yet.');
         }

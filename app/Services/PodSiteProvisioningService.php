@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Runs environment operations on the Pod that hosts the environment, through signed Pod jobs.
- * The lifecycle (including cloning git sites and their MariaDB) and drush are supported so far; everything else stops with
+ * The lifecycle, git, Composer, SQL and deploy and build commands are supported; everything else stops with
  * ServerExecutionUnavailableException rather than falling back to Core's own Docker.
  */
 class PodSiteProvisioningService extends SiteProvisioningService
@@ -25,6 +25,10 @@ class PodSiteProvisioningService extends SiteProvisioningService
     public const string GIT_FETCH = 'git.fetch@1';
 
     public const string DATABASE = 'database.ensure@1';
+
+    public const string EXEC = 'environment.exec@1';
+
+    public const string GIT_PUSH = 'git.push@1';
 
     public function __construct(
         private readonly PodJobRunner $runner,
@@ -265,7 +269,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
     /** @return array<mixed> */
     public function runComposerInstall(Environment $env): array
     {
-        throw $this->unavailable('Composer install');
+        return $this->exec($env, ['sh', '-lc', 'rm -rf vendor && composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader'], ['COMPOSER_ALLOW_SUPERUSER' => '1'], timeout: 600);
     }
 
     /** @return array<mixed> */
@@ -281,12 +285,12 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function runBuildCommand(Environment $env, string $command): array
     {
-        throw $this->unavailable('Build commands');
+        return $this->exec($env, ['sh', '-lc', $command], ['NPM_CONFIG_CACHE' => '/tmp/.npm'], timeout: 900);
     }
 
     public function runDeployCommand(Environment $env, string $command): array
     {
-        throw $this->unavailable('Deploy commands');
+        return $this->exec($env, ['sh', '-lc', $command], timeout: 900);
     }
 
     public function syncWorkers(Environment $env, bool $restart = false): array
@@ -310,7 +314,17 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function updateComposerConstraints(Environment $env, array $packageVersions): array
     {
-        throw $this->unavailable('Composer updates');
+        $constraints = [];
+        foreach ($packageVersions as $package => $version) {
+            if ($package !== '' && $version !== '') {
+                $constraints[] = "{$package}:{$version}";
+            }
+        }
+        if ($constraints === []) {
+            return ['success' => true, 'output' => 'No Composer constraints needed updates.', 'exit_code' => 0];
+        }
+
+        return $this->exec($env, ['composer', 'require', ...$constraints, '--no-update', '--no-interaction'], ['COMPOSER_ALLOW_SUPERUSER' => '1'], timeout: 180);
     }
 
     /**
@@ -319,12 +333,33 @@ class PodSiteProvisioningService extends SiteProvisioningService
      */
     public function runComposerUpdate(Environment $env, array $packages): array
     {
-        throw $this->unavailable('Composer updates');
+        $packages = array_values(array_filter(array_unique(array_map(fn (mixed $package): string => is_scalar($package) ? (string) $package : '', $packages))));
+        if ($packages === []) {
+            return ['success' => false, 'output' => 'No Composer packages selected for update.', 'exit_code' => 1];
+        }
+
+        // Composer 2.9+ refuses to load locked packages with advisories, which makes any targeted security update unresolvable.
+        return $this->exec($env, ['composer', 'update', ...$packages, '--with-all-dependencies', '--no-interaction', '--prefer-dist', '--optimize-autoloader'], [
+            'COMPOSER_ALLOW_SUPERUSER' => '1',
+            'COMPOSER_NO_SECURITY_BLOCKING' => '1',
+        ], timeout: 1800);
     }
 
     public function runComposerAudit(Environment $env): array
     {
-        throw $this->unavailable('Composer audit');
+        $run = $this->execRaw($env, ['composer', 'audit', '--format=json', '--no-interaction'], [], null, 300);
+        if (! $run['ran']) {
+            return ['success' => false, 'output' => '', 'exit_code' => 1, 'error_output' => $run['error']];
+        }
+
+        // Composer exits 1 to 3 when it finds vulnerable or abandoned packages. Its JSON is returned
+        // unredacted: advisory titles mention "password" and "token", which redaction would mangle.
+        return [
+            'success' => in_array($run['exit_code'], [0, 1, 2, 3], true) && ! $run['stdout_truncated'],
+            'output' => $run['stdout'],
+            'exit_code' => $run['exit_code'],
+            'error_output' => $this->sanitiseLogOutput($run['stderr']),
+        ];
     }
 
     public function restartBrowserInstall(Environment $env): array
@@ -348,7 +383,26 @@ class PodSiteProvisioningService extends SiteProvisioningService
      */
     public function runGitCommand(Environment $env, array $args): array
     {
-        throw $this->unavailable('Git');
+        $args = array_values(array_map(fn (mixed $arg): string => is_scalar($arg) ? (string) $arg : '', $args));
+        $remote = $this->remoteGitOperation($args);
+        if ($remote !== null) {
+            return match ($remote['command']) {
+                'fetch' => $this->gitFetch($env, $remote['prune']),
+                'push' => $this->gitPush($env, $remote['source'], $remote['destination'], $remote['set_upstream']),
+                default => ['success' => false, 'output' => 'Unsupported git remote operation.', 'exit_code' => 1],
+            };
+        }
+
+        $hardReset = ($args[0] ?? null) === 'reset' && in_array('--hard', $args, true);
+        if ($hardReset) {
+            $this->exec($env, ['sh', '-c', self::UNLOCK_SITES_DEFAULT], timeout: 30);
+        }
+        $result = $this->exec($env, ['git', ...$args], timeout: 120, rawStdoutOnSuccess: ($args[0] ?? null) === 'show');
+        if ($hardReset && $result['success']) {
+            $this->exec($env, ['sh', '-c', self::UNLOCK_SITES_DEFAULT . "\n" . RealSiteProvisioningService::lifnaSettingsIncludeScript($this->docrootOf($env))], timeout: 30);
+        }
+
+        return $result;
     }
 
     /** @return array<mixed> */
@@ -383,7 +437,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
     /** @return array<mixed> */
     public function runSqlOnDrupalDb(Environment $env, string $sql): array
     {
-        throw $this->unavailable('Database commands');
+        return $this->exec($env, ['vendor/bin/drush', 'sql:cli'], stdin: $sql, timeout: 300);
     }
 
     /** @return array<mixed> */
@@ -406,12 +460,35 @@ class PodSiteProvisioningService extends SiteProvisioningService
     /** @return array<mixed> */
     public function syncCodebase(Environment $source, Environment $target): array
     {
-        throw $this->unavailable('Codebase sync');
+        // The files pass through Core, so the two environments may be on different Pods.
+        $files = [];
+        foreach (['composer.json', 'composer.lock'] as $file) {
+            $read = $this->execRaw($source, ['cat', $file], [], null, 60);
+            if (! $read['ran'] || $read['exit_code'] !== 0 || $read['stdout_truncated']) {
+                $why = match (true) {
+                    ! $read['ran'] => $read['error'],
+                    $read['stdout_truncated'] => 'it is larger than a Pod returns in one command.',
+                    default => trim($read['stderr']),
+                };
+
+                return ['success' => false, 'output' => $this->sanitiseLogOutput("Could not read {$file} from {$source->name}: {$why}"), 'exit_code' => 1];
+            }
+            $files[$file] = $read['stdout'];
+        }
+        foreach ($files as $file => $contents) {
+            $write = $this->exec($target, ['sh', '-c', 'cat > "$1"', 'sh', $file], stdin: $contents, timeout: 60);
+            if (! $write['success']) {
+                return $write;
+            }
+        }
+
+        return $this->runComposerInstall($target);
     }
 
     public function scrubGitCredentials(Environment $env, bool $recreate = false): array
     {
-        throw $this->unavailable('Git credential scrubbing');
+        // Pods clone from the read-only mirror, so no credential ever reaches the container.
+        return ['success' => true, 'token_in_container_env' => false, 'recreated' => false, 'output' => 'Pods never put git credentials in the container.'];
     }
 
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
@@ -547,6 +624,177 @@ class PodSiteProvisioningService extends SiteProvisioningService
         }
 
         return $server;
+    }
+
+    private const string UNLOCK_SITES_DEFAULT = 'for d in /var/www/html/web/sites/default /var/www/html/public_html/sites/default /var/www/html/sites/default; do '
+        . 'if [ -d "$d" ]; then chmod u+w "$d" 2>/dev/null; find "$d" -maxdepth 1 -type f \\( -name settings.php -o -name services.yml \\) -exec chmod u+w {} + 2>/dev/null; fi; done; true';
+
+    /**
+     * @param  list<string>  $argv
+     * @param  array<string, string>  $vars
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    private function exec(Environment $env, array $argv, array $vars = [], ?string $stdin = null, int $timeout = 300, bool $rawStdoutOnSuccess = false): array
+    {
+        $run = $this->execRaw($env, $argv, $vars, $stdin, $timeout);
+        if (! $run['ran']) {
+            return ['success' => false, 'output' => $this->sanitiseLogOutput($run['error']), 'exit_code' => 1];
+        }
+        $success = $run['exit_code'] === 0;
+        // Callers that read a file through git (composer.lock) need stdout exactly as it is.
+        $output = $success && $rawStdoutOnSuccess ? $run['stdout'] : $this->sanitiseLogOutput($run['stdout'] . $run['stderr']);
+
+        return ['success' => $success, 'output' => $output, 'exit_code' => $run['exit_code']];
+    }
+
+    /**
+     * @param  list<string>  $argv
+     * @param  array<string, string>  $vars
+     * @return array{ran: bool, error: string, exit_code: int, stdout: string, stderr: string, stdout_truncated: bool}
+     */
+    private function execRaw(Environment $env, array $argv, array $vars, ?string $stdin, int $timeout): array
+    {
+        $server = $this->serverOf($env);
+        if (! $server->hasCapabilities([self::EXEC])) {
+            throw new ServerExecutionUnavailableException("Pod {$server->name} needs an agent update to run commands. Set LIFNA_POD_AGENT_VERSION to the latest release and Re-enrol the Pod.");
+        }
+        $params = ['site' => $this->siteOf($env)->slug, 'container' => $this->containerNameFor($env), 'argv' => $argv];
+        if ($vars !== []) {
+            $params['env'] = $vars;
+        }
+        if ($stdin !== null) {
+            $params['stdin'] = $stdin;
+        }
+        $run = $this->runner->run($server, 'environment.exec', $params, $env, $timeout, idempotent: false);
+        $result = $run['result'];
+        $exit = $result['exit_code'] ?? null;
+
+        return [
+            'ran' => $run['success'],
+            'error' => (string) $run['error'],
+            'exit_code' => is_int($exit) ? $exit : 1,
+            'stdout' => is_string($result['stdout'] ?? null) ? $result['stdout'] : '',
+            'stderr' => is_string($result['stderr'] ?? null) ? $result['stderr'] : '',
+            'stdout_truncated' => ($result['stdout_truncated'] ?? false) === true,
+        ];
+    }
+
+    /**
+     * Same recognition as Core's own hosts: only `fetch … origin` and `push … origin <ref>` talk
+     * to the remote, so only those go through the mirror.
+     *
+     * @param  list<string>  $args
+     * @return array{command: 'fetch', prune: bool}|array{command: 'push', source: string, destination: string, set_upstream: bool}|array{command: 'unsupported'}|null
+     */
+    private function remoteGitOperation(array $args): ?array
+    {
+        $command = $args[0] ?? null;
+        if (! in_array($command, ['fetch', 'push'], true)) {
+            return null;
+        }
+        $flags = [];
+        $positional = [];
+        foreach (array_slice($args, 1) as $arg) {
+            if (str_starts_with($arg, '-')) {
+                $flags[] = $arg;
+            } else {
+                $positional[] = $arg;
+            }
+        }
+        if (($positional[0] ?? null) !== 'origin') {
+            return null;
+        }
+        if ($command === 'fetch') {
+            return ['command' => 'fetch', 'prune' => in_array('--prune', $flags, true) || in_array('-p', $flags, true)];
+        }
+        $refspec = $positional[1] ?? null;
+        if ($refspec === null || count($positional) > 2) {
+            return ['command' => 'unsupported'];
+        }
+        [$source, $destination] = str_contains($refspec, ':') ? explode(':', $refspec, 2) : [$refspec, $refspec];
+
+        return [
+            'command' => 'push',
+            'source' => $source,
+            'destination' => (string) preg_replace('#^refs/heads/#', '', $destination),
+            'set_upstream' => in_array('--set-upstream', $flags, true) || in_array('-u', $flags, true),
+        ];
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    private function gitFetch(Environment $env, bool $prune): array
+    {
+        $site = $this->siteOf($env);
+        if (blank($site->git_remote_url)) {
+            return ['success' => false, 'output' => 'This site has no git remote configured.', 'exit_code' => 1];
+        }
+        $spec = $this->spec->runtimeSpec($site, $env);
+        $run = $this->runner->run($this->serverOf($env), 'git.fetch', [
+            'site' => $site->slug,
+            'volume' => $this->mirror->volumeFor($spec['volume']),
+            'image' => $spec['image'],
+            'url' => TenantGitMirror::remoteUrl($site),
+            'token' => (string) $this->gitTokenFor($site),
+        ], $env, 600);
+        if (! $run['success']) {
+            return ['success' => false, 'output' => $this->sanitiseLogOutput((string) $run['error']), 'exit_code' => 1];
+        }
+
+        return $this->syncCheckoutFromMirror($env, $prune);
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    private function gitPush(Environment $env, string $source, string $destination, bool $setUpstream): array
+    {
+        $site = $this->siteOf($env);
+        $server = $this->serverOf($env);
+        if (blank($site->git_remote_url)) {
+            return ['success' => false, 'output' => 'This site has no git remote configured.', 'exit_code' => 1];
+        }
+        if (! $server->hasCapabilities([self::GIT_PUSH])) {
+            throw new ServerExecutionUnavailableException("Pod {$server->name} needs an agent update to push. Set LIFNA_POD_AGENT_VERSION to the latest release and Re-enrol the Pod.");
+        }
+        $token = ($site->git_provider === 'github' || $site->type === 'github') ? $this->github->siteToken($site) : ($site->getGitTokenDecrypted() ?: null);
+        if (blank($token)) {
+            return ['success' => false, 'output' => 'No git credential can push to this repository. Reconnect it and retry.', 'exit_code' => 1];
+        }
+        $spec = $this->spec->runtimeSpec($site, $env);
+        $run = $this->runner->run($server, 'git.push', [
+            'site' => $site->slug,
+            'volume' => $spec['volume'],
+            'mirror' => $this->mirror->volumeFor($spec['volume']),
+            'image' => $spec['image'],
+            'url' => TenantGitMirror::remoteUrl($site),
+            'token' => $token,
+            'source' => $source,
+            'destination' => $destination,
+        ], $env, 600, idempotent: false);
+        if (! $run['success']) {
+            return ['success' => false, 'output' => $this->sanitiseLogOutput((string) $run['error']), 'exit_code' => 1];
+        }
+        $sync = $this->syncCheckoutFromMirror($env, prune: false);
+        if ($sync['success'] && $setUpstream) {
+            $this->exec($env, ['git', 'branch', '--set-upstream-to=origin/' . $destination, $source], timeout: 60);
+        }
+        $output = $run['result']['output'] ?? '';
+
+        return ['success' => true, 'output' => $this->sanitiseLogOutput(trim(is_string($output) ? $output : '')), 'exit_code' => 0];
+    }
+
+    /** @return array{success: bool, output: string, exit_code: int} */
+    private function syncCheckoutFromMirror(Environment $env, bool $prune): array
+    {
+        $args = array_values(array_filter(['git', 'fetch', $prune ? '--prune' : null, TenantGitMirror::MIRROR_PATH, '+refs/heads/*:refs/remotes/origin/*']));
+        $result = $this->exec($env, $args, timeout: 300);
+        // A local fetch records the mirror path in FETCH_HEAD; nothing in the checkout should point at Lifna internals.
+        $this->exec($env, ['rm', '-f', '.git/FETCH_HEAD'], timeout: 30);
+
+        return $result;
+    }
+
+    private function docrootOf(Environment $env): string
+    {
+        return filled($env->drupal_docroot) ? (string) $env->drupal_docroot : '/var/www/html/web';
     }
 
     private function unavailable(string $what): ServerExecutionUnavailableException
