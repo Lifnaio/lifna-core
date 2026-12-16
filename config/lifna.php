@@ -312,6 +312,13 @@ return [
         'provider_backups' => (bool) env('LIFNA_PROVIDER_BACKUPS', true),
         'backup_surcharge_percent' => ['hetzner' => 20, 'digitalocean' => 30],
     ],
+    // Resizing Lifna-run servers. Auto resize only ever goes up, one size at a time, in the hour the
+    // customer picked, and only when a day of heartbeats shows the server is short of memory or CPU.
+    'autoscale' => [
+        'memory_percent' => (int) env('LIFNA_AUTOSCALE_MEMORY_PERCENT', 85),
+        'cpu_percent' => (int) env('LIFNA_AUTOSCALE_CPU_PERCENT', 80),
+        'usage_retention_days' => (int) env('LIFNA_POD_USAGE_RETENTION_DAYS', 30),
+    ],
     'export_expiry_hours' => (int) env('LIFNA_EXPORT_EXPIRY_HOURS', 168),
     'deletion_retention_days' => (int) env('LIFNA_DELETION_RETENTION_DAYS', 30),
 

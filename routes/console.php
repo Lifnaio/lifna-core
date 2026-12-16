@@ -39,7 +39,7 @@ Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverla
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping();
 
 // Drop tenant error events and issues past LIFNA_ERROR_TRACKING_RETENTION_DAYS.
-Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class]])->dailyAt('04:30')->withoutOverlapping()->onOneServer();
+Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class, App\Models\ServerUsageSample::class]])->dailyAt('04:30')->withoutOverlapping()->onOneServer();
 
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping();
@@ -82,6 +82,8 @@ Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(
 // Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
 Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping()->onOneServer();
+// Each opted-in server is only looked at in its own resize window, so running hourly covers every window.
+Schedule::command('lifna:autoscale-servers')->hourlyAt(5)->withoutOverlapping()->onOneServer();
 
 // Recover from crashed build workers and remove leftover build workspaces
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
