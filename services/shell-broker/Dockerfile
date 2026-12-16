@@ -1,5 +1,6 @@
-FROM docker:27.3.1-cli AS docker-cli
-FROM node:20-bookworm-slim
+# ECR Public mirrors Docker's official images; Docker Hub refuses CI pulls from shared runner IPs.
+FROM public.ecr.aws/docker/library/docker:27.3.1-cli AS docker-cli
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim
 
 # node-pty needs build tools at install time only.
 RUN apt-get update \

@@ -1,5 +1,6 @@
 ARG PHP_VERSION=8.4
-FROM php:${PHP_VERSION}-apache
+# ECR Public mirrors Docker's official images; Docker Hub refuses CI pulls from shared runner IPs.
+FROM public.ecr.aws/docker/library/php:${PHP_VERSION}-apache
 
 ENV DEBIAN_FRONTEND=noninteractive \
     COMPOSER_ALLOW_SUPERUSER=1 \
@@ -75,7 +76,7 @@ COPY lifna-sqlite3mysql /usr/local/bin/lifna-sqlite3mysql
 RUN chmod +x /usr/local/bin/lifna-sqlite3mysql
 
 # Composer
-COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+COPY --from=public.ecr.aws/docker/library/composer:2 /usr/bin/composer /usr/local/bin/composer
 
 # Per-site drush is installed by composer at site provision time at
 # /var/www/html/vendor/bin/drush. Prepend that to PATH for every interactive
