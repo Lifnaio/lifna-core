@@ -110,6 +110,20 @@ class AdminServerController extends Controller
         return to_route('admin.servers')->with('success', "Creating {$server->name} at " . $server->providerLabel() . '. It joins Lifna by itself, usually within a few minutes.');
     }
 
+    public function joinCommand(Server $server, PodHostService $hosts): RedirectResponse
+    {
+        try {
+            $command = $hosts->joinCommand($server);
+        } catch (ServerProviderException $e) {
+            return back()->withErrors(['server' => $e->getMessage()]);
+        }
+        Log::info('Pod join command reissued', ['server' => $server->slug, 'by' => auth()->id()]);
+
+        return to_route('admin.servers')
+            ->with('success', "Run this as root on {$server->name} within the next " . config()->integer('lifna.pod.enrolment_token_ttl_minutes') . ' minutes. Any earlier join command for it no longer works.')
+            ->with('install_command', $command);
+    }
+
     public function store(Request $request, PodHostService $hosts, ServerCatalogue $catalogue): RedirectResponse
     {
         if (! config('lifna.pod.enabled')) {
