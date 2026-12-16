@@ -364,6 +364,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::delete('/servers/ssh-keys/{operatorSshKey}', [AdminServerController::class, 'destroySshKey'])->name('servers.ssh-keys.destroy');
         Route::post('/servers', [AdminServerController::class, 'store'])->name('servers.store');
         Route::post('/servers/{server}/approve', [AdminServerController::class, 'approve'])->name('servers.approve');
+        Route::post('/servers/{server}/reenrol', [AdminServerController::class, 'reenrol'])->middleware('throttle:10,1')->name('servers.reenrol');
         Route::post('/servers/{server}/join-command', [AdminServerController::class, 'joinCommand'])->middleware('throttle:10,1')->name('servers.join-command');
         Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');

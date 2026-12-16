@@ -24,6 +24,8 @@ class AppServiceProvider extends ServiceProvider
             },
         );
 
+        $this->app->bind(\App\Services\Infrastructure\SshRunner::class, \App\Services\Infrastructure\PhpseclibSshRunner::class);
+
         // Override Cashier's webhook controller so we can react to invoice events.
         $this->app->bind(
             \Laravel\Cashier\Http\Controllers\WebhookController::class,
