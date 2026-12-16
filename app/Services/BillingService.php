@@ -43,6 +43,15 @@ class BillingService
         }
     }
 
+    /**
+     * Whether this person has to save a card before the site can go on the Live plan.
+     * Agency sites are billed to the agency and exempt sites are never billed.
+     */
+    public function needsCardToActivate(Site $site, User $user): bool
+    {
+        return ! $site->isBillingExempt() && ! $site->agency_id && ! $user->hasDefaultPaymentMethod();
+    }
+
     public function getSitePrice(Site $site): int
     {
         if ($site->isBillingExempt()) {
