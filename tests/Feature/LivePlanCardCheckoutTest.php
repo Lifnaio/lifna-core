@@ -35,7 +35,7 @@ function fakeCardCheckoutStripe(array $session = []): ArrayObject
     };
     $stripe->checkout = (object) ['sessions' => new class($calls, $session)
     {
-        public function __construct(private ArrayObject $calls, private array $session) {}
+        public function __construct(private ArrayObject $calls, private readonly array $session) {}
 
         public function create(array $params): stdClass
         {
