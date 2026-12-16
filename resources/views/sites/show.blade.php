@@ -632,7 +632,8 @@
                                 5 GB storage</li>
                         </ul>
                         @if ($needsCardToActivate)
-                            <p class="mt-3 flex items-center gap-2 text-xs text-slate-500"><iconify-icon icon="lucide:lock" class="flex-shrink-0"></iconify-icon>
+                            <p class="mt-3 flex items-center gap-2 text-xs text-slate-500"><iconify-icon icon="lucide:lock"
+                                    class="flex-shrink-0"></iconify-icon>
                                 You'll enter your card details on Stripe's secure page next.</p>
                         @endif
                     </x-slot:extra>
