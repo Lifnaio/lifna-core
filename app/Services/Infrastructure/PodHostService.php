@@ -190,8 +190,8 @@ class PodHostService
     {
         $problems = [];
         foreach ([
-            fn () => $this->coreUrl(),
-            fn () => $this->assertCanSignJobs(),
+            $this->coreUrl(...),
+            $this->assertCanSignJobs(...),
             fn () => $this->assertAgentReleased(config()->string('lifna.pod.agent_version')),
         ] as $check) {
             try {
