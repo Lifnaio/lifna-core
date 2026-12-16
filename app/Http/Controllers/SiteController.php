@@ -296,7 +296,7 @@ class SiteController extends Controller
         return view('sites.show', [
             'site' => $site,
             'branches' => $branches,
-            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, auth()->user()),
+            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);
     }
 
@@ -310,7 +310,7 @@ class SiteController extends Controller
         return view('sites.settings', [
             'site' => $site,
             'phpVersions' => $site->phpVersionChoices(),
-            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, auth()->user()),
+            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);
     }
 
@@ -621,7 +621,7 @@ class SiteController extends Controller
             ->with('success', "Site '{$site->name}' has been deleted.");
     }
 
-    public function activateBilling(Request $request, string $slug, WorkspaceBillingService $billing)
+    public function activateBilling(Request $request, string $slug, WorkspaceBillingService $billing): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -630,7 +630,7 @@ class SiteController extends Controller
             return back()->with('success', 'Your plan is already active.');
         }
 
-        $user = $request->user();
+        $user = $this->signedInUser($request);
         if ($this->billingService->needsCardToActivate($site, $user)) {
             if (blank(config('cashier.secret'))) {
                 return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
@@ -657,7 +657,7 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        $user = $request->user();
+        $user = $this->signedInUser($request);
         $sessionId = $request->query('session_id');
 
         if ($site->isFree() && is_string($sessionId) && $sessionId !== '') {

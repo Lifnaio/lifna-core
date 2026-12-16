@@ -63,7 +63,7 @@ class WorkspaceBillingService
      */
     public function cardSetupUrl(User $user, string $successUrl, string $cancelUrl): string
     {
-        return $this->withCustomer($user, fn (): string => $this->stripe()->checkout->sessions->create([
+        return $this->withCustomer($user, fn (): string => (string) $this->stripe()->checkout->sessions->create([
             'mode' => 'setup',
             'customer' => $user->stripe_id,
             'payment_method_types' => ['card'],
@@ -78,18 +78,19 @@ class WorkspaceBillingService
      */
     public function saveCardFromCheckout(User $user, string $sessionId): bool
     {
-        if (! $user->hasStripeId()) {
+        $customerId = $user->stripe_id;
+        if (! is_string($customerId) || $customerId === '') {
             return false;
         }
 
         $session = $this->stripe()->checkout->sessions->retrieve($sessionId, ['expand' => ['setup_intent.payment_method']]);
         $paymentMethod = $session->setup_intent->payment_method ?? null;
 
-        if ($session->customer !== $user->stripe_id || $session->status !== 'complete' || ! is_object($paymentMethod)) {
+        if ($session->customer !== $customerId || $session->status !== 'complete' || ! is_object($paymentMethod)) {
             return false;
         }
 
-        $this->stripe()->customers->update($user->stripe_id, [
+        $this->stripe()->customers->update($customerId, [
             'invoice_settings' => ['default_payment_method' => $paymentMethod->id],
         ]);
 
