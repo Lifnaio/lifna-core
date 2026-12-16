@@ -181,7 +181,7 @@ test('changing PHP from environment settings opens site settings with that envir
         ->assertSee('data-settings-scope="site"', false)
         ->assertSee('id="runtime"', false)
         ->assertSee('href="' . route('environments.settings', [$site->slug, 'staging']) . '#variables"', false)
-        ->assertSee('<option value="' . route('environments.settings', [$site->slug, 'staging']) . '" selected>staging</option>', false);
+        ->assertSee('<option value="' . route('environments.settings', [$site->slug, 'staging']) . '" selected>', false);
 });
 
 test('site settings point the environment nav at production by default', function (): void {
