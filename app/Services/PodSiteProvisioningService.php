@@ -58,7 +58,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
             return $this->failEnvironment($env, $refusal);
         }
 
-        $env->update(['health_message' => null]);
+        // Record the Pod's hostname now: the row was created before placement, so it still holds the Core domain.
+        $env->update(['health_message' => null, 'url' => $spec['url']]);
         if ($site->usesMariadb()) {
             $run = $this->runner->run($server, 'database.ensure', $this->databaseParams($site, $env), $env, 300);
             if (! $run['success']) {
