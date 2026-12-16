@@ -38,6 +38,7 @@ class AdminServerController extends Controller
             'orders' => $servers->filter(fn (Server $server): bool => $server->isAwaitingApproval())->sortBy('ordered_at'),
             'dedicated' => $servers->filter(fn (Server $server): bool => $server->isCustomerOwned() && ! $server->isAwaitingApproval()),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'setupProblems' => config('lifna.pod.enabled') ? $hosts->setupProblems() : [],
             'agentTarget' => $agentTarget,
             'upgrading' => $upgrades->inFlight(),
             // Agents before automatic upgrades only move to a new release when the installer runs again.
@@ -78,11 +79,12 @@ class AdminServerController extends Controller
         return to_route('admin.servers')->with('success', "Removed {$operatorSshKey->name}. New servers won't get it; servers that already have it keep it until you remove it there.");
     }
 
-    public function create(ServerCatalogue $catalogue): View
+    public function create(ServerCatalogue $catalogue, PodHostService $hosts): View
     {
         return view('admin.servers.create', [
             ...$catalogue->orderForm(),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'setupProblems' => config('lifna.pod.enabled') ? $hosts->setupProblems() : [],
             'suggestedNames' => $this->suggestedNames(),
         ]);
     }

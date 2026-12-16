@@ -16,6 +16,8 @@
         </x-alert>
     @endif
 
+    @include('admin.servers._setup_problems')
+
     @if (session('install_command'))
         <x-card title="Connect your server" subtitle="Run this once as root on an Ubuntu 22.04 or 24.04 server. The token in it works once." class="mb-4">
             <pre data-install-command class="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100 font-mono whitespace-pre-wrap break-all">{{ session('install_command') }}</pre>

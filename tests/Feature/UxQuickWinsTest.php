@@ -56,3 +56,45 @@ test('a brand-new account is welcomed rather than welcomed back', function (): v
     Site::factory()->create(['user_id' => $user->id]);
     $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertSee('Welcome back, Sam');
 });
+
+function uxAdmin(): User
+{
+    Spatie\Permission\Models\Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+    $admin = User::factory()->create(['account_type' => 'admin']);
+    $admin->assignRole('admin');
+
+    return $admin;
+}
+
+test('the admin server pages list every missing Pod setting up front', function (): void {
+    config([
+        'lifna.pod.enabled' => true,
+        'lifna.pod.core_url' => 'http://not-https.test',
+        'lifna.pod.job_signing_key' => null,
+        'lifna.pod.agent_version' => 'v0.1.0',
+        'lifna.pod.agent_release_url' => 'https://releases.lifna.test',
+    ]);
+    Illuminate\Support\Facades\Http::fake(['releases.lifna.test/*' => Illuminate\Support\Facades\Http::response('', 404)]);
+    $admin = uxAdmin();
+
+    foreach ([route('admin.servers'), route('admin.servers.create')] as $url) {
+        $this->actingAs($admin)->get($url)->assertOk()
+            ->assertSee('Fix these settings before adding a Pod or approving an order')
+            ->assertSee('must be an https URL')
+            ->assertSee('Set LIFNA_POD_JOB_SIGNING_KEY')
+            ->assertSee('has no release to install');
+    }
+});
+
+test('admins are told when a dedicated server order is waiting', function (): void {
+    config(['lifna.pod.enabled' => true]);
+    $admin = uxAdmin();
+
+    $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->assertDontSee('waiting for approval');
+
+    Server::factory()->create(['status' => 'pending', 'provider' => 'hetzner', 'user_id' => User::factory()->create()->id, 'ordered_at' => now(), 'provider_server_id' => null]);
+
+    $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()
+        ->assertSee('1 dedicated server order waiting for approval')
+        ->assertSee('1 server order to approve');
+});

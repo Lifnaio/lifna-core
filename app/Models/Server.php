@@ -139,6 +139,15 @@ class Server extends Model
     }
 
     /** A dedicated server a customer ordered that an operator hasn't created at the provider yet. */
+    /**
+     * @param  Builder<Server>  $query
+     * @return Builder<Server>
+     */
+    public function scopeAwaitingApproval(Builder $query): Builder
+    {
+        return $query->whereNotNull('ordered_at')->whereNull('provider_server_id')->where('status', 'pending');
+    }
+
     public function isAwaitingApproval(): bool
     {
         return $this->ordered_at !== null && $this->provider_server_id === null && $this->status === 'pending';

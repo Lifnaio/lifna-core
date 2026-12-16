@@ -2,6 +2,15 @@
     <x-page-header title="Admin dashboard" subtitle="Platform-wide stats and operational shortcuts." icon="lucide:shield" />
 
     @php
+        $serverOrders = \App\Models\Server::awaitingApproval()->count();
+    @endphp
+    @if ($serverOrders > 0)
+        <x-alert tone="info" title="{{ $serverOrders }} dedicated server {{ \Illuminate\Support\Str::plural('order', $serverOrders) }} waiting for approval" class="mb-4" data-server-orders-alert>
+            Customers can't use a server until you approve it. <a href="{{ route('admin.servers') }}" class="font-semibold underline">Review orders</a>
+        </x-alert>
+    @endif
+
+    @php
         $cards = [
             [
                 'label' => 'Total users',

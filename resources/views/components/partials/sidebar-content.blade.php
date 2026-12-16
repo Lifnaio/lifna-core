@@ -352,6 +352,12 @@
                     <iconify-icon icon="lucide:server" class="text-lg"></iconify-icon>
                 </span>
                 <span class="truncate">Servers</span>
+                @php($serverOrders = \App\Models\Server::awaitingApproval()->count())
+                @if ($serverOrders > 0)
+                    <span data-nav-server-orders
+                        class="ml-auto inline-flex h-5 min-w-5 flex-shrink-0 items-center justify-center rounded-full bg-purple-600 px-1.5 text-[11px] font-bold leading-none text-white shadow-sm"
+                        aria-label="{{ $serverOrders }} server {{ \Illuminate\Support\Str::plural('order', $serverOrders) }} to approve">{{ $serverOrders }}</span>
+                @endif
             </a>
             @php($adminRevenueActive = request()->routeIs('admin.revenue*'))
             <a href="{{ route('admin.revenue') }}" @if ($adminRevenueActive) aria-current="page" @endif
