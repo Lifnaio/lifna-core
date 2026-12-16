@@ -92,8 +92,29 @@
             <div id="github-import-step" class="{{ $selectedStarter === 'github' ? '' : 'hidden' }}">
                 <x-card title="GitHub repository" subtitle="Choose the repository Lifna should import.">
                     @if ($githubConnected)
-                        <label for="github_repository" class="mb-1 block text-sm font-medium text-slate-700">Repository</label>
-                        <select id="github_repository" name="github_repository" class="{{ $inputClass }}">
+                        <label for="github_repository_search" class="mb-1 block text-sm font-medium text-slate-700">Repository</label>
+                        <div class="relative" data-repo-picker>
+                            <iconify-icon class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                icon="lucide:search"></iconify-icon>
+                            <input type="text" id="github_repository_search" role="combobox" aria-expanded="false" aria-controls="github_repository_list"
+                                aria-autocomplete="list" autocomplete="off" placeholder="Search your repositories" value="{{ $selectedGithubRepository }}"
+                                class="{{ $inputClass }} pl-9">
+                            <ul id="github_repository_list" role="listbox"
+                                class="mt-1 hidden max-h-72 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-sm">
+                                @foreach ($githubRepositories as $repo)
+                                    <li role="option" id="github-repo-{{ $loop->index }}" data-value="{{ $repo['full_name'] }}" aria-selected="false"
+                                        class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-slate-700 hover:bg-purple-50 aria-selected:bg-purple-50 aria-selected:text-purple-900">
+                                        <span class="truncate">{{ $repo['full_name'] }}</span>
+                                        @if ($repo['private'])
+                                            <span class="flex-shrink-0 text-xs text-slate-400">Private</span>
+                                        @endif
+                                    </li>
+                                @endforeach
+                                <li class="hidden px-3 py-2 text-slate-500" data-repo-empty>No repositories match.</li>
+                            </ul>
+                        </div>
+                        {{-- The select stays the form field so a choice submits and fills the branch as before. --}}
+                        <select id="github_repository" name="github_repository" class="sr-only" tabindex="-1" aria-hidden="true">
                             <option value="">Choose a repository</option>
                             @foreach ($githubRepositories as $repo)
                                 <option value="{{ $repo['full_name'] }}" data-default-branch="{{ $repo['default_branch'] }}" @selected($selectedGithubRepository === $repo['full_name'])>
@@ -154,8 +175,8 @@
                                     Site URL <span class="text-xs font-normal text-slate-400">(from the site name)</span>
                                 </label>
                                 <div class="flex rounded-lg shadow-sm">
-                                    <input id="slug" name="slug" type="text" required readonly value="{{ old('slug') }}" data-slug-target="slug"
-                                        pattern="[a-z0-9\-]+" placeholder="my-drupal-site"
+                                    <input id="slug" name="slug" type="text" required readonly value="{{ old('slug') }}"
+                                        data-slug-target="slug" pattern="[a-z0-9\-]+" placeholder="my-drupal-site"
                                         class="min-w-0 flex-1 cursor-not-allowed rounded-l-lg rounded-r-none border-slate-300 bg-slate-50 font-mono text-sm text-slate-700 shadow-sm">
                                     <span
                                         class="inline-flex items-center rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 px-3 text-sm text-slate-500">.{{ config('lifna.domain') }}</span>
@@ -473,6 +494,81 @@
                 syncStarterUI();
                 syncSummary();
             });
+
+            const repoSearch = document.getElementById('github_repository_search');
+            const repoList = document.getElementById('github_repository_list');
+            if (repo && repoSearch && repoList) {
+                const options = [...repoList.querySelectorAll('[role="option"]')];
+                const empty = repoList.querySelector('[data-repo-empty]');
+                let active = -1;
+                const visible = () => options.filter(o => !o.classList.contains('hidden'));
+                const open = show => {
+                    toggle(repoList, !show);
+                    repoSearch.setAttribute('aria-expanded', show ? 'true' : 'false');
+                };
+                const highlight = index => {
+                    const shown = visible();
+                    options.forEach(o => o.setAttribute('aria-selected', 'false'));
+                    active = shown.length ? (index + shown.length) % shown.length : -1;
+                    if (active >= 0) {
+                        shown[active].setAttribute('aria-selected', 'true');
+                        shown[active].scrollIntoView({
+                            block: 'nearest'
+                        });
+                        repoSearch.setAttribute('aria-activedescendant', shown[active].id);
+                    } else {
+                        repoSearch.removeAttribute('aria-activedescendant');
+                    }
+                };
+                const filter = () => {
+                    const terms = repoSearch.value.toLowerCase().split(/\s+/).filter(Boolean);
+                    options.forEach(o => toggle(o, !terms.every(t => o.dataset.value.toLowerCase().includes(t))));
+                    toggle(empty, visible().length > 0);
+                    highlight(0);
+                };
+                const choose = option => {
+                    repoSearch.value = option.dataset.value;
+                    repo.value = option.dataset.value;
+                    repo.dispatchEvent(new Event('change'));
+                    open(false);
+                };
+                repoSearch.addEventListener('focus', () => {
+                    repoSearch.select();
+                    options.forEach(o => toggle(o, false));
+                    toggle(empty, options.length > 0);
+                    open(true);
+                    highlight(Math.max(0, options.findIndex(o => o.dataset.value === repo.value)));
+                });
+                repoSearch.addEventListener('input', () => {
+                    open(true);
+                    filter();
+                });
+                repoSearch.addEventListener('keydown', e => {
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        open(true);
+                        highlight(active + (e.key === 'ArrowDown' ? 1 : -1));
+                    } else if (e.key === 'Enter' && repoList.classList.contains('hidden') === false) {
+                        e.preventDefault();
+                        const option = visible()[active];
+                        if (option) choose(option);
+                    } else if (e.key === 'Escape') {
+                        open(false);
+                    }
+                });
+                repoList.addEventListener('mousedown', e => {
+                    const option = e.target.closest('[role="option"]');
+                    if (option) {
+                        e.preventDefault();
+                        choose(option);
+                    }
+                });
+                // Leaving the box without picking shows the current choice again.
+                repoSearch.addEventListener('blur', () => {
+                    open(false);
+                    repoSearch.value = repo.value;
+                });
+            }
 
             if (repo?.value) repo.dispatchEvent(new Event('change'));
             syncStarterUI();

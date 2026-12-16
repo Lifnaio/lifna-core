@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\ActionRecorder;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentService;
+use App\Services\GitHubService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\SiteProvisioningService;
@@ -709,4 +710,24 @@ test('retrying a failed deploy without a provisioned container requeues provisio
     expect($env->fresh()->status)->toBe('provisioning');
     expect(Action::where('site_id', $site->id)->where('type', 'provision')->where('status', 'pending')->exists())->toBeTrue();
     Queue::assertPushed(ProvisionSiteJob::class);
+});
+
+test('the GitHub repository picker can be searched and still submits the chosen repository', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer', 'github_connected_at' => now(), 'github_token' => 'gho_user']);
+    $user->assignRole('customer');
+    $github = Mockery::mock(GitHubService::class)->makePartial();
+    $github->shouldReceive('repositories')->andReturn([
+        ['full_name' => 'acme/pinfold', 'default_branch' => 'main', 'private' => true],
+        ['full_name' => 'acme/intranet', 'default_branch' => 'develop', 'private' => false],
+    ]);
+    $github->shouldReceive('installUrl')->andReturn(null);
+    app()->instance(GitHubService::class, $github);
+
+    $html = $this->actingAs($user)->get(route('sites.create'))->assertOk()->getContent();
+
+    expect($html)->toContain('role="combobox"')
+        ->and($html)->toContain('placeholder="Search your repositories"')
+        ->and($html)->toMatch('/role="option"[^>]*data-value="acme\/pinfold"/')
+        ->and($html)->toMatch('/<select id="github_repository" name="github_repository"/')
+        ->and($html)->toContain('data-default-branch="develop"');
 });
