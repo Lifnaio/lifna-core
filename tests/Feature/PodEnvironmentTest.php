@@ -613,3 +613,23 @@ test('pods are sent the runner pinned to its published digest, so they fetch a r
     $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => "ghcr.io/lifnaio/drupal-runner:8.4@{$digest}"]];
     expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeFalse();
 });
+
+test('creating a branch for a pod site goes through the production checkout and its mirror', function (): void {
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('siteToken')->andReturn('ghs_token789');
+    app()->instance(GitHubService::class, $github);
+    $env = podHostedEnvironment(
+        ['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git'],
+        ['type' => 'production'],
+        ['environment.ensure@1', 'git.fetch@1', 'git.push@1', 'environment.exec@1'],
+    );
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->createBranch($env->site, 'pilot/security/run-9', 'main'))->toBeTrue();
+
+    $operations = array_column($this->runner->calls, 'operation');
+    $argvs = collect($this->runner->calls)->where('operation', 'environment.exec')->pluck('params.argv')->all();
+    expect($operations[0])->toBe('git.fetch')
+        ->and($operations)->toContain('git.push')
+        ->and($argvs)->toContain(['git', 'branch', 'pilot/security/run-9', 'origin/main']);
+});
