@@ -287,12 +287,34 @@ class Site extends Model
         return $this->hasMany(Backup::class)->latest();
     }
 
-    /** The site-wide build script for one environment type; it runs after the environment's own build commands. */
+    /** The site-wide build script that runs for one environment type, after the environment's own build commands. */
     public function buildStepsFor(string $environmentType): string
+    {
+        return $this->inheritsProductionBuildSteps($environmentType)
+            ? $this->ownBuildStepsFor('production')
+            : $this->ownBuildStepsFor($environmentType);
+    }
+
+    /** The script saved for this type, even while it is set to use Production's instead. */
+    public function ownBuildStepsFor(string $environmentType): string
     {
         $script = $this->build_steps[$environmentType] ?? null;
 
         return is_string($script) ? $script : '';
+    }
+
+    public function inheritsProductionBuildSteps(string $environmentType): bool
+    {
+        if ($environmentType === 'production') {
+            return false;
+        }
+        // Sites that never saved build steps start with every type following Production.
+        if ($this->build_steps === null) {
+            return true;
+        }
+        $inherit = $this->build_steps['inherit'] ?? [];
+
+        return is_array($inherit) && in_array($environmentType, $inherit, true);
     }
 
     /** @return HasMany<SecurityAudit, $this> */

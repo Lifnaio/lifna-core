@@ -86,7 +86,8 @@
                         <iconify-icon icon="lucide:list-plus" class="mt-px text-sm text-slate-400"></iconify-icon>
                         <span>
                             Then {{ count($siteBuildSteps) }} site-wide {{ Str::plural('step', count($siteBuildSteps)) }} for
-                            {{ Str::lower(\App\Models\Site::BUILD_STEP_TYPES[$env->type] ?? $env->type) }} environments from
+                            {{ Str::lower(\App\Models\Site::BUILD_STEP_TYPES[$env->type] ?? $env->type) }}
+                            environments{{ $site->inheritsProductionBuildSteps($env->type) ? ', the same as Production,' : '' }} from
                             <a href="{{ route('sites.settings', $site->slug) }}#build-commands" class="font-medium text-purple-700 hover:text-purple-800">Site
                                 settings</a>.
                         </span>

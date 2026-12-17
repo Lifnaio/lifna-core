@@ -722,20 +722,49 @@
                                     <div role="tabpanel" id="build-steps-panel-{{ $type }}" aria-labelledby="build-steps-tab-{{ $type }}"
                                         data-command-panel="{{ $type }}" @class(['hidden' => $type !== $buildStepTab])>
                                         <span id="build_steps_{{ $type }}-label" class="sr-only">{{ $label }} build steps</span>
-                                        @include('environments.partials.command-editor', [
-                                            'name' => 'build_steps_' . $type,
-                                            'field' => "build_steps[{$type}]",
-                                            'value' => old("build_steps.{$type}", $site->buildStepsFor($type)),
-                                            'default' => '',
-                                            'readonly' => false,
-                                        ])
-                                        <x-field-error :messages="$errors->get('build_steps.' . $type)" class="mt-2" />
-                                        <p id="build_steps_{{ $type }}-hint" class="mt-3 flex items-start gap-2 text-xs text-slate-500">
-                                            <iconify-icon icon="lucide:hammer" class="mt-px text-sm text-slate-400"></iconify-icon>
-                                            <span>Runs after the build commands of every {{ Str::lower($label) }} environment, one line at a time from the
-                                                project root. Lines starting with <code class="rounded bg-slate-100 px-1 font-mono">#</code> are comments.
-                                                Leave it empty to add nothing.</span>
-                                        </p>
+                                        @php
+                                            $inheriting =
+                                                $type !== 'production' && (bool) old("build_steps_inherit.{$type}", $site->inheritsProductionBuildSteps($type));
+                                        @endphp
+                                        @if ($type !== 'production')
+                                            <input type="hidden" name="build_steps_inherit[{{ $type }}]" value="0">
+                                            <label
+                                                class="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                                                <input type="checkbox" name="build_steps_inherit[{{ $type }}]" value="1"
+                                                    data-command-inherit="{{ $type }}" @checked($inheriting)
+                                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                                <span>
+                                                    <span class="block font-medium text-slate-900">Use the Production build steps</span>
+                                                    <span class="block text-slate-500">{{ $label }} environments run the same site-wide steps as
+                                                        Production. Untick to give them their own.</span>
+                                                </span>
+                                            </label>
+                                            <div data-command-inherited="{{ $type }}" @class([
+                                                'flex items-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-sm text-slate-600',
+                                                'hidden' => !$inheriting,
+                                            ])>
+                                                <iconify-icon icon="lucide:link" class="text-base text-purple-700"></iconify-icon>
+                                                <span>Following Production. Edit the steps on the
+                                                    <button type="button" data-command-tab-link="production"
+                                                        class="font-medium text-purple-700 hover:text-purple-800">Production tab</button>.</span>
+                                            </div>
+                                        @endif
+                                        <div data-command-own="{{ $type }}" @class(['hidden' => $inheriting])>
+                                            @include('environments.partials.command-editor', [
+                                                'name' => 'build_steps_' . $type,
+                                                'field' => "build_steps[{$type}]",
+                                                'value' => old("build_steps.{$type}", $site->ownBuildStepsFor($type)),
+                                                'default' => '',
+                                                'readonly' => false,
+                                            ])
+                                            <x-field-error :messages="$errors->get('build_steps.' . $type)" class="mt-2" />
+                                            <p id="build_steps_{{ $type }}-hint" class="mt-3 flex items-start gap-2 text-xs text-slate-500">
+                                                <iconify-icon icon="lucide:hammer" class="mt-px text-sm text-slate-400"></iconify-icon>
+                                                <span>Runs after the build commands of every {{ Str::lower($label) }} environment, one line at a time from the
+                                                    project root. Lines starting with <code class="rounded bg-slate-100 px-1 font-mono">#</code> are comments.
+                                                    Leave it empty to add nothing.</span>
+                                            </p>
+                                        </div>
                                     </div>
                                 @endforeach
                             </div>
