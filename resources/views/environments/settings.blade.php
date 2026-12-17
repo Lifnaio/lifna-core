@@ -4,15 +4,10 @@
         $isProduction = $env->isProduction();
         $phpVersion = $env->php_version ?: $site->php_version;
         $phpEndsSoon = in_array($site->php_version, config('lifna.legacy_php_versions', []), true);
-        $hasCustomCommands = $env->hasCustomBuildCommands() || $env->hasCustomDeployCommands();
         $hasCustomDomain = filled($env->custom_domain);
         $dnsTone = ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$env->domain_status] ?? 'neutral';
         $sslTone = ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$env->ssl_status] ?? 'neutral';
         $customDomainTarget = parse_url((string) $env->url, PHP_URL_HOST);
-        $varRows = $envVarRows ? array_merge($envVarRows['own'], $envVarRows['inherited']) : [];
-        $ownVarCount = $envVarRows ? count($envVarRows['own']) : 0;
-        $inheritedVarCount = $envVarRows ? count($envVarRows['inherited']) : 0;
-        $hasPendingVars = $env->getPendingEnvVarsDecrypted() !== null;
 
         $row = 'flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8';
         $rowText = 'min-w-0 max-w-xl';
@@ -35,18 +30,14 @@
         <x-slot:meta><span>How <span class="font-medium text-slate-700">{{ $env->name }}</span> deploys and runs.</span></x-slot:meta>
     </x-page-header>
 
-    @include('environments.partials.feature-modal')
-
-    <div class="mb-6">
-        @include('environments.partials.tabs', ['current' => 'settings'])
-    </div>
+    @include('environments.partials.settings-open', ['current' => 'general'])
 
     @unless ($canEdit)
         <x-alert tone="info" class="mb-6">Only the site owner and agency admins can change these settings.</x-alert>
     @endunless
 
     <div class="max-w-4xl space-y-6 pb-12" data-environment-settings>
-        <x-card title="Environment" :subtitle="ucfirst($env->type) . ' · deploys from the ' . $env->branch . ' branch'" padding="p-0">
+        <x-card id="general" class="scroll-mt-6" title="General" :subtitle="ucfirst($env->type) . ' · deploys from the ' . $env->branch . ' branch'" padding="p-0">
             <div class="divide-y divide-slate-100 border-t border-slate-100">
                 <div class="{{ $row }}" data-setting="deploy-mode">
                     <div class="{{ $rowText }}">
@@ -74,22 +65,6 @@
                     </form>
                 </div>
 
-                <div class="{{ $row }}" data-setting="php-version">
-                    <div class="{{ $rowText }}">
-                        <h3 class="{{ $rowLabel }}">PHP version</h3>
-                        <p class="{{ $rowHelp }}">Set once for the whole site, so every environment runs the same PHP.</p>
-                    </div>
-                    <div class="{{ $rowControl }}">
-                        <x-badge tone="purple">PHP {{ $phpVersion }}</x-badge>
-                        @if ($phpEndsSoon)
-                            <x-badge tone="warning" icon="lucide:clock">Ends soon</x-badge>
-                        @endif
-                        @if ($canEdit)
-                            <x-button variant="secondary" size="sm" :href="route('sites.settings', $site->slug) . '#runtime'">Change</x-button>
-                        @endif
-                    </div>
-                </div>
-
                 @unless ($isProduction)
                     <div class="{{ $row }}" data-setting="parent">
                         <div class="{{ $rowText }}">
@@ -113,33 +88,63 @@
                     </div>
                 @endunless
 
-                <div class="{{ $row }}" data-setting="commands">
-                    <div class="{{ $rowText }}">
-                        <h3 class="{{ $rowLabel }}">
-                            Build and deploy commands
-                            <x-badge :tone="$hasCustomCommands ? 'purple' : 'neutral'">{{ $hasCustomCommands ? 'Custom' : 'Defaults' }}</x-badge>
-                        </h3>
-                        <p class="{{ $rowHelp }}">What runs to build each release, and in the container just before it goes live.</p>
-                    </div>
-                    <div class="{{ $rowControl }}">
-                        <x-button variant="secondary" size="sm" :href="route('environments.commands', [$site->slug, $env->slug])">Configure</x-button>
+            </div>
+        </x-card>
+
+        <x-card id="runtime" title="PHP version" subtitle="Shared by every environment on this site, so they all run the same PHP." padding="p-0">
+            <div class="border-t border-slate-100" data-setting="php-version">
+                <div class="{{ $row }}">
+                    <div class="{{ $rowControl }} sm:justify-start">
+                        <x-badge tone="purple">PHP {{ $phpVersion }}</x-badge>
+                        @if ($phpEndsSoon)
+                            <x-badge tone="warning" icon="lucide:clock">Ends soon</x-badge>
+                        @endif
                     </div>
                 </div>
+                @if ($canEdit)
+                    <details class="border-t border-slate-100" @if ($errors->hasAny(['php_version', 'confirm_runtime_change', 'confirm_site_slug'])) open @endif>
+                        <summary class="cursor-pointer px-5 py-3 text-sm font-semibold text-purple-700 hover:text-purple-900">Change PHP version</summary>
+                        <form method="POST" action="{{ route('sites.runtime', $site->slug) }}"
+                            class="space-y-4 border-t border-slate-100 bg-slate-50 px-5 py-4">
+                            @csrf
+                            <div>
+                                <label for="php-version" class="mb-1 block text-xs font-medium text-slate-600">PHP version</label>
+                                <select id="php-version" name="php_version" class="{{ $select }}">
+                                    @foreach ($phpVersions as $version)
+                                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}</option>
+                                    @endforeach
+                                </select>
+                                @error('php_version')
+                                    <span class="mt-1 block text-xs text-red-600">{{ $message }}</span>
+                                @enderror
+                            </div>
+                            <label class="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                                <input type="checkbox" name="confirm_runtime_change" value="1"
+                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <span>Restart every environment on this site</span>
+                            </label>
+                            @error('confirm_runtime_change')
+                                <span class="block text-xs text-red-600">{{ $message }}</span>
+                            @enderror
+                            <div>
+                                <label for="confirm-site-slug" class="mb-1 block text-xs font-medium text-slate-600">Type <code
+                                        class="font-mono">{{ $site->slug }}</code> to confirm</label>
+                                <input id="confirm-site-slug" type="text" name="confirm_site_slug" placeholder="{{ $site->slug }}"
+                                    class="{{ $select }} font-mono">
+                                @error('confirm_site_slug')
+                                    <span class="mt-1 block text-xs text-red-600">{{ $message }}</span>
+                                @enderror
+                            </div>
+                            <x-button variant="primary" size="sm">Save PHP version</x-button>
+                        </form>
+                    </details>
+                @endif
+            </div>
+        </x-card>
 
-                <div class="{{ $row }}" data-setting="workers">
-                    <div class="{{ $rowText }}">
-                        <h3 class="{{ $rowLabel }}">
-                            Workers and scheduled jobs
-                            <x-badge :tone="$workerCount > 0 ? 'purple' : 'neutral'">{{ $workerCount > 0 ? $workerCount . ' set up' : 'None' }}</x-badge>
-                        </h3>
-                        <p class="{{ $rowHelp }}">Queue workers, long-running processes and jobs that run on a schedule.</p>
-                    </div>
-                    <div class="{{ $rowControl }}">
-                        <x-button variant="secondary" size="sm" :href="route('environments.workers', [$site->slug, $env->slug])">Configure</x-button>
-                    </div>
-                </div>
-
-                @unless ($isProduction)
+        @unless ($isProduction)
+            <x-card id="custom-domain" class="scroll-mt-6" title="Domain" :subtitle="'How people reach ' . $env->name . '.'" padding="p-0">
+                <div class="divide-y divide-slate-100 border-t border-slate-100">
                     <div class="{{ $row }}" data-setting="custom-domain">
                         <div class="{{ $rowText }}">
                             <h3 class="{{ $rowLabel }}">Custom domain</h3>
@@ -186,86 +191,13 @@
                             @endif
                         </div>
                     </div>
-                @endunless
-
-                @if (config('lifna.error_tracking.enabled'))
-                    <div class="{{ $row }}" data-setting="issues">
-                        <div class="{{ $rowText }}">
-                            <h3 class="{{ $rowLabel }}">Issues</h3>
-                            <p class="{{ $rowHelp }}">Uncaught errors from {{ $env->name }}, grouped by cause.</p>
-                        </div>
-                        <div class="{{ $rowControl }}">
-                            <x-button variant="secondary" size="sm" :href="route('environments.issues', [$site->slug, $env->slug])">View issues</x-button>
-                        </div>
-                    </div>
-                @endif
-            </div>
-        </x-card>
-
-        <x-card id="variables" padding="p-0">
-            {{-- Own header: the card's built-in one keeps actions beside the title, which crushes the title on phones. --}}
-            <div class="flex flex-col gap-3 px-5 pb-4 pt-5 sm:flex-row sm:items-start sm:justify-between">
-                <div class="min-w-0">
-                    <h3 class="text-base font-semibold text-slate-900">Environment variables</h3>
-                    <p class="mt-0.5 text-sm text-slate-500">Encrypted at rest. Drupal reads them with <code
-                            class="rounded bg-slate-100 px-1 font-mono text-xs">getenv()</code>.</p>
                 </div>
-                @if ($canEdit)
-                    <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
-                        <x-button variant="secondary" size="sm" icon="lucide:clipboard-paste" :href="route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'mode' => 'bulk'])">Paste .env</x-button>
-                        <x-button variant="primary" size="sm" icon="lucide:pencil" :href="route('environments.env-vars', [$site->slug, $env->slug])">Edit
-                            variables</x-button>
-                    </div>
-                @endif
-            </div>
+            </x-card>
 
-            <div class="border-t border-slate-100" data-setting="variables">
-                @if (!$canEdit)
-                    <p class="px-5 py-4 text-sm text-slate-500">Only the site owner and agency admins can see variables.</p>
-                @else
-                    @if ($hasPendingVars)
-                        <div class="flex flex-col gap-3 border-b border-amber-200 bg-amber-50 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-                            <p class="flex items-center gap-2 text-sm text-amber-900">
-                                <iconify-icon icon="lucide:hand" class="text-base text-amber-700"></iconify-icon>
-                                Changes are staged and reach {{ $env->name }} on its next deploy.
-                            </p>
-                            <form method="POST" action="{{ route('environments.apply-pending-env-vars', [$site->slug, $env->slug]) }}">
-                                @csrf
-                                <x-button variant="warning" size="sm">Apply now</x-button>
-                            </form>
-                        </div>
-                    @endif
-
-                    @if (empty($varRows))
-                        <div class="flex flex-col items-start gap-1 px-5 py-6 text-sm">
-                            <p class="font-semibold text-slate-900">No variables yet</p>
-                            <p class="text-slate-500">Add API keys and other secrets here instead of committing them to your repository.</p>
-                        </div>
-                    @else
-                        <ul class="divide-y divide-slate-100">
-                            @foreach ($varRows as $var)
-                                <li class="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:gap-6" data-env-var="{{ $var['key'] }}">
-                                    <code
-                                        class="min-w-0 break-all font-mono text-sm font-medium sm:w-72 sm:shrink-0 {{ $var['editable'] ? 'text-slate-900' : 'text-slate-500' }}">{{ $var['key'] }}</code>
-                                    <span class="min-w-0 flex-1 truncate font-mono text-sm text-slate-500">{{ $var['masked'] }}</span>
-                                    @if ($var['note'])
-                                        <x-badge :tone="str_starts_with($var['note'], 'Overrides') ? 'purple' : 'neutral'">{{ $var['note'] }}</x-badge>
-                                    @endif
-                                </li>
-                            @endforeach
-                        </ul>
-                        <p class="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-                            {{ $ownVarCount }} set on {{ $env->name }}@if ($inheritedVarCount > 0)
-                                , {{ $inheritedVarCount }} inherited
-                            @endif. Values set here win over inherited ones.
-                        </p>
-                    @endif
-                @endif
-            </div>
-        </x-card>
+        @endunless
 
         @if (!$isProduction && $canEdit)
-            <x-card title="Danger zone" tone="danger" padding="p-0">
+            <x-card id="danger-zone" class="scroll-mt-6" title="Danger zone" tone="danger" padding="p-0">
                 <div class="divide-y divide-red-100 border-t border-red-100">
                     <div class="{{ $row }}">
                         <div class="{{ $rowText }}">
@@ -293,4 +225,6 @@
             </x-card>
         @endif
     </div>
+
+    @include('environments.partials.settings-close')
 </x-app-layout>

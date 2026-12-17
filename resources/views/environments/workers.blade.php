@@ -5,15 +5,18 @@
         $openNew = old('form_id') === 'new' || ($workers->isEmpty() && $canEdit);
     @endphp
 
-    <x-page-header title="Workers" icon="lucide:cog" :breadcrumbs="[
+    <x-page-header title="Settings" icon="lucide:sliders-horizontal" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
+        ['label' => 'Settings', 'url' => route('environments.settings', [$site->slug, $env->slug])],
         ['label' => 'Workers'],
     ]">
         <x-slot:meta><span>Queue workers, long-running processes and scheduled jobs for <span
                     class="font-medium text-slate-700">{{ $env->name }}</span>.</span></x-slot:meta>
     </x-page-header>
+
+    @include('environments.partials.settings-open', ['current' => 'workers'])
 
     @if ($onPod)
         <x-alert tone="warning" class="mb-6">{{ $env->name }} runs on a Pod, which cannot run workers or scheduled jobs yet. You can set them up
@@ -113,4 +116,5 @@
     </div>
 
     @vite('resources/js/worker-form.js')
+    @include('environments.partials.settings-close')
 </x-app-layout>

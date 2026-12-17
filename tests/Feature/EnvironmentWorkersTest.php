@@ -118,7 +118,7 @@ test('environment settings link to its workers', function (): void {
     $this->actingAs($user)->get(route('environments.settings', [$site->slug, $env->slug]))
         ->assertOk()
         ->assertSee(route('environments.workers', [$site->slug, $env->slug]), false)
-        ->assertSee('Workers and scheduled jobs');
+        ->assertSee('data-settings-page="workers"', false);
 });
 
 test('the workers page starts empty with the add form open', function (): void {
