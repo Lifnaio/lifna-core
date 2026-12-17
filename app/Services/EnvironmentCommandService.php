@@ -26,6 +26,18 @@ class EnvironmentCommandService
         private readonly ActionRecorder $recorder,
     ) {}
 
+    /** @return list<string|Closure> */
+    public static function scriptRules(): array
+    {
+        return ['string', 'max:' . self::MAX_LENGTH, function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value) === 1) {
+                $fail('Commands can only contain printable text.');
+            } elseif (is_string($value) && count(self::lines($value)) > self::MAX_LINES) {
+                $fail('Use at most ' . self::MAX_LINES . ' commands. Move longer scripts into a file in your repository.');
+            }
+        }];
+    }
+
     /** @return list<string> */
     public static function lines(string $script): array
     {
@@ -77,7 +89,7 @@ class EnvironmentCommandService
         $env->update(['build_commands' => $build, 'deploy_commands' => $deploy]);
 
         foreach ($changes as $kind => [$before, $after, $isDefault]) {
-            $action->appendLog(ucfirst($kind) . ' commands' . ($isDefault ? ' (reset to defaults)' : '') . ":\n" . $this->diff($before, $after));
+            $action->appendLog(ucfirst($kind) . ' commands' . ($isDefault ? ' (reset to defaults)' : '') . ":\n" . self::diff($before, $after));
         }
         $action->update(['metadata' => array_merge($action->metadata ?? [], ['changed' => array_keys($changes)])]);
         $action->succeed("Updated {$names} commands on {$env->name}. They apply from the next deploy.");
@@ -182,7 +194,7 @@ class EnvironmentCommandService
         return ['success' => true, 'reason' => null, 'failed_command' => null, 'steps' => $steps];
     }
 
-    private function diff(string $before, string $after): string
+    public static function diff(string $before, string $after): string
     {
         $old = preg_split('/\R/', $before) ?: [];
         $new = preg_split('/\R/', $after) ?: [];

@@ -164,20 +164,10 @@ test('deployment runs matching build commands before drush maintenance', functio
         'type' => 'production',
         'branch' => 'main',
     ]);
-    $site->buildCommands()->create([
-        'name' => 'Compile theme assets',
-        'command' => 'cd web/themes/custom/settle && npm run css',
-        'order' => 10,
-        'enabled' => true,
-        'environments' => ['production'],
-    ]);
-    $site->buildCommands()->create([
-        'name' => 'Preview only',
-        'command' => 'npm run preview',
-        'order' => 20,
-        'enabled' => true,
-        'environments' => ['preview'],
-    ]);
+    $site->update(['build_steps' => [
+        'production' => "# Compile theme assets\ncd web/themes/custom/settle && npm run css",
+        'preview' => 'npm run preview',
+    ]]);
     $provisioner = new class extends MockSiteProvisioningService
     {
         public array $commands = [];
@@ -199,7 +189,7 @@ test('deployment runs matching build commands before drush maintenance', functio
 
     expect($deployment->status)->toBe('success')
         ->and($provisioner->commands)->toBe(['cd web/themes/custom/settle && npm run css'])
-        ->and($deployment->log)->toContain('Running build command: Compile theme assets')
+        ->and($deployment->log)->toContain('Running site-wide build step: cd web/themes/custom/settle && npm run css')
         ->and($deployment->log)->toContain('compiled css')
         ->and($deployment->log)->toContain('Running drush updb');
 });
@@ -211,12 +201,7 @@ test('deployment fails when a build command fails', function (): void {
         'type' => 'production',
         'branch' => 'main',
     ]);
-    $site->buildCommands()->create([
-        'name' => 'Compile Sass',
-        'command' => 'npm run css',
-        'enabled' => true,
-        'environments' => ['production'],
-    ]);
+    $site->update(['build_steps' => ['production' => 'npm run css']]);
     app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
     {
         public function runBuildCommand(Environment $env, string $command): array
@@ -234,8 +219,8 @@ test('deployment fails when a build command fails', function (): void {
 
     expect($deployment->status)->toBe('failed')
         ->and($deployment->log)->toContain('sass failed')
-        ->and($deployment->log)->toContain('DEPLOYMENT FAILED: build command failed: Compile Sass')
-        ->and($env->fresh()->health_message)->toBe('build command failed: Compile Sass')
+        ->and($deployment->log)->toContain('DEPLOYMENT FAILED: site-wide build step failed: npm run css')
+        ->and($env->fresh()->health_message)->toBe('site-wide build step failed: npm run css')
         ->and($action->log)->toContain('sass failed');
 });
 

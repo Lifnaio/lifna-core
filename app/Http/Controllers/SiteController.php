@@ -13,6 +13,7 @@ use App\Services\BillingService;
 use App\Services\CurrentTeam;
 use App\Services\DomainVerifier;
 use App\Services\EnvFileParser;
+use App\Services\EnvironmentCommandService;
 use App\Services\EnvironmentMoveService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
@@ -20,6 +21,7 @@ use App\Services\GitHubService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\PodPlacementService;
 use App\Services\ResendDomainService;
+use App\Services\SiteBuildStepService;
 use App\Services\SiteProvisioningService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Http\JsonResponse;
@@ -791,66 +793,25 @@ class SiteController extends Controller
         return back()->with('success', 'Site runtime saved and provisioned environments restarted where possible.');
     }
 
-    public function storeBuildCommand(Request $request, string $slug): RedirectResponse
+    public function updateBuildSteps(Request $request, string $slug, SiteBuildStepService $buildSteps): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        $validated = $this->validateBuildCommand($request);
-        $maxOrder = $site->buildCommands()->max('order');
+        $rules = ['build_steps' => ['required', 'array']];
+        foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
+            $rules["build_steps.{$type}"] = ['nullable', ...EnvironmentCommandService::scriptRules()];
+        }
+        $request->validate($rules, [], collect(Site::BUILD_STEP_TYPES)->mapWithKeys(fn (string $label, string $type): array => ["build_steps.{$type}" => "{$label} build steps"])->all());
 
-        $site->buildCommands()->create([
-            'name' => $validated['name'],
-            'command' => $validated['command'],
-            'order' => $validated['order'] ?? ((is_numeric($maxOrder) ? (int) $maxOrder : 0) + 10),
-            'enabled' => $request->boolean('enabled', true),
-            'environments' => $validated['environments'],
-        ]);
+        $scripts = [];
+        foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
+            $scripts[$type] = $request->has("build_steps.{$type}") ? $request->string("build_steps.{$type}")->toString() : null;
+        }
+        $changed = $buildSteps->update($site, $request->user(), $scripts);
 
-        return back()->with('success', 'Build command added. It will run on matching deploys.');
-    }
-
-    public function updateBuildCommand(Request $request, string $slug, int $command): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $buildCommand = $site->buildCommands()->whereKey($command)->firstOrFail();
-
-        $validated = $this->validateBuildCommand($request);
-
-        $buildCommand->update([
-            'name' => $validated['name'],
-            'command' => $validated['command'],
-            'order' => $validated['order'] ?? 0,
-            'enabled' => $request->boolean('enabled'),
-            'environments' => $validated['environments'],
-        ]);
-
-        return back()->with('success', 'Build command saved.');
-    }
-
-    public function destroyBuildCommand(string $slug, int $command): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $site->buildCommands()->whereKey($command)->firstOrFail()->delete();
-
-        return back()->with('success', 'Build command removed.');
-    }
-
-    /**
-     * @return array{name: string, command: string, order?: int, environments: array<int, string>}
-     */
-    private function validateBuildCommand(Request $request): array
-    {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'command' => ['required', 'string', 'max:1000'],
-            'order' => ['nullable', 'integer', 'min:0', 'max:999'],
-            'enabled' => ['nullable', 'boolean'],
-            'environments' => ['required', 'array', 'min:1'],
-            'environments.*' => ['string', 'in:production,development,preview'],
-        ]);
+        return redirect()->to(route('sites.settings', $site->slug) . '#build-commands')
+            ->with('success', $changed ? 'Site-wide build steps saved. They run on the next deploy.' : 'Nothing changed.');
     }
 
     public function emailSettings(string $slug)

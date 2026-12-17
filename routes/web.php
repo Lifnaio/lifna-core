@@ -227,9 +227,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/env-vars/bulk/preview', [SiteController::class, 'previewBulkEnvVars'])->name('sites.preview-bulk-env-vars');
     Route::get('/sites/{slug}/env-vars/{key}/reveal', [SiteController::class, 'revealEnvVar'])->name('sites.reveal-env-var');
     Route::delete('/sites/{slug}/env-vars/{key}', [SiteController::class, 'deleteEnvVar'])->name('sites.delete-env-var');
-    Route::post('/sites/{slug}/build-commands', [SiteController::class, 'storeBuildCommand'])->name('sites.build-commands.store');
-    Route::patch('/sites/{slug}/build-commands/{command}', [SiteController::class, 'updateBuildCommand'])->name('sites.build-commands.update');
-    Route::delete('/sites/{slug}/build-commands/{command}', [SiteController::class, 'destroyBuildCommand'])->name('sites.build-commands.destroy');
+    Route::put('/sites/{slug}/build-steps', [SiteController::class, 'updateBuildSteps'])->name('sites.build-steps.update');
     Route::delete('/sites/{slug}', [SiteController::class, 'destroy'])->name('sites.destroy');
 
     // Environments

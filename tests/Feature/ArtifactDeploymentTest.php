@@ -219,7 +219,7 @@ test('activation stops when an earlier activation left the old tree behind', fun
 test('an artifact deploy activates the release for the commit and skips git, composer and build commands', function (): void {
     $site = Site::factory()->create(['type' => 'github', 'git_remote_url' => 'https://github.com/acme/shop.git']);
     $env = Environment::factory()->for($site)->create(['type' => 'production', 'status' => 'active', 'branch' => 'main', 'deploy_strategy' => 'artifact']);
-    $site->buildCommands()->create(['name' => 'Theme', 'command' => 'npm run build', 'enabled' => true, 'order' => 1]);
+    $site->update(['build_steps' => ['production' => 'npm run build']]);
     $release = artifactDeployRelease($site, $this->root);
 
     $provisioner = artifactDeployProvisioner();
