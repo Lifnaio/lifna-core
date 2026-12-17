@@ -101,7 +101,18 @@ Schedule::command('lifna:autoscale-servers')->hourlyAt(5)->withoutOverlapping()-
 // Recover from crashed build workers and remove leftover build workspaces
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
 
-// Opt-in: move environments onto a newly published runner overnight, stopping if the canary or any site comes back unhealthy.
-Schedule::command('lifna:refresh-runner-containers', ['--recreate', '--stop-on-failure', '--canary=' . config()->string('lifna.docker.runner_rollout_canary', '')])
-    ->dailyAt(config()->string('lifna.docker.runner_rollout_at', '03:30'))->withoutOverlapping()->onOneServer()
-    ->when(static fn (): bool => (bool) config('lifna.docker.runner_auto_rollout') && filled(config('lifna.docker.runner_rollout_canary')));
+// Move environments onto a newly published runner overnight, test environments first (or the
+// configured canary first), stopping at the first site that fails to come back.
+$runnerRollout = static fn (): array => array_values(array_filter([
+    '--recreate',
+    '--stop-on-failure',
+    filled($canary = config()->string('lifna.docker.runner_rollout_canary', '')) ? "--canary={$canary}" : null,
+]));
+Schedule::command('lifna:refresh-runner-containers', $runnerRollout())
+    ->dailyAt(config()->string('lifna.docker.runner_rollout_at', '03:30'))->withoutOverlapping()->onOneServer()->runInBackground()
+    ->when(static fn (): bool => config()->boolean('lifna.docker.runner_auto_rollout'));
+// The same rollout straight away, for a critical fix, once an admin presses Roll out now.
+Schedule::command('lifna:refresh-runner-containers', $runnerRollout())
+    ->everyMinute()->name('runner-rollout-now')->withoutOverlapping()->onOneServer()->runInBackground()
+    ->when(static fn (): bool => app(App\Services\RunnerRolloutService::class)->isRequested() && ! app(App\Services\RunnerRolloutService::class)->isRunning())
+    ->before(static fn () => app(App\Services\RunnerRolloutService::class)->takeRequest());

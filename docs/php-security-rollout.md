@@ -26,7 +26,11 @@ Before you start, read the PHP advisory for the fixed versions (php.net news) an
 
    The canary is recreated and health-checked first; if it doesn't come back healthy, nothing else is touched. The rest follow one at a time, each health-checked, and `--stop-on-failure` stops at the first one that fails. Each site is down while its container restarts, usually under a minute; data volumes are kept. Re-run the list afterwards; it should report no stale environments.
 
-   To do this overnight without anyone running it, set `LIFNA_RUNNER_AUTO_ROLLOUT=true` and `LIFNA_RUNNER_ROLLOUT_CANARY=SITE_SLUG/ENV_SLUG`. The same command then runs every night at `LIFNA_RUNNER_ROLLOUT_AT` (03:30 by default) and does nothing when every environment is already current.
+   Environments that aren't production are always recreated before production ones, so with `--stop-on-failure` a runner that breaks sites stops on a test environment first. Previews that a Pilot security run is still building or testing are skipped, so the run isn't failed by a restart; its next preview starts on the new runner.
+
+   **Nightly:** the same rollout runs every night at `LIFNA_RUNNER_ROLLOUT_AT` (03:30 by default) and does nothing when every environment is already current. Set `LIFNA_RUNNER_AUTO_ROLLOUT=false` to turn it off. `LIFNA_RUNNER_ROLLOUT_CANARY=SITE_SLUG/ENV_SLUG` is optional and puts that environment first. If anything fails, admins get an email and the rest wait for the next run.
+
+   **Critical fix:** press **Roll out now** under Admin → Servers once the new images are published. It forgets the cached digests, so the build that just landed is used, and starts the same rollout within a minute instead of waiting for the night. The card there shows the last rollout's result.
 
 ## Tenant sites on the Hetzner host
 

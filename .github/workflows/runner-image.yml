@@ -101,7 +101,7 @@ jobs:
           {
             echo '### Runner images'
             echo
-            echo 'Core picks these up by itself within 10 minutes. Roll out with `php artisan lifna:refresh-runner-containers --recreate --canary=SITE/ENV --stop-on-failure`, or let the nightly rollout do it if it is on.'
+            echo 'Core picks these up by itself within 10 minutes, and the nightly rollout (03:30) moves sites onto them. For a critical fix, press Roll out now under Admin → Servers to roll out straight away.'
             echo
             echo 'The images, for reference or to pin by hand:'
             echo

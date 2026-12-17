@@ -36,6 +36,16 @@ class RunnerImageResolver
         return $digest === null ? $image : "{$image}@{$digest}";
     }
 
+    public function forgetConfiguredDigests(): void
+    {
+        $images = [config('lifna.docker.runner_image'), ...array_values((array) config('lifna.docker.runner_images', []))];
+        foreach ($images as $image) {
+            if (is_string($image) && preg_match('#^ghcr\.io/([a-z0-9._/-]+):([A-Za-z0-9._-]+)$#', $image, $m) === 1) {
+                Cache::forget($this->cacheKey($m[1], $m[2]));
+            }
+        }
+    }
+
     private function digestFor(string $repository, string $tag): ?string
     {
         $key = $this->cacheKey($repository, $tag);

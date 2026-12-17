@@ -372,6 +372,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::post('/servers/{server}/approve', [AdminServerController::class, 'approve'])->name('servers.approve');
         Route::post('/servers/{server}/reenrol', [AdminServerController::class, 'reenrol'])->middleware('throttle:10,1')->name('servers.reenrol');
         Route::post('/servers/{server}/join-command', [AdminServerController::class, 'joinCommand'])->middleware('throttle:10,1')->name('servers.join-command');
+        Route::post('/servers/runner-rollout', [AdminServerController::class, 'rollOutRunner'])->middleware('throttle:10,1')->name('servers.runner-rollout');
         Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');
