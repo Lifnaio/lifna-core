@@ -47,6 +47,9 @@ class AdminServerController extends Controller
             'upgrading' => $upgrades->inFlight(),
             'progress' => $progress->forServers($servers, $agentTarget),
             'sshReenrol' => $reenrolment,
+            'upgradeFailures' => $agentTarget === null ? collect() : $servers
+                ->mapWithKeys(fn (Server $server): array => [$server->id => $upgrades->isBehind($server, $agentTarget) ? $upgrades->lastJobFailure($server, $agentTarget) : null])
+                ->filter(),
             // Agents before automatic upgrades only move to a new release when the installer runs again.
             'needsReenrol' => $agentTarget === null ? collect() : $servers
                 ->filter(fn (Server $server): bool => $upgrades->isBehind($server, $agentTarget) && ! $server->hasCapabilities([PodAgentUpgradeService::CAPABILITY]))

@@ -48,9 +48,19 @@ class PodAgentProgress
     /** @return array{via: string, version: string|null, step: int, steps: list<string>, percent: int|null, since: int|null}|null */
     public function for(Server $server, ?PodJob $job, ?string $target): ?array
     {
-        $ssh = $this->ssh->progress($server);
+        $ssh = $this->ssh->state($server);
         if ($ssh !== null) {
-            return $this->make('ssh', $target, $ssh['stage'] === 'installing' ? 1 : 0, null, $ssh['at']);
+            if (is_array($ssh) && is_int($ssh['started_at'] ?? null)) {
+                return $this->make('ssh', $target, 1, null, $ssh['started_at']);
+            }
+            $queued = is_array($ssh) && is_int($ssh['queued_at'] ?? null) ? $ssh['queued_at'] : null;
+            $progress = $this->make('ssh', $target, 0, null, $queued);
+            // Same threshold PodSshReenrolment::progress() uses, so a job no worker took doesn't look like progress.
+            if ($queued !== null && now()->getTimestamp() - $queued > 120) {
+                $progress['steps'][0] = 'Waiting for a queue worker';
+            }
+
+            return $progress;
         }
 
         if ($job instanceof PodJob) {

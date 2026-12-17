@@ -159,6 +159,12 @@
                                                     @include('admin.servers._agent-progress', ['progress' => $progress->get($server->id)])
                                                 @endif
                                             </div>
+                                            @if ($upgradeFailures->has($server->id) && !$upgrading->has($server->id) && !$progress->has($server->id))
+                                                <p class="mt-1 max-w-xs text-xs text-red-700" data-agent-upgrade-job-failed>
+                                                    Upgrade to {{ $agentTarget }} failed:
+                                                    {{ \Illuminate\Support\Str::limit($upgradeFailures->get($server->id), 160) }}
+                                                </p>
+                                            @endif
                                             @if ($server->reboot_required)
                                                 <p class="mt-1 text-xs text-amber-700" data-reboot-pending>
                                                     <iconify-icon icon="lucide:rotate-cw" class="align-[-2px]"></iconify-icon> Restarts at 04:00 for security
@@ -188,7 +194,7 @@
                                                 @php($joined = $server->last_heartbeat_at !== null)
                                                 @if ($joined && $sshReenrol->canRun($server))
                                                     @if ($sshReenrol->running($server))
-                                                        <p class="mb-2 text-xs text-purple-700" data-reenrolling>Re-enrolling…</p>
+                                                        <p class="mb-2 text-xs text-purple-700" data-reenrolling>{{ $sshReenrol->progress($server) }}</p>
                                                     @else
                                                         <form method="POST" action="{{ route('admin.servers.reenrol', $server) }}" class="mb-2"
                                                             data-reenrol>

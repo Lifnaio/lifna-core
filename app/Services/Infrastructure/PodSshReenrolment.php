@@ -39,31 +39,47 @@ class PodSshReenrolment
         return Cache::has($this->flag($server));
     }
 
-    public function markQueued(Server $server): void
+    /**
+     * What the page says while a re-enrol is under way, so a job no worker picked up doesn't look like progress.
+     */
+    public function progress(Server $server): ?string
     {
-        $this->markStage($server, 'queued');
+        $state = $this->state($server);
+        if ($state === null) {
+            return null;
+        }
+        if (! is_array($state)) {
+            return 'Re-enrolling…';
+        }
+        $started = $state['started_at'] ?? null;
+        if (is_int($started)) {
+            return 'Re-enrolling, running for ' . now()->setTimestamp($started)->diffForHumans(syntax: \Carbon\CarbonInterface::DIFF_ABSOLUTE);
+        }
+        $queued = is_int($state['queued_at'] ?? null) ? $state['queued_at'] : 0;
+
+        return now()->getTimestamp() - $queued > 120 ? 'Waiting for a queue worker to pick this up' : 'Re-enrolling…';
     }
 
     /**
-     * Where a re-enrol has got to, for the progress shown on the servers page.
+     * The raw re-enrol flag: ['queued_at' => ts] until a worker picks it up, then ['started_at' => ts].
      *
-     * @return array{stage: string, at: int|null}|null
+     * @return array<string, int>|true|null
      */
-    public function progress(Server $server): ?array
+    public function state(Server $server): array|bool|null
     {
-        $flag = Cache::get($this->flag($server));
-        if ($flag === null) {
-            return null;
-        }
+        return Cache::get($this->flag($server));
+    }
 
-        // Flags set before stages were recorded hold just `true`.
-        return is_array($flag) ? $flag : ['stage' => 'queued', 'at' => null];
+    public function markQueued(Server $server): void
+    {
+        // Long enough to wait for a busy worker, short enough that a lost job stops showing as running.
+        Cache::put($this->flag($server), ['queued_at' => now()->getTimestamp()], now()->addMinutes(20));
     }
 
     public function run(Server $server): void
     {
         $target = $this->upgrades->targetVersion() ?? config()->string('lifna.pod.agent_version');
-        $this->markStage($server, 'installing');
+        Cache::put($this->flag($server), ['started_at' => now()->getTimestamp()], now()->addSeconds(self::TIMEOUT_SECONDS + 60));
         try {
             if (! $this->canRun($server)) {
                 throw new ServerProviderException("{$server->name} was not created by Lifna, so it doesn't accept Lifna's SSH key.");
@@ -89,11 +105,6 @@ class PodSshReenrolment
         $lines = array_slice(array_filter(preg_split('/\R/', trim($output)) ?: []), -5);
 
         return substr(implode(' / ', $lines), -800);
-    }
-
-    private function markStage(Server $server, string $stage): void
-    {
-        Cache::put($this->flag($server), ['stage' => $stage, 'at' => now()->getTimestamp()], now()->addSeconds(self::TIMEOUT_SECONDS + 120));
     }
 
     private function flag(Server $server): string
