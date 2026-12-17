@@ -97,10 +97,10 @@ class VisitorCountService
             SiteVisitorDay::updateOrCreate(
                 ['site_id' => $site->id, 'date' => $date->toDateString()],
                 [
-                    'unique_visitors' => max(0, (int) ($counts['unique_visitors'] ?? 0)),
-                    'page_views' => max(0, (int) ($counts['page_views'] ?? 0)),
-                    'requests' => max(0, (int) ($counts['requests'] ?? 0)),
-                    'bandwidth_bytes' => max(0, (int) ($counts['bandwidth_bytes'] ?? 0)),
+                    'unique_visitors' => $this->countOf($counts, 'unique_visitors'),
+                    'page_views' => $this->countOf($counts, 'page_views'),
+                    'requests' => $this->countOf($counts, 'requests'),
+                    'bandwidth_bytes' => $this->countOf($counts, 'bandwidth_bytes'),
                     'synced_at' => now(),
                 ],
             );
@@ -127,6 +127,12 @@ class VisitorCountService
             'page_views' => (int) $days->clone()->sum('page_views'),
             'bandwidth_bytes' => (int) $days->clone()->sum('bandwidth_bytes'),
         ];
+    }
+
+    /** @param array<mixed> $counts */
+    private function countOf(array $counts, string $key): int
+    {
+        return is_numeric($counts[$key] ?? null) ? max(0, (int) $counts[$key]) : 0;
     }
 
     /** A day is final once a sync lands after it has fully ended, plus a margin for log delivery. */

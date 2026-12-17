@@ -178,8 +178,11 @@ class UsageService
         $traffic = $this->measureTrafficUsage($site);
 
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
+            if (! $env instanceof Environment) {
+                continue;
+            }
             $filesBytes += $this->duBytes($env, '/var/www/html/web/sites/default/files');
-            if ($site->meilisearch_enabled && $env instanceof Environment) {
+            if ($site->meilisearch_enabled) {
                 $searchBytes += $this->meilisearchSizeBytes($env);
             }
 
