@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Server;
-use App\Models\ServerUsageSample;
 use App\Models\User;
 use App\Notifications\PodAlertNotification;
 use Illuminate\Support\Collection;
