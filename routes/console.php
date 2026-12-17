@@ -61,6 +61,9 @@ Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOver
 // Run Drupal cron on every production environment every 15 minutes
 Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping()->when($usesLocalDocker);
 
+// Put sites back on standard billing when an admin's free plan or discount reaches its end date
+Schedule::command('lifna:expire-billing-deals')->hourlyAt(5)->withoutOverlapping()->onOneServer();
+
 // Email site owners whose trial ends in 7 days, then again 1 day before
 Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlapping();
 

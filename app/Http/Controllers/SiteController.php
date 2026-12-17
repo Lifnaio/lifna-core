@@ -228,6 +228,9 @@ class SiteController extends Controller
             'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),
         ]);
 
+        // A customer or team on a free plan gets the new site free too.
+        app(\App\Services\BillingDealService::class)->apply([$site]);
+
         // Open a pending Action up-front so the site page shows progress immediately,
         // before the queue worker picks up ProvisionSiteJob.
         $action = app(\App\Services\ActionRecorder::class)
@@ -296,6 +299,7 @@ class SiteController extends Controller
         return view('sites.show', [
             'site' => $site,
             'branches' => $branches,
+            'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);
     }

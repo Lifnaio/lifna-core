@@ -117,7 +117,7 @@ test('spend rows price live, trial and exempt sites differently', function (): v
         ->and($live['total_pence'])->toBe(2500 + 2 * 500)
         ->and($trial['plan_label'])->toBe('Trial')
         ->and($trial['total_pence'])->toBe(0)
-        ->and($exempt['plan_label'])->toBe('Included')
+        ->and($exempt['plan_label'])->toBe('Free plan')
         ->and($exempt['total_pence'])->toBe(0)
         ->and($pastDue['plan_label'])->toBe('Payment due')
         ->and($pastDue['total_pence'])->toBe(2500);
