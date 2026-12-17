@@ -1,10 +1,10 @@
-<x-app-layout title="Pilot Security Updates">
-    <x-page-header title="Pilot security updates" subtitle="Updates ready for review or needing intervention across your sites." icon="lucide:shield-check">
+<x-app-layout title="Security updates">
+    <x-page-header title="Security updates" subtitle="Updates ready for review or needing intervention across your sites." icon="lucide:shield-check">
         <x-slot:actions><x-button :href="route('dashboard')" variant="secondary" icon="lucide:arrow-left">Dashboard</x-button></x-slot:actions>
     </x-page-header>
     <x-card padding="p-0">
         @if ($tasks->isEmpty())
-            <x-empty-state icon="lucide:shield-check" title="Security updates are up to date" description="No Pilot updates currently need your attention." />
+            <x-empty-state icon="lucide:shield-check" title="Security updates are up to date" description="No security updates currently need your attention." />
         @else
             <ul class="divide-y divide-slate-100">
                 @foreach ($tasks as $task)

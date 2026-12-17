@@ -815,7 +815,7 @@
             <section class="space-y-4" aria-labelledby="settings-group-security">
                 <h2 id="settings-group-security" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Security and access</h2>
 
-                <x-card id="security-updates" class="scroll-mt-6" title="Pilot security updates"
+                <x-card id="security-updates" class="scroll-mt-6" title="Security updates"
                     subtitle="Automatically detect, prepare and test Drupal security updates.">
                     <x-slot:actions>
                         <x-badge :tone="$site->pilot_security_updates_enabled ? 'success' : 'neutral'">{{ $site->pilot_security_updates_enabled ? 'On' : 'Off' }}</x-badge>
@@ -828,11 +828,11 @@
                                 class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                             <span>
                                 <span class="block font-medium text-slate-900">Prepare security updates automatically</span>
-                                <span class="block text-xs leading-5 text-slate-500 mt-0.5">Pilot checks nightly for Composer security advisories, prepares the
+                                <span class="block text-xs leading-5 text-slate-500 mt-0.5">Lifna checks nightly for Composer security advisories, prepares the
                                     fix on an isolated branch, tests it in a temporary environment and tells you when it is ready to review.</span>
                             </span>
                         </label>
-                        <x-button variant="primary" size="sm" icon="lucide:save">Save Pilot setting</x-button>
+                        <x-button variant="primary" size="sm" icon="lucide:save">Save security updates setting</x-button>
                     </form>
                 </x-card>
 

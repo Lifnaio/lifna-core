@@ -73,7 +73,7 @@ test('needs review email names the site, packages, severity and why Pilot stoppe
         ->toContain('Access bypass | cache poisoning')
         ->toContain('Critical')
         ->toContain('as soon as you can')
-        ->toContain('Why Pilot stopped')
+        ->toContain('Why the update stopped')
         ->toContain('Composer audit still reports SA-CORE-2026-004 for drupal/core.')
         ->toContain('system.site (Different)')
         ->toContain('views.view.content (Different)')
@@ -182,7 +182,7 @@ test('needs review email groups many advisories for one package into one entry',
         ->toContain('Update: 6.2.3 → 6.2.9')
         ->toContain('Remote code execution')
         ->toContain('CVE-2026-148007')
-        ->toContain('2 more advisories on the Pilot run page')
+        ->toContain('2 more advisories on the update run page')
         ->not->toContain('Webform - Moderately critical')
         ->not->toContain('Not rated')
         ->and(strpos($html, 'Remote code execution'))->toBeLessThan(strpos($html, 'Cross-site scripting'));
@@ -211,7 +211,7 @@ test('needs review email explains a preview that did not start without raw conta
     $html = (string) (new PilotSecurityNeedsReviewNotification($task))->toMail($user)->render();
 
     expect($html)->toContain('preview copy of the site did not start')
-        ->toContain('The full details are on the Pilot run page.')
+        ->toContain('The full details are on the update run page.')
         ->not->toContain('lifna-healthz')
         ->not->toContain('lifna-eden-security-121');
 });

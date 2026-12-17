@@ -1,4 +1,4 @@
-<x-app-layout :title="'Pilot task · ' . $site->name" :currentSite="$site">
+<x-app-layout :title="'Security update run · ' . $site->name" :currentSite="$site">
     @php
         $findings = $task->advisoryFindings();
         $packages = $findings
@@ -39,13 +39,13 @@
                 <div class="flex items-center gap-2 font-semibold">
                     <iconify-icon icon="lucide:triangle-alert"></iconify-icon> Major version upgrade: review carefully
                 </div>
-                <p class="mt-1">Only a new major version fixes this advisory, so Pilot changed composer.json and upgraded:</p>
+                <p class="mt-1">Only a new major version fixes this advisory, so Lifna changed composer.json and upgraded:</p>
                 <ul class="mt-2 list-disc pl-5">
                     @foreach ($majorUpgrades as $upgrade)
                         <li>{{ $upgrade }}</li>
                     @endforeach
                 </ul>
-                <p class="mt-2">Check the package's upgrade notes and test the features that use it. Pilot will not merge this automatically.</p>
+                <p class="mt-2">Check the package's upgrade notes and test the features that use it. Lifna will not merge this automatically.</p>
             </div>
         @endif
 
@@ -116,7 +116,7 @@
             @endif
 
             @if ($task->state === \App\Enums\PilotTaskState::Failed)
-                <p class="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The last attempt failed. Pilot retries automatically (attempt
+                <p class="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The last attempt failed. Lifna retries automatically (attempt
                     {{ $task->repair_attempts }} of
                     {{ \App\Models\PilotTask::MAX_REPAIR_ATTEMPTS }}).</p>
             @endif
@@ -238,7 +238,7 @@
                         <iconify-icon icon="lucide:chevron-down" class="text-slate-400 transition-transform group-open:rotate-180"></iconify-icon>
                     </summary>
                     <div class="px-5 pb-4">
-                        <p class="mb-2 text-xs text-slate-500">Pilot checks whether the dependency update leaves active configuration different from exported
+                        <p class="mb-2 text-xs text-slate-500">Lifna checks whether the dependency update leaves active configuration different from exported
                             config.</p>
                         @if ($configChanges)
                             <pre class="max-h-80 overflow-auto rounded-lg bg-slate-50 p-4 text-xs leading-5 text-slate-700">{{ $configChanges->output }}</pre>

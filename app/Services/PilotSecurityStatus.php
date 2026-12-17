@@ -23,11 +23,11 @@ class PilotSecurityStatus
         $first = fn (PilotTaskState ...$states): ?PilotTask => $openTasks->first(fn (PilotTask $task): bool => in_array($task->state, $states, true));
 
         if (! $site->pilot_security_updates_enabled) {
-            return $this->status('disabled', 'neutral', 'lucide:shield-off', 'Pilot is turned off', 'This site\'s dependencies are not being checked for security advisories. Turn Pilot on to start nightly audits.');
+            return $this->status('disabled', 'neutral', 'lucide:shield-off', 'Security updates are off', 'This site\'s dependencies are not being checked for security advisories. Turn on security updates to start nightly audits.');
         }
 
         if (($task = $first(PilotTaskState::NeedsReview)) instanceof PilotTask) {
-            return $this->status('attention', 'danger', 'lucide:shield-alert', 'Needs your attention', "Pilot stopped run #{$task->id} ({$task->packageSummary()}) and needs someone to look at it.", $task);
+            return $this->status('attention', 'danger', 'lucide:shield-alert', 'Needs your attention', "Lifna stopped run #{$task->id} ({$task->packageSummary()}) and needs someone to look at it.", $task);
         }
 
         if (($task = $first(PilotTaskState::ReadyForReview)) instanceof PilotTask) {
@@ -35,19 +35,19 @@ class PilotSecurityStatus
         }
 
         if ($task = $openTasks->first(fn (PilotTask $task): bool => $task->isInProgress())) {
-            return $this->status('updating', 'info', 'lucide:loader-circle', 'Update in progress', "Pilot is preparing run #{$task->id} ({$task->packageSummary()}).", $task);
+            return $this->status('updating', 'info', 'lucide:loader-circle', 'Update in progress', "Lifna is preparing run #{$task->id} ({$task->packageSummary()}).", $task);
         }
 
         if ($auditPending) {
-            return $this->status('auditing', 'info', 'lucide:scan-line', 'Audit running', 'Pilot is checking Composer dependencies against known advisories.');
+            return $this->status('auditing', 'info', 'lucide:scan-line', 'Audit running', 'Lifna is checking Composer dependencies against known advisories.');
         }
 
         if (! $latestAudit instanceof SecurityAudit) {
-            return $this->status('unknown', 'neutral', 'lucide:shield-question', 'Not audited yet', 'Pilot hasn\'t checked this site\'s dependencies yet. The first nightly audit runs tonight, or run one now.');
+            return $this->status('unknown', 'neutral', 'lucide:shield-question', 'Not audited yet', 'Lifna hasn\'t checked this site\'s dependencies yet. The first nightly audit runs tonight, or run one now.');
         }
 
         if ($latestAudit->status === 'failed') {
-            return $this->status('audit_failed', 'warning', 'lucide:circle-alert', 'Last audit failed', 'Pilot could not check dependencies. See the activity log for details.');
+            return $this->status('audit_failed', 'warning', 'lucide:circle-alert', 'Last audit failed', 'Lifna could not check dependencies. See the activity log for details.');
         }
 
         if ($latestAudit->status === 'findings_detected') {

@@ -496,7 +496,7 @@
                         @endif
                     </div>
                     <div class="col-span-2">
-                        <dt class="text-xs text-slate-500">Pilot Security Updates</dt>
+                        <dt class="text-xs text-slate-500">Security updates</dt>
                         <dd class="mt-0.5 font-medium text-slate-900">{{ $site->pilot_security_updates_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                 </dl>

@@ -20,7 +20,7 @@ class PilotEnvironmentService
     public function queueStart(PilotTask $task, User $user): void
     {
         $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
-        abort_unless($lock->get() === true, 409, 'Pilot task is busy; retry starting the preview.');
+        abort_unless($lock->get() === true, 409, 'Security update run is busy; retry starting the preview.');
         try {
             $this->recordStart($task, $user);
         } finally {
@@ -36,7 +36,7 @@ class PilotEnvironmentService
             $environment = Environment::whereKey($task->environment_id)->lockForUpdate()->firstOrFail();
             abort_unless($environment->site_id === $task->site_id && $environment->type === 'update', 409);
             abort_unless(in_array($environment->status, ['paused', 'failed'], true), 409);
-            $action = app(ActionRecorder::class)->start('restart', $task->site, $environment, $user, 'Start Pilot preview');
+            $action = app(ActionRecorder::class)->start('restart', $task->site, $environment, $user, 'Start security update preview');
             $environment->update(['status' => 'provisioning', 'health_message' => 'Manual preview startup queued.']);
             StartPilotEnvironmentJob::dispatch($task->id, $action->id)->onQueue('provisioning')->afterCommit();
         });
@@ -46,13 +46,13 @@ class PilotEnvironmentService
     {
         $result = $this->provisioner->pauseEnvironment($environment);
         if (! ($result['success'] ?? false)) {
-            throw new RuntimeException('Could not stop Pilot environment: ' . ($result['output'] ?? 'Unknown error'));
+            throw new RuntimeException('Could not stop security update environment: ' . ($result['output'] ?? 'Unknown error'));
         }
         $environment->update(['status' => 'paused', 'health_ok' => false, 'health_message' => 'Inactive. Start manually to preview this update.']);
         $this->router->regenerate();
     }
 
-    /** Deletes the run's preview (container, files and database). Returns false while a Pilot job still holds the run. */
+    /** Deletes the run's preview (container, files and database). Returns false while a security update job still holds the run. */
     public function discard(PilotTask $task, string $message): bool
     {
         $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
@@ -66,7 +66,7 @@ class PilotEnvironmentService
                 return true;
             }
             if ($environment->type !== 'update' || $environment->site_id !== $task->site_id) {
-                throw new RuntimeException("Environment {$environment->id} is not a Pilot preview for run #{$task->id}; refusing to delete it.");
+                throw new RuntimeException("Environment {$environment->id} is not a security update preview for run #{$task->id}; refusing to delete it.");
             }
             $this->environments->deleteEnvironment($environment);
             $task->update(['environment_id' => null]);

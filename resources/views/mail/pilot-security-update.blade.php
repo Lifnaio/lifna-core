@@ -12,7 +12,7 @@
 @if ($reason)
 ## {{ $reason_label }}
 
-{{ $reason }}@if ($reason_trimmed) The full details are on the Pilot run page.@endif
+{{ $reason }}@if ($reason_trimmed) The full details are on the update run page.@endif
 
 @endif
 @if ($packages !== [])
@@ -31,7 +31,7 @@ Fixed in: {{ $package['to'] }}@endif
 - **{{ $advisory['severity'] }}:** {{ $advisory['title'] !== '' ? $advisory['title'] : 'Security advisory' }} (@if ($advisory['url'])[{{ $advisory['label'] }}]({{ $advisory['url'] }})@else{{ $advisory['label'] }}@endif)
 @endforeach
 @if ($package['more'] > 0)
-- {{ $package['more'] }} more {{ Str::plural('advisory', $package['more']) }} on the Pilot run page
+- {{ $package['more'] }} more {{ Str::plural('advisory', $package['more']) }} on the update run page
 @endif
 
 @endforeach
@@ -39,7 +39,7 @@ Fixed in: {{ $package['to'] }}@endif
 @if ($major_upgrades !== [])
 ## Major version upgrade
 
-Only a new major version fixes this advisory, so Pilot upgraded:
+Only a new major version fixes this advisory, so Lifna upgraded:
 
 @foreach ($major_upgrades as $upgrade)
 - {{ $upgrade }}

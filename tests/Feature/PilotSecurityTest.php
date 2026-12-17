@@ -1011,7 +1011,7 @@ test('a site with Pilot turned off can turn it on from the security page', funct
     $this->actingAs($user)->get(route('security-updates.index', $site->slug))
         ->assertSee('data-pilot-status="disabled"', false)
         ->assertSee('data-pilot-enable', false)
-        ->assertSee('Turn on Pilot');
+        ->assertSee('Turn on security updates');
 
     $this->actingAs($user)->post(route('security-updates.settings', $site->slug), ['pilot_security_updates_enabled' => '1'])->assertRedirect();
 

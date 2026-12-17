@@ -12,15 +12,15 @@ class PilotSecurityReadyNotification extends PilotSecurityNotification
 
         return $this->pilotMail($major ? 'major upgrade needs careful review' : 'ready for review', [
             'heading' => 'A security update is ready for review',
-            'intro' => 'Pilot prepared and tested this security update. It needs a person to review and merge it.',
+            'intro' => 'Lifna prepared and tested this security update. It needs a person to review and merge it.',
             'reason_label' => 'Why it needs review',
             'reason' => $this->reviewReason(),
             'notes' => [
                 'CI: ' . str($this->task->ci_status ?: 'not configured')->headline(),
-                'The preview environment is paused. You can start it from the Pilot run page.',
+                'The preview environment is paused. You can start it from the update run page.',
                 'This update has not been deployed to production.',
             ],
-            'action_text' => 'Open the Pilot run',
+            'action_text' => 'Open the update run',
         ]);
     }
 
@@ -37,6 +37,6 @@ class PilotSecurityReadyNotification extends PilotSecurityNotification
 
         return $this->task->ci_status === 'passed'
             ? 'The pull request could not be merged automatically.'
-            : 'Pilot only merges automatically when repository CI passes, and no CI result was available.';
+            : 'Lifna only merges automatically when repository CI passes, and no CI result was available.';
     }
 }
