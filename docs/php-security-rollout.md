@@ -1,51 +1,59 @@
 # Emergency PHP security rollout
 
-Use this runbook for CVE-2026-109618 and CVE-2026-109619. PHP identifies 8.3.36 and 8.4.27 as the first fixed upstream versions and recommends immediate updates. Distribution packages can contain backported fixes: verify the installed package revision against the vendor's advisory, not just `php -v`. See the [PHP advisory](https://www.php.net/archive/2026.php#2026-10-21-1).
+PHP in Lifna comes from three places, and none of them updates the others:
 
-Perform these steps on each production host. Record the inventory, package revisions, image IDs, and results. Arrange a change window, verify recent backups and recovery access, and expect an interruption for each tenant container. Do not rerun the full bootstrap script as a patch procedure.
+| Where | PHP comes from | How it gets a fix |
+| --- | --- | --- |
+| Tenant sites on Pods | The Drupal runner image (`ghcr.io/lifnaio/drupal-runner:8.3/8.4/8.5`), built on the official `php:X.Y-apache` image | Publish new runner images, pin them by digest on Core, recreate environments |
+| Tenant sites on the Hetzner host | The same runner, built locally as `lifna/drupal-runner:X.Y` | Rebuild on the host, recreate environments |
+| Core on Laravel Cloud | Laravel Cloud's PHP runtime | Laravel Cloud patches it, or a redeploy picks up their new base image |
+| Core on the Hetzner host | Ubuntu 24.04's `php8.3-fpm` packages | Ubuntu's backported fix via apt, then restart `php8.3-fpm` and the queue workers |
 
-## Inventory and control plane
+The Pod's `unattended-upgrades` and 04:00 restart only patch Ubuntu on the host. A reboot restarts tenant containers on the image they already had. Distribution packages carry backported fixes, so on Ubuntu check the package revision against the Ubuntu security notice, not `php -v`.
 
-1. List the running tenant containers and their image IDs, and compare with the Lifna environment inventory, including stopped environments and containers on other hosts:
+Before you start, read the PHP advisory for the fixed versions (php.net news) and check recent backups.
 
-   ```bash
-   docker ps -a --filter 'label=lifna.environment_id' --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
-   docker images --no-trunc lifna/drupal-runner
-   php -v
-   dpkg-query -W 'php8.3*'
-   ```
+## Tenant sites on Pods
 
-2. Check the OS vendor's security notice and package availability for both CVEs. Install the fixed PHP 8.3 packages for the host, including FPM, CLI and installed extensions. Restart `php8.3-fpm` and `lifna-queue:*` workers after updating; verify installed revisions and check the Laravel login and queue health. If fixed packages are unavailable, escalate and consider isolating public access until patched.
-
-## Runner images and tenants
-
-1. Confirm the upstream `php:8.3-apache` and `php:8.4-apache` images contain the fixes before proceeding. On the Docker host, build the runners; the build pulls the latest base tags:
-
-   ```bash
-   cd /home/lifna/app/docker/drupal-runner
-   ./build.sh
-   docker run --rm --entrypoint php lifna/drupal-runner:8.3 -v
-   docker run --rm --entrypoint php lifna/drupal-runner:8.4 -v
-   docker image inspect lifna/drupal-runner:8.3 lifna/drupal-runner:8.4 --format '{{.Id}} {{.RepoTags}}'
-   ```
-
-   Confirm PHP is at least 8.3.36 or 8.4.27 respectively. Do not roll out an image that fails verification. If the base tags are not yet updated, wait for the publisher or use a verified fixed image through a separately reviewed build.
-
-2. Start with a representative non-production environment. For each provisioned environment, use its exact site and environment slugs:
+1. Wait until the official images carry the fix. Check the "Supported tags" list on Docker Hub's `php` page for the fixed versions, or run `docker run --rm public.ecr.aws/docker/library/php:8.4-apache php -v`. The runner builds from the ECR Public mirror, which follows Docker Hub shortly after.
+2. Run **Publish Drupal runner images** from the Actions tab with `minimum_php` set to the fixed versions, for example `8.3.31 8.4.20 8.5.6`. The run fails instead of publishing if an upstream image is still on an old version; re-run it later.
+3. Copy the three `LIFNA_RUNNER_IMAGE_8_X=…@sha256:…` lines from the run summary into Core's environment variables on Laravel Cloud and redeploy Core. Pods only pull a tag they don't already have, so without the digest a Pod keeps its old runner. Agents from v0.3.1 also pull tags before recreating, but the digest is what lets Core check which image each container runs.
+4. Try one non-production environment first:
 
    ```bash
-   sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan lifna:recreate-env SITE_SLUG ENV_SLUG'
+   php artisan lifna:recreate-env SITE_SLUG ENV_SLUG
+   php artisan lifna:refresh-runner-containers --site=SITE_SLUG
    ```
 
-   The command replaces the container and preserves its data volume. It may change environment status and regenerates routes. Do not blindly recreate stopped, failed, installing, or temporary environments; investigate their state and coordinate with active work first. Stop the rollout on a failure and investigate before continuing.
-
-3. After each recreation, compare the running container's `.Image` with the appropriate newly built image ID, check its health and PHP version, and smoke-test the public site and an upload. For example:
+   Open the site and check `drush php:eval 'echo PHP_VERSION;'` from the environment's shell.
+5. Recreate the rest, one environment at a time:
 
    ```bash
-   docker inspect --format '{{.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' CONTAINER_NAME
-   docker exec CONTAINER_NAME php -v
+   php artisan lifna:refresh-runner-containers            # lists what is still on an older image
+   php artisan lifna:refresh-runner-containers --recreate # recreates those, one by one
    ```
 
-   The CLI version is a useful image check; also confirm the actual Apache container uses that image. Repeat for all applicable environments, then reconcile the inventory so no old image remains in service. Check stopped environments before they are brought back online.
+   Each site is down while its container restarts, usually under a minute; data volumes are kept. A failure is printed and the command carries on with the next environment. Re-run the list afterwards; it should report no stale environments.
 
-If immediate patching is impossible, consult the PHP advisory for partial mitigations. They reduce specific attack paths but do not make an unpatched installation safe. Preserve evidence and follow incident response procedures if compromise is suspected.
+## Tenant sites on the Hetzner host
+
+Run **Weekly Drupal runner rebuild** from the Actions tab once the official images carry the fix. It builds from the commit production runs, verifies the images and lists containers still on the old image. Then on the host:
+
+```bash
+sudo -u lifna bash -lc 'cd /home/lifna/app && php artisan lifna:refresh-runner-containers --recreate'
+```
+
+## Core
+
+On Laravel Cloud, watch Laravel's status page and blog. If they announce a new base image rather than an in-place patch, redeploy the environment. Confirm with `php -v` from Laravel Cloud's command runner.
+
+On the Hetzner host, once Ubuntu publishes the fixed packages:
+
+```bash
+sudo apt-get update && sudo apt-get install --only-upgrade 'php8.3*'
+sudo systemctl restart php8.3-fpm
+sudo supervisorctl restart 'lifna-queue:*'
+dpkg-query -W 'php8.3-fpm'
+```
+
+If a fix is not available yet, read the advisory's mitigations. The critical issues often need a non-default setting, so check whether Lifna's images or tenant sites use it.

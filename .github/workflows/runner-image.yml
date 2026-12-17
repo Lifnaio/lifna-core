@@ -9,6 +9,11 @@ on:
     # Weekly rebuild picks up PHP and Debian security patches.
     - cron: '17 4 * * 1'
   workflow_dispatch:
+    inputs:
+      minimum_php:
+        description: 'Refuse to publish unless each image has at least these PHP versions, e.g. "8.3.31 8.4.20 8.5.6"'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -24,8 +29,48 @@ jobs:
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build
         run: docker/drupal-runner/build.sh
+      # After a PHP security release the official php images can lag upstream by hours;
+      # publishing before they move would only re-push the vulnerable build.
+      - name: Check PHP versions
+        env:
+          MINIMUM_PHP: ${{ inputs.minimum_php }}
+        run: |
+          set -euo pipefail
+          for version in 8.3 8.4 8.5; do
+            actual="$(docker run --rm --entrypoint php "ghcr.io/lifnaio/drupal-runner:${version}" -r 'echo PHP_VERSION;')"
+            echo "drupal-runner:${version} has PHP ${actual}"
+            for wanted in ${MINIMUM_PHP}; do
+              case "$wanted" in
+                "${version}".*)
+                  if ! php_ok="$(docker run --rm --entrypoint php "ghcr.io/lifnaio/drupal-runner:${version}" -r "echo version_compare(PHP_VERSION, '${wanted}', '>=') ? 'yes' : 'no';")" || [ "$php_ok" != yes ]; then
+                    echo "::error::drupal-runner:${version} has PHP ${actual}, older than ${wanted}. The upstream php:${version}-apache image has not been updated yet; re-run later."
+                    exit 1
+                  fi
+                  ;;
+              esac
+            done
+          done
       - name: Push
         run: |
+          set -euo pipefail
           for tag in 8.3 8.4 8.5 1.0; do
             docker push "ghcr.io/lifnaio/drupal-runner:${tag}"
           done
+      # Pods only pull a tag they don't have, so Core must name each image by digest for Pods to fetch it.
+      - name: Digest-pinned references
+        run: |
+          set -euo pipefail
+          {
+            echo '### Runner images'
+            echo
+            echo 'Set these on Core, then run `php artisan lifna:refresh-runner-containers --recreate`:'
+            echo
+            echo '```'
+            for version in 8.3 8.4 8.5; do
+              ref="$(docker image inspect --format '{{index .RepoDigests 0}}' "ghcr.io/lifnaio/drupal-runner:${version}")"
+              php_version="$(docker run --rm --entrypoint php "ghcr.io/lifnaio/drupal-runner:${version}" -r 'echo PHP_VERSION;')"
+              echo "# PHP ${php_version}"
+              echo "LIFNA_RUNNER_IMAGE_${version/./_}=ghcr.io/lifnaio/drupal-runner:${version}@${ref#*@}"
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
