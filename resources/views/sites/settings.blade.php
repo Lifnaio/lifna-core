@@ -22,18 +22,11 @@
                 'ssl_status' => $site->ssl_status,
                 'check_error' => $site->domain_check_error,
                 'last_checked_at' => $site->domain_last_checked_at,
-                'resend_domain_id' => null,
-                'resend_domain_status' => null,
-                'resend_check_error' => null,
             ],
         ]);
     }
     $domainsNeedingDns = $siteDomains->filter(fn($domain) => $domain->domain_status !== 'verified');
     $domainsNeedingDnsLabel = $domainsNeedingDns->count() === 1 ? '1 domain needs DNS' : $domainsNeedingDns->count() . ' domains need DNS';
-    $relaySenderDomain = $site->relaySenderSiteDomain($site->relay_from_address);
-    $relaySenderDomain ??= $site->domains->first(fn($domain) => filled($domain->resend_domain_id) || filled($domain->resend_dns_records));
-    $relayRecords = $relaySenderDomain?->resend_dns_records ?? [];
-    $relayRecordsVerified = count($relayRecords) > 0 && collect($relayRecords)->every(fn($record) => ($record['status'] ?? null) === 'verified');
     $emailSummary = !$site->email_sending_enabled ? 'Off' : ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP');
     $sectionGroups = [
         'General' => [
@@ -250,21 +243,6 @@
                                                     ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][
                                                         $domain->ssl_status
                                                     ] ?? 'neutral';
-                                                // Only the domain Drupal sends from has a meaningful email state; a failed
-                                                // relay lookup on any other hostname (e.g. www) is noise, not a problem.
-                                                $sendsEmail =
-                                                    $domain->id &&
-                                                    $relaySenderDomain &&
-                                                    $relaySenderDomain->id === $domain->id &&
-                                                    $site->email_use_platform_relay;
-                                                $relayTone =
-                                                    [
-                                                        'verified' => 'success',
-                                                        'pending' => 'warning',
-                                                        'not_started' => 'warning',
-                                                        'failed' => 'danger',
-                                                    ][$domain->resend_domain_status] ?? 'neutral';
-                                                $relayLabel = 'Email ' . str($domain->resend_domain_status ?: 'not configured')->headline();
                                             @endphp
                                             <div class="bg-white p-4">
                                                 <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -277,9 +255,6 @@
                                                             @endif
                                                             <x-badge :tone="$dnsTone">DNS {{ ucfirst($domain->domain_status) }}</x-badge>
                                                             <x-badge :tone="$sslTone">SSL {{ ucfirst($domain->ssl_status) }}</x-badge>
-                                                            @if ($sendsEmail)
-                                                                <x-badge :tone="$relayTone" icon="lucide:mail">{{ $relayLabel }}</x-badge>
-                                                            @endif
                                                         </div>
                                                         @if ($domain->check_error)
                                                             <p class="text-xs text-red-600">{{ $domain->check_error }}</p>
@@ -296,8 +271,7 @@
                                                                 <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Verify</x-button>
                                                             </form>
                                                             @if ($domain->verified && !$domain->is_primary)
-                                                                <form method="POST"
-                                                                    action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
+                                                                <form method="POST" action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}">
                                                                     @csrf
                                                                     <x-button variant="secondary" size="sm" icon="lucide:star">Set default</x-button>
                                                                 </form>
@@ -426,68 +400,289 @@
                     </div>
                 </x-card>
                 <x-card id="email" class="scroll-mt-6" title="Outgoing email"
-                    subtitle="Control whether Drupal can send mail, then choose the relay configuration.">
+                    subtitle="Send Drupal's mail through Lifna's Resend relay from a domain you own, or through your own SMTP provider.">
                     <x-slot:actions>
                         <x-badge :tone="$site->email_sending_enabled ? 'success' : 'neutral'">{{ $emailSummary }}</x-badge>
                     </x-slot:actions>
-                    <form method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
+                    @php
+                        $emailMode = old('mode', $site->email_use_platform_relay ? 'platform' : 'custom');
+                        $sendingDomains = $site->sendingDomains;
+                        $selectedSendingDomainId = (int) old('sending_domain_id', $site->sending_domain_id ?? $sendingDomains->first()?->id);
+                        $selectedSendingDomain = $sendingDomains->firstWhere('id', $selectedSendingDomainId);
+                        $relayFromLocal = old(
+                            'relay_from_local',
+                            $site->relay_from_address &&
+                            $selectedSendingDomain &&
+                            str_ends_with($site->relay_from_address, '@' . $selectedSendingDomain->domain)
+                                ? strstr($site->relay_from_address, '@', true)
+                                : 'hello',
+                        );
+                        $suggestedSendingDomain =
+                            'notifications.' . ($site->custom_domain ? preg_replace('/^www\./', '', $site->custom_domain) : 'example.com');
+                    @endphp
+                    <form id="email-settings" method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
                         @csrf
-                        @php
-                            $emailMode = old('mode', $site->email_use_platform_relay ? 'platform' : 'custom');
-                        @endphp
                         <input type="hidden" name="email_sending_enabled" value="0">
-                        <label class="flex items-start gap-3 text-sm cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <label class="flex items-start gap-3 text-sm cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
                             <input type="checkbox" name="email_sending_enabled" value="1" @checked(old('email_sending_enabled', $site->email_sending_enabled))
                                 class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                             <span>
                                 <span class="block font-medium text-slate-900">Allow this site to send email</span>
-                                <span class="block text-xs text-slate-500 mt-0.5">When disabled, Drupal mail is captured and not delivered.</span>
+                                <span class="block text-xs text-slate-500 mt-0.5">When off, Drupal's mail is captured and never delivered.</span>
                             </span>
                         </label>
 
                         <div class="grid sm:grid-cols-2 gap-3">
                             <label
-                                class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
+                                class="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
                                 <input type="radio" name="mode" value="platform" @checked($emailMode === 'platform')
                                     class="mt-1 text-purple-700 focus:ring-purple-700">
                                 <span>
-                                    <span class="block font-medium text-slate-900">Lifna relay</span>
+                                    <span class="flex items-center gap-2 font-medium text-slate-900">Lifna relay <span
+                                            class="rounded border border-slate-200 px-1.5 text-[11px] font-medium text-slate-500">Resend</span></span>
                                     <span class="block text-xs text-slate-500 mt-0.5">{{ number_format(config('lifna.platform_smtp.monthly_quota')) }}
-                                        emails/month included.</span>
+                                        emails a month included. No Resend account needed.</span>
                                 </span>
                             </label>
                             <label
-                                class="flex items-start gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
+                                class="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
                                 <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom')
                                     class="mt-1 text-purple-700 focus:ring-purple-700">
                                 <span>
                                     <span class="block font-medium text-slate-900">Custom SMTP</span>
-                                    <span class="block text-xs text-slate-500 mt-0.5">Use your own provider.</span>
+                                    <span class="block text-xs text-slate-500 mt-0.5">Use your own provider's SMTP server.</span>
                                 </span>
                             </label>
                         </div>
 
-                        <div data-email-platform-details
-                            class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
-                            <h3 class="text-sm font-semibold text-slate-900">Lifna relay sender</h3>
-                            <div class="grid sm:grid-cols-2 gap-3">
-                                <label class="block">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">From address</span>
-                                    <input type="email" name="relay_from_address" value="{{ old('relay_from_address', $site->relay_from_address) }}"
-                                        placeholder="{{ config('lifna.platform_smtp.from_address') }}"
-                                        class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
-                                    <span class="block text-xs text-slate-500 mt-1">Use a verified domain on this site, or leave blank for the default Lifna
-                                        sender.</span>
-                                </label>
-                                <label class="block">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">From name</span>
-                                    <input type="text" name="relay_from_name" value="{{ old('relay_from_name', $site->relay_from_name) }}"
-                                        placeholder="{{ $site->name }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
-                                </label>
-                            </div>
+                        <div data-email-platform-details class="space-y-5 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
+                            <section class="rounded-lg border border-slate-200" aria-labelledby="sending-domains-heading">
+                                <div class="flex flex-col gap-1 border-b border-slate-200 px-4 py-3">
+                                    <h3 id="sending-domains-heading" class="text-sm font-semibold text-slate-900">Sending domain</h3>
+                                    <p class="text-xs text-slate-500">Prove you own a domain and Drupal can send from it. A subdomain such as
+                                        <code class="font-mono">{{ $suggestedSendingDomain }}</code> keeps your site's mail reputation separate from your
+                                        team's own mail.
+                                    </p>
+                                </div>
+
+                                @foreach ($sendingDomains as $sendingDomain)
+                                    @php
+                                        $records = $sendingDomain->records();
+                                        $failing = $sendingDomain->failingRecords();
+                                    @endphp
+                                    <div class="border-b border-slate-200 px-4 py-4 space-y-3" data-sending-domain="{{ $sendingDomain->domain }}">
+                                        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                            <label class="flex min-w-0 items-start gap-3 {{ $sendingDomains->count() > 1 ? 'cursor-pointer' : '' }}">
+                                                @if ($sendingDomains->count() > 1)
+                                                    <input type="radio" name="sending_domain_id" value="{{ $sendingDomain->id }}"
+                                                        @checked($selectedSendingDomainId === $sendingDomain->id) class="mt-1 text-purple-700 focus:ring-purple-700"
+                                                        aria-label="Send from {{ $sendingDomain->domain }}">
+                                                @else
+                                                    <input type="hidden" name="sending_domain_id" value="{{ $sendingDomain->id }}">
+                                                    <iconify-icon icon="lucide:globe" class="mt-0.5 text-base text-slate-400"></iconify-icon>
+                                                @endif
+                                                <span class="min-w-0 space-y-1">
+                                                    <span class="flex flex-wrap items-center gap-2">
+                                                        <code
+                                                            class="truncate font-mono text-sm font-medium text-slate-900">{{ $sendingDomain->domain }}</code>
+                                                        <x-badge :tone="$sendingDomain->statusTone()" :pulse="$sendingDomain->isVerifying()">{{ $sendingDomain->statusLabel() }}</x-badge>
+                                                    </span>
+                                                    <span class="block text-xs text-slate-500">
+                                                        {{ $sendingDomain->regionLabel() }}
+                                                        @if ($sendingDomain->last_checked_at)
+                                                            · Checked {{ $sendingDomain->last_checked_at->diffForHumans() }}
+                                                        @endif
+                                                        @unless ($sendingDomain->isVerified())
+                                                            · Lifna re-checks every 10 minutes
+                                                        @endunless
+                                                    </span>
+                                                </span>
+                                            </label>
+                                            <div class="flex shrink-0 flex-wrap gap-2">
+                                                @unless ($sendingDomain->isVerified())
+                                                    <x-button variant="secondary" size="sm" icon="lucide:badge-check"
+                                                        form="sending-domain-verify-{{ $sendingDomain->id }}">Verify records</x-button>
+                                                @endunless
+                                                <x-button type="button" variant="ghost" size="sm" icon="lucide:trash-2"
+                                                    onclick="openConfirmModal('confirm-remove-sending-domain-{{ $sendingDomain->id }}')">Remove</x-button>
+                                            </div>
+                                        </div>
+
+                                        @if ($sendingDomain->check_error)
+                                            <p class="flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                                                <iconify-icon icon="lucide:x-circle"
+                                                    class="mt-0.5"></iconify-icon><span>{{ $sendingDomain->check_error }}</span>
+                                            </p>
+                                        @elseif ($sendingDomain->hasFailed() && $failing !== [])
+                                            <p class="flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                                                <iconify-icon icon="lucide:x-circle"
+                                                    class="mt-0.5"></iconify-icon><span>{{ count($failing) === 1 ? '1 record' : count($failing) . ' records' }}
+                                                    didn't pass. Fix
+                                                    {{ count($failing) === 1 ? 'it' : 'them' }} at your DNS provider, then verify again.</span>
+                                            </p>
+                                        @elseif (!$sendingDomain->isVerified() && $records !== [])
+                                            <p class="text-xs text-slate-600">Add these records at your DNS provider exactly as shown, then click
+                                                <span class="font-medium">Verify records</span>. DNS changes can take up to 72 hours to show up.
+                                            </p>
+                                        @endif
+
+                                        @if ($records !== [])
+                                            <details class="group overflow-hidden rounded-lg border border-slate-200"
+                                                @unless ($sendingDomain->isVerified()) open @endunless>
+                                                <summary
+                                                    class="flex cursor-pointer list-none items-center gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
+                                                    <iconify-icon icon="lucide:chevron-right"
+                                                        class="text-sm text-slate-400 transition-transform group-open:rotate-90"></iconify-icon>
+                                                    {{ $sendingDomain->isVerified() ? 'All ' . count($records) . ' DNS records verified' : count($records) . ' DNS records' }}
+                                                </summary>
+                                                <div class="overflow-x-auto border-t border-slate-200">
+                                                    <table class="w-full min-w-[640px] text-left text-xs">
+                                                        <thead class="bg-slate-50 text-slate-500">
+                                                            <tr>
+                                                                <th class="px-3 py-2 font-medium w-16">Type</th>
+                                                                <th class="px-3 py-2 font-medium">Name</th>
+                                                                <th class="px-3 py-2 font-medium">Value</th>
+                                                                <th class="px-3 py-2 font-medium w-14">Priority</th>
+                                                                <th class="px-3 py-2 font-medium w-24">Status</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody class="divide-y divide-slate-200 bg-white text-slate-700">
+                                                            @foreach ($records as $record)
+                                                                <tr class="align-top">
+                                                                    <td class="px-3 py-2"><code class="font-mono">{{ $record['type'] ?? 'TXT' }}</code></td>
+                                                                    <td class="px-3 py-2">
+                                                                        <span class="flex items-start gap-1.5">
+                                                                            <code class="whitespace-nowrap font-mono">{{ $record['name'] ?? '@' }}</code>
+                                                                            <button type="button" data-copy-value="{{ $record['name'] ?? '@' }}"
+                                                                                class="shrink-0 text-slate-400 hover:text-slate-700" aria-label="Copy name">
+                                                                                <iconify-icon icon="lucide:copy"></iconify-icon>
+                                                                            </button>
+                                                                        </span>
+                                                                    </td>
+                                                                    <td class="px-3 py-2">
+                                                                        <span class="flex items-start gap-1.5">
+                                                                            <code class="break-all font-mono"
+                                                                                title="{{ $record['value'] ?? '' }}">{{ $record['value'] ?? '' }}</code>
+                                                                            <button type="button" data-copy-value="{{ $record['value'] ?? '' }}"
+                                                                                class="shrink-0 text-slate-400 hover:text-slate-700" aria-label="Copy value">
+                                                                                <iconify-icon icon="lucide:copy"></iconify-icon>
+                                                                            </button>
+                                                                        </span>
+                                                                    </td>
+                                                                    <td class="px-3 py-2 font-mono text-slate-500">{{ $record['priority'] ?? '' }}</td>
+                                                                    <td class="px-3 py-2">
+                                                                        <x-badge
+                                                                            :tone="\App\Models\SiteSendingDomain::toneFor($record['status'] ?? null)">{{ \App\Models\SiteSendingDomain::labelFor($record['status'] ?? null) }}</x-badge>
+                                                                    </td>
+                                                                </tr>
+                                                            @endforeach
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                                <p
+                                                    class="break-words border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500 [overflow-wrap:anywhere]">
+                                                    Recommended: a DMARC record too, <code class="font-mono">TXT _dmarc.{{ $sendingDomain->domain }}</code>
+                                                    with <code class="font-mono">v=DMARC1; p=none;</code>
+                                                </p>
+                                            </details>
+                                        @endif
+                                    </div>
+                                @endforeach
+
+                                <div class="px-4 py-4">
+                                    @if ($sendingDomains->isNotEmpty())
+                                        <p class="mb-2 text-xs font-medium text-slate-600">Add another domain</p>
+                                    @endif
+                                    <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-start">
+                                        <label class="block">
+                                            <span class="sr-only">Domain</span>
+                                            <input type="text" name="domain" form="sending-domain-add" value="{{ old('domain') }}"
+                                                placeholder="{{ $sendingDomains->isEmpty() ? $suggestedSendingDomain : 'notifications.example.com' }}"
+                                                autocomplete="off" spellcheck="false" class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                                            <x-field-error :messages="$errors->sendingDomain->get('domain')" class="text-xs" />
+                                        </label>
+                                        <label class="block">
+                                            <span class="sr-only">Region</span>
+                                            <select name="region" form="sending-domain-add" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                                @foreach (\App\Models\SiteSendingDomain::REGIONS as $value => $label)
+                                                    <option value="{{ $value }}" @selected(old('region', config('lifna.resend.region')) === $value)>{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                        </label>
+                                        <x-button :variant="$sendingDomains->isEmpty() ? 'primary' : 'secondary'" size="sm" icon="lucide:plus" form="sending-domain-add" class="sm:mt-0.5">Add
+                                            domain</x-button>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section class="rounded-lg border border-slate-200 p-4 space-y-4" aria-labelledby="sender-heading">
+                                <h3 id="sender-heading" class="text-sm font-semibold text-slate-900">Sender</h3>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <label class="block min-w-0">
+                                        <span class="block text-xs font-medium text-slate-600 mb-1">From address</span>
+                                        @if ($selectedSendingDomain)
+                                            <span
+                                                class="flex rounded-lg border border-slate-300 shadow-sm focus-within:border-purple-500 focus-within:ring-1 focus-within:ring-purple-500">
+                                                <input type="text" name="relay_from_local" value="{{ $relayFromLocal }}" autocomplete="off"
+                                                    class="min-w-0 flex-1 rounded-l-lg border-0 text-sm focus:ring-0">
+                                                <span data-sender-suffix
+                                                    class="flex min-w-0 max-w-[65%] items-center truncate rounded-r-lg border-l border-slate-200 bg-slate-50 px-3 text-sm text-slate-500">{{ '@' . $selectedSendingDomain->domain }}</span>
+                                            </span>
+                                            <x-field-error :messages="$errors->get('relay_from_local')" class="text-xs" />
+                                        @else
+                                            <input type="text" value="{{ $site->relayFromAddress() }}" disabled
+                                                class="w-full rounded-lg border-slate-200 bg-slate-50 text-sm text-slate-500 shadow-sm">
+                                            <span class="block text-xs text-slate-500 mt-1">Add a sending domain to send as your own address.</span>
+                                        @endif
+                                    </label>
+                                    <label class="block min-w-0">
+                                        <span class="block text-xs font-medium text-slate-600 mb-1">From name</span>
+                                        <input type="text" name="relay_from_name" value="{{ old('relay_from_name', $site->relay_from_name) }}"
+                                            placeholder="{{ $site->name }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                    </label>
+                                </div>
+
+                                <dl class="divide-y divide-slate-100 rounded-lg border border-slate-200 text-xs">
+                                    <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                        <dt class="text-slate-500">Drupal sends as</dt>
+                                        <dd class="font-medium text-slate-900">
+                                            {{ $site->relayFromName() }} &lt;{{ $site->relayFromAddress() }}&gt;
+                                        </dd>
+                                    </div>
+                                    @if ($selectedSendingDomain && !$site->relaySenderReady())
+                                        <div class="flex items-start gap-2 bg-amber-50 px-3 py-2.5 text-amber-900">
+                                            <iconify-icon icon="lucide:info" class="mt-0.5 text-amber-700"></iconify-icon>
+                                            <span>
+                                                @if (!$selectedSendingDomain->isVerified())
+                                                    Drupal keeps sending from {{ $site->relayFromAddress() }} until {{ $selectedSendingDomain->domain }} is
+                                                    verified.
+                                                @else
+                                                    Save to start sending from {{ $selectedSendingDomain->domain }}.
+                                                @endif
+                                            </span>
+                                        </div>
+                                    @endif
+                                    <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                        <dt class="text-slate-500">Sending key</dt>
+                                        <dd class="text-slate-700 sm:text-right">
+                                            @if ($site->resend_api_key_id)
+                                                <code class="font-mono">lifna-{{ $site->slug }}</code>
+                                                <span class="text-slate-500">· can only send, and only as
+                                                    {{ substr(strrchr($site->relayFromAddress(), '@'), 1) }}</span>
+                                            @else
+                                                <span class="text-slate-500">Created for this site when you save</span>
+                                            @endif
+                                        </dd>
+                                    </div>
+                                    <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between">
+                                        <dt class="text-slate-500">Environment variables</dt>
+                                        <dd class="font-mono text-slate-600 sm:text-right">RESEND_API_KEY · MAIL_FROM_ADDRESS · MAIL_FROM_NAME</dd>
+                                    </div>
+                                </dl>
+                            </section>
                         </div>
 
-                        <div data-email-custom-details class="rounded-xl border border-slate-200 p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
+                        <div data-email-custom-details class="rounded-lg border border-slate-200 p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
                             <h3 class="text-sm font-semibold text-slate-900">Custom SMTP details</h3>
                             <div class="grid sm:grid-cols-2 gap-3">
                                 <label class="block">
@@ -533,89 +728,19 @@
                         </div>
                         <x-button variant="primary" size="sm">Save email settings</x-button>
                     </form>
-                    @if ($site->email_use_platform_relay && $relaySenderDomain)
-                        <div class="mt-5 rounded-xl border border-slate-200 p-4 space-y-4">
-                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                <div class="space-y-1">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <h3 class="text-sm font-semibold text-slate-900">Lifna relay DNS</h3>
-                                        @php
-                                            $senderTone =
-                                                [
-                                                    'verified' => 'success',
-                                                    'pending' => 'warning',
-                                                    'not_started' => 'warning',
-                                                    'failed' => 'danger',
-                                                ][$relaySenderDomain->resend_domain_status] ?? 'neutral';
-                                            $senderLabel = 'Email ' . str($relaySenderDomain->resend_domain_status ?: 'not configured')->headline();
-                                        @endphp
-                                        <x-badge :tone="$senderTone">{{ $senderLabel }}</x-badge>
-                                    </div>
-                                    <p class="text-xs text-slate-500">
-                                        Add these records for <code class="font-mono">{{ $relaySenderDomain->domain }}</code> at your DNS provider, then
-                                        verify.
-                                    </p>
-                                    @if ($relaySenderDomain->resend_check_error)
-                                        <p class="text-xs text-red-600">{{ $relaySenderDomain->resend_check_error }}</p>
-                                    @endif
-                                    @if ($relaySenderDomain->resend_last_checked_at)
-                                        <p class="text-xs text-slate-400">Email DNS checked {{ $relaySenderDomain->resend_last_checked_at->diffForHumans() }}
-                                        </p>
-                                    @endif
-                                </div>
-                                <div class="flex shrink-0 flex-wrap gap-2">
-                                    @if ($relaySenderDomain->resend_domain_id)
-                                        <form method="POST" action="{{ route('sites.domains.relay.verify', [$site->slug, $relaySenderDomain->id]) }}">
-                                            @csrf
-                                            <x-button variant="secondary" size="sm" icon="lucide:badge-check">Verify email</x-button>
-                                        </form>
-                                    @endif
-                                    <form method="POST" action="{{ route('sites.domains.relay.setup', [$site->slug, $relaySenderDomain->id]) }}">
-                                        @csrf
-                                        <x-button variant="ghost" size="sm"
-                                            icon="lucide:mail-check">{{ $relaySenderDomain->resend_domain_id ? 'Refresh Email DNS' : 'Set up Email DNS' }}</x-button>
-                                    </form>
-                                </div>
-                            </div>
 
-                            @if ($relayRecords)
-                                <details class="group overflow-hidden rounded-lg border border-slate-200"
-                                    @unless ($relayRecordsVerified) open @endunless>
-                                    <summary class="flex cursor-pointer list-none items-center gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
-                                        <iconify-icon icon="lucide:chevron-right"
-                                            class="text-sm text-slate-400 transition-transform group-open:rotate-90"></iconify-icon>
-                                        @if ($relayRecordsVerified)
-                                            All {{ count($relayRecords) }} DNS records verified
-                                        @else
-                                            {{ count($relayRecords) }} DNS records
-                                        @endif
-                                    </summary>
-                                    <div
-                                        class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
-                                        <span>Type</span>
-                                        <span>Name</span>
-                                        <span>Value</span>
-                                        <span>Status</span>
-                                    </div>
-                                    <div class="divide-y divide-slate-200 bg-white">
-                                        @foreach ($relayRecords as $record)
-                                            <div class="grid grid-cols-[88px_minmax(120px,1fr)_minmax(180px,2fr)_96px] gap-2 px-3 py-2 text-xs text-slate-700">
-                                                <code class="font-mono">{{ $record['type'] ?? 'TXT' }}</code>
-                                                <code class="break-all font-mono">{{ $record['name'] ?? '@' }}</code>
-                                                <code class="break-all font-mono">
-                                                    @if (($record['priority'] ?? null) !== null)
-                                                        {{ $record['priority'] }}
-                                                    @endif
-                                                    {{ $record['value'] ?? '' }}
-                                                </code>
-                                                <span>{{ str($record['status'] ?? 'pending')->headline() }}</span>
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                </details>
-                            @endif
-                        </div>
-                    @endif
+                    <form id="sending-domain-add" method="POST" action="{{ route('sites.email.domains.store', $site->slug) }}" class="hidden">
+                        @csrf
+                    </form>
+                    @foreach ($sendingDomains as $sendingDomain)
+                        <form id="sending-domain-verify-{{ $sendingDomain->id }}" method="POST"
+                            action="{{ route('sites.email.domains.verify', [$site->slug, $sendingDomain->id]) }}" class="hidden">
+                            @csrf
+                        </form>
+                        <x-confirm-modal id="confirm-remove-sending-domain-{{ $sendingDomain->id }}" title="Remove {{ $sendingDomain->domain }}?"
+                            message="It's also removed from Resend. If Drupal sends from it, it goes back to Lifna's default sender until you add another domain."
+                            confirmLabel="Remove domain" method="DELETE" :action="route('sites.email.domains.destroy', [$site->slug, $sendingDomain->id])" />
+                    @endforeach
                     <script>
                         document.addEventListener('DOMContentLoaded', () => {
                             const platformDetails = document.querySelector('[data-email-platform-details]');
@@ -629,6 +754,24 @@
 
                             radios.forEach(radio => radio.addEventListener('change', syncEmailMode));
                             syncEmailMode();
+
+                            document.querySelectorAll('input[name="sending_domain_id"][type="radio"]').forEach(radio => {
+                                radio.addEventListener('change', () => {
+                                    const suffix = document.querySelector('[data-sender-suffix]');
+                                    const domain = radio.closest('[data-sending-domain]')?.dataset.sendingDomain;
+                                    if (suffix && domain) suffix.textContent = '@' + domain;
+                                });
+                            });
+
+                            document.querySelectorAll('[data-copy-value]').forEach(button => {
+                                button.addEventListener('click', () => {
+                                    navigator.clipboard?.writeText(button.dataset.copyValue).then(() => {
+                                        const icon = button.querySelector('iconify-icon');
+                                        icon?.setAttribute('icon', 'lucide:check');
+                                        setTimeout(() => icon?.setAttribute('icon', 'lucide:copy'), 1500);
+                                    });
+                                });
+                            });
                         });
                     </script>
                 </x-card>

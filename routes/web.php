@@ -41,6 +41,7 @@ use App\Http\Controllers\ServerController;
 use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
 use App\Http\Controllers\SiteController;
+use App\Http\Controllers\SiteEmailController;
 use App\Http\Controllers\SiteIntegrationController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
@@ -193,8 +194,6 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
     Route::post('/sites/{slug}/domains/{domain}/verify', [SiteController::class, 'verifySiteDomain'])->name('sites.domains.verify');
-    Route::post('/sites/{slug}/domains/{domain}/relay/setup', [SiteController::class, 'setupRelayDomain'])->name('sites.domains.relay.setup');
-    Route::post('/sites/{slug}/domains/{domain}/relay/verify', [SiteController::class, 'verifyRelayDomain'])->name('sites.domains.relay.verify');
     Route::post('/sites/{slug}/domains/{domain}/primary', [SiteController::class, 'setPrimaryDomain'])->name('sites.domains.primary');
     Route::delete('/sites/{slug}/domains/{domain}', [SiteController::class, 'removeSiteDomain'])->name('sites.domains.remove');
     Route::post('/sites/{slug}/storage/buy', [App\Http\Controllers\StorageController::class, 'buy'])->name('sites.storage.buy');
@@ -217,7 +216,10 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/billing/activate', [SiteController::class, 'activateBilling'])->middleware('throttle:10,1')->name('sites.billing.activate');
     Route::get('/sites/{slug}/billing/card-added', [SiteController::class, 'billingCardAdded'])->name('sites.billing.card-added');
     Route::get('/sites/{slug}/email', [SiteController::class, 'emailSettings'])->name('sites.email');
-    Route::post('/sites/{slug}/email', [SiteController::class, 'setEmailSettings'])->name('sites.email.save');
+    Route::post('/sites/{slug}/email', [SiteEmailController::class, 'update'])->name('sites.email.save');
+    Route::post('/sites/{slug}/email/domains', [SiteEmailController::class, 'storeDomain'])->middleware('throttle:10,1')->name('sites.email.domains.store');
+    Route::post('/sites/{slug}/email/domains/{domain}/verify', [SiteEmailController::class, 'verifyDomain'])->middleware('throttle:20,1')->name('sites.email.domains.verify');
+    Route::delete('/sites/{slug}/email/domains/{domain}', [SiteEmailController::class, 'destroyDomain'])->name('sites.email.domains.destroy');
     Route::post('/sites/{slug}/access', [SiteController::class, 'setAccessSettings'])->name('sites.access.save');
     Route::post('/sites/{slug}/local-access-tokens', [LocalAccessTokenController::class, 'store'])->name('sites.local-access-tokens.store');
     Route::delete('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'destroy'])->name('sites.local-access-tokens.destroy');

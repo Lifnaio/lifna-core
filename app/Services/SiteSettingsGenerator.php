@@ -393,14 +393,12 @@ PHP;
             $host = config('lifna.platform_smtp.host');
             $port = (int) config('lifna.platform_smtp.port');
             $user = config('lifna.platform_smtp.username');
-            $pass = config('lifna.platform_smtp.password');
+            // The shared Lifna key would let one tenant send as every other one, so it is only
+            // used until the site's own domain-limited key has been minted.
+            $pass = $site->getResendApiKeyDecrypted() ?? config('lifna.platform_smtp.password');
             $encryption = config('lifna.platform_smtp.encryption');
-            $relaySenderReady = $site->relaySenderDomainReady($site->relay_from_address);
-            $fallbackFrom = $site->verifiedCustomDomains() !== [] || filled($site->custom_domain)
-                ? 'noreply@lifna.io'
-                : config('lifna.platform_smtp.from_address');
-            $from = $relaySenderReady ? $site->relay_from_address : $fallbackFrom;
-            $note = '// Platform-managed relay (Lifna).';
+            $from = $site->relayFromAddress();
+            $note = '// Platform-managed relay (Lifna, via Resend).';
         } else {
             $host = $site->smtp_host;
             $port = (int) ($site->smtp_port ?? 587);

@@ -72,6 +72,9 @@ Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlap
 // Re-check DNS on sites with pending custom domains every 30 minutes
 Schedule::command('lifna:verify-domains')->everyThirtyMinutes()->withoutOverlapping();
 
+// Pick up email sending domains whose DNS Resend has verified since the last check.
+Schedule::command('lifna:check-sending-domains')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+
 // Catch live-domain redirect loops or broken CDN/origin state after domain sync.
 Schedule::command('lifna:smoke-check-domains')->everyThirtyMinutes()->withoutOverlapping();
 

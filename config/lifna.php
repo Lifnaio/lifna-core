@@ -205,7 +205,8 @@ return [
     // Customers can override per-site with their own SMTP if they prefer.
     'platform_smtp' => [
         'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com'),
-        'port' => (int) env('LIFNA_SMTP_PORT', 587),
+        // 2587 is Resend's STARTTLS port that hosts such as DigitalOcean don't block, unlike 587.
+        'port' => (int) env('LIFNA_SMTP_PORT', 2587),
         'username' => env('LIFNA_SMTP_USERNAME', 'resend'),
         // RESEND_API_KEY is what Laravel Cloud's Resend integration injects.
         'password' => env('LIFNA_SMTP_PASSWORD') ?: env('RESEND_API_KEY') ?: env('MAIL_PASSWORD'),
