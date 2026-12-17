@@ -1137,7 +1137,8 @@ class SiteController extends Controller
         if ($prod->server_id === null && blank($prod->server_path)) {
             return;
         }
-        if ($prod->last_health_check_at !== null && $prod->last_health_check_at->gt(now()->subMinutes(5))) {
+        $checkedAt = $prod->last_health_check_at;
+        if ($checkedAt instanceof \Illuminate\Support\Carbon && $checkedAt->gt(now()->subMinutes(5))) {
             return;
         }
 
