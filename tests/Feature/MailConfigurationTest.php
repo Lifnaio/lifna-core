@@ -2,6 +2,7 @@
 
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\Messages\MailMessage;
+use Resend;
 use Symfony\Component\Process\Process;
 
 test('production example uses Resend SMTP for app and tenant email', function (): void {
@@ -72,7 +73,7 @@ test('Laravel Cloud Resend integration variables drive app mail and the tenant r
     expect($mail['mailers']['resend']['transport'])->toBe('resend')
         ->and(array_key_exists('key', $services['resend']))->toBeTrue()
         ->and(file_get_contents(config_path('services.php')))->toContain("env('RESEND_API_KEY')")
-        ->and(class_exists(\Resend::class))->toBeTrue()
+        ->and(class_exists(Resend::class))->toBeTrue()
         ->and(file_get_contents(base_path('.env.production.example')))->toContain('RESEND_API_KEY=')
         ->and(file_get_contents(base_path('.env.example')))->toContain('RESEND_API_KEY=')
         ->and(file_get_contents(base_path('.ddev/config.yaml')))->toContain('- RESEND_API_KEY=');
