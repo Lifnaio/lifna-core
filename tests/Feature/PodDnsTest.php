@@ -75,6 +75,15 @@ test('removing a host only deletes the record that points at that pod', function
     Http::assertSent(fn (Request $r): bool => $r->method() === 'DELETE' && str_ends_with($r->url(), '/records/11'));
 });
 
+test('a zone id the cache store returns as a string still removes the record', function (): void {
+    Cache::put('lifna.pod_dns.zone.lifna.io', '7', now()->addDay());
+    $this->records = [['Id' => 11, 'Type' => 0, 'Name' => 'acme', 'Value' => '203.0.113.20']];
+
+    app(PodDns::class)->remove('acme.lifna.io', $this->previews);
+
+    Http::assertSent(fn (Request $r): bool => $r->method() === 'DELETE' && str_ends_with($r->url(), '/dnszone/7/records/11'));
+});
+
 test('nothing is sent while dns is not managed, and a host outside lifna domains is skipped', function (): void {
     config(['lifna.pod.dns' => 'none']);
     expect(app(PodDns::class)->point('acme.lifna.io', $this->production))->toBeFalse();
