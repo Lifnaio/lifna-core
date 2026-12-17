@@ -52,16 +52,10 @@ class PodPlacementService
         return $this->newSiteRefusal($type, $server) === null;
     }
 
-    /**
-     * Starters on a Pod (any dedicated server, or every site on a Core without Docker) stay on
-     * SQLite, which the Pod scaffolds without a sidecar. Existing projects get MariaDB, because
-     * their code and database dumps assume MySQL.
-     */
+    // Lifna runs every site on MariaDB; SQLite was a trial it decided against.
     public function databaseDriverForNewSites(string $type = 'new', ?Server $dedicated = null): string
     {
-        $onPod = $dedicated instanceof Server || ! LocalDocker::enabled();
-
-        return $type === 'new' && $onPod ? 'sqlite' : 'mariadb';
+        return 'mariadb';
     }
 
     /** @param  list<string>  $capabilities  needed beyond creating environments */

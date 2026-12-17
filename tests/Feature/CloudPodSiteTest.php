@@ -32,7 +32,7 @@ beforeEach(function (): void {
 });
 
 test('a starter site created on a Core without Docker is provisioned on a Pod', function (): void {
-    Server::factory()->create(['slug' => 'pod-1', 'pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
+    Server::factory()->create(['slug' => 'pod-1', 'pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
     $user = User::factory()->create();
 
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
@@ -45,7 +45,8 @@ test('a starter site created on a Core without Docker is provisioned on a Pod', 
     $env = $site->environments()->first();
     expect($site->status)->toBe('active')
         ->and($env->server->slug)->toBe('pod-1')
-        ->and($site->db_driver)->toBe('sqlite')
+        ->and($site->db_driver)->toBe('mariadb')
+        ->and($this->runner->calls)->toContain('database.ensure')
         ->and($this->runner->calls)->toContain('environment.ensure');
 
     $this->actingAs($user)->get(route('sites.show', 'acme'))->assertOk();

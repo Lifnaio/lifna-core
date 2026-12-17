@@ -222,7 +222,7 @@ test('the new site page offers shared hosting at the per-site price and the cust
 });
 
 test('a dedicated site is created on the server the customer picked', function (): void {
-    $server = Server::factory()->create(['status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
+    $server = Server::factory()->create(['status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
 
     $this->actingAs($this->user)->post(route('sites.store'), [
         'starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $server->id,
@@ -231,6 +231,7 @@ test('a dedicated site is created on the server the customer picked', function (
     $site = Site::where('slug', 'acme')->sole();
     expect($site->hosting)->toBe('dedicated')
         ->and($site->server_id)->toBe($server->id)
+        ->and($site->db_driver)->toBe('mariadb')
         ->and($site->isDedicated())->toBeTrue();
 });
 
