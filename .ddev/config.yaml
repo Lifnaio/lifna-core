@@ -168,6 +168,7 @@ web_environment:
   - LIFNA_POD_DNS=none
   - LIFNA_POD_DOMAIN=
   - LIFNA_POD_DNS_TTL=300
+  - LIFNA_WORKER_QUEUES=provisioning,deployments,builds,security-updates,backups,usage,deletions,default
   - LIFNA_HETZNER_API_TOKEN=
   - LIFNA_HETZNER_API_URL=https://api.hetzner.cloud/v1
   - LIFNA_HETZNER_SERVER_TYPE=cx33

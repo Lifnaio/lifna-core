@@ -526,6 +526,12 @@
                             stepWrap?.classList.remove('hidden');
                         }
 
+                        const queueNoteEl = strip.querySelector('[data-queue-note]');
+                        if (queueNoteEl) {
+                            queueNoteEl.textContent = data.queue_note || '';
+                            queueNoteEl.classList.toggle('hidden', !data.queue_note);
+                        }
+
                         const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
                         if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsedSec);
                         if (shimmer) shimmer.style.opacity = (Date.now() - lastChangeMs) > 3000 && data.is_running ? '1' : '0';
