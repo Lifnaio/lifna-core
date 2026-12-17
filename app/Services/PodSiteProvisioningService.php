@@ -398,14 +398,42 @@ class PodSiteProvisioningService extends SiteProvisioningService
         throw $this->unavailable('Restarting the installer');
     }
 
+    // Same steps as Core's own hosts, through the production checkout and its mirror.
     public function createBranch(Site $site, string $branch, string $from = 'main'): bool
     {
-        throw $this->unavailable('Git');
+        $env = $site->productionEnvironment ?? $site->environments()->first();
+        if (! $env instanceof Environment) {
+            return false;
+        }
+
+        $fetch = $this->runGitCommand($env, ['fetch', 'origin']);
+        $branchCmd = $this->runGitCommand($env, ['branch', $branch, "origin/{$from}"]);
+        // Best effort: a read-only token, or a branch the provider already made, leaves this a no-op.
+        $this->runGitCommand($env, ['push', '--set-upstream', 'origin', $branch]);
+
+        return $fetch['success'] && ($branchCmd['success'] || str_contains((string) $branchCmd['output'], 'already exists'));
     }
 
     public function mergeBranch(Site $site, string $from, string $into): bool
     {
-        throw $this->unavailable('Git');
+        $env = $site->productionEnvironment ?? $site->environments()->first();
+        if (! $env instanceof Environment) {
+            return false;
+        }
+
+        $this->runGitCommand($env, ['fetch', 'origin']);
+        $this->runGitCommand($env, ['checkout', $into]);
+        if (! $this->runGitCommand($env, ['merge', '--no-edit', "origin/{$from}"])['success']) {
+            return false;
+        }
+        // Reporting a merge that never reached origin would let the next deploy reset over it.
+        if (! $this->runGitCommand($env, ['push', 'origin', $into])['success']) {
+            $this->runGitCommand($env, ['reset', '--hard', "origin/{$into}"]);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
