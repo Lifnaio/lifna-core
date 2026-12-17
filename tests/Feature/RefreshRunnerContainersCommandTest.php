@@ -255,7 +255,7 @@ test('a failed rollout is recorded and emailed to admins', function (): void {
     expect($last['ok'])->toBeFalse()
         ->and($last['summary'])->toBe('Checked 1 environment(s). Recreated: 1. Still on an older image: 0. Failed: 1.')
         ->and($last['details'])->toContain('demo/main: recreated but unhealthy.');
-    Notification::assertSentTo($admin, RunnerRolloutFailedNotification::class, fn ($n): bool => str_contains($n->report, 'demo/main: recreated but unhealthy.'));
+    Notification::assertSentTo($admin, RunnerRolloutFailedNotification::class, fn ($n): bool => str_contains((string) $n->report, 'demo/main: recreated but unhealthy.'));
 });
 
 test('a successful rollout is recorded without emailing anyone', function (): void {
