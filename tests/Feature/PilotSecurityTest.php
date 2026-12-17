@@ -68,24 +68,6 @@ test('audit finding creation and remediation dispatch are idempotent', function 
     Queue::assertPushed(PreparePilotSecurityUpdateJob::class, 1);
 });
 
-test('pilot records advisories on a pod-hosted site but does not start a run there yet', function (): void {
-    Queue::fake();
-    $site = Site::factory()->create();
-    $pod = App\Models\Server::factory()->create();
-    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'server_id' => $pod->id, 'server_path' => null]);
-    $payload = ['advisories' => ['drupal/core' => [[
-        'advisoryId' => 'SA-CORE-2026-001', 'title' => 'Security update', 'affectedVersions' => '<11.2.1',
-    ]]]];
-
-    $audit = app(PilotSecurityService::class)->recordAudit($site, 'abc123', $payload);
-
-    expect($audit->status)->toBe('findings_detected')
-        ->and($site->securityFindings()->count())->toBe(1)
-        ->and($site->pilotTasks()->count())->toBe(0)
-        ->and($site->pilotEvents()->where('type', 'pilot_unavailable_on_pod')->value('message'))->toContain('Update drupal/core on a branch');
-    Queue::assertNotPushed(PreparePilotSecurityUpdateJob::class);
-});
-
 test('branch names are deterministic and sanitised', function (): void {
     expect(PilotSecurityService::branchName('drupal/core-recommended', 'SA-CORE-2026-001'))
         ->toBe('pilot/security/drupal-core-recommended-sa-core-2026-001');
@@ -181,6 +163,36 @@ test('preparation creates one branch, updates dependencies, validates and notifi
     Queue::assertNotPushed(EnsureTenantCertificatesJob::class);
     expect($task->environment->status)->toBe('paused');
     Notification::assertSentTo($user, PilotSecurityReadyNotification::class);
+});
+
+test('pilot prepares a run for a pod-hosted site, copying production through a pod backup', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $user = User::factory()->create();
+    $pod = App\Models\Server::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
+    $production = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main', 'server_id' => $pod->id, 'server_path' => null]);
+    $task = pilotSecurityTask($site);
+    $provider = fakeRepositoryProvider(review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42']);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory($provider));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner());
+    $snapshot = $site->backups()->create([
+        'environment_id' => $production->id, 'type' => 'pre_sync', 'status' => 'complete', 'storage_disk' => 's3',
+        'offsite_paths' => ['db' => 'db.enc', 'files' => 'files.enc'], 'archive_checksums' => ['db' => str_repeat('a', 64), 'files' => str_repeat('b', 64)],
+    ]);
+    $backups = Mockery::mock(BackupService::class);
+    $backups->shouldReceive('createPreSyncBackup')->andReturn($snapshot);
+    $backups->shouldReceive('discardBackup')->once()->with(Mockery::on(fn ($backup): bool => $backup->is($snapshot)));
+    app()->instance(BackupService::class, $backups);
+    $pods = Mockery::mock(App\Services\PodBackupService::class);
+    $pods->shouldReceive('handles')->andReturnTrue();
+    $pods->shouldReceive('restore')->once()->withArgs(fn ($backup, $target, $sanitisedAfter): bool => $backup->is($snapshot) && $target->slug === 'security-' . $task->id && $sanitisedAfter === true);
+    app()->instance(App\Services\PodBackupService::class, $pods);
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::CiPending)
+        ->and($task->validations()->where('type', 'production_data_sync')->where('status', 'passed')->exists())->toBeTrue();
 });
 
 test('security update review shows github links code diff and config change evidence', function (): void {
@@ -1220,6 +1232,32 @@ test('pilot upgrades to a new major when only that fixes the advisory and flags 
         ->assertOk()
         ->assertSee('Major version upgrade: review carefully')
         ->assertSee('phpmailer/phpmailer: 6.12.0 → 7.4.1', false);
+});
+
+test('pilot moves to an older patched branch when the newest allowed release has no fix', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $task->finding->update(['package' => 'symfony/cache', 'advisory_id' => 'PKSA-6wjj-8sv4-42yp', 'installed_version' => '8.0.15']);
+    $affected = ['success' => true, 'output' => json_encode(['advisories' => ['symfony/cache' => [[
+        'advisoryId' => 'PKSA-6wjj-8sv4-42yp',
+        'affectedVersions' => '>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=9.0.0,<9.0.3',
+    ]]]]), 'exit_code' => 1, 'error_output' => ''];
+    $clean = ['success' => true, 'output' => '{"advisories":[]}', 'exit_code' => 0, 'error_output' => ''];
+    $provisioner = fakePilotProvisioner(
+        auditSequence: [$affected, $affected, $affected, $affected, $clean],
+        showSequence: [['versions' => ['8.0.15'], 'latest' => '8.0.15'], ['versions' => ['8.0.15'], 'latest' => '8.0.15'], ['versions' => ['7.4.27'], 'latest' => '8.0.15']],
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($provisioner->composerUpdates)->toBe([['symfony/cache'], ['symfony/cache:~8.1.15'], ['symfony/cache:~7.4.27']])
+        ->and($task->events()->where('type', 'fixed_branch')->value('message'))->toContain('symfony/cache: 8.0.15 → 7.4.27')
+        ->and($task->refresh()->state)->not->toBe(PilotTaskState::NeedsReview);
 });
 
 test('a major upgrade blocked by other packages explains why and needs review', function (): void {

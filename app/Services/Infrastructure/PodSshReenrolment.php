@@ -39,21 +39,60 @@ class PodSshReenrolment
         return Cache::has($this->flag($server));
     }
 
+    /**
+     * What the page says while a re-enrol is under way, so a job no worker picked up doesn't look like progress.
+     */
+    public function progress(Server $server): ?string
+    {
+        $state = $this->state($server);
+        if ($state === null) {
+            return null;
+        }
+        if (! is_array($state)) {
+            return 'Re-enrolling…';
+        }
+        $started = $state['started_at'] ?? null;
+        if (is_int($started)) {
+            return 'Re-enrolling, running for ' . now()->setTimestamp($started)->diffForHumans(syntax: \Carbon\CarbonInterface::DIFF_ABSOLUTE);
+        }
+        $queued = is_int($state['queued_at'] ?? null) ? $state['queued_at'] : 0;
+
+        return now()->getTimestamp() - $queued > 120 ? 'Waiting for a queue worker to pick this up' : 'Re-enrolling…';
+    }
+
+    /**
+     * The raw re-enrol flag: ['queued_at' => ts] until a worker picks it up, then ['started_at' => ts].
+     *
+     * @return array<mixed>|true|null
+     */
+    public function state(Server $server): array|bool|null
+    {
+        $state = Cache::get($this->flag($server));
+
+        return is_array($state) ? $state : ($state === null ? null : true);
+    }
+
     public function markQueued(Server $server): void
     {
-        Cache::put($this->flag($server), true, now()->addSeconds(self::TIMEOUT_SECONDS + 120));
+        // Long enough to wait for a busy worker, short enough that a lost job stops showing as running.
+        Cache::put($this->flag($server), ['queued_at' => now()->getTimestamp()], now()->addMinutes(20));
     }
 
     public function run(Server $server): void
     {
         $target = $this->upgrades->targetVersion() ?? config()->string('lifna.pod.agent_version');
+        Cache::put($this->flag($server), ['started_at' => now()->getTimestamp()], now()->addSeconds(self::TIMEOUT_SECONDS + 60));
         try {
             if (! $this->canRun($server)) {
                 throw new ServerProviderException("{$server->name} was not created by Lifna, so it doesn't accept Lifna's SSH key.");
             }
             // pipefail: a failed download piped into bash would otherwise look like success.
             $command = 'set -o pipefail; ' . $this->hosts->joinCommand($server);
-            $result = $this->ssh->run((string) $server->public_ipv4, Crypt::decryptString($this->keys->current()->private_key), $command, self::TIMEOUT_SECONDS);
+            // Trust on first use: the join command carries an enrolment token, so a server that swapped its key must not get it.
+            $result = $this->ssh->run((string) $server->public_ipv4, Crypt::decryptString($this->keys->current()->private_key), $command, self::TIMEOUT_SECONDS, $server->ssh_host_key);
+            if ($server->ssh_host_key === null) {
+                $server->update(['ssh_host_key' => $result['host_key']]);
+            }
             Log::info('Pod re-enrolled over SSH', ['server' => $server->slug, 'exit' => $result['exit'], 'host_key' => $result['host_key']]);
             if ($result['exit'] !== 0) {
                 throw new ServerProviderException('The installer exited with ' . $result['exit'] . ': ' . $this->tail($result['output']));

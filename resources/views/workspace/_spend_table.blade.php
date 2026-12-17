@@ -53,7 +53,12 @@
                                     <div class="h-full rounded-full {{ $barTone($storagePct) }}" style="width: {{ $storagePct }}%"></div>
                                 </div>
                             </td>
-                            <td class="px-5 py-3 text-right tabular-nums text-slate-700">{{ $money($row['plan_pence']) }}</td>
+                            <td class="px-5 py-3 text-right tabular-nums text-slate-700">
+                                {{ $money($row['plan_pence']) }}
+                                @if ($row['discount_pence'] > 0)
+                                    <p class="text-xs text-purple-700">{{ $money($row['discount_pence']) }} off</p>
+                                @endif
+                            </td>
                             <td class="px-5 py-3 text-right tabular-nums text-slate-700">{{ $money($row['addons_pence']) }}</td>
                             <td class="px-5 py-3 text-right tabular-nums text-slate-700">{{ $money($row['overage_pence']) }}</td>
                             <td class="px-5 py-3 text-right font-semibold tabular-nums text-slate-900">{{ $money($row['total_pence']) }}</td>

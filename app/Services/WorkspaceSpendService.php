@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\BillingDeal;
 use App\Models\Site;
 use App\Models\UsageRecord;
 use Illuminate\Database\Eloquent\Collection;
@@ -10,18 +11,19 @@ use Illuminate\Database\Eloquent\Collection;
  * Monthly usage and estimated spend for a set of sites, using the same prices
  * the Live plan, add-on blocks, Meilisearch and CDN overage are billed at.
  *
- * @phpstan-type SpendRow array{site: Site, plan: string, plan_label: string, plan_tone: string, plan_pence: int, addons_pence: int, overage_pence: int, total_pence: int, unique_visitors: int, visitor_allowance: int, storage_mb: float, storage_quota_mb: int, bandwidth_gb: float}
+ * @phpstan-type SpendRow array{site: Site, deal: ?BillingDeal, discount_pence: int, plan: string, plan_label: string, plan_tone: string, plan_pence: int, addons_pence: int, overage_pence: int, total_pence: int, unique_visitors: int, visitor_allowance: int, storage_mb: float, storage_quota_mb: int, bandwidth_gb: float}
  */
 class WorkspaceSpendService
 {
     public function __construct(
         private readonly BillingService $billing,
         private readonly UsageService $usage,
+        private readonly BillingDealResolver $deals,
     ) {}
 
     /**
      * @param  Collection<int, Site>  $sites
-     * @return array{rows: \Illuminate\Support\Collection<int, SpendRow>, total_pence: int, plan_pence: int, addons_pence: int, overage_pence: int, live_sites: int, trial_sites: int, unique_visitors: int, storage_mb: float, bandwidth_gb: float}
+     * @return array{rows: \Illuminate\Support\Collection<int, SpendRow>, total_pence: int, plan_pence: int, discount_pence: int, addons_pence: int, overage_pence: int, live_sites: int, trial_sites: int, unique_visitors: int, storage_mb: float, bandwidth_gb: float}
      */
     public function summarise(Collection $sites): array
     {
@@ -32,6 +34,7 @@ class WorkspaceSpendService
             'rows' => $rows,
             'total_pence' => 0,
             'plan_pence' => 0,
+            'discount_pence' => 0,
             'addons_pence' => 0,
             'overage_pence' => 0,
             'live_sites' => 0,
@@ -43,6 +46,7 @@ class WorkspaceSpendService
         foreach ($rows as $row) {
             $summary['total_pence'] += $row['total_pence'];
             $summary['plan_pence'] += $row['plan_pence'];
+            $summary['discount_pence'] += $row['discount_pence'];
             $summary['addons_pence'] += $row['addons_pence'];
             $summary['overage_pence'] += $row['overage_pence'];
             $summary['live_sites'] += $row['plan'] === 'live' ? 1 : 0;
@@ -66,7 +70,7 @@ class WorkspaceSpendService
         $billable = in_array($site->billing_status, LivePlanSubscriptionService::BILLABLE_STATUSES, true);
 
         [$plan, $label, $tone] = match (true) {
-            $exempt => ['included', 'Included', 'neutral'],
+            $exempt => ['included', 'Free plan', 'success'],
             $site->isServerBilled() => ['server', 'Server plan', 'neutral'],
             $billable && $site->billing_status !== 'active' => ['live', 'Payment due', 'warning'],
             $billable => ['live', 'Live', 'success'],
@@ -74,7 +78,10 @@ class WorkspaceSpendService
             default => ['free', 'Free', 'neutral'],
         };
 
-        $planPence = $billable ? $this->billing->getSitePrice($site) : 0;
+        $deal = $this->deals->effectiveFor($site);
+        $listPence = $billable ? $this->billing->getSitePrice($site) : 0;
+        $discountPence = $deal instanceof BillingDeal && ! $deal->isFree() ? $deal->discountPence($listPence) : 0;
+        $planPence = $listPence - $discountPence;
         $addonsPence = $exempt ? 0 : (int) $site->storage_addon_blocks * config()->integer('lifna.storage.block_price_pence')
             + (int) $site->visitor_addon_blocks * config()->integer('lifna.visitors.block_price_pence')
             + ($site->meilisearch_enabled ? config()->integer('lifna.meilisearch.price_pence') : 0);
@@ -84,6 +91,8 @@ class WorkspaceSpendService
 
         return [
             'site' => $site,
+            'deal' => $deal,
+            'discount_pence' => $discountPence,
             'plan' => $plan,
             'plan_label' => $label,
             'plan_tone' => $tone,

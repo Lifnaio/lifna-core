@@ -17,6 +17,7 @@ use App\Services\ComposerAuditParser;
 use App\Services\DatabaseSanitizerService;
 use App\Services\GitHubService;
 use App\Services\PilotEnvironmentService;
+use App\Services\PodBackupService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
 use App\Services\SiteProvisioningService;
@@ -157,6 +158,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $this->assertSuccessful($update, 'Targeted Composer update');
                 $findings = $this->includeOtherFixableAdvisories($task, $findings, $provisioner, $environment);
                 $this->applyMajorUpgrades($task, $findings, $provisioner, $environment);
+                $this->applyFixedBranches($task, $findings, $provisioner, $environment);
                 foreach ($findings as $finding) {
                     $this->recordUpdatedVersion($finding, $provisioner, $environment);
                 }
@@ -562,20 +564,33 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
         $snapshot = $backups->createPreSyncBackup($site, $source);
         if ($snapshot->status !== 'complete') {
-            throw new RuntimeException('Production data sync failed: source snapshot did not complete (' . $snapshot->status . ').');
+            $reason = trim((string) $snapshot->notes);
+            throw new RuntimeException('Production data sync failed: source snapshot did not complete (' . $snapshot->status . ')' . ($reason !== '' ? ': ' . $reason : '.'));
         }
-        if (! is_string($snapshot->db_path) || blank($snapshot->db_path) || ! is_string($snapshot->files_path) || blank($snapshot->files_path)) {
+        $pods = app(PodBackupService::class);
+        $onPod = $pods->handles($target);
+        if ($onPod !== $snapshot->isPodArchive()) {
+            $backups->discardBackup($snapshot);
+
+            throw new RuntimeException('Production data sync failed: copying data between a Pod and a server that is not a Pod is not available yet.');
+        }
+        if (! $onPod && (! is_string($snapshot->db_path) || blank($snapshot->db_path) || ! is_string($snapshot->files_path) || blank($snapshot->files_path))) {
             throw new RuntimeException('Production data sync failed: source snapshot did not include database and files archives.');
         }
 
         // The snapshot only exists to seed this preview; kept for the full retention
         // window, one full production copy per Pilot run filled the disk.
         try {
-            $dbRestore = $provisioner->restoreDatabase($target, $snapshot->db_path);
-            $this->assertSuccessful($dbRestore, 'Production database restore');
+            if ($onPod) {
+                // The copy is scrubbed of personal data below.
+                $pods->restore($snapshot, $target, sanitisedAfter: true);
+            } else {
+                $dbRestore = $provisioner->restoreDatabase($target, (string) $snapshot->db_path);
+                $this->assertSuccessful($dbRestore, 'Production database restore');
 
-            $filesRestore = $provisioner->restoreFiles($target, $snapshot->files_path);
-            $this->assertSuccessful($filesRestore, 'Production files restore');
+                $filesRestore = $provisioner->restoreFiles($target, (string) $snapshot->files_path);
+                $this->assertSuccessful($filesRestore, 'Production files restore');
+            }
         } finally {
             $backups->discardBackup($snapshot);
         }
@@ -845,6 +860,106 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 'message' => 'Only a new major version fixes this advisory, so Pilot upgraded it: ' . implode('; ', $upgrades),
             ]);
         }
+    }
+
+    /**
+     * Composer installs the newest release the site allows, which can sit on a branch that
+     * never gets the fix (symfony/cache 8.0 under a core that pins Symfony 7.4) while an
+     * older, still-maintained branch has it. Pin the update to each fixed branch in turn.
+     *
+     * @param  \Illuminate\Support\Collection<int, SecurityFinding>  $findings
+     */
+    private function applyFixedBranches(PilotTask $task, \Illuminate\Support\Collection $findings, SiteProvisioningService $provisioner, Environment $environment): void
+    {
+        $report = $this->auditReport($provisioner, $environment);
+        if ($report === null) {
+            return;
+        }
+
+        $moves = [];
+        foreach ($findings->groupBy('package') as $package => $packageFindings) {
+            $package = (string) $package;
+            $stillReported = fn (array $audit): bool => $packageFindings->contains(fn (SecurityFinding $finding): bool => $this->advisoryStillReported($audit, $finding));
+            if (str_starts_with($package, 'drupal/core')) {
+                continue;
+            }
+            if (! $stillReported($report)) {
+                continue;
+            }
+            $versions = $this->installedAndLatest($package, $provisioner, $environment);
+            if ($versions === null) {
+                continue;
+            }
+            foreach ($this->fixedBranches($report, $package, $versions['installed_major']) as $fixed) {
+                $update = $provisioner->runComposerUpdate($environment, ["{$package}:~{$fixed}"]);
+                $recheck = ($update['success'] ?? false) ? $this->auditReport($provisioner, $environment) : null;
+                if ($recheck !== null && ! $stillReported($recheck)) {
+                    $installed = $this->installedAndLatest($package, $provisioner, $environment)['installed'] ?? $fixed;
+                    $moves[] = "{$package}: {$versions['installed']} → {$installed}";
+                    break;
+                }
+            }
+        }
+
+        if ($moves !== []) {
+            $task->events()->create([
+                'site_id' => $task->site_id,
+                'type' => 'fixed_branch',
+                'status' => $task->state->value,
+                'message' => 'The newest release this site allows has no fix, so Pilot moved to the nearest patched version: ' . implode('; ', $moves),
+            ]);
+        }
+    }
+
+    /**
+     * The first patched release of each branch, newest first, read from the advisories' affected ranges.
+     *
+     * @param  array<mixed>  $report
+     * @return list<string>
+     */
+    private function fixedBranches(array $report, string $package, int $installedMajor): array
+    {
+        $advisories = is_array($report['advisories'] ?? null) && is_array($report['advisories'][$package] ?? null) ? $report['advisories'][$package] : [];
+        /** @var list<list<array{string, string}>> $ranges */
+        $ranges = [];
+        $candidates = [];
+        foreach ($advisories as $advisory) {
+            $affected = is_array($advisory) ? ($advisory['affectedVersions'] ?? $advisory['affected_versions'] ?? null) : null;
+            if (! is_string($affected) || preg_match('/^[\s\d.v<>=,|]+$/', $affected) !== 1) {
+                // A range this cannot read might cover any candidate, so offer none.
+                return [];
+            }
+            foreach (explode('|', $affected) as $range) {
+                preg_match_all('/(>=|<=|>|<|=)\s*v?(\d+(?:\.\d+)*)/', $range, $matches, PREG_SET_ORDER);
+                $bounds = [];
+                foreach ($matches as $match) {
+                    $bounds[] = [$match[1], $match[2]];
+                    if ($match[1] === '<' && substr_count($match[2], '.') === 2 && (int) strtok($match[2], '.') <= $installedMajor) {
+                        $candidates[] = $match[2];
+                    }
+                }
+                if ($bounds !== []) {
+                    $ranges[] = $bounds;
+                }
+            }
+        }
+
+        $fixed = [];
+        foreach (array_unique($candidates) as $version) {
+            foreach ($ranges as $bounds) {
+                $inside = true;
+                foreach ($bounds as [$operator, $bound]) {
+                    $inside = $inside && version_compare($version, $bound, $operator === '=' ? '==' : $operator);
+                }
+                if ($inside) {
+                    continue 2;
+                }
+            }
+            $fixed[] = $version;
+        }
+        usort($fixed, fn (string $a, string $b): int => version_compare($b, $a));
+
+        return array_slice($fixed, 0, 3);
     }
 
     /**

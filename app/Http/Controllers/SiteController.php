@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ProvisionSiteJob;
+use App\Jobs\RefreshDrupalInstallStateJob;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
@@ -12,12 +13,15 @@ use App\Services\BillingService;
 use App\Services\CurrentTeam;
 use App\Services\DomainVerifier;
 use App\Services\EnvFileParser;
+use App\Services\EnvironmentCommandService;
+use App\Services\EnvironmentMoveService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\PodPlacementService;
 use App\Services\ResendDomainService;
+use App\Services\SiteBuildStepService;
 use App\Services\SiteProvisioningService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Http\JsonResponse;
@@ -230,6 +234,9 @@ class SiteController extends Controller
             'trial_ends_at' => $dedicated instanceof Server ? null : now()->addDays(config('lifna.free_trial_days')),
         ]);
 
+        // A customer or team on a free plan gets the new site free too.
+        app(\App\Services\BillingDealService::class)->apply([$site]);
+
         // Open a pending Action up-front so the site page shows progress immediately,
         // before the queue worker picks up ProvisionSiteJob.
         $action = app(\App\Services\ActionRecorder::class)
@@ -242,7 +249,7 @@ class SiteController extends Controller
             ->with('success', 'Site is being provisioned. This usually takes 1-2 minutes.');
     }
 
-    public function show(string $slug)
+    public function show(string $slug, EnvironmentMoveService $moves)
     {
         $site = $this->getSiteForUser($slug);
 
@@ -255,6 +262,8 @@ class SiteController extends Controller
             'currentUsage',
             'pilotTasks' => fn ($q) => $q->with('finding')->latest()->take(3),
         ]);
+
+        $this->refreshInstallStateIfStale($site);
 
         $branches = [];
         if ($site->git_provider === 'github') {
@@ -295,10 +304,14 @@ class SiteController extends Controller
 
         $this->allowCardCheckoutRedirect($site);
 
+        $user = $this->signedInUser(request());
+
         return view('sites.show', [
             'site' => $site,
             'branches' => $branches,
-            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
+            'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
+            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $user),
+            'podHosting' => $user->isAdmin() ? $moves->hostingOverview($site) : null,
         ]);
     }
 
@@ -786,66 +799,25 @@ class SiteController extends Controller
         return back()->with('success', 'Site runtime saved and provisioned environments restarted where possible.');
     }
 
-    public function storeBuildCommand(Request $request, string $slug): RedirectResponse
+    public function updateBuildSteps(Request $request, string $slug, SiteBuildStepService $buildSteps): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        $validated = $this->validateBuildCommand($request);
-        $maxOrder = $site->buildCommands()->max('order');
+        $rules = ['build_steps' => ['required', 'array']];
+        foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
+            $rules["build_steps.{$type}"] = ['nullable', ...EnvironmentCommandService::scriptRules()];
+        }
+        $request->validate($rules, [], collect(Site::BUILD_STEP_TYPES)->mapWithKeys(fn (string $label, string $type): array => ["build_steps.{$type}" => "{$label} build steps"])->all());
 
-        $site->buildCommands()->create([
-            'name' => $validated['name'],
-            'command' => $validated['command'],
-            'order' => $validated['order'] ?? ((is_numeric($maxOrder) ? (int) $maxOrder : 0) + 10),
-            'enabled' => $request->boolean('enabled', true),
-            'environments' => $validated['environments'],
-        ]);
+        $scripts = [];
+        foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
+            $scripts[$type] = $request->has("build_steps.{$type}") ? $request->string("build_steps.{$type}")->toString() : null;
+        }
+        $changed = $buildSteps->update($site, $request->user(), $scripts);
 
-        return back()->with('success', 'Build command added. It will run on matching deploys.');
-    }
-
-    public function updateBuildCommand(Request $request, string $slug, int $command): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $buildCommand = $site->buildCommands()->whereKey($command)->firstOrFail();
-
-        $validated = $this->validateBuildCommand($request);
-
-        $buildCommand->update([
-            'name' => $validated['name'],
-            'command' => $validated['command'],
-            'order' => $validated['order'] ?? 0,
-            'enabled' => $request->boolean('enabled'),
-            'environments' => $validated['environments'],
-        ]);
-
-        return back()->with('success', 'Build command saved.');
-    }
-
-    public function destroyBuildCommand(string $slug, int $command): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $site->buildCommands()->whereKey($command)->firstOrFail()->delete();
-
-        return back()->with('success', 'Build command removed.');
-    }
-
-    /**
-     * @return array{name: string, command: string, order?: int, environments: array<int, string>}
-     */
-    private function validateBuildCommand(Request $request): array
-    {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'command' => ['required', 'string', 'max:1000'],
-            'order' => ['nullable', 'integer', 'min:0', 'max:999'],
-            'enabled' => ['nullable', 'boolean'],
-            'environments' => ['required', 'array', 'min:1'],
-            'environments.*' => ['string', 'in:production,development,preview'],
-        ]);
+        return redirect()->to(route('sites.settings', $site->slug) . '#build-commands')
+            ->with('success', $changed ? 'Site-wide build steps saved. They run on the next deploy.' : 'Nothing changed.');
     }
 
     public function emailSettings(string $slug)
@@ -1124,5 +1096,23 @@ class SiteController extends Controller
         $this->authorize('view', $site);
 
         return $site;
+    }
+
+    // The installer panel waits on drupal_installed_at; a check from here means it clears without waiting on the scheduler.
+    private function refreshInstallStateIfStale(Site $site): void
+    {
+        $prod = $site->environments->firstWhere('type', 'production');
+        if (! $prod instanceof Environment || $prod->status !== 'active' || $prod->drupal_installed_at !== null) {
+            return;
+        }
+        if ($prod->server_id === null && blank($prod->server_path)) {
+            return;
+        }
+        $checkedAt = $prod->last_health_check_at;
+        if ($checkedAt instanceof \Illuminate\Support\Carbon && $checkedAt->gt(now()->subMinutes(5))) {
+            return;
+        }
+
+        RefreshDrupalInstallStateJob::dispatch($prod);
     }
 }

@@ -436,6 +436,9 @@ class DeploymentService
         // browser installer yet (the user can complete install at the site URL).
         $bootstrap = $this->provisioner->runDrushCommand($env, 'status --field=bootstrap');
         $drupalReady = $bootstrap['success'] && stripos((string) $bootstrap['output'], 'Successful') !== false;
+        if ($drupalReady) {
+            $env->markDrupalInstalled();
+        }
 
         if (! $drupalReady) {
             $deployment->appendLog('Drupal not yet installed — skipping deploy commands. Complete the browser installer at ' . $env->url);

@@ -5,7 +5,10 @@
     $bunnyService = app(\App\Services\BunnyCdnService::class);
     $bunnyConfigured = $bunnyService->configured();
     $bunnyOrigin = $bunnyService->originUrl($site);
-    $buildCommands = $site->buildCommands()->get();
+    $buildStepCounts = collect(\App\Models\Site::BUILD_STEP_TYPES)->map(
+        fn($label, $type) => count(\App\Services\EnvironmentCommandService::lines($site->buildStepsFor($type))),
+    );
+    $buildStepTab = collect(\App\Models\Site::BUILD_STEP_TYPES)->keys()->first(fn($type) => $errors->has("build_steps.{$type}")) ?? 'production';
     $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
     $siteDomains = $site->domains;
     if ($siteDomains->isEmpty() && $site->custom_domain) {
@@ -32,11 +35,6 @@
     $relayRecords = $relaySenderDomain?->resend_dns_records ?? [];
     $relayRecordsVerified = count($relayRecords) > 0 && collect($relayRecords)->every(fn($record) => ($record['status'] ?? null) === 'verified');
     $emailSummary = !$site->email_sending_enabled ? 'Off' : ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP');
-    $environmentTypeOptions = [
-        'production' => 'Production',
-        'development' => 'Development',
-        'preview' => 'Preview',
-    ];
     $sectionGroups = [
         'General' => [
             ['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null],
@@ -63,7 +61,7 @@
                 'id' => 'build-commands',
                 'label' => 'Site-wide build steps',
                 'icon' => 'lucide:hammer',
-                'hint' => $buildCommands->isEmpty() ? 'None' : $buildCommands->count(),
+                'hint' => $buildStepCounts->sum() === 0 ? 'None' : $buildStepCounts->sum(),
             ],
             [
                 'id' => 'add-ons',
@@ -691,7 +689,7 @@
                 </x-card>
 
                 <x-card id="build-commands" class="scroll-mt-6" title="Site-wide build steps"
-                    subtitle="Extra build steps shared by every environment of the types you choose. They run after each environment's own build commands.">
+                    subtitle="Build steps shared by every environment of a type, such as compiling theme assets. They run after each environment's own build commands.">
                     <div class="space-y-4">
                         @if ($site->productionEnvironment)
                             <a href="{{ route('environments.commands', [$site->slug, $site->productionEnvironment->slug]) }}"
@@ -702,143 +700,61 @@
                                         build and deploy commands</span></span>
                             </a>
                         @endif
-                        @if ($buildCommands->isNotEmpty())
-                            <div class="space-y-3">
-                                @foreach ($buildCommands as $buildCommand)
-                                    @php
-                                        $selectedEnvironmentTypes = $buildCommand->environments ?: array_keys($environmentTypeOptions);
-                                    @endphp
-                                    <details class="rounded-xl border border-slate-200 bg-slate-50">
-                                        <summary class="cursor-pointer list-none px-4 py-3">
-                                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                                <div class="min-w-0 space-y-2">
-                                                    <div class="flex flex-wrap items-center gap-2">
-                                                        <span class="text-sm font-semibold text-slate-900">{{ $buildCommand->name }}</span>
-                                                        <x-badge :tone="$buildCommand->enabled ? 'success' : 'neutral'">{{ $buildCommand->enabled ? 'Enabled' : 'Disabled' }}</x-badge>
-                                                        <span class="text-xs text-slate-500">Order {{ $buildCommand->order }}</span>
-                                                    </div>
-                                                    <code
-                                                        class="block max-w-full truncate rounded bg-white px-2 py-1 text-xs text-slate-700">{{ $buildCommand->command }}</code>
-                                                    <div class="flex flex-wrap gap-1">
-                                                        @foreach ($selectedEnvironmentTypes as $type)
-                                                            <x-badge tone="purple">{{ $environmentTypeOptions[$type] ?? ucfirst($type) }}</x-badge>
-                                                        @endforeach
-                                                    </div>
-                                                </div>
-                                                <span
-                                                    class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
-                                                    <iconify-icon icon="lucide:pencil" class="text-sm"></iconify-icon>
-                                                    Edit current
-                                                </span>
-                                            </div>
-                                        </summary>
-                                        <div class="border-t border-slate-200 p-4">
-                                            <form method="POST" action="{{ route('sites.build-commands.update', [$site->slug, $buildCommand->id]) }}"
-                                                class="space-y-4">
-                                                @csrf
-                                                @method('PATCH')
-                                                <div class="grid gap-3 lg:grid-cols-[1fr,2fr,88px]">
-                                                    <label class="block">
-                                                        <span class="text-xs font-medium text-slate-600">Name</span>
-                                                        <input type="text" name="name" value="{{ old('name', $buildCommand->name) }}"
-                                                            class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                                                    </label>
-                                                    <label class="block">
-                                                        <span class="text-xs font-medium text-slate-600">Command</span>
-                                                        <input type="text" name="command" value="{{ old('command', $buildCommand->command) }}"
-                                                            class="mt-1 w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                                                    </label>
-                                                    <label class="block">
-                                                        <span class="text-xs font-medium text-slate-600">Order</span>
-                                                        <input type="number" name="order" min="0" max="999"
-                                                            value="{{ old('order', $buildCommand->order) }}"
-                                                            class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                                                    </label>
-                                                </div>
-                                                <div class="flex flex-wrap items-center gap-3">
-                                                    <input type="hidden" name="enabled" value="0">
-                                                    <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                                                        <input type="checkbox" name="enabled" value="1" @checked($buildCommand->enabled)
-                                                            class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                                        Enabled
-                                                    </label>
-                                                    @foreach ($environmentTypeOptions as $type => $label)
-                                                        <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                                                            <input type="checkbox" name="environments[]" value="{{ $type }}"
-                                                                @checked(in_array($type, $selectedEnvironmentTypes, true))
-                                                                class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                                            {{ $label }}
-                                                        </label>
-                                                    @endforeach
-                                                </div>
-                                                <div class="flex flex-wrap justify-end gap-2">
-                                                    <x-button variant="secondary" size="sm" icon="lucide:save">Save current</x-button>
-                                                </div>
-                                            </form>
-                                            <form method="POST" action="{{ route('sites.build-commands.destroy', [$site->slug, $buildCommand->id]) }}"
-                                                class="mt-2 flex justify-end" onsubmit="return confirm('Remove this build command?')">
-                                                @csrf
-                                                @method('DELETE')
-                                                <x-button variant="ghost" size="sm" icon="lucide:trash-2">Remove</x-button>
-                                            </form>
-                                        </div>
-                                    </details>
-                                @endforeach
-                            </div>
-                        @else
-                            <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                                No build commands yet. Add one to run a step on deploy, such as compiling theme assets.
-                            </div>
-                        @endif
-
-                        <details class="rounded-xl border border-dashed border-slate-300">
-                            <summary class="cursor-pointer list-none px-4 py-3">
-                                <span class="inline-flex items-center gap-2 text-sm font-semibold text-slate-800">
-                                    <iconify-icon icon="lucide:plus" class="text-base text-purple-700"></iconify-icon>
-                                    Add build command
-                                </span>
-                            </summary>
-                            <form method="POST" action="{{ route('sites.build-commands.store', $site->slug) }}"
-                                class="border-t border-slate-200 p-4 space-y-4">
-                                @csrf
-                                <div class="grid gap-3 lg:grid-cols-[1fr,2fr,88px]">
-                                    <label class="block">
-                                        <span class="text-xs font-medium text-slate-600">Name</span>
-                                        <input type="text" name="name" value="{{ old('name') }}" placeholder="Compile theme assets"
-                                            class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                                    </label>
-                                    <label class="block">
-                                        <span class="text-xs font-medium text-slate-600">Command</span>
-                                        <input type="text" name="command" value="{{ old('command') }}"
-                                            placeholder="{{ 'cd web/themes/custom/custom_theme && npm install && npm run css' }}"
-                                            class="mt-1 w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                                    </label>
-                                    <label class="block">
-                                        <span class="text-xs font-medium text-slate-600">Order</span>
-                                        <input type="number" name="order" min="0" max="999" value="{{ old('order', 10) }}"
-                                            class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                                    </label>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-3">
-                                    <input type="hidden" name="enabled" value="0">
-                                    <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                                        <input type="checkbox" name="enabled" value="1" checked
-                                            class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                        Enabled
-                                    </label>
-                                    @foreach ($environmentTypeOptions as $type => $label)
-                                        <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                                            <input type="checkbox" name="environments[]" value="{{ $type }}" @checked($type === 'production')
-                                                class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                        <form method="POST" action="{{ route('sites.build-steps.update', $site->slug) }}" data-command-form>
+                            @csrf
+                            @method('PUT')
+                            <div data-command-tabs class="space-y-4">
+                                <div role="tablist" aria-label="Environment type"
+                                    class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm font-semibold">
+                                    @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
+                                        <button type="button" role="tab" id="build-steps-tab-{{ $type }}"
+                                            aria-controls="build-steps-panel-{{ $type }}" data-command-tab="{{ $type }}"
+                                            aria-selected="{{ $type === $buildStepTab ? 'true' : 'false' }}"
+                                            class="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-slate-600 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 aria-selected:bg-white aria-selected:text-purple-800 aria-selected:shadow-sm">
                                             {{ $label }}
-                                        </label>
+                                            <span data-command-tab-count="{{ $type }}"
+                                                class="{{ $buildStepCounts[$type] === 0 ? 'hidden' : '' }} rounded-full bg-purple-100 px-1.5 text-xs font-semibold text-purple-800">{{ $buildStepCounts[$type] }}</span>
+                                        </button>
                                     @endforeach
                                 </div>
-                                <div class="flex justify-end">
-                                    <x-button variant="primary" size="sm" icon="lucide:plus">Add build command</x-button>
-                                </div>
-                            </form>
-                        </details>
+
+                                @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
+                                    <div role="tabpanel" id="build-steps-panel-{{ $type }}" aria-labelledby="build-steps-tab-{{ $type }}"
+                                        data-command-panel="{{ $type }}" @class(['hidden' => $type !== $buildStepTab])>
+                                        <span id="build_steps_{{ $type }}-label" class="sr-only">{{ $label }} build steps</span>
+                                        @include('environments.partials.command-editor', [
+                                            'name' => 'build_steps_' . $type,
+                                            'field' => "build_steps[{$type}]",
+                                            'value' => old("build_steps.{$type}", $site->buildStepsFor($type)),
+                                            'default' => '',
+                                            'readonly' => false,
+                                        ])
+                                        <x-field-error :messages="$errors->get('build_steps.' . $type)" class="mt-2" />
+                                        <p id="build_steps_{{ $type }}-hint" class="mt-3 flex items-start gap-2 text-xs text-slate-500">
+                                            <iconify-icon icon="lucide:hammer" class="mt-px text-sm text-slate-400"></iconify-icon>
+                                            <span>Runs after the build commands of every {{ Str::lower($label) }} environment, one line at a time from the
+                                                project root. Lines starting with <code class="rounded bg-slate-100 px-1 font-mono">#</code> are comments.
+                                                Leave it empty to add nothing.</span>
+                                        </p>
+                                    </div>
+                                @endforeach
+                            </div>
+
+                            <div data-command-unsaved role="status" aria-live="polite"
+                                class="fixed bottom-6 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-4 rounded-xl bg-slate-900 py-2.5 pl-4 pr-2.5 text-sm text-white shadow-xl shadow-slate-900/30">
+                                <span class="flex items-center gap-2">
+                                    <iconify-icon icon="lucide:circle-alert" class="text-lg text-amber-400"></iconify-icon>
+                                    <span data-command-unsaved-count>1 unsaved change</span>
+                                </span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" data-command-reset
+                                        class="rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 transition-colors hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400">
+                                        Reset
+                                    </button>
+                                    <x-button size="sm" class="!px-4 !text-sm">Save build steps</x-button>
+                                </span>
+                            </div>
+                        </form>
                     </div>
                 </x-card>
                 <x-card id="add-ons" class="scroll-mt-6" title="Add-ons"
@@ -1009,4 +925,6 @@
             </x-slot:extra>
         </x-confirm-modal>
     @endif
+
+    @vite('resources/js/command-editor.js')
 </x-app-layout>

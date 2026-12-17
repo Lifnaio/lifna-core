@@ -81,14 +81,14 @@
                     <span>Runs in: {{ $editor['runsIn'] }}.</span>
                 </p>
 
-                @if ($editor['name'] === 'build_commands' && $siteBuildSteps->isNotEmpty())
+                @if ($editor['name'] === 'build_commands' && $siteBuildSteps !== [])
                     <p class="mt-2 flex items-start gap-2 text-xs text-slate-500" data-site-build-steps>
                         <iconify-icon icon="lucide:list-plus" class="mt-px text-sm text-slate-400"></iconify-icon>
                         <span>
-                            Then {{ $siteBuildSteps->count() }} site-wide {{ Str::plural('step', $siteBuildSteps->count()) }} from
+                            Then {{ count($siteBuildSteps) }} site-wide {{ Str::plural('step', count($siteBuildSteps)) }} for
+                            {{ Str::lower(\App\Models\Site::BUILD_STEP_TYPES[$env->type] ?? $env->type) }} environments from
                             <a href="{{ route('sites.settings', $site->slug) }}#build-commands" class="font-medium text-purple-700 hover:text-purple-800">Site
-                                settings</a>:
-                            {{ $siteBuildSteps->pluck('name')->join(', ') }}.
+                                settings</a>.
                         </span>
                     </p>
                 @endif

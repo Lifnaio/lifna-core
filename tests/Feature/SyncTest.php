@@ -53,20 +53,7 @@ test('code sync runs matching build commands for new branch environments', funct
     $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
     $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test']);
 
-    $site->buildCommands()->create([
-        'name' => 'Compile theme',
-        'command' => 'npm run build',
-        'order' => 10,
-        'enabled' => true,
-        'environments' => ['preview'],
-    ]);
-    $site->buildCommands()->create([
-        'name' => 'Production only',
-        'command' => 'npm run prod',
-        'order' => 20,
-        'enabled' => true,
-        'environments' => ['production'],
-    ]);
+    $site->update(['build_steps' => ['preview' => 'npm run build', 'production' => 'npm run prod']]);
 
     $provisioner = new class extends MockSiteProvisioningService
     {
@@ -91,7 +78,7 @@ test('code sync runs matching build commands for new branch environments', funct
 
     expect($provisioner->commands)->toBe(['npm run build'])
         ->and($action->status)->toBe('success')
-        ->and($action->log)->toContain('Running build command: Compile theme')
+        ->and($action->log)->toContain('Running site-wide build step: npm run build')
         ->and($action->log)->toContain('built npm run build');
 });
 
@@ -101,12 +88,7 @@ test('code sync fails when a build command fails', function (): void {
     $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
     $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test']);
 
-    $site->buildCommands()->create([
-        'name' => 'Compile theme',
-        'command' => 'npm run build',
-        'enabled' => true,
-        'environments' => ['preview'],
-    ]);
+    $site->update(['build_steps' => ['preview' => 'npm run build']]);
 
     app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
     {
@@ -124,10 +106,10 @@ test('code sync fails when a build command fails', function (): void {
 
     $action = $site->actions()->where('type', 'sync')->latest('id')->first();
 
-    expect($preview->fresh()->health_message)->toBe('build command failed: Compile theme')
+    expect($preview->fresh()->health_message)->toBe('site-wide build step failed: npm run build')
         ->and($action->status)->toBe('failed')
         ->and($action->log)->toContain('asset build failed')
-        ->and($action->log)->toContain('FAILED: build command failed: Compile theme');
+        ->and($action->log)->toContain('FAILED: site-wide build step failed: npm run build');
 });
 
 test('code sync gives a clear composer failure summary and retains the full log', function (): void {

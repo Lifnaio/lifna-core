@@ -9,7 +9,7 @@ on:
     # Weekly rebuild picks up PHP and Debian security patches.
     - cron: '17 4 * * 1'
     # Watch for a new PHP release in the official images and publish as soon as it lands.
-    - cron: '7 * * * *'
+    - cron: '11 * * * *'
   workflow_dispatch:
     inputs:
       minimum_php:
@@ -25,7 +25,7 @@ permissions:
 jobs:
   # Compares PHP_VERSION in the image configs, so no layers are pulled every hour.
   check:
-    if: github.event_name == 'schedule' && github.event.schedule == '7 * * * *'
+    if: github.event_name == 'schedule' && github.event.schedule == '11 * * * *'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -94,14 +94,16 @@ jobs:
           for tag in 8.3 8.4 8.5 1.0; do
             docker push "ghcr.io/lifnaio/drupal-runner:${tag}"
           done
-      # Pods only pull a tag they don't have, so Core must name each image by digest for Pods to fetch it.
+      # Core pins these digests by itself; the lines are for overriding it or checking what a Pod runs.
       - name: Digest-pinned references
         run: |
           set -euo pipefail
           {
             echo '### Runner images'
             echo
-            echo 'Set these on Core, then run `php artisan lifna:refresh-runner-containers --recreate`:'
+            echo 'Core picks these up by itself within 10 minutes. Roll out with `php artisan lifna:refresh-runner-containers --recreate --canary=SITE/ENV --stop-on-failure`, or let the nightly rollout do it if it is on.'
+            echo
+            echo 'The images, for reference or to pin by hand:'
             echo
             echo '```'
             for version in 8.3 8.4 8.5; do
@@ -111,7 +113,8 @@ jobs:
               echo "LIFNA_RUNNER_IMAGE_${version/./_}=ghcr.io/lifnaio/drupal-runner:${version}@${ref#*@}"
             done
             echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY" > runner-digests.md
+          } > runner-digests.md
+          tee -a "$GITHUB_STEP_SUMMARY" < runner-digests.md
       # An issue notifies the maintainers by email and in GitHub, which a scheduled run's success does not.
       - name: Open an issue with the new references
         if: needs.check.outputs.behind == 'true'

@@ -203,8 +203,76 @@ test('the servers page shows agent versions, upgrades and pending restarts', fun
     $text = preg_replace('/\s+/', ' ', strip_tags((string) $page->getContent()));
 
     expect($text)->toContain('Agent v0.2.1')
-        ->toContain('upgrading to v0.3.0')
+        ->toContain('Upgrading to v0.3.0')
         ->toContain('Re-enrol once to update to v0.3.0')
         ->toContain('Upgrade to v0.3.0 rolled back')
         ->toContain('Restarts at 04:00 for security updates');
+});
+
+test('a heartbeat queues the upgrade itself, so it works without the scheduler', function (): void {
+    [$server, $secret] = upgradablePod('0.2.1');
+
+    upgradeHeartbeat($this, $server, $secret, [])->assertOk();
+    upgradeHeartbeat($this, $server, $secret, [])->assertOk();
+
+    $job = PodJob::where('server_id', $server->id)->sole();
+    expect($job->params['version'])->toBe('v0.3.0');
+});
+
+test('heartbeats check for upgrades at most every five minutes and not at all when turned off', function (): void {
+    [$server, $secret] = upgradablePod('0.3.0');
+    config(['lifna.pod.agent_version' => 'v0.9.9']);
+    upgradeHeartbeat($this, $server, $secret, [])->assertOk();
+    expect(PodJob::count())->toBe(0);
+
+    config(['lifna.pod.agent_version' => 'v0.3.0', 'lifna.pod.auto_upgrade' => false]);
+    [$other, $otherSecret] = upgradablePod('0.2.1');
+    upgradeHeartbeat($this, $other, $otherSecret, [])->assertOk();
+    expect(PodJob::count())->toBe(0);
+});
+
+test('an upgrade job that failed before the pod could report it is shown on the servers page', function (): void {
+    Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+    $admin = User::factory()->create(['account_type' => 'admin']);
+    $admin->assignRole('admin');
+    [$server] = upgradablePod('0.2.1');
+    app(PodAgentUpgradeService::class)->dispatchDue();
+    PodJob::query()->update(['status' => 'failed', 'error' => 'downloading the release: HTTP 404', 'finished_at' => now()]);
+
+    $page = (string) $this->actingAs($admin)->get(route('admin.servers'))->getContent();
+
+    expect(preg_replace('/\s+/', ' ', strip_tags($page)))->toContain('Upgrade to v0.3.0 failed: downloading the release: HTTP 404');
+});
+
+test('the servers page follows an agent upgrade through its steps until the pod checks in on the new release', function (): void {
+    Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+    $admin = User::factory()->create(['account_type' => 'admin']);
+    $admin->assignRole('admin');
+    [$server] = upgradablePod('0.2.1');
+    app(PodAgentUpgradeService::class)->dispatchDue();
+    $job = PodJob::where('server_id', $server->id)->sole();
+    $text = fn (): string => preg_replace('/\s+/', ' ', strip_tags((string) $this->actingAs($admin)->get(route('admin.servers'))->getContent()));
+
+    expect($text())->toContain('Step 1 of 3 · Queued');
+
+    $job->update(['status' => 'running', 'started_at' => now(), 'progress' => 40]);
+    expect($text())->toContain('Step 2 of 3 · Installing on the Pod · 40%');
+    $this->actingAs($admin)->getJson(route('admin.servers.progress'))->assertOk()
+        ->assertJsonPath('servers.' . $server->slug, fn (string $html): bool => str_contains($html, 'Installing on the Pod'));
+
+    $job->update(['status' => 'succeeded', 'finished_at' => now()]);
+    expect($text())->toContain('Step 3 of 3 · Waiting for check-in');
+
+    $server->update(['pod_version' => '0.3.0']);
+    expect($text())->not->toContain('Waiting for check-in');
+    $this->actingAs($admin)->getJson(route('admin.servers.progress'))->assertOk()->assertExactJson(['servers' => []]);
+});
+
+test('a rolled back upgrade stops showing progress', function (): void {
+    [$server] = upgradablePod('0.2.1');
+    app(PodAgentUpgradeService::class)->dispatchDue();
+    PodJob::where('server_id', $server->id)->update(['status' => 'succeeded', 'finished_at' => now()]);
+    $server->update(['agent_upgrade' => ['version' => 'v0.3.0', 'status' => 'rolled_back', 'error' => 'no check-in', 'finished_at' => now()->getTimestamp()]]);
+
+    expect(app(App\Services\PodAgentProgress::class)->forServers(collect([$server->fresh()]), 'v0.3.0'))->toBeEmpty();
 });

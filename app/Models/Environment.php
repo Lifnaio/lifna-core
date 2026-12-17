@@ -219,9 +219,19 @@ class Environment extends Model
             'health_ok' => ($health['success'] ?? false) === true,
             'health_message' => is_string($health['message'] ?? null) ? $health['message'] : null,
             'last_health_check_at' => now(),
-            // Sticky, so a later outage doesn't send the customer back to the installer.
-            'drupal_installed_at' => $this->drupal_installed_at ?? (($health['drush_status'] ?? false) === true ? now() : null),
         ]);
+
+        if (($health['drush_status'] ?? false) === true) {
+            $this->markDrupalInstalled();
+        }
+    }
+
+    // Sticky, so a later outage doesn't send the customer back to the installer.
+    public function markDrupalInstalled(): void
+    {
+        if ($this->drupal_installed_at === null) {
+            $this->update(['drupal_installed_at' => now()]);
+        }
     }
 
     public function isProduction(): bool

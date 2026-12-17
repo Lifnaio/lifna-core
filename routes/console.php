@@ -61,6 +61,9 @@ Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOver
 // Run Drupal cron on every production environment every 15 minutes
 Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping()->when($usesLocalDocker);
 
+// Put sites back on standard billing when an admin's free plan or discount reaches its end date
+Schedule::command('lifna:expire-billing-deals')->hourlyAt(5)->withoutOverlapping()->onOneServer();
+
 // Email site owners whose trial ends in 7 days, then again 1 day before
 Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlapping();
 
@@ -85,6 +88,8 @@ Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(
 // Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
 Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('lifna:check-pod-alerts')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
+    ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 // Moves Pods to LIFNA_POD_AGENT_VERSION; each Pod restarts only its agent, so sites keep serving.
 Schedule::command('lifna:upgrade-pod-agents')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
     ->when(static fn (): bool => (bool) config('lifna.pod.enabled') && (bool) config('lifna.pod.auto_upgrade'));
@@ -93,3 +98,8 @@ Schedule::command('lifna:autoscale-servers')->hourlyAt(5)->withoutOverlapping()-
 
 // Recover from crashed build workers and remove leftover build workspaces
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
+
+// Opt-in: move environments onto a newly published runner overnight, stopping if the canary or any site comes back unhealthy.
+Schedule::command('lifna:refresh-runner-containers', ['--recreate', '--stop-on-failure', '--canary=' . config()->string('lifna.docker.runner_rollout_canary', '')])
+    ->dailyAt(config()->string('lifna.docker.runner_rollout_at', '03:30'))->withoutOverlapping()->onOneServer()
+    ->when(static fn (): bool => (bool) config('lifna.docker.runner_auto_rollout') && filled(config('lifna.docker.runner_rollout_canary')));

@@ -50,7 +50,7 @@ class PlaceEnvironmentCommand extends Command
 
         if (filled($env->server_path)) {
             if (! $this->option('fresh')) {
-                $this->error('This environment already has a container and data. Moving data between servers is not available yet; use --fresh to start it empty on the new server.');
+                $this->error("This environment already has a container and data. To move it to another Pod with its database and files, run lifna:env-move {$site->slug} {$env->slug} {$server->slug}; use --fresh only to start it empty on the new server.");
 
                 return self::FAILURE;
             }

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Pod;
 use App\Exceptions\PodProtocolException;
 use App\Http\Controllers\Controller;
 use App\Models\Server;
+use App\Services\PodAgentUpgradeService;
 use App\Services\PodEnrolmentService;
 use App\Services\PodJobSigner;
 use Illuminate\Http\JsonResponse;
@@ -14,7 +15,11 @@ use Illuminate\Http\Request;
 
 class PodController extends Controller
 {
-    public function __construct(private readonly PodEnrolmentService $enrolment, private readonly PodJobSigner $signer) {}
+    public function __construct(
+        private readonly PodEnrolmentService $enrolment,
+        private readonly PodJobSigner $signer,
+        private readonly PodAgentUpgradeService $upgrades,
+    ) {}
 
     public function enrol(Request $request): JsonResponse
     {
@@ -66,6 +71,8 @@ class PodController extends Controller
             'reboot_required' => (bool) ($validated['reboot_required'] ?? false),
             'agent_upgrade' => $validated['agent_upgrade'] ?? null,
         ]);
+
+        $this->upgrades->checkFromHeartbeat($server->fresh() ?? $server);
 
         return response()->json([
             'status' => 'ok',

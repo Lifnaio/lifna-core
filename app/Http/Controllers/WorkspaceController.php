@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Team;
+use App\Services\BillingDealResolver;
 use App\Services\CurrentTeam;
 use App\Services\LivePlanSubscriptionService;
 use App\Services\WorkspaceBillingService;
@@ -42,7 +43,7 @@ class WorkspaceController extends Controller
         ]);
     }
 
-    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan): View
+    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals): View
     {
         $user = $this->signedInUser($request);
         // Cashier bills the person who owns each site, so this page is about their own subscription, across every team.
@@ -58,6 +59,7 @@ class WorkspaceController extends Controller
             'invoices' => $billing->invoices($user),
             'subscribed' => $user->subscribed('default'),
             'billableSites' => $livePlan->billableSiteCount($user),
+            'deals' => $deals->summaryFor($user),
             'portalAvailable' => filled(config('cashier.secret')),
         ]);
     }

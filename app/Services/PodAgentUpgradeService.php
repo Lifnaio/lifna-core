@@ -155,6 +155,42 @@ class PodAgentUpgradeService
     }
 
     /**
+     * Checks one Pod from its own heartbeat, so upgrades don't depend on the scheduler running.
+     * At most once every five minutes per Pod, and never lets a failure reach the heartbeat.
+     */
+    public function checkFromHeartbeat(Server $server): void
+    {
+        if (! config('lifna.pod.auto_upgrade') || ! Cache::add('lifna.pod.upgrade_check.' . $server->id, true, now()->addMinutes(5))) {
+            return;
+        }
+        try {
+            $target = $this->targetVersion();
+            if ($target === null || ! $this->isBehind($server, $target) || $this->blocker($server, $target, false) !== null) {
+                return;
+            }
+            $sums = $this->checksums($target);
+            if ($sums !== []) {
+                $this->dispatch($server, $target, $sums);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Pod agent upgrade check failed', ['server' => $server->slug, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /** Why the last upgrade to the target release didn't get through, when it failed before the Pod could report it. */
+    public function lastJobFailure(Server $server, string $target): ?string
+    {
+        $job = PodJob::where('server_id', $server->id)->where('operation', self::OPERATION)
+            ->where('idempotency_key', 'like', $this->keyPrefix($target) . '%')
+            ->latest('id')->first();
+        if (! $job instanceof PodJob || ! in_array($job->status, ['failed', 'lost', 'timed_out', 'cancelled'], true)) {
+            return null;
+        }
+
+        return $job->error ?? $job->status;
+    }
+
+    /**
      * The upgrade job in flight for each Pod, keyed by server id.
      *
      * @return Collection<int, PodJob>
