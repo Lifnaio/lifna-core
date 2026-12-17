@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\ReleaseArtifactException;
-use App\Models\BuildCommand;
 use App\Models\Release;
 use App\Models\Site;
 use FilesystemIterator;
@@ -78,8 +77,8 @@ class ReleaseBuilder
                 }
             }
 
-            foreach ($this->buildCommands($site, $environmentType) as $command) {
-                $this->step($release, "Compiling assets: {$command->name}", fn (): array => $this->runInContainer($release, $image, $command->command), $secrets);
+            foreach (EnvironmentCommandService::lines($site->buildStepsFor($environmentType)) as $line) {
+                $this->step($release, 'Site-wide build step: $ ' . $line, fn (): array => $this->runInContainer($release, $image, $line), $secrets);
             }
 
             $this->step($release, 'Running validation', fn (): array => $this->runInContainer(
@@ -437,17 +436,6 @@ class ReleaseBuilder
         }
 
         return array_values(array_unique(array_filter($ids, fn (string $uid): bool => preg_match('/^[0-9a-z]{26}$/', $uid) === 1)));
-    }
-
-    /** @return iterable<BuildCommand> */
-    private function buildCommands(Site $site, string $environmentType): iterable
-    {
-        return BuildCommand::query()
-            ->where('site_id', $site->id)
-            ->where('enabled', true)
-            ->orderBy('order')
-            ->get()
-            ->filter(fn (BuildCommand $command): bool => $command->appliesToEnvironment($environmentType));
     }
 
     private function repositoryToken(Site $site): ?string

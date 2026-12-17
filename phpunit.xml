@@ -28,6 +28,7 @@
         <env name="LIFNA_PROVISIONING_DRIVER" value="mock" force="true"/>
         <env name="LIFNA_GITHUB_PREVIEW_STATUS" value="false" force="true"/>
         <env name="LIFNA_POD_AUTO_UPGRADE" value="false" force="true"/>
+        <env name="LIFNA_RUNNER_RESOLVE_DIGESTS" value="false" force="true"/>
         <env name="LIFNA_DOMAIN" value="lifna.test" force="true"/>
         <env name="LIFNA_EXCHANGE_RATES_URL" value="" force="true"/>
         <env name="LIFNA_POD_AGENT_RELEASE_URL" value="" force="true"/>

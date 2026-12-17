@@ -58,6 +58,13 @@ function setUpEditor(root, onChange) {
             })
             .join('');
 
+        const count = document.querySelector(`[data-command-tab-count="${root.closest('[data-command-panel]')?.dataset.commandPanel}"]`);
+        if (count) {
+            const runnable = lines.filter(line => line.trim() !== '' && !line.trim().startsWith('#')).length;
+            count.textContent = runnable;
+            count.classList.toggle('hidden', runnable === 0);
+        }
+
         const isDefault = textarea.value.replace(/\s+$/gm, '').trim() === fallback;
         restore?.classList.toggle('hidden', isDefault || textarea.readOnly);
         if (badge) {
@@ -102,7 +109,34 @@ function setUpEditor(root, onChange) {
     };
 }
 
+function setUpTabs(container) {
+    const tabs = Array.from(container.querySelectorAll('[data-command-tab]'));
+    const select = tab => {
+        tabs.forEach(other => {
+            const selected = other === tab;
+            other.setAttribute('aria-selected', selected ? 'true' : 'false');
+            other.tabIndex = selected ? 0 : -1;
+            container.querySelector(`[data-command-panel="${other.dataset.commandTab}"]`)?.classList.toggle('hidden', !selected);
+        });
+    };
+
+    tabs.forEach((tab, i) => {
+        tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+        tab.addEventListener('click', () => select(tab));
+        tab.addEventListener('keydown', event => {
+            const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+            if (step) {
+                event.preventDefault();
+                const next = tabs[(i + step + tabs.length) % tabs.length];
+                select(next);
+                next.focus();
+            }
+        });
+    });
+}
+
 export function setUpCommandEditors(form) {
+    form.querySelectorAll('[data-command-tabs]').forEach(setUpTabs);
     const bar = form.querySelector('[data-command-unsaved]');
     const count = form.querySelector('[data-command-unsaved-count]');
     let submitting = false;

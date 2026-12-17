@@ -236,6 +236,10 @@ web_environment:
   - LIFNA_RUNNER_IMAGE_8_3=ghcr.io/lifnaio/drupal-runner:8.3
   - LIFNA_RUNNER_IMAGE_8_4=ghcr.io/lifnaio/drupal-runner:8.4
   - LIFNA_RUNNER_IMAGE_8_5=ghcr.io/lifnaio/drupal-runner:8.5
+  - LIFNA_RUNNER_RESOLVE_DIGESTS=true
+  - LIFNA_RUNNER_AUTO_ROLLOUT=false
+  - LIFNA_RUNNER_ROLLOUT_CANARY=
+  - LIFNA_RUNNER_ROLLOUT_AT=03:30
   - LIFNA_MARIADB_IMAGE=mariadb:11
   - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1
   - LIFNA_MEILISEARCH_MEMORY=512m

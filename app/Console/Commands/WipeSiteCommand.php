@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Site;
 use App\Services\SiteProvisioningService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Hard-deletes a site, all its environments, backups, deployments, and supporting
@@ -42,7 +43,7 @@ class WipeSiteCommand extends Command
         $site->pilotTasks()->delete();
         $site->usageRecords()->forceDelete();
         $site->deletionRequests()->forceDelete();
-        $site->buildCommands()->forceDelete();
+        DB::table('build_commands')->where('site_id', $site->id)->delete();
         $site->forceDelete();
 
         $this->info("Done. Site \"{$slug}\" fully removed.");

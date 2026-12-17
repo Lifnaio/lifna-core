@@ -37,6 +37,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         private readonly TenantGitMirror $mirror,
         private readonly GitHubService $github,
         private readonly PodDns $dns,
+        private readonly RunnerImageResolver $images,
     ) {}
 
     public function provisionSite(Site $site): bool
@@ -52,7 +53,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         if ($refusal === null && ! $server->hasCapabilities(array_values(array_diff($this->requiredCapabilitiesFor($site), [self::ENSURE])))) {
             $refusal = "Pod {$server->name} needs an agent update to host this site. Re-run the Pod installer, then retry.";
         }
-        $spec = $this->spec->runtimeSpec($site, $env);
+        $spec = $this->podSpec($site, $env);
         foreach ($spec['env'] as $key => $value) {
             if ($refusal === null && preg_match('/[\r\n\0]/', $value) === 1) {
                 $refusal = "Environment variable {$key} has a multi-line value, which Pods do not support yet.";
@@ -524,7 +525,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
         $container = $this->containerNameFor($env);
-        $image = $this->spec->runnerImageFor($env);
+        $image = $this->images->resolve($this->spec->runnerImageFor($env));
         $run = $this->runner->run($this->serverOf($env), 'environment.health', ['container' => $container], $env, 60);
         if (! $run['success']) {
             return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect {$container}: " . $run['error']];
@@ -661,6 +662,19 @@ class PodSiteProvisioningService extends SiteProvisioningService
             : ['success' => false, 'output' => (string) $run['error'], 'exit_code' => 1];
     }
 
+    /**
+     * The runtime spec with the runner pinned by digest, so the Pod fetches the build Core means.
+     *
+     * @return array{container: string, volume: string, image: string, url: string, labels: array<string, string>, env: array<string, string>}
+     */
+    private function podSpec(Site $site, Environment $env): array
+    {
+        $spec = $this->spec->runtimeSpec($site, $env);
+        $spec['image'] = $this->images->resolve($spec['image']);
+
+        return $spec;
+    }
+
     private function siteOf(Environment $env): Site
     {
         $site = $env->site;
@@ -783,7 +797,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         if (blank($site->git_remote_url)) {
             return ['success' => false, 'output' => 'This site has no git remote configured.', 'exit_code' => 1];
         }
-        $spec = $this->spec->runtimeSpec($site, $env);
+        $spec = $this->podSpec($site, $env);
         $run = $this->runner->run($this->serverOf($env), 'git.fetch', [
             'site' => $site->slug,
             'volume' => $this->mirror->volumeFor($spec['volume']),
@@ -813,7 +827,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         if (blank($token)) {
             return ['success' => false, 'output' => 'No git credential can push to this repository. Reconnect it and retry.', 'exit_code' => 1];
         }
-        $spec = $this->spec->runtimeSpec($site, $env);
+        $spec = $this->podSpec($site, $env);
         $run = $this->runner->run($server, 'git.push', [
             'site' => $site->slug,
             'volume' => $spec['volume'],

@@ -27,19 +27,12 @@ class BuildCommandRunner
             ];
         }
 
-        /** @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\BuildCommand> $buildCommands */
-        $buildCommands = $site->buildCommands()->where('enabled', true)->get();
+        foreach (EnvironmentCommandService::lines($site->buildStepsFor($env->type)) as $line) {
+            $appendLog('Running site-wide build step: ' . $line);
+            $progress?->__invoke("build: {$line}");
 
-        foreach ($buildCommands as $cmd) {
-            if (! $cmd->appliesToEnvironment($env->type)) {
-                continue;
-            }
-
-            $appendLog("Running build command: {$cmd->name}");
-            $progress?->__invoke("build: {$cmd->name}");
-
-            $result = $this->provisioner->runBuildCommand($env, $cmd->command);
-            $steps[] = ['step' => "build:{$cmd->name}", 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
+            $result = $this->provisioner->runBuildCommand($env, $line);
+            $steps[] = ['step' => "build:{$line}", 'status' => $result['success'] ? 'ok' : 'failed', 'output' => $result['output']];
 
             if (trim((string) $result['output']) !== '') {
                 $appendLog((string) $result['output']);
@@ -48,7 +41,7 @@ class BuildCommandRunner
             if (! $result['success']) {
                 return [
                     'success' => false,
-                    'reason' => "build command failed: {$cmd->name}",
+                    'reason' => 'site-wide build step failed: ' . mb_strimwidth($line, 0, 120, '…'),
                     'steps' => $steps,
                 ];
             }
