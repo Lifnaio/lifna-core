@@ -40,8 +40,11 @@ class RunnerRolloutService
     public function pendingRequest(): ?array
     {
         $request = Cache::get(self::REQUEST_KEY);
+        if (! is_array($request) || ! is_string($request['user'] ?? null) || ! is_string($request['at'] ?? null)) {
+            return null;
+        }
 
-        return is_array($request) ? ['user' => (string) $request['user'], 'at' => Carbon::parse($request['at'])] : null;
+        return ['user' => $request['user'], 'at' => Carbon::parse($request['at'])];
     }
 
     public function takeRequest(): void
@@ -76,9 +79,10 @@ class RunnerRolloutService
     public function lastResult(): ?array
     {
         $last = Cache::get(self::LAST_KEY);
+        if (! is_array($last) || ! is_string($last['summary'] ?? null) || ! is_string($last['details'] ?? null) || ! is_string($last['at'] ?? null)) {
+            return null;
+        }
 
-        return is_array($last)
-            ? ['ok' => (bool) $last['ok'], 'summary' => (string) $last['summary'], 'details' => (string) $last['details'], 'at' => Carbon::parse($last['at'])]
-            : null;
+        return ['ok' => ($last['ok'] ?? false) === true, 'summary' => $last['summary'], 'details' => $last['details'], 'at' => Carbon::parse($last['at'])];
     }
 }

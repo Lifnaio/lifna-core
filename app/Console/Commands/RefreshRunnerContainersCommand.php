@@ -68,8 +68,10 @@ class RefreshRunnerContainersCommand extends Command
         }
 
         // Test environments go first, so a runner that breaks sites stops on one before any live site restarts.
-        [$production, $others] = $query->orderBy('id')->get()->partition(fn (Environment $env): bool => $env->isProduction());
-        $envs = $others->concat($production)->values();
+        $all = $query->orderBy('id')->get();
+        $envs = $all->reject(fn (Environment $env): bool => $env->isProduction())
+            ->concat($all->filter(fn (Environment $env): bool => $env->isProduction()))
+            ->values();
         $stopOnFailure = (bool) $this->option('stop-on-failure');
         $busy = $this->environmentsInPilotRuns();
 
@@ -147,7 +149,7 @@ class RefreshRunnerContainersCommand extends Command
             ->whereNotNull('environment_id')
             ->whereIn('state', array_map(fn (PilotTaskState $state): string => $state->value, $working))
             ->pluck('environment_id')
-            ->map(fn ($id): int => (int) $id);
+            ->map(fn (mixed $id): int => is_numeric($id) ? (int) $id : 0);
     }
 
     private function label(Environment $env): string
