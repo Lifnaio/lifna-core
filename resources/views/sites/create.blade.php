@@ -93,12 +93,15 @@
                 <x-card title="GitHub repository" subtitle="Choose the repository Lifna should import.">
                     @if ($githubConnected)
                         <label for="github_repository_search" class="mb-1 block text-sm font-medium text-slate-700">Repository</label>
-                        <div class="relative" data-repo-picker>
-                            <iconify-icon class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                                icon="lucide:search"></iconify-icon>
-                            <input type="text" id="github_repository_search" role="combobox" aria-expanded="false" aria-controls="github_repository_list"
-                                aria-autocomplete="list" autocomplete="off" placeholder="Search your repositories" value="{{ $selectedGithubRepository }}"
-                                class="{{ $inputClass }} pl-9">
+                        <div data-repo-picker>
+                            {{-- The icon is centred on this wrapper, so it must hold only the input, not the list below it. --}}
+                            <div class="relative">
+                                <iconify-icon class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                    icon="lucide:search"></iconify-icon>
+                                <input type="text" id="github_repository_search" role="combobox" aria-expanded="false" aria-controls="github_repository_list"
+                                    aria-autocomplete="list" autocomplete="off" placeholder="Search your repositories" value="{{ $selectedGithubRepository }}"
+                                    class="{{ $inputClass }} pl-9">
+                            </div>
                             <ul id="github_repository_list" role="listbox"
                                 class="mt-1 hidden max-h-72 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-sm">
                                 @foreach ($githubRepositories as $repo)
