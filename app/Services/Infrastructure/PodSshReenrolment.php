@@ -44,7 +44,7 @@ class PodSshReenrolment
      */
     public function progress(Server $server): ?string
     {
-        $state = Cache::get($this->flag($server));
+        $state = $this->state($server);
         if ($state === null) {
             return null;
         }
@@ -58,6 +58,18 @@ class PodSshReenrolment
         $queued = is_int($state['queued_at'] ?? null) ? $state['queued_at'] : 0;
 
         return now()->getTimestamp() - $queued > 120 ? 'Waiting for a queue worker to pick this up' : 'Re-enrolling…';
+    }
+
+    /**
+     * The raw re-enrol flag: ['queued_at' => ts] until a worker picks it up, then ['started_at' => ts].
+     *
+     * @return array<mixed>|true|null
+     */
+    public function state(Server $server): array|bool|null
+    {
+        $state = Cache::get($this->flag($server));
+
+        return is_array($state) ? $state : ($state === null ? null : true);
     }
 
     public function markQueued(Server $server): void
@@ -76,7 +88,11 @@ class PodSshReenrolment
             }
             // pipefail: a failed download piped into bash would otherwise look like success.
             $command = 'set -o pipefail; ' . $this->hosts->joinCommand($server);
-            $result = $this->ssh->run((string) $server->public_ipv4, Crypt::decryptString($this->keys->current()->private_key), $command, self::TIMEOUT_SECONDS);
+            // Trust on first use: the join command carries an enrolment token, so a server that swapped its key must not get it.
+            $result = $this->ssh->run((string) $server->public_ipv4, Crypt::decryptString($this->keys->current()->private_key), $command, self::TIMEOUT_SECONDS, $server->ssh_host_key);
+            if ($server->ssh_host_key === null) {
+                $server->update(['ssh_host_key' => $result['host_key']]);
+            }
             Log::info('Pod re-enrolled over SSH', ['server' => $server->slug, 'exit' => $result['exit'], 'host_key' => $result['host_key']]);
             if ($result['exit'] !== 0) {
                 throw new ServerProviderException('The installer exited with ' . $result['exit'] . ': ' . $this->tail($result['output']));

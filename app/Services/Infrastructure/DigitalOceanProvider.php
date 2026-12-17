@@ -63,21 +63,13 @@ class DigitalOceanProvider implements ServerProvider
     /** The team's "lifna-pods" firewall, created on first use and applied by tag: SSH, HTTP, HTTPS and ping in, everything out. */
     private function ensureFirewall(): void
     {
-        $found = $this->client()->get('/firewalls', ['per_page' => 200]);
-        $this->assertOk($found, 'look up the Pod firewall');
-        foreach ((array) $found->json('firewalls', []) as $firewall) {
-            if (is_array($firewall) && ($firewall['name'] ?? null) === PodFirewall::NAME) {
-                return;
-            }
-        }
-
         $everywhere = ['addresses' => ['0.0.0.0/0', '::/0']];
         $inbound = array_map(fn (array $rule): array => [
             'protocol' => $rule['protocol'],
             ...($rule['port'] !== null ? ['ports' => $rule['port']] : []),
             'sources' => ['addresses' => $rule['sources']],
         ], PodFirewall::inbound());
-        $this->assertOk($this->client()->post('/firewalls', [
+        $body = [
             'name' => PodFirewall::NAME,
             'tags' => ['lifna-pod'],
             'inbound_rules' => $inbound,
@@ -86,7 +78,20 @@ class DigitalOceanProvider implements ServerProvider
                 ['protocol' => 'udp', 'ports' => 'all', 'destinations' => $everywhere],
                 ['protocol' => 'icmp', 'destinations' => $everywhere],
             ],
-        ]), 'create the Pod firewall');
+        ];
+
+        $found = $this->client()->get('/firewalls', ['per_page' => 200]);
+        $this->assertOk($found, 'look up the Pod firewall');
+        foreach ((array) $found->json('firewalls', []) as $firewall) {
+            if (is_array($firewall) && ($firewall['name'] ?? null) === PodFirewall::NAME && is_string($firewall['id'] ?? null)) {
+                // Shared by every Pod, so a narrowed LIFNA_POD_SSH_SOURCES reaches existing droplets too.
+                $this->assertOk($this->client()->put('/firewalls/' . $firewall['id'], $body), 'update the Pod firewall rules');
+
+                return;
+            }
+        }
+
+        $this->assertOk($this->client()->post('/firewalls', $body), 'create the Pod firewall');
     }
 
     /** Adds an SSH key to the DigitalOcean team if it isn't there yet, and returns its fingerprint. */

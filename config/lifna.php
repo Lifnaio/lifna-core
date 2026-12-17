@@ -280,10 +280,16 @@ return [
         // Pods serve environments publicly through their own Traefik once an ACME email is set.
         'router_image' => env('LIFNA_POD_ROUTER_IMAGE', 'traefik:v3.6'),
         'acme_email' => env('LIFNA_POD_ACME_EMAIL'),
+        // Who may reach Pods on SSH through the provider firewall Lifna creates; comma-separated CIDRs.
+        // Applied to the existing firewall the next time Lifna creates a server.
+        'ssh_sources' => env('LIFNA_POD_SSH_SOURCES', '0.0.0.0/0,::/0'),
+        // Memory cap for each environment container (e.g. 2g), so one site can't starve the others on a Pod. Empty for none.
+        'environment_memory' => env('LIFNA_POD_ENVIRONMENT_MEMORY', '2g'),
+        // Admins (and a dedicated server's owner) are emailed when a Pod goes offline or passes these.
+        'alert_disk_percent' => (int) env('LIFNA_POD_ALERT_DISK_PERCENT', 85),
+        'alert_memory_percent' => (int) env('LIFNA_POD_ALERT_MEMORY_PERCENT', 90),
         // "bunny" makes Lifna add each environment's hostname to Bunny DNS, pointing at its Pod, and remove it again.
         // Uses LIFNA_BUNNY_API_KEY; the domain's zone must be hosted in Bunny DNS.
-        // Who may reach Pods on SSH through the provider firewall Lifna creates; comma-separated CIDRs.
-        'ssh_sources' => env('LIFNA_POD_SSH_SOURCES', '0.0.0.0/0,::/0'),
         'dns' => env('LIFNA_POD_DNS', 'none'),
         // Domain for sites that run on Pods, e.g. lifna.site, so they can move off LIFNA_DOMAIN while older
         // hosts keep it. Empty means Pod sites use LIFNA_DOMAIN too.

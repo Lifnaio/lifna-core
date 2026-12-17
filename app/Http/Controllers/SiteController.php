@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ProvisionSiteJob;
+use App\Jobs\RefreshDrupalInstallStateJob;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
@@ -12,6 +13,7 @@ use App\Services\BillingService;
 use App\Services\CurrentTeam;
 use App\Services\DomainVerifier;
 use App\Services\EnvFileParser;
+use App\Services\EnvironmentMoveService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
@@ -239,7 +241,7 @@ class SiteController extends Controller
             ->with('success', 'Site is being provisioned. This usually takes 1-2 minutes.');
     }
 
-    public function show(string $slug)
+    public function show(string $slug, EnvironmentMoveService $moves)
     {
         $site = $this->getSiteForUser($slug);
 
@@ -252,6 +254,8 @@ class SiteController extends Controller
             'currentUsage',
             'pilotTasks' => fn ($q) => $q->with('finding')->latest()->take(3),
         ]);
+
+        $this->refreshInstallStateIfStale($site);
 
         $branches = [];
         if ($site->git_provider === 'github') {
@@ -292,10 +296,13 @@ class SiteController extends Controller
 
         $this->allowCardCheckoutRedirect($site);
 
+        $user = $this->signedInUser(request());
+
         return view('sites.show', [
             'site' => $site,
             'branches' => $branches,
-            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
+            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $user),
+            'podHosting' => $user->isAdmin() ? $moves->hostingOverview($site) : null,
         ]);
     }
 
@@ -1019,5 +1026,23 @@ class SiteController extends Controller
         $this->authorize('view', $site);
 
         return $site;
+    }
+
+    // The installer panel waits on drupal_installed_at; a check from here means it clears without waiting on the scheduler.
+    private function refreshInstallStateIfStale(Site $site): void
+    {
+        $prod = $site->environments->firstWhere('type', 'production');
+        if (! $prod instanceof Environment || $prod->status !== 'active' || $prod->drupal_installed_at !== null) {
+            return;
+        }
+        if ($prod->server_id === null && blank($prod->server_path)) {
+            return;
+        }
+        $checkedAt = $prod->last_health_check_at;
+        if ($checkedAt instanceof \Illuminate\Support\Carbon && $checkedAt->gt(now()->subMinutes(5))) {
+            return;
+        }
+
+        RefreshDrupalInstallStateJob::dispatch($prod);
     }
 }
