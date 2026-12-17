@@ -96,11 +96,11 @@ test('a re-enrol over ssh shows its steps, and the check-in step until the pod r
 
     app()->instance(SshRunner::class, new class extends FakeSshRunner
     {
-        public function run(string $host, string $privateKey, string $command, int $timeoutSeconds): array
+        public function run(string $host, string $privateKey, string $command, int $timeoutSeconds, ?string $expectedHostKey = null): array
         {
             expect(app(PodSshReenrolment::class)->state(Server::sole()))->toHaveKey('started_at');
 
-            return parent::run($host, $privateKey, $command, $timeoutSeconds);
+            return parent::run($host, $privateKey, $command, $timeoutSeconds, $expectedHostKey);
         }
     });
     app(PodSshReenrolment::class)->run($server);
