@@ -320,3 +320,46 @@ test('only admins can get a join command', function (): void {
 
     $this->actingAs(User::factory()->create())->post(route('admin.servers.join-command', $server))->assertForbidden();
 });
+
+test('admins can open a pod\'s cpu, memory and disk graphs over 24 hours, 7 days or 30 days', function (): void {
+    $this->travelTo(Illuminate\Support\Carbon::parse('2026-12-17 14:03:00', 'UTC'));
+    $pod = Server::factory()->create([
+        'name' => 'Production 1', 'provider' => 'hetzner', 'status' => 'active', 'last_heartbeat_at' => now(),
+        'capacity' => ['cpu_cores' => 4, 'load_1m' => 1, 'memory_bytes' => 100, 'memory_used_bytes' => 25, 'disk_bytes' => 200, 'disk_used_bytes' => 50, 'containers' => 3],
+    ]);
+    foreach ([[50, 20, 30, 40], [30, 60, 40, 41], [10, 70, 50, 42]] as [$minutesAgo, $cpu, $memory, $disk]) {
+        $pod->usageSamples()->create(['recorded_at' => now()->subMinutes($minutesAgo), 'cpu_cores' => 4, 'load_1m' => $cpu / 25, 'cpu_percent' => $cpu, 'memory_percent' => $memory, 'disk_percent' => $disk]);
+    }
+
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertSee('Show graphs')->assertSee(route('admin.servers.usage', $pod), false);
+
+    $page = $this->actingAs($this->admin)->get(route('admin.servers.usage', $pod))->assertOk()->assertViewHas('range', '24h');
+    $points = $page->viewData('points');
+    $text = preg_replace('/\s+/', ' ', strip_tags((string) $page->getContent()));
+    expect($points)->toHaveCount(144)
+        ->and(array_slice(array_column($points, 'cpu'), -6))->toBe([20, null, 60, null, 70, null])
+        ->and($text)->toContain('Resources last 24 hours')->toContain('CPU Load across 4 cores')->toContain('Now 70%')->toContain('Peak 70%')
+        ->toContain('Disk Now 42% Peak 42%');
+
+    expect($this->actingAs($this->admin)->get(route('admin.servers.usage', [$pod, 'range' => '7d']))->viewData('points'))->toHaveCount(168);
+    $month = $this->actingAs($this->admin)->get(route('admin.servers.usage', [$pod, 'range' => '30d']))->viewData('points');
+    expect($month)->toHaveCount(120)
+        ->and(end($month))->toMatchArray(['cpu' => 50, 'memory' => 40, 'disk' => 42]);
+    $this->actingAs($this->admin)->get(route('admin.servers.usage', [$pod, 'range' => 'forever']))->assertViewHas('range', '24h');
+});
+
+test('a pod with no readings in the range says so instead of drawing an empty graph', function (): void {
+    $pod = Server::factory()->create(['provider' => 'hetzner', 'status' => 'active', 'last_heartbeat_at' => now()]);
+    $pod->usageSamples()->create(['recorded_at' => now()->subDays(3), 'cpu_cores' => 2, 'load_1m' => 0, 'cpu_percent' => 5, 'memory_percent' => 5, 'disk_percent' => 5]);
+
+    $this->actingAs($this->admin)->get(route('admin.servers.usage', $pod))->assertOk()->assertSee('No readings in this range')->assertDontSee('<canvas', false);
+    $this->actingAs($this->admin)->get(route('admin.servers.usage', [$pod, 'range' => '7d']))->assertDontSee('No readings in this range')->assertSee('<canvas', false);
+});
+
+test('only admins can read pod graphs and agent progress', function (): void {
+    $pod = Server::factory()->create(['provider' => 'hetzner', 'status' => 'active']);
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get(route('admin.servers.usage', $pod))->assertForbidden();
+    $this->actingAs($user)->getJson(route('admin.servers.progress'))->assertForbidden();
+});

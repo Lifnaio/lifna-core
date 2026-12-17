@@ -69,6 +69,33 @@ test('update agent queues a re-enrol over ssh for a server lifna created', funct
     Queue::assertPushed(ReenrolPodOverSshJob::class, 1);
 });
 
+test('a re-enrol over ssh shows its steps, and the check-in step until the pod reports the new release', function (): void {
+    Queue::fake();
+    $server = sshPod();
+    $reenrolment = app(PodSshReenrolment::class);
+    $text = fn (): string => preg_replace('/\s+/', ' ', strip_tags((string) $this->actingAs($this->admin)->get(route('admin.servers'))->getContent()));
+
+    $reenrolment->markQueued($server);
+    expect($text())->toContain('Upgrading to v0.3.0')->toContain('Step 1 of 3 · Queued');
+
+    app()->instance(SshRunner::class, new class extends FakeSshRunner
+    {
+        public function run(string $host, string $privateKey, string $command, int $timeoutSeconds): array
+        {
+            expect(app(PodSshReenrolment::class)->progress(Server::sole()))->toMatchArray(['stage' => 'installing']);
+
+            return parent::run($host, $privateKey, $command, $timeoutSeconds);
+        }
+    });
+    app(PodSshReenrolment::class)->run($server);
+
+    expect($reenrolment->running($server))->toBeFalse()
+        ->and($text())->toContain('Step 3 of 3 · Waiting for check-in');
+
+    $server->update(['pod_version' => 'v0.3.0']);
+    expect($text())->not->toContain('Waiting for check-in');
+});
+
 test('the job runs the join command as root with lifna\'s key and records success', function (): void {
     $runner = new FakeSshRunner;
     app()->instance(SshRunner::class, $runner);

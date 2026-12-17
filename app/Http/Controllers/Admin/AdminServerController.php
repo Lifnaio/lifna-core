@@ -13,7 +13,10 @@ use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\PodSshReenrolment;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
+use App\Services\PodAgentProgress;
 use App\Services\PodAgentUpgradeService;
+use App\Services\ServerUsageService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,7 +26,7 @@ use Illuminate\View\View;
 
 class AdminServerController extends Controller
 {
-    public function index(PodHostService $hosts, PlatformSshKeyService $keys, PodAgentUpgradeService $upgrades, PodSshReenrolment $reenrolment): View
+    public function index(PodHostService $hosts, PlatformSshKeyService $keys, PodAgentUpgradeService $upgrades, PodSshReenrolment $reenrolment, PodAgentProgress $progress): View
     {
         $servers = Server::where('provider', '!=', 'local')
             ->where('status', '!=', 'revoked')
@@ -42,6 +45,7 @@ class AdminServerController extends Controller
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
             'agentTarget' => $agentTarget,
             'upgrading' => $upgrades->inFlight(),
+            'progress' => $progress->forServers($servers, $agentTarget),
             'sshReenrol' => $reenrolment,
             // Agents before automatic upgrades only move to a new release when the installer runs again.
             'needsReenrol' => $agentTarget === null ? collect() : $servers
@@ -49,6 +53,31 @@ class AdminServerController extends Controller
                 ->keyBy('id'),
             'sshKey' => $keys->current(),
             'operatorKeys' => OperatorSshKey::with('addedBy')->orderBy('name')->get(),
+        ]);
+    }
+
+    /** Re-rendered progress for each Pod whose agent is being updated, polled while any is. */
+    public function progress(PodAgentUpgradeService $upgrades, PodAgentProgress $progress): JsonResponse
+    {
+        $servers = Server::where('provider', '!=', 'local')->where('status', '!=', 'revoked')->get();
+        $target = $servers->isEmpty() ? null : $upgrades->targetVersion();
+
+        return response()->json([
+            'servers' => $progress->forServers($servers, $target)
+                ->mapWithKeys(fn (array $item, int $id): array => [
+                    (string) $servers->find($id)?->slug => view('admin.servers._agent-progress', ['progress' => $item])->render(),
+                ]),
+        ]);
+    }
+
+    public function usage(Request $request, Server $server, ServerUsageService $usage): View
+    {
+        $range = array_key_exists($request->string('range')->toString(), ServerUsageService::RANGES) ? $request->string('range')->toString() : '24h';
+
+        return view('admin.servers._usage', [
+            'server' => $server,
+            'range' => $range,
+            'points' => $usage->history($server, $range),
         ]);
     }
 

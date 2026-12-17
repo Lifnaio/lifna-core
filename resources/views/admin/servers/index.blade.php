@@ -134,9 +134,7 @@
                                                 @php($lastUpgrade = $server->agent_upgrade)
                                                 <p class="mt-1 text-xs text-slate-500" data-agent-version>
                                                     Agent {{ str_starts_with($server->pod_version, 'v') ? '' : 'v' }}{{ $server->pod_version }}
-                                                    @if ($upgrading->has($server->id))
-                                                        <span class="text-purple-700">· upgrading to
-                                                            {{ $upgrading->get($server->id)->params['version'] ?? 'a new release' }}</span>
+                                                    @if ($progress->has($server->id))
                                                     @elseif ($needsReenrol->has($server->id))
                                                         <span class="text-amber-700" title="Agents before v0.3.0 can't upgrade themselves">·
                                                             {{ $sshReenrol->canRun($server) ? 'Update agent' : 'Re-enrol' }} once to
@@ -146,7 +144,8 @@
                                                 @if (is_array($lastUpgrade) &&
                                                         in_array($lastUpgrade['status'] ?? '', ['failed', 'rolled_back'], true) &&
                                                         $agentTarget === ($lastUpgrade['version'] ?? null) &&
-                                                        !$upgrading->has($server->id))
+                                                        !$upgrading->has($server->id) &&
+                                                        !$progress->has($server->id))
                                                     <p class="mt-1 max-w-xs text-xs text-red-700" title="{{ $lastUpgrade['error'] ?? '' }}"
                                                         data-agent-upgrade-failed>
                                                         {{ ($lastUpgrade['via'] ?? null) === 'ssh' ? 'Re-enrol over SSH to' : 'Upgrade to' }}
@@ -155,6 +154,11 @@
                                                     </p>
                                                 @endif
                                             @endif
+                                            <div data-agent-progress="{{ $server->slug }}">
+                                                @if ($progress->has($server->id))
+                                                    @include('admin.servers._agent-progress', ['progress' => $progress->get($server->id)])
+                                                @endif
+                                            </div>
                                             @if ($server->reboot_required)
                                                 <p class="mt-1 text-xs text-amber-700" data-reboot-pending>
                                                     <iconify-icon icon="lucide:rotate-cw" class="align-[-2px]"></iconify-icon> Restarts at 04:00 for security
@@ -168,6 +172,14 @@
                                                 <p>Memory {{ $server->usagePercent('memory') ?? '?' }}% · Disk {{ $server->usagePercent('disk') ?? '?' }}%</p>
                                             @else
                                                 <span class="text-slate-400">—</span>
+                                            @endif
+                                            @if ($server->last_heartbeat_at)
+                                                <button type="button" data-usage-toggle="{{ $server->slug }}" aria-expanded="false"
+                                                    aria-controls="usage-{{ $server->slug }}"
+                                                    data-usage-url="{{ route('admin.servers.usage', $server) }}"
+                                                    class="mt-1.5 inline-flex items-center gap-1 font-medium text-purple-700 hover:text-purple-900">
+                                                    <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span data-usage-toggle-label>Show graphs</span>
+                                                </button>
                                             @endif
                                         </td>
                                         <td class="px-5 py-3 text-sm font-mono text-slate-700">{{ $server->environments_count }}</td>
@@ -201,6 +213,15 @@
                                                 confirmLabel="Remove" method="DELETE" :action="route('admin.servers.destroy', $server)" />
                                         </td>
                                     </tr>
+                                    @if ($server->last_heartbeat_at)
+                                        <tr id="usage-{{ $server->slug }}" data-usage-row="{{ $server->slug }}" hidden>
+                                            <td colspan="6" class="bg-slate-50 px-5 py-4">
+                                                <div data-usage-body>
+                                                    <p class="py-10 text-center text-xs text-slate-400">Loading…</p>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endif
                                 @endforeach
                             </tbody>
                         </table>
@@ -265,11 +286,97 @@
         </form>
     </x-card>
 
+    @include('partials.line-chart-script')
     <script>
         // Creating and joining take a few minutes; refresh while a Pod is on its way, but never
         // while a one-time install command is on screen.
         if (document.querySelector('[data-pending]') && !document.querySelector('[data-install-command]')) {
             setTimeout(() => window.location.reload(), 15000);
         }
+
+        (function() {
+            function elapsed(since) {
+                const seconds = Math.max(0, Math.floor(Date.now() / 1000) - since);
+                return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's';
+            }
+
+            setInterval(() => document.querySelectorAll('[data-since]').forEach((el) => {
+                el.textContent = elapsed(Number(el.dataset.since));
+            }), 1000);
+
+            // Agent updates move through their steps in a minute or two; follow them without a reload,
+            // and reload once one finishes so the new version and buttons show.
+            async function pollProgress() {
+                const slots = [...document.querySelectorAll('[data-agent-progress]')];
+                if (!slots.some((slot) => slot.children.length) || document.querySelector('[data-install-command]')) return;
+                try {
+                    const response = await fetch(@json(route('admin.servers.progress')), {
+                        headers: { Accept: 'application/json' }
+                    });
+                    if (!response.ok) return setTimeout(pollProgress, 10000);
+                    const { servers } = await response.json();
+                    let finished = false;
+                    slots.forEach((slot) => {
+                        const html = servers[slot.dataset.agentProgress];
+                        if (html) slot.innerHTML = html;
+                        else if (slot.children.length) finished = true;
+                    });
+                    if (finished) return window.location.reload();
+                } catch (e) {}
+                setTimeout(pollProgress, 5000);
+            }
+            setTimeout(pollProgress, 5000);
+
+            function drawCharts(body) {
+                const { colours, lineChart } = window.lifnaCharts;
+                const range = body.querySelector('[data-usage-range]')?.dataset.usageRange;
+                const label = (s) => new Date(s.date).toLocaleString(undefined, range === '24h' ? {
+                    hour: '2-digit', minute: '2-digit'
+                } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+                const percent = { max: 100, spanGaps: false, label, format: (v) => Math.round(v) + '%' };
+                const charts = [
+                    ['cpu', 'CPU', colours.purple],
+                    ['memory', 'Memory', colours.blue],
+                    ['disk', 'Disk', colours.fuchsia],
+                ];
+                window.lifnaCharts.ready(() => charts.forEach(([key, name, colour]) => {
+                    const canvas = body.querySelector('canvas[id$="-' + key + '"]');
+                    if (canvas) lineChart(canvas, [{ label: name, colour, value: (s) => s[key] }], percent);
+                }));
+            }
+
+            async function loadUsage(button, range) {
+                const body = document.querySelector('[data-usage-row="' + button.dataset.usageToggle + '"] [data-usage-body]');
+                const url = new URL(button.dataset.usageUrl, window.location.href);
+                if (range) url.searchParams.set('range', range);
+                body.style.minHeight = body.offsetHeight + 'px';
+                try {
+                    const response = await fetch(url, { headers: { Accept: 'text/html' } });
+                    body.innerHTML = response.ok ? await response.text() :
+                        '<p class="py-10 text-center text-xs text-red-700">Could not load the graphs. Try again in a moment.</p>';
+                } catch (e) {
+                    body.innerHTML = '<p class="py-10 text-center text-xs text-red-700">Could not load the graphs. Try again in a moment.</p>';
+                }
+                body.style.minHeight = '';
+                body.querySelectorAll('[data-usage-range-button]').forEach((rangeButton) => {
+                    rangeButton.addEventListener('click', () => loadUsage(button, rangeButton.dataset.usageRangeButton));
+                });
+                drawCharts(body);
+            }
+
+            document.querySelectorAll('[data-usage-toggle]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const row = document.querySelector('[data-usage-row="' + button.dataset.usageToggle + '"]');
+                    const open = row.hidden;
+                    row.hidden = !open;
+                    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    button.querySelector('[data-usage-toggle-label]').textContent = open ? 'Hide graphs' : 'Show graphs';
+                    if (open && !row.dataset.loaded) {
+                        row.dataset.loaded = '1';
+                        loadUsage(button);
+                    }
+                });
+            });
+        })();
     </script>
 </x-app-layout>

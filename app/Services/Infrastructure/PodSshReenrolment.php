@@ -41,12 +41,29 @@ class PodSshReenrolment
 
     public function markQueued(Server $server): void
     {
-        Cache::put($this->flag($server), true, now()->addSeconds(self::TIMEOUT_SECONDS + 120));
+        $this->markStage($server, 'queued');
+    }
+
+    /**
+     * Where a re-enrol has got to, for the progress shown on the servers page.
+     *
+     * @return array{stage: string, at: int|null}|null
+     */
+    public function progress(Server $server): ?array
+    {
+        $flag = Cache::get($this->flag($server));
+        if ($flag === null) {
+            return null;
+        }
+
+        // Flags set before stages were recorded hold just `true`.
+        return is_array($flag) ? $flag : ['stage' => 'queued', 'at' => null];
     }
 
     public function run(Server $server): void
     {
         $target = $this->upgrades->targetVersion() ?? config()->string('lifna.pod.agent_version');
+        $this->markStage($server, 'installing');
         try {
             if (! $this->canRun($server)) {
                 throw new ServerProviderException("{$server->name} was not created by Lifna, so it doesn't accept Lifna's SSH key.");
@@ -72,6 +89,11 @@ class PodSshReenrolment
         $lines = array_slice(array_filter(preg_split('/\R/', trim($output)) ?: []), -5);
 
         return substr(implode(' / ', $lines), -800);
+    }
+
+    private function markStage(Server $server, string $stage): void
+    {
+        Cache::put($this->flag($server), ['stage' => $stage, 'at' => now()->getTimestamp()], now()->addSeconds(self::TIMEOUT_SECONDS + 120));
     }
 
     private function flag(Server $server): string
