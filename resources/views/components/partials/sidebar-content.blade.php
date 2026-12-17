@@ -366,8 +366,7 @@
             @php($adminDealsActive = request()->routeIs('admin.billing-deals*'))
             <a href="{{ route('admin.billing-deals') }}" @if ($adminDealsActive) aria-current="page" @endif
                 class="{{ $navLinkBase }} {{ $adminDealsActive ? $navLinkActive : $navLinkInactive }}">
-                <span aria-hidden="true"
-                    class="{{ $navMarkerBase }} {{ $adminDealsActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
+                <span aria-hidden="true" class="{{ $navMarkerBase }} {{ $adminDealsActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-50' }}"></span>
                 <span class="{{ $navIconBase }} {{ $adminDealsActive ? $navIconActive : $navIconInactive }}">
                     <iconify-icon icon="lucide:badge-percent" class="text-lg"></iconify-icon>
                 </span>

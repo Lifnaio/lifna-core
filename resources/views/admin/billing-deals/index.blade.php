@@ -23,8 +23,10 @@
                     <legend class="text-sm font-medium text-slate-700">Who gets it</legend>
                     <div class="mt-2 grid grid-cols-3 gap-2">
                         @foreach (['customer' => ['lucide:user', 'Customer'], 'team' => ['lucide:users', 'Team'], 'site' => ['lucide:globe', 'Site']] as $value => [$icon, $label])
-                            <label class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300 has-[:checked]:border-purple-700 has-[:checked]:bg-purple-50 has-[:checked]:text-purple-800">
-                                <input type="radio" name="target_type" value="{{ $value }}" @checked($targetType === $value) data-deal-type class="sr-only">
+                            <label
+                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300 has-[:checked]:border-purple-700 has-[:checked]:bg-purple-50 has-[:checked]:text-purple-800">
+                                <input type="radio" name="target_type" value="{{ $value }}" @checked($targetType === $value) data-deal-type
+                                    class="sr-only">
                                 <iconify-icon icon="{{ $icon }}"></iconify-icon> {{ $label }}
                             </label>
                         @endforeach
@@ -36,8 +38,8 @@
                         <span data-deal-field="team">Team slug</span>
                         <span data-deal-field="site">Site slug</span>
                     </x-label>
-                    <x-input id="deal-target" name="target" :value="old('target', $prefill['target'] ?? '')" required autocomplete="off"
-                        list="deal-{{ $targetType }}s" data-deal-target :invalid="$errors->has('target')" />
+                    <x-input id="deal-target" name="target" :value="old('target', $prefill['target'] ?? '')" required autocomplete="off" list="deal-{{ $targetType }}s" data-deal-target
+                        :invalid="$errors->has('target')" />
                     <x-field-error :messages="$errors->get('target')" />
                     <datalist id="deal-customers">
                         @foreach ($customers as $email)
@@ -60,12 +62,15 @@
                     <legend class="text-sm font-medium text-slate-700">Deal</legend>
                     <div class="mt-2 grid grid-cols-3 gap-2">
                         @foreach (['free' => 'Free plan', 'percent' => '% off', 'fixed' => '£ off'] as $value => $label)
-                            <label class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300 has-[:checked]:border-purple-700 has-[:checked]:bg-purple-50 has-[:checked]:text-purple-800">
-                                <input type="radio" name="kind" value="{{ $value }}" @checked($kind === $value) data-deal-kind class="sr-only"> {{ $label }}
+                            <label
+                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300 has-[:checked]:border-purple-700 has-[:checked]:bg-purple-50 has-[:checked]:text-purple-800">
+                                <input type="radio" name="kind" value="{{ $value }}" @checked($kind === $value) data-deal-kind class="sr-only">
+                                {{ $label }}
                             </label>
                         @endforeach
                     </div>
-                    <p class="mt-2 text-xs text-slate-500" data-deal-field="free">No Live plan charge and no add-on or overage charges for the sites it covers.</p>
+                    <p class="mt-2 text-xs text-slate-500" data-deal-field="free">No Live plan charge and no add-on or overage charges for the sites it covers.
+                    </p>
                     <div class="mt-2" data-deal-field="percent">
                         <x-label for="deal-percent">Percent off each site's Live plan</x-label>
                         <div class="relative">

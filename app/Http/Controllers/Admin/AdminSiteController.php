@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Agency;
+use App\Models\BillingDeal;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
@@ -70,7 +71,7 @@ class AdminSiteController extends Controller
             $deals->give($site, ['kind' => 'free', 'reason' => 'Made free from the admin Sites list'], $admin);
         } else {
             $own = $deals->activeDealOn($site);
-            if ($own !== null) {
+            if ($own instanceof BillingDeal) {
                 $deals->end($own, $admin);
             }
 

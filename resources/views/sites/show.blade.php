@@ -472,7 +472,8 @@
                             @if ($dealDiscountPence > 0)
                                 <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-purple-700" data-plan-deal>
                                     <iconify-icon icon="lucide:badge-percent" class="text-sm"></iconify-icon>
-                                    {{ $billingDeal->label() }} · {{ $billingDeal->ends_at ? 'until ' . $billingDeal->ends_at->format('j M Y') : 'no end date' }}
+                                    {{ $billingDeal->label() }} ·
+                                    {{ $billingDeal->ends_at ? 'until ' . $billingDeal->ends_at->format('j M Y') : 'no end date' }}
                                 </p>
                             @endif
                         </div>

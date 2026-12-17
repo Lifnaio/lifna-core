@@ -391,7 +391,9 @@ test('a discounted site shows its price and the deal on its overview', function 
         ->assertOk()
         ->assertSee('£20/mo')
         ->assertSee('£25/mo')
-        ->assertSee('20% off · no end date');
+        ->assertSee('data-plan-deal', false)
+        ->assertSee('20% off')
+        ->assertSee('no end date');
 });
 
 test('existing free sites get a free deal so they stay free', function (): void {

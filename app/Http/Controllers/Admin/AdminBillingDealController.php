@@ -49,7 +49,7 @@ class AdminBillingDealController extends Controller
             'reason' => ['required', 'string', 'max:500'],
         ]);
 
-        $target = $this->findTarget($data['target_type'], trim($data['target']));
+        $target = $this->findTarget($data['target_type'], trim((string) $data['target']));
         $admin = $request->user();
         abort_unless($admin instanceof User, 403);
 
