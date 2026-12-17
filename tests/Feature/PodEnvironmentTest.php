@@ -514,7 +514,7 @@ test('pod job params can hold a codebase sync payload', function (): void {
 
 test('a pod environment running the digest-pinned runner image is current', function (): void {
     $pinned = 'ghcr.io/lifnaio/drupal-runner:8.4@sha256:' . str_repeat('a', 64);
-    config(['lifna.docker.runner_images.8.4' => $pinned]);
+    config(['lifna.docker.runner_images' => ['8.4' => $pinned] + config('lifna.docker.runner_images')]);
     $env = podHostedEnvironment(['php_version' => '8.4']);
     $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => $pinned]];
 
@@ -527,7 +527,7 @@ test('a pod environment running the digest-pinned runner image is current', func
 
 test('a pod environment on another image is listed as stale and recreated on request', function (): void {
     $pinned = 'ghcr.io/lifnaio/drupal-runner:8.4@sha256:' . str_repeat('b', 64);
-    config(['lifna.docker.runner_images.8.4' => $pinned]);
+    config(['lifna.docker.runner_images' => ['8.4' => $pinned] + config('lifna.docker.runner_images')]);
     $env = podHostedEnvironment(['php_version' => '8.4']);
     $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => 'ghcr.io/lifnaio/drupal-runner:8.4']];
 
@@ -542,7 +542,7 @@ test('a pod environment on another image is listed as stale and recreated on req
 });
 
 test('a tag-only runner image on a pod is never reported current, because the pod may hold an old copy', function (): void {
-    config(['lifna.docker.runner_images.8.4' => 'ghcr.io/lifnaio/drupal-runner:8.4']);
+    config(['lifna.docker.runner_images' => ['8.4' => 'ghcr.io/lifnaio/drupal-runner:8.4'] + config('lifna.docker.runner_images')]);
     $env = podHostedEnvironment(['php_version' => '8.4']);
     $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => 'ghcr.io/lifnaio/drupal-runner:8.4']];
 
