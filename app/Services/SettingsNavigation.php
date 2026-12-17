@@ -50,8 +50,10 @@ class SettingsNavigation
         $domainsNeedingDns = $domains->isEmpty() && $site->custom_domain
             ? ($site->domain_status !== 'verified' ? 1 : 0)
             : $domains->filter(fn ($domain): bool => $domain->domain_status !== 'verified')->count();
-        $buildStepCount = collect(array_keys(Site::BUILD_STEP_TYPES))
-            ->sum(fn (string $type): int => count(EnvironmentCommandService::lines($site->buildStepsFor($type))));
+        $buildStepCount = 0;
+        foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
+            $buildStepCount += count(EnvironmentCommandService::lines($site->buildStepsFor($type)));
+        }
         $addOns = collect(['Redis' => $site->redis_enabled, 'Meilisearch' => $site->meilisearch_enabled])->filter()->keys()->implode(', ');
         $hasIntegration = fn (IntegrationProvider $provider): bool => $site->integrations->contains(fn ($integration): bool => $integration->provider === $provider);
 
