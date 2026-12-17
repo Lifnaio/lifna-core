@@ -407,7 +407,7 @@ class GitHubService
         $token = $this->siteToken($site);
 
         if (! $fullName || ! $token) {
-            throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot branch.');
+            throw new RuntimeException('GitHub repository credentials are unavailable for this security update branch.');
         }
 
         $encoded = $this->encodeRepositoryFullName($fullName);
@@ -427,7 +427,7 @@ class GitHubService
         ]);
 
         if (! $created->successful()) {
-            throw new RuntimeException("GitHub could not create Pilot branch {$branch}.");
+            throw new RuntimeException("GitHub could not create security update branch {$branch}.");
         }
     }
 
@@ -463,13 +463,13 @@ class GitHubService
         $site = $task->site;
         $finding = $task->advisoryFindings()->first();
         if (! $site instanceof Site || ! $finding instanceof SecurityFinding) {
-            throw new RuntimeException('Pilot task is missing repository or advisory details.');
+            throw new RuntimeException('Security update run is missing repository or advisory details.');
         }
 
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
         $token = $this->siteToken($site);
         if (! $fullName || ! $token) {
-            throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot task.');
+            throw new RuntimeException('GitHub repository credentials are unavailable for this security update run.');
         }
 
         $existing = $this->api($token)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls', [
@@ -490,7 +490,7 @@ class GitHubService
             'body' => $this->securityPullRequestBody($task),
         ]);
         if (! $response->successful()) {
-            throw new RuntimeException('GitHub could not create the Pilot pull request.');
+            throw new RuntimeException('GitHub could not create the security update pull request.');
         }
 
         $number = $response->json('number');
@@ -503,13 +503,13 @@ class GitHubService
     {
         $site = $task->site;
         if (! $site instanceof Site || ! $task->pull_request_number) {
-            throw new RuntimeException('Pilot task is missing a GitHub pull request to merge.');
+            throw new RuntimeException('Security update run is missing a GitHub pull request to merge.');
         }
 
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
         $token = $this->siteToken($site);
         if (! $fullName || ! $token) {
-            throw new RuntimeException('GitHub repository credentials are unavailable for this Pilot task.');
+            throw new RuntimeException('GitHub repository credentials are unavailable for this security update run.');
         }
 
         $response = $this->api($token)->put(
@@ -520,7 +520,7 @@ class GitHubService
             $message = $response->json('message', 'Unknown error.');
             $reason = is_scalar($message) ? trim((string) $message) : 'Unknown error.';
 
-            throw new RuntimeException('GitHub could not merge the Pilot pull request: ' . $reason);
+            throw new RuntimeException('GitHub could not merge the security update pull request: ' . $reason);
         }
     }
 
@@ -555,11 +555,11 @@ class GitHubService
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
         $token = $this->siteToken($site);
         if ($site->git_provider !== 'github' || ! $fullName || ! $token) {
-            throw new RuntimeException('GitHub credentials unavailable for Pilot reconciliation.');
+            throw new RuntimeException('GitHub credentials unavailable for security update reconciliation.');
         }
         $response = $this->api($token)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . $path, $query);
         if (! $response->successful()) {
-            throw new RuntimeException('Could not read the default branch for Pilot reconciliation.');
+            throw new RuntimeException('Could not read the default branch for security update reconciliation.');
         }
 
         return $response;
@@ -577,21 +577,21 @@ class GitHubService
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
         $token = $this->siteToken($site);
         if (! $fullName || ! $token) {
-            throw new RuntimeException('GitHub credentials unavailable for Pilot cleanup.');
+            throw new RuntimeException('GitHub credentials unavailable for security update cleanup.');
         }
         $url = self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls/' . rawurlencode($task->pull_request_number);
         $review = $this->api($token)->get($url);
         if (! $review->successful()) {
-            throw new RuntimeException('Could not inspect the Pilot pull request.');
+            throw new RuntimeException('Could not inspect the security update pull request.');
         }
         if ($review->json('state') === 'closed' || $review->json('merged_at')) {
             return;
         }
         if ($review->json('head.ref') !== $task->branch || $review->json('head.repo.full_name') !== $fullName) {
-            throw new RuntimeException('Pilot pull request does not match the recorded branch and repository.');
+            throw new RuntimeException('Security update pull request does not match the recorded branch and repository.');
         }
         if (! $this->api($token)->patch($url, ['state' => 'closed'])->successful()) {
-            throw new RuntimeException('Could not close the Pilot pull request.');
+            throw new RuntimeException('Could not close the security update pull request.');
         }
     }
 
@@ -637,7 +637,7 @@ class GitHubService
     {
         $finding = $task->advisoryFindings()->first();
         if (! $finding instanceof SecurityFinding) {
-            throw new RuntimeException('Pilot task is missing advisory details.');
+            throw new RuntimeException('Security update run is missing advisory details.');
         }
 
         $environment = $task->environment;
@@ -645,18 +645,18 @@ class GitHubService
         $advisories = $task->advisoryFindings()->map(fn (SecurityFinding $item): string => "- {$item->package}: {$item->advisory_id} ({$item->installed_version} → {$item->fixed_version})")->implode("\n");
         $majorUpgrades = $task->majorUpgrades();
         $majorSection = $majorUpgrades === [] ? '' : "## ⚠️ Major version upgrade: review carefully\n\n"
-            . "Only a new major version fixes this advisory, so Pilot raised the constraint in composer.json and upgraded:\n\n"
+            . "Only a new major version fixes this advisory, so Lifna raised the constraint in composer.json and upgraded:\n\n"
             . collect($majorUpgrades)->map(fn (string $line): string => "- {$line}")->implode("\n")
-            . "\n\nMajor versions can remove or change APIs. The preview built, Drupal bootstrapped and database updates ran, but check the package's upgrade notes and test the features that use it before merging. Pilot will not merge this pull request automatically.\n\n";
+            . "\n\nMajor versions can remove or change APIs. The preview built, Drupal bootstrapped and database updates ran, but check the package's upgrade notes and test the features that use it before merging. Lifna will not merge this pull request automatically.\n\n";
 
         return <<<MARKDOWN
 {$majorSection}## Security advisory
 
 {$advisories}
 
-## What Pilot changed
+## What Lifna changed
 
-Pilot applied the narrowest Composer dependency update that resolves the advisories in this run.
+Lifna applied the narrowest Composer dependency update that resolves the advisories in this run.
 
 ## Validation
 

@@ -143,7 +143,7 @@ class PilotSecurityService
     {
         DB::transaction(function () use ($task, $user): void {
             $task = PilotTask::whereKey($task->id)->lockForUpdate()->firstOrFail();
-            abort_unless($task->canBeCancelled(), 409, 'This Pilot run has already finished.');
+            abort_unless($task->canBeCancelled(), 409, 'This security update run has already finished.');
             $task->transitionTo(PilotTaskState::Cancelled, "Run cancelled by {$user->name}.", ['user_id' => $user->id]);
         });
 
@@ -156,7 +156,7 @@ class PilotSecurityService
         $replacement = DB::transaction(function () use ($task, $user): PilotTask {
             $site = Site::whereKey($task->site_id)->lockForUpdate()->firstOrFail();
             $task = PilotTask::with(['finding', 'findings'])->whereKey($task->id)->lockForUpdate()->firstOrFail();
-            abort_unless($task->canBeRerun(), 409, 'Only failed, stopped or cancelled Pilot runs can be rerun.');
+            abort_unless($task->canBeRerun(), 409, 'Only failed, stopped or cancelled security update runs can be rerun.');
 
             $findingIds = $task->advisoryFindings()->modelKeys();
             $coveredElsewhere = PilotTask::query()
