@@ -199,3 +199,49 @@ test('a sync job that times out fails its running action', function (): void {
         ->and($action->fresh()->message)->toBe('Sync stopped: Job timed out.')
         ->and($preview->fresh()->status)->toBe('active');
 });
+
+test('a failed source snapshot says why', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
+    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test']);
+    app()->instance(App\Services\BackupService::class, Mockery::mock(App\Services\BackupService::class, function ($mock) use ($site, $main): void {
+        $mock->shouldReceive('createPreSyncBackup');
+        $mock->shouldReceive('createManualBackup')->andReturn($site->backups()->create([
+            'environment_id' => $main->id, 'type' => 'manual', 'status' => 'failed', 'storage_disk' => 'local',
+            'notes' => 'Backups on Pods need LIFNA_BACKUPS_ENABLED=true.',
+        ]));
+    }));
+
+    app(SyncService::class)->runSync($main, $preview, $user, 'data');
+
+    expect($site->actions()->where('type', 'sync')->latest('id')->value('message'))
+        ->toBe('Sync failed: source snapshot did not complete (failed): Backups on Pods need LIFNA_BACKUPS_ENABLED=true.');
+});
+
+test('a data sync onto a pod restores the source snapshot through the pod and then scrubs it', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $pod = App\Models\Server::factory()->create();
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main', 'server_id' => $pod->id, 'server_path' => null]);
+    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test', 'server_id' => $pod->id, 'server_path' => null]);
+    $snapshot = $site->backups()->create([
+        'environment_id' => $main->id, 'type' => 'manual', 'status' => 'complete', 'storage_disk' => 's3',
+        'offsite_paths' => ['db' => 'db.enc', 'files' => 'files.enc'], 'archive_checksums' => ['db' => str_repeat('a', 64), 'files' => str_repeat('b', 64)],
+    ]);
+    app()->instance(App\Services\BackupService::class, Mockery::mock(App\Services\BackupService::class, function ($mock) use ($snapshot): void {
+        $mock->shouldReceive('createPreSyncBackup');
+        $mock->shouldReceive('createManualBackup')->andReturn($snapshot);
+    }));
+    app()->instance(App\Services\PodBackupService::class, Mockery::mock(App\Services\PodBackupService::class, function ($mock) use ($snapshot, $preview): void {
+        $mock->shouldReceive('handles')->andReturnTrue();
+        $mock->shouldReceive('restore')->once()->withArgs(fn ($backup, $target, $sanitisedAfter): bool => $backup->is($snapshot) && $target->is($preview) && $sanitisedAfter === true);
+    }));
+    app()->instance(App\Services\DatabaseSanitizerService::class, Mockery::mock(App\Services\DatabaseSanitizerService::class, function ($mock): void {
+        $mock->shouldReceive('sanitize')->once()->andReturn(['success' => true, 'output' => 'Scrubbed.']);
+    }));
+
+    app(SyncService::class)->runSync($main, $preview, $user, 'data');
+
+    expect($site->actions()->where('type', 'sync')->latest('id')->value('status'))->toBe('success');
+});
