@@ -14,6 +14,8 @@ use App\Services\PodSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 
 beforeEach(function (): void {
@@ -591,4 +593,23 @@ test('a pod health check skips drush when the container is not running', functio
 
     expect($health['drush_status'])->toBeFalse()
         ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
+});
+
+test('pods are sent the runner pinned to its published digest, so they fetch a rebuilt image', function (): void {
+    $digest = 'sha256:' . str_repeat('f', 64);
+    config(['lifna.docker.resolve_runner_digests' => true, 'lifna.docker.runner_images' => ['8.4' => 'ghcr.io/lifnaio/drupal-runner:8.4'] + config('lifna.docker.runner_images')]);
+    Cache::flush();
+    Http::fake([
+        'ghcr.io/token*' => Http::response(['token' => 'anon']),
+        'ghcr.io/v2/*' => Http::response('', 200, ['Docker-Content-Digest' => $digest]),
+    ]);
+    $env = podHostedEnvironment(['php_version' => '8.4']);
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+    $ensure = collect($this->runner->calls)->firstWhere('operation', 'environment.ensure');
+
+    expect($ensure['params']['image'])->toBe("ghcr.io/lifnaio/drupal-runner:8.4@{$digest}");
+
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => "ghcr.io/lifnaio/drupal-runner:8.4@{$digest}"]];
+    expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeFalse();
 });
