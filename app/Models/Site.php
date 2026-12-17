@@ -30,12 +30,15 @@ class Site extends Model
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'visitor_addon_blocks', 'storage_alert_level',
         'redis_enabled', 'meilisearch_enabled',
         'email_use_platform_relay', 'email_sending_enabled', 'relay_from_address', 'relay_from_name',
+        'sending_domain_id', 'resend_api_key_id', 'resend_api_key', 'resend_api_key_domain_id',
         'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
         'hide_from_search_engines', 'access_allowed_ips',
         'bunny_cdn_enabled', 'bunny_pull_zone_id', 'bunny_pull_zone_name', 'bunny_cdn_hostname',
         'bunny_last_synced_at', 'bunny_last_error', 'bunny_cache_defaults_at',
         'db_driver', 'db_root_password', 'redis_password',
     ];
+
+    protected $hidden = ['resend_api_key'];
 
     #[\Override]
     protected function casts(): array
@@ -446,39 +449,70 @@ class Site extends Model
             ->all();
     }
 
-    public function relaySenderDomainIsVerified(?string $email): bool
+    /** @return HasMany<SiteSendingDomain, $this> */
+    public function sendingDomains(): HasMany
     {
-        return $this->relaySenderSiteDomain($email) instanceof SiteDomain;
+        return $this->hasMany(SiteSendingDomain::class)->orderBy('domain');
     }
 
-    public function relaySenderDomainReady(?string $email): bool
+    /** @return BelongsTo<SiteSendingDomain, $this> */
+    public function sendingDomain(): BelongsTo
     {
-        return $this->relaySenderSiteDomain($email)?->resendDomainVerified() ?? false;
+        return $this->belongsTo(SiteSendingDomain::class, 'sending_domain_id');
     }
 
-    public function relaySenderSiteDomain(?string $email): ?SiteDomain
+    public function sendsThroughRelay(): bool
     {
-        if (! is_string($email) || ! str_contains($email, '@')) {
+        return $this->email_sending_enabled && $this->email_use_platform_relay;
+    }
+
+    public function relaySenderReady(): bool
+    {
+        $domain = $this->sendingDomain;
+
+        return $domain instanceof SiteSendingDomain
+            && $domain->isVerified()
+            && filled($this->relay_from_address)
+            && str_ends_with(strtolower((string) $this->relay_from_address), '@' . strtolower($domain->domain));
+    }
+
+    public function relayFromAddress(): string
+    {
+        if ($this->relaySenderReady()) {
+            return (string) $this->relay_from_address;
+        }
+
+        // A live site always uses Lifna's production sender, even from a staging install
+        // whose own default sender Resend would refuse.
+        if ($this->verifiedCustomDomains() !== [] || filled($this->custom_domain)) {
+            return 'noreply@lifna.io';
+        }
+
+        $fallback = config('lifna.platform_smtp.from_address');
+
+        return is_scalar($fallback) ? (string) $fallback : 'noreply@lifna.io';
+    }
+
+    public function relayFromName(): string
+    {
+        return filled($this->relay_from_name) ? (string) $this->relay_from_name : (string) $this->name;
+    }
+
+    public function setResendApiKeyAttribute(?string $value): void
+    {
+        $this->attributes['resend_api_key'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getResendApiKeyDecrypted(): ?string
+    {
+        if (! ($this->attributes['resend_api_key'] ?? null)) {
             return null;
         }
-
-        $domain = strtolower(substr(strrchr($email, '@') ?: '', 1));
-        if ($domain === '') {
+        try {
+            return Crypt::decryptString($this->attributes['resend_api_key']);
+        } catch (\Exception) {
             return null;
         }
-
-        if ($this->relationLoaded('domains')) {
-            $siteDomain = $this->domains->first(
-                fn (SiteDomain $siteDomain): bool => $siteDomain->verified && strtolower($siteDomain->domain) === $domain,
-            );
-
-            return $siteDomain instanceof SiteDomain ? $siteDomain : null;
-        }
-
-        return $this->domains()
-            ->where('verified', true)
-            ->where('domain', $domain)
-            ->first();
     }
 
     public function getDevelopUrlAttribute(): string

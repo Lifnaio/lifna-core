@@ -2,8 +2,9 @@
 
 namespace App\Services;
 
-use App\Models\SiteDomain;
+use App\Models\SiteSendingDomain;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
@@ -15,94 +16,156 @@ class ResendDomainService
         return filled(config('lifna.resend.api_key'));
     }
 
-    /** @return array<string, mixed> */
-    public function ensureDomain(SiteDomain $domain): array
+    // Never adopts a domain that already exists in Lifna's Resend account: another
+    // site (or Lifna itself) owns it, and adopting would hand over its verification.
+    public function register(SiteSendingDomain $domain): SiteSendingDomain
     {
         if (! $this->configured()) {
-            return $this->markFailed($domain, 'Resend API key is not configured.');
+            return $this->markFailed($domain, 'Email sending is not configured on this Lifna install.');
         }
 
         try {
-            $data = null;
+            $response = $this->api()->post('/domains', [
+                'name' => $domain->domain,
+                'region' => $domain->region,
+                'capabilities' => [
+                    'sending' => 'enabled',
+                    'receiving' => 'disabled',
+                ],
+            ]);
 
-            if (filled($domain->resend_domain_id)) {
-                $data = $this->retrieveDomain((string) $domain->resend_domain_id);
+            if ($response->failed()) {
+                throw new RuntimeException($this->errorMessage($response->json(), 'Could not create the sending domain.'));
             }
 
-            if ($data === null) {
-                $listed = $this->findDomainByName($domain->domain);
-                $listedId = is_scalar($listed['id'] ?? null) ? (string) $listed['id'] : null;
-                $data = $listedId ? $this->retrieveDomain($listedId) : null;
+            $data = $response->json();
+            if (! is_array($data)) {
+                throw new RuntimeException('Resend returned an unexpected domain response.');
             }
 
-            if ($data === null) {
-                $data = $this->createDomain($domain->domain);
-            }
-
-            return $this->persistDomain($domain, $data);
+            return $this->persist($domain, $this->stringKeyArray($data));
         } catch (Throwable $e) {
             return $this->markFailed($domain, $e->getMessage());
         }
     }
 
-    /** @return array<string, mixed> */
-    public function verifyDomain(SiteDomain $domain): array
+    public function refresh(SiteSendingDomain $domain): SiteSendingDomain
     {
-        $current = $this->ensureDomain($domain);
-        $domain->refresh();
+        if (! filled($domain->resend_domain_id)) {
+            return $this->register($domain);
+        }
+        if (! $this->configured()) {
+            return $this->markFailed($domain, 'Email sending is not configured on this Lifna install.');
+        }
 
-        if (! filled($domain->resend_domain_id) || ! $this->configured()) {
-            return $current;
+        try {
+            $data = $this->retrieveDomain((string) $domain->resend_domain_id);
+            if ($data === null) {
+                $domain->update(['resend_domain_id' => null]);
+
+                return $this->register($domain);
+            }
+
+            return $this->persist($domain, $data);
+        } catch (Throwable $e) {
+            return $this->markFailed($domain, $e->getMessage());
+        }
+    }
+
+    public function verify(SiteSendingDomain $domain): SiteSendingDomain
+    {
+        if (! filled($domain->resend_domain_id) || $domain->isVerified()) {
+            return $this->refresh($domain);
+        }
+        if (! $this->configured()) {
+            return $this->markFailed($domain, 'Email sending is not configured on this Lifna install.');
         }
 
         try {
             $response = $this->api()
                 ->withBody('{}', 'application/json')
                 ->post("/domains/{$domain->resend_domain_id}/verify");
+            if ($response->status() === 404) {
+                $domain->update(['resend_domain_id' => null]);
+
+                return $this->register($domain);
+            }
             if ($response->failed()) {
-                throw new RuntimeException($this->errorMessage($response->json(), 'Resend domain verification failed.'));
+                throw new RuntimeException($this->errorMessage($response->json(), 'Resend could not start verification.'));
             }
 
             $data = $this->retrieveDomain((string) $domain->resend_domain_id);
-            if ($data === null) {
-                $domain->update([
-                    'resend_domain_status' => 'pending',
-                    'resend_last_checked_at' => now(),
-                    'resend_check_error' => null,
-                ]);
 
-                $domain->refresh();
-
-                return $domain->toArray();
-            }
-
-            return $this->persistDomain($domain, $data);
+            return $this->persist($domain, $data ?? ['status' => 'pending']);
         } catch (Throwable $e) {
             return $this->markFailed($domain, $e->getMessage());
         }
     }
 
-    /** @return array<string, mixed>|null */
-    private function findDomainByName(string $name): ?array
+    public function delete(SiteSendingDomain $domain): void
     {
-        $response = $this->api()->get('/domains', ['limit' => 100]);
-        if ($response->failed()) {
-            throw new RuntimeException($this->errorMessage($response->json(), 'Could not list Resend domains.'));
+        if (! filled($domain->resend_domain_id) || ! $this->configured()) {
+            return;
         }
 
-        $domains = $response->json('data', []);
-        if (! is_array($domains)) {
+        $response = $this->api()->delete("/domains/{$domain->resend_domain_id}");
+        if ($response->failed() && $response->status() !== 404) {
+            throw new RuntimeException($this->errorMessage($response->json(), 'Could not delete the sending domain from Resend.'));
+        }
+    }
+
+    /** @return array{id: string, token: string} */
+    public function createSendingKey(string $name, string $resendDomainId): array
+    {
+        $response = $this->api()->post('/api-keys', [
+            'name' => $name,
+            'permission' => 'sending_access',
+            'domain_id' => $resendDomainId,
+        ]);
+
+        $id = $response->json('id');
+        $token = $response->json('token');
+        if ($response->failed() || ! is_string($id) || ! is_string($token)) {
+            throw new RuntimeException($this->errorMessage($response->json(), 'Could not create a sending key.'));
+        }
+
+        return ['id' => $id, 'token' => $token];
+    }
+
+    public function deleteKey(string $id): void
+    {
+        $response = $this->api()->delete("/api-keys/{$id}");
+        if ($response->failed() && $response->status() !== 404) {
+            throw new RuntimeException($this->errorMessage($response->json(), 'Could not revoke the sending key.'));
+        }
+    }
+
+    // The Resend id of the domain one of Lifna's own senders lives on, so sites without
+    // a verified domain of their own still get a key that can only send as Lifna.
+    public function platformDomainId(string $fromAddress): ?string
+    {
+        $name = strtolower(substr(strrchr($fromAddress, '@') ?: '', 1));
+        if ($name === '') {
             return null;
         }
 
-        foreach ($domains as $domain) {
-            $domainName = is_array($domain) && is_scalar($domain['name'] ?? null) ? (string) $domain['name'] : '';
-            if (is_array($domain) && strtolower($domainName) === strtolower($name)) {
-                return $this->stringKeyArray($domain);
+        /** @var string|null $id */
+        $id = Cache::remember("lifna.resend.platform_domain_id.{$name}", now()->addHour(), function () use ($name): ?string {
+            $response = $this->api()->get('/domains', ['limit' => 100]);
+            if ($response->failed()) {
+                throw new RuntimeException($this->errorMessage($response->json(), 'Could not list Resend domains.'));
             }
-        }
 
-        return null;
+            foreach ((array) $response->json('data', []) as $domain) {
+                if (is_array($domain) && strtolower((string) ($domain['name'] ?? '')) === $name && is_string($domain['id'] ?? null)) {
+                    return $domain['id'];
+                }
+            }
+
+            return null;
+        });
+
+        return $id;
     }
 
     /** @return array<string, mixed>|null */
@@ -113,7 +176,7 @@ class ResendDomainService
             return null;
         }
         if ($response->failed()) {
-            throw new RuntimeException($this->errorMessage($response->json(), 'Could not retrieve Resend domain.'));
+            throw new RuntimeException($this->errorMessage($response->json(), 'Could not retrieve the sending domain.'));
         }
 
         $data = $response->json();
@@ -121,61 +184,32 @@ class ResendDomainService
         return is_array($data) ? $this->stringKeyArray($data) : null;
     }
 
-    /** @return array<string, mixed> */
-    private function createDomain(string $name): array
+    /** @param  array<string, mixed>  $data */
+    private function persist(SiteSendingDomain $domain, array $data): SiteSendingDomain
     {
-        $response = $this->api()->post('/domains', [
-            'name' => $name,
-            'region' => $this->region(),
-            'capabilities' => [
-                'sending' => 'enabled',
-                'receiving' => 'disabled',
-            ],
-        ]);
+        $status = is_scalar($data['status'] ?? null) ? (string) $data['status'] : $domain->status;
 
-        if ($response->failed()) {
-            throw new RuntimeException($this->errorMessage($response->json(), 'Could not create Resend domain.'));
-        }
-
-        $data = $response->json();
-        if (! is_array($data)) {
-            throw new RuntimeException('Resend returned an unexpected domain response.');
-        }
-
-        return $this->stringKeyArray($data);
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    private function persistDomain(SiteDomain $domain, array $data): array
-    {
         $domain->update([
             'resend_domain_id' => is_scalar($data['id'] ?? null) ? (string) $data['id'] : $domain->resend_domain_id,
-            'resend_domain_status' => is_scalar($data['status'] ?? null) ? (string) $data['status'] : $domain->resend_domain_status,
-            'resend_dns_records' => $this->normalizeRecords($data['records'] ?? $domain->resend_dns_records ?? []),
-            'resend_last_checked_at' => now(),
-            'resend_check_error' => null,
+            'region' => is_scalar($data['region'] ?? null) ? (string) $data['region'] : $domain->region,
+            'status' => $status,
+            'dns_records' => array_key_exists('records', $data) ? $this->normalizeRecords($data['records']) : $domain->dns_records,
+            'last_checked_at' => now(),
+            'verified_at' => $status === 'verified' ? ($domain->verified_at ?? now()) : null,
+            'check_error' => null,
         ]);
 
-        $domain->refresh();
-
-        return $domain->toArray();
+        return $domain->refresh();
     }
 
-    /** @return array<string, mixed> */
-    private function markFailed(SiteDomain $domain, string $message): array
+    private function markFailed(SiteSendingDomain $domain, string $message): SiteSendingDomain
     {
         $domain->update([
-            'resend_domain_status' => 'failed',
-            'resend_last_checked_at' => now(),
-            'resend_check_error' => $message,
+            'last_checked_at' => now(),
+            'check_error' => mb_substr($message, 0, 500),
         ]);
 
-        $domain->refresh();
-
-        return $domain->toArray();
+        return $domain->refresh();
     }
 
     /** @return array<int, array{record: mixed, type: mixed, name: mixed, value: mixed, priority: mixed, ttl: mixed, status: mixed}> */
@@ -210,13 +244,6 @@ class ResendDomainService
             ->asJson()
             ->timeout(15)
             ->baseUrl(rtrim(is_scalar($baseUrl) ? (string) $baseUrl : 'https://api.resend.com', '/'));
-    }
-
-    private function region(): string
-    {
-        $region = config('lifna.resend.region', 'eu-west-1');
-
-        return is_scalar($region) ? (string) $region : 'eu-west-1';
     }
 
     private function errorMessage(mixed $body, string $fallback): string
