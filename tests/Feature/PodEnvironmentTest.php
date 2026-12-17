@@ -548,3 +548,23 @@ test('a tag-only runner image on a pod is never reported current, because the po
 
     expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeTrue();
 });
+
+test('pod environments get a memory cap so one site cannot starve the others', function (): void {
+    config(['lifna.pod.environment_memory' => '1536m']);
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.ensure'] = ['success' => true, 'result' => ['docroot' => '/var/www/html/web', 'healthy' => true]];
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+
+    expect($this->runner->calls[0]['params']['limits'])->toBe(['memory' => '1536m']);
+});
+
+test('pod environments send no limits when the memory cap is turned off', function (): void {
+    config(['lifna.pod.environment_memory' => '']);
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.ensure'] = ['success' => true, 'result' => ['docroot' => '/var/www/html/web', 'healthy' => true]];
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+
+    expect($this->runner->calls[0]['params']['limits'])->toBeNull();
+});
