@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ActionController;
+use App\Http\Controllers\Admin\AdminBillingDealController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminEnvironmentMoveController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
@@ -356,6 +357,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
         Route::get('/revenue', [AdminRevenueController::class, 'index'])->name('revenue');
+        Route::get('/billing-deals', [AdminBillingDealController::class, 'index'])->name('billing-deals');
+        Route::post('/billing-deals', [AdminBillingDealController::class, 'store'])->name('billing-deals.store');
+        Route::post('/billing-deals/{deal}/end', [AdminBillingDealController::class, 'end'])->name('billing-deals.end');
         Route::put('/revenue/customers/{user}/terms', [AdminRevenueController::class, 'updateTerms'])->name('revenue.terms');
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
         Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');
