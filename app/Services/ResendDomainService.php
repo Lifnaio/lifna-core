@@ -157,7 +157,7 @@ class ResendDomainService
             }
 
             foreach ((array) $response->json('data', []) as $domain) {
-                if (is_array($domain) && strtolower((string) ($domain['name'] ?? '')) === $name && is_string($domain['id'] ?? null)) {
+                if (is_array($domain) && is_string($domain['name'] ?? null) && strtolower($domain['name']) === $name && is_string($domain['id'] ?? null)) {
                     return $domain['id'];
                 }
             }

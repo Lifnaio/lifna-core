@@ -62,7 +62,7 @@ class SiteEmailService
 
     public function removeSendingDomain(SiteSendingDomain $domain, ?User $user): void
     {
-        $site = $domain->site;
+        $site = $domain->site()->firstOrFail();
         $wasSending = $site->sending_domain_id === $domain->id;
 
         $this->resend->delete($domain);
@@ -161,7 +161,7 @@ class SiteEmailService
 
     private function domainBecameVerified(SiteSendingDomain $domain, ?User $user): void
     {
-        $site = $domain->site;
+        $site = $domain->site()->firstOrFail();
         if ($site->sending_domain_id !== $domain->id || ! $site->relaySenderReady()) {
             return;
         }

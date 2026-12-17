@@ -36,7 +36,7 @@ class SiteEmailController extends Controller
             'relay_from_local.regex' => 'Use only letters, numbers and . _ % + - before the @.',
         ]);
 
-        $sendingDomain = $site->sendingDomains()->find($validated['sending_domain_id'] ?? $site->sending_domain_id);
+        $sendingDomain = $site->sendingDomains()->whereKey($validated['sending_domain_id'] ?? $site->sending_domain_id)->first();
         $local = $validated['relay_from_local'] ?? null;
 
         $settings = [
@@ -72,7 +72,7 @@ class SiteEmailController extends Controller
     {
         $site = $this->siteFor($slug);
 
-        $request->merge(['domain' => strtolower(trim((string) $request->input('domain')))]);
+        $request->merge(['domain' => $request->string('domain')->trim()->lower()->toString()]);
         $validated = $request->validateWithBag('sendingDomain', [
             'domain' => [
                 'required',
@@ -81,8 +81,9 @@ class SiteEmailController extends Controller
                 'regex:/^(?=.{1,253}$)(?!-)([a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}$/',
                 Rule::unique('site_sending_domains', 'domain'),
                 function (string $attribute, mixed $value, \Closure $fail): void {
+                    $domain = is_string($value) ? $value : '';
                     foreach ($this->reservedDomains() as $reserved) {
-                        if ($value === $reserved || str_ends_with((string) $value, ".{$reserved}")) {
+                        if ($domain === $reserved || str_ends_with($domain, ".{$reserved}")) {
                             $fail("You can't send from {$reserved} or its subdomains.");
                         }
                     }

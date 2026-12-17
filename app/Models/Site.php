@@ -505,11 +505,12 @@ class Site extends Model
 
     public function getResendApiKeyDecrypted(): ?string
     {
-        if (! ($this->attributes['resend_api_key'] ?? null)) {
+        $encrypted = $this->attributes['resend_api_key'] ?? null;
+        if (! is_string($encrypted) || $encrypted === '') {
             return null;
         }
         try {
-            return Crypt::decryptString($this->attributes['resend_api_key']);
+            return Crypt::decryptString($encrypted);
         } catch (\Exception) {
             return null;
         }
