@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\ServerExecutionUnavailableException;
+use App\Models\Backup;
 use App\Models\Environment;
+use App\Models\PodJob;
 use App\Models\Server;
 use App\Models\Site;
 use App\Services\Infrastructure\PodDns;
@@ -29,6 +31,16 @@ class PodSiteProvisioningService extends SiteProvisioningService
     public const string EXEC = 'environment.exec@1';
 
     public const string GIT_PUSH = 'git.push@1';
+
+    public const string REFRESH_RUNNER = 'environment.refresh-runner@1';
+
+    // Time budget of one runner refresh on the Pod. The Pod stops the forward path early enough
+    // to roll back inside the job's deadline, so Core never gives up while a rollback still runs.
+    private const int REFRESH_PREPARE_SECONDS = 900;
+
+    private const int REFRESH_HEALTH_SECONDS = 300;
+
+    private const int REFRESH_ROLLBACK_SECONDS = 600;
 
     public function __construct(
         private readonly PodJobRunner $runner,
@@ -555,34 +567,176 @@ class PodSiteProvisioningService extends SiteProvisioningService
         return ['success' => true, 'token_in_container_env' => false, 'recreated' => false, 'output' => 'Pods never put git credentials in the container.'];
     }
 
+    /**
+     * Checks, and with $recreate replaces, the environment's runner through the Pod's
+     * transactional environment.refresh-runner operation. Never recreates the environment: a Pod
+     * without that operation is refused, not sent the old destructive recreate.
+     *
+     * @return array<string, mixed>
+     */
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
+        $server = $this->serverOf($env);
+        $site = $this->siteOf($env);
         $container = $this->containerNameFor($env);
         $image = $this->images->resolve($this->spec->runnerImageFor($env));
-        $run = $this->runner->run($this->serverOf($env), 'environment.health', ['container' => $container], $env, 60);
+        $digest = preg_match('/@(sha256:[a-f0-9]{64})$/', $image, $m) === 1 ? $m[1] : null;
+        $base = ['requested_image' => $image, 'requested_digest' => $digest];
+
+        $pending = $this->unresolvedRefresh($env);
+        if ($pending instanceof PodJob && ! $pending->isFinal()) {
+            return $this->refreshOutcome($env, 'recovery_pending', $base + ['output' => "{$container}: an earlier runner refresh (job {$pending->job_id}) has not reported back yet; not starting another."]);
+        }
+
+        $run = $this->runner->run($server, 'environment.health', ['container' => $container], $env, 60);
         if (! $run['success']) {
-            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect {$container}: " . $run['error']];
+            return $base + ['success' => false, 'stale' => true, 'recreated' => false, 'outcome' => null, 'output' => "Could not inspect {$container}: " . $run['error']];
+        }
+        $health = $run['result'];
+        $txn = is_array($health['runner_transaction'] ?? null) ? $health['runner_transaction'] : null;
+        if (($txn['unresolved'] ?? false) === true || ($pending instanceof PodJob && ($health['exists'] ?? false) !== true)) {
+            $stage = is_string($txn['stage'] ?? null) ? $txn['stage'] : 'unknown';
+
+            return $this->refreshOutcome($env, 'recovery_pending', $base + ['output' => "{$container}: an earlier runner refresh is unresolved on the Pod (stage {$stage}); it needs recovery before another update."]);
+        }
+        if (($health['exists'] ?? false) !== true) {
+            return $base + ['success' => false, 'stale' => true, 'recreated' => false, 'outcome' => null, 'output' => "{$container} does not exist on Pod {$server->name}."];
         }
 
-        // Pods pull a tag only when they have no copy of it, so the same tag can hide an old
-        // image; only a digest-pinned reference proves the container runs the published build.
-        $running = $run['result']['image'] ?? null;
-        if (str_contains($image, '@sha256:') && $running === $image) {
-            return ['success' => true, 'stale' => false, 'recreated' => false, 'output' => "{$container} runs the current {$image}."];
+        $current = $digest !== null && $this->runsDigest($health, $image, $digest);
+        $base['previous_image_id'] = is_string($health['image_id'] ?? null) ? $health['image_id'] : null;
+        if ($current) {
+            return $base + ['success' => true, 'stale' => false, 'recreated' => false, 'outcome' => 'already_current', 'resulting_image_id' => $base['previous_image_id'], 'output' => "{$container} runs the current {$image}."];
         }
-
         if (! $recreate) {
-            return ['success' => true, 'stale' => true, 'recreated' => false, 'output' => "{$container} may run an older runner image than {$image}."];
+            $why = $digest === null ? "no digest is known for {$image}" : (isset($health['repo_digests']) ? "it runs {$health['image']}" : 'this Pod cannot report verified image digests yet');
+
+            return $base + ['success' => true, 'stale' => true, 'recreated' => false, 'outcome' => null, 'output' => "{$container} is not verified to run {$image}: {$why}."];
         }
 
-        $recreated = $this->createEnvironment($this->siteOf($env), $env);
+        $refusal = match (true) {
+            $digest === null => "No trusted digest for {$image}; a security update needs a digest-pinned runner.",
+            ! $server->hasCapabilities([self::REFRESH_RUNNER]) => "Pod {$server->name} needs an agent update that offers " . self::REFRESH_RUNNER . ' before its runners can be replaced safely.',
+            default => $this->backupRefusal($env),
+        };
+        if ($refusal !== null) {
+            return $this->refreshOutcome($env, 'preflight_failed', $base + ['output' => "{$container}: {$refusal}"]);
+        }
 
-        return [
-            'success' => $recreated,
-            'stale' => ! $recreated,
-            'recreated' => $recreated,
-            'output' => $recreated ? "{$container} recreated on {$image}." : ($env->fresh()?->health_message ?: "Failed to recreate {$container}."),
-        ];
+        $spec = $this->spec->runtimeSpec($site, $env);
+        $host = (string) parse_url($spec['url'], PHP_URL_HOST);
+        $minor = $this->spec->phpVersionFor($env);
+        $jobTimeout = self::REFRESH_PREPARE_SECONDS + self::REFRESH_HEALTH_SECONDS + self::REFRESH_ROLLBACK_SECONDS + 120;
+        $run = $this->runner->run($server, 'environment.refresh-runner', array_filter([
+            'site' => $site->slug,
+            'container' => $container,
+            'volume' => $spec['volume'],
+            'network' => 'lifna-' . $site->slug . '-net',
+            'image' => $image,
+            'require_digest' => true,
+            'php_version' => $minor,
+            'minimum_php' => $this->images->minimumPhpFor($minor),
+            'host' => $host,
+            'route_host' => filled(config('lifna.pod.acme_email')) ? $host : null,
+            'health_timeout_seconds' => self::REFRESH_HEALTH_SECONDS,
+            'rollback_timeout_seconds' => self::REFRESH_ROLLBACK_SECONDS,
+        ], fn (mixed $v): bool => $v !== null && $v !== ''), $env, $jobTimeout, idempotent: false);
+
+        $result = $run['result'];
+        $outcome = is_string($result['outcome'] ?? null) ? $result['outcome'] : null;
+        if ($outcome === null) {
+            // The Pod reports an outcome for everything after validation. Without one, a failed
+            // job was refused before it touched anything; anything else (lost, timed out, no
+            // answer in time) leaves the end unknown.
+            $outcome = $run['job']->status === 'failed' ? 'preflight_failed' : 'recovery_pending';
+        }
+        $details = array_filter([
+            'previous_image_id' => $result['previous_image_id'] ?? $base['previous_image_id'],
+            'resulting_image_id' => $result['resulting_image_id'] ?? null,
+            'failed_stage' => $result['failed_stage'] ?? null,
+            'php_version' => $result['php_version'] ?? null,
+            'transaction_id' => $result['transaction_id'] ?? null,
+            'rollback_health' => $result['rollback']['health'] ?? null,
+            'cleanup_error' => $result['cleanup_error'] ?? null,
+        ], fn (mixed $v): bool => $v !== null);
+        $why = (string) ($run['error'] ?? ($result['error'] ?? ''));
+        $output = match ($outcome) {
+            'updated' => "{$container} now runs {$image}" . (isset($details['php_version']) ? " (PHP {$details['php_version']})" : '') . '.' . (isset($details['cleanup_error']) ? " The old container could not be removed yet: {$details['cleanup_error']}" : ''),
+            'already_current' => "{$container} runs the current {$image}.",
+            'preflight_failed' => "{$container} was not changed: {$why}",
+            'rolled_back' => "{$container} failed the update at " . ($details['failed_stage'] ?? 'an unknown stage') . " and was rolled back to its previous runner, which may still be vulnerable: {$why}",
+            'rollback_failed' => "{$container} failed the update and the rollback failed; manual recovery is needed: {$why}",
+            default => "{$container}: the Pod did not report how the runner refresh ended; treat recovery as pending. {$why}",
+        };
+
+        return $this->refreshOutcome($env, $outcome, $base + $details + ['output' => $output]);
+    }
+
+    /**
+     * Records the outcome on the environment without confusing availability with patch status:
+     * only a failed rollback marks the environment failed, because only then may it be down.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array<string, mixed>
+     */
+    private function refreshOutcome(Environment $env, string $outcome, array $details): array
+    {
+        $ok = in_array($outcome, ['updated', 'already_current'], true);
+        $output = (string) $details['output'];
+        $update = ['runner_update_outcome' => $outcome, 'runner_update_message' => substr($output, 0, 4000), 'runner_update_at' => now()];
+        if ($outcome === 'rollback_failed') {
+            $update += ['status' => 'failed', 'health_ok' => false, 'health_message' => substr($output, 0, 4000)];
+        }
+        $env->update($update);
+        if (! $ok) {
+            Log::warning('[POD] Runner refresh did not update the environment', ['environment' => $env->id, 'outcome' => $outcome, 'stage' => $details['failed_stage'] ?? null]);
+        }
+
+        return $details + ['success' => $ok, 'stale' => $outcome !== 'updated' && $outcome !== 'already_current', 'recreated' => $outcome === 'updated', 'outcome' => $outcome];
+    }
+
+    /**
+     * The registry digests Docker verified for the image the container actually runs; the
+     * reference string or a label alone could name a tag that has moved since.
+     *
+     * @param  array<string, mixed>  $health
+     */
+    private function runsDigest(array $health, string $image, string $digest): bool
+    {
+        $repo = (string) preg_replace('/(:[A-Za-z0-9._-]+)?@sha256:[a-f0-9]{64}$/', '', $image);
+        foreach ((array) ($health['repo_digests'] ?? []) as $repoDigest) {
+            if (is_string($repoDigest) && ltrim(str_replace(['docker.io/', 'library/'], '', $repoDigest), '/') === ltrim(str_replace(['docker.io/', 'library/'], '', "{$repo}@{$digest}"), '/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** An earlier refresh whose end is unknown or needs recovery. */
+    private function unresolvedRefresh(Environment $env): ?PodJob
+    {
+        $job = PodJob::where('environment_id', $env->id)->where('operation', 'environment.refresh-runner')->latest('id')->first();
+        if (! $job instanceof PodJob) {
+            return null;
+        }
+        $outcome = $job->result['outcome'] ?? null;
+
+        return ! $job->isFinal()
+            || in_array($outcome, ['rollback_failed', 'recovery_pending'], true)
+            || ($outcome === null && in_array($job->status, ['lost', 'timed_out', 'cancelled'], true))
+            ? $job : null;
+    }
+
+    private function backupRefusal(Environment $env): ?string
+    {
+        $hours = config()->integer('lifna.docker.runner_refresh_backup_hours', 24);
+        if ($hours <= 0 || ! $env->isProduction()) {
+            return null;
+        }
+        $recent = Backup::where('environment_id', $env->id)->where('status', 'complete')->where('created_at', '>=', now()->subHours($hours))->exists();
+
+        return $recent ? null : "Production needs a completed backup from the last {$hours} hours before its runner is replaced. Take one, then retry.";
     }
 
     public function unsupportedSiteReason(Site $site): ?string
@@ -641,7 +795,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         return $site->getGitTokenDecrypted() ?: null;
     }
 
-    /** @param  array{job: \App\Models\PodJob}|null  $run */
+    /** @param  array{job: PodJob}|null  $run */
     private function failEnvironment(Environment $env, string $message, ?array $run = null): bool
     {
         $env->update(['status' => 'failed', 'health_message' => substr($message, 0, 4000)]);

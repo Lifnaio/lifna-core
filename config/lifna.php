@@ -149,6 +149,11 @@ return [
         'runner_auto_rollout' => (bool) env('LIFNA_RUNNER_AUTO_ROLLOUT', true),
         'runner_rollout_canary' => (string) env('LIFNA_RUNNER_ROLLOUT_CANARY', ''),
         'runner_rollout_at' => env('LIFNA_RUNNER_ROLLOUT_AT', '03:30'),
+        // Patched PHP releases a runner update must reach, e.g. "8.3.31 8.4.20". A digest proves
+        // which image a Pod runs, not that it carries the fix; empty checks only the PHP minor.
+        'runner_minimum_php' => (string) env('LIFNA_RUNNER_MINIMUM_PHP', ''),
+        // A production environment's runner is only replaced with a completed backup this recent. 0 turns the check off.
+        'runner_refresh_backup_hours' => (int) env('LIFNA_RUNNER_REFRESH_BACKUP_HOURS', 24),
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],
     'local_port' => (int) env('LIFNA_LOCAL_PORT', 8080),
