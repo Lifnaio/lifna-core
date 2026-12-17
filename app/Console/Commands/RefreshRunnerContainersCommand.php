@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Environment;
+use App\Models\Site;
 use App\Services\SiteProvisioningService;
 use Illuminate\Console\Command;
 use Throwable;
@@ -39,7 +40,7 @@ class RefreshRunnerContainersCommand extends Command
             }
 
             [$siteSlug, $envSlug] = array_pad(explode('/', $canary, 2), 2, 'main');
-            $canaryEnv = $envs->first(fn (Environment $env): bool => $env->site?->slug === $siteSlug && $env->slug === $envSlug);
+            $canaryEnv = $envs->first(fn (Environment $env): bool => $env->site instanceof Site && $env->site->slug === $siteSlug && $env->slug === $envSlug);
             if (! $canaryEnv instanceof Environment) {
                 $this->error("Canary {$siteSlug}/{$envSlug} is not an active environment.");
 
