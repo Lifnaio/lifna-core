@@ -63,11 +63,13 @@ class PodSshReenrolment
     /**
      * The raw re-enrol flag: ['queued_at' => ts] until a worker picks it up, then ['started_at' => ts].
      *
-     * @return array<string, int>|true|null
+     * @return array<mixed>|true|null
      */
     public function state(Server $server): array|bool|null
     {
-        return Cache::get($this->flag($server));
+        $state = Cache::get($this->flag($server));
+
+        return is_array($state) ? $state : ($state === null ? null : true);
     }
 
     public function markQueued(Server $server): void

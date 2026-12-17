@@ -92,16 +92,23 @@ class ServerUsageService
         $points = [];
         for ($at = $start; $at <= $end; $at += $bucket) {
             $samples = $grouped->get($at);
+            if ($samples === null) {
+                $points[] = ['date' => Carbon::createFromTimestamp($at)->toIso8601String(), 'cpu' => null, 'memory' => null, 'disk' => null, 'load' => null, 'cpu_max' => null, 'memory_max' => null];
+
+                continue;
+            }
+            $cpu = array_values($samples->map(fn (ServerUsageSample $s): int => $s->cpu_percent)->all());
+            $memory = array_values($samples->map(fn (ServerUsageSample $s): int => $s->memory_percent)->all());
             $points[] = [
                 'date' => Carbon::createFromTimestamp($at)->toIso8601String(),
-                'cpu' => $samples === null ? null : (int) round($samples->avg('cpu_percent')),
-                'memory' => $samples === null ? null : (int) round($samples->avg('memory_percent')),
+                'cpu' => $this->average($cpu),
+                'memory' => $this->average($memory),
                 // Disk only grows between clean-ups, so the bucket's highest reading is the honest one.
-                'disk' => $samples === null ? null : (int) $samples->max('disk_percent'),
-                'load' => $samples === null ? null : round((float) $samples->avg('load_1m'), 2),
+                'disk' => max([0, ...$samples->map(fn (ServerUsageSample $s): int => $s->disk_percent)->all()]),
+                'load' => round((float) $samples->map(fn (ServerUsageSample $s): float => $s->load_1m)->avg(), 2),
                 // Averaging hides short spikes, so the true peak travels alongside for the headline figure.
-                'cpu_max' => $samples === null ? null : (int) $samples->max('cpu_percent'),
-                'memory_max' => $samples === null ? null : (int) $samples->max('memory_percent'),
+                'cpu_max' => max([0, ...$cpu]),
+                'memory_max' => max([0, ...$memory]),
             ];
         }
 
