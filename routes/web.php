@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminEnvironmentMoveController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
 use App\Http\Controllers\Admin\AdminRevenueController;
 use App\Http\Controllers\Admin\AdminServerController;
@@ -226,9 +227,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::post('/sites/{slug}/env-vars/bulk/preview', [SiteController::class, 'previewBulkEnvVars'])->name('sites.preview-bulk-env-vars');
     Route::get('/sites/{slug}/env-vars/{key}/reveal', [SiteController::class, 'revealEnvVar'])->name('sites.reveal-env-var');
     Route::delete('/sites/{slug}/env-vars/{key}', [SiteController::class, 'deleteEnvVar'])->name('sites.delete-env-var');
-    Route::post('/sites/{slug}/build-commands', [SiteController::class, 'storeBuildCommand'])->name('sites.build-commands.store');
-    Route::patch('/sites/{slug}/build-commands/{command}', [SiteController::class, 'updateBuildCommand'])->name('sites.build-commands.update');
-    Route::delete('/sites/{slug}/build-commands/{command}', [SiteController::class, 'destroyBuildCommand'])->name('sites.build-commands.destroy');
+    Route::put('/sites/{slug}/build-steps', [SiteController::class, 'updateBuildSteps'])->name('sites.build-steps.update');
     Route::delete('/sites/{slug}', [SiteController::class, 'destroy'])->name('sites.destroy');
 
     // Environments
@@ -346,6 +345,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::patch('/sites/{site}/billing-exemption', [AdminSiteController::class, 'updateBillingExemption'])->name('sites.billing-exemption');
         Route::get('/sites/{site}/delete', [AdminSiteController::class, 'confirmDelete'])->name('sites.confirm-delete');
         Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');
+        Route::post('/environments/{environment}/move', [AdminEnvironmentMoveController::class, 'store'])->name('environments.move');
         Route::get('/users', [AdminUserController::class, 'index'])->name('users');
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
         Route::post('/users/{user}/password-reset-link', [AdminUserController::class, 'sendPasswordResetLink'])->name('users.password-reset-link');
@@ -360,10 +360,13 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
         Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');
         Route::get('/servers/ssh-key', [AdminServerController::class, 'sshKey'])->name('servers.ssh-key');
+        Route::get('/servers/progress', [AdminServerController::class, 'progress'])->name('servers.progress');
+        Route::get('/servers/{server}/usage', [AdminServerController::class, 'usage'])->name('servers.usage');
         Route::post('/servers/ssh-keys', [AdminServerController::class, 'storeSshKey'])->name('servers.ssh-keys.store');
         Route::delete('/servers/ssh-keys/{operatorSshKey}', [AdminServerController::class, 'destroySshKey'])->name('servers.ssh-keys.destroy');
         Route::post('/servers', [AdminServerController::class, 'store'])->name('servers.store');
         Route::post('/servers/{server}/approve', [AdminServerController::class, 'approve'])->name('servers.approve');
+        Route::post('/servers/{server}/reenrol', [AdminServerController::class, 'reenrol'])->middleware('throttle:10,1')->name('servers.reenrol');
         Route::post('/servers/{server}/join-command', [AdminServerController::class, 'joinCommand'])->middleware('throttle:10,1')->name('servers.join-command');
         Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');

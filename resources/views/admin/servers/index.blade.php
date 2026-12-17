@@ -67,7 +67,7 @@
             </x-card>
         @endif
 
-        @foreach ([['Shared pool', 'Lifna\'s own Pods. New sites on shared hosting go to whichever has the most room.', $shared, true], ['Dedicated servers', 'Customers\' own servers. Each runs only its owner\'s sites.', $dedicated, false]] as [$heading, $blurb, $list, $isShared])
+        @foreach ([['Shared pool', 'Lifna\'s own Pods. Each new environment goes to a Pod whose role is made for its type (production, or previews and staging) before an any-environment Pod, then to the one with the fewest environments, then the one using the least memory.', $shared, true], ['Dedicated servers', 'Customers\' own servers. Each runs only its owner\'s sites.', $dedicated, false]] as [$heading, $blurb, $list, $isShared])
             <x-card padding="p-0">
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                     <div>
@@ -105,8 +105,8 @@
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 @foreach ($list as $server)
-                                    <tr class="align-top hover:bg-slate-50" data-server="{{ $server->slug }}"
-                                        @if ($server->status === 'pending') data-pending @endif>
+                                    <tr id="server-{{ $server->slug }}" class="scroll-mt-24 align-top hover:bg-slate-50 target:bg-purple-50"
+                                        data-server="{{ $server->slug }}" @if ($server->status === 'pending') data-pending @endif>
                                         <td class="px-5 py-3">
                                             <p class="text-sm font-semibold text-slate-900">{{ $server->name }}</p>
                                             <p class="text-xs text-slate-500">
@@ -134,24 +134,36 @@
                                                 @php($lastUpgrade = $server->agent_upgrade)
                                                 <p class="mt-1 text-xs text-slate-500" data-agent-version>
                                                     Agent {{ str_starts_with($server->pod_version, 'v') ? '' : 'v' }}{{ $server->pod_version }}
-                                                    @if ($upgrading->has($server->id))
-                                                        <span class="text-purple-700">· upgrading to
-                                                            {{ $upgrading->get($server->id)->params['version'] ?? 'a new release' }}</span>
+                                                    @if ($progress->has($server->id))
                                                     @elseif ($needsReenrol->has($server->id))
-                                                        <span class="text-amber-700" title="Agents before v0.3.0 can't upgrade themselves">· Re-enrol once to
+                                                        <span class="text-amber-700" title="Agents before v0.3.0 can't upgrade themselves">·
+                                                            {{ $sshReenrol->canRun($server) ? 'Update agent' : 'Re-enrol' }} once to
                                                             update to {{ $agentTarget }}</span>
                                                     @endif
                                                 </p>
                                                 @if (is_array($lastUpgrade) &&
                                                         in_array($lastUpgrade['status'] ?? '', ['failed', 'rolled_back'], true) &&
                                                         $agentTarget === ($lastUpgrade['version'] ?? null) &&
-                                                        !$upgrading->has($server->id))
+                                                        !$upgrading->has($server->id) &&
+                                                        !$progress->has($server->id))
                                                     <p class="mt-1 max-w-xs text-xs text-red-700" title="{{ $lastUpgrade['error'] ?? '' }}"
                                                         data-agent-upgrade-failed>
-                                                        Upgrade to {{ $lastUpgrade['version'] }}
+                                                        {{ ($lastUpgrade['via'] ?? null) === 'ssh' ? 'Re-enrol over SSH to' : 'Upgrade to' }}
+                                                        {{ $lastUpgrade['version'] }}
                                                         {{ $lastUpgrade['status'] === 'rolled_back' ? 'rolled back' : 'failed' }}
                                                     </p>
                                                 @endif
+                                            @endif
+                                            <div data-agent-progress="{{ $server->slug }}">
+                                                @if ($progress->has($server->id))
+                                                    @include('admin.servers._agent-progress', ['progress' => $progress->get($server->id)])
+                                                @endif
+                                            </div>
+                                            @if ($upgradeFailures->has($server->id) && !$upgrading->has($server->id) && !$progress->has($server->id))
+                                                <p class="mt-1 max-w-xs text-xs text-red-700" data-agent-upgrade-job-failed>
+                                                    Upgrade to {{ $agentTarget }} failed:
+                                                    {{ \Illuminate\Support\Str::limit($upgradeFailures->get($server->id), 160) }}
+                                                </p>
                                             @endif
                                             @if ($server->reboot_required)
                                                 <p class="mt-1 text-xs text-amber-700" data-reboot-pending>
@@ -167,16 +179,37 @@
                                             @else
                                                 <span class="text-slate-400">—</span>
                                             @endif
+                                            @if ($server->last_heartbeat_at)
+                                                <button type="button" data-usage-toggle="{{ $server->slug }}" aria-expanded="false"
+                                                    aria-controls="usage-{{ $server->slug }}" data-usage-url="{{ route('admin.servers.usage', $server) }}"
+                                                    class="mt-1.5 inline-flex items-center gap-1 font-medium text-purple-700 hover:text-purple-900">
+                                                    <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span data-usage-toggle-label>Show
+                                                        graphs</span>
+                                                </button>
+                                            @endif
                                         </td>
                                         <td class="px-5 py-3 text-sm font-mono text-slate-700">{{ $server->environments_count }}</td>
                                         <td class="px-5 py-3 text-right">
                                             @if (!$server->isLocal() && !$server->isRevoked())
                                                 @php($joined = $server->last_heartbeat_at !== null)
+                                                @if ($joined && $sshReenrol->canRun($server))
+                                                    @if ($sshReenrol->running($server))
+                                                        <p class="mb-2 text-xs text-purple-700" data-reenrolling>{{ $sshReenrol->progress($server) }}</p>
+                                                    @else
+                                                        <form method="POST" action="{{ route('admin.servers.reenrol', $server) }}" class="mb-2"
+                                                            data-reenrol>
+                                                            @csrf
+                                                            <button type="submit" class="text-xs font-medium text-purple-700 hover:text-purple-900"
+                                                                title="Lifna logs in with its own SSH key and reinstalls the agent at {{ $agentTarget ?? 'the configured release' }}. Sites keep serving.">{{ $needsReenrol->has($server->id) ? 'Update agent' : 'Re-enrol' }}</button>
+                                                        </form>
+                                                    @endif
+                                                @endif
                                                 <form method="POST" action="{{ route('admin.servers.join-command', $server) }}" class="mb-2"
                                                     data-join-command>
                                                     @csrf
-                                                    <button type="submit" class="text-xs font-medium text-purple-700 hover:text-purple-900"
-                                                        title="{{ $joined ? 'Enrol the agent again, for example after setting or changing the job signing key' : 'For when it has not checked in: run the command on the server yourself' }}">{{ $joined ? 'Re-enrol' : 'Get join command' }}</button>
+                                                    <button type="submit"
+                                                        class="text-xs font-medium {{ $joined && $sshReenrol->canRun($server) ? 'text-slate-500 hover:text-slate-700' : 'text-purple-700 hover:text-purple-900' }}"
+                                                        title="{{ $joined ? 'A one-time command to run as root on the server yourself' : 'For when it has not checked in: run the command on the server yourself' }}">{{ $joined && $sshReenrol->canRun($server) ? 'Show command' : ($joined ? 'Re-enrol' : 'Get join command') }}</button>
                                                 </form>
                                             @endif
                                             <button type="button" onclick="openConfirmModal('remove-server-{{ $server->id }}')"
@@ -186,6 +219,15 @@
                                                 confirmLabel="Remove" method="DELETE" :action="route('admin.servers.destroy', $server)" />
                                         </td>
                                     </tr>
+                                    @if ($server->last_heartbeat_at)
+                                        <tr id="usage-{{ $server->slug }}" data-usage-row="{{ $server->slug }}" hidden>
+                                            <td colspan="6" class="bg-slate-50 px-5 py-4">
+                                                <div data-usage-body>
+                                                    <p class="py-10 text-center text-xs text-slate-400">Loading…</p>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endif
                                 @endforeach
                             </tbody>
                         </table>
@@ -250,11 +292,123 @@
         </form>
     </x-card>
 
+    @include('partials.line-chart-script')
     <script>
         // Creating and joining take a few minutes; refresh while a Pod is on its way, but never
         // while a one-time install command is on screen.
         if (document.querySelector('[data-pending]') && !document.querySelector('[data-install-command]')) {
             setTimeout(() => window.location.reload(), 15000);
         }
+
+        (function() {
+            function elapsed(since) {
+                const seconds = Math.max(0, Math.floor(Date.now() / 1000) - since);
+                return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's';
+            }
+
+            setInterval(() => document.querySelectorAll('[data-since]').forEach((el) => {
+                el.textContent = elapsed(Number(el.dataset.since));
+            }), 1000);
+
+            // Agent updates move through their steps in a minute or two; follow them without a reload,
+            // and reload once one finishes so the new version and buttons show.
+            async function pollProgress() {
+                const slots = [...document.querySelectorAll('[data-agent-progress]')];
+                if (!slots.some((slot) => slot.children.length) || document.querySelector('[data-install-command]')) return;
+                try {
+                    const response = await fetch(@json(route('admin.servers.progress')), {
+                        headers: {
+                            Accept: 'application/json'
+                        }
+                    });
+                    if (!response.ok) return setTimeout(pollProgress, 10000);
+                    const {
+                        servers
+                    } = await response.json();
+                    let finished = false;
+                    slots.forEach((slot) => {
+                        const html = servers[slot.dataset.agentProgress];
+                        if (html) slot.innerHTML = html;
+                        else if (slot.children.length) finished = true;
+                    });
+                    if (finished) return window.location.reload();
+                } catch (e) {}
+                setTimeout(pollProgress, 5000);
+            }
+            setTimeout(pollProgress, 5000);
+
+            function drawCharts(body) {
+                const {
+                    colours,
+                    lineChart
+                } = window.lifnaCharts;
+                const range = body.querySelector('[data-usage-range]')?.dataset.usageRange;
+                const label = (s) => new Date(s.date).toLocaleString(undefined, range === '24h' ? {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                } : {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+                const percent = {
+                    max: 100,
+                    spanGaps: false,
+                    label,
+                    format: (v) => Math.round(v) + '%'
+                };
+                const charts = [
+                    ['cpu', 'CPU', colours.purple],
+                    ['memory', 'Memory', colours.blue],
+                    ['disk', 'Disk', colours.fuchsia],
+                ];
+                window.lifnaCharts.ready(() => charts.forEach(([key, name, colour]) => {
+                    const canvas = body.querySelector('canvas[id$="-' + key + '"]');
+                    if (canvas) lineChart(canvas, [{
+                        label: name,
+                        colour,
+                        value: (s) => s[key]
+                    }], percent);
+                }));
+            }
+
+            async function loadUsage(button, range) {
+                const body = document.querySelector('[data-usage-row="' + button.dataset.usageToggle + '"] [data-usage-body]');
+                const url = new URL(button.dataset.usageUrl, window.location.href);
+                if (range) url.searchParams.set('range', range);
+                body.style.minHeight = body.offsetHeight + 'px';
+                try {
+                    const response = await fetch(url, {
+                        headers: {
+                            Accept: 'text/html'
+                        }
+                    });
+                    body.innerHTML = response.ok ? await response.text() :
+                        '<p class="py-10 text-center text-xs text-red-700">Could not load the graphs. Try again in a moment.</p>';
+                } catch (e) {
+                    body.innerHTML = '<p class="py-10 text-center text-xs text-red-700">Could not load the graphs. Try again in a moment.</p>';
+                }
+                body.style.minHeight = '';
+                body.querySelectorAll('[data-usage-range-button]').forEach((rangeButton) => {
+                    rangeButton.addEventListener('click', () => loadUsage(button, rangeButton.dataset.usageRangeButton));
+                });
+                drawCharts(body);
+            }
+
+            document.querySelectorAll('[data-usage-toggle]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const row = document.querySelector('[data-usage-row="' + button.dataset.usageToggle + '"]');
+                    const open = row.hidden;
+                    row.hidden = !open;
+                    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    button.querySelector('[data-usage-toggle-label]').textContent = open ? 'Hide graphs' : 'Show graphs';
+                    if (open && !row.dataset.loaded) {
+                        row.dataset.loaded = '1';
+                        loadUsage(button);
+                    }
+                });
+            });
+        })();
     </script>
 </x-app-layout>

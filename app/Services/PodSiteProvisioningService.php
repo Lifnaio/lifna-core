@@ -37,6 +37,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         private readonly TenantGitMirror $mirror,
         private readonly GitHubService $github,
         private readonly PodDns $dns,
+        private readonly RunnerImageResolver $images,
     ) {}
 
     public function provisionSite(Site $site): bool
@@ -52,7 +53,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         if ($refusal === null && ! $server->hasCapabilities(array_values(array_diff($this->requiredCapabilitiesFor($site), [self::ENSURE])))) {
             $refusal = "Pod {$server->name} needs an agent update to host this site. Re-run the Pod installer, then retry.";
         }
-        $spec = $this->spec->runtimeSpec($site, $env);
+        $spec = $this->podSpec($site, $env);
         foreach ($spec['env'] as $key => $value) {
             if ($refusal === null && preg_match('/[\r\n\0]/', $value) === 1) {
                 $refusal = "Environment variable {$key} has a multi-line value, which Pods do not support yet.";
@@ -171,6 +172,38 @@ class PodSiteProvisioningService extends SiteProvisioningService
         return $run['success'];
     }
 
+    /**
+     * Removes an environment's containers and volumes from one Pod without touching the
+     * environment row, for the copy left behind when it moves to another Pod.
+     */
+    public function removeEnvironmentFrom(Environment $env, Server $server): bool
+    {
+        $spec = $this->spec->runtimeSpec($this->siteOf($env), $env);
+        $run = $this->runner->run($server, 'resources.remove', [
+            'site' => $this->siteOf($env)->slug,
+            'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env)],
+            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
+        ], $env, 300);
+        if (! $run['success']) {
+            Log::error('[POD] Removing environment copy failed', ['environment' => $env->id, 'server' => $server->slug, 'error' => $run['error']]);
+        }
+        $this->dns->remove((string) parse_url($spec['url'], PHP_URL_HOST), $server);
+
+        return $run['success'];
+    }
+
+    /** Removes the site's Redis and MariaDB sidecars, and the database volume, from one Pod. */
+    public function removeSiteSidecarsFrom(Site $site, Server $server): bool
+    {
+        $run = $this->runner->run($server, 'resources.remove', [
+            'site' => $site->slug,
+            'containers' => ['lifna-' . $site->slug . '-redis', 'lifna-' . $site->slug . '-db'],
+            'volumes' => $site->usesMariadb() ? [$this->mariadbVolumeName($site)] : [],
+        ], null, 300);
+
+        return $run['success'];
+    }
+
     /** Removes the site's sidecars from every Pod that hosted one of its environments. */
     public function deleteSite(Site $site): bool
     {
@@ -183,12 +216,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
             if ($server->isRevoked()) {
                 continue;
             }
-            $run = $this->runner->run($server, 'resources.remove', [
-                'site' => $site->slug,
-                'containers' => ['lifna-' . $site->slug . '-redis', 'lifna-' . $site->slug . '-db'],
-                'volumes' => $site->usesMariadb() ? [$this->mariadbVolumeName($site)] : [],
-            ], null, 300);
-            $ok = $ok && $run['success'];
+            $ok = $this->removeSiteSidecarsFrom($site, $server) && $ok;
         }
 
         return $ok;
@@ -224,7 +252,9 @@ class PodSiteProvisioningService extends SiteProvisioningService
         $httpStatus = $run['result']['http_status'] ?? null;
         $httpStatus = is_int($httpStatus) ? $httpStatus : 0;
         $httpOk = $run['success'] && $httpStatus >= 200 && $httpStatus < 400;
-        $drush = $httpOk ? $this->runDrushCommand($env, 'status --field=bootstrap') : ['success' => false, 'output' => ''];
+        // Drush is asked even when HTTP fails, so a site behind an error page or a slow front page still counts as installed.
+        $running = $run['success'] && ($run['result']['running'] ?? false) === true;
+        $drush = $running ? $this->runDrushCommand($env, 'status --field=bootstrap') : ['success' => false, 'output' => ''];
         $drushOk = $drush['success'] && stripos($drush['output'], 'Successful') !== false;
 
         $message = match (true) {
@@ -494,8 +524,32 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
-        // The Pod builds and runs its own runner image, so Core's rebuild says nothing about it.
-        return ['success' => true, 'stale' => false, 'recreated' => false, 'skipped' => true, 'output' => 'Runs on a Pod.'];
+        $container = $this->containerNameFor($env);
+        $image = $this->images->resolve($this->spec->runnerImageFor($env));
+        $run = $this->runner->run($this->serverOf($env), 'environment.health', ['container' => $container], $env, 60);
+        if (! $run['success']) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect {$container}: " . $run['error']];
+        }
+
+        // Pods pull a tag only when they have no copy of it, so the same tag can hide an old
+        // image; only a digest-pinned reference proves the container runs the published build.
+        $running = $run['result']['image'] ?? null;
+        if (str_contains($image, '@sha256:') && $running === $image) {
+            return ['success' => true, 'stale' => false, 'recreated' => false, 'output' => "{$container} runs the current {$image}."];
+        }
+
+        if (! $recreate) {
+            return ['success' => true, 'stale' => true, 'recreated' => false, 'output' => "{$container} may run an older runner image than {$image}."];
+        }
+
+        $recreated = $this->createEnvironment($this->siteOf($env), $env);
+
+        return [
+            'success' => $recreated,
+            'stale' => ! $recreated,
+            'recreated' => $recreated,
+            'output' => $recreated ? "{$container} recreated on {$image}." : ($env->fresh()?->health_message ?: "Failed to recreate {$container}."),
+        ];
     }
 
     public function unsupportedSiteReason(Site $site): ?string
@@ -589,6 +643,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
                 'memory' => config()->string('lifna.meilisearch.memory'),
                 'env' => $this->spec->meilisearchEnv($env),
             ] : []),
+            'limits' => filled(config('lifna.pod.environment_memory')) ? ['memory' => config()->string('lifna.pod.environment_memory')] : null,
             'routing' => filled(config('lifna.pod.acme_email')) ? [
                 'image' => config()->string('lifna.pod.router_image'),
                 'acme_email' => config()->string('lifna.pod.acme_email'),
@@ -605,6 +660,19 @@ class PodSiteProvisioningService extends SiteProvisioningService
         return $run['success']
             ? ['success' => true, 'output' => $success, 'exit_code' => 0]
             : ['success' => false, 'output' => (string) $run['error'], 'exit_code' => 1];
+    }
+
+    /**
+     * The runtime spec with the runner pinned by digest, so the Pod fetches the build Core means.
+     *
+     * @return array{container: string, volume: string, image: string, url: string, labels: array<string, string>, env: array<string, string>}
+     */
+    private function podSpec(Site $site, Environment $env): array
+    {
+        $spec = $this->spec->runtimeSpec($site, $env);
+        $spec['image'] = $this->images->resolve($spec['image']);
+
+        return $spec;
     }
 
     private function siteOf(Environment $env): Site
@@ -729,7 +797,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         if (blank($site->git_remote_url)) {
             return ['success' => false, 'output' => 'This site has no git remote configured.', 'exit_code' => 1];
         }
-        $spec = $this->spec->runtimeSpec($site, $env);
+        $spec = $this->podSpec($site, $env);
         $run = $this->runner->run($this->serverOf($env), 'git.fetch', [
             'site' => $site->slug,
             'volume' => $this->mirror->volumeFor($spec['volume']),
@@ -759,7 +827,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         if (blank($token)) {
             return ['success' => false, 'output' => 'No git credential can push to this repository. Reconnect it and retry.', 'exit_code' => 1];
         }
-        $spec = $this->spec->runtimeSpec($site, $env);
+        $spec = $this->podSpec($site, $env);
         $run = $this->runner->run($server, 'git.push', [
             'site' => $site->slug,
             'volume' => $spec['volume'],

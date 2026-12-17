@@ -53,20 +53,7 @@ test('code sync runs matching build commands for new branch environments', funct
     $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
     $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test']);
 
-    $site->buildCommands()->create([
-        'name' => 'Compile theme',
-        'command' => 'npm run build',
-        'order' => 10,
-        'enabled' => true,
-        'environments' => ['preview'],
-    ]);
-    $site->buildCommands()->create([
-        'name' => 'Production only',
-        'command' => 'npm run prod',
-        'order' => 20,
-        'enabled' => true,
-        'environments' => ['production'],
-    ]);
+    $site->update(['build_steps' => ['preview' => 'npm run build', 'production' => 'npm run prod']]);
 
     $provisioner = new class extends MockSiteProvisioningService
     {
@@ -91,7 +78,7 @@ test('code sync runs matching build commands for new branch environments', funct
 
     expect($provisioner->commands)->toBe(['npm run build'])
         ->and($action->status)->toBe('success')
-        ->and($action->log)->toContain('Running build command: Compile theme')
+        ->and($action->log)->toContain('Running site-wide build step: npm run build')
         ->and($action->log)->toContain('built npm run build');
 });
 
@@ -101,12 +88,7 @@ test('code sync fails when a build command fails', function (): void {
     $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
     $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test']);
 
-    $site->buildCommands()->create([
-        'name' => 'Compile theme',
-        'command' => 'npm run build',
-        'enabled' => true,
-        'environments' => ['preview'],
-    ]);
+    $site->update(['build_steps' => ['preview' => 'npm run build']]);
 
     app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
     {
@@ -124,10 +106,10 @@ test('code sync fails when a build command fails', function (): void {
 
     $action = $site->actions()->where('type', 'sync')->latest('id')->first();
 
-    expect($preview->fresh()->health_message)->toBe('build command failed: Compile theme')
+    expect($preview->fresh()->health_message)->toBe('site-wide build step failed: npm run build')
         ->and($action->status)->toBe('failed')
         ->and($action->log)->toContain('asset build failed')
-        ->and($action->log)->toContain('FAILED: build command failed: Compile theme');
+        ->and($action->log)->toContain('FAILED: site-wide build step failed: npm run build');
 });
 
 test('code sync gives a clear composer failure summary and retains the full log', function (): void {
@@ -198,4 +180,50 @@ test('a sync job that times out fails its running action', function (): void {
     expect($action->fresh()->status)->toBe('failed')
         ->and($action->fresh()->message)->toBe('Sync stopped: Job timed out.')
         ->and($preview->fresh()->status)->toBe('active');
+});
+
+test('a failed source snapshot says why', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
+    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test']);
+    app()->instance(App\Services\BackupService::class, Mockery::mock(App\Services\BackupService::class, function ($mock) use ($site, $main): void {
+        $mock->shouldReceive('createPreSyncBackup');
+        $mock->shouldReceive('createManualBackup')->andReturn($site->backups()->create([
+            'environment_id' => $main->id, 'type' => 'manual', 'status' => 'failed', 'storage_disk' => 'local',
+            'notes' => 'Backups on Pods need LIFNA_BACKUPS_ENABLED=true.',
+        ]));
+    }));
+
+    app(SyncService::class)->runSync($main, $preview, $user, 'data');
+
+    expect($site->actions()->where('type', 'sync')->latest('id')->value('message'))
+        ->toBe('Sync failed: source snapshot did not complete (failed): Backups on Pods need LIFNA_BACKUPS_ENABLED=true.');
+});
+
+test('a data sync onto a pod restores the source snapshot through the pod and then scrubs it', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $pod = App\Models\Server::factory()->create();
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main', 'server_id' => $pod->id, 'server_path' => null]);
+    $preview = Environment::factory()->create(['site_id' => $site->id, 'type' => 'preview', 'slug' => 'feature-test', 'server_id' => $pod->id, 'server_path' => null]);
+    $snapshot = $site->backups()->create([
+        'environment_id' => $main->id, 'type' => 'manual', 'status' => 'complete', 'storage_disk' => 's3',
+        'offsite_paths' => ['db' => 'db.enc', 'files' => 'files.enc'], 'archive_checksums' => ['db' => str_repeat('a', 64), 'files' => str_repeat('b', 64)],
+    ]);
+    app()->instance(App\Services\BackupService::class, Mockery::mock(App\Services\BackupService::class, function ($mock) use ($snapshot): void {
+        $mock->shouldReceive('createPreSyncBackup');
+        $mock->shouldReceive('createManualBackup')->andReturn($snapshot);
+    }));
+    app()->instance(App\Services\PodBackupService::class, Mockery::mock(App\Services\PodBackupService::class, function ($mock) use ($snapshot, $preview): void {
+        $mock->shouldReceive('handles')->andReturnTrue();
+        $mock->shouldReceive('restore')->once()->withArgs(fn ($backup, $target, $sanitisedAfter): bool => $backup->is($snapshot) && $target->is($preview) && $sanitisedAfter === true);
+    }));
+    app()->instance(App\Services\DatabaseSanitizerService::class, Mockery::mock(App\Services\DatabaseSanitizerService::class, function ($mock): void {
+        $mock->shouldReceive('sanitize')->once()->andReturn(['success' => true, 'output' => 'Scrubbed.']);
+    }));
+
+    app(SyncService::class)->runSync($main, $preview, $user, 'data');
+
+    expect($site->actions()->where('type', 'sync')->latest('id')->value('status'))->toBe('success');
 });

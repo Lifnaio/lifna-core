@@ -1,0 +1,143 @@
+<?php
+
+use App\Models\Action;
+use App\Models\Environment;
+use App\Models\Site;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+function buildStepsSite(): array
+{
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'slug' => 'main',
+        'type' => 'production',
+        'branch' => 'main',
+        'status' => 'active',
+    ]);
+
+    return [$user, $site, $env];
+}
+
+function saveBuildSteps(User $user, Site $site, array $scripts): Illuminate\Testing\TestResponse
+{
+    return test()->actingAs($user)->put(route('sites.build-steps.update', $site->slug), ['build_steps' => $scripts]);
+}
+
+test('site settings show a code editor per environment type with the saved build steps', function (): void {
+    [$user, $site] = buildStepsSite();
+    $site->update(['build_steps' => ['preview' => "# Theme\ncd web/themes/custom/settle && npm run css"]]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Site-wide build steps')
+        ->assertSee('data-command-editor="build_steps_production"', false)
+        ->assertSee('data-command-editor="build_steps_development"', false)
+        ->assertSee('name="build_steps[preview]"', false)
+        ->assertSee('cd web/themes/custom/settle &amp;&amp; npm run css', false)
+        ->assertDontSee('Add build command');
+});
+
+test('saving build steps stores one script per environment type and records the change', function (): void {
+    [$user, $site] = buildStepsSite();
+
+    saveBuildSteps($user, $site, [
+        'production' => "# Theme assets\r\ncd web/themes/custom/settle && npm ci  \r\nnpm run css\r\n",
+        'development' => '',
+        'preview' => 'npm run css',
+    ])->assertRedirect(route('sites.settings', $site->slug) . '#build-commands')->assertSessionHas('success');
+
+    $site->refresh();
+    $action = Action::query()->where('site_id', $site->id)->where('type', 'commands_change')->sole();
+
+    expect($site->build_steps)->toBe([
+        'production' => "# Theme assets\ncd web/themes/custom/settle && npm ci\nnpm run css",
+        'preview' => 'npm run css',
+    ])
+        ->and($site->buildStepsFor('development'))->toBe('')
+        ->and($action->user_id)->toBe($user->id)
+        ->and($action->environment_id)->toBeNull()
+        ->and($action->status)->toBe('success')
+        ->and($action->metadata['changed'])->toBe(['production', 'preview'])
+        ->and($action->log)->toContain('+ npm run css');
+});
+
+test('emptying every editor clears the build steps', function (): void {
+    [$user, $site] = buildStepsSite();
+    $site->update(['build_steps' => ['production' => 'npm run css']]);
+
+    saveBuildSteps($user, $site, ['production' => '', 'development' => '', 'preview' => ''])->assertSessionHas('success');
+
+    expect($site->fresh()->build_steps)->toBeNull();
+});
+
+test('saving unchanged build steps records nothing', function (): void {
+    [$user, $site] = buildStepsSite();
+    $site->update(['build_steps' => ['production' => 'npm run css']]);
+
+    saveBuildSteps($user, $site, ['production' => "npm run css\n", 'development' => '', 'preview' => ''])
+        ->assertSessionHas('success', 'Nothing changed.');
+
+    expect(Action::query()->where('type', 'commands_change')->count())->toBe(0);
+});
+
+test('build steps must be printable text and a reasonable length', function (): void {
+    [$user, $site] = buildStepsSite();
+
+    saveBuildSteps($user, $site, [
+        'production' => "npm run css\x1b[2J",
+        'development' => '',
+        'preview' => implode("\n", array_fill(0, 51, 'true')),
+    ])->assertSessionHasErrors(['build_steps.production', 'build_steps.preview']);
+
+    expect($site->fresh()->build_steps)->toBeNull();
+});
+
+test('people who cannot manage the site cannot change its build steps', function (): void {
+    [, $site] = buildStepsSite();
+    $stranger = User::factory()->create(['account_type' => 'customer']);
+
+    $response = saveBuildSteps($stranger, $site, ['production' => 'id', 'development' => '', 'preview' => '']);
+
+    expect($response->status())->toBeIn([403, 404])
+        ->and($site->fresh()->build_steps)->toBeNull();
+});
+
+test('an environment\'s commands page says how many site-wide steps follow its build commands', function (): void {
+    [$user, $site, $env] = buildStepsSite();
+    $site->update(['build_steps' => ['production' => "# Theme\nnpm ci\nnpm run css", 'preview' => 'npm run preview']]);
+
+    $this->actingAs($user)
+        ->get(route('environments.commands', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('Then 2 site-wide steps for', false)
+        ->assertSee('production environments from', false);
+});
+
+test('the migration turns old build step rows into one script per environment type', function (): void {
+    [, $site] = buildStepsSite();
+    $other = Site::factory()->create();
+    $row = fn (array $values): int => DB::table('build_commands')->insertGetId([...$values, 'created_at' => now(), 'updated_at' => now()]);
+    $row(['site_id' => $site->id, 'name' => 'Lint', 'command' => 'npm run lint', 'order' => 30, 'enabled' => false, 'environments' => json_encode(['development'])]);
+    $row(['site_id' => $site->id, 'name' => 'Theme assets', 'command' => 'cd web/themes/custom/settle && npm run css', 'order' => 10, 'enabled' => true, 'environments' => json_encode(['production', 'preview'])]);
+    $row(['site_id' => $site->id, 'name' => 'Everywhere', 'command' => 'npm run icons', 'order' => 20, 'enabled' => true, 'environments' => null]);
+    $row(['site_id' => $site->id, 'name' => 'Legacy', 'command' => 'make legacy', 'order' => 40, 'enabled' => true, 'environments' => json_encode(['main'])]);
+
+    $migration = require database_path('migrations/2026_12_17_140100_copy_build_commands_into_site_build_steps.php');
+    $migration->up();
+
+    expect($site->fresh()->build_steps)->toBe([
+        'production' => "# Theme assets\ncd web/themes/custom/settle && npm run css\n\n# Everywhere\nnpm run icons\n\n# Legacy (disabled)\n# make legacy",
+        'development' => "# Everywhere\nnpm run icons\n\n# Lint (disabled)\n# npm run lint",
+        'preview' => "# Theme assets\ncd web/themes/custom/settle && npm run css\n\n# Everywhere\nnpm run icons",
+    ])
+        ->and($other->fresh()->build_steps)->toBeNull()
+        ->and(DB::table('build_commands')->where('site_id', $site->id)->count())->toBe(4);
+
+    $migration->down();
+
+    expect($site->fresh()->build_steps)->toBeNull();
+});

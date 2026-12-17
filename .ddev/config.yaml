@@ -162,6 +162,9 @@ web_environment:
   - LIFNA_POD_ROUTER_IMAGE=traefik:v3.6
   - LIFNA_POD_ACME_EMAIL=
   - LIFNA_POD_SSH_SOURCES=0.0.0.0/0,::/0
+  - LIFNA_POD_ENVIRONMENT_MEMORY=2g
+  - LIFNA_POD_ALERT_DISK_PERCENT=85
+  - LIFNA_POD_ALERT_MEMORY_PERCENT=90
   - LIFNA_POD_DNS=none
   - LIFNA_POD_DOMAIN=
   - LIFNA_POD_DNS_TTL=300
@@ -233,6 +236,10 @@ web_environment:
   - LIFNA_RUNNER_IMAGE_8_3=ghcr.io/lifnaio/drupal-runner:8.3
   - LIFNA_RUNNER_IMAGE_8_4=ghcr.io/lifnaio/drupal-runner:8.4
   - LIFNA_RUNNER_IMAGE_8_5=ghcr.io/lifnaio/drupal-runner:8.5
+  - LIFNA_RUNNER_RESOLVE_DIGESTS=true
+  - LIFNA_RUNNER_AUTO_ROLLOUT=false
+  - LIFNA_RUNNER_ROLLOUT_CANARY=
+  - LIFNA_RUNNER_ROLLOUT_AT=03:30
   - LIFNA_MARIADB_IMAGE=mariadb:11
   - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1
   - LIFNA_MEILISEARCH_MEMORY=512m
@@ -263,5 +270,6 @@ web_environment:
   - LIFNA_SMTP_FROM=noreply@lifna.test
   - LIFNA_SMTP_FROM_NAME=Lifna (local)
   - LIFNA_RESEND_API_KEY=
+  - RESEND_API_KEY=
   - LIFNA_RESEND_BASE_URL=https://api.resend.com
   - LIFNA_RESEND_REGION=eu-west-1

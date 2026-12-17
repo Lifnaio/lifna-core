@@ -17,6 +17,7 @@ use App\Services\ComposerAuditParser;
 use App\Services\DatabaseSanitizerService;
 use App\Services\GitHubService;
 use App\Services\PilotEnvironmentService;
+use App\Services\PodBackupService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
 use App\Services\SiteProvisioningService;
@@ -562,20 +563,33 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
         $snapshot = $backups->createPreSyncBackup($site, $source);
         if ($snapshot->status !== 'complete') {
-            throw new RuntimeException('Production data sync failed: source snapshot did not complete (' . $snapshot->status . ').');
+            $reason = trim((string) $snapshot->notes);
+            throw new RuntimeException('Production data sync failed: source snapshot did not complete (' . $snapshot->status . ')' . ($reason !== '' ? ': ' . $reason : '.'));
         }
-        if (! is_string($snapshot->db_path) || blank($snapshot->db_path) || ! is_string($snapshot->files_path) || blank($snapshot->files_path)) {
+        $pods = app(PodBackupService::class);
+        $onPod = $pods->handles($target);
+        if ($onPod !== $snapshot->isPodArchive()) {
+            $backups->discardBackup($snapshot);
+
+            throw new RuntimeException('Production data sync failed: copying data between a Pod and a server that is not a Pod is not available yet.');
+        }
+        if (! $onPod && (! is_string($snapshot->db_path) || blank($snapshot->db_path) || ! is_string($snapshot->files_path) || blank($snapshot->files_path))) {
             throw new RuntimeException('Production data sync failed: source snapshot did not include database and files archives.');
         }
 
         // The snapshot only exists to seed this preview; kept for the full retention
         // window, one full production copy per Pilot run filled the disk.
         try {
-            $dbRestore = $provisioner->restoreDatabase($target, $snapshot->db_path);
-            $this->assertSuccessful($dbRestore, 'Production database restore');
+            if ($onPod) {
+                // The copy is scrubbed of personal data below.
+                $pods->restore($snapshot, $target, sanitisedAfter: true);
+            } else {
+                $dbRestore = $provisioner->restoreDatabase($target, (string) $snapshot->db_path);
+                $this->assertSuccessful($dbRestore, 'Production database restore');
 
-            $filesRestore = $provisioner->restoreFiles($target, $snapshot->files_path);
-            $this->assertSuccessful($filesRestore, 'Production files restore');
+                $filesRestore = $provisioner->restoreFiles($target, (string) $snapshot->files_path);
+                $this->assertSuccessful($filesRestore, 'Production files restore');
+            }
         } finally {
             $backups->discardBackup($snapshot);
         }

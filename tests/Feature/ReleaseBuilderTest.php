@@ -2,7 +2,6 @@
 
 use App\Exceptions\ReleaseArtifactException;
 use App\Jobs\BuildReleaseJob;
-use App\Models\BuildCommand;
 use App\Models\Release;
 use App\Models\Site;
 use App\Services\ReleaseBuilder;
@@ -242,17 +241,19 @@ test('a failed dependency install fails the build and cleans up', function (): v
         ->and(is_dir($this->root . '/exports/' . $release->uid))->toBeFalse();
 });
 
-test('build commands for the target environment type run, and a failing one fails the build', function (): void {
-    BuildCommand::create(['site_id' => $this->site->id, 'name' => 'assets', 'command' => 'mkdir -p web/themes/dist && echo built > web/themes/dist/app.css', 'enabled' => true, 'environments' => ['production']]);
-    BuildCommand::create(['site_id' => $this->site->id, 'name' => 'preview only', 'command' => 'exit 1', 'enabled' => true, 'environments' => ['preview']]);
+test('site-wide build steps for the target environment type run, and a failing one fails the build', function (): void {
+    $this->site->update(['build_steps' => [
+        'production' => "# assets\nmkdir -p web/themes/dist && echo built > web/themes/dist/app.css",
+        'preview' => 'exit 1',
+    ]]);
 
     $release = app(ReleaseBuilder::class)->build($this->site, $this->repo['first']);
     expect(buildTestArchive($release))->toContain('web/themes/dist/app.css')
-        ->and($release->build_log)->toContain('==> Compiling assets: assets')
-        ->and($release->build_log)->not->toContain('preview only');
+        ->and($release->build_log)->toContain('==> Site-wide build step: $ mkdir -p web/themes/dist')
+        ->and($release->build_log)->not->toContain('exit 1');
 
     expect(fn (): Release => app(ReleaseBuilder::class)->build($this->site, $this->repo['first'], environmentType: 'preview'))
-        ->toThrow(ReleaseArtifactException::class, 'Compiling assets: preview only failed.');
+        ->toThrow(ReleaseArtifactException::class, 'Site-wide build step: $ exit 1 failed.');
 });
 
 test('a cancelled build stops before running anything and is marked cancelled', function (): void {

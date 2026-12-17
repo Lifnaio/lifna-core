@@ -13,7 +13,7 @@
                 </div>
             @endforeach
         </div>
-        <textarea id="{{ $name }}" name="{{ $name }}" aria-labelledby="{{ $name }}-label" aria-describedby="{{ $name }}-hint"
+        <textarea id="{{ $name }}" name="{{ $field ?? $name }}" aria-labelledby="{{ $name }}-label" aria-describedby="{{ $name }}-hint"
             spellcheck="false" autocapitalize="off" autocomplete="off" @readonly($readonly)
             class="absolute inset-y-0 left-12 right-0 block resize-none overflow-hidden whitespace-pre-wrap break-all border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-transparent caret-white selection:bg-purple-500/40 focus:outline-none focus:ring-0">{{ $value }}</textarea>
     </div>

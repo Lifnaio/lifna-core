@@ -85,6 +85,8 @@ Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(
 // Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
 Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('lifna:check-pod-alerts')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
+    ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 // Moves Pods to LIFNA_POD_AGENT_VERSION; each Pod restarts only its agent, so sites keep serving.
 Schedule::command('lifna:upgrade-pod-agents')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
     ->when(static fn (): bool => (bool) config('lifna.pod.enabled') && (bool) config('lifna.pod.auto_upgrade'));
@@ -93,3 +95,8 @@ Schedule::command('lifna:autoscale-servers')->hourlyAt(5)->withoutOverlapping()-
 
 // Recover from crashed build workers and remove leftover build workspaces
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
+
+// Opt-in: move environments onto a newly published runner overnight, stopping if the canary or any site comes back unhealthy.
+Schedule::command('lifna:refresh-runner-containers', ['--recreate', '--stop-on-failure', '--canary=' . config()->string('lifna.docker.runner_rollout_canary', '')])
+    ->dailyAt(config()->string('lifna.docker.runner_rollout_at', '03:30'))->withoutOverlapping()->onOneServer()
+    ->when(static fn (): bool => (bool) config('lifna.docker.runner_auto_rollout') && filled(config('lifna.docker.runner_rollout_canary')));
