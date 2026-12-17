@@ -2,7 +2,6 @@
 
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\Messages\MailMessage;
-use Resend;
 use Symfony\Component\Process\Process;
 
 test('production example uses Resend SMTP for app and tenant email', function (): void {
