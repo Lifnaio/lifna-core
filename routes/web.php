@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminEnvironmentMoveController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
 use App\Http\Controllers\Admin\AdminRevenueController;
 use App\Http\Controllers\Admin\AdminServerController;
@@ -346,6 +347,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::patch('/sites/{site}/billing-exemption', [AdminSiteController::class, 'updateBillingExemption'])->name('sites.billing-exemption');
         Route::get('/sites/{site}/delete', [AdminSiteController::class, 'confirmDelete'])->name('sites.confirm-delete');
         Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');
+        Route::post('/environments/{environment}/move', [AdminEnvironmentMoveController::class, 'store'])->name('environments.move');
         Route::get('/users', [AdminUserController::class, 'index'])->name('users');
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
         Route::post('/users/{user}/password-reset-link', [AdminUserController::class, 'sendPasswordResetLink'])->name('users.password-reset-link');

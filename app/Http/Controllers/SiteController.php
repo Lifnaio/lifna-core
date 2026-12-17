@@ -12,6 +12,7 @@ use App\Services\BillingService;
 use App\Services\CurrentTeam;
 use App\Services\DomainVerifier;
 use App\Services\EnvFileParser;
+use App\Services\EnvironmentMoveService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
@@ -240,7 +241,7 @@ class SiteController extends Controller
             ->with('success', 'Site is being provisioned. This usually takes 1-2 minutes.');
     }
 
-    public function show(string $slug)
+    public function show(string $slug, EnvironmentMoveService $moves)
     {
         $site = $this->getSiteForUser($slug);
 
@@ -293,10 +294,13 @@ class SiteController extends Controller
 
         $this->allowCardCheckoutRedirect($site);
 
+        $user = $this->signedInUser(request());
+
         return view('sites.show', [
             'site' => $site,
             'branches' => $branches,
-            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
+            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $user),
+            'podHosting' => $user->isAdmin() ? $moves->hostingOverview($site) : null,
         ]);
     }
 
