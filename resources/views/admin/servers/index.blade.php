@@ -247,11 +247,14 @@
             </form>
         </x-slot:actions>
         <div class="space-y-2 text-sm">
-            <p class="text-slate-500">For a critical PHP security fix: once the new runner images are published, roll out now instead of waiting for the night. Each site restarts briefly.</p>
+            <p class="text-slate-500">For a critical PHP security fix: once the new runner images are published, roll out now instead of waiting for the night.
+                Each site restarts briefly.</p>
             @if ($rollout['running'])
-                <p class="flex items-center gap-2 text-slate-700"><x-badge tone="purple" :pulse="true">Rolling out</x-badge> Sites are being moved one at a time.</p>
+                <p class="flex items-center gap-2 text-slate-700"><x-badge tone="purple" :pulse="true">Rolling out</x-badge> Sites are being moved one at
+                    a time.</p>
             @elseif ($rollout['requested'])
-                <p class="flex items-center gap-2 text-slate-700"><x-badge tone="purple" :pulse="true">Starting</x-badge> {{ $rollout['requested']['user'] }} asked for a rollout {{ $rollout['requested']['at']->diffForHumans() }}. It starts within a minute.</p>
+                <p class="flex items-center gap-2 text-slate-700"><x-badge tone="purple" :pulse="true">Starting</x-badge>
+                    {{ $rollout['requested']['user'] }} asked for a rollout {{ $rollout['requested']['at']->diffForHumans() }}. It starts within a minute.</p>
             @endif
             @if ($rollout['last'])
                 <details class="group">
