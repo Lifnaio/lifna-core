@@ -46,10 +46,13 @@ migrate_resend_starttls_defaults() {
         echo "Updated Resend app SMTP defaults to STARTTLS on port 587."
     fi
 
-    if [ "$(env_value LIFNA_SMTP_HOST)" = "smtp.resend.com" ] && [ "$(env_value LIFNA_SMTP_PORT)" = "465" ]; then
-        set_env_value LIFNA_SMTP_PORT 587
+    # Tenant relay mail leaves from Pods too, and DigitalOcean blocks 465 and 587 there.
+    local relay_port
+    relay_port="$(env_value LIFNA_SMTP_PORT)"
+    if [ "$(env_value LIFNA_SMTP_HOST)" = "smtp.resend.com" ] && { [ "$relay_port" = "465" ] || [ "$relay_port" = "587" ]; }; then
+        set_env_value LIFNA_SMTP_PORT 2587
         set_env_value LIFNA_SMTP_ENCRYPTION tls
-        echo "Updated Resend tenant relay defaults to STARTTLS on port 587."
+        echo "Updated Resend tenant relay defaults to STARTTLS on port 2587."
     fi
 }
 

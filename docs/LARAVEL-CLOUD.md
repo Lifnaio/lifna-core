@@ -98,7 +98,7 @@ Use Laravel Cloud's own Resend integration rather than setting mail variables by
 3. Delete any custom `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_ENCRYPTION`, `MAIL_SCHEME`, `MAIL_FROM_*`, `LIFNA_SMTP_PASSWORD` and `LIFNA_RESEND_API_KEY` variables. Custom variables win over injected ones, so a leftover `MAIL_MAILER=smtp` keeps the old setup.
 4. Redeploy.
 
-Lifna's own mail then goes through Resend's API. The tenant relay (`LIFNA_SMTP_*`, sent over `smtp.resend.com`) and per-site sender domain setup (`ResendDomainService`) fall back to `RESEND_API_KEY`, so they use the same key. Keep `LIFNA_SMTP_FROM` on a domain verified in that Resend account.
+Lifna's own mail then goes through Resend's API. The tenant relay (`LIFNA_SMTP_*`, sent over `smtp.resend.com`) and per-site sender domain setup (`ResendDomainService`) fall back to `RESEND_API_KEY`, so they use the same key. Keep `LIFNA_SMTP_FROM` on a domain verified in that Resend account. Leave `LIFNA_SMTP_PORT` unset (or set it to `2587`): the relay defaults to Resend's port 2587, because Pods on DigitalOcean can't reach 465 or 587.
 
 ## Bunny CDN
 

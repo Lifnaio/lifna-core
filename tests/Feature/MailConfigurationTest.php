@@ -15,7 +15,7 @@ test('production example uses Resend SMTP for app and tenant email', function ()
         ->toContain('MAIL_USERNAME=resend')
         ->toContain('MAIL_MARKDOWN_THEME=lifna')
         ->toContain('LIFNA_SMTP_HOST=smtp.resend.com')
-        ->toContain('LIFNA_SMTP_PORT=587')
+        ->toContain('LIFNA_SMTP_PORT=2587')
         ->toContain('LIFNA_SMTP_USERNAME=resend')
         ->toContain('LIFNA_SMTP_ENCRYPTION=tls')
         ->toContain('LIFNA_RESEND_API_KEY=')
@@ -57,7 +57,7 @@ test('mail config is explicit and platform relay defaults to Resend SMTP', funct
     expect(config('services.mailgun'))->toBeNull();
     expect($lifnaConfig)
         ->toContain("'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com')")
-        ->toContain("'port' => (int) env('LIFNA_SMTP_PORT', 587)")
+        ->toContain("'port' => (int) env('LIFNA_SMTP_PORT', 2587)")
         ->toContain("'username' => env('LIFNA_SMTP_USERNAME', 'resend')")
         ->toContain("'password' => env('LIFNA_SMTP_PASSWORD') ?: env('RESEND_API_KEY') ?: env('MAIL_PASSWORD')")
         ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'tls')")
@@ -102,7 +102,36 @@ test('production env sync migrates old Resend SMTP defaults to STARTTLS', functi
             ->toContain('MAIL_SCHEME=null')
             ->toContain('MAIL_PORT=587')
             ->toContain('MAIL_ENCRYPTION=tls')
-            ->toContain('LIFNA_SMTP_PORT=587')
+            ->toContain('LIFNA_SMTP_PORT=2587')
+            ->toContain('LIFNA_SMTP_ENCRYPTION=tls');
+    } finally {
+        @unlink($example);
+        @unlink($target);
+    }
+});
+
+test('production env sync moves the Resend tenant relay off port 587 so Pods can send', function (): void {
+    $example = tempnam(sys_get_temp_dir(), 'lifna-env-example-');
+    $target = tempnam(sys_get_temp_dir(), 'lifna-env-target-');
+
+    file_put_contents($example, "LIFNA_SMTP_HOST=smtp.resend.com\n");
+    file_put_contents($target, implode("\n", [
+        'MAIL_HOST=smtp.resend.com',
+        'MAIL_PORT=587',
+        'LIFNA_SMTP_HOST=smtp.resend.com',
+        'LIFNA_SMTP_PORT=587',
+        'LIFNA_SMTP_ENCRYPTION=tls',
+        '',
+    ]));
+
+    try {
+        $process = new Process(['bash', base_path('scripts/sync-env-defaults.sh'), $example, $target]);
+        $process->mustRun();
+
+        expect(file_get_contents($target))
+            ->toContain('MAIL_PORT=587')
+            ->toContain('LIFNA_SMTP_PORT=2587')
+            ->not->toContain('LIFNA_SMTP_PORT=587')
             ->toContain('LIFNA_SMTP_ENCRYPTION=tls');
     } finally {
         @unlink($example);
