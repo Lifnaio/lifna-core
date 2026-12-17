@@ -55,7 +55,7 @@ class PodSshReenrolment
         if (is_int($started)) {
             return 'Re-enrolling, running for ' . now()->setTimestamp($started)->diffForHumans(syntax: \Carbon\CarbonInterface::DIFF_ABSOLUTE);
         }
-        $queued = (int) ($state['queued_at'] ?? 0);
+        $queued = is_int($state['queued_at'] ?? null) ? $state['queued_at'] : 0;
 
         return now()->getTimestamp() - $queued > 120 ? 'Waiting for a queue worker to pick this up' : 'Re-enrolling…';
     }
