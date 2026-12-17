@@ -411,7 +411,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         // Best effort: a read-only token, or a branch the provider already made, leaves this a no-op.
         $this->runGitCommand($env, ['push', '--set-upstream', 'origin', $branch]);
 
-        return $fetch['success'] && ($branchCmd['success'] || str_contains((string) $branchCmd['output'], 'already exists'));
+        return $fetch['success'] && ($branchCmd['success'] || (is_string($branchCmd['output'] ?? null) && str_contains($branchCmd['output'], 'already exists')));
     }
 
     public function mergeBranch(Site $site, string $from, string $into): bool
