@@ -105,8 +105,8 @@
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 @foreach ($list as $server)
-                                    <tr id="server-{{ $server->slug }}" class="scroll-mt-24 align-top hover:bg-slate-50 target:bg-purple-50" data-server="{{ $server->slug }}"
-                                        @if ($server->status === 'pending') data-pending @endif>
+                                    <tr id="server-{{ $server->slug }}" class="scroll-mt-24 align-top hover:bg-slate-50 target:bg-purple-50"
+                                        data-server="{{ $server->slug }}" @if ($server->status === 'pending') data-pending @endif>
                                         <td class="px-5 py-3">
                                             <p class="text-sm font-semibold text-slate-900">{{ $server->name }}</p>
                                             <p class="text-xs text-slate-500">
