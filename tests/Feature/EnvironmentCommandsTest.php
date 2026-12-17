@@ -97,7 +97,7 @@ test('environment settings link to its build and deploy commands', function (): 
         ->get(route('environments.settings', [$site->slug, $env->slug]))
         ->assertOk()
         ->assertSee(route('environments.commands', [$site->slug, $env->slug]))
-        ->assertSee('Build and deploy commands');
+        ->assertSee('data-settings-page="deployments"', false);
 });
 
 test('saving custom commands stores them and records who changed what', function (): void {

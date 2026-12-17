@@ -21,7 +21,6 @@ use App\Services\GitHubService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\PodPlacementService;
 use App\Services\ResendDomainService;
-use App\Services\SettingsNavigation;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteProvisioningService;
 use App\Services\WorkspaceBillingService;
@@ -310,25 +309,15 @@ class SiteController extends Controller
         ]);
     }
 
-    public function settings(string $slug, SettingsNavigation $navigation)
+    public function settings(string $slug)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
         $this->allowCardCheckoutRedirect($site);
 
-        $environments = Environment::query()->whereBelongsTo($site)->orderBy('name')->get();
-        $env = $environments->firstWhere('slug', request()->query('environment'))
-            ?? $environments->first(fn (Environment $candidate): bool => $candidate->isProduction())
-            ?? $environments->first();
-
         return view('sites.settings', [
             'site' => $site,
-            'env' => $env,
-            'environments' => $environments,
-            'canEditSite' => true,
-            'envSections' => $env ? $navigation->environmentSections($env, true) : [],
-            'siteGroups' => $navigation->siteGroups($site),
             'phpVersions' => $site->phpVersionChoices(),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);

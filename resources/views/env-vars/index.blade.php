@@ -69,14 +69,22 @@
         $inputClass = 'w-full rounded-lg border-slate-300 font-mono text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700';
     @endphp
 
-    <x-page-header title="Variables" icon="lucide:key-round" :breadcrumbs="[
-        ['label' => 'Sites', 'url' => route('sites.index')],
-        ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-        ['label' => 'Variables'],
-    ]">
+    <x-page-header :title="$isProject ? 'Variables' : 'Settings'" :icon="$isProject ? 'lucide:key-round' : 'lucide:sliders-horizontal'" :breadcrumbs="$isProject
+        ? [['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Variables']]
+        : [
+            ['label' => 'Sites', 'url' => route('sites.index')],
+            ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+            ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
+            ['label' => 'Settings', 'url' => route('environments.settings', [$site->slug, $env->slug])],
+            ['label' => 'Variables'],
+        ]">
         <x-slot:meta><span>Encrypted at rest. Drupal reads them with <code
                     class="rounded bg-slate-100 px-1 font-mono text-xs">getenv()</code>.</span></x-slot:meta>
     </x-page-header>
+
+    @unless ($isProject)
+        @include('environments.partials.settings-open', ['current' => 'variables'])
+    @endunless
 
     <nav aria-label="Variable scope" data-env-var-scopes
         class="mb-6 flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-fit">
@@ -599,4 +607,7 @@
             });
         })();
     </script>
+    @unless ($isProject)
+        @include('environments.partials.settings-close')
+    @endunless
 </x-app-layout>
