@@ -59,9 +59,23 @@ test('mail config is explicit and platform relay defaults to Resend SMTP', funct
         ->toContain("'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com')")
         ->toContain("'port' => (int) env('LIFNA_SMTP_PORT', 587)")
         ->toContain("'username' => env('LIFNA_SMTP_USERNAME', 'resend')")
-        ->toContain("'password' => env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD')")
+        ->toContain("'password' => env('LIFNA_SMTP_PASSWORD') ?: env('RESEND_API_KEY') ?: env('MAIL_PASSWORD')")
         ->toContain("'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'tls')")
-        ->toContain("'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD')");
+        ->toContain("'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD')");
+});
+
+test('Laravel Cloud Resend integration variables drive app mail and the tenant relay', function (): void {
+    $services = require config_path('services.php');
+    $mail = require config_path('mail.php');
+    $lifnaConfig = file_get_contents(config_path('lifna.php'));
+
+    expect($mail['mailers']['resend']['transport'])->toBe('resend')
+        ->and(array_key_exists('key', $services['resend']))->toBeTrue()
+        ->and(file_get_contents(config_path('services.php')))->toContain("env('RESEND_API_KEY')")
+        ->and(class_exists(\Resend::class))->toBeTrue()
+        ->and(file_get_contents(base_path('.env.production.example')))->toContain('RESEND_API_KEY=')
+        ->and(file_get_contents(base_path('.env.example')))->toContain('RESEND_API_KEY=')
+        ->and(file_get_contents(base_path('.ddev/config.yaml')))->toContain('- RESEND_API_KEY=');
 });
 
 test('production env sync migrates old Resend SMTP defaults to STARTTLS', function (): void {

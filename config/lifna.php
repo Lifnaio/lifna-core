@@ -195,7 +195,8 @@ return [
         'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com'),
         'port' => (int) env('LIFNA_SMTP_PORT', 587),
         'username' => env('LIFNA_SMTP_USERNAME', 'resend'),
-        'password' => env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD'),
+        // RESEND_API_KEY is what Laravel Cloud's Resend integration injects.
+        'password' => env('LIFNA_SMTP_PASSWORD') ?: env('RESEND_API_KEY') ?: env('MAIL_PASSWORD'),
         'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'tls'),
         'from_address' => env('LIFNA_SMTP_FROM', 'noreply@lifna.io'),
         'from_name' => env('LIFNA_SMTP_FROM_NAME', 'Lifna'),
@@ -203,7 +204,7 @@ return [
     ],
 
     'resend' => [
-        'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD'),
+        'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD'),
         'base_url' => env('LIFNA_RESEND_BASE_URL', 'https://api.resend.com'),
         'region' => env('LIFNA_RESEND_REGION', 'eu-west-1'),
     ],
