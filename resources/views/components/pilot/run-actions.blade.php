@@ -10,7 +10,7 @@
             @endif
             @if ($task->canBeCancelled())
                 <form method="POST" action="{{ route('security-updates.cancel', [$site->slug, $task]) }}"
-                    onsubmit="return confirm('Cancel update run #{{ $task->id }}? Its preview stops and the advisories stay open until you rerun it or the next audit starts a new run.')">
+                    onsubmit="return confirm('Cancel security update run #{{ $task->id }}? Its preview stops and the advisories stay open until you rerun it or the next audit starts a new run.')">
                     @csrf
                     <x-button :size="$size" variant="ghost" icon="lucide:circle-x">Cancel run</x-button>
                 </form>

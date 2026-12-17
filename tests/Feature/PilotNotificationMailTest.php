@@ -52,7 +52,7 @@ function pilotMailTask(Site $site, array $attributes = []): PilotTask
     return $task->refresh();
 }
 
-test('needs review email names the site, packages, severity and why Lifna stopped', function (): void {
+test('needs review email names the site, packages, severity and why Pilot stopped', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id, 'name' => 'Acme Shop', 'slug' => 'acme-shop']);
     $task = pilotMailTask($site);
@@ -73,7 +73,7 @@ test('needs review email names the site, packages, severity and why Lifna stoppe
         ->toContain('Access bypass | cache poisoning')
         ->toContain('Critical')
         ->toContain('as soon as you can')
-        ->toContain('Why Lifna stopped')
+        ->toContain('Why the update stopped')
         ->toContain('Composer audit still reports SA-CORE-2026-004 for drupal/core.')
         ->toContain('system.site (Different)')
         ->toContain('views.view.content (Different)')

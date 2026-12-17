@@ -20,10 +20,10 @@ class DeactivateLegacyPilotCommand extends Command
         foreach ($tasks as $task) {
             try {
                 $cleanup->deactivate($task);
-                $this->info("Deactivated update run {$task->id}.");
+                $this->info("Deactivated Pilot task {$task->id}.");
             } catch (\Throwable $exception) {
                 $failed++;
-                $this->error("Update run {$task->id}: {$exception->getMessage()}");
+                $this->error("Pilot task {$task->id}: {$exception->getMessage()}");
             }
         }
 

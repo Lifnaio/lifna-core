@@ -13,7 +13,7 @@ class CleanupPilotEnvironmentsCommand extends Command
 {
     protected $signature = 'lifna:cleanup-pilot-environments {--dry-run : List what would be deleted without deleting it}';
 
-    protected $description = 'Remove temporary security update environments that expired, belong to merged, cancelled or replaced runs, or no run owns';
+    protected $description = 'Remove temporary Pilot environments that expired, belong to merged, cancelled or replaced runs, or no run owns';
 
     public function handle(PilotEnvironmentService $pilot, EnvironmentService $environments): int
     {
@@ -33,7 +33,7 @@ class CleanupPilotEnvironmentsCommand extends Command
                 PilotTaskState::Cancelled => 'Temporary security environment deleted because the run was cancelled.',
                 PilotTaskState::Superseded => 'Temporary security environment deleted because a rerun replaced this run.',
                 PilotTaskState::Resolved => 'Temporary security environment deleted now that the update is merged.',
-                default => 'Expired security update environment removed.',
+                default => 'Expired Pilot test environment removed.',
             };
             if ($dryRun) {
                 $this->line("Run #{$task->id}: would delete {$task->environment?->slug} ({$reason})");
@@ -64,7 +64,7 @@ class CleanupPilotEnvironmentsCommand extends Command
             ->get();
         foreach ($orphans as $orphan) {
             if ($dryRun) {
-                $this->line("Orphaned security update environment {$orphan->slug} (site {$orphan->site_id}): would delete");
+                $this->line("Orphaned Pilot environment {$orphan->slug} (site {$orphan->site_id}): would delete");
 
                 continue;
             }
@@ -73,8 +73,8 @@ class CleanupPilotEnvironmentsCommand extends Command
         }
 
         $this->info($dryRun
-            ? 'Dry run: ' . ($tasks->count() + $orphans->count()) . ' security update environment(s) would be deleted.'
-            : "Cleaned {$cleaned} security update environment(s).");
+            ? 'Dry run: ' . ($tasks->count() + $orphans->count()) . ' Pilot environment(s) would be deleted.'
+            : "Cleaned {$cleaned} Pilot environment(s).");
 
         return self::SUCCESS;
     }

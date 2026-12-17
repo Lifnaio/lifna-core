@@ -150,7 +150,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $checkedOut = $provisioner->runGitCommand($environment, ['branch', '--show-current']);
                 $this->assertSuccessful($checkedOut, 'Git branch check');
                 if (trim((string) $checkedOut['output']) !== $branch) {
-                    throw new RuntimeException("Update environment is not on {$branch}; refusing to update the wrong branch.");
+                    throw new RuntimeException("Security update environment is not on {$branch}; refusing to update the wrong branch.");
                 }
                 $packages = $findings->flatMap(fn (SecurityFinding $finding): array => $this->updatePackages($finding->package))->unique()->values()->all();
                 $update = $provisioner->runComposerUpdate($environment, $packages);
@@ -158,10 +158,11 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $this->assertSuccessful($update, 'Targeted Composer update');
                 $findings = $this->includeOtherFixableAdvisories($task, $findings, $provisioner, $environment);
                 $this->applyMajorUpgrades($task, $findings, $provisioner, $environment);
+                $this->applyFixedBranches($task, $findings, $provisioner, $environment);
                 foreach ($findings as $finding) {
                     $this->recordUpdatedVersion($finding, $provisioner, $environment);
                 }
-                $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna']);
+                $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna Security Updates']);
                 $provisioner->runGitCommand($environment, ['config', 'user.email', 'pilot@lifna.io']);
                 $this->excludeRuntimeFiles($provisioner, $environment);
                 // The preview container carries Lifna runtime files (lifna.settings.php with
@@ -251,7 +252,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     $checks = $provider->checks($task);
                 } catch (\Throwable $exception) {
                     // A GitHub API blip must not restart the whole preparation from scratch.
-                    Log::warning('Lifna could not read repository CI; polling again', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+                    Log::warning('Pilot could not read repository CI; polling again', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
                     $this->release(self::CI_POLL_SECONDS);
 
                     return;
@@ -287,7 +288,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             $task->update(['repair_attempts' => $attempts]);
             $state = $attempts >= PilotTask::MAX_REPAIR_ATTEMPTS ? PilotTaskState::NeedsReview : PilotTaskState::Failed;
             $task->transitionTo($state, $exception->getMessage(), ['repair_attempts' => $attempts]);
-            Log::error('Security update preparation failed', ['task_id' => $task->id, 'state' => $state->value, 'error' => $exception->getMessage()]);
+            Log::error('Pilot security preparation failed', ['task_id' => $task->id, 'state' => $state->value, 'error' => $exception->getMessage()]);
             $user = $site->user;
             if ($state === PilotTaskState::NeedsReview && ! $task->notified_at && $user instanceof User) {
                 $user->notify(new PilotSecurityNeedsReviewNotification($task));
@@ -578,7 +579,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         // The snapshot only exists to seed this preview; kept for the full retention
-        // window, one full production copy per update run filled the disk.
+        // window, one full production copy per Pilot run filled the disk.
         try {
             if ($onPod) {
                 // The copy is scrubbed of personal data below.
@@ -609,7 +610,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $sanitize = app(DatabaseSanitizerService::class)->sanitize($target);
         $this->validation($task, 'production_data_sync', [
             'success' => (bool) ($sanitize['success'] ?? true),
-            'output' => 'Production database and files copied into the update environment. ' . trim((string) ($sanitize['output'] ?? '')),
+            'output' => 'Production database and files copied into the security update environment. ' . trim((string) ($sanitize['output'] ?? '')),
             'exit_code' => (int) ($sanitize['exit_code'] ?? 0),
         ]);
 
@@ -663,7 +664,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     'status' => 'ready_for_review',
                     'message' => 'Lifna could not merge the pull request automatically, so it is waiting for review. ' . $exception->getMessage(),
                 ]);
-                Log::warning('Security update pull request could not be merged automatically', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+                Log::warning('Pilot security pull request could not be merged automatically', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
             }
         }
         $site = $task->site;
@@ -859,6 +860,106 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 'message' => 'Only a new major version fixes this advisory, so Lifna upgraded it: ' . implode('; ', $upgrades),
             ]);
         }
+    }
+
+    /**
+     * Composer installs the newest release the site allows, which can sit on a branch that
+     * never gets the fix (symfony/cache 8.0 under a core that pins Symfony 7.4) while an
+     * older, still-maintained branch has it. Pin the update to each fixed branch in turn.
+     *
+     * @param  \Illuminate\Support\Collection<int, SecurityFinding>  $findings
+     */
+    private function applyFixedBranches(PilotTask $task, \Illuminate\Support\Collection $findings, SiteProvisioningService $provisioner, Environment $environment): void
+    {
+        $report = $this->auditReport($provisioner, $environment);
+        if ($report === null) {
+            return;
+        }
+
+        $moves = [];
+        foreach ($findings->groupBy('package') as $package => $packageFindings) {
+            $package = (string) $package;
+            $stillReported = fn (array $audit): bool => $packageFindings->contains(fn (SecurityFinding $finding): bool => $this->advisoryStillReported($audit, $finding));
+            if (str_starts_with($package, 'drupal/core')) {
+                continue;
+            }
+            if (! $stillReported($report)) {
+                continue;
+            }
+            $versions = $this->installedAndLatest($package, $provisioner, $environment);
+            if ($versions === null) {
+                continue;
+            }
+            foreach ($this->fixedBranches($report, $package, $versions['installed_major']) as $fixed) {
+                $update = $provisioner->runComposerUpdate($environment, ["{$package}:~{$fixed}"]);
+                $recheck = ($update['success'] ?? false) ? $this->auditReport($provisioner, $environment) : null;
+                if ($recheck !== null && ! $stillReported($recheck)) {
+                    $installed = $this->installedAndLatest($package, $provisioner, $environment)['installed'] ?? $fixed;
+                    $moves[] = "{$package}: {$versions['installed']} → {$installed}";
+                    break;
+                }
+            }
+        }
+
+        if ($moves !== []) {
+            $task->events()->create([
+                'site_id' => $task->site_id,
+                'type' => 'fixed_branch',
+                'status' => $task->state->value,
+                'message' => 'The newest release this site allows has no fix, so Lifna moved to the nearest patched version: ' . implode('; ', $moves),
+            ]);
+        }
+    }
+
+    /**
+     * The first patched release of each branch, newest first, read from the advisories' affected ranges.
+     *
+     * @param  array<mixed>  $report
+     * @return list<string>
+     */
+    private function fixedBranches(array $report, string $package, int $installedMajor): array
+    {
+        $advisories = is_array($report['advisories'] ?? null) && is_array($report['advisories'][$package] ?? null) ? $report['advisories'][$package] : [];
+        /** @var list<list<array{string, string}>> $ranges */
+        $ranges = [];
+        $candidates = [];
+        foreach ($advisories as $advisory) {
+            $affected = is_array($advisory) ? ($advisory['affectedVersions'] ?? $advisory['affected_versions'] ?? null) : null;
+            if (! is_string($affected) || preg_match('/^[\s\d.v<>=,|]+$/', $affected) !== 1) {
+                // A range this cannot read might cover any candidate, so offer none.
+                return [];
+            }
+            foreach (explode('|', $affected) as $range) {
+                preg_match_all('/(>=|<=|>|<|=)\s*v?(\d+(?:\.\d+)*)/', $range, $matches, PREG_SET_ORDER);
+                $bounds = [];
+                foreach ($matches as $match) {
+                    $bounds[] = [$match[1], $match[2]];
+                    if ($match[1] === '<' && substr_count($match[2], '.') === 2 && (int) strtok($match[2], '.') <= $installedMajor) {
+                        $candidates[] = $match[2];
+                    }
+                }
+                if ($bounds !== []) {
+                    $ranges[] = $bounds;
+                }
+            }
+        }
+
+        $fixed = [];
+        foreach (array_unique($candidates) as $version) {
+            foreach ($ranges as $bounds) {
+                $inside = true;
+                foreach ($bounds as [$operator, $bound]) {
+                    $inside = $inside && version_compare($version, $bound, $operator === '=' ? '==' : $operator);
+                }
+                if ($inside) {
+                    continue 2;
+                }
+            }
+            $fixed[] = $version;
+        }
+        usort($fixed, fn (string $a, string $b): int => version_compare($b, $a));
+
+        return array_slice($fixed, 0, 3);
     }
 
     /**
@@ -1080,7 +1181,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
     /**
      * A composer-patches failure means the site no longer builds from its own composer
      * files (usually a patch URL whose content changed upstream). Retrying cannot fix it,
-     * and Lifna must not drop a patch the site relies on.
+     * and Pilot must not drop a patch the site relies on.
      */
     private function assertPatchesApply(string $output): void
     {

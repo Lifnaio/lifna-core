@@ -92,7 +92,7 @@ class SecurityUpdateCheckJob implements ShouldBeUnique, ShouldQueue
 
             return app(PilotLockAuditor::class)->audit($lock);
         } catch (\Throwable $exception) {
-            Log::warning('Lifna could not audit the default branch; using the production audit alone', [
+            Log::warning('Pilot could not audit the default branch; using the production audit alone', [
                 'site_id' => $site->id,
                 'error' => $exception->getMessage(),
             ]);

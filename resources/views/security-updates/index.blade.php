@@ -96,7 +96,7 @@
         @elseif ($canUpdate && $status['key'] === 'disabled')
             <form class="flex-shrink-0" method="POST" action="{{ route('security-updates.settings', $site->slug) }}" data-pilot-enable>@csrf
                 <input type="hidden" name="pilot_security_updates_enabled" value="1">
-                <x-button variant="primary" icon="lucide:power">Turn on Pilot</x-button>
+                <x-button variant="primary" icon="lucide:power">Turn on security updates</x-button>
             </form>
         @endif
     </section>

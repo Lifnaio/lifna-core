@@ -22,6 +22,7 @@ class UsageService
         private readonly BunnyCdnService $bunnyCdn,
         private readonly BillingService $billing,
         private readonly VisitorCountService $visitorCounts,
+        private readonly SiteProvisioningService $provisioner,
     ) {
         $this->limits = config('lifna.usage_limits');
         $this->warnThreshold = config('lifna.warning_threshold', 0.80);
@@ -32,7 +33,7 @@ class UsageService
     {
         $period = now()->format('Y-m');
 
-        // Real provisioning → measure actual disk via docker exec.
+        // Real provisioning → measure inside each environment's container, on whichever host runs it.
         // Mock provisioning (tests) → fall back to deterministic mock numbers.
         $usage = config('lifna.provisioning_driver') === 'real'
             ? $this->measureRealUsage($site)
@@ -166,9 +167,8 @@ class UsageService
     }
 
     /**
-     * Measure real disk usage by `docker exec`-ing into each env's runner container.
-     * Traffic comes from Bunny when a pull zone is attached; otherwise it keeps the
-     * previous monthly traffic values until an edge provider is available.
+     * Measure real disk usage inside each env's runner container. Traffic comes from Bunny when
+     * a pull zone is attached, otherwise from the production container's own web server log.
      */
     private function measureRealUsage(Site $site): array
     {
@@ -178,16 +178,19 @@ class UsageService
         $traffic = $this->measureTrafficUsage($site);
 
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
-            $filesBytes += $this->dockerDuBytes($env, '/var/www/html/web/sites/default/files');
-            if ($site->meilisearch_enabled && $env instanceof Environment) {
+            if (! $env instanceof Environment) {
+                continue;
+            }
+            $filesBytes += $this->duBytes($env, '/var/www/html/web/sites/default/files');
+            if ($site->meilisearch_enabled) {
                 $searchBytes += $this->meilisearchSizeBytes($env);
             }
 
             if ($site->usesMariadb() && $env->db_name) {
-                $dbBytes += $this->mariadbSizeBytes($site, $env);
+                $dbBytes += $this->mariadbSizeBytes($env);
             } else {
                 // SQLite — single file at /var/www/html/db/drupal.sqlite.
-                $dbBytes += $this->dockerDuBytes($env, '/var/www/html/db');
+                $dbBytes += $this->duBytes($env, '/var/www/html/db');
             }
         }
 
@@ -228,6 +231,19 @@ class UsageService
             }
         }
 
+        if (! $site->hasBunnyCdn()) {
+            $this->visitorCounts->syncOriginDays($site);
+            $traffic = $this->visitorCounts->monthlyTraffic($site);
+            if ($traffic !== null) {
+                return [
+                    'visits' => $traffic['page_views'],
+                    'unique_visitors' => $this->visitorCounts->monthlyVisitors($site),
+                    'bandwidth_mb' => $traffic['bandwidth_bytes'] / 1024 / 1024,
+                    'cache_hit_ratio' => null,
+                ];
+            }
+        }
+
         /** @var UsageRecord|null $current */
         $current = $site->usageRecords()
             ->where('period', now()->format('Y-m'))
@@ -242,28 +258,26 @@ class UsageService
         ];
     }
 
-    private function dockerDuBytes(Environment $env, string $path): int
+    private function duBytes(Environment $env, string $path): int
     {
-        $container = 'lifna-' . $env->site->slug . '-' . $env->slug;
-        $proc = new Process([
-            LocalDocker::binary(), 'exec', $container,
-            'sh', '-c', "du -sb {$path} 2>/dev/null | awk '{print \$1}'",
-        ]);
-        $proc->setTimeout(15);
-        try {
-            $proc->run();
-        } catch (\Throwable $e) {
-            Log::info('du failed', ['env' => $env->slug, 'path' => $path, 'error' => $e->getMessage()]);
+        $run = $this->provisioner->runUsageCommand($env, ['du', '-sb', $path]);
+        if (! $run['success'] || preg_match('/^(\d+)\s/', $run['output'], $m) !== 1) {
+            Log::info('du failed', ['env' => $env->slug, 'path' => $path, 'output' => mb_substr($run['output'], 0, 500)]);
 
             return 0;
         }
 
-        return (int) trim($proc->getOutput());
+        return (int) $m[1];
     }
 
     /** The Meilisearch image is Alpine, and busybox du is only sure to have -k. */
     private function meilisearchSizeBytes(Environment $env): int
     {
+        // Only reachable through the host's own Docker; Pods don't expose the sidecar yet.
+        if (! LocalDocker::enabled()) {
+            return 0;
+        }
+
         $proc = new Process([
             LocalDocker::binary(), 'exec', app(SiteProvisioningService::class)->meilisearchContainerNameFor($env),
             'sh', '-c', "du -sk /meili_data 2>/dev/null | awk '{print \$1}'",
@@ -278,26 +292,18 @@ class UsageService
         return (int) trim($proc->getOutput()) * 1024;
     }
 
-    private function mariadbSizeBytes(Site $site, Environment $env): int
+    /** Asked as the site's own database user, so no root credential leaves Core. */
+    private function mariadbSizeBytes(Environment $env): int
     {
-        $sidecar = 'lifna-' . $site->slug . '-db';
-        $rootPwd = $site->getDbRootPasswordDecrypted();
-        $sql = sprintf(
-            'SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema = %s;',
-            "'" . str_replace("'", "''", $env->db_name) . "'",
+        $run = $this->provisioner->runSqlOnDrupalDb(
+            $env,
+            "SELECT COALESCE(SUM(data_length + index_length), 0) AS lifna_bytes FROM information_schema.tables WHERE table_schema = DATABASE();\n",
         );
-        $proc = new Process([
-            LocalDocker::binary(), 'exec', $sidecar,
-            'mariadb', '-uroot', "-p{$rootPwd}", '-N', '-B', '-e', $sql,
-        ]);
-        $proc->setTimeout(10);
-        try {
-            $proc->run();
-        } catch (\Throwable) {
+        if (! $run['success'] || preg_match_all('/^\s*(\d+)\s*$/m', (string) $run['output'], $m) < 1) {
             return 0;
         }
 
-        return (int) trim($proc->getOutput());
+        return (int) end($m[1]);
     }
 
     /**

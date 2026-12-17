@@ -261,7 +261,7 @@ class GitHubService
     /**
      * Pull requests opened from $branch in the site's own repository (not forks), newest first.
      *
-     * @return list<array{number: int, state: string, merged_at: ?string, head_sha: ?string}>
+     * @return list<array{number: int, state: string, merged_at: ?string, closed_at: ?string, head_sha: ?string}>
      */
     public function pullRequestsForBranch(Site $site, string $branch, ?string $token = null): array
     {
@@ -464,13 +464,13 @@ class GitHubService
         $site = $task->site;
         $finding = $task->advisoryFindings()->first();
         if (! $site instanceof Site || ! $finding instanceof SecurityFinding) {
-            throw new RuntimeException('Update run is missing repository or advisory details.');
+            throw new RuntimeException('Security update run is missing repository or advisory details.');
         }
 
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
         $token = $this->siteToken($site);
         if (! $fullName || ! $token) {
-            throw new RuntimeException('GitHub repository credentials are unavailable for this update run.');
+            throw new RuntimeException('GitHub repository credentials are unavailable for this security update run.');
         }
 
         $existing = $this->api($token)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . '/pulls', [
@@ -504,13 +504,13 @@ class GitHubService
     {
         $site = $task->site;
         if (! $site instanceof Site || ! $task->pull_request_number) {
-            throw new RuntimeException('Update run is missing a GitHub pull request to merge.');
+            throw new RuntimeException('Security update run is missing a GitHub pull request to merge.');
         }
 
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
         $token = $this->siteToken($site);
         if (! $fullName || ! $token) {
-            throw new RuntimeException('GitHub repository credentials are unavailable for this update run.');
+            throw new RuntimeException('GitHub repository credentials are unavailable for this security update run.');
         }
 
         $response = $this->api($token)->put(
@@ -638,7 +638,7 @@ class GitHubService
     {
         $finding = $task->advisoryFindings()->first();
         if (! $finding instanceof SecurityFinding) {
-            throw new RuntimeException('Update run is missing advisory details.');
+            throw new RuntimeException('Security update run is missing advisory details.');
         }
 
         $environment = $task->environment;

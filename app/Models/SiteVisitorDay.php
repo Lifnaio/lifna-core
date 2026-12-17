@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property \Illuminate\Support\Carbon $date
  * @property int $unique_visitors
  * @property int $page_views
+ * @property int $requests
+ * @property int $bandwidth_bytes
  * @property \Illuminate\Support\Carbon|null $synced_at
  */
 class SiteVisitorDay extends Model
@@ -22,6 +24,8 @@ class SiteVisitorDay extends Model
         'date',
         'unique_visitors',
         'page_views',
+        'requests',
+        'bandwidth_bytes',
         'synced_at',
     ];
 
@@ -32,6 +36,8 @@ class SiteVisitorDay extends Model
             'date' => 'date',
             'unique_visitors' => 'integer',
             'page_views' => 'integer',
+            'requests' => 'integer',
+            'bandwidth_bytes' => 'integer',
             'synced_at' => 'datetime',
         ];
     }

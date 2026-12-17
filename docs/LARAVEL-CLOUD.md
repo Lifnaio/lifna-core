@@ -89,6 +89,21 @@ Keep three in step with production when you move traffic over:
 - `APP_KEY`. Encrypted secrets in the database (`Crypt::encryptString`) only decrypt with the same key. Override the injected one with production's.
 - `LIFNA_BACKUP_ENCRYPTION_KEY` and `LIFNA_RELEASE_SIGNING_KEY`, for the same reason.
 
+## Email (Resend)
+
+Use Laravel Cloud's own Resend integration rather than setting mail variables by hand.
+
+1. In the environment's canvas, click **Add resource** › **Emails**, connect Resend with **Full access**, and pick or create a verified sending domain such as `lifna.io`.
+2. Set the sender to `hello@lifna.io` and **Create a new key**. Laravel Cloud injects `RESEND_API_KEY`, `MAIL_MAILER=resend`, `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME`.
+3. Delete any custom `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_ENCRYPTION`, `MAIL_SCHEME`, `MAIL_FROM_*`, `LIFNA_SMTP_PASSWORD` and `LIFNA_RESEND_API_KEY` variables. Custom variables win over injected ones, so a leftover `MAIL_MAILER=smtp` keeps the old setup.
+4. Redeploy.
+
+Lifna's own mail then goes through Resend's API. The tenant relay (`LIFNA_SMTP_*`, sent over `smtp.resend.com`) and per-site sender domain setup (`ResendDomainService`) fall back to `RESEND_API_KEY`, so they use the same key. Keep `LIFNA_SMTP_FROM` on a domain verified in that Resend account.
+
+## Bunny CDN
+
+Set `LIFNA_BUNNY_ENABLED=true` and `LIFNA_BUNNY_API_KEY` (Bunny › Account settings › API key, the account key, not a pull zone or storage key), then redeploy. The site's **CDN** card then shows **Enable Bunny CDN**, which needs billing active on the site. Lifna creates a `lifna-<site>-<id>` pull zone whose origin is the production environment URL.
+
 ## Making someone an admin
 
 Sign up with the address first, then run this from the environment's **Commands** tab:

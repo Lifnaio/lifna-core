@@ -142,6 +142,13 @@ return [
             '8.4' => env('LIFNA_RUNNER_IMAGE_8_4', 'ghcr.io/lifnaio/drupal-runner:8.4'),
             '8.5' => env('LIFNA_RUNNER_IMAGE_8_5', 'ghcr.io/lifnaio/drupal-runner:8.5'),
         ],
+        // Pin ghcr.io runner tags to the digest they point at when sending them to Pods, so a
+        // freshly published runner reaches them without editing the image variables above.
+        'resolve_runner_digests' => (bool) env('LIFNA_RUNNER_RESOLVE_DIGESTS', true),
+        // Nightly: recreate Pod environments on an older runner, behind a canary (site/env).
+        'runner_auto_rollout' => (bool) env('LIFNA_RUNNER_AUTO_ROLLOUT', false),
+        'runner_rollout_canary' => (string) env('LIFNA_RUNNER_ROLLOUT_CANARY', ''),
+        'runner_rollout_at' => env('LIFNA_RUNNER_ROLLOUT_AT', '03:30'),
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],
     'local_port' => (int) env('LIFNA_LOCAL_PORT', 8080),
@@ -195,7 +202,8 @@ return [
         'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com'),
         'port' => (int) env('LIFNA_SMTP_PORT', 587),
         'username' => env('LIFNA_SMTP_USERNAME', 'resend'),
-        'password' => env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD'),
+        // RESEND_API_KEY is what Laravel Cloud's Resend integration injects.
+        'password' => env('LIFNA_SMTP_PASSWORD') ?: env('RESEND_API_KEY') ?: env('MAIL_PASSWORD'),
         'encryption' => env('LIFNA_SMTP_ENCRYPTION', 'tls'),
         'from_address' => env('LIFNA_SMTP_FROM', 'noreply@lifna.io'),
         'from_name' => env('LIFNA_SMTP_FROM_NAME', 'Lifna'),
@@ -203,7 +211,7 @@ return [
     ],
 
     'resend' => [
-        'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD'),
+        'api_key' => env('LIFNA_RESEND_API_KEY') ?: env('RESEND_API_KEY') ?: env('LIFNA_SMTP_PASSWORD') ?: env('MAIL_PASSWORD'),
         'base_url' => env('LIFNA_RESEND_BASE_URL', 'https://api.resend.com'),
         'region' => env('LIFNA_RESEND_REGION', 'eu-west-1'),
     ],
@@ -279,10 +287,16 @@ return [
         // Pods serve environments publicly through their own Traefik once an ACME email is set.
         'router_image' => env('LIFNA_POD_ROUTER_IMAGE', 'traefik:v3.6'),
         'acme_email' => env('LIFNA_POD_ACME_EMAIL'),
+        // Who may reach Pods on SSH through the provider firewall Lifna creates; comma-separated CIDRs.
+        // Applied to the existing firewall the next time Lifna creates a server.
+        'ssh_sources' => env('LIFNA_POD_SSH_SOURCES', '0.0.0.0/0,::/0'),
+        // Memory cap for each environment container (e.g. 2g), so one site can't starve the others on a Pod. Empty for none.
+        'environment_memory' => env('LIFNA_POD_ENVIRONMENT_MEMORY', '2g'),
+        // Admins (and a dedicated server's owner) are emailed when a Pod goes offline or passes these.
+        'alert_disk_percent' => (int) env('LIFNA_POD_ALERT_DISK_PERCENT', 85),
+        'alert_memory_percent' => (int) env('LIFNA_POD_ALERT_MEMORY_PERCENT', 90),
         // "bunny" makes Lifna add each environment's hostname to Bunny DNS, pointing at its Pod, and remove it again.
         // Uses LIFNA_BUNNY_API_KEY; the domain's zone must be hosted in Bunny DNS.
-        // Who may reach Pods on SSH through the provider firewall Lifna creates; comma-separated CIDRs.
-        'ssh_sources' => env('LIFNA_POD_SSH_SOURCES', '0.0.0.0/0,::/0'),
         'dns' => env('LIFNA_POD_DNS', 'none'),
         // Domain for sites that run on Pods, e.g. lifna.site, so they can move off LIFNA_DOMAIN while older
         // hosts keep it. Empty means Pod sites use LIFNA_DOMAIN too.

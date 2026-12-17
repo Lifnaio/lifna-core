@@ -14,19 +14,22 @@ use Spatie\Permission\Models\Role;
 
 class FakeSshRunner implements SshRunner
 {
-    /** @var list<array{host: string, key: string, command: string}> */
+    /** @var list<array{host: string, key: string, command: string, expected_host_key: ?string}> */
     public array $calls = [];
 
-    public function __construct(public int $exit = 0, public string $output = 'Done.', public ?Throwable $throw = null) {}
+    public function __construct(public int $exit = 0, public string $output = 'Done.', public ?Throwable $throw = null, public string $hostKey = 'SHA256:test') {}
 
-    public function run(string $host, string $privateKey, string $command, int $timeoutSeconds): array
+    public function run(string $host, string $privateKey, string $command, int $timeoutSeconds, ?string $expectedHostKey = null): array
     {
-        $this->calls[] = ['host' => $host, 'key' => $privateKey, 'command' => $command];
+        $this->calls[] = ['host' => $host, 'key' => $privateKey, 'command' => $command, 'expected_host_key' => $expectedHostKey];
         if ($this->throw instanceof Throwable) {
             throw $this->throw;
         }
+        if ($expectedHostKey !== null && $expectedHostKey !== $this->hostKey) {
+            throw new App\Services\Infrastructure\ServerProviderException("{$host} answered with SSH host key {$this->hostKey}, not the {$expectedHostKey} Lifna saw before, so Lifna did not log in.");
+        }
 
-        return ['exit' => $this->exit, 'output' => $this->output, 'host_key' => 'SHA256:test'];
+        return ['exit' => $this->exit, 'output' => $this->output, 'host_key' => $this->hostKey];
     }
 }
 
@@ -93,11 +96,11 @@ test('a re-enrol over ssh shows its steps, and the check-in step until the pod r
 
     app()->instance(SshRunner::class, new class extends FakeSshRunner
     {
-        public function run(string $host, string $privateKey, string $command, int $timeoutSeconds): array
+        public function run(string $host, string $privateKey, string $command, int $timeoutSeconds, ?string $expectedHostKey = null): array
         {
             expect(app(PodSshReenrolment::class)->state(Server::sole()))->toHaveKey('started_at');
 
-            return parent::run($host, $privateKey, $command, $timeoutSeconds);
+            return parent::run($host, $privateKey, $command, $timeoutSeconds, $expectedHostKey);
         }
     });
     app(PodSshReenrolment::class)->run($server);
@@ -149,4 +152,29 @@ test('servers lifna did not create only get the command to run by hand', functio
     $this->actingAs($this->admin)->post(route('admin.servers.reenrol', $server))->assertSessionHasErrors('server');
 
     Queue::assertNothingPushed();
+});
+
+test('the first re-enrol pins the server\'s ssh host key and later ones check it', function (): void {
+    $runner = new FakeSshRunner(hostKey: 'SHA256:first');
+    app()->instance(SshRunner::class, $runner);
+    $server = sshPod();
+
+    app(PodSshReenrolment::class)->run($server);
+    expect($runner->calls[0]['expected_host_key'])->toBeNull()
+        ->and($server->fresh()->ssh_host_key)->toBe('SHA256:first');
+
+    app(PodSshReenrolment::class)->run($server->fresh());
+    expect($runner->calls[1]['expected_host_key'])->toBe('SHA256:first')
+        ->and($server->fresh()->agent_upgrade['status'])->toBe('succeeded');
+});
+
+test('a server answering with a different host key does not get the join command', function (): void {
+    app()->instance(SshRunner::class, new FakeSshRunner(hostKey: 'SHA256:impostor'));
+    $server = sshPod(['ssh_host_key' => 'SHA256:pinned']);
+
+    app(PodSshReenrolment::class)->run($server);
+
+    expect($server->fresh()->agent_upgrade['status'])->toBe('failed')
+        ->and($server->fresh()->agent_upgrade['error'])->toContain('SHA256:impostor')
+        ->and($server->fresh()->ssh_host_key)->toBe('SHA256:pinned');
 });

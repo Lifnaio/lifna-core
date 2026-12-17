@@ -15,7 +15,7 @@ class PilotSecurityNeedsReviewNotification extends PilotSecurityNotification
         return $this->pilotMail('needs review', [
             'heading' => 'A security update needs your review',
             'intro' => 'Lifna could not finish this security update on its own, so it stopped and is waiting for you.',
-            'reason_label' => 'Why Lifna stopped',
+            'reason_label' => 'Why the update stopped',
             'reason' => $this->task->needsReviewReason(),
             'notes' => array_values(array_filter([
                 $config !== [] ? 'Database updates also changed Drupal configuration, listed below.' : null,

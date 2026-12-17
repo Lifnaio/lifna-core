@@ -14,6 +14,7 @@
         "lifnaio/lifna-ui": "dev-main#22866920644d43ff501c786b3747b49a83e6cd1c",
         "phpseclib/phpseclib": "^3.0",
         "predis/predis": "^2.2",
+        "resend/resend-php": "^0.10.0",
         "spatie/laravel-permission": "^6.0",
         "symfony/yaml": "^7.4"
     },

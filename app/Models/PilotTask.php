@@ -52,7 +52,7 @@ class PilotTask extends Model
         $current = $this->state;
 
         if (! $current->canTransitionTo($next)) {
-            throw new LogicException("Invalid update run transition from {$current->value} to {$next->value}.");
+            throw new LogicException("Invalid Pilot task transition from {$current->value} to {$next->value}.");
         }
 
         if ($current !== $next) {

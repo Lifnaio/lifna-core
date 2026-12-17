@@ -14,6 +14,8 @@ use App\Services\PodSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 
 beforeEach(function (): void {
@@ -551,6 +553,26 @@ test('a tag-only runner image on a pod is never reported current, because the po
     expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeTrue();
 });
 
+test('pod environments get a memory cap so one site cannot starve the others', function (): void {
+    config(['lifna.pod.environment_memory' => '1536m']);
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.ensure'] = ['success' => true, 'result' => ['docroot' => '/var/www/html/web', 'healthy' => true]];
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+
+    expect($this->runner->calls[0]['params']['limits'])->toBe(['memory' => '1536m']);
+});
+
+test('pod environments send no limits when the memory cap is turned off', function (): void {
+    config(['lifna.pod.environment_memory' => '']);
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.ensure'] = ['success' => true, 'result' => ['docroot' => '/var/www/html/web', 'healthy' => true]];
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+
+    expect($this->runner->calls[0]['params']['limits'])->toBeNull();
+});
+
 test('a pod health check still asks drush whether drupal is installed when the front page errors', function (): void {
     $env = podHostedEnvironment();
     $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'running' => true, 'http_status' => 500]];
@@ -571,4 +593,43 @@ test('a pod health check skips drush when the container is not running', functio
 
     expect($health['drush_status'])->toBeFalse()
         ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
+});
+
+test('pods are sent the runner pinned to its published digest, so they fetch a rebuilt image', function (): void {
+    $digest = 'sha256:' . str_repeat('f', 64);
+    config(['lifna.docker.resolve_runner_digests' => true, 'lifna.docker.runner_images' => ['8.4' => 'ghcr.io/lifnaio/drupal-runner:8.4'] + config('lifna.docker.runner_images')]);
+    Cache::flush();
+    Http::fake([
+        'ghcr.io/token*' => Http::response(['token' => 'anon']),
+        'ghcr.io/v2/*' => Http::response('', 200, ['Docker-Content-Digest' => $digest]),
+    ]);
+    $env = podHostedEnvironment(['php_version' => '8.4']);
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+    $ensure = collect($this->runner->calls)->firstWhere('operation', 'environment.ensure');
+
+    expect($ensure['params']['image'])->toBe("ghcr.io/lifnaio/drupal-runner:8.4@{$digest}");
+
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => "ghcr.io/lifnaio/drupal-runner:8.4@{$digest}"]];
+    expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeFalse();
+});
+
+test('creating a branch for a pod site goes through the production checkout and its mirror', function (): void {
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('siteToken')->andReturn('ghs_token789');
+    app()->instance(GitHubService::class, $github);
+    $env = podHostedEnvironment(
+        ['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git'],
+        ['type' => 'production'],
+        ['environment.ensure@1', 'git.fetch@1', 'git.push@1', 'environment.exec@1'],
+    );
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->createBranch($env->site, 'pilot/security/run-9', 'main'))->toBeTrue();
+
+    $operations = array_column($this->runner->calls, 'operation');
+    $argvs = collect($this->runner->calls)->where('operation', 'environment.exec')->pluck('params.argv')->all();
+    expect($operations[0])->toBe('git.fetch')
+        ->and($operations)->toContain('git.push')
+        ->and($argvs)->toContain(['git', 'branch', 'pilot/security/run-9', 'origin/main']);
 });

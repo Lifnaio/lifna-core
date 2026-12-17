@@ -99,7 +99,7 @@ class PilotSecurityService
                         'type' => 'security_update',
                         'security_audit_id' => $audit->id,
                         'state' => PilotTaskState::Detected,
-                        'branch' => 'lifna/security/run-' . $audit->id,
+                        'branch' => 'pilot/security/run-' . $audit->id,
                     ]);
                     $task->findings()->sync(array_keys($uncovered));
                     $summary[] = count($uncovered) . ' in new run #' . $task->id;
@@ -120,11 +120,11 @@ class PilotSecurityService
                 ? 'Composer security audit completed: no known vulnerabilities.'
                 : 'Composer security audit completed: ' . count($findings) . ' ' . Str::plural('advisory', count($findings)) . ' (' . implode(', ', $summary) . ').';
             $this->event($site, null, 'audit_completed', $audit->status, $message, ['findings' => count($findings)]);
-            Log::info('Security audit completed', ['site_id' => $site->id, 'audit_id' => $audit->id, 'findings' => count($findings)]);
+            Log::info('Pilot security audit completed', ['site_id' => $site->id, 'audit_id' => $audit->id, 'findings' => count($findings)]);
         } catch (\Throwable $exception) {
             $audit->update(['status' => 'failed', 'failure' => $exception->getMessage(), 'completed_at' => now()]);
             $this->event($site, null, 'audit_failed', 'failed', 'Composer security audit failed.', ['reason' => $exception->getMessage()]);
-            Log::error('Security audit failed', ['site_id' => $site->id, 'audit_id' => $audit->id, 'error' => $exception->getMessage()]);
+            Log::error('Pilot security audit failed', ['site_id' => $site->id, 'audit_id' => $audit->id, 'error' => $exception->getMessage()]);
         }
 
         $audit = $audit->refresh();
@@ -143,7 +143,7 @@ class PilotSecurityService
     {
         DB::transaction(function () use ($task, $user): void {
             $task = PilotTask::whereKey($task->id)->lockForUpdate()->firstOrFail();
-            abort_unless($task->canBeCancelled(), 409, 'This update run has already finished.');
+            abort_unless($task->canBeCancelled(), 409, 'This security update run has already finished.');
             $task->transitionTo(PilotTaskState::Cancelled, "Run cancelled by {$user->name}.", ['user_id' => $user->id]);
         });
 
@@ -156,7 +156,7 @@ class PilotSecurityService
         $replacement = DB::transaction(function () use ($task, $user): PilotTask {
             $site = Site::whereKey($task->site_id)->lockForUpdate()->firstOrFail();
             $task = PilotTask::with(['finding', 'findings'])->whereKey($task->id)->lockForUpdate()->firstOrFail();
-            abort_unless($task->canBeRerun(), 409, 'Only failed, stopped or cancelled update runs can be rerun.');
+            abort_unless($task->canBeRerun(), 409, 'Only failed, stopped or cancelled security update runs can be rerun.');
 
             $findingIds = $task->advisoryFindings()->modelKeys();
             $coveredElsewhere = PilotTask::query()
@@ -173,7 +173,7 @@ class PilotSecurityService
                 'type' => 'security_update',
                 'security_audit_id' => $task->security_audit_id,
                 'state' => PilotTaskState::Detected,
-                'branch' => 'lifna/security/rerun-' . $task->id . '-' . now()->format('YmdHis'),
+                'branch' => 'pilot/security/rerun-' . $task->id . '-' . now()->format('YmdHis'),
             ]);
             $replacement->findings()->sync($findingIds);
 
@@ -213,7 +213,7 @@ class PilotSecurityService
 
     public static function branchName(string $package, string $advisory): string
     {
-        return 'lifna/security/' . Str::slug(str_replace('/', '-', $package) . '-' . $advisory);
+        return 'pilot/security/' . Str::slug(str_replace('/', '-', $package) . '-' . $advisory);
     }
 
     public function recordFailure(Site $site, ?string $commitSha, string $failure): SecurityAudit

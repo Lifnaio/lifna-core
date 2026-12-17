@@ -1,4 +1,4 @@
-<x-app-layout :title="'Update run · ' . $site->name" :currentSite="$site">
+<x-app-layout :title="'Security update run · ' . $site->name" :currentSite="$site">
     @php
         $findings = $task->advisoryFindings();
         $packages = $findings

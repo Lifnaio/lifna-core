@@ -2,4 +2,8 @@
 
 declare(strict_types=1);
 
-return [];
+return [
+    'resend' => [
+        'key' => env('RESEND_API_KEY'),
+    ],
+];

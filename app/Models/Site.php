@@ -18,6 +18,9 @@ class Site extends Model
 
     private ?bool $runsOnPods = null;
 
+    /** @var array<string, string> Environment types that can have their own site-wide build steps. */
+    public const array BUILD_STEP_TYPES = ['production' => 'Production', 'development' => 'Development', 'preview' => 'Preview'];
+
     protected $fillable = [
         'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type', 'hosting', 'server_id',
         'git_repo_path', 'git_remote_url', 'git_provider', 'git_token', 'github_installation_id',
@@ -28,7 +31,7 @@ class Site extends Model
         'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count', 'preview_auto_stop_minutes',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'visitor_addon_blocks', 'storage_alert_level',
-        'redis_enabled', 'meilisearch_enabled',
+        'redis_enabled', 'meilisearch_enabled', 'build_steps',
         'email_use_platform_relay', 'email_sending_enabled', 'relay_from_address', 'relay_from_name',
         'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
         'hide_from_search_engines', 'access_allowed_ips',
@@ -59,6 +62,7 @@ class Site extends Model
             'email_sending_enabled' => 'boolean',
             'hide_from_search_engines' => 'boolean',
             'access_allowed_ips' => 'array',
+            'build_steps' => 'array',
             'bunny_cdn_enabled' => 'boolean',
             'bunny_last_synced_at' => 'datetime',
             'bunny_cache_defaults_at' => 'datetime',
@@ -267,7 +271,7 @@ class Site extends Model
     /** @return HasMany<Deployment, $this> */
     public function queuedDeployments(): HasMany
     {
-        // Lifna manages deploys to its own update environments, so they never need a person.
+        // Pilot manages deploys to its own update environments, so they never need a person.
         // whereHas also drops rows left behind by soft-deleted environments.
         return $this->hasMany(Deployment::class)
             ->awaitingRelease()
@@ -284,9 +288,12 @@ class Site extends Model
         return $this->hasMany(Backup::class)->latest();
     }
 
-    public function buildCommands(): HasMany
+    /** The site-wide build script for one environment type; it runs after the environment's own build commands. */
+    public function buildStepsFor(string $environmentType): string
     {
-        return $this->hasMany(BuildCommand::class)->orderBy('order');
+        $script = $this->build_steps[$environmentType] ?? null;
+
+        return is_string($script) ? $script : '';
     }
 
     /** @return HasMany<SecurityAudit, $this> */

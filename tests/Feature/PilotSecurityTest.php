@@ -70,7 +70,7 @@ test('audit finding creation and remediation dispatch are idempotent', function 
 
 test('branch names are deterministic and sanitised', function (): void {
     expect(PilotSecurityService::branchName('drupal/core-recommended', 'SA-CORE-2026-001'))
-        ->toBe('lifna/security/drupal-core-recommended-sa-core-2026-001');
+        ->toBe('pilot/security/drupal-core-recommended-sa-core-2026-001');
 });
 
 test('state transitions are explicit and idempotent', function (): void {
@@ -1011,7 +1011,7 @@ test('a site with Pilot turned off can turn it on from the security page', funct
     $this->actingAs($user)->get(route('security-updates.index', $site->slug))
         ->assertSee('data-pilot-status="disabled"', false)
         ->assertSee('data-pilot-enable', false)
-        ->assertSee('Turn on Pilot');
+        ->assertSee('Turn on security updates');
 
     $this->actingAs($user)->post(route('security-updates.settings', $site->slug), ['pilot_security_updates_enabled' => '1'])->assertRedirect();
 
@@ -1232,6 +1232,32 @@ test('pilot upgrades to a new major when only that fixes the advisory and flags 
         ->assertOk()
         ->assertSee('Major version upgrade: review carefully')
         ->assertSee('phpmailer/phpmailer: 6.12.0 → 7.4.1', false);
+});
+
+test('pilot moves to an older patched branch when the newest allowed release has no fix', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create(['git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'git_token' => 'test-token']);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $task->finding->update(['package' => 'symfony/cache', 'advisory_id' => 'PKSA-6wjj-8sv4-42yp', 'installed_version' => '8.0.15']);
+    $affected = ['success' => true, 'output' => json_encode(['advisories' => ['symfony/cache' => [[
+        'advisoryId' => 'PKSA-6wjj-8sv4-42yp',
+        'affectedVersions' => '>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=9.0.0,<9.0.3',
+    ]]]]), 'exit_code' => 1, 'error_output' => ''];
+    $clean = ['success' => true, 'output' => '{"advisories":[]}', 'exit_code' => 0, 'error_output' => ''];
+    $provisioner = fakePilotProvisioner(
+        auditSequence: [$affected, $affected, $affected, $affected, $clean],
+        showSequence: [['versions' => ['8.0.15'], 'latest' => '8.0.15'], ['versions' => ['8.0.15'], 'latest' => '8.0.15'], ['versions' => ['7.4.27'], 'latest' => '8.0.15']],
+    );
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    runPilotPreparation($task);
+
+    expect($provisioner->composerUpdates)->toBe([['symfony/cache'], ['symfony/cache:~8.1.15'], ['symfony/cache:~7.4.27']])
+        ->and($task->events()->where('type', 'fixed_branch')->value('message'))->toContain('symfony/cache: 8.0.15 → 7.4.27')
+        ->and($task->refresh()->state)->not->toBe(PilotTaskState::NeedsReview);
 });
 
 test('a major upgrade blocked by other packages explains why and needs review', function (): void {

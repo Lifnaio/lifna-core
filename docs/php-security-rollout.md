@@ -15,8 +15,8 @@ Before you start, read the PHP advisory for the fixed versions (php.net news) an
 
 ## Tenant sites on Pods
 
-1. **Publish Drupal runner images** checks the official `php:X.Y-apache` images every hour (at :07). When one carries a newer PHP than our runner, it rebuilds, checks the PHP versions, pushes, and opens a GitHub issue assigned to the maintainer with the digest-pinned references. To publish sooner, run it from the Actions tab with `minimum_php` set to the fixed versions, for example `8.3.31 8.4.20 8.5.6`; it fails instead of publishing if an upstream image is still old.
-2. Copy the three `LIFNA_RUNNER_IMAGE_8_X=…@sha256:…` lines from the issue (or the run summary) into Core's environment variables on Laravel Cloud and redeploy Core. Pods only pull a tag they don't already have, so without the digest a Pod can keep its old runner. Agents from v0.3.1 also pull tags before recreating, but the digest is what lets Core check which image each container runs.
+1. **Publish Drupal runner images** checks the official `php:X.Y-apache` images every hour (at :09). When one carries a newer PHP than our runner, it rebuilds, checks the PHP versions, pushes, and opens a GitHub issue assigned to the maintainer with the digest-pinned references. To publish sooner, run it from the Actions tab with `minimum_php` set to the fixed versions, for example `8.3.31 8.4.20 8.5.6`; it fails instead of publishing if an upstream image is still old.
+2. Core pins each runner tag to the digest it points at on ghcr.io (cached for 10 minutes) when it sends an environment to a Pod, so the new build is picked up without changing any setting. Pods only pull a tag they don't already have, which is why the digest matters. `LIFNA_RUNNER_IMAGE_8_X` set to an `…@sha256:…` reference overrides this and holds that version until you remove it.
 3. Roll out, starting with a non-production canary:
 
    ```bash
@@ -25,6 +25,8 @@ Before you start, read the PHP advisory for the fixed versions (php.net news) an
    ```
 
    The canary is recreated and health-checked first; if it doesn't come back healthy, nothing else is touched. The rest follow one at a time, each health-checked, and `--stop-on-failure` stops at the first one that fails. Each site is down while its container restarts, usually under a minute; data volumes are kept. Re-run the list afterwards; it should report no stale environments.
+
+   To do this overnight without anyone running it, set `LIFNA_RUNNER_AUTO_ROLLOUT=true` and `LIFNA_RUNNER_ROLLOUT_CANARY=SITE_SLUG/ENV_SLUG`. The same command then runs every night at `LIFNA_RUNNER_ROLLOUT_AT` (03:30 by default) and does nothing when every environment is already current.
 
 ## Tenant sites on the Hetzner host
 

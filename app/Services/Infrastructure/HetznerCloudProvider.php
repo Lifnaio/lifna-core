@@ -68,13 +68,6 @@ class HetznerCloudProvider implements ServerProvider
      */
     private function ensureFirewall(): int
     {
-        $found = $this->client()->get('/firewalls', ['name' => PodFirewall::NAME]);
-        $this->assertOk($found, 'look up the Pod firewall');
-        $id = $found->json('firewalls.0.id');
-        if (is_int($id)) {
-            return $id;
-        }
-
         $rules = array_map(fn (array $rule): array => array_filter([
             'direction' => 'in',
             'protocol' => $rule['protocol'],
@@ -82,6 +75,17 @@ class HetznerCloudProvider implements ServerProvider
             'source_ips' => $rule['sources'],
             'description' => $rule['description'],
         ], fn ($value): bool => $value !== null), PodFirewall::inbound());
+
+        $found = $this->client()->get('/firewalls', ['name' => PodFirewall::NAME]);
+        $this->assertOk($found, 'look up the Pod firewall');
+        $id = $found->json('firewalls.0.id');
+        if (is_int($id)) {
+            // The firewall is shared by every Pod, so a narrowed LIFNA_POD_SSH_SOURCES reaches existing servers too.
+            $this->assertOk($this->client()->post("/firewalls/{$id}/actions/set_rules", ['rules' => $rules]), 'update the Pod firewall rules');
+
+            return $id;
+        }
+
         $created = $this->client()->post('/firewalls', ['name' => PodFirewall::NAME, 'labels' => ['lifna-role' => 'pod'], 'rules' => $rules]);
         $this->assertOk($created, 'create the Pod firewall');
         $id = $created->json('firewall.id');

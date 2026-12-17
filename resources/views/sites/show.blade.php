@@ -22,7 +22,12 @@
     $recentActions = $site->actions()->with('environment', 'user')->take(15)->get();
     $storage = app(\App\Services\UsageService::class)->storageStatus($site);
     $blockMb = (int) config('lifna.storage.block_mb');
-    $monthlyPriceLabel = '£' . number_format(config('lifna.base_price_pence') / 100, 0) . '/mo';
+    $basePricePence = config()->integer('lifna.base_price_pence');
+    $billingDeal ??= null;
+    $dealDiscountPence = $billingDeal && !$billingDeal->isFree() ? $billingDeal->discountPence($basePricePence) : 0;
+    $poundsLabel = fn(int $pence): string => '£' . ($pence % 100 === 0 ? number_format($pence / 100, 0) : number_format($pence / 100, 2));
+    $monthlyPriceLabel = $poundsLabel($basePricePence - $dealDiscountPence) . '/mo';
+    $standardPriceLabel = $poundsLabel($basePricePence) . '/mo';
     $projectVarCount = count($site->getEnvVarsDecrypted());
     $statusTone = match ($site->status) {
         'active' => 'success',
@@ -226,7 +231,7 @@
         @endif
     </div>
 
-    {{-- One release point: Lifna deploys its own update environments, and other test
+    {{-- One release point: Pilot deploys its own update environments, and other test
          environments only get a badge on their card. --}}
     @if ($prodEnv && $prodPendingDeploys->isNotEmpty())
         <div class="mb-5" data-site-pending-deploy>
@@ -405,10 +410,19 @@
 
                         <div class="mt-5 flex items-baseline gap-1.5">
                             <span class="text-3xl font-extrabold tracking-tight text-slate-950">{{ $planPriceLabel }}</span>
+                            @if ($dealDiscountPence > 0)
+                                <span class="text-sm font-medium text-slate-400 line-through">{{ $standardPriceLabel }}</span>
+                            @endif
                             @if ($planPriceQualifier)
                                 <span class="text-sm font-medium text-slate-500">{{ $planPriceQualifier }}</span>
                             @endif
                         </div>
+                        @if ($dealDiscountPence > 0)
+                            <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-purple-700" data-plan-deal>
+                                <iconify-icon icon="lucide:badge-percent" class="text-sm"></iconify-icon>
+                                {{ $billingDeal->label() }} · {{ $billingDeal->ends_at ? 'until ' . $billingDeal->ends_at->format('j M Y') : 'no end date' }}
+                            </p>
+                        @endif
                         <p class="mt-0.5 text-xs text-slate-500">Per site. Cancel anytime.</p>
 
                         <ul class="mt-4 space-y-2 text-sm text-slate-700">
@@ -428,14 +442,40 @@
                         </button>
                     </div>
                 </section>
-            @elseif (!$site->isBillingExempt())
+            @elseif ($site->isBillingExempt())
+                <x-card title="Plan" data-plan-free>
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-900">Free plan</p>
+                            <p class="mt-1 text-sm text-slate-500">
+                                All Live features, courtesy of Lifna.
+                                @if ($billingDeal?->ends_at)
+                                    Free until {{ $billingDeal->ends_at->format('j M Y') }}, then {{ $standardPriceLabel }}.
+                                @endif
+                            </p>
+                        </div>
+                        <x-badge tone="success" icon="lucide:gift">Free</x-badge>
+                    </div>
+                </x-card>
+            @else
                 <x-card title="Plan">
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <p class="text-sm font-semibold text-slate-900">Live site plan</p>
                             <p class="mt-1 text-sm text-slate-500">
-                                {{ $monthlyPriceLabel }} · billing active
+                                {{ $monthlyPriceLabel }}
+                                @if ($dealDiscountPence > 0)
+                                    <span class="text-slate-400 line-through">{{ $standardPriceLabel }}</span>
+                                @endif
+                                · billing active
                             </p>
+                            @if ($dealDiscountPence > 0)
+                                <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-purple-700" data-plan-deal>
+                                    <iconify-icon icon="lucide:badge-percent" class="text-sm"></iconify-icon>
+                                    {{ $billingDeal->label() }} ·
+                                    {{ $billingDeal->ends_at ? 'until ' . $billingDeal->ends_at->format('j M Y') : 'no end date' }}
+                                </p>
+                            @endif
                         </div>
                         <x-badge tone="success" icon="lucide:check">Active</x-badge>
                     </div>

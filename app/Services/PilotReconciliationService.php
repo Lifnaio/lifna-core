@@ -26,7 +26,7 @@ class PilotReconciliationService
         foreach ($tasks as $task) {
             $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
             if (! $lock->get()) {
-                throw new RuntimeException('Update run is busy; reconciliation will retry.');
+                throw new RuntimeException('Security update run is busy; reconciliation will retry.');
             }
             try {
                 $task->refresh();
@@ -63,7 +63,7 @@ class PilotReconciliationService
     {
         $environment = $task->environment;
         if ($environment instanceof Environment && ($environment->type !== 'update' || $environment->site_id !== $task->site_id || $environment->branch !== $task->branch)) {
-            throw new RuntimeException('Update environment does not match the recorded task.');
+            throw new RuntimeException('Security update environment does not match the recorded task.');
         }
         $action = $this->recorder->start('restart', $task->site, $environment, null, 'Reconcile security update with the default branch');
         try {

@@ -185,6 +185,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function runUsageCommand(Environment $env, array $argv): array
+    {
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
     public function syncWorkers(Environment $env, bool $restart = false): array
     {
         $count = $env->status === 'paused' ? 0 : (int) $env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->sum('processes');

@@ -37,6 +37,9 @@
                     <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                         <dt class="text-xs font-medium text-slate-500">Live sites</dt>
                         <dd class="mt-1 font-semibold text-slate-900">{{ $billableSites }} × {{ $money($planPrice) }}</dd>
+                        @if ($summary['discount_pence'] > 0)
+                            <dd class="mt-0.5 text-xs font-medium text-purple-700">− {{ $money($summary['discount_pence']) }} discount</dd>
+                        @endif
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                         <dt class="text-xs font-medium text-slate-500">Add-ons and overage</dt>
@@ -77,6 +80,41 @@
                 @endif
             </x-card>
         </div>
+
+        @if ($deals->isNotEmpty())
+            <x-card title="Your deals" subtitle="Free plans and discounts Lifna has given you. Stripe shows the discount on each invoice." padding="p-0"
+                data-billing-deals>
+                <ul class="divide-y divide-slate-100">
+                    @foreach ($deals as $row)
+                        @php($deal = $row['deal'])
+                        <li class="flex flex-wrap items-center gap-4 px-5 py-4 text-sm" data-billing-deal>
+                            <div
+                                class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg {{ $deal->isFree() ? 'bg-emerald-50 text-emerald-700' : 'bg-purple-50 text-purple-700' }}">
+                                <iconify-icon icon="{{ $deal->isFree() ? 'lucide:gift' : 'lucide:badge-percent' }}" class="text-xl"></iconify-icon>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <p class="font-semibold text-slate-900">{{ $deal->label() }}</p>
+                                <p class="text-xs text-slate-500">
+                                    @if ($deal->targetType() === 'customer')
+                                        On every site you own
+                                    @elseif ($deal->targetType() === 'team')
+                                        On sites in {{ $deal->targetName() }}
+                                    @elseif ($deal->exists)
+                                        On {{ $deal->targetName() }}
+                                    @else
+                                        Agency volume discount
+                                    @endif
+                                    · {{ $row['sites']->count() }} {{ \Illuminate\Support\Str::plural('site', $row['sites']->count()) }}
+                                </p>
+                            </div>
+                            <x-badge :tone="$deal->ends_at ? 'warning' : 'neutral'" icon="lucide:calendar">
+                                {{ $deal->ends_at ? 'Ends ' . $deal->ends_at->format('j M Y') : 'No end date' }}
+                            </x-badge>
+                        </li>
+                    @endforeach
+                </ul>
+            </x-card>
+        @endif
 
         <x-card title="Invoices" subtitle="Your last 12 invoices from Stripe." padding="p-0" data-billing-invoices>
             @if ($invoices === null)

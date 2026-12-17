@@ -86,10 +86,10 @@ test('cleanup removes previews of cancelled and replaced runs and orphaned previ
     $orphan = Environment::factory()->create(['site_id' => $site->id, 'type' => 'update', 'slug' => 'security-999', 'created_at' => now()->subDays(2)]);
     $fresh = Environment::factory()->create(['site_id' => $site->id, 'type' => 'update', 'slug' => 'security-1000']);
 
-    $this->artisan('lifna:cleanup-pilot-environments --dry-run')->expectsOutputToContain('3 security update environment(s) would be deleted')->assertSuccessful();
+    $this->artisan('lifna:cleanup-pilot-environments --dry-run')->expectsOutputToContain('3 Pilot environment(s) would be deleted')->assertSuccessful();
     expect($cancelledEnv->refresh()->trashed())->toBeFalse();
 
-    $this->artisan('lifna:cleanup-pilot-environments')->expectsOutputToContain('Cleaned 3 security update environment(s)')->assertSuccessful();
+    $this->artisan('lifna:cleanup-pilot-environments')->expectsOutputToContain('Cleaned 3 Pilot environment(s)')->assertSuccessful();
 
     expect($cancelledEnv->refresh()->trashed())->toBeTrue()
         ->and($supersededEnv->refresh()->trashed())->toBeTrue()

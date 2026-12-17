@@ -16,7 +16,7 @@ class LegacyPilotCleanupService
     {
         $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
         if (! $lock->get()) {
-            throw new RuntimeException('Update run is still preparing; retry cleanup after it finishes.');
+            throw new RuntimeException('Security update run is still preparing; retry cleanup after it finishes.');
         }
         try {
             $task->refresh();
@@ -31,7 +31,7 @@ class LegacyPilotCleanupService
                 }
                 if ($environment instanceof Environment) {
                     if ($environment->type !== 'update' || $environment->site_id !== $task->site_id || $environment->branch !== $task->branch) {
-                        throw new RuntimeException('Legacy environment does not match the update run; manual review required.');
+                        throw new RuntimeException('Legacy environment does not match the security update run; manual review required.');
                     }
                     $environment->update(['deploy_mode' => 'manual']);
                     $this->environments->pause($environment);

@@ -232,9 +232,7 @@ class EnvironmentController extends Controller
             'site' => $site,
             'env' => $env,
             'canEdit' => $request->user()?->can('update', $site) ?? false,
-            'siteBuildSteps' => \App\Models\BuildCommand::query()->whereBelongsTo($site)->where('enabled', true)->orderBy('order')->get()
-                ->filter(fn (\App\Models\BuildCommand $command): bool => $command->appliesToEnvironment($env->type))
-                ->values(),
+            'siteBuildSteps' => EnvironmentCommandService::lines($site->buildStepsFor($env->type)),
         ]);
     }
 
@@ -244,13 +242,7 @@ class EnvironmentController extends Controller
         $this->authorize('update', $site);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
-        $script = ['string', 'max:' . EnvironmentCommandService::MAX_LENGTH, function (string $attribute, mixed $value, \Closure $fail): void {
-            if (is_string($value) && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value) === 1) {
-                $fail('Commands can only contain printable text.');
-            } elseif (is_string($value) && count(EnvironmentCommandService::lines($value)) > EnvironmentCommandService::MAX_LINES) {
-                $fail('Use at most ' . EnvironmentCommandService::MAX_LINES . ' commands. Move longer scripts into a file in your repository.');
-            }
-        }];
+        $script = EnvironmentCommandService::scriptRules();
         $request->validate([
             'build_commands' => ['present', 'nullable', ...$script],
             'deploy_commands' => ['present', 'nullable', ...$script],

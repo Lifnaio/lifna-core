@@ -52,7 +52,7 @@ class StartPilotEnvironmentJob implements ShouldQueue
         $starting = false;
         try {
             if ($task->state !== PilotTaskState::ReadyForReview || ! $environment instanceof Environment || ! $task->site instanceof Site || $environment->site_id !== $task->site_id || $environment->type !== 'update') {
-                throw new RuntimeException('This update preview is no longer available to start.');
+                throw new RuntimeException('This security update preview is no longer available to start.');
             }
             $starting = true;
             $result = $provisioner->resumeEnvironment($task->site, $environment);
@@ -62,7 +62,7 @@ class StartPilotEnvironmentJob implements ShouldQueue
             $environment->update(['status' => 'active', 'health_ok' => true, 'health_message' => null]);
             $router->regenerate();
             EnsureTenantCertificatesJob::dispatch($environment->id);
-            $action->succeed('Update preview is running.');
+            $action->succeed('Security update preview is running.');
         } catch (\Throwable $exception) {
             if ($starting && $environment instanceof Environment) {
                 $provisioner->pauseEnvironment($environment);
