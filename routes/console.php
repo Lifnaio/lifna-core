@@ -29,8 +29,10 @@ Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlap
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.
 // withoutOverlapping prevents pile-up if a previous run is still measuring
-// (real-driver mode shells out to docker per env, so a slow host could spill).
-Schedule::command('lifna:collect-usage')->hourly()->withoutOverlapping()->when($usesLocalDocker);
+// (real-driver mode measures inside every env's container, so a slow host could spill).
+// Without local Docker it still measures sites on Pods.
+Schedule::command('lifna:collect-usage')->hourly()->withoutOverlapping()
+    ->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
 
 // Monthly payout calculation — 1st of each month at 6 AM
 Schedule::command('lifna:process-payouts')->monthlyOn(1, '06:00')->withoutOverlapping();

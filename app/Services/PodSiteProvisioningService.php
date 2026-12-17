@@ -324,6 +324,11 @@ class PodSiteProvisioningService extends SiteProvisioningService
         return $this->exec($env, ['sh', '-lc', $command], timeout: 900);
     }
 
+    public function runUsageCommand(Environment $env, array $argv): array
+    {
+        return $this->exec($env, $argv, timeout: 60, rawStdoutOnSuccess: true);
+    }
+
     public function syncWorkers(Environment $env, bool $restart = false): array
     {
         if ($env->workers()->where('enabled', true)->where('type', '!=', 'schedule')->doesntExist()) {

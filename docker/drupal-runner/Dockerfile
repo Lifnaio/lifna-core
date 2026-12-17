@@ -166,6 +166,13 @@ COPY error-reporter/ /usr/local/share/lifna/error-reporter/
 # Loaded by lifna.settings.php when the site ships logs or performance tracking is on.
 COPY log-shipper/ /usr/local/share/lifna/log-shipper/
 COPY performance/ /usr/local/share/lifna/performance/
+# Core reads visits and bandwidth from this log when the site has no CDN in front of it.
+COPY traffic/ /usr/local/share/lifna/traffic/
+RUN test -x /usr/bin/rotatelogs \
+ && mkdir -p /var/log/lifna && chown www-data:www-data /var/log/lifna \
+ && cp /usr/local/share/lifna/traffic/lifna-traffic.conf /etc/apache2/conf-available/lifna-traffic.conf \
+ && sed -ri -e 's!</VirtualHost>!\tInclude conf-available/lifna-traffic.conf\n</VirtualHost>!' /etc/apache2/sites-available/000-default.conf \
+ && grep -q lifna-traffic /etc/apache2/sites-available/000-default.conf
 RUN chmod +x /usr/local/bin/lifna-entrypoint /usr/local/bin/lifna-heal \
  && touch /var/log/lifna-heal.log && chown www-data:www-data /var/log/lifna-heal.log
 
