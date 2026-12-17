@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ReenrolPodOverSshJob;
 use App\Models\OperatorSshKey;
 use App\Models\Server;
 use App\Services\Infrastructure\PlatformSshKeyService;
 use App\Services\Infrastructure\PodHostService;
+use App\Services\Infrastructure\PodSshReenrolment;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\PodAgentUpgradeService;
@@ -21,7 +23,7 @@ use Illuminate\View\View;
 
 class AdminServerController extends Controller
 {
-    public function index(PodHostService $hosts, PlatformSshKeyService $keys, PodAgentUpgradeService $upgrades): View
+    public function index(PodHostService $hosts, PlatformSshKeyService $keys, PodAgentUpgradeService $upgrades, PodSshReenrolment $reenrolment): View
     {
         $servers = Server::where('provider', '!=', 'local')
             ->where('status', '!=', 'revoked')
@@ -40,6 +42,7 @@ class AdminServerController extends Controller
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
             'agentTarget' => $agentTarget,
             'upgrading' => $upgrades->inFlight(),
+            'sshReenrol' => $reenrolment,
             // Agents before automatic upgrades only move to a new release when the installer runs again.
             'needsReenrol' => $agentTarget === null ? collect() : $servers
                 ->filter(fn (Server $server): bool => $upgrades->isBehind($server, $agentTarget) && ! $server->hasCapabilities([PodAgentUpgradeService::CAPABILITY]))
@@ -117,6 +120,21 @@ class AdminServerController extends Controller
         }
 
         return to_route('admin.servers')->with('success', "Creating {$server->name} at " . $server->providerLabel() . '. It joins Lifna by itself, usually within a few minutes.');
+    }
+
+    public function reenrol(Server $server, PodSshReenrolment $reenrolment): RedirectResponse
+    {
+        if (! $reenrolment->canRun($server)) {
+            return back()->withErrors(['server' => "{$server->name} doesn't accept Lifna's SSH key. Use Show command and run it on the server yourself."]);
+        }
+        if ($reenrolment->running($server)) {
+            return back()->with('success', "{$server->name} is already being re-enrolled.");
+        }
+        $reenrolment->markQueued($server);
+        ReenrolPodOverSshJob::dispatch($server);
+        Log::info('Pod re-enrol over SSH queued', ['server' => $server->slug, 'by' => auth()->id()]);
+
+        return to_route('admin.servers')->with('success', "Re-enrolling {$server->name} over SSH. It takes a minute or two, and its sites keep serving. Refresh to see the new agent version.");
     }
 
     public function joinCommand(Server $server, PodHostService $hosts): RedirectResponse
