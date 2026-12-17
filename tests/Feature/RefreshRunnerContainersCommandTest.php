@@ -124,3 +124,80 @@ test('refresh command keeps going after an environment throws and reports skippe
         ->expectsOutput('demo/pod: skipped. Runs on a Pod.')
         ->assertExitCode(1);
 });
+
+function recordingRefresher(array $unhealthy = []): MockSiteProvisioningService
+{
+    return new class($unhealthy) extends MockSiteProvisioningService
+    {
+        public array $calls = [];
+
+        public function __construct(private readonly array $unhealthy) {}
+
+        public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
+        {
+            $this->calls[] = $env->site->slug . '/' . $env->slug;
+
+            return ['success' => true, 'stale' => ! $recreate, 'recreated' => $recreate, 'output' => ''];
+        }
+
+        public function runHealthCheck(Environment $env): array
+        {
+            $bad = in_array($env->site->slug . '/' . $env->slug, $this->unhealthy, true);
+
+            return ['success' => ! $bad, 'http_status' => $bad ? 502 : 200, 'drush_status' => ! $bad, 'message' => $bad ? 'Health check failed (HTTP 502).' : 'ok'];
+        }
+    };
+}
+
+test('refresh command recreates the canary first and then the rest', function (): void {
+    foreach (['alpha', 'canary', 'beta'] as $slug) {
+        Environment::factory()->for(Site::factory()->create(['slug' => $slug, 'status' => 'active']))->create(['slug' => 'main', 'status' => 'active']);
+    }
+    $provisioner = recordingRefresher();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true, '--canary' => 'canary/main'])
+        ->expectsOutput('canary/main: recreated.')
+        ->expectsOutput('Checked 2 environment(s). Recreated: 2. Still on an older image: 0. Failed: 0.')
+        ->assertExitCode(0);
+
+    expect($provisioner->calls)->toBe(['canary/main', 'alpha/main', 'beta/main']);
+});
+
+test('refresh command touches nothing else when the canary comes back unhealthy', function (): void {
+    foreach (['alpha', 'canary'] as $slug) {
+        Environment::factory()->for(Site::factory()->create(['slug' => $slug, 'status' => 'active']))->create(['slug' => 'main', 'status' => 'active']);
+    }
+    $provisioner = recordingRefresher(['canary/main']);
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true, '--canary' => 'canary/main'])
+        ->expectsOutput('canary/main: recreated but unhealthy. Health check failed (HTTP 502).')
+        ->expectsOutput('Canary failed; no other environment was touched.')
+        ->assertExitCode(1);
+
+    expect($provisioner->calls)->toBe(['canary/main']);
+});
+
+test('refresh command refuses a canary that is not an active environment', function (): void {
+    app()->instance(SiteProvisioningService::class, recordingRefresher());
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true, '--canary' => 'missing/main'])
+        ->expectsOutput('Canary missing/main is not an active environment.')
+        ->assertExitCode(1);
+});
+
+test('refresh command stops at the first unhealthy environment when asked to', function (): void {
+    foreach (['alpha', 'beta', 'gamma'] as $slug) {
+        Environment::factory()->for(Site::factory()->create(['slug' => $slug, 'status' => 'active']))->create(['slug' => 'main', 'status' => 'active']);
+    }
+    $provisioner = recordingRefresher(['beta/main']);
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true, '--stop-on-failure' => true])
+        ->expectsOutput('beta/main: recreated but unhealthy. Health check failed (HTTP 502).')
+        ->expectsOutput('Stopping at the first failure.')
+        ->assertExitCode(1);
+
+    expect($provisioner->calls)->toBe(['alpha/main', 'beta/main']);
+});

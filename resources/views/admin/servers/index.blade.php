@@ -140,7 +140,8 @@
                                                         <span class="text-purple-700">· upgrading to
                                                             {{ $upgrading->get($server->id)->params['version'] ?? 'a new release' }}</span>
                                                     @elseif ($needsReenrol->has($server->id))
-                                                        <span class="text-amber-700" title="Agents before v0.3.0 can't upgrade themselves">· Re-enrol once to
+                                                        <span class="text-amber-700" title="Agents before v0.3.0 can't upgrade themselves">·
+                                                            {{ $sshReenrol->canRun($server) ? 'Update agent' : 'Re-enrol' }} once to
                                                             update to {{ $agentTarget }}</span>
                                                     @endif
                                                 </p>
@@ -150,7 +151,8 @@
                                                         !$upgrading->has($server->id))
                                                     <p class="mt-1 max-w-xs text-xs text-red-700" title="{{ $lastUpgrade['error'] ?? '' }}"
                                                         data-agent-upgrade-failed>
-                                                        Upgrade to {{ $lastUpgrade['version'] }}
+                                                        {{ ($lastUpgrade['via'] ?? null) === 'ssh' ? 'Re-enrol over SSH to' : 'Upgrade to' }}
+                                                        {{ $lastUpgrade['version'] }}
                                                         {{ $lastUpgrade['status'] === 'rolled_back' ? 'rolled back' : 'failed' }}
                                                     </p>
                                                 @endif
@@ -176,11 +178,24 @@
                                         <td class="px-5 py-3 text-right">
                                             @if (!$server->isLocal() && !$server->isRevoked())
                                                 @php($joined = $server->last_heartbeat_at !== null)
+                                                @if ($joined && $sshReenrol->canRun($server))
+                                                    @if ($sshReenrol->running($server))
+                                                        <p class="mb-2 text-xs text-purple-700" data-reenrolling>Re-enrolling…</p>
+                                                    @else
+                                                        <form method="POST" action="{{ route('admin.servers.reenrol', $server) }}" class="mb-2"
+                                                            data-reenrol>
+                                                            @csrf
+                                                            <button type="submit" class="text-xs font-medium text-purple-700 hover:text-purple-900"
+                                                                title="Lifna logs in with its own SSH key and reinstalls the agent at {{ $agentTarget ?? 'the configured release' }}. Sites keep serving.">{{ $needsReenrol->has($server->id) ? 'Update agent' : 'Re-enrol' }}</button>
+                                                        </form>
+                                                    @endif
+                                                @endif
                                                 <form method="POST" action="{{ route('admin.servers.join-command', $server) }}" class="mb-2"
                                                     data-join-command>
                                                     @csrf
-                                                    <button type="submit" class="text-xs font-medium text-purple-700 hover:text-purple-900"
-                                                        title="{{ $joined ? 'Enrol the agent again, for example after setting or changing the job signing key' : 'For when it has not checked in: run the command on the server yourself' }}">{{ $joined ? 'Re-enrol' : 'Get join command' }}</button>
+                                                    <button type="submit"
+                                                        class="text-xs font-medium {{ $joined && $sshReenrol->canRun($server) ? 'text-slate-500 hover:text-slate-700' : 'text-purple-700 hover:text-purple-900' }}"
+                                                        title="{{ $joined ? 'A one-time command to run as root on the server yourself' : 'For when it has not checked in: run the command on the server yourself' }}">{{ $joined && $sshReenrol->canRun($server) ? 'Show command' : ($joined ? 'Re-enrol' : 'Get join command') }}</button>
                                                 </form>
                                             @endif
                                             <button type="button" onclick="openConfirmModal('remove-server-{{ $server->id }}')"
