@@ -124,6 +124,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
         ->assertSee('Shell')
         ->assertSee('Variables')
+        ->assertSee('data-tools-logs', false)
         ->assertSee('Last health check')
         ->assertDontSee('data-env-controls-nav', false)
         ->assertDontSee('aria-label="Environment controls"', false)
