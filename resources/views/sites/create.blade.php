@@ -408,7 +408,8 @@
                     @endforeach
                 </ul>
                 <p class="mt-3 text-xs text-slate-500" data-price-shared>{{ $sharedPrice }}/month when you add a custom domain and go live.</p>
-                <p class="mt-3 hidden text-xs text-slate-500" data-price-dedicated>Runs on your dedicated server, billed with the server.</p>
+                <p class="mt-3 hidden text-xs text-slate-500" data-price-dedicated>Runs on your dedicated server, with no per-site charge. The server price
+                    covers it.</p>
             </div>
         </aside>
     </form>

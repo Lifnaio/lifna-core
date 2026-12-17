@@ -226,8 +226,8 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
             'db_driver' => $this->placement->databaseDriverForNewSites($validated['type'], $dedicated),
             'status' => 'provisioning',
-            'billing_status' => 'free',
-            'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),
+            'billing_status' => $dedicated instanceof Server ? 'server' : 'free',
+            'trial_ends_at' => $dedicated instanceof Server ? null : now()->addDays(config('lifna.free_trial_days')),
         ]);
 
         // Open a pending Action up-front so the site page shows progress immediately,

@@ -99,12 +99,13 @@
                                 $bt = match ($site->billing_status) {
                                     'active' => 'success',
                                     'exempt' => 'success',
+                                    'server' => 'neutral',
                                     'past_due' => 'warning',
                                     'restricted', 'suspended' => 'danger',
                                     default => 'neutral',
                                 };
                             @endphp
-                            <x-badge :tone="$bt">{{ str_replace('_', ' ', $site->billing_status) }}</x-badge>
+                            <x-badge :tone="$bt">{{ $site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
                         </li>
                     @endforeach
                 </ul>

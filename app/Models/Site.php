@@ -570,9 +570,14 @@ class Site extends Model
         return $this->billing_status === 'exempt';
     }
 
+    public function isServerBilled(): bool
+    {
+        return $this->billing_status === 'server';
+    }
+
     public function hasActiveBillingEntitlement(): bool
     {
-        return in_array($this->billing_status, ['active', 'exempt'], true);
+        return in_array($this->billing_status, ['active', 'exempt', 'server'], true);
     }
 
     public function isInTrialPeriod(): bool

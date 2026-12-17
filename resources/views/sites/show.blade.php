@@ -428,6 +428,18 @@
                         </button>
                     </div>
                 </section>
+            @elseif ($site->isServerBilled())
+                <x-card title="Plan">
+                    <div class="flex items-start justify-between gap-3" data-server-plan-card>
+                        <div>
+                            <p class="text-sm font-semibold text-slate-900">Included with your server</p>
+                            <p class="mt-1 text-sm text-slate-500">
+                                No per-site charge{{ $site->server ? ' on ' . $site->server->name : '' }}. Custom domains and production limits are on.
+                            </p>
+                        </div>
+                        <x-badge tone="success" icon="lucide:server">Server plan</x-badge>
+                    </div>
+                </x-card>
             @elseif (!$site->isBillingExempt())
                 <x-card title="Plan">
                     <div class="flex items-start justify-between gap-3">

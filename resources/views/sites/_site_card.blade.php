@@ -10,6 +10,7 @@
     $billingLabel = match ($site->billing_status) {
         'active' => '£' . number_format(config('lifna.base_price_pence') / 100, 0) . '/mo',
         'exempt' => 'No billing',
+        'server' => 'Server plan',
         'past_due' => 'Payment failed',
         'restricted' => 'Restricted',
         'suspended' => 'Suspended',

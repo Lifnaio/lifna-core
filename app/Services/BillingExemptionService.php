@@ -34,6 +34,12 @@ class BillingExemptionService
                 return;
             }
 
+            if ($site->hosting === 'dedicated') {
+                $site->update(['billing_status' => 'server']);
+
+                return;
+            }
+
             $site->update([
                 'billing_status' => 'free',
                 'trial_ends_at' => $site->trial_ends_at ?? now(),
