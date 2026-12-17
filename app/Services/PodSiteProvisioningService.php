@@ -171,6 +171,38 @@ class PodSiteProvisioningService extends SiteProvisioningService
         return $run['success'];
     }
 
+    /**
+     * Removes an environment's containers and volumes from one Pod without touching the
+     * environment row, for the copy left behind when it moves to another Pod.
+     */
+    public function removeEnvironmentFrom(Environment $env, Server $server): bool
+    {
+        $spec = $this->spec->runtimeSpec($this->siteOf($env), $env);
+        $run = $this->runner->run($server, 'resources.remove', [
+            'site' => $this->siteOf($env)->slug,
+            'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env)],
+            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
+        ], $env, 300);
+        if (! $run['success']) {
+            Log::error('[POD] Removing environment copy failed', ['environment' => $env->id, 'server' => $server->slug, 'error' => $run['error']]);
+        }
+        $this->dns->remove((string) parse_url($spec['url'], PHP_URL_HOST), $server);
+
+        return $run['success'];
+    }
+
+    /** Removes the site's Redis and MariaDB sidecars, and the database volume, from one Pod. */
+    public function removeSiteSidecarsFrom(Site $site, Server $server): bool
+    {
+        $run = $this->runner->run($server, 'resources.remove', [
+            'site' => $site->slug,
+            'containers' => ['lifna-' . $site->slug . '-redis', 'lifna-' . $site->slug . '-db'],
+            'volumes' => $site->usesMariadb() ? [$this->mariadbVolumeName($site)] : [],
+        ], null, 300);
+
+        return $run['success'];
+    }
+
     /** Removes the site's sidecars from every Pod that hosted one of its environments. */
     public function deleteSite(Site $site): bool
     {
@@ -183,12 +215,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
             if ($server->isRevoked()) {
                 continue;
             }
-            $run = $this->runner->run($server, 'resources.remove', [
-                'site' => $site->slug,
-                'containers' => ['lifna-' . $site->slug . '-redis', 'lifna-' . $site->slug . '-db'],
-                'volumes' => $site->usesMariadb() ? [$this->mariadbVolumeName($site)] : [],
-            ], null, 300);
-            $ok = $ok && $run['success'];
+            $ok = $this->removeSiteSidecarsFrom($site, $server) && $ok;
         }
 
         return $ok;

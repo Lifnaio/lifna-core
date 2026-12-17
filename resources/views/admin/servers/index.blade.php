@@ -67,7 +67,7 @@
             </x-card>
         @endif
 
-        @foreach ([['Shared pool', 'Lifna\'s own Pods. New sites on shared hosting go to whichever has the most room.', $shared, true], ['Dedicated servers', 'Customers\' own servers. Each runs only its owner\'s sites.', $dedicated, false]] as [$heading, $blurb, $list, $isShared])
+        @foreach ([['Shared pool', 'Lifna\'s own Pods. Each new environment goes to a Pod whose role is made for its type (production, or previews and staging) before an any-environment Pod, then to the one with the fewest environments, then the one using the least memory.', $shared, true], ['Dedicated servers', 'Customers\' own servers. Each runs only its owner\'s sites.', $dedicated, false]] as [$heading, $blurb, $list, $isShared])
             <x-card padding="p-0">
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                     <div>
@@ -105,8 +105,8 @@
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 @foreach ($list as $server)
-                                    <tr class="align-top hover:bg-slate-50" data-server="{{ $server->slug }}"
-                                        @if ($server->status === 'pending') data-pending @endif>
+                                    <tr id="server-{{ $server->slug }}" class="scroll-mt-24 align-top hover:bg-slate-50 target:bg-purple-50"
+                                        data-server="{{ $server->slug }}" @if ($server->status === 'pending') data-pending @endif>
                                         <td class="px-5 py-3">
                                             <p class="text-sm font-semibold text-slate-900">{{ $server->name }}</p>
                                             <p class="text-xs text-slate-500">
