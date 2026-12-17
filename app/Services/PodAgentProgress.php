@@ -32,7 +32,7 @@ class PodAgentProgress
     public function forServers(Collection $servers, ?string $target): Collection
     {
         $jobs = PodJob::where('operation', PodAgentUpgradeService::OPERATION)
-            ->whereIn('server_id', $servers->modelKeys())
+            ->whereIn('server_id', $servers->map(fn (Server $server): int => $server->id)->all())
             ->where(fn ($query) => $query->whereIn('status', ['queued', ...PodJob::ACTIVE])
                 ->orWhere(fn ($query) => $query->where('status', 'succeeded')->where('finished_at', '>', now()->subMinutes(self::CHECK_IN_MINUTES))))
             ->orderByDesc('id')

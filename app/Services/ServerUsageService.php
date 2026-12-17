@@ -74,7 +74,7 @@ class ServerUsageService
      * Average CPU, memory and disk use per bucket over a range, oldest first. A bucket with no samples
      * stays null, so a Pod that stopped reporting shows as a gap rather than a flat line.
      *
-     * @return list<array{date: string, cpu: int|null, memory: int|null, disk: int|null, load: float|null}>
+     * @return list<array{date: string, cpu: int|null, memory: int|null, disk: int|null, load: float|null, cpu_max: int|null, memory_max: int|null}>
      */
     public function history(Server $server, string $range = '24h'): array
     {
@@ -99,6 +99,9 @@ class ServerUsageService
                 // Disk only grows between clean-ups, so the bucket's highest reading is the honest one.
                 'disk' => $samples === null ? null : (int) $samples->max('disk_percent'),
                 'load' => $samples === null ? null : round((float) $samples->avg('load_1m'), 2),
+                // Averaging hides short spikes, so the true peak travels alongside for the headline figure.
+                'cpu_max' => $samples === null ? null : (int) $samples->max('cpu_percent'),
+                'memory_max' => $samples === null ? null : (int) $samples->max('memory_percent'),
             ];
         }
 

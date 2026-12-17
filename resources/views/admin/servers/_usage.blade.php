@@ -2,19 +2,20 @@
     /**
      * @var \App\Models\Server $server
      * @var string $range
-     * @var list<array{date: string, cpu: int|null, memory: int|null, disk: int|null, load: float|null}> $points
+     * @var list<array{date: string, cpu: int|null, memory: int|null, disk: int|null, load: float|null, cpu_max: int|null, memory_max: int|null}> $points
      */
     $series = collect($points);
     $latest = $series->reverse()->first(fn(array $point): bool => $point['cpu'] !== null);
     $empty = $latest === null
         ? ['icon' => 'lucide:activity', 'title' => 'No readings in this range', 'description' => 'The Pod records its use every five minutes while it checks in.']
         : null;
-    $peak = fn(string $key): string => ($series->max($key) ?? 0) . '%';
+    $peak = fn(string $key): string => ($series->max($key === 'disk' ? 'disk' : $key . '_max') ?? 0) . '%';
     $now = fn(string $key): string => $latest === null ? '—' : $latest[$key] . '%';
-    $dateFormat = $range === '24h' ? 'H:i' : 'j M';
+    $dateFormat = $range === '24h' ? 'D H:i' : 'j M';
     $cores = $server->capacity['cpu_cores'] ?? null;
 @endphp
-<div class="overflow-hidden rounded-xl border border-slate-200 bg-white" data-usage-panel-for="{{ $server->slug }}" data-usage-range="{{ $range }}">
+{{-- Sticky and capped to the viewport so the panel stays in view when the table scrolls sideways on a phone. --}}
+<div class="sticky left-0 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-xl border border-slate-200 bg-white md:max-w-none" data-usage-panel-for="{{ $server->slug }}" data-usage-range="{{ $range }}">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
         <div class="flex items-center gap-2 text-sm">
             <iconify-icon icon="lucide:activity" class="text-slate-400" aria-hidden="true"></iconify-icon>
