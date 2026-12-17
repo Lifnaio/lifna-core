@@ -44,7 +44,7 @@ class PodSshReenrolment
      */
     public function progress(Server $server): ?string
     {
-        $state = Cache::get($this->flag($server));
+        $state = $this->state($server);
         if ($state === null) {
             return null;
         }
@@ -58,6 +58,18 @@ class PodSshReenrolment
         $queued = is_int($state['queued_at'] ?? null) ? $state['queued_at'] : 0;
 
         return now()->getTimestamp() - $queued > 120 ? 'Waiting for a queue worker to pick this up' : 'Re-enrolling…';
+    }
+
+    /**
+     * The raw re-enrol flag: ['queued_at' => ts] until a worker picks it up, then ['started_at' => ts].
+     *
+     * @return array<mixed>|true|null
+     */
+    public function state(Server $server): array|bool|null
+    {
+        $state = Cache::get($this->flag($server));
+
+        return is_array($state) ? $state : ($state === null ? null : true);
     }
 
     public function markQueued(Server $server): void
