@@ -375,7 +375,7 @@
                     </div>
                 </x-card>
 
-                <x-card id="cdn" class="scroll-mt-6" title="Bunny CDN" subtitle="Per-site pull zone, cache purge, and visitor usage reporting.">
+                <x-card id="cdn" class="scroll-mt-6" title="Bunny CDN" subtitle="Per-site pull zone and cache purge.">
                     <x-slot:actions>
                         <x-badge :tone="$site->hasBunnyCdn() ? 'success' : 'neutral'">{{ $site->hasBunnyCdn() ? 'Enabled' : 'Off' }}</x-badge>
                     </x-slot:actions>

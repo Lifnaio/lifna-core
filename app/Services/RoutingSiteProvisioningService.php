@@ -141,6 +141,11 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         return $this->resolver->for($env)->runDeployCommand($env, $command);
     }
 
+    public function runUsageCommand(Environment $env, array $argv): array
+    {
+        return $this->resolver->for($env)->runUsageCommand($env, $argv);
+    }
+
     public function syncWorkers(Environment $env, bool $restart = false): array
     {
         return $this->resolver->for($env)->syncWorkers($env, $restart);

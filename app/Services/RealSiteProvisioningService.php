@@ -876,6 +876,19 @@ SH;
         ], timeout: 900);
     }
 
+    public function runUsageCommand(Environment $env, array $argv): array
+    {
+        try {
+            $binary = LocalDocker::binary();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'output' => $e->getMessage(), 'exit_code' => 1];
+        }
+
+        return $this->runProcess([
+            $binary, 'exec', '-u', 'www-data', '-w', '/var/www/html', $this->containerNameFor($env), ...$argv,
+        ], timeout: 60, stdoutOnlyOnSuccess: true);
+    }
+
     /** @return array{success: bool, output: string, exit_code: int} */
     public function syncWorkers(Environment $env, bool $restart = false): array
     {

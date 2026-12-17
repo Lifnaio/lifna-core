@@ -62,6 +62,12 @@ test('docker-driven scheduled tasks are skipped when local docker is off', funct
     'lifna:reap-release-builds',
 ]);
 
+test('usage collection runs without local docker when pods serve sites', function (): void {
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+
+    expect(scheduledTaskRuns('lifna:collect-usage'))->toBeTrue();
+});
+
 test('docker-driven scheduled tasks still run when local docker is on', function (): void {
     expect(scheduledTaskRuns('lifna:run-drupal-cron'))->toBeTrue()
         ->and(scheduledTaskRuns('lifna:cleanup-tenants'))->toBeTrue();

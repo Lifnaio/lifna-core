@@ -52,6 +52,14 @@ abstract class SiteProvisioningService
     abstract public function runDeployCommand(Environment $env, string $command): array;
 
     /**
+     * Runs a short read-only command in the environment's own container, for usage measurement.
+     *
+     * @param  list<string>  $argv
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    abstract public function runUsageCommand(Environment $env, array $argv): array;
+
+    /**
      * Brings the environment's continuous workers in line with its enabled queue and custom
      * workers: starts missing ones, replaces changed ones and removes the rest. $restart
      * replaces every worker, so long-running processes pick up newly deployed code.
