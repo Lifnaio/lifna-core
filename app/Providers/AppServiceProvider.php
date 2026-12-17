@@ -12,6 +12,8 @@ class AppServiceProvider extends ServiceProvider
     #[\Override]
     public function register(): void
     {
+        // One per process, so the digests a rollout freezes are the ones every environment gets.
+        $this->app->singleton(\App\Services\RunnerImageResolver::class);
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
             function (): \App\Services\SiteProvisioningService {

@@ -30,14 +30,14 @@ beforeEach(function (): void {
 
         public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
         {
-            $this->calls[] = ['server' => $server->slug, 'operation' => $operation, 'params' => $params, 'environment' => $environment?->id];
+            $this->calls[] = ['server' => $server->slug, 'operation' => $operation, 'params' => $params, 'environment' => $environment?->id, 'timeout' => $timeoutSeconds, 'idempotent' => $idempotent];
             $response = $this->responses[$operation] ?? ['success' => true, 'result' => []];
 
             return [
                 'success' => $response['success'],
                 'result' => $response['result'] ?? [],
                 'error' => $response['error'] ?? null,
-                'job' => new PodJob(['job_id' => 'test', 'operation' => $operation]),
+                'job' => new PodJob(['job_id' => 'test', 'operation' => $operation, 'status' => $response['status'] ?? ($response['success'] ? 'succeeded' : 'failed')]),
             ];
         }
     };
@@ -516,35 +516,6 @@ test('pod job params can hold a codebase sync payload', function (): void {
         ->and(file_get_contents(database_path('migrations/2026_12_16_223000_widen_pod_job_params.php')))->toContain("longText('params')");
 });
 
-test('a pod environment running the digest-pinned runner image is current', function (): void {
-    $pinned = 'ghcr.io/lifnaio/drupal-runner:8.4@sha256:' . str_repeat('a', 64);
-    config(['lifna.docker.runner_images' => ['8.4' => $pinned] + config('lifna.docker.runner_images')]);
-    $env = podHostedEnvironment(['php_version' => '8.4']);
-    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => $pinned]];
-
-    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
-
-    expect($result['stale'])->toBeFalse()
-        ->and($result['recreated'])->toBeFalse()
-        ->and(collect($this->runner->calls)->pluck('operation')->all())->toBe(['environment.health']);
-});
-
-test('a pod environment on another image is listed as stale and recreated on request', function (): void {
-    $pinned = 'ghcr.io/lifnaio/drupal-runner:8.4@sha256:' . str_repeat('b', 64);
-    config(['lifna.docker.runner_images' => ['8.4' => $pinned] + config('lifna.docker.runner_images')]);
-    $env = podHostedEnvironment(['php_version' => '8.4']);
-    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => 'ghcr.io/lifnaio/drupal-runner:8.4']];
-
-    $listed = app(SiteProvisioningService::class)->refreshRunnerContainer($env);
-    expect($listed['stale'])->toBeTrue()->and($listed['recreated'])->toBeFalse();
-
-    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
-    $ensure = collect($this->runner->calls)->firstWhere('operation', 'environment.ensure');
-
-    expect($result['recreated'])->toBeTrue()
-        ->and($ensure['params']['image'])->toBe($pinned);
-});
-
 test('a tag-only runner image on a pod is never reported current, because the pod may hold an old copy', function (): void {
     config(['lifna.docker.runner_images' => ['8.4' => 'ghcr.io/lifnaio/drupal-runner:8.4'] + config('lifna.docker.runner_images')]);
     $env = podHostedEnvironment(['php_version' => '8.4']);
@@ -595,25 +566,6 @@ test('a pod health check skips drush when the container is not running', functio
         ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
 });
 
-test('pods are sent the runner pinned to its published digest, so they fetch a rebuilt image', function (): void {
-    $digest = 'sha256:' . str_repeat('f', 64);
-    config(['lifna.docker.resolve_runner_digests' => true, 'lifna.docker.runner_images' => ['8.4' => 'ghcr.io/lifnaio/drupal-runner:8.4'] + config('lifna.docker.runner_images')]);
-    Cache::flush();
-    Http::fake([
-        'ghcr.io/token*' => Http::response(['token' => 'anon']),
-        'ghcr.io/v2/*' => Http::response('', 200, ['Docker-Content-Digest' => $digest]),
-    ]);
-    $env = podHostedEnvironment(['php_version' => '8.4']);
-
-    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
-    $ensure = collect($this->runner->calls)->firstWhere('operation', 'environment.ensure');
-
-    expect($ensure['params']['image'])->toBe("ghcr.io/lifnaio/drupal-runner:8.4@{$digest}");
-
-    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => "ghcr.io/lifnaio/drupal-runner:8.4@{$digest}"]];
-    expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeFalse();
-});
-
 test('creating a branch for a pod site goes through the production checkout and its mirror', function (): void {
     $github = Mockery::mock(GitHubService::class);
     $github->shouldReceive('siteToken')->andReturn('ghs_token789');
@@ -632,4 +584,235 @@ test('creating a branch for a pod site goes through the production checkout and 
     expect($operations[0])->toBe('git.fetch')
         ->and($operations)->toContain('git.push')
         ->and($argvs)->toContain(['git', 'branch', 'pilot/security/run-9', 'origin/main']);
+});
+
+function pinnedRunner(string $char = 'a'): array
+{
+    $digest = 'sha256:' . str_repeat($char, 64);
+    $pinned = "ghcr.io/lifnaio/drupal-runner:8.4@{$digest}";
+    config(['lifna.docker.runner_images' => ['8.4' => $pinned] + config('lifna.docker.runner_images'), 'lifna.docker.runner_refresh_backup_hours' => 0]);
+
+    return [$pinned, $digest];
+}
+
+function runnerHealth(string $imageId, array $repoDigests, array $extra = []): array
+{
+    return ['success' => true, 'result' => array_merge(['exists' => true, 'running' => true, 'image' => 'ghcr.io/lifnaio/drupal-runner:8.4', 'image_id' => $imageId, 'repo_digests' => $repoDigests], $extra)];
+}
+
+const REFRESH_CAPS = ['environment.ensure@1', 'environment.refresh-runner@1'];
+
+test('a pod environment whose image carries the pinned digest is current', function (): void {
+    [, $digest] = pinnedRunner();
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:local', ["ghcr.io/lifnaio/drupal-runner@{$digest}"]);
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+
+    expect($result['outcome'])->toBe('already_current')
+        ->and($result['stale'])->toBeFalse()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
+});
+
+test('a matching image name alone does not count as current', function (): void {
+    [$pinned] = pinnedRunner();
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    // An older agent only reports the reference string, which a moved tag or a label could fake.
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => $pinned]];
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env);
+
+    expect($result['stale'])->toBeTrue()
+        ->and($result['output'])->toContain('cannot report verified image digests');
+});
+
+test('listing never changes anything and an update goes through the transactional refresh', function (): void {
+    [$pinned, $digest] = pinnedRunner('b');
+    $env = podHostedEnvironment(['php_version' => '8.4'], ['url' => 'https://acme.pod.example.com'], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', ['ghcr.io/lifnaio/drupal-runner@sha256:' . str_repeat('0', 64)]);
+
+    $listed = app(SiteProvisioningService::class)->refreshRunnerContainer($env);
+    expect($listed['stale'])->toBeTrue()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
+
+    $this->runner->responses['environment.refresh-runner'] = ['success' => true, 'result' => ['outcome' => 'updated', 'previous_image_id' => 'sha256:old', 'resulting_image_id' => 'sha256:new', 'php_version' => '8.4.20', 'requested_digest' => $digest]];
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+    $call = collect($this->runner->calls)->firstWhere('operation', 'environment.refresh-runner');
+
+    expect($result)->toMatchArray(['success' => true, 'recreated' => true, 'stale' => false, 'outcome' => 'updated', 'previous_image_id' => 'sha256:old', 'resulting_image_id' => 'sha256:new'])
+        ->and($result['output'])->toContain('PHP 8.4.20')
+        ->and(array_column($this->runner->calls, 'operation'))->not->toContain('environment.ensure')
+        ->and($call['idempotent'])->toBeFalse()
+        ->and($call['timeout'])->toBeGreaterThan(1800)
+        ->and($call['params'])->toMatchArray([
+            'site' => 'acme', 'container' => 'lifna-acme-main', 'network' => 'lifna-acme-net', 'image' => $pinned,
+            'require_digest' => true, 'php_version' => '8.4',
+        ])
+        ->and($call['params']['volume'])->toBe("lifna-acme-main-{$env->site_id}-data")
+        ->and($call['params'])->not->toHaveKey('env')
+        ->and($env->fresh()->runner_update_outcome)->toBe('updated');
+});
+
+test('an older pod agent is never sent the unsafe recreate', function (): void {
+    pinnedRunner('c');
+    $env = podHostedEnvironment(['php_version' => '8.4']);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+
+    expect($result['outcome'])->toBe('preflight_failed')
+        ->and($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('environment.refresh-runner@1')
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health'])
+        ->and($env->fresh()->status)->toBe('active');
+});
+
+test('a runner without a trusted digest is not rolled out', function (): void {
+    config(['lifna.docker.runner_images' => ['8.4' => 'registry.example.com/runner:8.4'] + config('lifna.docker.runner_images'), 'lifna.docker.runner_refresh_backup_hours' => 0]);
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+
+    expect($result['outcome'])->toBe('preflight_failed')
+        ->and($result['output'])->toContain('No trusted digest')
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
+});
+
+test('a rolled back update leaves the site running but still stale', function (): void {
+    pinnedRunner('d');
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => false, 'error' => 'runner refresh failed at health_app and was rolled back', 'result' => [
+        'outcome' => 'rolled_back', 'failed_stage' => 'health_app', 'previous_image_id' => 'sha256:old', 'resulting_image_id' => 'sha256:old',
+        'rollback' => ['ok' => true, 'health' => ['app_status' => 200, 'drush' => true]],
+    ]];
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+    $env->refresh();
+
+    expect($result)->toMatchArray(['success' => false, 'stale' => true, 'recreated' => false, 'outcome' => 'rolled_back', 'failed_stage' => 'health_app', 'resulting_image_id' => 'sha256:old'])
+        ->and($result['rollback_health'])->toBe(['app_status' => 200, 'drush' => true])
+        ->and($result['output'])->toContain('may still be vulnerable')
+        ->and($env->status)->toBe('active')
+        ->and($env->runner_update_outcome)->toBe('rolled_back');
+});
+
+test('a failed rollback marks the environment failed', function (): void {
+    pinnedRunner('e');
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => false, 'error' => 'the rollback failed', 'result' => ['outcome' => 'rollback_failed', 'failed_stage' => 'start_candidate']];
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+    $env->refresh();
+
+    expect($result['outcome'])->toBe('rollback_failed')
+        ->and($env->status)->toBe('failed')
+        ->and($env->health_message)->toContain('manual recovery');
+});
+
+test('a preflight failure on the pod leaves the environment alone', function (): void {
+    pinnedRunner('f');
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => false, 'error' => 'could not pull: registry unreachable', 'result' => ['outcome' => 'preflight_failed', 'failed_stage' => 'prepare_image']];
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+
+    expect($result['outcome'])->toBe('preflight_failed')
+        ->and($result['output'])->toContain('was not changed')
+        ->and($env->fresh()->status)->toBe('active');
+});
+
+test('losing contact with the pod reports recovery as pending', function (): void {
+    pinnedRunner('1');
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => false, 'status' => 'running', 'error' => 'The Pod did not finish environment.refresh-runner in time.'];
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+
+    expect($result['outcome'])->toBe('recovery_pending')
+        ->and($result['success'])->toBeFalse()
+        ->and($env->fresh()->status)->toBe('active');
+});
+
+test('an unresolved earlier refresh blocks another until the pod shows it recovered', function (): void {
+    pinnedRunner('2');
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    PodJob::create(['job_id' => 'old-job', 'server_id' => $env->server_id, 'environment_id' => $env->id, 'operation' => 'environment.refresh-runner', 'operation_version' => 1,
+        'params' => [], 'idempotency_key' => 'k', 'status' => 'running', 'timeout_seconds' => 60, 'expires_at' => now()->addHour()]);
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+    expect($result['outcome'])->toBe('recovery_pending')
+        ->and($this->runner->calls)->toBe([]);
+
+    PodJob::where('job_id', 'old-job')->update(['status' => 'lost']);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', [], ['runner_transaction' => ['id' => 'abc', 'stage' => 'rollback_failed', 'unresolved' => true]]);
+    expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true)['outcome'])->toBe('recovery_pending')
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
+
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => true, 'result' => ['outcome' => 'updated']];
+    expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true)['outcome'])->toBe('updated');
+});
+
+test('production needs a recent backup before its runner is replaced', function (): void {
+    pinnedRunner('3');
+    config(['lifna.docker.runner_refresh_backup_hours' => 24]);
+    $env = podHostedEnvironment(['php_version' => '8.4'], ['type' => 'production'], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => true, 'result' => ['outcome' => 'updated']];
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+    expect($result['outcome'])->toBe('preflight_failed')
+        ->and($result['output'])->toContain('completed backup')
+        ->and(array_column($this->runner->calls, 'operation'))->not->toContain('environment.refresh-runner');
+
+    $env->site->backups()->create(['environment_id' => $env->id, 'type' => 'manual', 'status' => 'complete', 'storage_disk' => 'local']);
+    expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true)['outcome'])->toBe('updated');
+});
+
+test('the patched php minimum is sent to the pod', function (): void {
+    pinnedRunner('4');
+    config(['lifna.docker.runner_minimum_php' => '8.3.31 8.4.20']);
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:old', []);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => true, 'result' => ['outcome' => 'updated']];
+
+    app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+
+    expect(collect($this->runner->calls)->firstWhere('operation', 'environment.refresh-runner')['params']['minimum_php'])->toBe('8.4.20');
+});
+
+test('a docker failure on the pod is not mistaken for a missing container', function (): void {
+    pinnedRunner('5');
+    $env = podHostedEnvironment(['php_version' => '8.4'], [], REFRESH_CAPS);
+    $this->runner->responses['environment.health'] = ['success' => false, 'error' => 'could not inspect lifna-acme-main: Cannot connect to the Docker daemon'];
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('Could not inspect')
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
+});
+
+test('pods are sent the runner pinned to its published digest, so they fetch a rebuilt image', function (): void {
+    $digest = 'sha256:' . str_repeat('f', 64);
+    config(['lifna.docker.resolve_runner_digests' => true, 'lifna.docker.runner_images' => ['8.4' => 'ghcr.io/lifnaio/drupal-runner:8.4'] + config('lifna.docker.runner_images')]);
+    Cache::flush();
+    Http::fake([
+        'ghcr.io/token*' => Http::response(['token' => 'anon']),
+        'ghcr.io/v2/*' => Http::response('', 200, ['Docker-Content-Digest' => $digest]),
+    ]);
+    $env = podHostedEnvironment(['php_version' => '8.4']);
+
+    app(SiteProvisioningService::class)->createEnvironment($env->site, $env);
+    $ensure = collect($this->runner->calls)->firstWhere('operation', 'environment.ensure');
+
+    expect($ensure['params']['image'])->toBe("ghcr.io/lifnaio/drupal-runner:8.4@{$digest}");
+
+    $this->runner->responses['environment.health'] = runnerHealth('sha256:x', ["ghcr.io/lifnaio/drupal-runner@{$digest}"]);
+    expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeFalse();
 });
