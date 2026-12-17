@@ -642,6 +642,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
                 'memory' => config()->string('lifna.meilisearch.memory'),
                 'env' => $this->spec->meilisearchEnv($env),
             ] : []),
+            'limits' => filled(config('lifna.pod.environment_memory')) ? ['memory' => config()->string('lifna.pod.environment_memory')] : null,
             'routing' => filled(config('lifna.pod.acme_email')) ? [
                 'image' => config()->string('lifna.pod.router_image'),
                 'acme_email' => config()->string('lifna.pod.acme_email'),

@@ -67,6 +67,23 @@ test('creating a hetzner pod sends cloud-init that enrols it with a single-use t
     });
 });
 
+test('creating a pod brings the shared firewall\'s ssh rule in line with LIFNA_POD_SSH_SOURCES', function (): void {
+    config(['lifna.pod.ssh_sources' => '198.51.100.7/32, 2001:db8::7/128']);
+    fakeHetznerCreate();
+
+    app(PodHostService::class)->create('hetzner', 'Pod Falkenstein', 'production');
+
+    Http::assertSent(function (Request $request): bool {
+        if ($request->method() !== 'POST' || ! str_ends_with($request->url(), '/firewalls/31/actions/set_rules')) {
+            return false;
+        }
+        $rules = collect($request->data()['rules'])->keyBy('description');
+
+        return $rules['SSH']['source_ips'] === ['198.51.100.7/32', '2001:db8::7/128']
+            && $rules['HTTPS']['source_ips'] === ['0.0.0.0/0', '::/0'];
+    });
+});
+
 test('a failed hetzner call leaves no server behind', function (): void {
     Http::fake([
         'api.hetzner.test/v1/ssh_keys*' => Http::response(['ssh_keys' => [['id' => 99, 'name' => 'lifna-cloud']]]),
