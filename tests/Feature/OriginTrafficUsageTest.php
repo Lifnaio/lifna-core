@@ -20,7 +20,7 @@ function originUsageProvisioner(array $countsByDate, int $filesBytes = 0): MockS
         public array $calls = [];
 
         /** @param array<string, array<string, int>|null> $countsByDate */
-        public function __construct(private array $countsByDate, private int $filesBytes) {}
+        public function __construct(private array $countsByDate, private readonly int $filesBytes) {}
 
         public function runUsageCommand(Environment $env, array $argv): array
         {
@@ -161,6 +161,6 @@ test('the traffic counter counts pages like the bunny log parser and skips healt
         'bandwidth_bytes' => 9220,
     ])->and(file_exists("{$dir}/traffic-2020-01-01.log"))->toBeFalse();
 
-    array_map('unlink', glob("{$dir}/*") ?: []);
+    array_map(unlink(...), glob("{$dir}/*") ?: []);
     rmdir($dir);
 });

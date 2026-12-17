@@ -296,7 +296,7 @@ class UsageService
             $env,
             "SELECT COALESCE(SUM(data_length + index_length), 0) AS lifna_bytes FROM information_schema.tables WHERE table_schema = DATABASE();\n",
         );
-        if (! $run['success'] || preg_match_all('/^\s*(\d+)\s*$/m', $run['output'], $m) < 1) {
+        if (! $run['success'] || preg_match_all('/^\s*(\d+)\s*$/m', (string) $run['output'], $m) < 1) {
             return 0;
         }
 
