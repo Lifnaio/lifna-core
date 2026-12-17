@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Server;
+use App\Models\ServerUsageSample;
 use App\Models\User;
 use App\Notifications\PodAlertNotification;
 use Illuminate\Support\Collection;
@@ -43,14 +44,14 @@ class PodAlertService
 
         foreach ($current as $kind => $detail) {
             if (! array_key_exists($kind, $raised)) {
-                $this->send($server, new PodAlertNotification($server, $kind, $detail));
+                $this->send($server, new PodAlertNotification($server, (string) $kind, $detail));
                 $raised[$kind] = now()->toIso8601String();
                 $sent++;
             }
         }
         foreach (array_keys($raised) as $kind) {
             if (! array_key_exists($kind, $current)) {
-                $this->send($server, new PodAlertNotification($server, $kind, null, resolved: true));
+                $this->send($server, new PodAlertNotification($server, (string) $kind, null, resolved: true));
                 unset($raised[$kind]);
                 $sent++;
             }
@@ -79,12 +80,14 @@ class PodAlertService
             $conditions['disk'] = "Its disk is {$disk}% full.";
         }
 
-        $memory = $server->usageSamples()
+        $memory = array_values($server->usageSamples()
             ->where('recorded_at', '>=', now()->subMinutes(self::MEMORY_WINDOW_MINUTES))
-            ->pluck('memory_percent');
+            ->get()
+            ->map(fn (ServerUsageSample $sample): int => $sample->memory_percent)
+            ->all());
         $threshold = config()->integer('lifna.pod.alert_memory_percent');
-        if ($memory->count() >= self::MEMORY_MIN_SAMPLES && $memory->every(fn (mixed $percent): bool => (int) $percent >= $threshold)) {
-            $conditions['memory'] = 'Memory use has stayed at ' . (int) $memory->min() . '% or more for the last ' . self::MEMORY_WINDOW_MINUTES . ' minutes.';
+        if (count($memory) >= self::MEMORY_MIN_SAMPLES && min($memory) >= $threshold) {
+            $conditions['memory'] = 'Memory use has stayed at ' . min($memory) . '% or more for the last ' . self::MEMORY_WINDOW_MINUTES . ' minutes.';
         }
 
         return $conditions;
@@ -98,11 +101,12 @@ class PodAlertService
     /** @return Collection<int, User> */
     private function recipients(Server $server): Collection
     {
+        $recipients = User::administrators();
         $owner = $server->user ?? $server->agency?->owner;
+        if ($owner instanceof User) {
+            $recipients->push($owner);
+        }
 
-        return User::administrators()
-            ->when($owner instanceof User, fn (Collection $users) => $users->push($owner))
-            ->unique('id')
-            ->values();
+        return $recipients->unique('id')->values();
     }
 }
