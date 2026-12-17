@@ -802,13 +802,21 @@ class SiteController extends Controller
         foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
             $rules["build_steps.{$type}"] = ['nullable', ...EnvironmentCommandService::scriptRules()];
         }
+        $rules['build_steps_inherit'] = ['nullable', 'array'];
+        $rules['build_steps_inherit.*'] = ['boolean'];
         $request->validate($rules, [], collect(Site::BUILD_STEP_TYPES)->mapWithKeys(fn (string $label, string $type): array => ["build_steps.{$type}" => "{$label} build steps"])->all());
 
         $scripts = [];
         foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
             $scripts[$type] = $request->has("build_steps.{$type}") ? $request->string("build_steps.{$type}")->toString() : null;
         }
-        $changed = $buildSteps->update($site, $request->user(), $scripts);
+        $inherit = [];
+        foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
+            if ($type !== 'production' && $request->has("build_steps_inherit.{$type}")) {
+                $inherit[$type] = $request->boolean("build_steps_inherit.{$type}");
+            }
+        }
+        $changed = $buildSteps->update($site, $request->user(), $scripts, $inherit);
 
         return redirect()->to(route('sites.settings', $site->slug) . '#build-commands')
             ->with('success', $changed ? 'Site-wide build steps saved. They run on the next deploy.' : 'Nothing changed.');
