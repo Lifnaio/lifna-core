@@ -136,6 +136,8 @@ class SiteController extends Controller
             'php_version' => ['nullable', Rule::in(Site::phpVersionsForNewSites())],
             'hosting' => ['nullable', Rule::in(['shared', 'dedicated'])],
             'server_id' => ['nullable', 'required_if:hosting,dedicated', 'integer'],
+        ], [
+            'server_id.required_if' => 'Pick one of your servers for this site, or order one first.',
         ]);
 
         $dedicated = null;
@@ -228,8 +230,8 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
             'db_driver' => $this->placement->databaseDriverForNewSites($validated['type'], $dedicated),
             'status' => 'provisioning',
-            'billing_status' => 'free',
-            'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),
+            'billing_status' => $dedicated instanceof Server ? 'server' : 'free',
+            'trial_ends_at' => $dedicated instanceof Server ? null : now()->addDays(config('lifna.free_trial_days')),
         ]);
 
         // A customer or team on a free plan gets the new site free too.
@@ -713,7 +715,7 @@ class SiteController extends Controller
         }
 
         return redirect()->route('sites.show', $site->slug)
-            ->with('success', 'Plan activated — MariaDB and other paid features are now unlocked.');
+            ->with('success', 'Live plan active. You can now add a custom domain.');
     }
 
     public function setAddons(Request $request, string $slug)

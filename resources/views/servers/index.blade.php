@@ -12,9 +12,8 @@
     @else
         @if (session('return_to_site'))
             <div class="mb-4 flex flex-col gap-3 rounded-xl border border-purple-200 bg-purple-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm text-slate-700">Once the server shows <strong class="font-semibold text-slate-900">Active</strong>, pick it when you create
-                    your
-                    site.</p>
+                <p class="text-sm text-slate-700">Once the server shows <strong class="font-semibold text-slate-900">Active</strong>, pick it for your
+                    new site. What you filled in on the new-site form is kept until you go back to it.</p>
                 <x-button :href="route('sites.create', ['hosting' => 'dedicated'])" variant="secondary" iconRight="lucide:arrow-right" class="whitespace-nowrap">Back to new site</x-button>
             </div>
         @endif
@@ -85,8 +84,8 @@
                                                 Lifna is confirming your order
                                             @else
                                                 {{ $server->last_heartbeat_at ? 'Seen ' . $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}
-                                                @if ($server->capacity)
-                                                    · Memory {{ $server->usagePercent('memory') ?? '?' }}% · Disk {{ $server->usagePercent('disk') ?? '?' }}%
+                                                @if ($server->usageSummary())
+                                                    · {{ $server->usageSummary() }}
                                                 @endif
                                             @endif
                                         </p>

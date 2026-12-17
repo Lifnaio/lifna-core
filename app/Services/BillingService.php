@@ -12,7 +12,7 @@ class BillingService
 
     public function activateBilling(Site $site, User $user): void
     {
-        if (in_array($site->billing_status, ['active', 'exempt'], true)) {
+        if (in_array($site->billing_status, ['active', 'exempt', 'server'], true)) {
             return;
         }
 

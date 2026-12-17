@@ -232,7 +232,9 @@ test('a dedicated site is created on the server the customer picked', function (
     expect($site->hosting)->toBe('dedicated')
         ->and($site->server_id)->toBe($server->id)
         ->and($site->db_driver)->toBe('mariadb')
-        ->and($site->isDedicated())->toBeTrue();
+        ->and($site->isDedicated())->toBeTrue()
+        ->and($site->billing_status)->toBe('server')
+        ->and($site->trial_ends_at)->toBeNull();
 });
 
 test('a dedicated site needs one of the customer\'s own servers that is ready', function (): void {

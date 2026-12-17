@@ -9,6 +9,8 @@
         </x-alert>
     @endif
 
+    @include('admin.servers._setup_problems')
+
     @include('servers._order_form', [
         'mode' => 'admin',
         'action' => route('admin.servers.store'),

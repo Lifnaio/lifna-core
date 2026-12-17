@@ -56,7 +56,7 @@ test('live trial card shows days left, the trial end date and what live includes
         ->assertSee('days left')
         ->assertSee('Trial ends ' . $site->trial_ends_at->format('j M Y'))
         ->assertSee('role="progressbar"', false)
-        ->assertSeeInOrder(['Custom domains', 'Free SSL certificates', 'MariaDB database', 'Production limits'])
+        ->assertSeeInOrder(['Custom domains', 'Free SSL certificates', 'Paid add-ons', 'Production limits'])
         ->assertDontSee('Trial ended');
 });
 
