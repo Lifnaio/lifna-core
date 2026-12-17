@@ -478,7 +478,9 @@ test('placing an environment that already has data needs --fresh', function (): 
     $site = Site::factory()->create(['slug' => 'acme', 'db_driver' => 'sqlite']);
     $env = Environment::factory()->for($site)->create(['slug' => 'main', 'server_path' => 'lifna-acme-main-1-data']);
 
-    $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1'])->assertFailed();
+    $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1'])
+        ->expectsOutputToContain('lifna:env-move acme main pod-1')
+        ->assertFailed();
     expect($env->fresh()->server_id)->toBeNull();
 
     $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1', '--fresh' => true, '--force' => true])->assertSuccessful();
