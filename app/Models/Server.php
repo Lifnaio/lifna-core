@@ -36,6 +36,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $capacity
  * @property string|null $pod_public_key
  * @property string|null $pod_version
+ * @property array{version: string, from?: string, status: string, error?: string, finished_at: int}|null $agent_upgrade
+ * @property bool $reboot_required
  * @property \Illuminate\Support\Carbon|null $last_heartbeat_at
  * @property int|null $user_id
  * @property \Illuminate\Support\Carbon|null $revoked_at
@@ -70,7 +72,7 @@ class Server extends Model
     protected $fillable = [
         'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
-        'capabilities', 'capacity', 'pod_public_key', 'pod_version',
+        'capabilities', 'capacity', 'pod_public_key', 'pod_version', 'agent_upgrade', 'reboot_required',
         'last_heartbeat_at', 'revoked_at',
         'resizing_to', 'resize_started_at', 'last_resized_at', 'resize_error',
         'autoscale_enabled', 'autoscale_max_server_type', 'autoscale_window_hour',
@@ -82,6 +84,8 @@ class Server extends Model
         return [
             'capabilities' => 'array',
             'capacity' => 'array',
+            'agent_upgrade' => 'array',
+            'reboot_required' => 'boolean',
             'ordered_at' => 'datetime',
             'last_heartbeat_at' => 'datetime',
             'revoked_at' => 'datetime',

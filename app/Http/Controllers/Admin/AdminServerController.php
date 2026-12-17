@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ReenrolPodOverSshJob;
 use App\Models\OperatorSshKey;
 use App\Models\Server;
 use App\Services\Infrastructure\PlatformSshKeyService;
 use App\Services\Infrastructure\PodHostService;
+use App\Services\Infrastructure\PodSshReenrolment;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
+use App\Services\PodAgentProgress;
+use App\Services\PodAgentUpgradeService;
+use App\Services\ServerUsageService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -20,7 +26,7 @@ use Illuminate\View\View;
 
 class AdminServerController extends Controller
 {
-    public function index(PodHostService $hosts, PlatformSshKeyService $keys): View
+    public function index(PodHostService $hosts, PlatformSshKeyService $keys, PodAgentUpgradeService $upgrades, PodSshReenrolment $reenrolment, PodAgentProgress $progress): View
     {
         $servers = Server::where('provider', '!=', 'local')
             ->where('status', '!=', 'revoked')
@@ -30,13 +36,51 @@ class AdminServerController extends Controller
             ->get()
             ->each(fn (Server $server) => $hosts->refreshAddresses($server));
 
+        $agentTarget = $servers->isEmpty() ? null : $upgrades->targetVersion();
+
         return view('admin.servers.index', [
             'shared' => $servers->reject(fn (Server $server): bool => $server->isCustomerOwned()),
             'orders' => $servers->filter(fn (Server $server): bool => $server->isAwaitingApproval())->sortBy('ordered_at'),
             'dedicated' => $servers->filter(fn (Server $server): bool => $server->isCustomerOwned() && ! $server->isAwaitingApproval()),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'agentTarget' => $agentTarget,
+            'upgrading' => $upgrades->inFlight(),
+            'progress' => $progress->forServers($servers, $agentTarget),
+            'sshReenrol' => $reenrolment,
+            'upgradeFailures' => $agentTarget === null ? collect() : $servers
+                ->mapWithKeys(fn (Server $server): array => [$server->id => $upgrades->isBehind($server, $agentTarget) ? $upgrades->lastJobFailure($server, $agentTarget) : null])
+                ->filter(),
+            // Agents before automatic upgrades only move to a new release when the installer runs again.
+            'needsReenrol' => $agentTarget === null ? collect() : $servers
+                ->filter(fn (Server $server): bool => $upgrades->isBehind($server, $agentTarget) && ! $server->hasCapabilities([PodAgentUpgradeService::CAPABILITY]))
+                ->keyBy('id'),
             'sshKey' => $keys->current(),
             'operatorKeys' => OperatorSshKey::with('addedBy')->orderBy('name')->get(),
+        ]);
+    }
+
+    /** Re-rendered progress for each Pod whose agent is being updated, polled while any is. */
+    public function progress(PodAgentUpgradeService $upgrades, PodAgentProgress $progress): JsonResponse
+    {
+        $servers = Server::where('provider', '!=', 'local')->where('status', '!=', 'revoked')->get();
+        $target = $servers->isEmpty() ? null : $upgrades->targetVersion();
+
+        return response()->json([
+            'servers' => $progress->forServers($servers, $target)
+                ->mapWithKeys(fn (array $item, int $id): array => [
+                    (string) $servers->find($id)?->slug => view('admin.servers._agent-progress', ['progress' => $item])->render(),
+                ]),
+        ]);
+    }
+
+    public function usage(Request $request, Server $server, ServerUsageService $usage): View
+    {
+        $range = array_key_exists($request->string('range')->toString(), ServerUsageService::RANGES) ? $request->string('range')->toString() : '24h';
+
+        return view('admin.servers._usage', [
+            'server' => $server,
+            'range' => $range,
+            'points' => $usage->history($server, $range),
         ]);
     }
 
@@ -108,6 +152,21 @@ class AdminServerController extends Controller
         }
 
         return to_route('admin.servers')->with('success', "Creating {$server->name} at " . $server->providerLabel() . '. It joins Lifna by itself, usually within a few minutes.');
+    }
+
+    public function reenrol(Server $server, PodSshReenrolment $reenrolment): RedirectResponse
+    {
+        if (! $reenrolment->canRun($server)) {
+            return back()->withErrors(['server' => "{$server->name} doesn't accept Lifna's SSH key. Use Show command and run it on the server yourself."]);
+        }
+        if ($reenrolment->running($server)) {
+            return back()->with('success', "{$server->name} is already being re-enrolled.");
+        }
+        $reenrolment->markQueued($server);
+        ReenrolPodOverSshJob::dispatch($server);
+        Log::info('Pod re-enrol over SSH queued', ['server' => $server->slug, 'by' => auth()->id()]);
+
+        return to_route('admin.servers')->with('success', "Re-enrolling {$server->name} over SSH. It takes a minute or two, and its sites keep serving. Refresh to see the new agent version.");
     }
 
     public function joinCommand(Server $server, PodHostService $hosts): RedirectResponse

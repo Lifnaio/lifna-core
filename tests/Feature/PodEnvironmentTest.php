@@ -478,7 +478,9 @@ test('placing an environment that already has data needs --fresh', function (): 
     $site = Site::factory()->create(['slug' => 'acme', 'db_driver' => 'sqlite']);
     $env = Environment::factory()->for($site)->create(['slug' => 'main', 'server_path' => 'lifna-acme-main-1-data']);
 
-    $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1'])->assertFailed();
+    $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1'])
+        ->expectsOutputToContain('lifna:env-move acme main pod-1')
+        ->assertFailed();
     expect($env->fresh()->server_id)->toBeNull();
 
     $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1', '--fresh' => true, '--force' => true])->assertSuccessful();
@@ -499,4 +501,74 @@ test('a dedicated pod only takes environments of its own customer', function ():
 
     $own = Environment::factory()->for(Site::factory()->create(['agency_id' => $agency->id]))->create(['server_id' => $pod->id]);
     expect(app(PodJobService::class)->dispatch($pod, 'environment.health', [], $own)->server_id)->toBe($pod->id);
+});
+
+test('pod job params can hold a codebase sync payload', function (): void {
+    $pod = Server::factory()->create(['capabilities' => ['environment.exec@1']]);
+    $lock = str_repeat('{"name":"drupal/core","version":"11.2.1"},', 8000);
+
+    $job = app(PodJobService::class)->dispatch($pod, 'environment.exec', ['argv' => ['sh', '-c', 'cat > "$1"', 'sh', 'composer.lock'], 'stdin' => $lock]);
+
+    expect(strlen($lock))->toBeGreaterThan(65535)
+        ->and($job->fresh()->params['stdin'])->toBe($lock)
+        ->and(file_get_contents(database_path('migrations/2026_12_16_223000_widen_pod_job_params.php')))->toContain("longText('params')");
+});
+
+test('a pod environment running the digest-pinned runner image is current', function (): void {
+    $pinned = 'ghcr.io/lifnaio/drupal-runner:8.4@sha256:' . str_repeat('a', 64);
+    config(['lifna.docker.runner_images' => ['8.4' => $pinned] + config('lifna.docker.runner_images')]);
+    $env = podHostedEnvironment(['php_version' => '8.4']);
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => $pinned]];
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+
+    expect($result['stale'])->toBeFalse()
+        ->and($result['recreated'])->toBeFalse()
+        ->and(collect($this->runner->calls)->pluck('operation')->all())->toBe(['environment.health']);
+});
+
+test('a pod environment on another image is listed as stale and recreated on request', function (): void {
+    $pinned = 'ghcr.io/lifnaio/drupal-runner:8.4@sha256:' . str_repeat('b', 64);
+    config(['lifna.docker.runner_images' => ['8.4' => $pinned] + config('lifna.docker.runner_images')]);
+    $env = podHostedEnvironment(['php_version' => '8.4']);
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => 'ghcr.io/lifnaio/drupal-runner:8.4']];
+
+    $listed = app(SiteProvisioningService::class)->refreshRunnerContainer($env);
+    expect($listed['stale'])->toBeTrue()->and($listed['recreated'])->toBeFalse();
+
+    $result = app(SiteProvisioningService::class)->refreshRunnerContainer($env, recreate: true);
+    $ensure = collect($this->runner->calls)->firstWhere('operation', 'environment.ensure');
+
+    expect($result['recreated'])->toBeTrue()
+        ->and($ensure['params']['image'])->toBe($pinned);
+});
+
+test('a tag-only runner image on a pod is never reported current, because the pod may hold an old copy', function (): void {
+    config(['lifna.docker.runner_images' => ['8.4' => 'ghcr.io/lifnaio/drupal-runner:8.4'] + config('lifna.docker.runner_images')]);
+    $env = podHostedEnvironment(['php_version' => '8.4']);
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => 'ghcr.io/lifnaio/drupal-runner:8.4']];
+
+    expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeTrue();
+});
+
+test('a pod health check still asks drush whether drupal is installed when the front page errors', function (): void {
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'running' => true, 'http_status' => 500]];
+    $this->runner->responses['environment.drush'] = ['success' => true, 'result' => ['exit_code' => 0, 'output' => "Successful\n"]];
+
+    $health = app(SiteProvisioningService::class)->runHealthCheck($env);
+
+    expect($health['success'])->toBeFalse()
+        ->and($health['drush_status'])->toBeTrue()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health', 'environment.drush']);
+});
+
+test('a pod health check skips drush when the container is not running', function (): void {
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'running' => false]];
+
+    $health = app(SiteProvisioningService::class)->runHealthCheck($env);
+
+    expect($health['drush_status'])->toBeFalse()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
 });

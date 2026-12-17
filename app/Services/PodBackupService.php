@@ -130,7 +130,8 @@ class PodBackupService
         ]);
     }
 
-    public function restore(Backup $backup, Environment $target): void
+    /** @param  bool  $sanitisedAfter  the caller scrubs personal data once the restore lands (a sync from production) */
+    public function restore(Backup $backup, Environment $target, bool $sanitisedAfter = false): void
     {
         if (! $backup->isPodArchive() || ! $backup->storage_disk || ! is_array($backup->offsite_paths)) {
             throw new RuntimeException('Only backups taken on a Pod can be restored onto a Pod.');
@@ -144,7 +145,7 @@ class PodBackupService
         }
         // Core scrubs personal data when another environment's data lands in a test environment,
         // and that needs SQL access Pods don't offer yet.
-        if ($backup->environment_id !== $target->id && ! $target->isProduction()) {
+        if ($backup->environment_id !== $target->id && ! $target->isProduction() && ! $sanitisedAfter) {
             throw new RuntimeException('Pods can restore a backup into its own environment or production, not into another test environment yet.');
         }
 

@@ -14,13 +14,13 @@ Create the environment from the `main` branch of `lifnaio/lifna-core`.
 | --- | --- |
 | PHP | 8.4 (Laravel 11 supports up to 8.4; newer versions need a Laravel upgrade first) |
 | Node | 20 or newer |
-| Build command | `composer install --no-dev --optimize-autoloader && npm ci && npm run build && php artisan optimize` |
+| Build command | `bash scripts/laravel-cloud-build.sh` |
 | Deploy command | `php artisan migrate --force` |
 | Post-deploy command | none |
 
 Don't add `queue:restart`, `storage:link` or `optimize:clear`. Laravel Cloud restarts workers on deploy, and deploy commands don't keep filesystem changes.
 
-Laravel Cloud marks the build step "Finished with errors" whenever npm prints a warning, even though the deploy goes ahead. Keep `npm ci` quiet:
+The build script runs `composer install`, `npm ci`, `npm run build` and `php artisan optimize`. Laravel Cloud marks the build step "Finished with errors" apparently whenever the build writes to stderr, even though the deploy goes ahead. Composer writes all of its progress there, so the script sends stderr to stdout, and turns off Composer's progress bars and npm's audit and funding notes. It stops at the first command that fails, so a real failure still fails the deploy. Keep `npm ci` free of warnings too:
 
 - `@lifnaio/ui` comes from a GitHub tarball pinned to a commit, not a `github:` git dependency, so the lockfile carries its integrity hash. `.npmrc` sets `allow-remote=root` because npm 12 refuses URL dependencies otherwise. To move to a newer lifna-ui commit, change the SHA in the URL and run `npm install`.
 - New dependencies with install scripts need an `allowScripts` entry in `package.json` (`npm install-scripts approve <pkg>` or `deny <pkg>`). Approve ones the build needs, such as `esbuild`, and deny ones that only print messages, such as `core-js-pure`.
@@ -63,6 +63,7 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | `SESSION_DRIVER` | `redis` | |
 | `QUEUE_CONNECTION` | `redis` | Matches the worker cluster's command. |
 | `REDIS_QUEUE_RETRY_AFTER` | `1860` | Must be longer than the worker's `--timeout=1800`. |
+| `REDIS_CLIENT` | `phpredis` | Reconnects on the next command after Valkey restarts or wakes from scale-to-zero, and retries with backoff (`REDIS_MAX_RETRIES`, `REDIS_BACKOFF_*`) on phpredis 6+. Predis reports each drop as an exception. |
 | `APP_MAINTENANCE_DRIVER` | `cache` | Keeps `php artisan down` consistent across replicas. |
 | `APP_MAINTENANCE_STORE` | `redis` | |
 | `FILESYSTEM_DISK` | `s3` | |

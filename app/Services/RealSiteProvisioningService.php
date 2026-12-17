@@ -2383,7 +2383,7 @@ SH,
         return in_array($version, $supported, true) ? $version : config('lifna.default_php_version', '8.4');
     }
 
-    private function runnerImageFor(Environment $env): string
+    public function runnerImageFor(Environment $env): string
     {
         $version = $this->phpVersionFor($env);
         $images = config('lifna.docker.runner_images', []);

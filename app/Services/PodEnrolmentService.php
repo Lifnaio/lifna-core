@@ -109,7 +109,7 @@ class PodEnrolmentService
     }
 
     /**
-     * @param  array{pod_version: string, capabilities: list<string>, capacity: array<string, int|float>}  $report
+     * @param  array{pod_version: string, capabilities: list<string>, capacity: array<string, int|float>, reboot_required?: bool, agent_upgrade?: array<string, mixed>|null}  $report
      */
     public function recordHeartbeat(Server $server, array $report): void
     {
@@ -117,6 +117,8 @@ class PodEnrolmentService
             'pod_version' => $report['pod_version'],
             'capabilities' => $report['capabilities'],
             'capacity' => $report['capacity'],
+            'reboot_required' => $report['reboot_required'] ?? false,
+            'agent_upgrade' => $report['agent_upgrade'] ?? $server->agent_upgrade,
             'status' => 'active',
             'last_heartbeat_at' => now(),
         ]);
