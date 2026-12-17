@@ -154,7 +154,12 @@
                 callback();
             }
 
-            return { colours, compact, lineChart, ready };
+            return {
+                colours,
+                compact,
+                lineChart,
+                ready
+            };
         })();
     </script>
 @endonce

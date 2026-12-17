@@ -181,10 +181,10 @@
                                             @endif
                                             @if ($server->last_heartbeat_at)
                                                 <button type="button" data-usage-toggle="{{ $server->slug }}" aria-expanded="false"
-                                                    aria-controls="usage-{{ $server->slug }}"
-                                                    data-usage-url="{{ route('admin.servers.usage', $server) }}"
+                                                    aria-controls="usage-{{ $server->slug }}" data-usage-url="{{ route('admin.servers.usage', $server) }}"
                                                     class="mt-1.5 inline-flex items-center gap-1 font-medium text-purple-700 hover:text-purple-900">
-                                                    <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span data-usage-toggle-label>Show graphs</span>
+                                                    <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span data-usage-toggle-label>Show
+                                                        graphs</span>
                                                 </button>
                                             @endif
                                         </td>
@@ -317,10 +317,14 @@
                 if (!slots.some((slot) => slot.children.length) || document.querySelector('[data-install-command]')) return;
                 try {
                     const response = await fetch(@json(route('admin.servers.progress')), {
-                        headers: { Accept: 'application/json' }
+                        headers: {
+                            Accept: 'application/json'
+                        }
                     });
                     if (!response.ok) return setTimeout(pollProgress, 10000);
-                    const { servers } = await response.json();
+                    const {
+                        servers
+                    } = await response.json();
                     let finished = false;
                     slots.forEach((slot) => {
                         const html = servers[slot.dataset.agentProgress];
@@ -334,12 +338,26 @@
             setTimeout(pollProgress, 5000);
 
             function drawCharts(body) {
-                const { colours, lineChart } = window.lifnaCharts;
+                const {
+                    colours,
+                    lineChart
+                } = window.lifnaCharts;
                 const range = body.querySelector('[data-usage-range]')?.dataset.usageRange;
                 const label = (s) => new Date(s.date).toLocaleString(undefined, range === '24h' ? {
-                    hour: '2-digit', minute: '2-digit'
-                } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-                const percent = { max: 100, spanGaps: false, label, format: (v) => Math.round(v) + '%' };
+                    hour: '2-digit',
+                    minute: '2-digit'
+                } : {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+                const percent = {
+                    max: 100,
+                    spanGaps: false,
+                    label,
+                    format: (v) => Math.round(v) + '%'
+                };
                 const charts = [
                     ['cpu', 'CPU', colours.purple],
                     ['memory', 'Memory', colours.blue],
@@ -347,7 +365,11 @@
                 ];
                 window.lifnaCharts.ready(() => charts.forEach(([key, name, colour]) => {
                     const canvas = body.querySelector('canvas[id$="-' + key + '"]');
-                    if (canvas) lineChart(canvas, [{ label: name, colour, value: (s) => s[key] }], percent);
+                    if (canvas) lineChart(canvas, [{
+                        label: name,
+                        colour,
+                        value: (s) => s[key]
+                    }], percent);
                 }));
             }
 
@@ -357,7 +379,11 @@
                 if (range) url.searchParams.set('range', range);
                 body.style.minHeight = body.offsetHeight + 'px';
                 try {
-                    const response = await fetch(url, { headers: { Accept: 'text/html' } });
+                    const response = await fetch(url, {
+                        headers: {
+                            Accept: 'text/html'
+                        }
+                    });
                     body.innerHTML = response.ok ? await response.text() :
                         '<p class="py-10 text-center text-xs text-red-700">Could not load the graphs. Try again in a moment.</p>';
                 } catch (e) {

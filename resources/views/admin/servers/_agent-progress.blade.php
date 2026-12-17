@@ -7,7 +7,8 @@
     <div class="flex items-baseline justify-between gap-3 text-xs">
         <span class="font-medium text-slate-700">Upgrading to {{ $progress['version'] ?? 'a new release' }}</span>
         @if ($progress['since'])
-            <span class="tabular-nums text-slate-400" data-since="{{ $progress['since'] }}">{{ \App\Services\PodAgentProgress::elapsed($progress['since']) }}</span>
+            <span class="tabular-nums text-slate-400"
+                data-since="{{ $progress['since'] }}">{{ \App\Services\PodAgentProgress::elapsed($progress['since']) }}</span>
         @endif
     </div>
     <div class="mt-1.5 flex gap-1" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $total }}" aria-valuenow="{{ $current }}"
@@ -18,7 +19,8 @@
                     <span class="absolute inset-0 bg-purple-700"></span>
                 @elseif ($index === $current)
                     @if ($progress['percent'] !== null)
-                        <span class="absolute inset-y-0 left-0 bg-purple-700 transition-[width] duration-500" style="width: {{ $progress['percent'] }}%"></span>
+                        <span class="absolute inset-y-0 left-0 bg-purple-700 transition-[width] duration-500"
+                            style="width: {{ $progress['percent'] }}%"></span>
                     @else
                         <span class="absolute inset-0 animate-pulse bg-purple-300"></span>
                     @endif

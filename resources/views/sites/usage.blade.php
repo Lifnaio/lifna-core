@@ -328,7 +328,11 @@
     @include('partials.line-chart-script')
     <script>
         (function() {
-            const { colours, compact, lineChart } = window.lifnaCharts;
+            const {
+                colours,
+                compact,
+                lineChart
+            } = window.lifnaCharts;
 
             window.lifnaCharts.ready(function() {
                 lineChart('lifna-visitors-chart', [{
