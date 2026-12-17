@@ -9,7 +9,7 @@ on:
     # Weekly rebuild picks up PHP and Debian security patches.
     - cron: '17 4 * * 1'
     # Watch for a new PHP release in the official images and publish as soon as it lands.
-    - cron: '9 * * * *'
+    - cron: '11 * * * *'
   workflow_dispatch:
     inputs:
       minimum_php:
@@ -25,7 +25,7 @@ permissions:
 jobs:
   # Compares PHP_VERSION in the image configs, so no layers are pulled every hour.
   check:
-    if: github.event_name == 'schedule' && github.event.schedule == '9 * * * *'
+    if: github.event_name == 'schedule' && github.event.schedule == '11 * * * *'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
