@@ -8,6 +8,8 @@ on:
   schedule:
     # Weekly rebuild picks up PHP and Debian security patches.
     - cron: '17 4 * * 1'
+    # Watch for a new PHP release in the official images and publish as soon as it lands.
+    - cron: '7 * * * *'
   workflow_dispatch:
     inputs:
       minimum_php:
@@ -18,9 +20,45 @@ on:
 permissions:
   contents: read
   packages: write
+  issues: write
 
 jobs:
+  # Compares PHP_VERSION in the image configs, so no layers are pulled every hour.
+  check:
+    if: github.event_name == 'schedule' && github.event.schedule == '7 * * * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      behind: ${{ steps.compare.outputs.behind }}
+      upstream: ${{ steps.compare.outputs.upstream }}
+    steps:
+      - id: compare
+        run: |
+          set -euo pipefail
+          php_of() {
+            docker buildx imagetools inspect "$1" --format '{{json .Image}}' \
+              | jq -r '(."linux/amd64" // .) | (.config.Env // .Config.Env)[]' \
+              | sed -n 's/^PHP_VERSION=//p'
+          }
+          behind=false
+          upstream=""
+          for version in 8.3 8.4 8.5; do
+            theirs="$(php_of "public.ecr.aws/docker/library/php:${version}-apache")"
+            ours="$(php_of "ghcr.io/lifnaio/drupal-runner:${version}" || true)"
+            echo "php:${version}-apache has ${theirs}; drupal-runner:${version} has ${ours:-nothing}"
+            upstream="${upstream} ${theirs}"
+            if [ -z "$theirs" ]; then
+              echo "::warning::Could not read PHP_VERSION from php:${version}-apache"
+            elif [ "$theirs" != "$ours" ]; then
+              behind=true
+            fi
+          done
+          echo "behind=${behind}" >> "$GITHUB_OUTPUT"
+          echo "upstream=${upstream# }" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: check
+    if: ${{ !cancelled() && (needs.check.result == 'skipped' || needs.check.outputs.behind == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -33,7 +71,7 @@ jobs:
       # publishing before they move would only re-push the vulnerable build.
       - name: Check PHP versions
         env:
-          MINIMUM_PHP: ${{ inputs.minimum_php }}
+          MINIMUM_PHP: ${{ inputs.minimum_php || needs.check.outputs.upstream }}
         run: |
           set -euo pipefail
           for version in 8.3 8.4 8.5; do
@@ -73,4 +111,21 @@ jobs:
               echo "LIFNA_RUNNER_IMAGE_${version/./_}=ghcr.io/lifnaio/drupal-runner:${version}@${ref#*@}"
             done
             echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY" > runner-digests.md
+      # An issue notifies the maintainers by email and in GitHub, which a scheduled run's success does not.
+      - name: Open an issue with the new references
+        if: needs.check.outputs.behind == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM: ${{ needs.check.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          {
+            echo "The official PHP images moved to ${UPSTREAM}, so new Drupal runner images were published."
+            echo
+            cat runner-digests.md
+            echo
+            echo "See docs/php-security-rollout.md. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > issue.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "New Drupal runner images: PHP ${UPSTREAM}" --body-file issue.md --assignee c-archer \
+            || gh issue create --repo "$GITHUB_REPOSITORY" --title "New Drupal runner images: PHP ${UPSTREAM}" --body-file issue.md
