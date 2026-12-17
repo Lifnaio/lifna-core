@@ -87,3 +87,45 @@ test('the site page stops asking to finish the installer once drupal is installe
 
     $this->actingAs($user)->get(route('sites.show', $site->slug))->assertDontSee('Finish the Drupal installer first.');
 });
+
+test('opening the site page checks a pod site that has no installed mark yet', function (): void {
+    $user = App\Models\User::factory()->create();
+    $pod = App\Models\Server::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'status' => 'active']);
+    $env = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'server_id' => $pod->id, 'server_path' => null]);
+
+    Illuminate\Support\Facades\Queue::fake();
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk();
+    Illuminate\Support\Facades\Queue::assertPushed(App\Jobs\RefreshDrupalInstallStateJob::class, fn ($job) => $job->environment->is($env));
+
+    (new App\Jobs\RefreshDrupalInstallStateJob($env))->handle(app(App\Services\EnvironmentService::class));
+
+    expect($env->fresh()->drupal_installed_at)->not->toBeNull();
+});
+
+test('opening the site page does not recheck a site already marked installed or checked recently', function (): void {
+    $user = App\Models\User::factory()->create();
+    $pod = App\Models\Server::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'status' => 'active']);
+    $env = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'server_id' => $pod->id, 'last_health_check_at' => now()->subMinute()]);
+
+    Illuminate\Support\Facades\Queue::fake();
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk();
+    $env->update(['last_health_check_at' => null, 'drupal_installed_at' => now()]);
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk();
+
+    Illuminate\Support\Facades\Queue::assertNotPushed(App\Jobs\RefreshDrupalInstallStateJob::class);
+});
+
+test('the backfill marks environments with a deploy that ran drush as installed', function (): void {
+    $site = Site::factory()->create();
+    $installed = Environment::factory()->for($site)->create(['slug' => 'main']);
+    $pending = Environment::factory()->for($site)->create(['slug' => 'develop']);
+    App\Models\Deployment::create(['branch' => 'main', 'site_id' => $site->id, 'environment_id' => $installed->id, 'status' => 'success', 'finished_at' => now()->subDay(), 'steps' => [['step' => 'drush_updb', 'status' => 'ok']]]);
+    App\Models\Deployment::create(['branch' => 'main', 'site_id' => $site->id, 'environment_id' => $pending->id, 'status' => 'success', 'steps' => [['step' => 'drupal_post_install', 'status' => 'skipped']]]);
+
+    (require database_path('migrations/2026_12_17_140000_backfill_drupal_installed_at.php'))->up();
+
+    expect($installed->fresh()->drupal_installed_at)->not->toBeNull()
+        ->and($pending->fresh()->drupal_installed_at)->toBeNull();
+});

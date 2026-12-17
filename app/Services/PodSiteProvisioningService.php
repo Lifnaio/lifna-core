@@ -251,7 +251,9 @@ class PodSiteProvisioningService extends SiteProvisioningService
         $httpStatus = $run['result']['http_status'] ?? null;
         $httpStatus = is_int($httpStatus) ? $httpStatus : 0;
         $httpOk = $run['success'] && $httpStatus >= 200 && $httpStatus < 400;
-        $drush = $httpOk ? $this->runDrushCommand($env, 'status --field=bootstrap') : ['success' => false, 'output' => ''];
+        // Drush is asked even when HTTP fails, so a site behind an error page or a slow front page still counts as installed.
+        $running = $run['success'] && ($run['result']['running'] ?? false) === true;
+        $drush = $running ? $this->runDrushCommand($env, 'status --field=bootstrap') : ['success' => false, 'output' => ''];
         $drushOk = $drush['success'] && stripos($drush['output'], 'Successful') !== false;
 
         $message = match (true) {

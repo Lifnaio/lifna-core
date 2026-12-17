@@ -550,3 +550,25 @@ test('a tag-only runner image on a pod is never reported current, because the po
 
     expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeTrue();
 });
+
+test('a pod health check still asks drush whether drupal is installed when the front page errors', function (): void {
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'running' => true, 'http_status' => 500]];
+    $this->runner->responses['environment.drush'] = ['success' => true, 'result' => ['exit_code' => 0, 'output' => "Successful\n"]];
+
+    $health = app(SiteProvisioningService::class)->runHealthCheck($env);
+
+    expect($health['success'])->toBeFalse()
+        ->and($health['drush_status'])->toBeTrue()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health', 'environment.drush']);
+});
+
+test('a pod health check skips drush when the container is not running', function (): void {
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'running' => false]];
+
+    $health = app(SiteProvisioningService::class)->runHealthCheck($env);
+
+    expect($health['drush_status'])->toBeFalse()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
+});
