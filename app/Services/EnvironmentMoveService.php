@@ -142,7 +142,7 @@ class EnvironmentMoveService
      */
     public function hostingOverview(Site $site): Collection
     {
-        return $site->environments()->with(['server', 'site'])->orderByDesc('is_primary')->orderBy('name')->get()
+        return Environment::where('site_id', $site->id)->with(['server', 'site'])->orderByDesc('is_primary')->orderBy('name')->get()
             ->map(function (Environment $env): array {
                 $server = $env->server;
                 $onPod = $server instanceof Server && ! $server->isLocal();
@@ -172,7 +172,8 @@ class EnvironmentMoveService
             throw new RuntimeException($refusal);
         }
         $source = $env->server;
-        $action = $this->recorder->start('move', $env->site, $env, $user, "Move {$env->name} from {$source?->name} to {$target->name}");
+        $site = $env->site;
+        $action = $this->recorder->start('move', $site instanceof Site ? $site : null, $env, $user, "Move {$env->name} from {$source?->name} to {$target->name}");
         $action->update(['status' => 'pending', 'message' => 'Move queued.', 'metadata' => ['source_server_id' => $source?->id, 'target_server_id' => $target->id]]);
 
         MoveEnvironmentJob::dispatch($env, $target, $action->id, $force)->onQueue('provisioning');
@@ -183,7 +184,7 @@ class EnvironmentMoveService
     public function move(Environment $env, Server $target, ?Action $action = null, bool $force = false): bool
     {
         $env->refresh();
-        $site = $env->site;
+        $site = $env->site instanceof Site ? $env->site : null;
         $source = $env->server;
         $action ??= $this->recorder->start('move', $site, $env, null, "Move {$env->name} to {$target->name}");
         $action->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
@@ -250,7 +251,7 @@ class EnvironmentMoveService
             $this->pods->runDrushCommand($env, 'cache:rebuild');
             $health = $this->pods->runHealthCheck($env);
             if (! $health['success']) {
-                throw new RuntimeException((string) $health['message']);
+                throw new RuntimeException($this->text($health['message']));
             }
             $this->syncWorkers($env, $action);
             $purge = $this->cdn->purgeAfterProductionChange($env);
@@ -289,7 +290,7 @@ class EnvironmentMoveService
             return;
         }
         $state = $action->metadata ?? [];
-        $source = Server::find($state['source_server_id'] ?? null);
+        $source = $this->serverFrom($state['source_server_id'] ?? null);
         $phase = $state['phase'] ?? null;
         if ($phase === 'switched') {
             $this->rollBack($env, $action, $state, $reason);
@@ -312,17 +313,17 @@ class EnvironmentMoveService
     private function runningCommit(Environment $env): string
     {
         $head = $this->pods->runGitCommand($env, ['rev-parse', 'HEAD']);
-        $commit = trim((string) $head['output']);
+        $commit = trim($this->text($head['output']));
         if (! $head['success'] || preg_match('/^[0-9a-f]{40}$/', $commit) !== 1) {
-            throw new RuntimeException('Could not read the commit it runs: ' . trim((string) $head['output']));
+            throw new RuntimeException('Could not read the commit it runs: ' . trim($this->text($head['output'])));
         }
 
         $status = $this->pods->runGitCommand($env, ['status', '--porcelain', '--untracked-files=no']);
         if (! $status['success']) {
-            throw new RuntimeException('Could not check its checkout for changes: ' . trim((string) $status['output']));
+            throw new RuntimeException('Could not check its checkout for changes: ' . trim($this->text($status['output'])));
         }
         // Lifna rewrites settings.php under sites/default itself, so those changes come back on the new copy.
-        $changed = collect(preg_split('/\R/', rtrim((string) $status['output'])) ?: [])
+        $changed = collect(preg_split('/\R/', rtrim($this->text($status['output']))) ?: [])
             ->map(fn (string $line): string => trim(substr($line, 3)))
             ->filter(fn (string $path): bool => $path !== '' && ! str_contains($path, 'sites/default/'))
             ->values();
@@ -336,11 +337,11 @@ class EnvironmentMoveService
     private function prepareCode(Environment $env, string $commit, Action $action): void
     {
         $head = $this->pods->runGitCommand($env, ['rev-parse', 'HEAD']);
-        $moved = ! $head['success'] || trim((string) $head['output']) !== $commit;
+        $moved = ! $head['success'] || trim($this->text($head['output'])) !== $commit;
         if ($moved) {
             $reset = $this->pods->runGitCommand($env, ['reset', '--hard', $commit]);
             if (! $reset['success']) {
-                throw new RuntimeException("Could not check out {$commit}: " . trim((string) $reset['output']));
+                throw new RuntimeException("Could not check out {$commit}: " . trim($this->text($reset['output'])));
             }
         }
 
@@ -354,7 +355,7 @@ class EnvironmentMoveService
             // The Pod installs dependencies for the branch head it cloned; a different commit needs its own.
             $install = $this->pods->runComposerInstall($env);
             if (! $install['success']) {
-                throw new RuntimeException('composer install failed: ' . substr(trim((string) $install['output']), -500));
+                throw new RuntimeException('composer install failed: ' . substr(trim($this->text($install['output'])), -500));
             }
         }
         $siteBuild = $this->siteBuildCommands->runForEnvironment($env, $log);
@@ -374,7 +375,7 @@ class EnvironmentMoveService
                 }
             }
             $result = $this->pods->runDrushCommand($env, $on ? self::MAINTENANCE_ON : self::MAINTENANCE_OFF);
-            $action->appendLog(($on ? 'Maintenance mode on' : 'Maintenance mode off') . " on {$env->server?->name}" . ($result['success'] ? '.' : ' failed: ' . trim((string) $result['output'])));
+            $action->appendLog(($on ? 'Maintenance mode on' : 'Maintenance mode off') . " on {$env->server?->name}" . ($result['success'] ? '.' : ' failed: ' . trim($this->text($result['output']))));
 
             return $result['success'];
         } catch (ServerExecutionUnavailableException $e) {
@@ -408,8 +409,8 @@ class EnvironmentMoveService
     /** @param  array<string, mixed>  $state */
     private function rollBack(Environment $env, Action $action, array $state, string $reason): void
     {
-        $source = Server::find($state['source_server_id'] ?? null);
-        $target = Server::find($state['target_server_id'] ?? null);
+        $source = $this->serverFrom($state['source_server_id'] ?? null);
+        $target = $this->serverFrom($state['target_server_id'] ?? null);
         if (! $source instanceof Server) {
             $action->fail("Move failed and the original server is gone: {$reason}");
 
@@ -459,12 +460,24 @@ class EnvironmentMoveService
             $ok = false;
         }
 
-        return $ok ? null : "Some of the copy on {$server->name} could not be removed; check the Pod for leftover lifna-{$env->site?->slug} containers.";
+        $slug = $env->site instanceof Site ? $env->site->slug : '';
+
+        return $ok ? null : "Some of the copy on {$server->name} could not be removed; check the Pod for leftover lifna-{$slug} containers.";
     }
 
     /** @param  array<string, mixed>  $state */
     private function remember(Action $action, array $state): void
     {
         $action->update(['metadata' => array_merge($action->metadata ?? [], $state)]);
+    }
+
+    private function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    private function serverFrom(mixed $id): ?Server
+    {
+        return is_int($id) ? Server::find($id) : null;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Services\EnvironmentMoveService;
@@ -35,7 +36,7 @@ class MoveEnvironmentCommand extends Command
             return self::FAILURE;
         }
 
-        $name = "{$env->site?->slug}/{$env->slug}";
+        $name = "{$this->argument('site')}/{$env->slug}";
         if (! $force && ! $this->confirm("Move {$name} from {$env->server?->slug} to {$target->slug}? It goes into maintenance mode while its data is copied.")) {
             return self::FAILURE;
         }
@@ -49,7 +50,8 @@ class MoveEnvironmentCommand extends Command
 
         $this->info("Moving {$name} to {$target->slug}...");
         $moved = $moves->move($env, $target, force: $force);
-        $message = (string) $env->actions()->where('type', 'move')->latest('id')->value('message');
+        $message = Action::where('environment_id', $env->id)->where('type', 'move')->latest('id')->value('message');
+        $message = is_string($message) ? $message : '';
         $moved ? $this->info($message) : $this->error($message);
 
         return $moved ? self::SUCCESS : self::FAILURE;

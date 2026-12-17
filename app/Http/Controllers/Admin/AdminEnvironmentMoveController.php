@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Environment;
 use App\Models\Server;
+use App\Models\Site;
 use App\Services\EnvironmentMoveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,8 +21,9 @@ class AdminEnvironmentMoveController extends Controller
         $data = $request->validate([
             'server_id' => ['required', 'integer', Rule::exists('servers', 'id')],
         ]);
-        $target = Server::findOrFail($data['server_id']);
-        $back = redirect()->back(fallback: route('sites.show', $environment->site?->slug ?? ''));
+        $target = Server::query()->whereKey($data['server_id'])->firstOrFail();
+        $site = $environment->site;
+        $back = redirect()->back(fallback: $site instanceof Site ? route('sites.show', $site->slug) : route('dashboard'));
 
         try {
             $moves->queue($environment, $target, $request->user());
