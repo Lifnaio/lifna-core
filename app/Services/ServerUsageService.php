@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Server;
 use App\Models\ServerUsageSample;
+use Illuminate\Support\Carbon;
 
 /**
  * Keeps a history of each Pod's CPU, memory and disk use from its heartbeats and reads it back
@@ -60,6 +61,58 @@ class ServerUsageService
             'memory_p95' => $this->p95($memory),
             'disk_max' => max([0, ...$samples->map(fn (ServerUsageSample $s): int => $s->disk_percent)->all()]),
         ];
+    }
+
+    // Each range is averaged into buckets so a month of five-minute samples stays a readable line.
+    public const array RANGES = [
+        '24h' => ['hours' => 24, 'bucket_minutes' => 10, 'label' => '24 hours'],
+        '7d' => ['hours' => 168, 'bucket_minutes' => 60, 'label' => '7 days'],
+        '30d' => ['hours' => 720, 'bucket_minutes' => 360, 'label' => '30 days'],
+    ];
+
+    /**
+     * Average CPU, memory and disk use per bucket over a range, oldest first. A bucket with no samples
+     * stays null, so a Pod that stopped reporting shows as a gap rather than a flat line.
+     *
+     * @return list<array{date: string, cpu: int|null, memory: int|null, disk: int|null, load: float|null, cpu_max: int|null, memory_max: int|null}>
+     */
+    public function history(Server $server, string $range = '24h'): array
+    {
+        $window = self::RANGES[$range] ?? self::RANGES['24h'];
+        $bucket = $window['bucket_minutes'] * 60;
+        $end = intdiv(now()->getTimestamp(), $bucket) * $bucket;
+        $start = $end - $window['hours'] * 3600 + $bucket;
+
+        $grouped = $server->usageSamples()
+            ->where('recorded_at', '>=', Carbon::createFromTimestamp($start))
+            ->orderBy('recorded_at')
+            ->get()
+            ->groupBy(fn (ServerUsageSample $sample): int => intdiv($sample->recorded_at->getTimestamp(), $bucket) * $bucket);
+
+        $points = [];
+        for ($at = $start; $at <= $end; $at += $bucket) {
+            $samples = $grouped->get($at);
+            if ($samples === null) {
+                $points[] = ['date' => Carbon::createFromTimestamp($at)->toIso8601String(), 'cpu' => null, 'memory' => null, 'disk' => null, 'load' => null, 'cpu_max' => null, 'memory_max' => null];
+
+                continue;
+            }
+            $cpu = array_values($samples->map(fn (ServerUsageSample $s): int => $s->cpu_percent)->all());
+            $memory = array_values($samples->map(fn (ServerUsageSample $s): int => $s->memory_percent)->all());
+            $points[] = [
+                'date' => Carbon::createFromTimestamp($at)->toIso8601String(),
+                'cpu' => $this->average($cpu),
+                'memory' => $this->average($memory),
+                // Disk only grows between clean-ups, so the bucket's highest reading is the honest one.
+                'disk' => max([0, ...$samples->map(fn (ServerUsageSample $s): int => $s->disk_percent)->all()]),
+                'load' => round((float) $samples->map(fn (ServerUsageSample $s): float => $s->load_1m)->avg(), 2),
+                // Averaging hides short spikes, so the true peak travels alongside for the headline figure.
+                'cpu_max' => max([0, ...$cpu]),
+                'memory_max' => max([0, ...$memory]),
+            ];
+        }
+
+        return $points;
     }
 
     /** Why the server needs more room, or null when a day of use fits the current size. */
