@@ -304,6 +304,10 @@ return [
         'dns_ttl' => (int) env('LIFNA_POD_DNS_TTL', 300),
     ],
 
+    // Queues served by the worker that runs site operations, so a queued operation can say what it waits behind.
+    // Match the --queue list of that worker; leave out queues that have a worker of their own.
+    'worker_queues' => env('LIFNA_WORKER_QUEUES', 'provisioning,deployments,builds,security-updates,backups,usage,deletions,default'),
+
     // Hetzner Cloud: Lifna-run Pod servers created through the API and joined by cloud-init.
     'hetzner' => [
         'api_token' => env('LIFNA_HETZNER_API_TOKEN'),

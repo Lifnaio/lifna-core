@@ -5,6 +5,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\ActionRecorder;
+use Illuminate\Support\Facades\DB;
 
 test('start records a running action with started_at and message', function (): void {
     $user = User::factory()->create();
@@ -228,4 +229,31 @@ test('duration label formats seconds and minutes and skips code pushes', functio
     expect((new Action(['type' => 'deploy', 'duration_seconds' => 63]))->duration_label)->toBe('1m 3s')
         ->and((new Action(['type' => 'cron', 'duration_seconds' => 4]))->duration_label)->toBe('4s')
         ->and((new Action(['type' => 'code_push', 'duration_seconds' => 0]))->duration_label)->toBeNull();
+});
+
+test('a queued action says what it is waiting behind and stays quiet once nothing is ahead', function (): void {
+    config(['queue.default' => 'database', 'lifna.worker_queues' => 'provisioning,default']);
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $action = Action::create(['site_id' => $site->id, 'user_id' => $user->id, 'type' => 'provision', 'status' => 'pending', 'message' => 'Provisioning queued.', 'started_at' => now()]);
+    $job = fn (string $queue, ?int $reservedAt): array => ['queue' => $queue, 'payload' => '{}', 'attempts' => 0, 'reserved_at' => $reservedAt, 'available_at' => now()->getTimestamp(), 'created_at' => now()->getTimestamp()];
+    DB::table('jobs')->insert([
+        $job('default', now()->getTimestamp()),
+        $job('provisioning', null),
+        $job('provisioning', null),
+        $job('provisioning', null),
+        // Served by another worker, so it does not hold this action up.
+        $job('security-updates', now()->getTimestamp()),
+    ]);
+
+    $note = 'Waiting for a free worker: 1 job is running and 2 are queued ahead. This starts by itself when its turn comes.';
+    $this->actingAs($user)->getJson(route('actions.json', [$site->slug, $action->id]))->assertOk()->assertJsonPath('queue_note', $note);
+    expect(view('components.live-action-strip', ['action' => $action, 'site' => $site])->render())->toContain($note);
+
+    DB::table('jobs')->whereNotNull('reserved_at')->delete();
+    DB::table('jobs')->limit(2)->delete();
+    $this->actingAs($user)->getJson(route('actions.json', [$site->slug, $action->id]))->assertOk()->assertJsonPath('queue_note', null);
+
+    $action->update(['status' => 'running']);
+    expect(app(App\Services\QueueBacklog::class)->note($action))->toBeNull();
 });

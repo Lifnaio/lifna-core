@@ -38,13 +38,19 @@ The build script runs `composer install`, `npm ci`, `npm run build` and `php art
 ## Compute
 
 - **App cluster.** Turn **Scale to Zero** off. Lifna takes webhooks from Stripe and GitHub and heartbeats from Pods, and a sleeping environment does not run the self-managed queue worker below. Turn the **Scheduler** toggle on, on this cluster only.
-- **Worker cluster.** Add one, set it to stay awake, and give it this background process:
+- **Worker cluster.** Add one, set it to stay awake, and give it these two background processes. Each process runs one job at a time, so the second keeps long background work (Pilot runs, backups, release builds) from holding up site setup and deploys.
 
   ```
-  php artisan queue:work redis --queue=provisioning,deployments,builds,security-updates,backups,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --memory=256
+  php artisan queue:work redis --queue=provisioning,deployments,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --memory=256
   ```
 
-  Use Pro compute with at least 1 GiB of memory. Some jobs run for up to 30 minutes.
+  ```
+  php artisan queue:work redis --queue=backups,builds,security-updates --sleep=3 --tries=3 --timeout=1800 --memory=256
+  ```
+
+  Set `LIFNA_WORKER_QUEUES` to the first process's `--queue` list. A queued operation uses it to tell the user how many jobs it is waiting behind.
+
+  Use Pro compute with at least 1 GiB of memory per process. Some jobs run for up to 30 minutes.
 
 Don't add a Laravel Cloud managed queue yet. Each managed queue serves only one queue name, Flex workers stop jobs after 90 seconds, and creating one sets `QUEUE_CONNECTION=cloud` for every job. Lifna uses eight queue names, and some of its jobs run for 30 minutes.
 
@@ -57,6 +63,7 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | Variable | Value | Why |
 | --- | --- | --- |
 | `LIFNA_LOCAL_DOCKER` | `false` | No Docker daemon. Turns off local container calls and the scheduled tasks that need them. |
+| `LIFNA_WORKER_QUEUES` | `provisioning,deployments,usage,deletions,default` | The queues the first worker process serves, when Pilot, backups and builds have their own process. |
 | `LIFNA_PROVISIONING_DRIVER` | `real` | Keep `real`. `mock` would fake success for customers. |
 | `APP_URL` | The Cloud domain until DNS moves, then `https://app.lifna.io` | |
 | `CACHE_STORE` | `redis` | |

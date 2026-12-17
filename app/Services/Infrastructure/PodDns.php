@@ -100,7 +100,8 @@ class PodDns
         }
         $domain = strtolower($domain);
 
-        $zoneId = Cache::remember("lifna.pod_dns.zone.{$domain}", now()->addDay(), function () use ($domain): int {
+        // Some cache stores hand an integer back as a string.
+        $zoneId = (int) Cache::remember("lifna.pod_dns.zone.{$domain}", now()->addDay(), function () use ($domain): int {
             $response = $this->client()->get('/dnszone', ['search' => $domain]);
             $items = $response->json('Items');
             $zone = collect(is_array($items) ? $items : [])->first(fn (mixed $z): bool => is_array($z) && is_string($z['Domain'] ?? null) && strtolower($z['Domain']) === $domain);

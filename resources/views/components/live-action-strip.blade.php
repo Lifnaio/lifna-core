@@ -41,6 +41,7 @@
         'cancelled' => 'Cancelled',
         default => $action->operation_state,
     };
+    $queueNote = app(\App\Services\QueueBacklog::class)->note($action);
     $trigger = ($action->metadata ?? [])['trigger'] ?? null;
     $environmentName = $action->environment?->name ?? 'this environment';
     $headline =
@@ -116,6 +117,7 @@
         </p>
         <span data-progress-pct class="shrink-0 text-sm font-semibold tabular-nums text-slate-700">{{ $progressPct }}%</span>
     </div>
+    <p data-queue-note class="mt-1 text-sm text-slate-600 {{ $queueNote ? '' : 'hidden' }}">{{ $queueNote }}</p>
     <div class="relative mt-3 h-2 overflow-hidden rounded-full bg-purple-100" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
         aria-valuemax="100">
         <div data-progress-bar class="h-full bg-purple-600 transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
