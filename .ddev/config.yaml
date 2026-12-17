@@ -263,5 +263,6 @@ web_environment:
   - LIFNA_SMTP_FROM=noreply@lifna.test
   - LIFNA_SMTP_FROM_NAME=Lifna (local)
   - LIFNA_RESEND_API_KEY=
+  - RESEND_API_KEY=
   - LIFNA_RESEND_BASE_URL=https://api.resend.com
   - LIFNA_RESEND_REGION=eu-west-1
