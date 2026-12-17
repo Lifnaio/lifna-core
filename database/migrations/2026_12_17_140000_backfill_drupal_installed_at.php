@@ -16,7 +16,10 @@ return new class extends Migration
             ->chunk(500, function ($deployments): void {
                 foreach ($deployments as $deployment) {
                     $steps = json_decode((string) $deployment->steps, true);
-                    if (! is_array($steps) || collect($steps)->contains(fn ($step) => is_array($step) && ($step['step'] ?? null) === 'drupal_post_install')) {
+                    if (! is_array($steps)) {
+                        continue;
+                    }
+                    if (collect($steps)->contains(fn ($step): bool => is_array($step) && ($step['step'] ?? null) === 'drupal_post_install')) {
                         continue;
                     }
 
