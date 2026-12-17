@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ReenrolPodOverSshJob;
 use App\Models\OperatorSshKey;
 use App\Models\Server;
+use App\Models\User;
 use App\Services\Infrastructure\PlatformSshKeyService;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\PodSshReenrolment;
@@ -15,6 +16,7 @@ use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\PodAgentProgress;
 use App\Services\PodAgentUpgradeService;
+use App\Services\RunnerRolloutService;
 use App\Services\ServerUsageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +28,7 @@ use Illuminate\View\View;
 
 class AdminServerController extends Controller
 {
-    public function index(PodHostService $hosts, PlatformSshKeyService $keys, PodAgentUpgradeService $upgrades, PodSshReenrolment $reenrolment, PodAgentProgress $progress): View
+    public function index(PodHostService $hosts, PlatformSshKeyService $keys, PodAgentUpgradeService $upgrades, PodSshReenrolment $reenrolment, PodAgentProgress $progress, RunnerRolloutService $rollouts): View
     {
         $servers = Server::where('provider', '!=', 'local')
             ->where('status', '!=', 'revoked')
@@ -56,6 +58,13 @@ class AdminServerController extends Controller
                 ->keyBy('id'),
             'sshKey' => $keys->current(),
             'operatorKeys' => OperatorSshKey::with('addedBy')->orderBy('name')->get(),
+            'rollout' => [
+                'enabled' => config()->boolean('lifna.docker.runner_auto_rollout'),
+                'at' => config()->string('lifna.docker.runner_rollout_at', '03:30'),
+                'requested' => $rollouts->pendingRequest(),
+                'running' => $rollouts->isRunning(),
+                'last' => $rollouts->lastResult(),
+            ],
         ]);
     }
 
@@ -242,5 +251,18 @@ class AdminServerController extends Controller
         };
 
         return to_route('admin.servers')->with('success', $message);
+    }
+
+    public function rollOutRunner(Request $request, RunnerRolloutService $rollouts): RedirectResponse
+    {
+        if ($rollouts->isRunning()) {
+            return to_route('admin.servers')->with('success', 'A rollout is already running. If a newer runner was published after it started, press Roll out now again once it finishes.');
+        }
+
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $rollouts->request($user);
+
+        return to_route('admin.servers')->with('success', 'Rolling out the newest runner within a minute. Test environments go first, one site at a time, and it stops if a site fails to come back.');
     }
 }

@@ -1,12 +1,19 @@
 <?php
 
+use App\Enums\PilotTaskState;
 use App\Models\Environment;
+use App\Models\PilotTask;
 use App\Models\Site;
+use App\Models\User;
+use App\Notifications\RunnerRolloutFailedNotification;
 use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
+use App\Services\RunnerRolloutService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
 
 function fakeRunnerDocker(string $containerImage, string $currentImage): array
 {
@@ -200,4 +207,79 @@ test('refresh command stops at the first unhealthy environment when asked to', f
         ->assertExitCode(1);
 
     expect($provisioner->calls)->toBe(['alpha/main', 'beta/main']);
+});
+
+test('refresh command recreates test environments before production ones', function (): void {
+    $site = Site::factory()->create(['slug' => 'demo', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'dev', 'type' => 'development', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['slug' => 'pr-12', 'type' => 'preview', 'status' => 'active']);
+    $provisioner = recordingRefresher(['demo/dev']);
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true, '--stop-on-failure' => true])
+        ->expectsOutput('Stopping at the first failure.')
+        ->assertExitCode(1);
+
+    expect($provisioner->calls)->toBe(['demo/dev']);
+});
+
+test('refresh command leaves previews that a Pilot run is still testing alone', function (): void {
+    $site = Site::factory()->create(['slug' => 'demo', 'status' => 'active']);
+    $testing = Environment::factory()->for($site)->create(['slug' => 'pilot-security-run-1', 'type' => 'update', 'status' => 'active']);
+    $waiting = Environment::factory()->for($site)->create(['slug' => 'pilot-security-run-2', 'type' => 'update', 'status' => 'active']);
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'state' => PilotTaskState::Testing->value, 'environment_id' => $testing->id]);
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'state' => PilotTaskState::ReadyForReview->value, 'environment_id' => $waiting->id]);
+    $provisioner = recordingRefresher();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true])
+        ->expectsOutput('demo/pilot-security-run-1: skipped. A Pilot security run is using it.')
+        ->expectsOutput('demo/pilot-security-run-2: recreated.')
+        ->assertExitCode(0);
+
+    expect($provisioner->calls)->toBe(['demo/pilot-security-run-2']);
+});
+
+test('a failed rollout is recorded and emailed to admins', function (): void {
+    Notification::fake();
+    Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    Environment::factory()->for(Site::factory()->create(['slug' => 'demo', 'status' => 'active']))->create(['slug' => 'main', 'status' => 'active']);
+    app()->instance(SiteProvisioningService::class, recordingRefresher(['demo/main']));
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true, '--stop-on-failure' => true])->assertExitCode(1);
+
+    $last = app(RunnerRolloutService::class)->lastResult();
+    expect($last['ok'])->toBeFalse()
+        ->and($last['summary'])->toBe('Checked 1 environment(s). Recreated: 1. Still on an older image: 0. Failed: 1.')
+        ->and($last['details'])->toContain('demo/main: recreated but unhealthy.');
+    Notification::assertSentTo($admin, RunnerRolloutFailedNotification::class, fn ($n): bool => str_contains($n->report, 'demo/main: recreated but unhealthy.'));
+});
+
+test('a successful rollout is recorded without emailing anyone', function (): void {
+    Notification::fake();
+    Environment::factory()->for(Site::factory()->create(['slug' => 'demo', 'status' => 'active']))->create(['slug' => 'main', 'status' => 'active']);
+    app()->instance(SiteProvisioningService::class, recordingRefresher());
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true])->assertExitCode(0);
+
+    expect(app(RunnerRolloutService::class)->lastResult()['ok'])->toBeTrue();
+    Notification::assertNothingSent();
+});
+
+test('only one rollout restarts sites at a time', function (): void {
+    Environment::factory()->for(Site::factory()->create(['slug' => 'demo', 'status' => 'active']))->create(['slug' => 'main', 'status' => 'active']);
+    $provisioner = recordingRefresher();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    $lock = app(RunnerRolloutService::class)->lock();
+    $lock->get();
+
+    $this->artisan('lifna:refresh-runner-containers', ['--recreate' => true])
+        ->expectsOutput('Another runner rollout is already in progress.')
+        ->assertExitCode(0);
+
+    expect($provisioner->calls)->toBe([]);
+    $lock->release();
 });

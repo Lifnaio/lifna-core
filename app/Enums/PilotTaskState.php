@@ -54,6 +54,12 @@ enum PilotTaskState: string
         return in_array($this, [self::Cancelled, self::Superseded, self::Resolved], true);
     }
 
+    /** The run is still building, testing or repairing its preview, so the preview must not restart under it. */
+    public function isWorking(): bool
+    {
+        return ! $this->isClosed() && ! in_array($this, [self::ReadyForReview, self::NeedsReview], true);
+    }
+
     public function canTransitionTo(self $next): bool
     {
         if ($this === $next) {

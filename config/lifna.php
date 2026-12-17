@@ -145,8 +145,8 @@ return [
         // Pin ghcr.io runner tags to the digest they point at when sending them to Pods, so a
         // freshly published runner reaches them without editing the image variables above.
         'resolve_runner_digests' => (bool) env('LIFNA_RUNNER_RESOLVE_DIGESTS', true),
-        // Nightly: recreate Pod environments on an older runner, behind a canary (site/env).
-        'runner_auto_rollout' => (bool) env('LIFNA_RUNNER_AUTO_ROLLOUT', false),
+        // Nightly: recreate environments on an older runner, test environments first. The canary (site/env) is optional.
+        'runner_auto_rollout' => (bool) env('LIFNA_RUNNER_AUTO_ROLLOUT', true),
         'runner_rollout_canary' => (string) env('LIFNA_RUNNER_ROLLOUT_CANARY', ''),
         'runner_rollout_at' => env('LIFNA_RUNNER_ROLLOUT_AT', '03:30'),
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
