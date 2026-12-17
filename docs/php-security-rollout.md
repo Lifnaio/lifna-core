@@ -15,7 +15,7 @@ Before you start, read the PHP advisory for the fixed versions (php.net news) an
 
 ## Tenant sites on Pods
 
-1. **Publish Drupal runner images** checks the official `php:X.Y-apache` images every hour (at :07). When one carries a newer PHP than our runner, it rebuilds, checks the PHP versions, pushes, and opens a GitHub issue assigned to the maintainer with the digest-pinned references. To publish sooner, run it from the Actions tab with `minimum_php` set to the fixed versions, for example `8.3.31 8.4.20 8.5.6`; it fails instead of publishing if an upstream image is still old.
+1. **Publish Drupal runner images** checks the official `php:X.Y-apache` images every hour (at :09). When one carries a newer PHP than our runner, it rebuilds, checks the PHP versions, pushes, and opens a GitHub issue assigned to the maintainer with the digest-pinned references. To publish sooner, run it from the Actions tab with `minimum_php` set to the fixed versions, for example `8.3.31 8.4.20 8.5.6`; it fails instead of publishing if an upstream image is still old.
 2. Core pins each runner tag to the digest it points at on ghcr.io (cached for 10 minutes) when it sends an environment to a Pod, so the new build is picked up without changing any setting. Pods only pull a tag they don't already have, which is why the digest matters. `LIFNA_RUNNER_IMAGE_8_X` set to an `…@sha256:…` reference overrides this and holds that version until you remove it.
 3. Roll out, starting with a non-production canary:
 
