@@ -109,3 +109,32 @@ SH);
     'installer still running, forced pass' => [false, true, true, true],
     'installer finished' => [true, false, true, false],
 ]);
+
+test('a runner refresh start skips the repair pass, and a stale marker does not', function (bool $fresh, int $expectedPasses): void {
+    $directory = sys_get_temp_dir() . '/lifna-refresh-' . bin2hex(random_bytes(6));
+    File::ensureDirectoryExists($directory . '/vendor/bin');
+    File::ensureDirectoryExists($directory . '/web/sites/default');
+    touch($directory . '/vendor/bin/drush');
+    touch($directory . '/web/sites/default/settings.php');
+    touch($directory . '/.lifna-runner-refresh', $fresh ? time() : time() - 7200);
+
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+    $start = strpos($entrypoint, 'if [ -f /var/www/html/vendor/bin/drush ]');
+    $script = substr($entrypoint, $start, strpos($entrypoint, 'exec "$@"', $start) - $start);
+    $script = str_replace(['/var/www/html', '/usr/local/bin/lifna-heal', ') &'], [$directory, 'heal', ')'], $script);
+
+    try {
+        $process = new Process(['bash', '-c', "heal() { echo \"pass \$*\" >> \"\$FIXTURE/passes\"; }\n" . $script], null, ['FIXTURE' => $directory, 'DRUPAL_DOCROOT' => $directory . '/web']);
+        $process->setTimeout(10)->mustRun();
+
+        $passes = file_exists($directory . '/passes') ? file($directory . '/passes', FILE_IGNORE_NEW_LINES) : [];
+        expect($passes)->toHaveCount($expectedPasses)
+            // The Pod removes the marker itself once the refresh commits or rolls back.
+            ->and(file_exists($directory . '/.lifna-runner-refresh'))->toBeTrue();
+    } finally {
+        File::deleteDirectory($directory);
+    }
+})->with([
+    'during a refresh' => [true, 0],
+    'leftover marker' => [false, 1],
+]);
