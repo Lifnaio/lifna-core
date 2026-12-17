@@ -494,8 +494,32 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
-        // The Pod builds and runs its own runner image, so Core's rebuild says nothing about it.
-        return ['success' => true, 'stale' => false, 'recreated' => false, 'skipped' => true, 'output' => 'Runs on a Pod.'];
+        $container = $this->containerNameFor($env);
+        $image = $this->spec->runnerImageFor($env);
+        $run = $this->runner->run($this->serverOf($env), 'environment.health', ['container' => $container], $env, 60);
+        if (! $run['success']) {
+            return ['success' => false, 'stale' => false, 'recreated' => false, 'output' => "Could not inspect {$container}: " . $run['error']];
+        }
+
+        // Pods pull a tag only when they have no copy of it, so the same tag can hide an old
+        // image; only a digest-pinned reference proves the container runs the published build.
+        $running = $run['result']['image'] ?? null;
+        if (str_contains($image, '@sha256:') && $running === $image) {
+            return ['success' => true, 'stale' => false, 'recreated' => false, 'output' => "{$container} runs the current {$image}."];
+        }
+
+        if (! $recreate) {
+            return ['success' => true, 'stale' => true, 'recreated' => false, 'output' => "{$container} may run an older runner image than {$image}."];
+        }
+
+        $recreated = $this->createEnvironment($this->siteOf($env), $env);
+
+        return [
+            'success' => $recreated,
+            'stale' => ! $recreated,
+            'recreated' => $recreated,
+            'output' => $recreated ? "{$container} recreated on {$image}." : ($env->fresh()?->health_message ?: "Failed to recreate {$container}."),
+        ];
     }
 
     public function unsupportedSiteReason(Site $site): ?string
