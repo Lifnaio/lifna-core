@@ -67,6 +67,19 @@ test('update agent queues a re-enrol over ssh for a server lifna created', funct
 
     $this->actingAs($this->admin)->post(route('admin.servers.reenrol', $server));
     Queue::assertPushed(ReenrolPodOverSshJob::class, 1);
+
+    $this->travel(3)->minutes();
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertSee('Waiting for a queue worker to pick this up');
+    $this->travel(20)->minutes();
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertDontSee('Waiting for a queue worker')->assertSee('Update agent');
+});
+
+test('a running re-enrol says how long it has been going', function (): void {
+    $server = sshPod();
+    app(PodSshReenrolment::class)->markQueued($server);
+    Cache::put('lifna.pod.ssh_reenrol.' . $server->id, ['started_at' => now()->subMinutes(2)->getTimestamp()], 60);
+
+    $this->actingAs($this->admin)->get(route('admin.servers'))->assertSee('Re-enrolling, running for 2 minutes');
 });
 
 test('the job runs the join command as root with lifna\'s key and records success', function (): void {

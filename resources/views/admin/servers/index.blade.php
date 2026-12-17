@@ -182,7 +182,7 @@
                                                 @php($joined = $server->last_heartbeat_at !== null)
                                                 @if ($joined && $sshReenrol->canRun($server))
                                                     @if ($sshReenrol->running($server))
-                                                        <p class="mb-2 text-xs text-purple-700" data-reenrolling>Re-enrolling…</p>
+                                                        <p class="mb-2 text-xs text-purple-700" data-reenrolling>{{ $sshReenrol->progress($server) }}</p>
                                                     @else
                                                         <form method="POST" action="{{ route('admin.servers.reenrol', $server) }}" class="mb-2"
                                                             data-reenrol>
