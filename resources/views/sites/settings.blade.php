@@ -5,7 +5,9 @@
     $bunnyService = app(\App\Services\BunnyCdnService::class);
     $bunnyConfigured = $bunnyService->configured();
     $bunnyOrigin = $bunnyService->originUrl($site);
-    $buildStepCounts = collect(\App\Models\Site::BUILD_STEP_TYPES)->map(fn($label, $type) => count(\App\Services\EnvironmentCommandService::lines($site->buildStepsFor($type))));
+    $buildStepCounts = collect(\App\Models\Site::BUILD_STEP_TYPES)->map(
+        fn($label, $type) => count(\App\Services\EnvironmentCommandService::lines($site->buildStepsFor($type))),
+    );
     $buildStepTab = collect(\App\Models\Site::BUILD_STEP_TYPES)->keys()->first(fn($type) => $errors->has("build_steps.{$type}")) ?? 'production';
     $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
     $siteDomains = $site->domains;
@@ -705,8 +707,9 @@
                                 <div role="tablist" aria-label="Environment type"
                                     class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm font-semibold">
                                     @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
-                                        <button type="button" role="tab" id="build-steps-tab-{{ $type }}" aria-controls="build-steps-panel-{{ $type }}"
-                                            data-command-tab="{{ $type }}" aria-selected="{{ $type === $buildStepTab ? 'true' : 'false' }}"
+                                        <button type="button" role="tab" id="build-steps-tab-{{ $type }}"
+                                            aria-controls="build-steps-panel-{{ $type }}" data-command-tab="{{ $type }}"
+                                            aria-selected="{{ $type === $buildStepTab ? 'true' : 'false' }}"
                                             class="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-slate-600 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 aria-selected:bg-white aria-selected:text-purple-800 aria-selected:shadow-sm">
                                             {{ $label }}
                                             <span data-command-tab-count="{{ $type }}"

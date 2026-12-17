@@ -22,7 +22,7 @@ return new class extends Migration
 
             foreach ($rows as $row) {
                 $decoded = is_string($row->environments) ? json_decode($row->environments, true) : null;
-                $listed = is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+                $listed = is_array($decoded) ? array_values(array_filter($decoded, is_string(...))) : [];
                 $types = $listed === [] ? self::TYPES : array_values(array_intersect(self::TYPES, $listed));
                 // Rows that only named types which no longer exist never ran; keep them, commented out.
                 $enabled = (bool) $row->enabled && $types !== [];
