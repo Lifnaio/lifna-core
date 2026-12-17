@@ -11,6 +11,7 @@
     $summary ??= [];
     $empty ??= null;
     $height ??= 'h-40';
+    $dateFormat ??= 'j M';
     $seriesList = collect($series)->values();
     $firstDate = $seriesList->first()['date'] ?? null;
     $lastDate = $seriesList->last()['date'] ?? null;
@@ -52,8 +53,8 @@
                 aria-label="{{ $title }} chart"></canvas>
         </div>
         <div class="mt-1 flex justify-between text-[11px] text-slate-400 tabular-nums">
-            <span>{{ $firstDate ? \Carbon\Carbon::parse($firstDate)->format('j M') : '' }}</span>
-            <span>{{ $lastDate ? \Carbon\Carbon::parse($lastDate)->format('j M') : '' }}</span>
+            <span>{{ $firstDate ? \Carbon\Carbon::parse($firstDate)->format($dateFormat) : '' }}</span>
+            <span>{{ $lastDate ? \Carbon\Carbon::parse($lastDate)->format($dateFormat) : '' }}</span>
         </div>
     @endif
 </div>

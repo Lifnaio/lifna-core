@@ -582,6 +582,10 @@
                 </div>
             </x-card>
 
+            @if (($podHosting ?? null) !== null)
+                @include('sites._pod_hosting', ['podHosting' => $podHosting])
+            @endif
+
             {{-- Storage — measured lazily by UsageService; manual Refresh stays
                  as a no-reload override for users who want an immediate recheck. --}}
             <x-card data-storage-card data-refresh-url="{{ route('sites.storage.refresh', $site->slug) }}">

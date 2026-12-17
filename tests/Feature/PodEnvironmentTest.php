@@ -478,7 +478,9 @@ test('placing an environment that already has data needs --fresh', function (): 
     $site = Site::factory()->create(['slug' => 'acme', 'db_driver' => 'sqlite']);
     $env = Environment::factory()->for($site)->create(['slug' => 'main', 'server_path' => 'lifna-acme-main-1-data']);
 
-    $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1'])->assertFailed();
+    $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1'])
+        ->expectsOutputToContain('lifna:env-move acme main pod-1')
+        ->assertFailed();
     expect($env->fresh()->server_id)->toBeNull();
 
     $this->artisan('lifna:env-place', ['site' => 'acme', 'env' => 'main', 'server' => 'pod-1', '--fresh' => true, '--force' => true])->assertSuccessful();
@@ -547,4 +549,26 @@ test('a tag-only runner image on a pod is never reported current, because the po
     $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'image' => 'ghcr.io/lifnaio/drupal-runner:8.4']];
 
     expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeTrue();
+});
+
+test('a pod health check still asks drush whether drupal is installed when the front page errors', function (): void {
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'running' => true, 'http_status' => 500]];
+    $this->runner->responses['environment.drush'] = ['success' => true, 'result' => ['exit_code' => 0, 'output' => "Successful\n"]];
+
+    $health = app(SiteProvisioningService::class)->runHealthCheck($env);
+
+    expect($health['success'])->toBeFalse()
+        ->and($health['drush_status'])->toBeTrue()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health', 'environment.drush']);
+});
+
+test('a pod health check skips drush when the container is not running', function (): void {
+    $env = podHostedEnvironment();
+    $this->runner->responses['environment.health'] = ['success' => true, 'result' => ['exists' => true, 'running' => false]];
+
+    $health = app(SiteProvisioningService::class)->runHealthCheck($env);
+
+    expect($health['drush_status'])->toBeFalse()
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health']);
 });

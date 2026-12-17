@@ -313,6 +313,17 @@ test('deployment clears stale failed health when Drupal install is pending', fun
     expect($deployment->status)->toBe('success');
     expect($env->fresh()->health_ok)->toBeTrue();
     expect($env->fresh()->health_message)->toContain('Drupal not yet installed');
+    expect($env->fresh()->drupal_installed_at)->toBeNull();
+});
+
+test('a deploy that finds drupal bootstrapped marks the environment installed', function (): void {
+    $site = Site::factory()->create();
+    $env = Environment::factory()->create(['site_id' => $site->id, 'branch' => 'main']);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success')
+        ->and($env->fresh()->drupal_installed_at)->not->toBeNull();
 });
 
 test('paid deployment records failed pre deploy backup as a warning', function (): void {

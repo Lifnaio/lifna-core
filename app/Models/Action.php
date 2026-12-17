@@ -214,6 +214,7 @@ class Action extends Model
             'code_push' => 'Code push',
             'drush' => 'Drush',
             'environment_delete' => 'Delete environment',
+            'move' => 'Move to another server',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -281,6 +282,7 @@ class Action extends Model
             'code_push' => 'lucide:github',
             'drush' => 'lucide:square-terminal',
             'environment_delete' => 'lucide:trash-2',
+            'move' => 'lucide:arrow-right-left',
             default => $this->getStatusIconAttribute(),
         };
     }
@@ -292,7 +294,7 @@ class Action extends Model
         }
 
         return match ($this->type) {
-            'deploy', 'provision', 'restart' => 'purple',
+            'deploy', 'provision', 'restart', 'move' => 'purple',
             'sync', 'promote', 'code_push' => 'blue',
             'cache_clear', 'cron' => 'amber',
             'backup', 'restore' => 'slate',
