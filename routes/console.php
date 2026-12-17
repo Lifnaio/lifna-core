@@ -97,6 +97,6 @@ Schedule::command('lifna:autoscale-servers')->hourlyAt(5)->withoutOverlapping()-
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
 
 // Opt-in: move environments onto a newly published runner overnight, stopping if the canary or any site comes back unhealthy.
-Schedule::command('lifna:refresh-runner-containers', ['--recreate', '--stop-on-failure', '--canary=' . (string) config('lifna.docker.runner_rollout_canary')])
+Schedule::command('lifna:refresh-runner-containers', ['--recreate', '--stop-on-failure', '--canary=' . config()->string('lifna.docker.runner_rollout_canary', '')])
     ->dailyAt((string) config('lifna.docker.runner_rollout_at', '03:30'))->withoutOverlapping()->onOneServer()
     ->when(static fn (): bool => (bool) config('lifna.docker.runner_auto_rollout') && filled(config('lifna.docker.runner_rollout_canary')));

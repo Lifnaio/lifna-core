@@ -147,7 +147,7 @@ return [
         'resolve_runner_digests' => (bool) env('LIFNA_RUNNER_RESOLVE_DIGESTS', true),
         // Nightly: recreate Pod environments on an older runner, behind a canary (site/env).
         'runner_auto_rollout' => (bool) env('LIFNA_RUNNER_AUTO_ROLLOUT', false),
-        'runner_rollout_canary' => env('LIFNA_RUNNER_ROLLOUT_CANARY'),
+        'runner_rollout_canary' => (string) env('LIFNA_RUNNER_ROLLOUT_CANARY', ''),
         'runner_rollout_at' => env('LIFNA_RUNNER_ROLLOUT_AT', '03:30'),
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],
