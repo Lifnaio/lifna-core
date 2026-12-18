@@ -96,8 +96,9 @@ test('every environment settings page shares one menu with its own page marked c
 test('the project variables page stays outside the environment settings menu', function (): void {
     [$user, $site] = settingsSite();
 
-    $this->actingAs($user)->get(route('sites.env-vars', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
         ->assertOk()
+        ->assertSee('id="variables"', false)
         ->assertDontSee('data-environment-settings-shell', false);
 });
 

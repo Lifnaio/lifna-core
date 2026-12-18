@@ -588,7 +588,7 @@
                         <iconify-icon icon="lucide:settings"></iconify-icon>
                         Settings
                     </a>
-                    <a href="{{ route('sites.env-vars', $site->slug) }}"
+                    <a href="{{ route('sites.settings', $site->slug) . '#variables' }}"
                         class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
                         <iconify-icon icon="lucide:key-round"></iconify-icon>
                         Variables

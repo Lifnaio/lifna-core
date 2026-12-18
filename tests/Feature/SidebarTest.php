@@ -73,16 +73,14 @@ test('project variables page sits under settings now that variables left the sid
         'slug' => 'jane',
     ]);
 
-    $response = $this->actingAs($user)
-        ->get(route('sites.env-vars', $site->slug))
-        ->assertOk();
+    $html = $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->getContent();
 
-    $html = $response->getContent();
-    $envVarsHref = preg_quote(route('sites.env-vars', $site->slug), '/');
     $settingsHref = preg_quote(route('sites.settings', $site->slug), '/');
 
-    expect(preg_match_all('/href="' . $envVarsHref . '"\s+aria-current="page"/', (string) $html))->toBe(1)
-        ->and(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBeGreaterThanOrEqual(1)
+    expect(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBeGreaterThanOrEqual(1)
         ->and($html)->toContain('Project variables');
 });
 

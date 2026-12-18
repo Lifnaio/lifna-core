@@ -30,7 +30,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertSee('Settings')
         ->assertSee('Variables')
         ->assertSee(route('sites.settings', $site->slug), false)
-        ->assertSee(route('sites.env-vars', $site->slug), false)
+        ->assertSee(e(route('sites.settings', $site->slug) . '#variables'), false)
         ->assertDontSee('Site info')
         ->assertDontSee('Quick links')
         ->assertDontSee('Go live with the paid plan')
