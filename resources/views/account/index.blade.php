@@ -57,6 +57,52 @@
             </form>
         </x-card>
 
+        <x-card id="two-factor" class="scroll-mt-6" title="Two-factor authentication"
+            subtitle="A code from your phone is needed as well as your password when you sign in.">
+            @if ($user->hasTwoFactorEnabled())
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <x-badge tone="success" icon="lucide:shield-check">On</x-badge>
+                        @php($recoveryCodesLeft = count($user->getTwoFactorRecoveryCodesDecrypted()))
+                        <p class="text-xs text-slate-500">
+                            Turned on {{ $user->two_factor_confirmed_at->diffForHumans() }} ·
+                            {{ $recoveryCodesLeft . ' recovery ' . Str::plural('code', $recoveryCodesLeft) }} left
+                        </p>
+                    </div>
+
+                    <form method="POST" action="{{ route('account.two-factor.recovery-codes.regenerate') }}" class="space-y-3">
+                        @csrf
+                        <div>
+                            <label for="two_factor_current_password" class="block text-sm font-medium text-slate-700 mb-1">Current password</label>
+                            <input id="two_factor_current_password" name="current_password" type="password" required autocomplete="current-password"
+                                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        </div>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <x-button variant="secondary" icon="lucide:refresh-cw" formaction="{{ route('account.two-factor.recovery-codes.regenerate') }}">
+                                New recovery codes
+                            </x-button>
+                            @if (config('lifna.two_factor.required'))
+                                <x-button variant="secondary" icon="lucide:smartphone" name="_method" value="DELETE"
+                                    formaction="{{ route('account.two-factor.destroy') }}">
+                                    Move to a new phone
+                                </x-button>
+                            @else
+                                <x-button variant="danger" icon="lucide:shield-off" name="_method" value="DELETE"
+                                    formaction="{{ route('account.two-factor.destroy') }}">
+                                    Turn off
+                                </x-button>
+                            @endif
+                        </div>
+                    </form>
+                </div>
+            @else
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <x-badge tone="warning" icon="lucide:shield-alert">Off</x-badge>
+                    <x-button :href="route('account.two-factor.setup')" icon="lucide:shield-check">Set up two-factor</x-button>
+                </div>
+            @endif
+        </x-card>
+
         <x-card id="integrations" class="scroll-mt-6" title="GitHub" subtitle="Import private repositories without pasting access tokens into each site.">
             @if ($user->hasGithubConnection())
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

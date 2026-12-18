@@ -7,6 +7,7 @@ use App\Models\InterestRegistration;
 use App\Models\User;
 use App\Services\DeletionService;
 use App\Services\PasswordPolicy;
+use App\Services\TwoFactorAuthentication;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -122,6 +123,15 @@ class AdminUserController extends Controller
         return redirect()
             ->route('admin.users')
             ->withErrors(['user' => "Could not send a password reset link to {$user->email}. Please try again shortly."]);
+    }
+
+    public function resetTwoFactor(User $user, TwoFactorAuthentication $twoFactor): RedirectResponse
+    {
+        $twoFactor->disable($user);
+
+        return redirect()
+            ->route('admin.users')
+            ->with('success', "Removed two-factor authentication from {$user->email}. They will set it up again when they next sign in.");
     }
 
     public function block(Request $request, User $user): RedirectResponse

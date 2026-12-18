@@ -551,7 +551,7 @@ test('git preflight checks the installed PHP patch before changing the checkout'
     if (! $compatible) {
         expect($deployment->log)->toContain(
             in_array($runtimeVersion, [null, '', '8.4', 'invalid'], true)
-                ? 'Unable to determine the container PHP version'
+                ? 'Could not read the PHP version running in'
                 : "using PHP {$runtimeVersion}",
         );
     }
@@ -568,6 +568,89 @@ test('git preflight checks the installed PHP patch before changing the checkout'
     'missing patch' => ['8.4', 'packages', false],
     'invalid runtime' => ['invalid', 'packages', false],
 ]);
+
+test('an unreadable container PHP version is retried once and never blamed on the dependencies', function (): void {
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_remote_url' => 'git@github.com:example/site.git',
+        'php_version' => '8.4',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'name' => 'main',
+        'status' => 'active',
+        'branch' => 'main',
+        'php_version' => '8.4',
+    ]);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $versionReads = 0;
+
+        public array $gitCommands = [];
+
+        public function runtimePhpVersion(Environment $env): ?string
+        {
+            $this->versionReads++;
+
+            return null;
+        }
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            $this->gitCommands[] = $args;
+            if ($args === ['show', 'origin/main:composer.lock']) {
+                return ['success' => true, 'output' => json_encode(['packages' => []], JSON_THROW_ON_ERROR), 'exit_code' => 0];
+            }
+
+            return parent::runGitCommand($env, $args);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+    $action = $site->actions()->where('type', 'deploy')->latest('id')->first();
+
+    expect($deployment->status)->toBe('failed')
+        ->and($provisioner->versionReads)->toBe(2)
+        ->and($env->fresh()->health_message)->toBe("Deploy stopped before changing any code: could not read the PHP version running in main's container. Nothing was changed; retry the deploy, and if it keeps failing check that the container is running.")
+        ->and($deployment->log)->not->toContain('not compatible')
+        ->and($action->message)->toStartWith('Deploy stopped before changing any code')
+        ->and($provisioner->gitCommands)->not->toContain(['reset', '--hard', 'origin/main']);
+});
+
+test('a container PHP version that reads on the retry lets the deploy go ahead', function (): void {
+    $site = Site::factory()->create([
+        'type' => 'github',
+        'git_remote_url' => 'git@github.com:example/site.git',
+        'php_version' => '8.4',
+    ]);
+    $env = Environment::factory()->for($site)->create(['status' => 'active', 'branch' => 'main', 'php_version' => '8.4']);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $versionReads = 0;
+
+        public function runtimePhpVersion(Environment $env): ?string
+        {
+            return ++$this->versionReads === 1 ? null : '8.4.12';
+        }
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            if ($args === ['show', 'origin/main:composer.lock']) {
+                return ['success' => true, 'output' => json_encode(['packages' => []], JSON_THROW_ON_ERROR), 'exit_code' => 0];
+            }
+
+            return parent::runGitCommand($env, $args);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->status)->toBe('success')
+        ->and($deployment->log)->toContain('Composer platform preflight passed.');
+});
 
 test('git deployment blocks php incompatible target before checkout reset', function (): void {
     $site = Site::factory()->create([
@@ -711,7 +794,8 @@ test('git deployment blocks checkout when target lockfile cannot be inspected', 
 
     expect($deployment->status)->toBe('failed')
         ->and($deployment->log)->toContain('Unable to inspect target composer.lock before checkout')
-        ->and($env->fresh()->health_message)->toBe('composer install failed: project dependencies are not compatible with PHP 8.4')
+        ->and($env->fresh()->health_message)->toStartWith('Deploy stopped before changing any code: unable to inspect target composer.lock')
+        ->and($env->fresh()->health_message)->not->toContain('not compatible')
         ->and($provisioner->composerInstallCalled)->toBeFalse()
         ->and($provisioner->gitCommands)->not->toContain(['reset', '--hard', 'origin/main']);
 });

@@ -6,32 +6,6 @@
         $pendingDiff = $isProject ? ['added' => [], 'changed' => [], 'removed' => []] : $env->envVarPendingDiff();
         $hasPending = !$isProject && $env->getPendingEnvVarsDecrypted() !== null;
 
-        $chain = [['label' => 'Project', 'url' => route('sites.settings', $site->slug) . '#variables', 'here' => $isProject, 'shares' => true]];
-        if ($isProject) {
-            $chain[] = [
-                'label' => 'Parent environment',
-                'url' => null,
-                'here' => false,
-                'shares' => true,
-                'hint' => 'When an environment was created from another',
-            ];
-            $chain[] = ['label' => 'Each environment', 'url' => null, 'here' => false, 'shares' => true, 'hint' => 'Its own value wins'];
-        } else {
-            foreach ($env->ancestorChain() as $ancestor) {
-                $chain[] = [
-                    'label' => $ancestor->name,
-                    'url' => route('environments.env-vars', [$site->slug, $ancestor->slug]),
-                    'here' => false,
-                    'shares' => $ancestor->env_vars_inheritable,
-                    'hint' => $ancestor->env_vars_inheritable ? null : 'Keeps its variables to itself',
-                ];
-            }
-            $chain[] = ['label' => $env->name, 'url' => null, 'here' => true, 'shares' => true];
-        }
-
-        $legendFrom = $isProject ? null : collect($env->inheritableAncestors())->last()?->name ?? 'project';
-        $legendTo = $inheritors[0] ?? null;
-
         $exampleKey = $lockedLines[0]['key'] ?? ($inheritedRows[0]['key'] ?? 'STRIPE_SECRET_KEY');
     @endphp
 
@@ -106,64 +80,13 @@
         </section>
     @endif
 
-    <div class="grid gap-6 pb-24 lg:grid-cols-[minmax(0,1fr),340px]">
+    <div class="space-y-6 pb-24">
         @include('env-vars.partials.editor')
 
-        <aside class="min-w-0 space-y-5">
-            <x-card title="How inheritance works" subtitle="Later layers win when names match.">
-                <ol class="space-y-0">
-                    @foreach ($chain as $i => $step)
-                        <li class="relative flex gap-3 pb-4 last:pb-0">
-                            @if (!$loop->last)
-                                <span class="absolute left-[11px] top-6 h-[calc(100%-1rem)] w-px bg-slate-200" aria-hidden="true"></span>
-                            @endif
-                            <span
-                                class="relative z-10 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $step['here'] ? 'bg-purple-700 text-white' : ($step['shares'] ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-300 ring-1 ring-dashed ring-slate-200') }}">{{ $i + 1 }}</span>
-                            <div class="min-w-0 pt-0.5">
-                                <p
-                                    class="text-sm {{ $step['here'] ? 'font-semibold text-purple-800' : ($step['shares'] ? 'font-medium text-slate-800' : 'text-slate-400 line-through') }}">
-                                    @if ($step['url'] && !$step['here'])
-                                        <a href="{{ $step['url'] }}" class="hover:text-purple-700 hover:underline">{{ $step['label'] }}</a>
-                                    @else
-                                        {{ $step['label'] }}
-                                    @endif
-                                    @if ($step['here'])
-                                        <span class="ml-1 text-xs font-normal text-purple-600">you are here</span>
-                                    @endif
-                                </p>
-                                @if (!empty($step['hint']))
-                                    <p class="text-xs text-slate-500">{{ $step['hint'] }}</p>
-                                @endif
-                            </div>
-                        </li>
-                    @endforeach
-                </ol>
-            </x-card>
-
-            <x-card title="Flags in the editor">
-                <ul class="space-y-2.5 text-sm text-slate-600">
-                    @unless ($isProject)
-                        <li class="flex items-start gap-2">
-                            <span class="mt-0.5 shrink-0 rounded-full bg-purple-500/15 px-2 text-[11px] font-medium leading-5 text-purple-700">overrides
-                                {{ $legendFrom }}</span>
-                            <span>{{ $env->name }} sets its own value instead of the inherited one.</span>
-                        </li>
-                    @endunless
-                    @if ($legendTo)
-                        <li class="flex items-start gap-2">
-                            <span class="mt-0.5 shrink-0 rounded-full bg-slate-100 px-2 text-[11px] font-medium leading-5 text-slate-600">overridden in
-                                {{ $legendTo }}</span>
-                            <span>An environment that inherits this one has its own value.</span>
-                        </li>
-                    @endif
-                </ul>
-            </x-card>
-
-            <x-card title="Using them in Drupal" subtitle="Read a value in web/sites/default/settings.php.">
-                <pre class="overflow-x-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100" data-env-var-snippet><code>$settings['example'] =
+        <x-card title="Using them in Drupal" subtitle="Read a value in web/sites/default/settings.php.">
+            <pre class="overflow-x-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100" data-env-var-snippet><code>$settings['example'] =
   getenv('{{ $exampleKey }}');</code></pre>
-            </x-card>
-        </aside>
+        </x-card>
     </div>
 
     <div id="env-var-toast" class="fixed bottom-6 right-6 z-50 hidden rounded-lg bg-slate-900 px-4 py-2 text-sm text-white shadow-lg" role="status"

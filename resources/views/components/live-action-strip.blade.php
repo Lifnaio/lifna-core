@@ -53,13 +53,21 @@
                 'pending' => 'Setting up ' . $site->name . ' is queued',
                 default => 'Setting up ' . $site->name,
             }
-            : match ($action->status) {
-                'success' => 'Deployed to ' . $environmentName,
-                'failed' => 'Deployment to ' . $environmentName . ' failed',
-                'cancelled' => 'Deployment to ' . $environmentName . ' cancelled',
-                'pending' => 'Deployment to ' . $environmentName . ' queued',
-                default => $action->type === 'sync' ? 'Syncing ' . $environmentName : 'Deploying to ' . $environmentName,
-            };
+            : ($action->type === 'restart'
+                ? match ($action->status) {
+                    'success' => 'Restarted ' . $environmentName,
+                    'failed' => 'Restarting ' . $environmentName . ' failed',
+                    'cancelled' => 'Restarting ' . $environmentName . ' cancelled',
+                    'pending' => 'Restarting ' . $environmentName . ' is queued',
+                    default => 'Restarting ' . $environmentName,
+                }
+                : match ($action->status) {
+                    'success' => 'Deployed to ' . $environmentName,
+                    'failed' => 'Deployment to ' . $environmentName . ' failed',
+                    'cancelled' => 'Deployment to ' . $environmentName . ' cancelled',
+                    'pending' => 'Deployment to ' . $environmentName . ' queued',
+                    default => $action->type === 'sync' ? 'Syncing ' . $environmentName : 'Deploying to ' . $environmentName,
+                });
 @endphp
 <div data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}"
     class="rounded-xl border border-slate-200 bg-white p-5 shadow-md shadow-slate-200/70 sm:p-6" role="status" aria-live="polite" tabindex="-1">

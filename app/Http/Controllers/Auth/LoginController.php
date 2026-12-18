@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\CompromisedPasswordChecker;
+use App\Services\InteractiveLogin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -14,43 +16,32 @@ class LoginController extends Controller
         return view('auth.login');
     }
 
-    public function login(Request $request, CompromisedPasswordChecker $passwordChecker)
+    public function login(Request $request, CompromisedPasswordChecker $passwordChecker, InteractiveLogin $login)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required'],
         ]);
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
-            if (Auth::user()->isBlocked()) {
-                Auth::logout();
-
-                return back()->withErrors([
-                    'email' => 'This account has been blocked. Please contact Lifna support.',
-                ])->onlyInput('email');
-            }
-
-            $request->session()->regenerate();
-
-            $user = Auth::user();
-            if ($passwordChecker->isCompromised($credentials['password'])) {
-                $request->session()->put('password_change_required', true);
-                $request->session()->put('password_change_required_reason', 'compromised');
-                $request->session()->put('password_change_required_at', now()->toIso8601String());
-
-                return redirect()->route('account.password.required');
-            }
-
-            if ($user->isAdmin()) {
-                return redirect()->route('admin.dashboard');
-            }
-
-            return redirect()->intended(route('dashboard'));
+        // validate() rather than attempt() so nobody is signed in before the two-factor step.
+        if (! Auth::validate($credentials)) {
+            return back()->withErrors([
+                'email' => 'The provided credentials do not match our records.',
+            ])->onlyInput('email');
         }
 
-        return back()->withErrors([
-            'email' => 'The provided credentials do not match our records.',
-        ])->onlyInput('email');
+        $user = Auth::getLastAttempted();
+        abort_unless($user instanceof User, 500);
+
+        if ($user->isBlocked()) {
+            return back()->withErrors([
+                'email' => 'This account has been blocked. Please contact Lifna support.',
+            ])->onlyInput('email');
+        }
+
+        return $login->start($request, $user, $request->boolean('remember'), [
+            'password_compromised' => $passwordChecker->isCompromised($credentials['password']),
+        ]);
     }
 
     public function logout(Request $request)
