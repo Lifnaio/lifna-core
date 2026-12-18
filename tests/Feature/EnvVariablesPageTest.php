@@ -105,9 +105,21 @@ test('a parent that keeps its variables to itself is skipped in the editor', fun
 
     $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
         ->assertOk()
-        ->assertSee('Keeps its variables to itself')
         ->assertDontSee('From main')
         ->assertSee('From project');
+});
+
+test('the variables page drops the side column and shows the Drupal snippet under the editor', function (): void {
+    [$user, $site] = envVarsSite();
+
+    $html = (string) $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
+        ->assertOk()
+        ->assertDontSee('How inheritance works')
+        ->assertDontSee('Flags in the editor')
+        ->assertSee('Using them in Drupal')
+        ->getContent();
+
+    expect(strpos($html, 'data-env-form'))->toBeLessThan(strpos($html, 'data-env-var-snippet'));
 });
 
 test('manual deploy environments explain staging and offer apply for pending changes', function (): void {
