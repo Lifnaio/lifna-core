@@ -34,7 +34,8 @@ class RadarService
      */
     public function environments(Site $site): Collection
     {
-        return $site->environments()
+        return Environment::query()
+            ->where('site_id', $site->id)
             ->where('type', '!=', 'update')
             ->get()
             ->sortBy(fn (Environment $env): string => ($env->isProduction() ? '0' : ($env->isPreview() ? '2' : '1')) . $env->name)
@@ -62,7 +63,7 @@ class RadarService
                 ->keyBy('environment_id')
             : collect();
 
-        return $environments->map(function (Environment $env) use ($issueCounts, $trackPerformance): array {
+        return array_values($environments->map(function (Environment $env) use ($issueCounts, $trackPerformance): array {
             $counts = $issueCounts->get($env->id);
             $summary = $trackPerformance ? $this->performance->summary($env, self::SUMMARY_HOURS) : null;
 
@@ -74,7 +75,7 @@ class RadarService
                 'p95_ms' => $summary['p95_ms'] ?? null,
                 'error_rate' => $summary['error_rate'] ?? null,
             ];
-        })->all();
+        })->all());
     }
 
     /**
