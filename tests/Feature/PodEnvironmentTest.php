@@ -439,6 +439,49 @@ test('local git commands on a pod run in the checkout and a hard reset keeps the
         ->and($argvs[2][2])->toContain("docroot='/var/www/html/web'");
 });
 
+test('preparing runtime config on a pod writes lifna.settings.php and keeps the include', function (): void {
+    $env = podHostedEnvironment(envAttributes: ['drupal_docroot' => '/var/www/html/web'], capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    $result = app(SiteProvisioningService::class)->prepareRuntimeConfig($env);
+
+    $call = end($this->runner->calls);
+    expect($result)->toBe(['success' => true, 'output' => 'Drupal runtime config refreshed.', 'exit_code' => 0])
+        ->and($call['operation'])->toBe('environment.exec')
+        ->and($call['params']['argv'][0])->toBe('sh')
+        ->and($call['params']['argv'][2])->toContain('LIFNA_SETTINGS_INCLUDE')
+        ->and($call['params']['argv'][2])->toContain("cat > '/var/www/html/web/sites/default/lifna.settings.php'")
+        ->and($call['params']['stdin'])->toStartWith('<?php');
+});
+
+test('repairing runtime config on a pod refreshes the settings the same way', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->repairRuntimeConfig($env)['success'])->toBeTrue()
+        ->and(end($this->runner->calls)['params']['argv'][2])->toContain('lifna.settings.php');
+});
+
+test('runtime config on a pod reports a failed write without throwing', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 1, 'stdout' => '', 'stderr' => 'Permission denied']];
+
+    $result = app(SiteProvisioningService::class)->prepareRuntimeConfig($env);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('Permission denied');
+});
+
+test('runtime config on a pod whose agent cannot run commands is a warning, not an error', function (): void {
+    $env = podHostedEnvironment();
+
+    $result = app(SiteProvisioningService::class)->prepareRuntimeConfig($env);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('needs an agent update')
+        ->and($this->runner->calls)->toBe([]);
+});
+
 test('scrubbing git credentials on a pod has nothing to do', function (): void {
     $env = podHostedEnvironment();
 

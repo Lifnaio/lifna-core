@@ -321,15 +321,36 @@ class PodSiteProvisioningService extends SiteProvisioningService
         return $this->exec($env, ['sh', '-lc', 'rm -rf vendor && composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader'], ['COMPOSER_ALLOW_SUPERUSER' => '1'], timeout: 600);
     }
 
-    /** @return array<mixed> */
+    /** @return array{success: bool, output: string, exit_code: int} */
     public function prepareRuntimeConfig(Environment $env): array
     {
-        throw $this->unavailable('Runtime config');
+        $env = $env->fresh(['site']) ?? $env;
+        $docroot = $this->docrootOf($env);
+        $settings = escapeshellarg($docroot . '/sites/default/lifna.settings.php');
+        $configSync = escapeshellarg($docroot . '/../config/sync');
+        $compiledPhp = escapeshellarg($docroot . '/sites/default/files/php');
+        $script = self::UNLOCK_SITES_DEFAULT . "\n"
+            . RealSiteProvisioningService::lifnaSettingsIncludeScript($docroot) . "\n"
+            . "cat > {$settings} || exit 1\n"
+            . "mkdir -p {$configSync}\n"
+            . "rm -rf {$compiledPhp} /tmp/drupal* 2>/dev/null || true\n";
+
+        try {
+            $result = $this->exec($env, ['sh', '-c', $script], stdin: $this->settings->generate($env), timeout: 60);
+        } catch (ServerExecutionUnavailableException $e) {
+            // environment.ensure already wrote lifna.settings.php, so the deploy can carry on with it.
+            return ['success' => false, 'output' => $e->getMessage(), 'exit_code' => 1];
+        }
+
+        return $result['success']
+            ? ['success' => true, 'output' => 'Drupal runtime config refreshed.', 'exit_code' => 0]
+            : $result;
     }
 
+    // The runner image on a Pod owns its installer scripts, so a repair is the same refresh.
     public function repairRuntimeConfig(Environment $env): array
     {
-        throw $this->unavailable('Runtime repair');
+        return $this->prepareRuntimeConfig($env);
     }
 
     public function runBuildCommand(Environment $env, string $command): array
