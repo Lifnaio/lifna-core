@@ -821,11 +821,6 @@
                                     class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
                                 <span>Restart every provisioned environment on this site</span>
                             </label>
-                            <label class="block">
-                                <span class="block text-xs font-medium text-slate-600 mb-1">Type site slug to confirm</span>
-                                <input type="text" name="confirm_site_slug" placeholder="{{ $site->slug }}"
-                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">
-                            </label>
                             <x-button variant="primary" size="sm">Save site runtime</x-button>
                         </form>
                     </details>

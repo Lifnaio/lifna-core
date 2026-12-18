@@ -477,4 +477,23 @@ class Environment extends Model
 
         return $chain;
     }
+
+    /**
+     * An environment on a legacy version keeps it as a choice, so it can stay put while another environment tries a newer one.
+     *
+     * @return list<string>
+     */
+    public function phpVersionChoices(): array
+    {
+        return Site::phpVersionChoicesFor($this->phpVersion());
+    }
+
+    public function phpVersion(): string
+    {
+        $site = $this->site;
+
+        $version = $this->php_version ?: ($site instanceof Site ? $site->php_version : null);
+
+        return is_string($version) && $version !== '' ? $version : config()->string('lifna.default_php_version', '8.4');
+    }
 }

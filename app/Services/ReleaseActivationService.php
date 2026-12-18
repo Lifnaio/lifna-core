@@ -31,7 +31,7 @@ class ReleaseActivationService
         $target = $this->builder->resolveCommit($site, $commit !== null && preg_match('/^[0-9a-f]{40}$/i', $commit) === 1 ? $commit : $branch);
 
         $buildCommands = $env->resolvedBuildCommands();
-        $existing = $this->reusableRelease($site, $target, $env->type, $buildCommands);
+        $existing = $this->reusableRelease($site, $target, $env->type, $buildCommands, $env->phpVersion());
         if ($existing instanceof Release) {
             $log("Reusing release {$existing->uid} built from {$target}.");
 
@@ -39,7 +39,7 @@ class ReleaseActivationService
         }
 
         $log("Building release from {$target}...");
-        $release = $this->builder->build($site, $target, $branch, $env->type, buildCommands: $buildCommands);
+        $release = $this->builder->build($site, $target, $branch, $env->type, buildCommands: $buildCommands, phpVersion: $env->phpVersion());
         $log("Built release {$release->uid}.");
 
         return $release;
@@ -62,8 +62,8 @@ class ReleaseActivationService
         }
     }
 
-    /** A release is only reused when it was built the same way this environment would build it. */
-    private function reusableRelease(Site $site, string $commit, ?string $environmentType, ?string $buildCommands): ?Release
+    /** A release is only reused when it was built the same way, on the same PHP, as this environment would build it. */
+    private function reusableRelease(Site $site, string $commit, ?string $environmentType, ?string $buildCommands, string $phpVersion): ?Release
     {
         $fingerprint = $buildCommands === null ? null : 'sha256:' . hash('sha256', $buildCommands);
 
@@ -73,6 +73,7 @@ class ReleaseActivationService
             ->latest('id')
             ->get()
             ->first(fn (Release $release): bool => ($release->provenance['environment_type'] ?? null) === $environmentType
-                && ($release->provenance['build_commands'] ?? null) === $fingerprint);
+                && ($release->provenance['build_commands'] ?? null) === $fingerprint
+                && ($release->provenance['php_version'] ?? $site->php_version) === $phpVersion);
     }
 }

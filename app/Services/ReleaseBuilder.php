@@ -37,7 +37,7 @@ class ReleaseBuilder
     /**
      * @param  string|null  $buildCommands  An environment's customised build commands; null runs the default Composer install.
      */
-    public function build(Site $site, string $commit, ?string $ref = null, string $environmentType = 'production', ?Release $release = null, ?string $buildCommands = null): Release
+    public function build(Site $site, string $commit, ?string $ref = null, string $environmentType = 'production', ?Release $release = null, ?string $buildCommands = null, ?string $phpVersion = null): Release
     {
         $commit = strtolower(trim($commit));
         if (preg_match('/^[0-9a-f]{40}$/', $commit) !== 1) {
@@ -57,7 +57,8 @@ class ReleaseBuilder
 
         $token = $this->repositoryToken($site);
         $secrets = $token !== null ? [$token] : [];
-        $image = $this->imageFor($site);
+        $phpVersion = $this->phpVersionFor($site, $phpVersion);
+        $image = $this->imageFor($site, $phpVersion);
         $exportDir = $this->exportDirFor($release);
         $this->deadline = microtime(true) + config()->integer('lifna.releases.build.timeout_seconds', 1200);
         $validation = [];
@@ -103,7 +104,7 @@ class ReleaseBuilder
             $packaged->appendBuildLog('==> Published release ' . $packaged->uid);
             $packaged->update([
                 'build_finished_at' => now(),
-                'provenance' => [...($packaged->provenance ?? []), 'environment_type' => $environmentType],
+                'provenance' => [...($packaged->provenance ?? []), 'environment_type' => $environmentType, 'php_version' => $phpVersion],
             ]);
 
             return $packaged;
@@ -447,11 +448,17 @@ class ReleaseBuilder
         return $site->getGitTokenDecrypted() ?: null;
     }
 
-    private function imageFor(Site $site): string
+    private function phpVersionFor(Site $site, ?string $requested): string
     {
         $supported = config()->array('lifna.supported_php_versions', ['8.4']);
-        $default = config()->string('lifna.default_php_version', '8.4');
-        $version = in_array($site->php_version, $supported, true) ? (string) $site->php_version : $default;
+        $version = $requested ?: $site->php_version;
+
+        return in_array($version, $supported, true) ? (string) $version : config()->string('lifna.default_php_version', '8.4');
+    }
+
+    private function imageFor(Site $site, ?string $phpVersion = null): string
+    {
+        $version = $this->phpVersionFor($site, $phpVersion);
         $image = config()->array('lifna.docker.runner_images', [])[$version] ?? null;
 
         return is_string($image) && $image !== '' ? $image : config()->string('lifna.docker.runner_image', 'ghcr.io/lifnaio/drupal-runner:1.0');

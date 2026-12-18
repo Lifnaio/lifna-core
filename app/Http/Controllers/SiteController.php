@@ -713,7 +713,6 @@ class SiteController extends Controller
         $validated = $request->validate([
             'php_version' => ['required', Rule::in($site->phpVersionChoices())],
             'confirm_runtime_change' => ['accepted'],
-            'confirm_site_slug' => ['required', Rule::in([$site->slug])],
         ]);
 
         $site->update([

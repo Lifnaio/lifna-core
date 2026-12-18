@@ -19,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 
 class EnvironmentController extends Controller
 {
@@ -209,7 +210,7 @@ class EnvironmentController extends Controller
                 ->get()
                 ->reject(fn (Environment $candidate): bool => $this->wouldCreateParentCycle($env, $candidate))
                 ->values(),
-            'phpVersions' => $site->phpVersionChoices(),
+            'phpVersions' => $env->phpVersionChoices(),
         ]);
     }
 
@@ -717,6 +718,22 @@ class EnvironmentController extends Controller
         $env->update(['source_environment_id' => $source->id]);
 
         return back()->with('success', "{$env->name} now branches from {$source->name}.");
+    }
+
+    public function setPhpVersion(Request $request, string $slug, string $envSlug): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
+
+        $validated = $request->validate([
+            'php_version' => ['required', Rule::in($env->phpVersionChoices())],
+            'confirm_runtime_change' => ['accepted'],
+        ]);
+
+        $this->environmentService->changePhpVersion($env, $validated['php_version'], $request->user());
+
+        return back()->with('success', "{$env->name} now runs PHP {$validated['php_version']}.");
     }
 
     public function sync(Request $request, string $slug, string $envSlug)

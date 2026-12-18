@@ -560,12 +560,12 @@ test('runner images are published where pods can pull them', function (): void {
         ->and(config('lifna.docker.runner_image'))->toBe('ghcr.io/lifnaio/drupal-runner:1.0');
 });
 
-test('real provisioner selects runner images from site PHP runtime version', function (): void {
+test('real provisioner selects runner images from the environment PHP version', function (): void {
     $source = file_get_contents(app_path('Services/RealSiteProvisioningService.php'));
 
     expect($source)
         ->toContain('runnerImageFor')
-        ->toContain('$env->site?->php_version')
+        ->toContain('$env->phpVersion()')
         ->toContain("'LIFNA_PHP_VERSION' =>")
         ->not->toContain('LIFNA_SOLR_VERSION')
         ->not->toContain('solrImageFor')
