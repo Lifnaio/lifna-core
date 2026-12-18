@@ -147,6 +147,7 @@ class ClientTaskService
             'name' => $task->title,
             'slug' => $slug,
             'type' => 'preview',
+            'inherit_commands' => true,
             'branch' => $branch,
             'url' => $site->getPreviewUrl($branch),
             'status' => 'draft',
