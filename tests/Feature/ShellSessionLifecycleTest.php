@@ -84,7 +84,7 @@ test('cleanup preserves connected shells and unexpired attempts', function (bool
 })->with([true, false]);
 
 test('console start explains when the console is not set up on this install', function (): void {
-    config()->set('lifna.shell.token_secret', null);
+    config()->set('lifna.shell.token_secret');
 
     $this->actingAs($this->user)
         ->postJson(route('environments.shell-start', [$this->site->slug, $this->env->slug]))
@@ -96,7 +96,7 @@ test('console start explains when the console is not set up on this install', fu
 });
 
 test('console button is disabled when the console is not set up on this install', function (): void {
-    config()->set('lifna.shell.webhook_secret', null);
+    config()->set('lifna.shell.webhook_secret');
 
     $this->actingAs($this->user)
         ->get(route('environments.show', [$this->site->slug, $this->env->slug]))
