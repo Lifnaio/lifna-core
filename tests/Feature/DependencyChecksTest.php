@@ -145,7 +145,7 @@ test('JavaScript audit asks the npm registry and keeps only vulnerable installed
             'package' => 'lodash', 'version' => '4.17.20', 'severity' => 'high', 'advisory_id' => '1106913',
             'lockfiles' => ['web/themes/custom/acme/package-lock.json'],
         ]);
-    Http::assertSent(fn ($request) => $request['lodash'] === ['4.17.20', '4.17.21'] && $request['minimist'] === ['1.2.8']);
+    Http::assertSent(fn ($request): bool => $request['lodash'] === ['4.17.20', '4.17.21'] && $request['minimist'] === ['1.2.8']);
 });
 
 test('end-of-life status warns before and after the date', function (string $product, string $version, string $state): void {
@@ -261,7 +261,7 @@ test('the inventory script reads runtime versions and custom lockfiles but skips
     $process = new Process([PHP_BINARY, '-r', $script], $root);
     $process->run();
     $output = json_decode($process->getOutput(), true);
-    $lockfiles = json_decode(gzdecode(base64_decode($output['lockfiles'])), true);
+    $lockfiles = json_decode(gzdecode(base64_decode((string) $output['lockfiles'])), true);
 
     expect($output['php'])->toBe(PHP_VERSION)
         ->and($output['drupal'])->toBe('11.3.2')

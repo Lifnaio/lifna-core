@@ -43,7 +43,10 @@ class JavaScriptAuditService
             }
             foreach ($this->lookup($payload) as $name => $packageAdvisories) {
                 foreach (is_array($packageAdvisories) ? $packageAdvisories : [] as $advisory) {
-                    if (! is_array($advisory) || ! isset($versions[$name])) {
+                    if (! is_array($advisory)) {
+                        continue;
+                    }
+                    if (! isset($versions[$name])) {
                         continue;
                     }
                     $range = is_string($advisory['vulnerable_versions'] ?? null) ? $advisory['vulnerable_versions'] : '*';

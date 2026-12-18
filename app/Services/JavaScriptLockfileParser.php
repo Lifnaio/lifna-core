@@ -31,7 +31,13 @@ class JavaScriptLockfileParser
             foreach ($lock['packages'] as $key => $entry) {
                 $key = (string) $key;
                 $position = strrpos($key, 'node_modules/');
-                if ($position === false || ! is_array($entry) || ($entry['link'] ?? false) === true) {
+                if ($position === false) {
+                    continue;
+                }
+                if (! is_array($entry)) {
+                    continue;
+                }
+                if (($entry['link'] ?? false) === true) {
                     continue;
                 }
                 $name = is_string($entry['name'] ?? null) ? $entry['name'] : substr($key, $position + strlen('node_modules/'));
@@ -67,7 +73,10 @@ class JavaScriptLockfileParser
         $packages = [];
         $name = null;
         foreach (preg_split('/\R/', $contents) ?: [] as $line) {
-            if ($line === '' || str_starts_with($line, '#')) {
+            if ($line === '') {
+                continue;
+            }
+            if (str_starts_with($line, '#')) {
                 continue;
             }
             if (! str_starts_with($line, ' ')) {

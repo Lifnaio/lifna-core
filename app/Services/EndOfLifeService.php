@@ -36,7 +36,10 @@ class EndOfLifeService
             try {
                 $response = Http::timeout(15)->acceptJson()->get(rtrim(config()->string('lifna.dependency_checks.eol_api_url'), '/') . '/products/' . $slug);
                 $releases = $response->successful() ? $response->json('result.releases') : null;
-                if (! is_array($releases) || $releases === []) {
+                if (! is_array($releases)) {
+                    continue;
+                }
+                if ($releases === []) {
                     continue;
                 }
                 $cycles = [];
@@ -144,7 +147,7 @@ class EndOfLifeService
     {
         $parts = explode('.', $version);
         $exact = $product === 'node' ? $parts[0] : $parts[0] . (isset($parts[1]) ? '.' . $parts[1] : '');
-        $cycles = array_map('strval', $cycles);
+        $cycles = array_map(strval(...), $cycles);
         if (in_array($exact, $cycles, true)) {
             return $exact;
         }
