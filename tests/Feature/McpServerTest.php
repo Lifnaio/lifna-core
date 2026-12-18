@@ -353,7 +353,7 @@ test('drush only runs allowlisted commands with safe arguments', function (): vo
 
 test('drush refuses options that are not on the command allowlist', function (): void {
     [$token] = mcpAccess($this->user, $this->client, [McpGrant::SCOPE_READ, McpGrant::SCOPE_EXEC]);
-    $call = fn (string $command, array $args) => mcpCall($this, $token, 'drush', ['site' => 'acme', 'environment' => 'develop', 'command' => $command, 'args' => $args]);
+    $call = fn (string $command, array $args): array => mcpCall($this, $token, 'drush', ['site' => 'acme', 'environment' => 'develop', 'command' => $command, 'args' => $args]);
 
     foreach (['--include=/var/www/html/web/sites/default/files/x', '--config=web/sites/default/files', '--root=/tmp', '--alias-path=tmp', '-r', '--debug'] as $arg) {
         $result = $call('status', [$arg]);

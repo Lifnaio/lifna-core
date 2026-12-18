@@ -2616,7 +2616,10 @@ SH,
         $args = ['--security-opt', 'no-new-privileges', '--pids-limit', (string) config()->integer('lifna.docker.environment_pids', 2048)];
         $memory = config('lifna.docker.environment_memory');
         if (is_string($memory) && $memory !== '') {
-            array_push($args, '--memory', $memory, '--memory-swap', $memory);
+            $args[] = '--memory';
+            $args[] = $memory;
+            $args[] = '--memory-swap';
+            $args[] = $memory;
         }
 
         return $args;
