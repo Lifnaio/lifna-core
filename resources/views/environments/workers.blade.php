@@ -2,7 +2,8 @@
     @php
         $continuous = $workers->reject(fn($worker) => $worker->isSchedule());
         $schedules = $workers->filter(fn($worker) => $worker->isSchedule());
-        $openNew = old('form_id') === 'new' || ($workers->isEmpty() && $canEdit);
+        $openNew = $canEdit && old('form_id') === 'new';
+        $addButton = 'inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-800';
     @endphp
 
     <x-page-header title="Settings" icon="lucide:sliders-horizontal" :breadcrumbs="[
@@ -34,12 +35,23 @@
                     <p class="mt-1 max-w-3xl text-sm text-slate-500">Each process runs in its own container next to {{ $env->name }}, with the same code,
                         database and variables. Lifna restarts it whenever it stops and after every deploy.</p>
                 </div>
-                <x-usage-meter label="Processes" :used="$processesInUse" :quota="$processLimit" unit="" :decimals="0" class="w-full shrink-0 sm:w-56" />
+                <div class="flex w-full shrink-0 items-center gap-3 sm:w-auto">
+                    <x-usage-meter label="Processes" :used="$processesInUse" :quota="$processLimit" unit="" :decimals="0" class="w-full sm:w-56" />
+                    @if ($canEdit && $continuous->isNotEmpty())
+                        <button type="button" data-worker-new-open data-type="queue" class="{{ $addButton }}">
+                            <iconify-icon icon="lucide:plus" class="text-base"></iconify-icon> Add
+                        </button>
+                    @endif
+                </div>
             </div>
 
             @if ($continuous->isEmpty())
-                <p class="mt-5 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">No background workers yet.
-                    Add a queue worker to process Drupal queues continuously instead of only during cron.</p>
+                <div class="mt-5 flex flex-col items-center gap-3 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                    <p>No background workers yet. A queue worker processes Drupal queues as items arrive instead of only during cron.</p>
+                    @if ($canEdit)
+                        <x-button type="button" size="sm" icon="lucide:plus" data-worker-new-open data-type="queue">Add a worker</x-button>
+                    @endif
+                </div>
             @else
                 <ul class="mt-5 divide-y divide-slate-100 rounded-lg border border-slate-200">
                     @foreach ($continuous as $worker)
@@ -50,20 +62,32 @@
         </x-card>
 
         <x-card>
-            <div>
-                <h2 class="text-base font-semibold text-slate-900">Scheduled jobs</h2>
-                <p class="mt-1 max-w-3xl text-sm text-slate-500">Commands that run inside the {{ $env->name }} container on a cron schedule. A run that is
-                    still going when the next one is due is not started twice.</p>
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Scheduled jobs</h2>
+                    <p class="mt-1 max-w-3xl text-sm text-slate-500">Commands that run inside the {{ $env->name }} container on a cron schedule. A run that is
+                        still going when the next one is due is not started twice.</p>
+                </div>
+                @if ($canEdit && $schedules->isNotEmpty())
+                    <button type="button" data-worker-new-open data-type="schedule" class="{{ $addButton }} self-start">
+                        <iconify-icon icon="lucide:plus" class="text-base"></iconify-icon> Add
+                    </button>
+                @endif
             </div>
 
             @if ($schedules->isEmpty())
-                <p class="mt-5 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-                    No scheduled jobs yet.
-                    @if ($env->isProduction())
-                        Lifna runs <code class="rounded bg-slate-100 px-1 font-mono text-xs">drush cron</code> on {{ $env->name }} every 15 minutes until
-                        you add a job that does.
+                <div class="mt-5 flex flex-col items-center gap-3 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                    <p>
+                        No scheduled jobs yet.
+                        @if ($env->isProduction())
+                            Lifna runs <code class="rounded bg-slate-100 px-1 font-mono text-xs">drush cron</code> on {{ $env->name }} every 15 minutes until
+                            you add a job that does.
+                        @endif
+                    </p>
+                    @if ($canEdit)
+                        <x-button type="button" size="sm" icon="lucide:plus" data-worker-new-open data-type="schedule">Add a scheduled job</x-button>
                     @endif
-                </p>
+                </div>
             @else
                 <ul class="mt-5 divide-y divide-slate-100 rounded-lg border border-slate-200">
                     @foreach ($schedules as $worker)
@@ -72,27 +96,6 @@
                 </ul>
             @endif
         </x-card>
-
-        @if ($canEdit)
-            <x-card>
-                <details class="group" data-worker-new {{ $openNew ? 'open' : '' }}>
-                    <summary class="flex cursor-pointer list-none items-center justify-between gap-3">
-                        <span>
-                            <span class="block text-base font-semibold text-slate-900">Add a worker or scheduled job</span>
-                            <span class="mt-1 block text-sm text-slate-500">Choose what it does, then check the command preview before you add it.</span>
-                        </span>
-                        <span
-                            class="inline-flex items-center gap-1.5 rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white shadow-sm group-open:hidden">
-                            <iconify-icon icon="lucide:plus" class="text-base"></iconify-icon> New
-                        </span>
-                        <iconify-icon icon="lucide:chevron-up" class="hidden text-lg text-slate-400 group-open:block"></iconify-icon>
-                    </summary>
-                    <div class="mt-5">
-                        @include('environments.partials.worker-form', ['worker' => null])
-                    </div>
-                </details>
-            </x-card>
-        @endif
 
         <x-card title="How workers run">
             <ul class="grid gap-3 text-sm text-slate-600 sm:grid-cols-2">
@@ -114,6 +117,10 @@
             </ul>
         </x-card>
     </div>
+
+    @if ($canEdit)
+        @include('environments.partials.worker-new-dialog')
+    @endif
 
     @vite('resources/js/worker-form.js')
     @include('environments.partials.settings-close')

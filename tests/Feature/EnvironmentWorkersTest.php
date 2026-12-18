@@ -121,7 +121,7 @@ test('environment settings link to its workers', function (): void {
         ->assertSee('data-settings-page="workers"', false);
 });
 
-test('the workers page starts empty with the add form open', function (): void {
+test('the empty workers page offers add buttons that open the add dialog', function (): void {
     [$user, $site, $env] = workersSite();
 
     $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
@@ -129,7 +129,70 @@ test('the workers page starts empty with the add form open', function (): void {
         ->assertSee('No background workers yet.')
         ->assertSee('No scheduled jobs yet.')
         ->assertSee('every 15 minutes until')
-        ->assertSee('data-worker-new open', false);
+        ->assertSee('Add a worker')
+        ->assertSee('Add a scheduled job')
+        ->assertSee('data-worker-new-open', false)
+        ->assertSee('data-type="queue"', false)
+        ->assertSee('data-type="schedule"', false)
+        ->assertSee('data-open-on-load="false"', false)
+        ->assertSee('Recommended for Drupal')
+        ->assertSee(EnvironmentWorker::DRUPAL_QUEUES_COMMAND, false);
+});
+
+test('the add dialog reopens when the new worker form has errors', function (): void {
+    [$user, $site, $env] = workersSite();
+
+    $this->actingAs($user)
+        ->from(route('environments.workers', [$site->slug, $env->slug]))
+        ->post(route('environments.workers.store', [$site->slug, $env->slug]), ['form_id' => 'new', 'type' => 'queue'])
+        ->assertSessionHasErrors(['name', 'queues']);
+
+    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
+        ->assertSee('data-open-on-load="true"', false);
+});
+
+test('the Drupal defaults can each be added in one click and then show as added', function (): void {
+    [$user, $site, $env] = workersSite();
+    $provisioner = workerRecordingProvisioner();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    foreach (EnvironmentWorker::drupalDefaults() as $key => $default) {
+        $this->actingAs($user)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
+            'form_id' => "default-{$key}",
+            'name' => $default['name'],
+            'type' => $default['type'],
+            'command' => $default['command'],
+            'schedule' => $default['schedule'],
+            'sleep' => $default['sleep'],
+            'processes' => 1,
+            'enabled' => '1',
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+    }
+
+    $cron = $env->workers()->where('type', 'schedule')->sole();
+    $queues = $env->workers()->where('type', 'custom')->sole();
+
+    expect($cron->runsDrupalCron())->toBeTrue()
+        ->and($cron->schedule)->toBe('*/15 * * * *')
+        ->and($queues->commandLine())->toBe('drush queue:list --field=queue | xargs -r -n1 drush queue:run --time-limit=60')
+        ->and($queues->processes)->toBe(1)
+        ->and($provisioner->syncs)->toBe(['sync'])
+        ->and(EnvironmentWorker::hasDrupalDefault('cron', $env->workers()->get()))->toBeTrue()
+        ->and(EnvironmentWorker::hasDrupalDefault('queues', $env->workers()->get()))->toBeTrue();
+
+    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertDontSee('value="default-cron"', false)
+        ->assertDontSee('value="default-queues"', false)
+        ->assertSee('data-type="queue"', false);
+});
+
+test('a Drupal default counts as added when the site already does the same thing its own way', function (): void {
+    expect(EnvironmentWorker::hasDrupalDefault('cron', [EnvironmentWorker::factory()->schedule('0 * * * *', 'vendor/bin/drush core:cron')->make()]))->toBeTrue()
+        ->and(EnvironmentWorker::hasDrupalDefault('cron', [EnvironmentWorker::factory()->custom('drush cron')->make()]))->toBeFalse()
+        ->and(EnvironmentWorker::hasDrupalDefault('queues', [EnvironmentWorker::factory()->make()]))->toBeTrue()
+        ->and(EnvironmentWorker::hasDrupalDefault('queues', [EnvironmentWorker::factory()->custom('drush search-api:index')->make()]))->toBeFalse()
+        ->and(EnvironmentWorker::hasDrupalDefault('queues', []))->toBeFalse();
 });
 
 test('adding a queue worker stores it, records the change and starts it', function (): void {

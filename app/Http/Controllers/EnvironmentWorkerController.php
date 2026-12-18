@@ -32,6 +32,9 @@ class EnvironmentWorkerController extends Controller
             'canEdit' => $request->user()?->can('update', $site) ?? false,
             'onPod' => $env->server !== null && ! $env->server->isLocal(),
             'processLimit' => EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT,
+            'drupalDefaults' => collect(EnvironmentWorker::drupalDefaults())
+                ->map(fn (array $default, string $key): array => $default + ['added' => EnvironmentWorker::hasDrupalDefault($key, $workers)])
+                ->all(),
             'processesInUse' => array_sum($workers->filter(fn (EnvironmentWorker $worker): bool => $worker->enabled && $worker->isContinuous())->map(fn (EnvironmentWorker $worker): int => $worker->processes)->all()),
         ]);
     }
