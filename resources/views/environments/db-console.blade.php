@@ -27,6 +27,8 @@
                 @endif
             </div>
 
+            @include('environments.partials.tabs', ['current' => 'database'])
+
             @include('environments.partials.db-console-content', compact('site', 'env'))
         </div>
     </x-app-layout>

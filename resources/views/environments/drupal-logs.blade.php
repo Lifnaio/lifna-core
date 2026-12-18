@@ -24,6 +24,8 @@
                 </div>
             </div>
 
+            @include('environments.partials.tabs', ['current' => 'logs'])
+
             <div class="bg-white rounded-xl border border-slate-200 p-5">
                 @include('environments.partials.drupal-logs-content', compact('site', 'env', 'result', 'entries', 'groups', 'installPending'))
             </div>
