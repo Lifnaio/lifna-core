@@ -234,6 +234,8 @@ web_environment:
   - LIFNA_VISITOR_STRIPE_PRICE_ID=
   - LIFNA_LOCAL_DOCKER=true
   - LIFNA_DOCKER_NETWORK=lifna-net
+  - LIFNA_DOCKER_ENVIRONMENT_MEMORY=2g
+  - LIFNA_DOCKER_ENVIRONMENT_PIDS=2048
   - LIFNA_RUNNER_IMAGE=ghcr.io/lifnaio/drupal-runner:1.0
   - LIFNA_RUNNER_IMAGE_8_3=ghcr.io/lifnaio/drupal-runner:8.3
   - LIFNA_RUNNER_IMAGE_8_4=ghcr.io/lifnaio/drupal-runner:8.4
@@ -253,6 +255,10 @@ web_environment:
   - LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY=256Mb
   - LIFNA_MEILISEARCH_PRICE=1000
   - LIFNA_MEILISEARCH_STRIPE_PRICE_ID=
+  - LIFNA_RABBITMQ_IMAGE=rabbitmq:4.4-alpine
+  - LIFNA_RABBITMQ_MEMORY=512m
+  - LIFNA_RABBITMQ_PRICE=1000
+  - LIFNA_RABBITMQ_STRIPE_PRICE_ID=
   # Shell broker — DDEV exposes container 9223 → host https port 9223 (see web_extra_exposed_ports).
   # The browser connects directly to the broker on the host; Laravel and the broker
   # share these secrets via the same env. Both safe to commit (dev-only values).

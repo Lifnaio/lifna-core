@@ -53,7 +53,7 @@ https://project.lifna.io</code></pre>
         ['lucide:git-branch', 'Environments', 'Work with production, development, and preview environments.', route('docs.setting-up-a-site') . '#use-preview-environments'],
         ['lucide:key-round', 'Environment variables', 'Add shared and environment-specific secrets safely.', route('docs.setting-up-a-site') . '#add-environment-variables'],
         ['lucide:mail', 'Email delivery', 'Use the Lifna relay with Drupal, or bring your own SMTP provider when needed.', route('docs.setting-up-a-site') . '#set-up-email-delivery'],
-        ['lucide:shield-check', 'Access controls', 'Configure Redis, Meilisearch, search visibility, and IP restrictions.', route('docs.setting-up-a-site') . '#configure-site-services'],
+        ['lucide:shield-check', 'Access controls', 'Configure Redis, Meilisearch, RabbitMQ, search visibility, and IP restrictions.', route('docs.setting-up-a-site') . '#configure-site-services'],
         ['lucide:globe', 'Go live', 'Add DNS, warm certificates, and check launch readiness.', route('docs.setting-up-a-site') . '#go-live'],
     ] as [$icon, $title, $copy, $href])
                     <a href="{{ $href }}"

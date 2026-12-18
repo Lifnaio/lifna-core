@@ -266,7 +266,7 @@ test('pause, resume and delete use the matching pod operations', function (): vo
         ->and($provisioner->deleteEnvironment($env))->toBeTrue();
 
     expect(array_column($this->runner->calls, 'operation'))->toBe(['environment.stop', 'environment.health', 'environment.start', 'resources.remove'])
-        ->and($this->runner->calls[3]['params']['volumes'])->toBe(['lifna-acme-main-1-data', "lifna-acme-main-{$env->site_id}-meilisearch-data", 'lifna-acme-main-1-git'])
+        ->and($this->runner->calls[3]['params']['volumes'])->toBe(['lifna-acme-main-1-data', "lifna-acme-main-{$env->site_id}-meilisearch-data", "lifna-acme-main-{$env->site_id}-rabbitmq-data", 'lifna-acme-main-1-git'])
         ->and($env->fresh()->status)->toBe('deleting');
 });
 

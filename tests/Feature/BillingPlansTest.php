@@ -161,6 +161,7 @@ test('billing plans command creates missing monthly prices and reuses ones strip
     config()->set('lifna.storage.stripe_price_id');
     config()->set('lifna.visitors.stripe_price_id', 'price_visitors');
     config()->set('lifna.meilisearch.stripe_price_id', 'price_search');
+    config()->set('lifna.rabbitmq.stripe_price_id', 'price_queues');
     config()->set('lifna.agency_seat_stripe_price_id', 'price_seat');
     config()->set('lifna.bunny.overage_stripe_price_id');
     config()->set('lifna.base_price_pence', 2500);
