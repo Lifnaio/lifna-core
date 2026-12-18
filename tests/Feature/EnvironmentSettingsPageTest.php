@@ -108,13 +108,17 @@ test('PHP can be changed from environment settings without leaving the page', fu
     $this->actingAs($user)->get($settings)
         ->assertOk()
         ->assertSee('action="' . route('sites.runtime', $site->slug) . '"', false)
+        ->assertSee('role="group" aria-label="PHP version"', false)
+        ->assertSee('aria-pressed="true"', false)
+        ->assertSee('<input type="hidden" name="php_version" value="8.5">', false)
+        ->assertDontSee('<input type="hidden" name="php_version" value="8.4">', false)
+        ->assertDontSee('name="confirm_site_slug"', false)
         ->assertDontSee(route('sites.settings', $site->slug) . '#runtime', false);
 
     $this->actingAs($user)->from($settings)
         ->post(route('sites.runtime', $site->slug), [
             'php_version' => '8.4',
             'confirm_runtime_change' => '1',
-            'confirm_site_slug' => $site->slug,
         ])
         ->assertRedirect($settings);
 });

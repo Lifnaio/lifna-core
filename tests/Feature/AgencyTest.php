@@ -154,7 +154,6 @@ test('agency site manager can manage sites but not team members', function (): v
         ->post(route('sites.runtime', $site->slug), [
             'php_version' => '8.4',
             'confirm_runtime_change' => '1',
-            'confirm_site_slug' => $site->slug,
         ])
         ->assertRedirect();
 

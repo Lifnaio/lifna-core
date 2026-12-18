@@ -82,12 +82,11 @@ test('site runtime changes require confirmation and apply to every environment',
 
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
         'php_version' => '8.5',
-    ])->assertSessionHasErrors(['confirm_runtime_change', 'confirm_site_slug']);
+    ])->assertSessionHasErrors(['confirm_runtime_change']);
 
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
         'php_version' => '8.5',
         'confirm_runtime_change' => '1',
-        'confirm_site_slug' => $site->slug,
     ])->assertRedirect();
 
     expect($site->fresh()->php_version)->toBe('8.5');
@@ -121,7 +120,6 @@ test('site runtime restart records provisioner failure reason', function (): voi
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
         'php_version' => '8.5',
         'confirm_runtime_change' => '1',
-        'confirm_site_slug' => $site->slug,
     ])->assertRedirect();
 
     $action = $site->actions()->where('type', 'restart')->where('environment_id', $env->id)->latest('id')->first();
@@ -152,13 +150,11 @@ test('sites already on PHP 8.3 keep it but cannot switch back once upgraded', fu
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
         'php_version' => '8.3',
         'confirm_runtime_change' => '1',
-        'confirm_site_slug' => $site->slug,
     ])->assertSessionHasNoErrors();
 
     $this->actingAs($user)->post(route('sites.runtime', $newer->slug), [
         'php_version' => '8.3',
         'confirm_runtime_change' => '1',
-        'confirm_site_slug' => $newer->slug,
     ])->assertSessionHasErrors(['php_version']);
 
     expect($site->fresh()->php_version)->toBe('8.3')

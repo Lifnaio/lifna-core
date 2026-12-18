@@ -2,7 +2,6 @@
     @php
         $isManualDeploy = $env->isManualDeploy();
         $isProduction = $env->isProduction();
-        $phpVersion = $env->php_version ?: $site->php_version;
         $phpEndsSoon = in_array($site->php_version, config('lifna.legacy_php_versions', []), true);
         $hasCustomDomain = filled($env->custom_domain);
         $dnsTone = ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$env->domain_status] ?? 'neutral';
@@ -91,56 +90,49 @@
             </div>
         </x-card>
 
-        <x-card id="runtime" title="PHP version" subtitle="Shared by every environment on this site, so they all run the same PHP." padding="p-0">
-            <div class="border-t border-slate-100" data-setting="php-version">
-                <div class="{{ $row }}">
-                    <div class="{{ $rowControl }} sm:justify-start">
-                        <x-badge tone="purple">PHP {{ $phpVersion }}</x-badge>
-                        @if ($phpEndsSoon)
-                            <x-badge tone="warning" icon="lucide:clock">Ends soon</x-badge>
-                        @endif
+        <x-card id="runtime" title="Runtime" subtitle="Shared by every environment on this site, so they all run the same PHP." padding="p-0">
+            <div class="border-t border-slate-100">
+                <div class="{{ $row }}" data-setting="php-version">
+                    <div class="{{ $rowText }}">
+                        <h3 class="{{ $rowLabel }}">
+                            PHP version
+                            @if ($phpEndsSoon)
+                                <x-badge tone="warning" icon="lucide:clock">Ends soon</x-badge>
+                            @endif
+                        </h3>
+                        <p class="{{ $rowHelp }}">Switching restarts every environment on this site.</p>
+                        @error('php_version')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div class="{{ $rowControl }}">
+                        <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="PHP version">
+                            @foreach ($phpVersions as $version)
+                                @php($isCurrentPhp = $version === $site->php_version)
+                                <button type="button" aria-pressed="{{ $isCurrentPhp ? 'true' : 'false' }}"
+                                    class="{{ $segment }} {{ $isCurrentPhp ? $segmentOn : $segmentOff }}" @disabled(!$canEdit || $isCurrentPhp)
+                                    @unless ($isCurrentPhp) onclick="openConfirmModal('confirm-php-{{ str_replace('.', '-', $version) }}')" @endunless>
+                                    PHP {{ $version }}
+                                </button>
+                            @endforeach
+                        </div>
                     </div>
                 </div>
-                @if ($canEdit)
-                    <details class="border-t border-slate-100" @if ($errors->hasAny(['php_version', 'confirm_runtime_change', 'confirm_site_slug'])) open @endif>
-                        <summary class="cursor-pointer px-5 py-3 text-sm font-semibold text-purple-700 hover:text-purple-900">Change PHP version</summary>
-                        <form method="POST" action="{{ route('sites.runtime', $site->slug) }}"
-                            class="space-y-4 border-t border-slate-100 bg-slate-50 px-5 py-4">
-                            @csrf
-                            <div>
-                                <label for="php-version" class="mb-1 block text-xs font-medium text-slate-600">PHP version</label>
-                                <select id="php-version" name="php_version" class="{{ $select }}">
-                                    @foreach ($phpVersions as $version)
-                                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}</option>
-                                    @endforeach
-                                </select>
-                                @error('php_version')
-                                    <span class="mt-1 block text-xs text-red-600">{{ $message }}</span>
-                                @enderror
-                            </div>
-                            <label class="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-                                <input type="checkbox" name="confirm_runtime_change" value="1"
-                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                <span>Restart every environment on this site</span>
-                            </label>
-                            @error('confirm_runtime_change')
-                                <span class="block text-xs text-red-600">{{ $message }}</span>
-                            @enderror
-                            <div>
-                                <label for="confirm-site-slug" class="mb-1 block text-xs font-medium text-slate-600">Type <code
-                                        class="font-mono">{{ $site->slug }}</code> to confirm</label>
-                                <input id="confirm-site-slug" type="text" name="confirm_site_slug" placeholder="{{ $site->slug }}"
-                                    class="{{ $select }} font-mono">
-                                @error('confirm_site_slug')
-                                    <span class="mt-1 block text-xs text-red-600">{{ $message }}</span>
-                                @enderror
-                            </div>
-                            <x-button variant="primary" size="sm">Save PHP version</x-button>
-                        </form>
-                    </details>
-                @endif
             </div>
         </x-card>
+        @if ($canEdit)
+            @foreach ($phpVersions as $version)
+                @continue($version === $site->php_version)
+                <x-confirm-modal :id="'confirm-php-' . str_replace('.', '-', $version)" :title="'Switch to PHP ' . $version . '?'"
+                    :message="'Every environment on this site restarts on the new version. Check your modules support it first.' . ($phpEndsSoon ? ' You can\'t switch back to PHP ' . $site->php_version . ' afterwards.' : '')"
+                    :confirmLabel="'Switch to PHP ' . $version" confirmTone="warning" :action="route('sites.runtime', $site->slug)">
+                    <x-slot:form>
+                        <input type="hidden" name="php_version" value="{{ $version }}">
+                        <input type="hidden" name="confirm_runtime_change" value="1">
+                    </x-slot:form>
+                </x-confirm-modal>
+            @endforeach
+        @endif
 
         @unless ($isProduction)
             <x-card id="custom-domain" class="scroll-mt-6" title="Domain" :subtitle="'How people reach ' . $env->name . '.'" padding="p-0">
