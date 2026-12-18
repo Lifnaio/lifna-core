@@ -20,7 +20,11 @@ class RadarService
 
     public function enabled(): bool
     {
-        return config()->boolean('lifna.error_tracking.enabled') || $this->performance->enabled();
+        if (config()->boolean('lifna.error_tracking.enabled')) {
+            return true;
+        }
+
+        return $this->performance->enabled();
     }
 
     /**
