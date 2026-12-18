@@ -6,7 +6,11 @@
 <x-app-layout title="Radar — {{ $site->name }}" :currentSite="$site">
     <div class="max-w-5xl mx-auto space-y-6">
         <x-page-header title="Radar" subtitle="Errors, response times and logs for every environment of {{ $site->name }}." icon="lucide:radar"
-            :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Radar']]" />
+            :breadcrumbs="[
+                ['label' => 'Sites', 'url' => route('sites.index')],
+                ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+                ['label' => 'Radar'],
+            ]" />
 
         @if ($env === null)
             <x-card>
@@ -124,7 +128,8 @@
                                 @foreach (array_slice($performance['slowest'], 0, 5) as $route)
                                     <li class="flex items-center justify-between gap-4 py-2">
                                         <span class="min-w-0 truncate">
-                                            <span class="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">{{ $route['method'] }}</span>
+                                            <span
+                                                class="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">{{ $route['method'] }}</span>
                                             <span class="font-mono text-slate-900">{{ $route['path'] }}</span>
                                         </span>
                                         <span class="shrink-0 font-semibold tabular-nums text-slate-900">{{ $fmt($route['avg_ms']) }}</span>
@@ -142,8 +147,10 @@
                 </x-slot:actions>
                 <p class="text-sm text-slate-600">
                     Want logs and traces in your own tools?
-                    <a href="{{ route('sites.settings', $site->slug) }}#logs" class="font-medium text-purple-700 hover:text-purple-900">Ship logs to Logz.io</a>
-                    or <a href="{{ route('sites.settings', $site->slug) }}#performance" class="font-medium text-purple-700 hover:text-purple-900">connect New Relic</a>.
+                    <a href="{{ route('sites.settings', $site->slug) }}#logs" class="font-medium text-purple-700 hover:text-purple-900">Ship logs to
+                        Logz.io</a>
+                    or <a href="{{ route('sites.settings', $site->slug) }}#performance" class="font-medium text-purple-700 hover:text-purple-900">connect New
+                        Relic</a>.
                 </p>
             </x-card>
         @endif
