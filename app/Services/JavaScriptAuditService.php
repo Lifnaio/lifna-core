@@ -57,8 +57,8 @@ class JavaScriptAuditService
                         $advisories[] = [
                             'package' => (string) $name,
                             'version' => (string) $version,
-                            'advisory_id' => (string) ($advisory['id'] ?? ''),
-                            'title' => mb_substr((string) ($advisory['title'] ?? 'Security advisory'), 0, 500),
+                            'advisory_id' => is_scalar($advisory['id'] ?? null) ? (string) $advisory['id'] : '',
+                            'title' => is_string($advisory['title'] ?? null) ? mb_substr($advisory['title'], 0, 500) : 'Security advisory',
                             'severity' => $this->severity($advisory['severity'] ?? null),
                             'vulnerable_versions' => $range,
                             'url' => is_string($advisory['url'] ?? null) ? $advisory['url'] : null,
@@ -111,11 +111,17 @@ class JavaScriptAuditService
     private function lookup(array $payload): array
     {
         $response = Http::timeout(30)->acceptJson()->post(config()->string('lifna.dependency_checks.npm_audit_url'), $payload);
-        if (! $response->successful() || ! is_array($response->json())) {
+        $body = $response->json();
+        if (! $response->successful() || ! is_array($body)) {
             throw new RuntimeException('The npm advisory database did not answer (HTTP ' . $response->status() . ').');
         }
 
-        return $response->json();
+        $advisories = [];
+        foreach ($body as $name => $list) {
+            $advisories[(string) $name] = $list;
+        }
+
+        return $advisories;
     }
 
     private function severity(mixed $severity): string

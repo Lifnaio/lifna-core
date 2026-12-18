@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Environment;
+use App\Models\Site;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -24,7 +25,7 @@ class EndOfLifeService
     {
         $cached = Cache::get(self::CACHE_KEY);
 
-        return is_array($cached) && $cached !== [] ? $cached : $this->bundled();
+        return is_array($cached) && $cached !== [] ? $this->normalise($cached) : $this->bundled();
     }
 
     /** Pulls fresh dates from endoflife.date; a product it cannot fetch keeps its last known dates. */
@@ -110,8 +111,10 @@ class EndOfLifeService
      */
     public function forEnvironment(Environment $environment): array
     {
-        $detected = is_array($environment->runtime_versions) ? $environment->runtime_versions : [];
+        $detected = $environment->getAttribute('runtime_versions');
+        $detected = is_array($detected) ? $detected : [];
         $site = $environment->site;
+        $site = $site instanceof Site ? $site : null;
         $string = fn (mixed $value): ?string => is_string($value) && $value !== '' ? $value : null;
 
         $php = $string($detected['php'] ?? null);
@@ -166,13 +169,24 @@ class EndOfLifeService
     private function bundled(): array
     {
         $data = json_decode((string) file_get_contents(resource_path('data/end-of-life.json')), true);
-        if (! is_array($data)) {
-            return [];
+
+        return is_array($data) ? $this->normalise($data) : [];
+    }
+
+    /**
+     * @param  array<mixed>  $data
+     * @return array<string, array<string, array{eol: string|null}>>
+     */
+    private function normalise(array $data): array
+    {
+        $catalog = [];
+        foreach ($data as $product => $cycles) {
+            foreach (is_array($cycles) ? $cycles : [] as $cycle => $dates) {
+                $eol = is_array($dates) ? $dates['eol'] ?? null : null;
+                $catalog[(string) $product][(string) $cycle] = ['eol' => is_string($eol) ? $eol : null];
+            }
         }
 
-        return array_map(
-            fn (array $cycles): array => array_map(fn (array $dates): array => ['eol' => $dates['eol'] ?? null], $cycles),
-            $data,
-        );
+        return $catalog;
     }
 }
