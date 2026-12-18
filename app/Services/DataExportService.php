@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ServerExecutionUnavailableException;
 use App\Jobs\PrepareDataExportJob;
 use App\Models\DataExportRequest;
 use App\Models\Environment;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -43,7 +45,7 @@ class DataExportService
             try {
                 PrepareDataExportJob::dispatch($request->id)->onQueue('default')->afterCommit();
             } catch (\Throwable $exception) {
-                $request->update(['status' => 'failed', 'stage' => 'failed']);
+                $request->update(['status' => 'failed', 'stage' => 'failed', 'failure_reason' => 'The export could not be queued. Try again in a few minutes.']);
                 throw $exception;
             }
         } else {
@@ -70,8 +72,9 @@ class DataExportService
             $this->processExport($request, $site, $env);
         } catch (\Throwable $e) {
             $this->cleanupIncomplete($request);
-            $request->update(['status' => 'failed', 'stage' => 'failed']);
-            app(ActionRecorder::class)->start('audit', $request->site()->first(), $request->environment()->first(), $request->user()->first(), 'Data export failed')->fail('Export failed.');
+            $reason = $this->failureReason($e);
+            $request->update(['status' => 'failed', 'stage' => 'failed', 'failure_reason' => $reason]);
+            app(ActionRecorder::class)->start('audit', $request->site()->first(), $request->environment()->first(), $request->user()->first(), 'Data export failed')->fail('Export failed: ' . $reason);
             Log::error('Export failed', ['request_id' => $request->id, 'error' => $e->getMessage()]);
 
             return;
@@ -109,7 +112,7 @@ class DataExportService
             if ($type !== null) {
                 $result = $this->provisioner->streamExportComponent($env, $type, $writer->push(...));
                 if (! $result['success']) {
-                    throw new \RuntimeException('Could not prepare export component.');
+                    throw $this->componentFailure($type, $result);
                 }
                 $writer->finish();
             } else {
@@ -132,6 +135,24 @@ class DataExportService
             'download_token' => bin2hex(random_bytes(32)),
             'encrypted_key' => $request->encrypted_key,
         ]);
+    }
+
+    /** @param  array<mixed>  $result */
+    private function componentFailure(string $type, array $result): \RuntimeException
+    {
+        $output = trim((string) ($result['output'] ?? ''));
+
+        return new \RuntimeException("Could not export the {$type}" . ($output === '' ? '.' : ': ' . $output));
+    }
+
+    private function failureReason(\Throwable $e): string
+    {
+        // Only messages Lifna writes itself are shown. Subclasses of RuntimeException (PDO, HTTP
+        // clients, Symfony) can carry hostnames, SQL or credentials, so they get a generic reason.
+        $own = $e::class === \RuntimeException::class || $e instanceof ServerExecutionUnavailableException;
+        $message = $own ? trim($e->getMessage()) : '';
+
+        return $message === '' ? 'Lifna hit an unexpected error while preparing the export.' : Str::limit($message, 1000);
     }
 
     public function cleanupIncomplete(DataExportRequest $request): void
@@ -167,7 +188,7 @@ class DataExportService
                         $partWriter->push($chunk);
                     });
                     if (! $result['success']) {
-                        throw new \RuntimeException('Could not prepare export component.');
+                        throw $this->componentFailure($type, $result);
                     }
                     $partWriter->finish();
                 } finally {
@@ -1032,7 +1053,7 @@ MD;
                 $claimed = DataExportRequest::whereKey($req->id)
                     ->whereIn('status', ['pending', 'processing'])
                     ->where('updated_at', '<', $staleBefore)
-                    ->update(['status' => 'failed', 'stage' => 'failed']);
+                    ->update(['status' => 'failed', 'stage' => 'failed', 'failure_reason' => 'The export took longer than two hours and was stopped.']);
                 if (! $claimed) {
                     return;
                 }

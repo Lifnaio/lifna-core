@@ -566,7 +566,50 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function streamExportComponent(Environment $env, string $type, callable $consumer): array
     {
-        throw $this->unavailable('Exports');
+        $kind = match ($type) {
+            'database' => 'db',
+            'files' => 'files',
+            default => throw $this->unavailable('Exporting code'),
+        };
+        if (($blocker = app(PodBackupService::class)->blockerFor($env)) !== null) {
+            throw new ServerExecutionUnavailableException("Exports on Pods are cut from a fresh backup, and backups can't run: {$blocker}");
+        }
+
+        // A Pod can't stream a dump back to Core, so the export is cut from a fresh backup the
+        // Pod seals and uploads, and that backup is thrown away once the export has it.
+        $backups = app(BackupService::class);
+        $snapshot = $backups->createExportSnapshot($this->siteOf($env), $env);
+        try {
+            if ($snapshot->status !== 'complete') {
+                return ['success' => false, 'output' => 'The backup this export is cut from failed: ' . trim((string) $snapshot->notes), 'exit_code' => 1];
+            }
+            $archive = $backups->materializeForRestore($snapshot, $kind);
+            try {
+                $input = fopen($archive['path'], 'rb');
+                if ($input === false) {
+                    return ['success' => false, 'output' => 'Could not read the backup this export is cut from.', 'exit_code' => 1];
+                }
+                try {
+                    while (! feof($input)) {
+                        $chunk = fread($input, 1024 * 1024);
+                        if ($chunk === false) {
+                            return ['success' => false, 'output' => 'Could not read the backup this export is cut from.', 'exit_code' => 1];
+                        }
+                        if ($chunk !== '') {
+                            $consumer($chunk);
+                        }
+                    }
+                } finally {
+                    fclose($input);
+                }
+            } finally {
+                $backups->releaseMaterializedArchive($archive);
+            }
+        } finally {
+            $backups->discardBackup($snapshot);
+        }
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
     }
 
     /** @return array<mixed> */

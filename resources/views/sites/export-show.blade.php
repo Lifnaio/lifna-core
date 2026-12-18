@@ -1,7 +1,9 @@
 @php
     $inProgress = in_array($export->status, ['pending', 'processing'], true);
     $tone = $export->status === 'ready' ? 'success' : ($inProgress ? 'info' : ($export->status === 'failed' ? 'danger' : 'neutral'));
-    $icon = $export->status === 'ready' ? 'lucide:check-circle-2' : ($inProgress ? 'lucide:loader-2' : 'lucide:circle');
+    $failed = $export->status === 'failed';
+    $icon = $export->status === 'ready' ? 'lucide:check-circle-2' : ($inProgress ? 'lucide:loader-2' : ($failed ? 'lucide:circle-x' : 'lucide:circle'));
+    $failureReason = $export->failure_reason ?: 'No reason was recorded for this export. Try again, and contact support if it keeps failing.';
     $typeLabel =
         [
             'site_db' => 'Database only',
@@ -16,10 +18,10 @@
 
     <div class="max-w-xl">
         <x-card>
-            <div class="flex items-center gap-3 mb-4">
+            <div class="flex items-start gap-3 mb-4">
                 <div data-export-icon-container
-                    class="w-10 h-10 rounded-full flex items-center justify-center
-                    {{ $export->status === 'ready' ? 'bg-emerald-100 text-emerald-600' : ($inProgress ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500') }}">
+                    class="w-10 h-10 flex-shrink-0 rounded-full flex items-center justify-center
+                    {{ $export->status === 'ready' ? 'bg-emerald-100 text-emerald-600' : ($inProgress ? 'bg-blue-100 text-blue-600' : ($failed ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500')) }}">
                     <iconify-icon data-export-icon icon="{{ $icon }}" class="text-xl {{ $inProgress ? 'animate-spin' : '' }}"></iconify-icon>
                 </div>
                 <div>
@@ -31,6 +33,9 @@
                         <h3 class="text-base font-semibold text-slate-900" data-export-status role="status">
                             {{ $export->status === 'pending' ? 'Export queued' : 'Preparing export…' }}</h3>
                         <p class="text-xs text-slate-500" data-export-hint>This page updates automatically.</p>
+                    @elseif ($failed)
+                        <h3 class="text-base font-semibold text-slate-900">Export failed</h3>
+                        <p class="text-sm text-slate-600 break-words" data-export-failure>{{ $failureReason }}</p>
                     @else
                         <h3 class="text-base font-semibold text-slate-900">Export {{ $export->status }}</h3>
                     @endif
@@ -92,13 +97,21 @@
                                 }
                                 status.textContent = data.status === 'ready' ? 'Export ready' : `Export ${data.status}`;
                                 const icon = document.querySelector('[data-export-icon]');
-                                icon.setAttribute('icon', data.status === 'ready' ? 'lucide:check-circle-2' : 'lucide:circle');
+                                icon.setAttribute('icon', data.status === 'ready' ? 'lucide:check-circle-2' : (data.status === 'failed' ? 'lucide:circle-x' : 'lucide:circle'));
                                 icon.classList.remove('animate-spin');
                                 const iconContainer = document.querySelector('[data-export-icon-container]');
                                 iconContainer.classList.remove('bg-blue-100', 'text-blue-600', 'bg-slate-100', 'text-slate-500');
                                 iconContainer.classList.add(...(data.status === 'ready' ? ['bg-emerald-100', 'text-emerald-600'] : ['bg-red-100', 'text-red-700']));
-                                document.querySelector('[data-export-hint]').textContent = data.status === 'ready' ?
-                                    'Download links are valid for 10 minutes; reopen this page for a new link.' : 'Return to export history for details.';
+                                const hint = document.querySelector('[data-export-hint]');
+                                if (data.status === 'ready') {
+                                    hint.textContent = 'Download links are valid for 10 minutes; reopen this page for a new link.';
+                                } else {
+                                    hint.textContent = data.failure_reason || @json($failureReason);
+                                    hint.classList.replace('text-xs', 'text-sm');
+                                    hint.classList.replace('text-slate-500', 'text-slate-600');
+                                    hint.classList.add('break-words');
+                                    hint.setAttribute('data-export-failure', '');
+                                }
                                 if (data.download_url) {
                                     const link = document.createElement('a');
                                     link.href = data.download_url;

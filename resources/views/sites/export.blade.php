@@ -3,7 +3,8 @@
     $supportsLocalDevKit = $site->usesMariadb();
     $expiryHours = (int) config('lifna.export_expiry_hours', 168);
     $expiryLabel = $expiryHours % 24 === 0 ? trans_choice(':count day|:count days', $expiryHours / 24) : trans_choice(':count hour|:count hours', $expiryHours);
-    $selectedType = old('type', $supportsLocalDevKit ? 'local_dev_kit' : 'full_site');
+    $codeExportsUnavailable ??= false;
+    $selectedType = old('type', $codeExportsUnavailable ? 'site_db' : ($supportsLocalDevKit ? 'local_dev_kit' : 'full_site'));
     $exportTypes = [
         'local_dev_kit' => [
             'label' => 'Lifna local dev kit',
@@ -61,7 +62,8 @@
                         <div class="grid gap-3 sm:grid-cols-2">
                             @foreach ($exportTypes as $value => $type)
                                 @php
-                                    $disabled = $value === 'local_dev_kit' && !$supportsLocalDevKit;
+                                    $needsCode = !in_array($value, ['site_db', 'site_files'], true);
+                                    $disabled = ($value === 'local_dev_kit' && !$supportsLocalDevKit) || ($codeExportsUnavailable && $needsCode);
                                 @endphp
                                 <label
                                     class="{{ $loop->first ? 'sm:col-span-2' : '' }} {{ $disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer' }} relative block"
@@ -77,7 +79,9 @@
                                             <span class="flex flex-wrap items-center gap-2">
                                                 <span class="text-sm font-semibold text-slate-900">{{ $type['label'] }}</span>
                                                 <span class="font-mono text-[11px] text-slate-400">{{ $type['format'] }}</span>
-                                                @if ($value === 'local_dev_kit')
+                                                @if ($codeExportsUnavailable && $needsCode)
+                                                    <x-badge class="!px-2 !py-0.5" tone="neutral">Not on Pods yet</x-badge>
+                                                @elseif ($value === 'local_dev_kit')
                                                     <x-badge class="!px-2 !py-0.5"
                                                         tone="purple">{{ $disabled ? 'Requires MariaDB' : 'Recommended' }}</x-badge>
                                                 @endif
@@ -263,6 +267,9 @@
                                 <td class="whitespace-nowrap px-5 py-3 text-right tabular-nums">{{ $export->formattedFileSize() ?? '—' }}</td>
                                 <td class="px-5 py-3">
                                     <x-badge :tone="$export->statusTone()" :pulse="$inProgress">{{ ucfirst($export->displayStatus()) }}</x-badge>
+                                    @if ($export->status === 'failed' && $export->failure_reason)
+                                        <p class="mt-1 max-w-xs break-words text-xs text-red-700" data-export-failure>{{ $export->failure_reason }}</p>
+                                    @endif
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-3" title="{{ $export->expires_at?->format('d M Y H:i') }}">
                                     @if (!$export->expires_at)

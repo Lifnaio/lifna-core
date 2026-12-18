@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DataExportRequest;
 use App\Models\Site;
 use App\Services\DataExportService;
+use App\Services\PodBackupService;
 use Illuminate\Http\Request;
 
 class DataExportController extends Controller
@@ -39,7 +40,12 @@ class DataExportController extends Controller
             ->with(['user', 'environment'])
             ->latest()->paginate(15);
 
-        return view('sites.export', ['site' => $site, 'selectedEnvironment' => $selectedEnvironment, 'exports' => $exports]);
+        return view('sites.export', [
+            'site' => $site,
+            'selectedEnvironment' => $selectedEnvironment,
+            'exports' => $exports,
+            'codeExportsUnavailable' => $selectedEnvironment && app(PodBackupService::class)->handles($selectedEnvironment),
+        ]);
     }
 
     public function store(Request $request, string $slug)
@@ -57,6 +63,9 @@ class DataExportController extends Controller
         if ($validated['type'] === 'local_dev_kit' && ! $site->usesMariadb()) {
             return back()->withErrors(['type' => 'The local development kit requires a MariaDB site.'])->withInput();
         }
+        if ($validated['type'] !== 'site_db' && $validated['type'] !== 'site_files' && app(PodBackupService::class)->handles($env)) {
+            return back()->withErrors(['type' => 'Environments on Pods can export the database or uploaded files for now. Code exports are coming later.'])->withInput();
+        }
         $export = $this->exportService->createExport($request->user(), $site, $env, $validated['type']);
 
         return redirect()->route('exports.show', $export->id)
@@ -71,6 +80,7 @@ class DataExportController extends Controller
             return response()->json([
                 'status' => $export->isExpired() ? 'expired' : $export->status,
                 'stage' => $export->stage,
+                'failure_reason' => $export->status === 'failed' ? $export->failure_reason : null,
                 'download_url' => $export->isReady() ? $export->downloadUrl() : null,
             ])->header('Cache-Control', 'private, no-store');
         }

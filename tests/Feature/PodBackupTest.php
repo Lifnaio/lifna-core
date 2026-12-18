@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\ServerExecutionUnavailableException;
 use App\Jobs\CreateBackupJob;
 use App\Jobs\RestoreBackupJob;
 use App\Models\Backup;
+use App\Models\DataExportRequest;
 use App\Models\Environment;
 use App\Models\PodJob;
 use App\Models\Server;
@@ -13,14 +15,19 @@ use App\Models\User;
 use App\Services\BackupArchiveCryptor;
 use App\Services\BackupService;
 use App\Services\BackupTransferUrls;
+use App\Services\DataExportService;
+use App\Services\EncryptedExportStream;
 use App\Services\MockSiteProvisioningService;
 use App\Services\PodBackupService;
 use App\Services\PodJobRunner;
 use App\Services\PodJobService;
 use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /** Seals like the Pod agent does (lifna-pod internal/sealed), so Core's reader is tested against it. */
 function podSeal(string $plain, int $backupId): string
@@ -283,4 +290,92 @@ test('presigned transfer urls name the bucket object and carry no credentials be
         ->and($upload['url'])->toContain('X-Amz-Signature=')
         ->and($upload['url'])->not->toContain('not-in-the-url')
         ->and($download['url'])->not->toBe($upload['url']);
+});
+
+test('a database export from a pod is cut from a fresh backup that is discarded afterwards', function (): void {
+    Queue::fake();
+    $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $env = podSiteEnvironment();
+    $user = User::factory()->create();
+    $env->site->update(['user_id' => $user->id]);
+
+    try {
+        $export = app(DataExportService::class)->createExport($user, $env->site, $env, 'site_db', queue: false);
+
+        expect($export->status)->toBe('ready')
+            ->and($export->failure_reason)->toBeNull();
+        $input = fopen($export->file_path, 'rb');
+        $output = fopen('php://memory', 'w+b');
+        app(EncryptedExportStream::class)->decrypt($input, $output, $export->getExportKeyDecrypted());
+        rewind($output);
+        expect(gzdecode((string) stream_get_contents($output)))->toBe('SQLite format 3 rows');
+        fclose($input);
+        fclose($output);
+
+        $snapshot = Backup::withTrashed()->where('type', 'export')->sole();
+        expect($snapshot->trashed())->toBeTrue()
+            ->and($this->pod->calls[0]['operation'])->toBe('environment.backup');
+        Storage::disk('s3')->assertMissing($snapshot->offsite_paths['db']);
+        Storage::disk('s3')->assertMissing($snapshot->offsite_paths['files']);
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+});
+
+test('a pod export that cannot take its backup fails with the reason', function (): void {
+    Queue::fake();
+    Notification::fake();
+    $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $env = podSiteEnvironment();
+    $user = User::factory()->create();
+    $env->site->update(['user_id' => $user->id]);
+    $this->pod->failWith = 'container lifna-acme-main is not running';
+
+    try {
+        $export = app(DataExportService::class)->createExport($user, $env->site, $env, 'site_files', queue: false);
+
+        expect($export->status)->toBe('failed')
+            ->and($export->failure_reason)->toContain('container lifna-acme-main is not running');
+        Notification::assertNothingSent();
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+});
+
+test('a pod export says plainly when the agent cannot take backups', function (): void {
+    Queue::fake();
+    $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $env = podSiteEnvironment(['environment.drush@1']);
+    $user = User::factory()->create();
+    $env->site->update(['user_id' => $user->id]);
+
+    try {
+        $export = app(DataExportService::class)->createExport($user, $env->site, $env, 'site_db', queue: false);
+
+        expect($export->status)->toBe('failed')
+            ->and($export->failure_reason)->toContain('older agent without backups')
+            ->and($this->pod->calls)->toBe([]);
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+});
+
+test('code exports are refused up front for pod environments', function (): void {
+    $env = podSiteEnvironment();
+    $user = User::factory()->create();
+    $env->site->update(['user_id' => $user->id]);
+
+    $this->actingAs($user)->get(route('exports.create', $env->site->slug))
+        ->assertOk()
+        ->assertSee('Not on Pods yet');
+    $this->actingAs($user)
+        ->post(route('exports.store', $env->site->slug), ['environment_id' => $env->id, 'type' => 'full_site', 'gdpr_acknowledged' => '1'])
+        ->assertSessionHasErrors('type');
+
+    expect(DataExportRequest::count())->toBe(0)
+        ->and(fn () => app(SiteProvisioningService::class)->streamExportComponent($env, 'code', fn (): null => null))
+        ->toThrow(ServerExecutionUnavailableException::class, 'Exporting code is not available');
 });
