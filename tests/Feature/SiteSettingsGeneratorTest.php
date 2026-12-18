@@ -30,7 +30,6 @@ test('omits redis block when disabled', function (): void {
 });
 
 test('emits runtime essentials for restored settings files', function (): void {
-    config()->set('app.key', 'base64:test-key');
 
     $site = Site::factory()->create([
         'slug' => 'acme',
@@ -53,7 +52,6 @@ test('emits runtime essentials for restored settings files', function (): void {
 });
 
 test('runtime essentials repair blank imported hash salts', function (): void {
-    config()->set('app.key', 'base64:test-key');
 
     $site = Site::factory()->create([
         'slug' => 'canvas',
@@ -273,7 +271,6 @@ test('site access control settings are emitted', function (): void {
 
 test('bunny cdn purge settings are emitted for tenant integration', function (): void {
     config()->set('app.url', 'https://app.lifna.test');
-    config()->set('app.key', 'base64:test-key');
 
     $site = Site::factory()->create([
         'bunny_cdn_enabled' => true,

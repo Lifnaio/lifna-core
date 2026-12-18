@@ -34,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'feature' => App\Http\Middleware\EnsureFeatureEnabled::class,
             'not_blocked' => App\Http\Middleware\EnsureUserIsNotBlocked::class,
             'password.safe' => App\Http\Middleware\EnsureCompromisedPasswordIsChanged::class,
+            'two_factor' => App\Http\Middleware\EnsureTwoFactorIsEnabled::class,
             'github.webhook' => App\Http\Middleware\VerifyGitHubWebhookSignature::class,
             'shell.webhook' => App\Http\Middleware\VerifyShellWebhookSignature::class,
             'cli.token' => App\Http\Middleware\AuthenticateCliToken::class,

@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\GitHubService;
+use App\Services\InteractiveLogin;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -31,7 +31,7 @@ class GitHubController extends Controller
         return redirect()->away($this->github->authorizationUrl($state));
     }
 
-    public function callback(Request $request)
+    public function callback(Request $request, InteractiveLogin $login)
     {
         $returnTo = $this->returnRoute($request->session()->pull('github_oauth_return_to'), $request->user());
         $errorRoute = $request->user() ? $returnTo : 'login';
@@ -91,11 +91,10 @@ class GitHubController extends Controller
 
         $this->connectUser($user, $githubUser, $tokens);
 
-        Auth::login($user);
-        $request->session()->regenerate();
-
-        return redirect()->route($returnTo)
-            ->with('success', $user->wasRecentlyCreated ? 'Lifna account created with GitHub.' : 'Signed in with GitHub.');
+        return $login->start($request, $user, options: [
+            'redirect_route' => $returnTo,
+            'success' => $user->wasRecentlyCreated ? 'Lifna account created with GitHub.' : 'Signed in with GitHub.',
+        ]);
     }
 
     public function disconnect(Request $request)

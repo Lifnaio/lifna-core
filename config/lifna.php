@@ -88,6 +88,10 @@ return [
         'enabled' => (bool) env('LIFNA_PERFORMANCE_ENABLED', false),
         'retention_days' => (int) env('LIFNA_PERFORMANCE_RETENTION_DAYS', 30),
     ],
+    // Everyone must set up an authenticator app before they can use Lifna.
+    'two_factor' => [
+        'required' => (bool) env('LIFNA_TWO_FACTOR_REQUIRED', true),
+    ],
     'admin' => [
         'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
         'password' => env('ADMIN_PASSWORD'),

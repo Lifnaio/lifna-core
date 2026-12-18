@@ -29,6 +29,7 @@ class User extends Authenticatable
 
     protected $hidden = [
         'password', 'remember_token', 'github_token', 'github_refresh_token',
+        'two_factor_secret', 'two_factor_recovery_codes',
     ];
 
     #[\Override]
@@ -45,6 +46,7 @@ class User extends Authenticatable
             'management_fee_minimum_pence' => 'integer',
             'github_connected_at' => 'datetime',
             'github_token_expires_at' => 'datetime',
+            'two_factor_confirmed_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -179,6 +181,53 @@ class User extends Authenticatable
         } catch (\Exception) {
             return null;
         }
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && filled($this->getTwoFactorSecretDecrypted());
+    }
+
+    public function setTwoFactorSecretAttribute(?string $value): void
+    {
+        $this->attributes['two_factor_secret'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getTwoFactorSecretDecrypted(): ?string
+    {
+        $payload = $this->attributes['two_factor_secret'] ?? null;
+        if (! is_string($payload) || $payload === '') {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($payload);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    /** @param list<string>|null $codes */
+    public function setTwoFactorRecoveryCodesAttribute(?array $codes): void
+    {
+        $this->attributes['two_factor_recovery_codes'] = $codes === null ? null : Crypt::encryptString(json_encode(array_values($codes), JSON_THROW_ON_ERROR));
+    }
+
+    /** @return list<string> */
+    public function getTwoFactorRecoveryCodesDecrypted(): array
+    {
+        $payload = $this->attributes['two_factor_recovery_codes'] ?? null;
+        if (! is_string($payload) || $payload === '') {
+            return [];
+        }
+
+        try {
+            $codes = json_decode(Crypt::decryptString($payload), true, flags: JSON_THROW_ON_ERROR);
+        } catch (\Exception) {
+            return [];
+        }
+
+        return is_array($codes) ? array_values(array_filter($codes, is_string(...))) : [];
     }
 
     public function setGithubRefreshTokenAttribute(?string $value): void

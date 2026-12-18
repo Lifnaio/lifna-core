@@ -96,7 +96,7 @@ test('github callback signs in an existing user with the same verified email', f
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
-    $user = User::factory()->create([
+    $user = User::factory()->withoutTwoFactor()->create([
         'email' => 'mona@example.com',
         'github_id' => null,
     ]);
@@ -158,7 +158,7 @@ test('github callback signs in an existing github-linked user when emails are un
     config()->set('lifna.github.client_id', 'client-id');
     config()->set('lifna.github.client_secret', 'client-secret');
 
-    $user = User::factory()->create([
+    $user = User::factory()->withoutTwoFactor()->create([
         'email' => 'mona@example.com',
         'github_id' => '12345',
         'github_username' => 'octocat',

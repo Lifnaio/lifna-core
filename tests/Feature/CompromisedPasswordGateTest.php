@@ -20,7 +20,7 @@ function fakeCompromisedPasswordChecker(array $compromisedPasswords): void
 test('login with a compromised password forces an in-app password change', function (): void {
     fakeCompromisedPasswordChecker(['current-password']);
 
-    $user = User::factory()->create([
+    $user = User::factory()->withoutTwoFactor()->create([
         'email' => 'jane@example.com',
         'password' => Hash::make('current-password'),
     ]);
