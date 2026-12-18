@@ -351,6 +351,21 @@ test('drush only runs allowlisted commands with safe arguments', function (): vo
         ->and($cron['content'][0]['text'])->toContain('mcp:write');
 });
 
+test('drush refuses options that are not on the command allowlist', function (): void {
+    [$token] = mcpAccess($this->user, $this->client, [McpGrant::SCOPE_READ, McpGrant::SCOPE_EXEC]);
+    $call = fn (string $command, array $args) => mcpCall($this, $token, 'drush', ['site' => 'acme', 'environment' => 'develop', 'command' => $command, 'args' => $args]);
+
+    foreach (['--include=/var/www/html/web/sites/default/files/x', '--config=web/sites/default/files', '--root=/tmp', '--alias-path=tmp', '-r', '--debug'] as $arg) {
+        $result = $call('status', [$arg]);
+        expect($result['isError'])->toBeTrue()
+            ->and($result['content'][0]['text'])->toContain('does not accept');
+    }
+
+    expect($call('watchdog:show', ['--count=20', '--severity=Error'])['isError'])->toBeFalse()
+        ->and($call('status', ['--format=json'])['isError'])->toBeFalse()
+        ->and(Action::where('type', 'drush')->count())->toBe(2);
+});
+
 test('tool calls are rate limited per connection', function (): void {
     config()->set('lifna.mcp.reads_per_minute', 2);
     [$token] = mcpAccess($this->user, $this->client);
