@@ -3,7 +3,8 @@
         $continuous = $workers->reject(fn($worker) => $worker->isSchedule());
         $schedules = $workers->filter(fn($worker) => $worker->isSchedule());
         $openNew = $canEdit && old('form_id') === 'new';
-        $addButton = 'inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-800';
+        $addButton =
+            'inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-800';
     @endphp
 
     <x-page-header title="Settings" icon="lucide:sliders-horizontal" :breadcrumbs="[
@@ -46,7 +47,8 @@
             </div>
 
             @if ($continuous->isEmpty())
-                <div class="mt-5 flex flex-col items-center gap-3 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                <div
+                    class="mt-5 flex flex-col items-center gap-3 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
                     <p>No background workers yet. A queue worker processes Drupal queues as items arrive instead of only during cron.</p>
                     @if ($canEdit)
                         <x-button type="button" size="sm" icon="lucide:plus" data-worker-new-open data-type="queue">Add a worker</x-button>
@@ -65,7 +67,8 @@
             <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                     <h2 class="text-base font-semibold text-slate-900">Scheduled jobs</h2>
-                    <p class="mt-1 max-w-3xl text-sm text-slate-500">Commands that run inside the {{ $env->name }} container on a cron schedule. A run that is
+                    <p class="mt-1 max-w-3xl text-sm text-slate-500">Commands that run inside the {{ $env->name }} container on a cron schedule. A run that
+                        is
                         still going when the next one is due is not started twice.</p>
                 </div>
                 @if ($canEdit && $schedules->isNotEmpty())
@@ -76,7 +79,8 @@
             </div>
 
             @if ($schedules->isEmpty())
-                <div class="mt-5 flex flex-col items-center gap-3 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                <div
+                    class="mt-5 flex flex-col items-center gap-3 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
                     <p>
                         No scheduled jobs yet.
                         @if ($env->isProduction())

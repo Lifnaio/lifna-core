@@ -6,8 +6,7 @@
                 <h2 id="worker-new-title" class="text-base font-semibold text-slate-900">Add a worker or scheduled job</h2>
                 <p class="mt-1 text-sm text-slate-500">Start from what Drupal needs, or set up your own.</p>
             </div>
-            <button type="button" data-worker-dialog-close aria-label="Close"
-                class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+            <button type="button" data-worker-dialog-close aria-label="Close" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
                 <iconify-icon icon="lucide:x" class="text-lg"></iconify-icon>
             </button>
         </div>
