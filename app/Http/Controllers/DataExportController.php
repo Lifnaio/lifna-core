@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DataExportRequest;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\DataExportService;
 use App\Services\PodBackupService;
@@ -44,7 +45,7 @@ class DataExportController extends Controller
             'site' => $site,
             'selectedEnvironment' => $selectedEnvironment,
             'exports' => $exports,
-            'codeExportsUnavailable' => $selectedEnvironment && app(PodBackupService::class)->handles($selectedEnvironment),
+            'codeExportsUnavailable' => $selectedEnvironment instanceof Environment && app(PodBackupService::class)->handles($selectedEnvironment),
         ]);
     }
 
@@ -63,7 +64,7 @@ class DataExportController extends Controller
         if ($validated['type'] === 'local_dev_kit' && ! $site->usesMariadb()) {
             return back()->withErrors(['type' => 'The local development kit requires a MariaDB site.'])->withInput();
         }
-        if ($validated['type'] !== 'site_db' && $validated['type'] !== 'site_files' && app(PodBackupService::class)->handles($env)) {
+        if ($env instanceof Environment && $validated['type'] !== 'site_db' && $validated['type'] !== 'site_files' && app(PodBackupService::class)->handles($env)) {
             return back()->withErrors(['type' => 'Environments on Pods can export the database or uploaded files for now. Code exports are coming later.'])->withInput();
         }
         $export = $this->exportService->createExport($request->user(), $site, $env, $validated['type']);
