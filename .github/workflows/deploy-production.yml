@@ -688,6 +688,10 @@ jobs:
 
             trap - EXIT
 
+            echo "==> Moving each shared-host site onto its own Docker network"
+            php artisan lifna:isolate-site-networks \
+              || echo "WARNING: some sites are still on the shared network; see output above. Retry with php artisan lifna:isolate-site-networks."
+
             # The runner image was rebuilt above, but tenants keep the old one until
             # their container is recreated. This runs after the rollback trap is
             # cleared so one tenant failing to come back never rolls back the app.
