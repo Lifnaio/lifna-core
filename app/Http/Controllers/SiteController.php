@@ -735,8 +735,7 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'],
         ]);
 
-        $provisioner = app(SiteProvisioningService::class);
-        $recorder = app(\App\Services\ActionRecorder::class);
+        $environments = app(\App\Services\EnvironmentService::class);
 
         foreach ($site->environments()->get() as $env) {
             if (! $env instanceof Environment) {
@@ -751,29 +750,10 @@ class SiteController extends Controller
                 continue;
             }
 
-            $action = $recorder->start('restart', $site, $env, $request->user(), "Restart {$env->name} with site runtime");
-            try {
-                $env->refresh();
-                $ok = $provisioner->createEnvironment($site, $env);
-                $env->refresh();
-                if (! $ok) {
-                    $action->fail($env->health_message ?: 'Container restart failed after runtime change.');
-
-                    continue;
-                }
-
-                $env->update(['status' => 'active', 'health_message' => null]);
-                $action->succeed("Restarted {$env->name} with PHP {$validated['php_version']}.");
-            } catch (\Throwable $e) {
-                $action->fail("Runtime restart failed: {$e->getMessage()}");
-            }
+            $environments->queueRestart($env, $request->user(), "Restart {$env->name} with site runtime", "Restarted {$env->name} with PHP {$validated['php_version']}.", 'Container restart failed after runtime change.');
         }
 
-        if (! $site->environments()->where('status', 'failed')->exists()) {
-            $site->update(['status' => 'active']);
-        }
-
-        return back()->with('success', 'Site runtime saved and provisioned environments restarted where possible.');
+        return back()->with('success', 'Site runtime saved. Provisioned environments are restarting.');
     }
 
     public function updateBuildSteps(Request $request, string $slug, SiteBuildStepService $buildSteps): RedirectResponse
@@ -837,7 +817,7 @@ class SiteController extends Controller
 
         $this->restartAllEnvs($site, 'site access settings change');
 
-        return back()->with('success', 'Site access settings saved and env containers restarted to apply.');
+        return back()->with('success', 'Site access settings saved. Environments are restarting to apply them.');
     }
 
     private function parseIpAllowlist(string $value): array
