@@ -20,7 +20,7 @@ class EnvironmentService
      */
     public function changePhpVersion(Environment $env, string $version, ?User $user): void
     {
-        $site = $env->site;
+        $site = Site::query()->findOrFail($env->site_id);
         $env->update(['php_version' => $version]);
 
         if ($env->isProduction()) {
@@ -82,7 +82,7 @@ class EnvironmentService
     public function createDevelopEnvironment(Site $site): Environment
     {
         $sourceEnv = $site->productionEnvironment;
-        $phpVersion = $sourceEnv?->php_version ?: $site->php_version ?: config('lifna.default_php_version');
+        $phpVersion = ($sourceEnv instanceof Environment ? $sourceEnv->php_version : null) ?: $site->php_version ?: config('lifna.default_php_version');
         $env = $site->environments()->firstOrCreate(
             ['slug' => 'develop'],
             [
@@ -124,7 +124,7 @@ class EnvironmentService
             'branch' => $branch,
             'url' => $url,
             'status' => 'provisioning',
-            'php_version' => $sourceEnv?->php_version ?: $site->php_version ?: config('lifna.default_php_version'),
+            'php_version' => ($sourceEnv instanceof Environment ? $sourceEnv->php_version : null) ?: $site->php_version ?: config('lifna.default_php_version'),
             'source_environment_id' => $sourceEnv?->id,
         ]);
 

@@ -490,6 +490,10 @@ class Environment extends Model
 
     public function phpVersion(): string
     {
-        return (string) ($this->php_version ?: $this->site?->php_version ?: config('lifna.default_php_version', '8.4'));
+        $site = $this->site;
+
+        $version = $this->php_version ?: ($site instanceof Site ? $site->php_version : null);
+
+        return is_string($version) && $version !== '' ? $version : config()->string('lifna.default_php_version', '8.4');
     }
 }

@@ -724,7 +724,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $validated = $request->validate([
             'php_version' => ['required', Rule::in($env->phpVersionChoices())],
