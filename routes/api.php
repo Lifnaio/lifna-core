@@ -81,9 +81,10 @@ Route::prefix('pilot/v1')->name('api.pilot.')->middleware(['mcp.grant', 'throttl
     Route::get('sites/{site}/deployments/{deployment}', [PilotSiteDataController::class, 'deployment'])->whereNumber('deployment')->name('deployments.show');
     Route::get('sites/{site}/security-findings', [PilotSiteDataController::class, 'securityFindings'])->name('security-findings.index');
     Route::get('sites/{site}/security-update-runs', [PilotSiteDataController::class, 'securityUpdateRuns'])->name('security-update-runs.index');
-    Route::post('previews', [PilotPreviewController::class, 'store'])->name('previews.store');
+    Route::get('sites/{site}/environments/{environment}/performance', [PilotSiteDataController::class, 'performance'])->name('environments.performance');
+    Route::get('sites/{site}/previews', [PilotPreviewController::class, 'index'])->name('previews.index');
     Route::get('previews/{preview}', [PilotPreviewController::class, 'show'])->name('previews.show');
-    Route::delete('previews/{preview}', [PilotPreviewController::class, 'destroy'])->name('previews.destroy');
+    Route::post('previews/{preview}/start', [PilotPreviewController::class, 'start'])->name('previews.start');
 });
 
 Route::prefix('pod/v1')->name('api.pod.')->middleware('pod.enabled')->group(function (): void {

@@ -11,6 +11,7 @@ use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\LogRedactor;
+use App\Services\PerformanceService;
 use App\Services\PilotApi\PilotApiException;
 use App\Services\PilotApi\PilotApiPresenter;
 use App\Services\SiteProvisioningService;
@@ -110,6 +111,36 @@ class SiteDataController extends PilotApiController
             }
 
             return ['groups' => $watchdog->grouped($redactor->redact((string) $result['output']))];
+        });
+    }
+
+    public function performance(Request $request, string $site, string $environment, PerformanceService $performance, LogRedactor $redactor): JsonResponse
+    {
+        return $this->read($request, function () use ($request, $site, $environment, $performance, $redactor): array {
+            if (! $performance->enabled()) {
+                throw new PilotApiException('unavailable', 'Performance monitoring is off on this Lifna instance.', 404);
+            }
+
+            $env = $this->findEnvironment($this->site($request, $site), $environment);
+            $hours = in_array($request->integer('hours', 24), [24, 72, 168], true) ? $request->integer('hours', 24) : 24;
+            $summary = $performance->summary($env, $hours);
+
+            return ['performance' => [
+                'hours' => $hours,
+                'requests' => $summary['requests'],
+                'avg_ms' => $summary['avg_ms'],
+                'p50_ms' => $summary['p50_ms'],
+                'p95_ms' => $summary['p95_ms'],
+                'max_ms' => $summary['max_ms'],
+                'error_rate' => $summary['error_rate'],
+                'max_memory_mb' => $summary['max_memory_mb'],
+                'series' => array_map(fn (array $point): array => [
+                    'hour' => $point['hour']->format(DATE_ATOM),
+                    'requests' => $point['requests'],
+                    'p95_ms' => $point['p95_ms'],
+                ], $summary['series']),
+                'slowest' => array_map(fn (array $route): array => ['path' => $redactor->redact($route['path'])] + $route, $summary['slowest']),
+            ]];
         });
     }
 

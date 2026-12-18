@@ -9,8 +9,10 @@ use App\Jobs\ReportPreviewStatusJob;
 use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\PreviewRequest;
 use App\Models\Site;
 use App\Services\DeploymentService;
+use App\Services\PilotApi\PilotPreviewService;
 use App\Services\PreviewEnvironmentCleanupService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,10 +22,10 @@ use Illuminate\Support\Facades\Log;
 
 class GitHubWebhookController extends Controller
 {
-    public function handle(Request $request, DeploymentService $deployments, PreviewEnvironmentCleanupService $previews): JsonResponse
+    public function handle(Request $request, DeploymentService $deployments, PreviewEnvironmentCleanupService $previews, PilotPreviewService $pilotPreviews): JsonResponse
     {
         if ($request->header('X-GitHub-Event') === 'pull_request') {
-            return $this->handlePullRequest($request, $previews);
+            return $this->handlePullRequest($request, $previews, $pilotPreviews);
         }
 
         if ($request->header('X-GitHub-Event') !== 'push') {
@@ -90,10 +92,10 @@ class GitHubWebhookController extends Controller
         return response()->json(['ok' => true, 'matched' => $matched]);
     }
 
-    private function handlePullRequest(Request $request, PreviewEnvironmentCleanupService $previews): JsonResponse
+    private function handlePullRequest(Request $request, PreviewEnvironmentCleanupService $previews, PilotPreviewService $pilotPreviews): JsonResponse
     {
         if (in_array($request->input('action'), ['opened', 'reopened'], true)) {
-            return $this->reportPreviewForPullRequest($request);
+            return $this->reportPreviewForPullRequest($request, $pilotPreviews);
         }
 
         if ($request->input('action') !== 'closed') {
@@ -136,13 +138,19 @@ class GitHubWebhookController extends Controller
         return response()->json(['ok' => true, 'queued' => $queued]);
     }
 
-    /** A test environment made before its pull request was opened says so on the new pull request. */
-    private function reportPreviewForPullRequest(Request $request): JsonResponse
+    /**
+     * A test environment made before its pull request was opened says so on the new
+     * pull request. A pull request Lifna Pilot opened gets a preview, on sites connected to Pilot.
+     */
+    private function reportPreviewForPullRequest(Request $request, PilotPreviewService $pilotPreviews): JsonResponse
     {
         $payload = $request->validate([
+            'number' => ['required', 'integer'],
             'repository.full_name' => ['required', 'string', 'max:255'],
             'pull_request.head.ref' => ['required', 'string', 'max:255'],
+            'pull_request.head.sha' => ['nullable', 'string', 'regex:/^[a-f0-9]{40}$/i'],
             'pull_request.head.repo.full_name' => ['nullable', 'string', 'max:255'],
+            'pull_request.user.login' => ['nullable', 'string', 'max:255'],
         ]);
 
         $repository = strtolower((string) $payload['repository']['full_name']);
@@ -159,7 +167,15 @@ class GitHubWebhookController extends Controller
             ->get()
             ->filter(fn (Site $site): bool => $this->repositoryMatches($site, $repository));
 
+        $author = $payload['pull_request']['user']['login'] ?? null;
+        $headSha = isset($payload['pull_request']['head']['sha']) ? strtolower((string) $payload['pull_request']['head']['sha']) : null;
+        $previewed = 0;
+
         foreach ($sites as $site) {
+            if ($pilotPreviews->startForPullRequest($site, $branch, (int) $payload['number'], $author, $headSha) instanceof PreviewRequest) {
+                $previewed++;
+            }
+
             $environments = Environment::query()->where('site_id', $site->id)->where('type', 'preview')->where('branch', $branch)->get();
             foreach ($environments as $env) {
                 ReportPreviewStatusJob::dispatchFor($env);
@@ -167,7 +183,7 @@ class GitHubWebhookController extends Controller
             }
         }
 
-        return response()->json(['ok' => true, 'reported' => $reported]);
+        return response()->json(['ok' => true, 'reported' => $reported, 'previewed' => $previewed]);
     }
 
     private function branchFromRef(string $ref): ?string

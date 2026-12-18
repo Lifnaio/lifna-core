@@ -17,7 +17,7 @@ return new class extends Migration
             $table->foreignId('mcp_grant_id')->nullable()->constrained()->nullOnDelete();
             $table->string('branch', 100);
             $table->string('commit_sha', 40)->nullable();
-            $table->string('external_ref', 100)->nullable();
+            $table->unsignedInteger('pull_request_number')->nullable();
             $table->boolean('created_environment')->default(false);
             $table->timestamp('removed_at')->nullable();
             $table->timestamps();

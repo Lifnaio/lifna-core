@@ -164,7 +164,7 @@ class PilotApiPresenter
             'id' => $preview->public_id,
             'site' => $site?->slug,
             'branch' => $preview->branch,
-            'task_id' => $preview->external_ref,
+            'pull_request' => $preview->pull_request_number,
             'status' => $removed ? 'removed' : match ($env->status) {
                 'provisioning' => 'building',
                 'active' => 'ready',
@@ -172,13 +172,13 @@ class PilotApiPresenter
                 default => $env->status,
             },
             'url' => $removed ? null : $env->url,
-            'requested_commit_sha' => $preview->commit_sha,
+            'pull_request_commit_sha' => $preview->commit_sha,
             'commit_sha' => $deployed?->commit_hash,
             'last_deployed_at' => $this->iso($deployed?->finished_at),
             'health' => $removed ? null : ['ok' => (bool) $env->health_ok, 'message' => $this->redactNullable($env->health_message)],
             'stops_at' => $removed ? null : $this->iso($env->autoStopsAt()),
             'logs_url' => $removed || ! $site instanceof Site ? null : route('environments.show', [$site->slug, $env->slug]),
-            'requested_at' => $this->iso($preview->created_at),
+            'created_at' => $this->iso($preview->created_at),
             'removed_at' => $this->iso($preview->removed_at ?? $env?->deleted_at),
         ];
     }

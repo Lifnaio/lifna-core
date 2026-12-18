@@ -2,7 +2,6 @@
 
 use App\Enums\PilotTaskState;
 use App\Jobs\CreateEnvironmentJob;
-use App\Jobs\RemovePilotPreviewJob;
 use App\Jobs\StartPreviewEnvironmentJob;
 use App\Models\Deployment;
 use App\Models\Environment;
@@ -19,6 +18,24 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 const PILOT_REDIRECT = 'https://pilot.example/integrations/lifna-core/callback';
+
+function pilotPullRequest(object $test, array $overrides = []): Illuminate\Testing\TestResponse
+{
+    $payload = array_replace_recursive([
+        'action' => 'opened',
+        'number' => 12,
+        'repository' => ['full_name' => 'acme/site'],
+        'pull_request' => [
+            'head' => ['ref' => 'pilot/12-fix-search', 'sha' => str_repeat('b', 40), 'repo' => ['full_name' => 'acme/site']],
+            'user' => ['login' => 'lifna-pilot[bot]'],
+        ],
+    ], $overrides);
+
+    return $test->postJson(route('api.github.webhook'), $payload, [
+        'X-GitHub-Event' => 'pull_request',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($payload), 'test-github-secret'),
+    ]);
+}
 
 function pilotToken(User $user, McpClient $client, array $scopes = [McpGrant::SCOPE_READ], ?array $siteIds = null): string
 {
@@ -45,6 +62,8 @@ function pilotSite(User $user, array $attributes = []): Site
 }
 
 beforeEach(function (): void {
+    config()->set('lifna.github.webhook_secret', 'test-github-secret');
+    config()->set('lifna.pilot.github_logins', ['lifna-pilot[bot]']);
     $this->user = User::factory()->create(['account_type' => 'customer']);
     $this->site = pilotSite($this->user);
     $this->client = app(McpOAuthService::class)->registerClient('Lifna Pilot', [PILOT_REDIRECT]);
@@ -121,147 +140,156 @@ test('security update runs include why a run stopped for review', function (): v
         ->assertJsonPath('findings.0.severity', 'critical');
 });
 
-test('requesting a preview needs the previews permission', function (): void {
+test('a pull request Pilot opens builds a preview on a site connected to Pilot', function (): void {
     Queue::fake();
 
-    $this->withToken($this->read)->postJson(route('api.pilot.previews.store'), ['site' => 'acme', 'branch' => 'pilot/12-fix-search'])
-        ->assertForbidden()
-        ->assertJson(['error' => 'insufficient_scope']);
-
-    expect(Environment::where('branch', 'pilot/12-fix-search')->exists())->toBeFalse();
-    Queue::assertNothingPushed();
-});
-
-test('Pilot can request a preview of its branch and read its status', function (): void {
-    Queue::fake();
-
-    $response = $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), [
-        'site' => 'acme',
-        'branch' => 'pilot/12-fix-search',
-        'commit_sha' => str_repeat('b', 40),
-        'repository' => 'Acme/Site',
-        'task_id' => 'tsk_123',
-    ])->assertStatus(202)->assertJsonPath('preview.status', 'building');
+    pilotPullRequest($this)->assertOk()->assertJson(['previewed' => 1]);
 
     $env = Environment::where('site_id', $this->site->id)->where('branch', 'pilot/12-fix-search')->firstOrFail();
     $preview = PreviewRequest::firstOrFail();
 
-    expect($response->json('preview_id'))->toBe($preview->public_id)->toStartWith('prv_')
-        ->and($env->type)->toBe('preview')
+    expect($env->type)->toBe('preview')
+        ->and($preview->public_id)->toStartWith('prv_')
+        ->and($preview->pull_request_number)->toBe(12)
         ->and($preview->created_environment)->toBeTrue()
-        ->and($preview->external_ref)->toBe('tsk_123');
+        ->and($preview->user_id)->toBe($this->user->id);
     Queue::assertPushed(CreateEnvironmentJob::class);
 
     $env->update(['status' => 'active', 'health_ok' => true]);
-    $this->withToken($this->read)->getJson(route('api.pilot.previews.show', $preview->public_id))
+    $this->withToken($this->read)->getJson(route('api.pilot.previews.index', ['acme', 'pull_request' => 12]))
         ->assertOk()
-        ->assertJsonPath('preview.status', 'ready')
-        ->assertJsonPath('preview.url', $env->url)
-        ->assertJsonPath('preview.requested_commit_sha', str_repeat('b', 40))
-        ->assertJsonPath('preview.stops_at', $env->created_at->copy()->addHour()->format(DATE_ATOM));
-
-    expect(McpToolCall::where('tool', 'pilot_api.request_preview')->where('outcome', 'ok')->where('environment_id', $env->id)->exists())->toBeTrue();
+        ->assertJsonCount(1, 'previews')
+        ->assertJsonPath('previews.0.id', $preview->public_id)
+        ->assertJsonPath('previews.0.status', 'ready')
+        ->assertJsonPath('previews.0.url', $env->url)
+        ->assertJsonPath('previews.0.pull_request', 12)
+        ->assertJsonPath('previews.0.pull_request_commit_sha', str_repeat('b', 40))
+        ->assertJsonPath('previews.0.stops_at', $env->created_at->copy()->addHour()->format(DATE_ATOM));
 });
 
-test('asking again for the same branch reuses the preview and starts it if it stopped', function (): void {
+test('pull requests that people open do not build a preview', function (): void {
     Queue::fake();
-    $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), ['site' => 'acme', 'branch' => 'pilot/12-fix-search', 'task_id' => 'tsk_123'])->assertStatus(202);
+
+    pilotPullRequest($this, ['pull_request' => ['user' => ['login' => 'chris']]])->assertOk()->assertJson(['previewed' => 0]);
+
+    expect(Environment::where('branch', 'pilot/12-fix-search')->exists())->toBeFalse()
+        ->and(PreviewRequest::count())->toBe(0);
+    Queue::assertNotPushed(CreateEnvironmentJob::class);
+});
+
+test('a Pilot pull request builds no preview unless the site allowed Pilot previews', function (Closure $connect): void {
+    Queue::fake();
+    McpGrant::query()->delete();
+    $connect($this);
+
+    pilotPullRequest($this)->assertOk()->assertJson(['previewed' => 0]);
+
+    expect(Environment::where('branch', 'pilot/12-fix-search')->exists())->toBeFalse();
+})->with([
+    'not connected' => [fn () => null],
+    'read only' => [fn ($test) => pilotToken($test->user, $test->client)],
+    'another site ticked' => [fn ($test) => pilotToken($test->user, $test->client, [McpGrant::SCOPE_READ, McpGrant::SCOPE_PREVIEWS], [pilotSite($test->user, ['slug' => 'second', 'git_remote_url' => 'https://github.com/acme/other.git'])->id])],
+    'revoked' => [fn ($test) => tap(pilotToken($test->user, $test->client, [McpGrant::SCOPE_READ, McpGrant::SCOPE_PREVIEWS]), fn () => McpGrant::query()->update(['revoked_at' => now()]))],
+]);
+
+test('a Pilot pull request never builds a preview of the main branches or from a fork', function (array $overrides): void {
+    Queue::fake();
+
+    pilotPullRequest($this, $overrides)->assertOk();
+
+    expect(PreviewRequest::count())->toBe(0);
+    Queue::assertNotPushed(CreateEnvironmentJob::class);
+})->with([
+    'the default branch' => [['pull_request' => ['head' => ['ref' => 'main']]]],
+    'the develop branch' => [['pull_request' => ['head' => ['ref' => 'develop']]]],
+    'a fork' => [['pull_request' => ['head' => ['repo' => ['full_name' => 'evil/site']]]]],
+]);
+
+test('a site at its preview limit skips the Pilot preview', function (): void {
+    Queue::fake();
+    config()->set('lifna.max_preview_environments', 1);
+    Environment::factory()->for($this->site)->create(['slug' => 'feature-a', 'name' => 'feature-a', 'type' => 'preview', 'branch' => 'feature-a']);
+
+    pilotPullRequest($this)->assertOk()->assertJson(['previewed' => 0]);
+
+    expect(PreviewRequest::count())->toBe(0);
+});
+
+test('reopening a Pilot pull request reuses its preview and starts it again', function (): void {
+    Queue::fake();
+    pilotPullRequest($this)->assertOk();
     $env = Environment::where('branch', 'pilot/12-fix-search')->firstOrFail();
     $env->update(['status' => 'paused']);
 
-    $id = $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), ['site' => 'acme', 'branch' => 'pilot/12-fix-search', 'task_id' => 'tsk_123'])
-        ->assertStatus(202)
-        ->json('preview_id');
+    pilotPullRequest($this, ['action' => 'reopened'])->assertOk()->assertJson(['previewed' => 1]);
 
     expect(PreviewRequest::count())->toBe(1)
-        ->and(PreviewRequest::first()->public_id)->toBe($id)
         ->and(Environment::where('branch', 'pilot/12-fix-search')->count())->toBe(1)
         ->and($env->refresh()->status)->toBe('provisioning');
     Queue::assertPushed(StartPreviewEnvironmentJob::class, fn (StartPreviewEnvironmentJob $job): bool => $job->environmentId === $env->id);
 });
 
-test('a site at its preview limit answers preview_limit_reached', function (): void {
+test('Pilot can start its stopped preview again', function (): void {
     Queue::fake();
-    config()->set('lifna.max_preview_environments', 1);
-    Environment::factory()->for($this->site)->create(['slug' => 'feature-a', 'name' => 'feature-a', 'type' => 'preview', 'branch' => 'feature-a']);
+    pilotPullRequest($this)->assertOk();
+    $preview = PreviewRequest::firstOrFail();
+    $env = $preview->environment;
+    $env->update(['status' => 'paused']);
 
-    $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), ['site' => 'acme', 'branch' => 'pilot/12-fix-search'])
-        ->assertStatus(409)
-        ->assertJson(['error' => 'preview_limit_reached', 'limit' => 1, 'in_use' => 1]);
+    $this->withToken($this->read)->postJson(route('api.pilot.previews.start', $preview->public_id))
+        ->assertForbidden()
+        ->assertJson(['error' => 'insufficient_scope']);
+    expect($env->refresh()->status)->toBe('paused');
 
-    expect(PreviewRequest::count())->toBe(0);
+    $this->withToken($this->previews)->postJson(route('api.pilot.previews.start', $preview->public_id))
+        ->assertStatus(202)
+        ->assertJsonPath('preview.status', 'building');
+
+    expect($env->refresh()->status)->toBe('provisioning')
+        ->and(McpToolCall::where('tool', 'pilot_api.start_preview')->where('outcome', 'ok')->where('environment_id', $env->id)->exists())->toBeTrue();
+    Queue::assertPushed(StartPreviewEnvironmentJob::class, fn (StartPreviewEnvironmentJob $job): bool => $job->environmentId === $env->id);
 });
 
-test('previews are refused for sites, repositories and branches they do not fit', function (array $site, array $body, string $error): void {
+test('a preview removed with its pull request cannot be started again', function (): void {
     Queue::fake();
-    $this->site->update($site);
+    pilotPullRequest($this)->assertOk();
+    $preview = PreviewRequest::firstOrFail();
+    $preview->environment->delete();
 
-    $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), ['site' => 'acme'] + $body)
-        ->assertStatus(422)
-        ->assertJson(['error' => $error]);
-})->with([
-    'code kept in Lifna' => [['type' => 'new', 'git_provider' => null], ['branch' => 'pilot/1'], 'unsupported_repository'],
-    'another repository' => [[], ['branch' => 'pilot/1', 'repository' => 'evil/site'], 'repository_mismatch'],
-    'the default branch' => [[], ['branch' => 'main'], 'branch_not_allowed'],
-    'the develop branch' => [[], ['branch' => 'develop'], 'branch_not_allowed'],
-    'a path-like branch' => [[], ['branch' => 'pilot/../main'], 'invalid_request'],
-]);
+    $this->withToken($this->previews)->postJson(route('api.pilot.previews.start', $preview->public_id))
+        ->assertStatus(409)
+        ->assertJson(['error' => 'preview_removed']);
+});
 
-test('Pilot cannot request, read or remove previews on another customer\'s site', function (): void {
+test('Pilot cannot read or start previews on another customer\'s site', function (): void {
     Queue::fake();
     $other = User::factory()->create(['account_type' => 'customer']);
     $otherSite = pilotSite($other, ['slug' => 'someone-else']);
-    $otherEnv = Environment::factory()->for($otherSite)->create(['slug' => 'pilot-9', 'name' => 'pilot/9', 'type' => 'preview', 'branch' => 'pilot/9']);
+    $otherEnv = Environment::factory()->for($otherSite)->create(['slug' => 'pilot-9', 'name' => 'pilot/9', 'type' => 'preview', 'branch' => 'pilot/9', 'status' => 'paused']);
     $theirs = PreviewRequest::create(['site_id' => $otherSite->id, 'environment_id' => $otherEnv->id, 'user_id' => $other->id, 'branch' => 'pilot/9', 'created_environment' => true]);
 
-    $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), ['site' => 'someone-else', 'branch' => 'pilot/1'])->assertNotFound();
+    $this->withToken($this->previews)->getJson(route('api.pilot.previews.index', 'someone-else'))->assertNotFound();
     $this->withToken($this->previews)->getJson(route('api.pilot.previews.show', $theirs->public_id))->assertNotFound();
-    $this->withToken($this->previews)->deleteJson(route('api.pilot.previews.destroy', $theirs->public_id))->assertNotFound();
+    $this->withToken($this->previews)->postJson(route('api.pilot.previews.start', $theirs->public_id))->assertNotFound();
 
-    expect($theirs->refresh()->removed_at)->toBeNull();
+    expect($otherEnv->refresh()->status)->toBe('paused');
     Queue::assertNothingPushed();
 });
 
-test('removing a preview Pilot started deletes its environment', function (): void {
-    Queue::fake();
-    $id = $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), ['site' => 'acme', 'branch' => 'pilot/12-fix-search'])->json('preview_id');
-    $env = Environment::where('branch', 'pilot/12-fix-search')->firstOrFail();
-    $env->update(['status' => 'active']);
+test('Pilot can read an environment\'s performance', function (): void {
+    config()->set('lifna.performance.enabled', true);
 
-    $this->withToken($this->previews)->deleteJson(route('api.pilot.previews.destroy', $id))
-        ->assertStatus(202)
-        ->assertJsonPath('preview.status', 'removed');
+    $this->withToken($this->read)->getJson(route('api.pilot.environments.performance', ['acme', 'main', 'hours' => 72]))
+        ->assertOk()
+        ->assertJsonPath('performance.hours', 72)
+        ->assertJsonPath('performance.requests', 0)
+        ->assertJsonCount(72, 'performance.series');
 
-    Queue::assertPushed(RemovePilotPreviewJob::class, fn (RemovePilotPreviewJob $job): bool => $job->environmentId === $env->id);
-
-    (new RemovePilotPreviewJob($env->id, $this->user->id))->handle(app(App\Services\EnvironmentService::class), app(App\Services\ActionRecorder::class));
-    expect($env->refresh()->trashed())->toBeTrue()
-        ->and(App\Models\Action::where('environment_id', $env->id)->where('type', 'environment_delete')->value('message'))
-        ->toBe('Preview pilot/12-fix-search deleted at Lifna Pilot\'s request.');
+    config()->set('lifna.performance.enabled', false);
+    $this->withToken($this->read)->getJson(route('api.pilot.environments.performance', ['acme', 'main']))->assertNotFound();
 });
 
-test('removing a request never deletes a preview someone made in the dashboard', function (): void {
-    Queue::fake();
-    $env = Environment::factory()->for($this->site)->create(['slug' => 'feature-a', 'name' => 'feature-a', 'type' => 'preview', 'branch' => 'feature-a', 'status' => 'active']);
-    $id = $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), ['site' => 'acme', 'branch' => 'feature-a'])->assertStatus(202)->json('preview_id');
-
-    $this->withToken($this->previews)->deleteJson(route('api.pilot.previews.destroy', $id))->assertStatus(202);
-
-    expect(PreviewRequest::first()->created_environment)->toBeFalse()
-        ->and($env->refresh()->trashed())->toBeFalse();
-    Queue::assertNotPushed(RemovePilotPreviewJob::class);
-});
-
-test('a read-only grant cannot remove previews', function (): void {
-    Queue::fake();
-    $id = $this->withToken($this->previews)->postJson(route('api.pilot.previews.store'), ['site' => 'acme', 'branch' => 'pilot/12'])->json('preview_id');
-
-    $this->withToken($this->read)->deleteJson(route('api.pilot.previews.destroy', $id))->assertForbidden();
-
-    expect(PreviewRequest::first()->removed_at)->toBeNull();
-});
-
-test('the consent screen offers the previews permission', function (): void {
+test('the consent screen offers previews of Pilot\'s pull requests', function (): void {
     $verifier = Str::random(64);
     $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
 
@@ -275,8 +303,38 @@ test('the consent screen offers the previews permission', function (): void {
             'scope' => 'mcp:read mcp:previews',
         ]))
         ->assertOk()
-        ->assertSee('Start and remove previews')
+        ->assertSee('Preview its pull requests')
         ->assertSee('value="mcp:previews" checked', false);
 
-    expect(McpGrant::latest('id')->first()->scopeLabel())->toBe('read, start and remove previews');
+    expect(McpGrant::latest('id')->first()->scopeLabel())->toBe('read, preview its pull requests');
+});
+
+test('a failed deploy offers Fix with Pilot when Pilot is set up', function (): void {
+    $prod = $this->site->environments()->where('slug', 'main')->first();
+    $failed = Deployment::create(['site_id' => $this->site->id, 'environment_id' => $prod->id, 'branch' => 'main', 'status' => 'failed', 'trigger' => 'manual', 'log' => 'boom']);
+    $ok = Deployment::create(['site_id' => $this->site->id, 'environment_id' => $prod->id, 'branch' => 'main', 'status' => 'success', 'trigger' => 'manual', 'log' => 'ok']);
+
+    config()->set('lifna.pilot.url', '');
+    $this->actingAs($this->user)->get(route('deployments.show', ['acme', $failed->id]))->assertOk()->assertDontSee('Fix with Pilot');
+
+    config()->set('lifna.pilot.url', 'https://pilot.example');
+    $this->actingAs($this->user)->get(route('deployments.show', ['acme', $failed->id]))
+        ->assertOk()
+        ->assertSee('Fix with Pilot')
+        ->assertSee('https://pilot.example/integrations/lifna-core/start?intent=fix_deploy', false)
+        ->assertSee('deployment=' . $failed->id, false);
+    $this->actingAs($this->user)->get(route('deployments.show', ['acme', $ok->id]))->assertOk()->assertDontSee('Fix with Pilot');
+});
+
+test('the Performance and Drupal logs pages offer Analyse with Pilot', function (): void {
+    config()->set('lifna.pilot.url', 'https://pilot.example');
+    config()->set('lifna.performance.enabled', true);
+
+    $this->actingAs($this->user)->get(route('environments.performance', ['acme', 'main']))
+        ->assertOk()
+        ->assertSee('Analyse with Pilot')
+        ->assertSee('intent=analyse_performance', false);
+
+    $link = app(App\Services\PilotApi\PilotLinks::class)->analyseLogs($this->site->environments()->where('slug', 'main')->first());
+    expect($link)->toContain('intent=analyse_logs')->toContain('site=acme')->toContain('environment=main');
 });

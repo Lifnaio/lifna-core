@@ -14,6 +14,11 @@
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-bold text-slate-900">Drupal logs (watchdog)</h1>
                 <div class="flex items-center gap-2">
+                    @can('update', $site)
+                        @if ($pilotLink = app(\App\Services\PilotApi\PilotLinks::class)->analyseLogs($env))
+                            <x-button variant="secondary" icon="lucide:sparkles" :href="$pilotLink" target="_blank" rel="noopener">Analyse with Pilot</x-button>
+                        @endif
+                    @endcan
                     <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
                         class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 font-medium">Refresh</a>
                     <form method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}">

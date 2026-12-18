@@ -8,9 +8,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /**
- * A branch preview that Lifna Pilot asked for through the Pilot API. The
- * environment itself is an ordinary preview environment; this row records who
- * asked, so Pilot can only stop or remove previews it started.
+ * A preview that Lifna built for a pull request Pilot opened. The environment
+ * itself is an ordinary preview; this row ties it to the Pilot connection, so
+ * Pilot can find and restart only the previews of its own pull requests.
  *
  * @property int $id
  * @property string $public_id
@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
  * @property int|null $mcp_grant_id
  * @property string $branch
  * @property string|null $commit_sha
- * @property string|null $external_ref
+ * @property int|null $pull_request_number
  * @property bool $created_environment
  * @property \Illuminate\Support\Carbon|null $removed_at
  * @property \Illuminate\Support\Carbon|null $created_at
@@ -31,7 +31,7 @@ class PreviewRequest extends Model
 {
     protected $fillable = [
         'site_id', 'environment_id', 'user_id', 'mcp_grant_id', 'branch', 'commit_sha',
-        'external_ref', 'created_environment', 'removed_at',
+        'pull_request_number', 'created_environment', 'removed_at',
     ];
 
     #[\Override]
@@ -46,6 +46,7 @@ class PreviewRequest extends Model
     protected function casts(): array
     {
         return [
+            'pull_request_number' => 'integer',
             'created_environment' => 'boolean',
             'removed_at' => 'datetime',
         ];

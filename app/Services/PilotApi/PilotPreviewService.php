@@ -2,7 +2,6 @@
 
 namespace App\Services\PilotApi;
 
-use App\Jobs\RemovePilotPreviewJob;
 use App\Models\Environment;
 use App\Models\McpGrant;
 use App\Models\PreviewRequest;
@@ -12,11 +11,13 @@ use App\Services\EnvironmentService;
 use App\Services\PreviewEnvironmentCleanupService;
 use App\Services\PreviewLifecycleService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 
 /**
- * Branch previews requested by Lifna Pilot. Pilot asks; Lifna decides, builds
- * and enforces the site's preview limit. Pilot can only stop or remove previews
- * that a Pilot request created, never ones people made in the dashboard.
+ * Previews of the pull requests Lifna Pilot opens. Pilot never builds anything
+ * directly: its pull request starts the preview, the site's "Stop previews
+ * after" setting stops it, and Pilot may only start that same preview again.
  */
 class PilotPreviewService
 {
@@ -26,59 +27,72 @@ class PilotPreviewService
         private readonly PreviewEnvironmentCleanupService $cleanup,
     ) {}
 
-    public function request(McpGrant $grant, User $user, Site $site, string $branch, ?string $commitSha, ?string $repository, ?string $externalRef): PreviewRequest
+    public function isPilotAuthor(?string $login): bool
     {
-        if ($site->type !== 'github' || $site->git_provider !== 'github') {
-            throw new PilotApiException('unsupported_repository', "This site's code isn't on GitHub, so Lifna can't build previews of Pilot's branches for it.", 422);
+        if ($login === null || $login === '') {
+            return false;
         }
 
-        $fullName = strtolower((string) $site->githubRepositoryFullName());
-        if ($fullName === '') {
-            throw new PilotApiException('unsupported_repository', "This site isn't connected to a GitHub repository.", 422);
+        $logins = array_map(fn (mixed $value): string => is_string($value) ? strtolower($value) : '', config()->array('lifna.pilot.github_logins'));
+
+        return in_array(strtolower($login), $logins, true);
+    }
+
+    /**
+     * The connection that lets Pilot preview this site: an active grant with the
+     * previews permission, covering the site, whose person can still manage it.
+     */
+    public function connectionFor(Site $site): ?McpGrant
+    {
+        return McpGrant::active()
+            ->with('user')
+            ->where('scopes', 'like', '%' . McpGrant::SCOPE_PREVIEWS . '%')
+            ->latest('id')
+            ->get()
+            ->first(fn (McpGrant $grant): bool => $grant->hasScope(McpGrant::SCOPE_PREVIEWS)
+                && $grant->user instanceof User
+                && $grant->sitesQuery()->whereKey($site->id)->exists()
+                && Gate::forUser($grant->user)->allows('update', $site));
+    }
+
+    /** Returns null when the pull request isn't Pilot's, or the site hasn't let Pilot preview it. */
+    public function startForPullRequest(Site $site, string $branch, int $number, ?string $author, ?string $headSha): ?PreviewRequest
+    {
+        if (! $this->isPilotAuthor($author) || $site->type !== 'github' || $site->git_provider !== 'github') {
+            return null;
         }
-        if ($repository !== null && strtolower($repository) !== $fullName) {
-            throw new PilotApiException('repository_mismatch', "This site builds from {$fullName}, not {$repository}.", 422);
+        if ($branch === '' || $this->cleanup->isLongLivedBranch($site, $branch)) {
+            return null;
         }
 
-        if ($this->cleanup->isLongLivedBranch($site, $branch)) {
-            throw new PilotApiException('branch_not_allowed', "{$branch} is one of the site's main branches, which already have their own environment.", 422);
+        $grant = $this->connectionFor($site);
+        if (! $grant instanceof McpGrant || ! $grant->user instanceof User) {
+            return null;
         }
 
-        $lock = Cache::lock("preview-request:{$site->id}:" . sha1($branch), 30);
+        $lock = Cache::lock("pilot-preview:{$site->id}:" . sha1($branch), 30);
         if (! $lock->get()) {
-            throw new PilotApiException('busy', 'Another request for this preview is in progress. Try again shortly.', 409);
+            return null;
         }
 
         try {
-            return $this->requestLocked($grant, $user, $site, $branch, $commitSha, $externalRef);
+            return $this->startLocked($grant, $grant->user, $site, $branch, $number, $headSha);
         } finally {
             $lock->release();
         }
     }
 
-    public function remove(PreviewRequest $preview, User $user): void
+    public function start(PreviewRequest $preview, User $user): void
     {
-        if ($preview->removed_at !== null) {
-            return;
-        }
-
         $env = $preview->environment;
-        $preview->update(['removed_at' => now()]);
-
-        if (! $env instanceof Environment || $env->trashed() || ! $preview->created_environment || ! $env->isPreview()) {
-            return;
+        if ($preview->removed_at !== null || ! $env instanceof Environment || $env->trashed() || $env->status === 'deleting') {
+            throw new PilotApiException('preview_removed', 'This preview was removed when its pull request closed.', 409);
         }
 
-        // Another Pilot task may still be testing the same branch.
-        $stillWanted = PreviewRequest::live()->where('environment_id', $env->id)->exists();
-        if ($stillWanted || $env->status === 'deleting') {
-            return;
-        }
-
-        RemovePilotPreviewJob::dispatch($env->id, $user->id)->onQueue('provisioning');
+        $this->lifecycle->queueStart($env, $user, "Start preview of {$preview->branch} for Lifna Pilot");
     }
 
-    private function requestLocked(McpGrant $grant, User $user, Site $site, string $branch, ?string $commitSha, ?string $externalRef): PreviewRequest
+    private function startLocked(McpGrant $grant, User $user, Site $site, string $branch, int $number, ?string $headSha): ?PreviewRequest
     {
         $existing = Environment::query()
             ->where('site_id', $site->id)
@@ -87,43 +101,29 @@ class PilotPreviewService
             ->first();
 
         if ($existing instanceof Environment && ! $existing->isPreview()) {
-            throw new PilotApiException('branch_in_use', "{$existing->name} already runs {$branch}; it isn't a preview.", 409);
+            return null;
         }
 
-        $live = PreviewRequest::live()
-            ->where('site_id', $site->id)
-            ->where('branch', $branch)
-            ->when($existing instanceof Environment, fn ($q) => $q->where('environment_id', $existing?->id))
-            ->where('external_ref', $externalRef)
-            ->latest('id')
-            ->first();
-
         if ($existing instanceof Environment) {
-            $preview = $live ?? PreviewRequest::create([
-                'site_id' => $site->id,
-                'environment_id' => $existing->id,
-                'user_id' => $user->id,
-                'mcp_grant_id' => $grant->id,
-                'branch' => $branch,
-                'commit_sha' => $commitSha,
-                'external_ref' => $externalRef,
-                // Reused from an earlier request, so removing this one may remove it too.
-                'created_environment' => PreviewRequest::where('environment_id', $existing->id)->where('created_environment', true)->exists(),
-            ]);
-            if ($commitSha !== null) {
-                $preview->update(['commit_sha' => $commitSha]);
-            }
-
-            $this->lifecycle->queueStart($existing, $user, "Start preview of {$branch} for Lifna Pilot");
+            $preview = PreviewRequest::live()->where('environment_id', $existing->id)->latest('id')->first()
+                ?? PreviewRequest::create([
+                    'site_id' => $site->id,
+                    'environment_id' => $existing->id,
+                    'user_id' => $user->id,
+                    'mcp_grant_id' => $grant->id,
+                    'branch' => $branch,
+                    'created_environment' => false,
+                ]);
+            $preview->update(['pull_request_number' => $number, 'commit_sha' => $headSha]);
+            $this->lifecycle->queueStart($existing, $user, "Start preview of {$branch} for Lifna Pilot's pull request #{$number}");
 
             return $preview;
         }
 
         if (! $site->canAddTestEnvironment()) {
-            throw new PilotApiException('preview_limit_reached', 'This site already has its maximum of ' . config()->integer('lifna.max_preview_environments') . ' test environments. Remove one in Lifna, or wait for a pull request to merge or close.', 409, [
-                'limit' => config()->integer('lifna.max_preview_environments'),
-                'in_use' => $site->testEnvironmentCount(),
-            ]);
+            Log::info('Pilot pull request not previewed: site is at its preview limit', ['site' => $site->slug, 'pull_request' => $number]);
+
+            return null;
         }
 
         $production = $site->productionEnvironment;
@@ -135,8 +135,8 @@ class PilotPreviewService
             'user_id' => $user->id,
             'mcp_grant_id' => $grant->id,
             'branch' => $branch,
-            'commit_sha' => $commitSha,
-            'external_ref' => $externalRef,
+            'pull_request_number' => $number,
+            'commit_sha' => $headSha,
             'created_environment' => true,
         ]);
     }

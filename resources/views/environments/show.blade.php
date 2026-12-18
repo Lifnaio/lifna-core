@@ -53,6 +53,8 @@
     $showCurrentError = filled($currentErrorMessage);
     $showLastErrorLink = (bool) $lastError;
     $lastErrorUrl = $lastError ? route('actions.show', [$site->slug, $lastError->id]) : '#';
+    $latestDeployment = $showCurrentError ? \App\Models\Deployment::where('environment_id', $env->id)->latest('id')->first() : null;
+    $pilotFixLink = $latestDeployment && auth()->user()?->can('update', $site) ? app(\App\Services\PilotApi\PilotLinks::class)->fixDeployment($latestDeployment) : null;
     $syncWarning = session('sync_warning');
     $syncSource = session('sync_source');
     $syncMode = session('sync_mode', 'full');
@@ -450,6 +452,13 @@
                             @if ($showLastErrorLink)
                                 <a href="{{ $lastErrorUrl }}" class="mt-2 inline-block text-sm font-semibold text-purple-700 hover:text-purple-900">
                                     <span>View error log</span>
+                                </a>
+                            @endif
+                            @if ($pilotFixLink)
+                                <a href="{{ $pilotFixLink }}" target="_blank" rel="noopener"
+                                    class="ml-3 mt-2 inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:text-purple-900">
+                                    <iconify-icon icon="lucide:sparkles"></iconify-icon>
+                                    <span>Fix with Pilot</span>
                                 </a>
                             @endif
                         </div>

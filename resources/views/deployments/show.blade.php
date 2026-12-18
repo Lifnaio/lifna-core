@@ -20,13 +20,20 @@
                         @endif
                     </p>
                 </div>
-                <span
-                    class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold
+                <div class="flex items-center gap-2">
+                    @can('update', $site)
+                        @if ($pilotLink = app(\App\Services\PilotApi\PilotLinks::class)->fixDeployment($deployment))
+                            <x-button variant="secondary" icon="lucide:sparkles" :href="$pilotLink" target="_blank" rel="noopener">Fix with Pilot</x-button>
+                        @endif
+                    @endcan
+                    <span
+                        class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold
                     {{ $deployment->status === 'success' ? 'bg-green-100 text-green-800' : '' }}
                     {{ $deployment->status === 'failed' ? 'bg-red-100 text-red-800' : '' }}
                     {{ $deployment->status === 'running' ? 'bg-blue-100 text-blue-800' : '' }}
                     {{ $deployment->status === 'pending' ? 'bg-slate-100 text-slate-800' : '' }}
                 ">{{ ucfirst($deployment->status) }}</span>
+                </div>
             </div>
 
             <dl class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6 p-4 bg-slate-50 rounded-lg text-sm">
