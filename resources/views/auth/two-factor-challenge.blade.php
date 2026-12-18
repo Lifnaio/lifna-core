@@ -3,9 +3,7 @@
         @csrf
         <div>
             <label for="code" class="block text-sm font-medium text-slate-700 mb-1">Authentication code</label>
-            <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" required
-                autofocus
-                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-lg font-mono tracking-[0.4em] text-center">
+            <x-two-factor-code-input autofocus />
         </div>
 
         <x-button variant="primary" class="w-full justify-center" iconRight="lucide:arrow-right">Verify</x-button>

@@ -22,9 +22,7 @@
                         @csrf
                         <div>
                             <label for="code" class="block text-sm font-medium text-slate-700 mb-1">Enter the 6-digit code from the app</label>
-                            <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7"
-                                autocomplete="one-time-code" required autofocus
-                                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-lg font-mono tracking-[0.4em]">
+                            <x-two-factor-code-input autofocus align="start" />
                             @error('code')
                                 <p class="mt-1 text-xs font-medium text-red-700">{{ $message }}</p>
                             @enderror

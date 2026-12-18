@@ -45,7 +45,7 @@ test('a password sign-in stops at the two-factor challenge without signing in', 
     signInWithPassword($this)->assertRedirect(route('two-factor.challenge'));
 
     $this->assertGuest();
-    $this->get(route('two-factor.challenge'))->assertOk()->assertSee('Authentication code');
+    $this->get(route('two-factor.challenge'))->assertOk()->assertSee('Authentication code')->assertSee('data-code-box', false);
 });
 
 test('a valid authenticator code completes the sign-in', function (): void {
