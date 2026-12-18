@@ -22,7 +22,13 @@
 
         $chain = [['label' => 'Project', 'url' => route('sites.env-vars', $site->slug), 'here' => $isProject, 'shares' => true]];
         if ($isProject) {
-            $chain[] = ['label' => 'Parent environment', 'url' => null, 'here' => false, 'shares' => true, 'hint' => 'When an environment was created from another'];
+            $chain[] = [
+                'label' => 'Parent environment',
+                'url' => null,
+                'here' => false,
+                'shares' => true,
+                'hint' => 'When an environment was created from another',
+            ];
             $chain[] = ['label' => 'Each environment', 'url' => null, 'here' => false, 'shares' => true, 'hint' => 'Its own value wins'];
         } else {
             foreach ($env->ancestorChain() as $ancestor) {
@@ -37,7 +43,7 @@
             $chain[] = ['label' => $env->name, 'url' => null, 'here' => true, 'shares' => true];
         }
 
-        $legendFrom = $isProject ? null : (collect($env->inheritableAncestors())->last()?->name ?? 'project');
+        $legendFrom = $isProject ? null : collect($env->inheritableAncestors())->last()?->name ?? 'project';
         $legendTo = $inheritors[0] ?? null;
 
         $exampleKey = $lockedLines[0]['key'] ?? ($inheritedRows[0]['key'] ?? 'STRIPE_SECRET_KEY');
@@ -85,7 +91,8 @@
                 <iconify-icon class="text-xl" icon="lucide:hand"></iconify-icon>
             </span>
             <div class="min-w-0 flex-1">
-                <p class="text-base font-semibold text-amber-950">{{ $hasPending ? 'Changes waiting to be applied' : 'Changes on ' . $env->name . ' are staged' }}</p>
+                <p class="text-base font-semibold text-amber-950">
+                    {{ $hasPending ? 'Changes waiting to be applied' : 'Changes on ' . $env->name . ' are staged' }}</p>
                 <p class="mt-0.5 text-sm text-amber-800">{{ $env->name }} uses manual deploys, so saving stages a change. Nothing reaches the container until
                     you apply it.</p>
                 @if ($hasPending)
@@ -120,8 +127,7 @@
 
     <div class="grid gap-6 pb-24 lg:grid-cols-[minmax(0,1fr),340px]">
         <form method="POST" action="{{ $bulkAction }}" data-env-form data-preview-url="{{ $previewAction }}" data-export-url="{{ $exportAction }}"
-            data-inherited-from="{{ json_encode((object) $inheritedFrom) }}" data-overridden-in="{{ json_encode((object) $overriddenIn) }}"
-            class="min-w-0">
+            data-inherited-from="{{ json_encode((object) $inheritedFrom) }}" data-overridden-in="{{ json_encode((object) $overriddenIn) }}" class="min-w-0">
             @csrf
             <input type="hidden" name="replace" value="{{ $lockedLines === [] ? '1' : '0' }}" data-env-replace>
 
@@ -159,8 +165,8 @@
                                     class="min-w-0 flex-1 px-4">&#8203;</span></div>
                         </div>
                         <label for="env-vars-text" class="sr-only">Variables, one KEY=value per line</label>
-                        <textarea id="env-vars-text" name="env_text" aria-labelledby="env-vars-label" aria-describedby="env-vars-hint" spellcheck="false"
-                            autocapitalize="off" autocomplete="off" data-env-text placeholder="STRIPE_SECRET_KEY=sk_live_..."
+                        <textarea id="env-vars-text" name="env_text" aria-labelledby="env-vars-label" aria-describedby="env-vars-hint" spellcheck="false" autocapitalize="off"
+                            autocomplete="off" data-env-text placeholder="STRIPE_SECRET_KEY=sk_live_..."
                             class="absolute inset-y-0 left-12 right-0 block resize-none overflow-hidden whitespace-pre-wrap break-all border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-transparent caret-white selection:bg-purple-500/40 placeholder:text-slate-600 focus:outline-none focus:ring-0"></textarea>
                     </div>
 
@@ -177,7 +183,8 @@
                                     </span>
                                     <span class="min-w-0 flex-1 truncate px-4 text-slate-500"><span
                                             class="text-amber-300/60">{{ $row['key'] }}</span>=<span>{{ $row['masked'] }}</span></span>
-                                    <span class="mr-2 hidden shrink-0 rounded-full bg-slate-800 px-2 font-sans sm:inline text-[11px] leading-5 text-slate-400">{{ $row['note'] }}</span>
+                                    <span
+                                        class="mr-2 hidden shrink-0 rounded-full bg-slate-800 px-2 font-sans sm:inline text-[11px] leading-5 text-slate-400">{{ $row['note'] }}</span>
                                     <button type="button" data-env-override="{{ $row['key'] }}"
                                         class="mr-3 shrink-0 rounded-md px-2 font-sans text-xs font-semibold leading-5 text-purple-300 hover:bg-purple-500/20 hover:text-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-500">
                                         Override
@@ -224,7 +231,8 @@
 
                 <p id="env-vars-hint" class="mt-3 flex items-start gap-2 text-xs text-slate-500" data-env-hint>
                     <iconify-icon icon="lucide:lock" class="mt-px text-sm text-slate-400"></iconify-icon>
-                    <span><span data-env-hint-text>{{ $lockedLines === [] ? 'Deleting a line removes that variable.' : 'Values only load when you reveal them.' }}</span>
+                    <span><span
+                            data-env-hint-text>{{ $lockedLines === [] ? 'Deleting a line removes that variable.' : 'Values only load when you reveal them.' }}</span>
                         {{ $saveHint }}</span>
                 </p>
 
@@ -238,8 +246,8 @@
                         </div>
                         <label class="relative inline-flex shrink-0 cursor-pointer items-center">
                             <input type="hidden" name="env_vars_inheritable" value="0">
-                            <input type="checkbox" name="env_vars_inheritable" value="1" role="switch" aria-labelledby="env-sharing-label" data-env-sharing-toggle
-                                class="peer sr-only" @checked($sharing)>
+                            <input type="checkbox" name="env_vars_inheritable" value="1" role="switch" aria-labelledby="env-sharing-label"
+                                data-env-sharing-toggle class="peer sr-only" @checked($sharing)>
                             <span
                                 class="h-6 w-11 rounded-full bg-slate-200 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-purple-700 peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-2"></span>
                         </label>
@@ -304,11 +312,11 @@
                         </li>
                     @endunless
                     @if ($legendTo)
-                    <li class="flex items-start gap-2">
-                        <span class="mt-0.5 shrink-0 rounded-full bg-slate-100 px-2 text-[11px] font-medium leading-5 text-slate-600">overridden in
-                            {{ $legendTo }}</span>
-                        <span>An environment that inherits this one has its own value.</span>
-                    </li>
+                        <li class="flex items-start gap-2">
+                            <span class="mt-0.5 shrink-0 rounded-full bg-slate-100 px-2 text-[11px] font-medium leading-5 text-slate-600">overridden in
+                                {{ $legendTo }}</span>
+                            <span>An environment that inherits this one has its own value.</span>
+                        </li>
                     @endif
                 </ul>
             </x-card>
