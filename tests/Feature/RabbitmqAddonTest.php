@@ -53,7 +53,7 @@ test('each environment gets its own rabbitmq password, stored encrypted', functi
 
     $password = $main->ensureRabbitmqPassword();
 
-    expect(strlen($password))->toBeGreaterThanOrEqual(16)
+    expect(strlen((string) $password))->toBeGreaterThanOrEqual(16)
         ->and($password)->toMatch('/^[0-9a-f]+$/')
         ->and($main->fresh()->ensureRabbitmqPassword())->toBe($password)
         ->and($dev->ensureRabbitmqPassword())->not->toBe($password)
@@ -199,7 +199,7 @@ test('docker memory limits convert to bytes', function (): void {
     expect(RealSiteProvisioningService::memoryBytes('512m'))->toBe(536870912)
         ->and(RealSiteProvisioningService::memoryBytes('1g'))->toBe(1073741824)
         ->and(RealSiteProvisioningService::memoryBytes('2048k'))->toBe(2097152)
-        ->and(fn () => RealSiteProvisioningService::memoryBytes('lots'))->toThrow(InvalidArgumentException::class);
+        ->and(fn (): int => RealSiteProvisioningService::memoryBytes('lots'))->toThrow(InvalidArgumentException::class);
 });
 
 test('owners on a paid plan can turn rabbitmq on in site add-ons', function (): void {
