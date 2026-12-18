@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\ErrorIssue;
 use App\Models\Site;
@@ -53,7 +54,7 @@ test('radar shows each environment with its open issues and response times', fun
         ->assertSee('data-radar-env="main"', false)
         ->assertSee('data-radar-env="staging"', false)
         ->assertSee('1 open')
-        ->assertSee('1 new issue in the last 24 hours')
+        ->assertSee('1 new issue today')
         ->assertSee('Deadlock found')
         ->assertDontSee('Old and fixed')
         ->assertSee(route('environments.issues', [$site->slug, 'main']), false)
@@ -130,4 +131,41 @@ test('radar stays highlighted in the sidebar on an environment issues page', fun
         ->getContent();
 
     expect($html)->toMatch('/href="' . preg_quote(route('sites.radar', $site->slug), '/') . '"\s+aria-current="page"/');
+});
+
+test('radar summarises health, issues, traffic and security for the whole site', function (): void {
+    [$user, $site, $main, $staging] = radarSite();
+    $main->forceFill(['health_ok' => true, 'last_health_check_at' => now()->subMinutes(3)])->save();
+    $staging->forceFill(['health_ok' => false, 'health_message' => 'Drupal answered 503', 'last_health_check_at' => now()->subMinutes(3)])->save();
+    radarIssue($main, ['first_seen_at' => now()->subHours(2)]);
+    radarIssue($staging);
+
+    $summary = app(RadarService::class)->siteSummary($site, app(RadarService::class)->overview($site));
+
+    expect($summary['healthy'])->toBe(1)
+        ->and($summary['checked'])->toBe(2)
+        ->and($summary['open_issues'])->toBe(2)
+        ->and($summary['new_issues'])->toBe(1)
+        ->and($summary['security_updates'])->toBe(0);
+
+    $this->actingAs($user)
+        ->get(route('sites.radar', [$site->slug, 'env' => 'staging']))
+        ->assertOk()
+        ->assertSee('data-radar-summary', false)
+        ->assertSee('1 down')
+        ->assertSee('Health check failing')
+        ->assertSee('Drupal answered 503');
+});
+
+test('radar lists recent deploys for the picked environment', function (): void {
+    [$user, $site, $main, $staging] = radarSite();
+    Deployment::create(['site_id' => $site->id, 'environment_id' => $main->id, 'branch' => 'main', 'commit_hash' => 'abc1234def', 'commit_message' => 'Fix the basket total', 'status' => 'success', 'trigger' => 'manual']);
+    Deployment::create(['site_id' => $site->id, 'environment_id' => $staging->id, 'branch' => 'staging', 'commit_hash' => 'fff0000aaa', 'commit_message' => 'Try new theme', 'status' => 'failed', 'trigger' => 'manual']);
+
+    $this->actingAs($user)
+        ->get(route('sites.radar', $site->slug))
+        ->assertOk()
+        ->assertSee('Fix the basket total')
+        ->assertSee('abc1234')
+        ->assertDontSee('Try new theme');
 });

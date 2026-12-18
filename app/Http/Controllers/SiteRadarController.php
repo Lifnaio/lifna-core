@@ -34,7 +34,9 @@ class SiteRadarController extends Controller
             'site' => $site,
             'overview' => $overview,
             'env' => $env,
+            'summary' => $this->radar->siteSummary($site, $overview),
             'issues' => $env ? $this->radar->latestIssues($env) : collect(),
+            'deployments' => $env ? $this->radar->recentDeployments($env) : collect(),
             'performance' => $env && $this->performance->enabled() ? $this->performance->summary($env, 24) : null,
         ]);
     }
