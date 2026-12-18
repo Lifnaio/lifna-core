@@ -29,6 +29,7 @@ class Environment extends Model
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
         'domain_last_checked_at', 'domain_check_error',
         'db_name', 'db_user', 'db_password', 'meilisearch_master_key',
+        'runtime_versions', 'runtime_versions_checked_at',
     ];
 
     #[\Override]
@@ -58,6 +59,8 @@ class Environment extends Model
             'health_ok' => 'boolean',
             'custom_domain_verified' => 'boolean',
             'last_deploy_at' => 'datetime',
+            'runtime_versions' => 'array',
+            'runtime_versions_checked_at' => 'datetime',
             'last_health_check_at' => 'datetime',
             'drupal_installed_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',

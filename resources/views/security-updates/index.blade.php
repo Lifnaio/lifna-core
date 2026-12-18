@@ -46,7 +46,8 @@
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Security'],
     ]">
-        <x-slot:meta>Lifna checks {{ $site->name }}'s Composer packages for known vulnerabilities and prepares tested updates for you.</x-slot:meta>
+        <x-slot:meta>Lifna checks {{ $site->name }}'s Composer and JavaScript packages for known vulnerabilities, prepares tested Composer updates for
+            you, and tracks when PHP, Drupal, the database and Node.js reach end of life.</x-slot:meta>
         <x-slot:actions>
             @if ($site->pilot_security_updates_enabled && $canUpdate && $status['key'] !== 'unknown')
                 <form method="POST" action="{{ route('security-updates.check', $site->slug) }}">@csrf
@@ -232,8 +233,14 @@
                                         'lucide:circle-alert',
                                         'text-red-500',
                                     ],
-                                    $event->type === 'audit_completed' && $event->status === 'secure' => ['lucide:shield-check', 'text-emerald-600'],
-                                    $event->type === 'audit_completed', $event->type === 'advisory_detected' => ['lucide:shield-alert', 'text-amber-500'],
+                                    in_array($event->type, ['audit_completed', 'javascript_audit_completed'], true) && $event->status === 'secure' => [
+                                        'lucide:shield-check',
+                                        'text-emerald-600',
+                                    ],
+                                    in_array($event->type, ['audit_completed', 'javascript_audit_completed', 'advisory_detected'], true) => [
+                                        'lucide:shield-alert',
+                                        'text-amber-500',
+                                    ],
                                     in_array($event->type, ['audit_queued', 'audit_started'], true) => ['lucide:scan-line', 'text-slate-400'],
                                     $event->type === 'advisories_already_covered' => ['lucide:link', 'text-purple-500'],
                                     $event->status === 'ready_for_review' => ['lucide:circle-check', 'text-emerald-600'],
@@ -277,6 +284,8 @@
             </aside>
         </div>
     @endif
+
+    @include('security-updates._dependency-checks')
 
     @if ($shouldPoll)
         <script>

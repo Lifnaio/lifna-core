@@ -180,6 +180,11 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         return $this->resolver->for($env)->runComposerAudit($env);
     }
 
+    public function collectDependencyInventory(Environment $env): array
+    {
+        return $this->resolver->for($env)->collectDependencyInventory($env);
+    }
+
     /** @return array<mixed> */
     public function runHealthCheck(Environment $env): array
     {

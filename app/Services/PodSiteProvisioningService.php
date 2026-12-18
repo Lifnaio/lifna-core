@@ -393,6 +393,21 @@ class PodSiteProvisioningService extends SiteProvisioningService
         ], timeout: 1800);
     }
 
+    public function collectDependencyInventory(Environment $env): array
+    {
+        $run = $this->execRaw($env, ['php', '-r', $this->dependencyInventoryScript()], [], null, 120);
+        if (! $run['ran']) {
+            return ['success' => false, 'output' => '', 'exit_code' => 1, 'error_output' => $run['error']];
+        }
+
+        return [
+            'success' => $run['exit_code'] === 0 && ! $run['stdout_truncated'],
+            'output' => $run['stdout'],
+            'exit_code' => $run['exit_code'],
+            'error_output' => $run['stdout_truncated'] ? 'The lockfiles are larger than a Pod returns in one command.' : $this->sanitiseLogOutput($run['stderr']),
+        ];
+    }
+
     public function runComposerAudit(Environment $env): array
     {
         $run = $this->execRaw($env, ['composer', 'audit', '--format=json', '--no-interaction'], [], null, 300);

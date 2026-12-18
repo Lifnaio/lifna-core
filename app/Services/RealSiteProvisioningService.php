@@ -1075,6 +1075,33 @@ SH;
         return $this->runProcess($args, timeout: 1800);
     }
 
+    public function collectDependencyInventory(Environment $env): array
+    {
+        $process = new Process([
+            LocalDocker::binary(), 'exec',
+            '-u', 'www-data',
+            '-w', '/var/www/html',
+            '-e', 'HOME=/tmp',
+            $this->containerNameFor($env),
+            'php', '-r', $this->dependencyInventoryScript(),
+        ]);
+        $process->setTimeout(120);
+
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'output' => '', 'exit_code' => 1, 'error_output' => $this->sanitiseLogOutput($e->getMessage())];
+        }
+
+        // Unredacted for the same reason as the Composer audit: redaction would corrupt the JSON.
+        return [
+            'success' => $process->isSuccessful(),
+            'output' => $process->getOutput(),
+            'exit_code' => $process->getExitCode() ?? 1,
+            'error_output' => $this->sanitiseLogOutput($process->getErrorOutput()),
+        ];
+    }
+
     public function runComposerAudit(Environment $env): array
     {
         $process = new Process([

@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PilotTaskState;
+use App\Models\Environment;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\EndOfLifeService;
 use App\Services\PilotEnvironmentService;
 use App\Services\PilotSecurityService;
 use App\Services\PilotSecurityStatus;
@@ -17,7 +19,7 @@ use Illuminate\View\View;
 
 class SecurityUpdateController extends Controller
 {
-    public function index(Request $request, string $slug, PilotSecurityStatus $statuses): View|JsonResponse
+    public function index(Request $request, string $slug, PilotSecurityStatus $statuses, EndOfLifeService $endOfLife): View|JsonResponse
     {
         $site = $this->site($slug);
         $closed = [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved];
@@ -32,6 +34,11 @@ class SecurityUpdateController extends Controller
         $latestAudit = $site->securityAudits()->whereNotNull('completed_at')->first();
         $history = $site->pilotTasks()->whereIn('state', $closed)->with(['finding', 'findings'])->paginate(10, pageName: 'history');
         $events = $site->pilotEvents()->limit(30)->get();
+        $javascriptAudit = $site->securityAudits()->where(fn ($query) => $query->whereNotNull('javascript_result')->orWhereNotNull('javascript_failure'))->first();
+        $runtimes = $site->auditableEnvironments()->get()
+            ->sortBy(fn (Environment $environment): string => ($environment->type === 'production' ? '0' : '1') . $environment->name)
+            ->map(fn (Environment $environment): array => ['environment' => $environment, 'checks' => $endOfLife->forEnvironment($environment)])
+            ->values();
 
         return view('security-updates.index', [
             'site' => $site,
@@ -42,6 +49,8 @@ class SecurityUpdateController extends Controller
             'auditPending' => $auditPending,
             'pollSignature' => $signature,
             'events' => $events,
+            'javascriptAudit' => $javascriptAudit,
+            'runtimes' => $runtimes,
         ]);
     }
 

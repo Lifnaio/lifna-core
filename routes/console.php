@@ -21,6 +21,7 @@ Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping()-
 
 // Pilot audits nightly; unique jobs and finding constraints make retries safe.
 Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
+Schedule::command('lifna:refresh-end-of-life')->dailyAt('02:45')->withoutOverlapping()->onOneServer();
 Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
 
 // Catches merged pull requests whose GitHub webhook never arrived, so their test sites still go.
