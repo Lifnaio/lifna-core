@@ -181,7 +181,7 @@ class EnvironmentService
 
     public function queueRestart(Environment $env, ?User $user, string $label, string $successMessage, string $failureMessage): Action
     {
-        $action = $this->recorder->start('restart', $env->site, $env, $user, $label);
+        $action = $this->recorder->start('restart', Site::query()->find($env->site_id), $env, $user, $label);
         $action->setSteps(RestartEnvironmentJob::STEPS);
         $action->update(['status' => 'pending', 'message' => 'Restart queued.']);
 

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\Site;
 use App\Services\SiteProvisioningService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -52,7 +53,7 @@ class RestartEnvironmentJob implements ShouldQueue
             return;
         }
 
-        $site = $env->site;
+        $site = Site::query()->findOrFail($env->site_id);
         $action->update(['status' => 'running', 'started_at' => now()]);
 
         try {
@@ -99,8 +100,8 @@ class RestartEnvironmentJob implements ShouldQueue
 
     private function settleSite(Environment $env): void
     {
-        $site = $env->site;
-        if ($site && ! $site->environments()->where('status', 'failed')->exists()) {
+        $site = Site::query()->find($env->site_id);
+        if ($site instanceof Site && ! $site->environments()->where('status', 'failed')->exists()) {
             $site->update(['status' => 'active']);
         }
     }
