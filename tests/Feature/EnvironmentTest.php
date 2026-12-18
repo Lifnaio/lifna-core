@@ -95,7 +95,7 @@ test('site runtime changes require confirmation and apply to every environment',
     expect($env->fresh()->php_version)->toBe('8.5');
     expect($other->fresh()->php_version)->toBe('8.5');
     expect($env->fresh()->status)->toBe('active');
-    expect($env->fresh()->health_message)->toBeNull();
+    expect($env->fresh()->health_ok)->toBeTrue();
     expect(collect($provisioner->restarted)->sort()->values()->all())->toBe(['develop', 'main']);
 });
 
