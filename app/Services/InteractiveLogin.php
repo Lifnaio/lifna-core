@@ -17,7 +17,7 @@ class InteractiveLogin
 {
     private const string PENDING_KEY = 'two_factor_login';
 
-    private const int PENDING_MINUTES = 10;
+    private const int PENDING_MINUTES = 5;
 
     /** @param LoginOptions $options */
     public function start(Request $request, User $user, bool $remember = false, array $options = []): RedirectResponse

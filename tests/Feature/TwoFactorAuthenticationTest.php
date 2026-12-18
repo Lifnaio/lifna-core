@@ -106,11 +106,11 @@ test('a recovery code signs in once and is then used up', function (): void {
     $this->assertGuest();
 });
 
-test('the challenge expires after ten minutes', function (): void {
+test('the challenge expires after five minutes', function (): void {
     $user = twoFactorUser();
 
     signInWithPassword($this);
-    $this->travel(11)->minutes();
+    $this->travel(6)->minutes();
 
     $this->post(route('two-factor.challenge.store'), ['code' => currentTwoFactorCode($user->getTwoFactorSecretDecrypted())])
         ->assertRedirect(route('login'));
