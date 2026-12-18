@@ -20,6 +20,12 @@ use Symfony\Component\Process\Process;
  */
 class RealSiteProvisioningService extends SiteProvisioningService
 {
+    /** Container name both Traefik compose files give the router. */
+    public const string ROUTER_CONTAINER = 'lifna-traefik';
+
+    /** @var array<int, true> */
+    private array $isolatedSites = [];
+
     /**
      * Swaps the code tree for a release streamed on stdin. The old tree moves aside
      * first so a failed swap can be put back; data paths then move from the old tree
@@ -146,7 +152,8 @@ SH;
             LocalDocker::binary(), 'run', '-d',
             '--name', $container,
             '--restart', 'unless-stopped',
-            '--network', config('lifna.docker.network'),
+            '--network', $this->siteNetwork($site),
+            ...$this->environmentLimitArgs(),
         ];
         foreach ($spec['labels'] as $key => $value) {
             $args[] = '--label';
@@ -403,8 +410,8 @@ SH;
      * Root pwd is generated lazily and stored encrypted on the Site.
      */
     /**
-     * Run the site's Redis sidecar with a per-site password. Every tenant shares lifna-net, so
-     * an unauthenticated Redis can be read and written by any other site's PHP.
+     * Run the site's Redis sidecar with a per-site password. Sites that are not yet on their own
+     * network share lifna-net, where an unauthenticated Redis is open to any other site's PHP.
      *
      * @return array{success: bool, output: string, exit_code: int}
      */
@@ -428,7 +435,8 @@ SH;
 
         $run = $this->runProcess([
             LocalDocker::binary(), 'run', '-d',
-            '--name', $name, '--restart', 'unless-stopped', '--network', config('lifna.docker.network'),
+            '--name', $name, '--restart', 'unless-stopped', '--network', $this->siteNetwork($site),
+            '--security-opt', 'no-new-privileges',
             '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=redis',
             '--label', 'lifna.redis_auth=1',
             config('lifna.redis.image', 'redis:7-alpine'),
@@ -482,7 +490,8 @@ SH;
 
         return $this->runProcess([
             LocalDocker::binary(), 'run', '-d',
-            '--name', $name, '--restart', 'unless-stopped', '--network', config('lifna.docker.network'),
+            '--name', $name, '--restart', 'unless-stopped', '--network', $this->siteNetwork($site),
+            '--security-opt', 'no-new-privileges',
             '--memory', config()->string('lifna.meilisearch.memory'),
             '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}",
             '--label', "lifna.environment={$env->slug}", '--label', "lifna.environment_id={$env->id}",
@@ -556,7 +565,8 @@ SH;
         $this->ensureVolume($volume);
         $this->runProcess([
             LocalDocker::binary(), 'run', '-d',
-            '--name', $name, '--restart', 'unless-stopped', '--network', $network = config('lifna.docker.network'),
+            '--name', $name, '--restart', 'unless-stopped', '--network', $this->siteNetwork($site),
+            '--security-opt', 'no-new-privileges',
             '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=mariadb',
             '-v', "{$volume}:/var/lib/mysql",
             '-e', 'MARIADB_ROOT_PASSWORD=' . $site->getDbRootPasswordDecrypted(),
@@ -739,6 +749,9 @@ SH;
         $this->dockerRm('lifna-' . $site->slug . '-solr');
         $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', $this->mariadbVolumeName($site)], timeout: 30);
         $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', 'lifna-' . $site->slug . '-db-data'], timeout: 30);
+        $this->runProcess([LocalDocker::binary(), 'network', 'disconnect', '-f', $this->siteNetworkFor($site), self::ROUTER_CONTAINER], timeout: 15);
+        $this->runProcess([LocalDocker::binary(), 'network', 'rm', $this->siteNetworkFor($site)], timeout: 15);
+        unset($this->isolatedSites[$site->id]);
         app(TraefikRouter::class)->regenerate();
 
         return true;
@@ -1007,7 +1020,8 @@ SH;
             LocalDocker::binary(), 'run', '-d', '--init',
             '--name', "{$spec['container']}-worker-{$worker->id}-{$process}",
             '--restart', 'unless-stopped',
-            '--network', config('lifna.docker.network'),
+            '--network', $this->siteNetwork($site),
+            ...$this->environmentLimitArgs(),
             '--user', 'www-data',
             '-w', '/var/www/html',
             '-v', "{$spec['volume']}:/var/www/html",
@@ -2503,6 +2517,112 @@ SH,
             return;
         }
         $this->runProcess([LocalDocker::binary(), 'network', 'create', $network], timeout: 10);
+    }
+
+    public function siteNetworkFor(Site $site): string
+    {
+        return 'lifna-' . $site->slug . '-net';
+    }
+
+    /**
+     * Give the site its own Docker network, the way Pods do. On the shared network any
+     * tenant's PHP could reach every other site's database, Redis and Meilisearch, and the
+     * shell broker that holds the Docker socket. Traefik joins each site network to route in.
+     * Moves the site's existing containers across, so it is safe to run on live sites.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function isolateSiteNetwork(Site $site): array
+    {
+        $network = $this->siteNetworkFor($site);
+        $output = [];
+
+        if (! $this->runProcess([LocalDocker::binary(), 'network', 'inspect', $network], timeout: 5)['success']) {
+            $create = $this->runProcess([
+                LocalDocker::binary(), 'network', 'create',
+                '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}",
+                $network,
+            ], timeout: 10);
+            if (! $create['success']) {
+                return ['success' => false, 'output' => "Could not create {$network}: " . trim($create['output']), 'exit_code' => $create['exit_code']];
+            }
+            $output[] = "Created {$network}.";
+        }
+
+        $router = $this->joinNetwork($network, self::ROUTER_CONTAINER);
+        if (! $router['success']) {
+            return ['success' => false, 'output' => "Could not connect the router to {$network}: " . trim($router['output']), 'exit_code' => $router['exit_code']];
+        }
+
+        $list = $this->runProcess([
+            LocalDocker::binary(), 'ps', '-a', '--filter', "label=lifna.site={$site->slug}", '--format', '{{.Names}}',
+        ], timeout: 10);
+        $containers = array_values(array_filter(array_map(trim(...), explode("\n", $list['success'] ? $list['output'] : ''))));
+
+        // Join every container first so names keep resolving while the shared network is dropped.
+        foreach ($containers as $container) {
+            $join = $this->joinNetwork($network, $container);
+            if (! $join['success']) {
+                return ['success' => false, 'output' => "Could not connect {$container} to {$network}: " . trim($join['output']), 'exit_code' => $join['exit_code']];
+            }
+        }
+        $shared = config()->string('lifna.docker.network');
+        foreach ($containers as $container) {
+            $leave = $this->runProcess([LocalDocker::binary(), 'network', 'disconnect', $shared, $container], timeout: 15);
+            if ($leave['success']) {
+                $output[] = "Moved {$container} off {$shared}.";
+            }
+        }
+
+        $this->isolatedSites[$site->id] = true;
+
+        return ['success' => true, 'output' => $output === [] ? "{$site->slug} is already isolated." : implode("\n", $output), 'exit_code' => 0];
+    }
+
+    private function siteNetwork(Site $site): string
+    {
+        if (! isset($this->isolatedSites[$site->id])) {
+            $this->ensureNetwork();
+            $result = $this->isolateSiteNetwork($site);
+            if (! $result['success']) {
+                Log::warning("[REAL] {$result['output']}", ['site' => $site->slug]);
+            }
+        }
+
+        return $this->siteNetworkFor($site);
+    }
+
+    /**
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    private function joinNetwork(string $network, string $container): array
+    {
+        $result = $this->runProcess([LocalDocker::binary(), 'network', 'connect', $network, $container], timeout: 15);
+        if (! $result['success'] && str_contains(strtolower($result['output']), 'already exists')) {
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Caps one site's container so it cannot starve the others on a shared host, and stops
+     * setuid binaries raising privileges inside it.
+     *
+     * @return list<string>
+     */
+    private function environmentLimitArgs(): array
+    {
+        $args = ['--security-opt', 'no-new-privileges', '--pids-limit', (string) config()->integer('lifna.docker.environment_pids', 2048)];
+        $memory = config('lifna.docker.environment_memory');
+        if (is_string($memory) && $memory !== '') {
+            $args[] = '--memory';
+            $args[] = $memory;
+            $args[] = '--memory-swap';
+            $args[] = $memory;
+        }
+
+        return $args;
     }
 
     private function ensureVolume(string $name): void

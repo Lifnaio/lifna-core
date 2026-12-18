@@ -136,6 +136,9 @@ return [
         // false on hosts with no Docker daemon (Laravel Cloud): every local docker call then refuses.
         'enabled' => (bool) env('LIFNA_LOCAL_DOCKER', true),
         'network' => env('LIFNA_DOCKER_NETWORK', 'lifna-net'),
+        // Per tenant web and worker container on a shared host, so one site cannot starve the rest.
+        'environment_memory' => env('LIFNA_DOCKER_ENVIRONMENT_MEMORY', '2g'),
+        'environment_pids' => (int) env('LIFNA_DOCKER_ENVIRONMENT_PIDS', 2048),
         'runner_image' => env('LIFNA_RUNNER_IMAGE', 'ghcr.io/lifnaio/drupal-runner:1.0'),
         'runner_images' => [
             '8.3' => env('LIFNA_RUNNER_IMAGE_8_3', 'ghcr.io/lifnaio/drupal-runner:8.3'),
