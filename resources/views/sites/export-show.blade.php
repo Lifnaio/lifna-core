@@ -97,7 +97,8 @@
                                 }
                                 status.textContent = data.status === 'ready' ? 'Export ready' : `Export ${data.status}`;
                                 const icon = document.querySelector('[data-export-icon]');
-                                icon.setAttribute('icon', data.status === 'ready' ? 'lucide:check-circle-2' : (data.status === 'failed' ? 'lucide:circle-x' : 'lucide:circle'));
+                                icon.setAttribute('icon', data.status === 'ready' ? 'lucide:check-circle-2' : (data.status === 'failed' ? 'lucide:circle-x' :
+                                    'lucide:circle'));
                                 icon.classList.remove('animate-spin');
                                 const iconContainer = document.querySelector('[data-export-icon-container]');
                                 iconContainer.classList.remove('bg-blue-100', 'text-blue-600', 'bg-slate-100', 'text-slate-500');

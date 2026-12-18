@@ -140,7 +140,7 @@ class DataExportService
     /** @param  array<mixed>  $result */
     private function componentFailure(string $type, array $result): \RuntimeException
     {
-        $output = trim((string) ($result['output'] ?? ''));
+        $output = is_string($result['output'] ?? null) ? trim($result['output']) : '';
 
         return new \RuntimeException("Could not export the {$type}" . ($output === '' ? '.' : ': ' . $output));
     }
