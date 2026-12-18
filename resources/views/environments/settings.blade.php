@@ -123,9 +123,8 @@
         @if ($canEdit)
             @foreach ($phpVersions as $version)
                 @continue($version === $site->php_version)
-                <x-confirm-modal :id="'confirm-php-' . str_replace('.', '-', $version)" :title="'Switch to PHP ' . $version . '?'"
-                    :message="'Every environment on this site restarts on the new version. Check your modules support it first.' . ($phpEndsSoon ? ' You can\'t switch back to PHP ' . $site->php_version . ' afterwards.' : '')"
-                    :confirmLabel="'Switch to PHP ' . $version" confirmTone="warning" :action="route('sites.runtime', $site->slug)">
+                <x-confirm-modal :id="'confirm-php-' . str_replace('.', '-', $version)" :title="'Switch to PHP ' . $version . '?'" :message="'Every environment on this site restarts on the new version. Check your modules support it first.' .
+                    ($phpEndsSoon ? ' You can\'t switch back to PHP ' . $site->php_version . ' afterwards.' : '')" :confirmLabel="'Switch to PHP ' . $version" confirmTone="warning" :action="route('sites.runtime', $site->slug)">
                     <x-slot:form>
                         <input type="hidden" name="php_version" value="{{ $version }}">
                         <input type="hidden" name="confirm_runtime_change" value="1">
