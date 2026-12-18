@@ -186,9 +186,9 @@ test('a Pilot pull request builds no preview unless the site allowed Pilot previ
 
     expect(Environment::where('branch', 'pilot/12-fix-search')->exists())->toBeFalse();
 })->with([
-    'not connected' => [fn () => null],
-    'read only' => [fn ($test) => pilotToken($test->user, $test->client)],
-    'another site ticked' => [fn ($test) => pilotToken($test->user, $test->client, [McpGrant::SCOPE_READ, McpGrant::SCOPE_PREVIEWS], [pilotSite($test->user, ['slug' => 'second', 'git_remote_url' => 'https://github.com/acme/other.git'])->id])],
+    'not connected' => [fn (): null => null],
+    'read only' => [fn ($test): string => pilotToken($test->user, $test->client)],
+    'another site ticked' => [fn ($test): string => pilotToken($test->user, $test->client, [McpGrant::SCOPE_READ, McpGrant::SCOPE_PREVIEWS], [pilotSite($test->user, ['slug' => 'second', 'git_remote_url' => 'https://github.com/acme/other.git'])->id])],
     'revoked' => [fn ($test) => tap(pilotToken($test->user, $test->client, [McpGrant::SCOPE_READ, McpGrant::SCOPE_PREVIEWS]), fn () => McpGrant::query()->update(['revoked_at' => now()]))],
 ]);
 

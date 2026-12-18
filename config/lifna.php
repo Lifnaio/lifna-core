@@ -441,6 +441,6 @@ return [
         // Blank hides the "Fix with Pilot" and "Analyse with Pilot" buttons.
         'url' => rtrim((string) env('LIFNA_PILOT_URL', ''), '/'),
         // Pull requests opened by these GitHub logins get a preview on sites connected to Pilot.
-        'github_logins' => array_values(array_filter(array_map('trim', explode(',', (string) env('LIFNA_PILOT_GITHUB_LOGINS', 'lifna-pilot[bot]'))))),
+        'github_logins' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('LIFNA_PILOT_GITHUB_LOGINS', 'lifna-pilot[bot]'))))),
     ],
 ];
