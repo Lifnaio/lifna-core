@@ -72,6 +72,31 @@ function setUpWorkerForm(form) {
     render();
 }
 
+function setUpNewWorkerDialog(dialog) {
+    const form = dialog.querySelector('[data-worker-form]');
+
+    document.querySelectorAll('[data-worker-new-open]').forEach(button => {
+        button.addEventListener('click', () => {
+            const radio = form?.querySelector(`[data-worker-type][value="${button.dataset.type}"]`);
+            if (radio && !radio.checked) {
+                radio.checked = true;
+                form.dispatchEvent(new Event('change'));
+            }
+            dialog.showModal();
+        });
+    });
+    dialog.querySelectorAll('[data-worker-dialog-close]').forEach(button => button.addEventListener('click', () => dialog.close()));
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) {
+            dialog.close();
+        }
+    });
+    if (dialog.dataset.openOnLoad === 'true') {
+        dialog.showModal();
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-worker-form]').forEach(setUpWorkerForm);
+    document.querySelectorAll('[data-worker-dialog]').forEach(setUpNewWorkerDialog);
 });
