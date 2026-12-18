@@ -10,7 +10,7 @@
         <div class="flex items-center justify-between gap-4 px-4 py-2.5 border-b border-slate-800 bg-slate-950">
             <div class="flex items-center gap-2 text-sm text-slate-300">
                 <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon>
-                <span class="font-mono" id="shell-title">shell</span>
+                <span class="font-mono" id="shell-title">console</span>
                 <span id="shell-status" class="text-xs text-slate-500"></span>
             </div>
             <button type="button" id="shell-close" class="text-slate-400 hover:text-white text-sm flex items-center gap-1.5">
@@ -185,7 +185,7 @@
 
         function openModal(btn) {
             const isProd = btn.dataset.isProd === '1';
-            if (isProd && !window.confirm('You are opening a shell in PRODUCTION. Commands you run here affect the live site. Continue?')) {
+            if (isProd && !window.confirm('You are opening a console in PRODUCTION. Commands you run here affect the live site. Continue?')) {
                 return;
             }
             titleEl.textContent = btn.dataset.envName + ' — connecting...';
@@ -243,7 +243,7 @@
                 .catch(err => {
                     if (attempt !== connectionAttempt) return;
                     statusEl.textContent = 'error';
-                    term.writeln('\x1b[31mFailed to start shell session: ' + err.message + '\x1b[0m');
+                    term.writeln('\x1b[31mFailed to start console session: ' + err.message + '\x1b[0m');
                 });
         }
 
@@ -296,7 +296,7 @@
                 if (ws !== socket) return;
                 statusEl.textContent = 'error';
                 quickButtons.forEach(button => button.disabled = true);
-                term.writeln('\r\n\x1b[31mUnable to connect to the shell server. Close and reopen Shell to retry.\x1b[0m');
+                term.writeln('\r\n\x1b[31mUnable to connect to the console server. Close and reopen Console to retry.\x1b[0m');
             };
 
             inputSubscription?.dispose();

@@ -17,7 +17,7 @@ class ShellSessionLifecycleService
 
             $session->update(['connected_at' => now()]);
             if ($session->action?->status === 'pending') {
-                $session->action->progress(0, 'Shell connected.');
+                $session->action->progress(0, 'Console connected.');
             }
         });
     }
@@ -40,7 +40,7 @@ class ShellSessionLifecycleService
                     $session->update(['ended_at' => now(), 'close_reason' => 'token_expired_unused']);
                     $action = $session->action;
                     if ($action && in_array($action->status, ['pending', 'running'], true)) {
-                        $action->fail('Shell connection was not confirmed before the token expired. Close and reopen Shell to retry.');
+                        $action->fail('Console connection was not confirmed before the token expired. Close and reopen Console to retry.');
                     }
                     $expired++;
                 });

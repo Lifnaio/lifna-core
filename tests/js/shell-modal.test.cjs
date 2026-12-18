@@ -102,7 +102,7 @@ test('connection failures show an error and do not send keystrokes', async () =>
     h.terminals[0].type('ignored');
     h.quick.click();
     assert.equal(h.quick.disabled, true);
-    assert.match(h.terminals[0].output.join(''), /Unable to connect to the shell server/);
+    assert.match(h.terminals[0].output.join(''), /Unable to connect to the console server/);
     assert.deepEqual(socket.sent, []);
 });
 

@@ -23,7 +23,7 @@ test('shell action waits for broker confirmation before running', function (): v
 
     $session = ShellSession::firstOrFail();
     expect($session->action->status)->toBe('pending')
-        ->and($session->action->message)->toContain('Waiting for shell connection');
+        ->and($session->action->message)->toContain('Waiting for console connection');
 
     config()->set('lifna.shell.webhook_secret', 'webhook-test-secret');
     $body = json_encode(['event' => 'connected', 'jti' => $session->jti]);
@@ -53,7 +53,7 @@ test('stale shell attempts expire independently of worker timeout without changi
     expect($session->fresh()->close_reason)->toBe('token_expired_unused')
         ->and($session->fresh()->ended_at)->not->toBeNull()
         ->and($action->fresh()->status)->toBe('failed')
-        ->and($action->fresh()->log)->toContain('Shell connection was not confirmed')
+        ->and($action->fresh()->log)->toContain('Console connection was not confirmed')
         ->and($this->env->fresh()->status)->toBe('deploying');
 
     $log = $action->fresh()->log;

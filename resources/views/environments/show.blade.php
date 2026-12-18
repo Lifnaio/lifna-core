@@ -503,7 +503,7 @@
                         </a>
                         <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
                             data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $quickButton }}">
-                            Shell
+                            Console
                         </button>
                         <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
                             data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"

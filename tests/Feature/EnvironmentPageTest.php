@@ -25,6 +25,20 @@ test('environment shell controls render before their click handlers initialize',
         ], false);
 });
 
+test('environment tools call the browser terminal Console', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSeeInOrder(['data-shell-open', 'Console', '</button>'], false)
+        ->assertDontSee('Close and reopen Shell', false);
+
+    expect((new Action(['type' => 'shell']))->type_label)->toBe('Console session');
+});
+
 test('environment page groups controls and keeps active health copy calm', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
@@ -122,7 +136,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('Admin login')
         ->assertSee('data-admin-login-form', false)
         ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
-        ->assertSee('Shell')
+        ->assertSee('Console')
         ->assertSee('Variables')
         ->assertSee('data-tools-logs', false)
         ->assertSee('Last health check')
