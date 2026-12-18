@@ -173,8 +173,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
         $env->update(['status' => 'deleting', 'server_path' => null, 'drupal_docroot' => null, 'health_ok' => false]);
         $run = $this->runner->run($this->serverOf($env), 'resources.remove', [
             'site' => $this->siteOf($env)->slug,
-            'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env)],
-            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
+            'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env), $this->rabbitmqContainerNameFor($env)],
+            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->rabbitmqVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
         ], $env, 300);
         if (! $run['success']) {
             Log::error('[POD] Environment delete failed', ['environment' => $env->id, 'error' => $run['error']]);
@@ -193,8 +193,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
         $spec = $this->spec->runtimeSpec($this->siteOf($env), $env);
         $run = $this->runner->run($server, 'resources.remove', [
             'site' => $this->siteOf($env)->slug,
-            'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env)],
-            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
+            'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env), $this->rabbitmqContainerNameFor($env)],
+            'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->rabbitmqVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
         ], $env, 300);
         if (! $run['success']) {
             Log::error('[POD] Removing environment copy failed', ['environment' => $env->id, 'server' => $server->slug, 'error' => $run['error']]);
@@ -845,6 +845,16 @@ class PodSiteProvisioningService extends SiteProvisioningService
                 'image' => config()->string('lifna.meilisearch.image'),
                 'memory' => config()->string('lifna.meilisearch.memory'),
                 'env' => $this->spec->meilisearchEnv($env),
+            ] : []),
+            // Sent when off too, so the Pod removes the environment's RabbitMQ and its queues.
+            'rabbitmq' => array_merge([
+                'enabled' => (bool) $site->rabbitmq_enabled,
+                'container' => $this->rabbitmqContainerNameFor($env),
+                'volume' => $this->rabbitmqVolumeNameFor($env),
+            ], $site->rabbitmq_enabled ? [
+                'image' => config()->string('lifna.rabbitmq.image'),
+                'memory' => config()->string('lifna.rabbitmq.memory'),
+                'env' => $this->spec->rabbitmqEnv($env),
             ] : []),
             'limits' => filled(config('lifna.pod.environment_memory')) ? ['memory' => config()->string('lifna.pod.environment_memory')] : null,
             'routing' => filled(config('lifna.pod.acme_email')) ? [

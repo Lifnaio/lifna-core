@@ -688,18 +688,26 @@ class SiteController extends Controller
         $request->validate([
             'redis_enabled' => ['boolean'],
             'meilisearch_enabled' => ['boolean'],
+            'rabbitmq_enabled' => ['boolean'],
         ]);
 
         $meilisearch = $request->boolean('meilisearch_enabled');
         if ($meilisearch && ! $site->meilisearch_enabled && $site->isFree()) {
             return back()->withErrors(['meilisearch_enabled' => 'Meilisearch is a paid add-on. Activate a plan to turn it on.']);
         }
+        $rabbitmq = $request->boolean('rabbitmq_enabled');
+        if ($rabbitmq && ! $site->rabbitmq_enabled && $site->isFree()) {
+            return back()->withErrors(['rabbitmq_enabled' => 'RabbitMQ is a paid add-on. Activate a plan to turn it on.']);
+        }
 
         $site->update([
             'redis_enabled' => $request->boolean('redis_enabled'),
             'meilisearch_enabled' => $meilisearch,
+            'rabbitmq_enabled' => $rabbitmq,
         ]);
-        $billingSynced = ! $site->wasChanged('meilisearch_enabled') || app(\App\Services\SiteAddonService::class)->syncMeilisearch($site);
+        $addons = app(\App\Services\SiteAddonService::class);
+        $billingSynced = ! $site->wasChanged('meilisearch_enabled') || $addons->syncMeilisearch($site);
+        $billingSynced = (! $site->wasChanged('rabbitmq_enabled') || $addons->syncRabbitmq($site)) && $billingSynced;
         $this->restartAllEnvs($site, 'addon toggle');
 
         return back()->with('success', 'Add-ons updated and env containers restarted to apply.' . ($billingSynced ? '' : ' Stripe billing sync is pending.'));

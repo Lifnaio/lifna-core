@@ -11,6 +11,8 @@ use App\Models\Site;
  */
 abstract class SiteProvisioningService
 {
+    public const RABBITMQ_USER = 'lifna';
+
     abstract public function provisionSite(Site $site): bool;
 
     abstract public function createEnvironment(Site $site, Environment $env): bool;
@@ -178,6 +180,22 @@ abstract class SiteProvisioningService
     public function meilisearchUrlFor(Environment $env): string
     {
         return 'http://' . $this->meilisearchContainerNameFor($env) . ':7700';
+    }
+
+    public function rabbitmqUrlFor(Environment $env): string
+    {
+        return 'amqp://' . self::RABBITMQ_USER . ':' . $env->ensureRabbitmqPassword() . '@' . $this->rabbitmqContainerNameFor($env) . ':5672/%2F';
+    }
+
+    public function rabbitmqContainerNameFor(Environment $env): string
+    {
+        return $this->containerNameFor($env) . '-rabbitmq';
+    }
+
+    /** Includes sites.id, like the code volumes, so a recreated same-slug site never inherits messages. */
+    public function rabbitmqVolumeNameFor(Environment $env): string
+    {
+        return $this->containerNameFor($env) . '-' . $env->site_id . '-rabbitmq-data';
     }
 
     /** Stream a tar.gz of the codebase (excluding generated DB/files state) to $outputPath. */

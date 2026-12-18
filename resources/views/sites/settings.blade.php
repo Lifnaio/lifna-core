@@ -61,7 +61,7 @@
                 'label' => 'Add-ons',
                 'icon' => 'lucide:puzzle',
                 'hint' =>
-                    collect(['Redis' => $site->redis_enabled, 'Meilisearch' => $site->meilisearch_enabled])
+                    collect(['Redis' => $site->redis_enabled, 'Meilisearch' => $site->meilisearch_enabled, 'RabbitMQ' => $site->rabbitmq_enabled])
                         ->filter()
                         ->keys()
                         ->implode(', ') ?:
@@ -971,6 +971,35 @@
                         @error('meilisearch_enabled')
                             <p class="text-xs text-red-600">{{ $message }}</p>
                         @enderror
+                        @php
+                            $rabbitmqLocked = $site->isFree() && !$site->rabbitmq_enabled;
+                            $rabbitmqPrice = '£' . number_format(config('lifna.rabbitmq.price_pence') / 100, 2) . '/mo';
+                        @endphp
+                        <input type="hidden" name="rabbitmq_enabled" value="0">
+                        <label @class([
+                            'flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm',
+                            'cursor-pointer' => !$rabbitmqLocked,
+                            'cursor-not-allowed opacity-75' => $rabbitmqLocked,
+                        ]) data-addon="rabbitmq">
+                            <input type="checkbox" name="rabbitmq_enabled" value="1" @checked(old('rabbitmq_enabled', $site->rabbitmq_enabled)) @disabled($rabbitmqLocked)
+                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                            <span class="min-w-0">
+                                <span class="block font-medium text-slate-900">RabbitMQ <span
+                                        class="ml-1 text-xs text-purple-700">{{ $rabbitmqPrice }}</span></span>
+                                <span class="block text-xs text-slate-500 mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets its
+                                    own private broker ({{ config('lifna.rabbitmq.memory') }} memory) with <code>RABBITMQ_URL</code> and the
+                                    <code>RABBITMQ_*</code> connection variables set. Use it with the
+                                    <a href="{{ route('docs.setting-up-a-site') }}#use-rabbitmq"
+                                        class="font-medium text-purple-700 hover:text-purple-900">Bunny Drupal module</a>.
+                                    Turning it off deletes any queued messages.</span>
+                                @if ($rabbitmqLocked)
+                                    <span class="block text-xs text-amber-800 mt-1">Available on paid plans. Activate a plan to turn it on.</span>
+                                @endif
+                            </span>
+                        </label>
+                        @error('rabbitmq_enabled')
+                            <p class="text-xs text-red-600">{{ $message }}</p>
+                        @enderror
                         <x-button variant="primary" size="sm">Save add-ons</x-button>
                     </form>
                     <p class="mt-3 text-xs text-slate-500">Extra storage and higher plan limits are on the <a
@@ -1082,7 +1111,7 @@
             <x-slot:extra>
                 <ul class="space-y-1.5 text-sm text-slate-700">
                     <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
-                        Paid add-ons such as Meilisearch</li>
+                        Paid add-ons such as Meilisearch and RabbitMQ</li>
                     <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
                         Custom domain + SSL</li>
                     <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>

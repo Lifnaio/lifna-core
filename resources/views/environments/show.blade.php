@@ -274,6 +274,7 @@
                             'Database' => 'MariaDB',
                             'Redis' => $site->redis_enabled ? 'On' : 'Off',
                             'Meilisearch' => $site->meilisearch_enabled ? 'On' : 'Off',
+                            'RabbitMQ' => $site->rabbitmq_enabled ? 'On' : 'Off',
                             'Email' => 'Lifna relay',
                         ];
                     @endphp

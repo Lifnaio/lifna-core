@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Monthly usage and estimated spend for a set of sites, using the same prices
- * the Live plan, add-on blocks, Meilisearch and CDN overage are billed at.
+ * the Live plan, add-on blocks, Meilisearch, RabbitMQ and CDN overage are billed at.
  *
  * @phpstan-type SpendRow array{site: Site, deal: ?BillingDeal, discount_pence: int, plan: string, plan_label: string, plan_tone: string, plan_pence: int, addons_pence: int, overage_pence: int, total_pence: int, unique_visitors: int, visitor_allowance: int, storage_mb: float, storage_quota_mb: int, bandwidth_gb: float}
  */
@@ -84,7 +84,8 @@ class WorkspaceSpendService
         $planPence = $listPence - $discountPence;
         $addonsPence = $exempt ? 0 : (int) $site->storage_addon_blocks * config()->integer('lifna.storage.block_price_pence')
             + (int) $site->visitor_addon_blocks * config()->integer('lifna.visitors.block_price_pence')
-            + ($site->meilisearch_enabled ? config()->integer('lifna.meilisearch.price_pence') : 0);
+            + ($site->meilisearch_enabled ? config()->integer('lifna.meilisearch.price_pence') : 0)
+            + ($site->rabbitmq_enabled ? config()->integer('lifna.rabbitmq.price_pence') : 0);
         $cdn = $this->billing->getCdnBillingEstimate($site);
         $overagePence = $cdn['enabled'] ? $cdn['overage_pence'] : 0;
         $record = $site->currentUsage;

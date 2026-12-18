@@ -83,10 +83,10 @@ class HelpArticles
         ],
         'site-services' => [
             'title' => 'PHP, Redis, search and access',
-            'summary' => 'Change the PHP version, add Redis or Meilisearch, and limit who can see a site.',
+            'summary' => 'Change the PHP version, add Redis, Meilisearch or RabbitMQ, and limit who can see a site.',
             'icon' => 'lucide:sliders-horizontal',
             'category' => 'go-live',
-            'keywords' => 'php version redis meilisearch search engines noindex ip allow list restrict',
+            'keywords' => 'php version redis meilisearch rabbitmq queues search engines noindex ip allow list restrict',
         ],
         'backups' => [
             'title' => 'Backups and restores',

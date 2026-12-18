@@ -19,6 +19,7 @@ class BillingPlanCatalog
             ['storage_block', 'Extra storage block', config('lifna.storage.block_price_pence'), 'LIFNA_STORAGE_STRIPE_PRICE_ID', config('lifna.storage.stripe_price_id'), true],
             ['visitor_block', 'Extra visitors block', config('lifna.visitors.block_price_pence'), 'LIFNA_VISITOR_STRIPE_PRICE_ID', config('lifna.visitors.stripe_price_id'), true],
             ['search', 'Search (Meilisearch)', config('lifna.meilisearch.price_pence'), 'LIFNA_MEILISEARCH_STRIPE_PRICE_ID', config('lifna.meilisearch.stripe_price_id'), true],
+            ['queues', 'Queues (RabbitMQ)', config('lifna.rabbitmq.price_pence'), 'LIFNA_RABBITMQ_STRIPE_PRICE_ID', config('lifna.rabbitmq.stripe_price_id'), true],
             ['agency_seat', 'Agency team seat', config('lifna.agency_seat_price_pence'), 'LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID', config('lifna.agency_seat_stripe_price_id'), true],
             // Usage-based: Stripe needs a billing meter for this, which is set up in the dashboard.
             ['cdn_overage_gb', 'CDN bandwidth overage (per GB)', config('lifna.bunny.overage_price_pence_per_gb'), 'LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID', config('lifna.bunny.overage_stripe_price_id'), false],

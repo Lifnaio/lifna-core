@@ -5,14 +5,17 @@
     apply it straight away, type the site's slug to confirm, and choose <strong>Save site runtime</strong>. Test the new version on a test environment first. <a
         href="{{ route('docs.php') }}">PHP on Lifna</a> lists the supported versions.</p>
 
-<h2>Redis and Meilisearch</h2>
+<h2>Redis, Meilisearch and RabbitMQ</h2>
 <dl>
     <dt>Redis cache</dt>
     <dd>Free. Speeds up Drupal's cache.</dd>
     <dt>Meilisearch</dt>
     <dd>£10 a month on the Live plan. A fast search server for Drupal's Search API.</dd>
+    <dt>RabbitMQ</dt>
+    <dd>£10 a month on the Live plan. A message broker for Drupal queues and background jobs.</dd>
 </dl>
-<p>Choose <strong>Save add-ons</strong>. Saving restarts every environment. Turning Meilisearch off deletes its search indexes.</p>
+<p>Choose <strong>Save add-ons</strong>. Saving restarts every environment. Turning Meilisearch off deletes its search indexes, and turning RabbitMQ off
+    deletes any messages still queued.</p>
 
 <h2>Who can see the site</h2>
 <p>Under <strong>Access and search visibility</strong>:</p>
