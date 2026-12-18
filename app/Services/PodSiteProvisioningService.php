@@ -294,7 +294,13 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function runtimePhpVersion(Environment $env): ?string
     {
-        return null;
+        try {
+            $result = $this->exec($env, ['php', '-r', 'echo PHP_VERSION;'], timeout: 30);
+        } catch (ServerExecutionUnavailableException) {
+            return null;
+        }
+
+        return $result['success'] ? trim((string) $result['output']) : null;
     }
 
     /** @return array<mixed> */
