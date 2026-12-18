@@ -107,7 +107,8 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-slate-900">Queues</td>
-                                <td class="px-4 py-3 text-slate-600">RabbitMQ {{ \Illuminate\Support\Str::of(config('lifna.rabbitmq.image'))->after(':')->before('-') }}
+                                <td class="px-4 py-3 text-slate-600">RabbitMQ
+                                    {{ \Illuminate\Support\Str::of(config('lifna.rabbitmq.image'))->after(':')->before('-') }}
                                 </td>
                                 <td class="px-4 py-3 text-slate-600">Optional message broker, one per environment.</td>
                             </tr>
