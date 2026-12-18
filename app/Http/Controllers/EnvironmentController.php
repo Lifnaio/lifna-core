@@ -236,6 +236,7 @@ class EnvironmentController extends Controller
         $request->validate([
             'build_commands' => ['present', 'nullable', ...$script],
             'deploy_commands' => ['present', 'nullable', ...$script],
+            'inherit_commands' => ['nullable', 'boolean'],
         ]);
 
         // An emptied editor arrives as null; it means "run nothing", not "use the defaults".
@@ -244,6 +245,7 @@ class EnvironmentController extends Controller
             $request->user(),
             $request->string('build_commands')->toString(),
             $request->string('deploy_commands')->toString(),
+            $request->has('inherit_commands') ? $request->boolean('inherit_commands') : null,
         );
 
         return redirect()->route('environments.commands', [$site->slug, $env->slug])

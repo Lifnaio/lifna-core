@@ -46,7 +46,9 @@ test('environments use the site PHP runtime version', function (): void {
     $service = app(EnvironmentService::class);
     $preview = $service->createPreviewEnvironment($site, 'feature/site-runtime', $source->slug);
 
-    expect($preview->php_version)->toBe('8.4');
+    expect($preview->php_version)->toBe('8.4')
+        ->and($preview->fresh()->inherit_commands)->toBeTrue()
+        ->and($preview->fresh()->inheritsCommands())->toBeTrue();
 });
 
 test('site runtime changes require confirmation and apply to every environment', function (): void {

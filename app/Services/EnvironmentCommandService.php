@@ -65,18 +65,30 @@ class EnvironmentCommandService
         return $normalised === $default ? null : $normalised;
     }
 
-    /** @return bool Whether anything changed. */
-    public function update(Environment $env, ?User $user, ?string $build, ?string $deploy): bool
+    /**
+     * @param  bool|null  $inherit  Whether to run the source environment's commands instead; null leaves it as it is.
+     * @return bool Whether anything changed.
+     */
+    public function update(Environment $env, ?User $user, ?string $build, ?string $deploy, ?bool $inherit = null): bool
     {
         $build = self::normalise($build, Environment::DEFAULT_BUILD_COMMANDS);
         $deploy = self::normalise($deploy, Environment::DEFAULT_DEPLOY_COMMANDS);
+        $inherit = $env->source instanceof Environment ? ($inherit ?? $env->inherit_commands) : false;
 
         $changes = [];
         if ($build !== $env->build_commands) {
-            $changes['build'] = [$env->effectiveBuildCommands(), $build ?? Environment::DEFAULT_BUILD_COMMANDS, $build === null];
+            $changes['build'] = 'Build commands' . ($build === null ? ' (reset to defaults)' : '') . ":\n"
+                . self::diff($env->build_commands ?? Environment::DEFAULT_BUILD_COMMANDS, $build ?? Environment::DEFAULT_BUILD_COMMANDS);
         }
         if ($deploy !== $env->deploy_commands) {
-            $changes['deploy'] = [$env->effectiveDeployCommands(), $deploy ?? Environment::DEFAULT_DEPLOY_COMMANDS, $deploy === null];
+            $changes['deploy'] = 'Deploy commands' . ($deploy === null ? ' (reset to defaults)' : '') . ":\n"
+                . self::diff($env->deploy_commands ?? Environment::DEFAULT_DEPLOY_COMMANDS, $deploy ?? Environment::DEFAULT_DEPLOY_COMMANDS);
+        }
+        if ($inherit !== $env->inherit_commands) {
+            $source = $env->source?->name;
+            $changes['inherited'] = $inherit
+                ? "Now runs {$source}'s build and deploy commands."
+                : 'Now runs its own build and deploy commands.';
         }
         if ($changes === []) {
             return false;
@@ -86,10 +98,10 @@ class EnvironmentCommandService
         $site = $env->site;
         $action = $this->recorder->start('commands_change', $site instanceof Site ? $site : null, $env, $user, "Updated {$names} commands on {$env->name}");
 
-        $env->update(['build_commands' => $build, 'deploy_commands' => $deploy]);
+        $env->update(['build_commands' => $build, 'deploy_commands' => $deploy, 'inherit_commands' => $inherit]);
 
-        foreach ($changes as $kind => [$before, $after, $isDefault]) {
-            $action->appendLog(ucfirst($kind) . ' commands' . ($isDefault ? ' (reset to defaults)' : '') . ":\n" . self::diff($before, $after));
+        foreach ($changes as $log) {
+            $action->appendLog($log);
         }
         $action->update(['metadata' => array_merge($action->metadata ?? [], ['changed' => array_keys($changes)])]);
         $action->succeed("Updated {$names} commands on {$env->name}. They apply from the next deploy.");

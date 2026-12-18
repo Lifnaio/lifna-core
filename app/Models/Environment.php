@@ -22,7 +22,7 @@ class Environment extends Model
     protected $fillable = [
         'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
         'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
-        'env_vars', 'pending_env_vars', 'env_vars_inheritable', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands',
+        'env_vars', 'pending_env_vars', 'env_vars_inheritable', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands', 'inherit_commands',
         'last_deploy_at', 'last_health_check_at', 'drupal_installed_at',
         'health_ok', 'health_message',
         'runner_update_outcome', 'runner_update_message', 'runner_update_at',
@@ -64,29 +64,58 @@ class Environment extends Model
             'runtime_versions_checked_at' => 'datetime',
             'last_health_check_at' => 'datetime',
             'drupal_installed_at' => 'datetime',
+            'inherit_commands' => 'boolean',
             'domain_last_checked_at' => 'datetime',
             'runner_update_at' => 'datetime',
         ];
     }
 
+    public function inheritsCommands(): bool
+    {
+        return $this->inherit_commands && $this->source instanceof self;
+    }
+
+    /** The environment whose build and deploy commands this one runs: itself, or the nearest source it inherits from. */
+    public function commandSource(): self
+    {
+        $current = $this;
+        $visited = [$this->id => true];
+        while ($current->inheritsCommands() && $current->source instanceof self && ! isset($visited[$current->source->id])) {
+            $current = $current->source;
+            $visited[$current->id] = true;
+        }
+
+        return $current;
+    }
+
+    public function resolvedBuildCommands(): ?string
+    {
+        return $this->commandSource()->build_commands;
+    }
+
+    public function resolvedDeployCommands(): ?string
+    {
+        return $this->commandSource()->deploy_commands;
+    }
+
     public function hasCustomBuildCommands(): bool
     {
-        return $this->build_commands !== null;
+        return $this->resolvedBuildCommands() !== null;
     }
 
     public function hasCustomDeployCommands(): bool
     {
-        return $this->deploy_commands !== null;
+        return $this->resolvedDeployCommands() !== null;
     }
 
     public function effectiveBuildCommands(): string
     {
-        return $this->build_commands ?? self::DEFAULT_BUILD_COMMANDS;
+        return $this->resolvedBuildCommands() ?? self::DEFAULT_BUILD_COMMANDS;
     }
 
     public function effectiveDeployCommands(): string
     {
-        return $this->deploy_commands ?? self::DEFAULT_DEPLOY_COMMANDS;
+        return $this->resolvedDeployCommands() ?? self::DEFAULT_DEPLOY_COMMANDS;
     }
 
     public function isManualDeploy(): bool
@@ -127,6 +156,7 @@ class Environment extends Model
         return $this->belongsTo(Server::class);
     }
 
+    /** @return BelongsTo<self, $this> */
     public function source(): BelongsTo
     {
         return $this->belongsTo(self::class, 'source_environment_id');
