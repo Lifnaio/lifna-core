@@ -54,7 +54,8 @@
     $showLastErrorLink = (bool) $lastError;
     $lastErrorUrl = $lastError ? route('actions.show', [$site->slug, $lastError->id]) : '#';
     $latestDeployment = $showCurrentError ? \App\Models\Deployment::where('environment_id', $env->id)->latest('id')->first() : null;
-    $pilotFixLink = $latestDeployment && auth()->user()?->can('update', $site) ? app(\App\Services\PilotApi\PilotLinks::class)->fixDeployment($latestDeployment) : null;
+    $pilotFixLink =
+        $latestDeployment && auth()->user()?->can('update', $site) ? app(\App\Services\PilotApi\PilotLinks::class)->fixDeployment($latestDeployment) : null;
     $syncWarning = session('sync_warning');
     $syncSource = session('sync_source');
     $syncMode = session('sync_mode', 'full');
@@ -449,18 +450,18 @@
                         <div class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3">
                             <p class="text-sm font-semibold text-red-700">Current issue</p>
                             <p class="mt-1 line-clamp-3 text-sm text-slate-700">{{ $currentErrorMessage }}</p>
-                            @if ($showLastErrorLink)
-                                <a href="{{ $lastErrorUrl }}" class="mt-2 inline-block text-sm font-semibold text-purple-700 hover:text-purple-900">
-                                    <span>View error log</span>
-                                </a>
-                            @endif
-                            @if ($pilotFixLink)
-                                <a href="{{ $pilotFixLink }}" target="_blank" rel="noopener"
-                                    class="ml-3 mt-2 inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:text-purple-900">
-                                    <iconify-icon icon="lucide:sparkles"></iconify-icon>
-                                    <span>Fix with Pilot</span>
-                                </a>
-                            @endif
+                            <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
+                                @if ($showLastErrorLink)
+                                    <a href="{{ $lastErrorUrl }}" class="text-purple-700 hover:text-purple-900">View error log</a>
+                                @endif
+                                @if ($pilotFixLink)
+                                    <a href="{{ $pilotFixLink }}" target="_blank" rel="noopener"
+                                        class="inline-flex items-center gap-1 text-purple-700 hover:text-purple-900">
+                                        <iconify-icon icon="lucide:sparkles"></iconify-icon>
+                                        <span>Fix with Pilot</span>
+                                    </a>
+                                @endif
+                            </div>
                         </div>
                     @endif
                 </section>
