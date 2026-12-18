@@ -231,6 +231,8 @@
                 ],
             ]
             : [];
+        $radarEnabled = $contextSite && app(\App\Services\RadarService::class)->enabled();
+        $radarIssueCount = $radarEnabled ? app(\App\Services\RadarService::class)->activeIssueCount($contextSite) : 0;
         $siteNav = $contextSite
             ? [
                 [
@@ -252,6 +254,27 @@
                             'icon' => 'lucide:list-checks',
                             'href' => route('sites.tasks.index', $contextSite->slug),
                             'active' => request()->routeIs('sites.tasks.*'),
+                        ],
+                    ]
+                    : [],
+                ...$radarEnabled
+                    ? [
+                        [
+                            'label' => 'Radar',
+                            'icon' => 'lucide:radar',
+                            'href' => route('sites.radar', $contextSite->slug),
+                            'active' => request()->routeIs(
+                                'sites.radar',
+                                'environments.issues',
+                                'environments.issues.*',
+                                'environments.performance',
+                                'environments.drupal-logs',
+                            ),
+                            'badge' => $radarIssueCount,
+                            'badgeLabel' => trans_choice(
+                                '{1} :count open issue seen in the last day|[2,*] :count open issues seen in the last day',
+                                $radarIssueCount,
+                            ),
                         ],
                     ]
                     : [],
