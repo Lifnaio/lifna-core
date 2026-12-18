@@ -376,6 +376,6 @@ test('code exports are refused up front for pod environments', function (): void
         ->assertSessionHasErrors('type');
 
     expect(DataExportRequest::count())->toBe(0)
-        ->and(fn () => app(SiteProvisioningService::class)->streamExportComponent($env, 'code', fn () => null))
+        ->and(fn () => app(SiteProvisioningService::class)->streamExportComponent($env, 'code', fn (): null => null))
         ->toThrow(ServerExecutionUnavailableException::class, 'Exporting code is not available');
 });
