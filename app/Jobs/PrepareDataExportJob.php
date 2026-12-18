@@ -36,6 +36,6 @@ class PrepareDataExportJob implements ShouldQueue
         }
         DataExportRequest::whereKey($this->exportId)
             ->whereIn('status', ['pending', 'processing'])
-            ->update(['status' => 'failed', 'stage' => 'failed']);
+            ->update(['status' => 'failed', 'stage' => 'failed', 'failure_reason' => 'The export stopped unexpectedly. Try again, and contact support if it keeps failing.']);
     }
 }

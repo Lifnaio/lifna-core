@@ -52,6 +52,11 @@ class BackupService
         return $this->createBackup($site, $env, 'pre_sync');
     }
 
+    public function createExportSnapshot(Site $site, Environment $env): Backup
+    {
+        return $this->createBackup($site, $env, 'export');
+    }
+
     private function createBackup(Site $site, Environment $env, string $type, ?User $user = null): Backup
     {
         $backup = $this->createBackupRecord($site, $env, $type, $user, 'running');
@@ -196,7 +201,7 @@ class BackupService
 
     private function shouldNotifyBackupFailure(string $type): bool
     {
-        return ! in_array($type, ['pre_deploy', 'pre_sync'], true);
+        return ! in_array($type, ['pre_deploy', 'pre_sync', 'export'], true);
     }
 
     public function restoreBackup(Backup $backup, Environment $targetEnv, ?User $user = null): Action
