@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\ShellSessionLimitException;
+use App\Exceptions\ShellUnavailableException;
 use App\Models\Environment;
 use App\Models\ShellSession;
 use App\Models\Site;
@@ -27,9 +28,14 @@ class ShellSessionStarter
      * @return array{ws_url: string, token: string, expires_at: string, env_name: string, site_name: string}
      *
      * @throws ShellSessionLimitException
+     * @throws ShellUnavailableException
      */
     public function start(User $user, Environment $env, ?array $command = null, bool $tty = true, string $via = 'browser'): array
     {
+        if (! $this->tokens->isConfigured()) {
+            throw new ShellUnavailableException("The console isn't available on this Lifna install yet.");
+        }
+
         // Hard cap: 5 new sessions/min per user (across all sites). Prevents a
         // compromised account from exhausting the host with `docker exec` workers.
         $key = 'shell-open:' . $user->id;

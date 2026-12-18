@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
     config()->set('lifna.shell.token_secret', 'shell-test-secret');
+    config()->set('lifna.shell.webhook_secret', 'webhook-test-secret');
     config()->set('lifna.shell.session_ttl_seconds', 300);
     $this->user = User::factory()->create(['account_type' => 'customer']);
     $this->site = Site::factory()->for($this->user)->create();
@@ -81,3 +82,24 @@ test('cleanup preserves connected shells and unexpired attempts', function (bool
     expect($session->fresh()->ended_at)->toBeNull()
         ->and($action->fresh()->status)->toBe($connected ? 'running' : 'pending');
 })->with([true, false]);
+
+test('console start explains when the console is not set up on this install', function (): void {
+    config()->set('lifna.shell.token_secret', null);
+
+    $this->actingAs($this->user)
+        ->postJson(route('environments.shell-start', [$this->site->slug, $this->env->slug]))
+        ->assertStatus(503)
+        ->assertJson(['error' => "The console isn't available on this Lifna install yet."]);
+
+    expect(ShellSession::count())->toBe(0)
+        ->and(Action::where('type', 'shell')->count())->toBe(0);
+});
+
+test('console button is disabled when the console is not set up on this install', function (): void {
+    config()->set('lifna.shell.webhook_secret', null);
+
+    $this->actingAs($this->user)
+        ->get(route('environments.show', [$this->site->slug, $this->env->slug]))
+        ->assertOk()
+        ->assertSeeInOrder(['data-shell-open', 'disabled', 'title="The console isn\'t available on this Lifna install yet."', 'Console'], false);
+});

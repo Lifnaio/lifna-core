@@ -236,7 +236,8 @@
                         'Accept': 'application/json'
                     },
                 })
-                .then(r => r.ok ? r.json() : Promise.reject(new Error('start failed: ' + r.status)))
+                .then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(body => Promise.reject(new Error(body.error || ('start failed: ' + r
+                    .status)))))
                 .then(payload => {
                     if (attempt === connectionAttempt) connect(payload);
                 })
