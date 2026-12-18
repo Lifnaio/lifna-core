@@ -46,8 +46,8 @@
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Security'],
     ]">
-        <x-slot:meta>Lifna checks {{ $site->name }}'s Composer and JavaScript packages for known vulnerabilities, prepares tested Composer updates for
-            you, and tracks when PHP, Drupal, the database and Node.js reach end of life.</x-slot:meta>
+        <x-slot:meta>Lifna checks {{ $site->name }}'s Composer and JavaScript packages for known vulnerabilities, prepares tested updates for you, and
+            tracks when PHP, Drupal, the database and Node.js reach end of life.</x-slot:meta>
         <x-slot:actions>
             @if ($site->pilot_security_updates_enabled && $canUpdate && $status['key'] !== 'unknown')
                 <form method="POST" action="{{ route('security-updates.check', $site->slug) }}">@csrf
@@ -107,7 +107,7 @@
             ? 'Nothing to review yet. Here is what happens once Lifna finds an advisory.'
             : 'Here is what Lifna does once you turn it on.'" data-pilot-how-it-works>
             <ol class="grid gap-4 sm:grid-cols-3">
-                @foreach ([['lucide:scan-line', 'Audit', 'Every night, and whenever you run an audit, Lifna checks composer.lock against published security advisories.'], ['lucide:git-branch', 'Prepare and test', 'For each advisory Lifna updates the package on its own branch and tests it in a temporary copy of production.'], ['lucide:git-pull-request', 'Review and deploy', 'Lifna opens a pull request and tells you when it is ready. Anything that needs a closer look waits for you.']] as [$stepIcon, $stepTitle, $stepCopy])
+                @foreach ([['lucide:scan-line', 'Audit', 'Every night, and whenever you run an audit, Lifna checks composer.lock and any npm and Yarn lockfiles against published security advisories.'], ['lucide:git-branch', 'Prepare and test', 'For each advisory Lifna updates the package on its own branch and tests it in a temporary copy of production.'], ['lucide:git-pull-request', 'Review and deploy', 'Lifna opens a pull request and tells you when it is ready. Anything that needs a closer look waits for you.']] as [$stepIcon, $stepTitle, $stepCopy])
                     <li class="flex gap-3 rounded-lg bg-slate-50 p-4">
                         <span class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
                             <iconify-icon class="text-base" icon="{{ $stepIcon }}"></iconify-icon>

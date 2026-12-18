@@ -193,6 +193,12 @@ class PilotTask extends Model
         return $packages->count() === 1 ? $first : $first . ' + ' . ($packages->count() - 1) . ' more';
     }
 
+    /** Runs fix one ecosystem: npm/Yarn lockfiles or Composer. */
+    public function fixesJavaScript(): bool
+    {
+        return $this->advisoryFindings()->contains(fn (SecurityFinding $finding): bool => $finding->isJavaScript());
+    }
+
     /** @return array<string, int> severity => advisory count, most severe first */
     public function severityCounts(): array
     {

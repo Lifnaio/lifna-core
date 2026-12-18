@@ -45,13 +45,14 @@
             </div>
         @else
             <div class="-mx-5 overflow-x-auto">
-                <table class="w-full min-w-[640px] text-left text-sm">
+                <table class="w-full min-w-[760px] text-left text-sm">
                     <thead class="border-y border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
                             <th class="px-5 py-2 font-medium">Package</th>
                             <th class="px-3 py-2 font-medium">Advisory</th>
                             <th class="px-3 py-2 font-medium">Severity</th>
-                            <th class="px-5 py-2 font-medium">Found in</th>
+                            <th class="px-3 py-2 font-medium">Found in</th>
+                            <th class="px-5 py-2 font-medium">Fix</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -70,10 +71,22 @@
                                     @endif
                                 </td>
                                 <td class="px-3 py-3"><x-badge :tone="$jsSeverityTones[$advisory['severity']] ?? 'neutral'">{{ $advisory['severity'] }}</x-badge></td>
-                                <td class="px-5 py-3">
+                                <td class="px-3 py-3">
                                     @foreach ($advisory['lockfiles'] as $lockfile)
                                         <p class="whitespace-nowrap font-mono text-xs text-slate-500">{{ $lockfile }}</p>
                                     @endforeach
+                                </td>
+                                <td class="px-5 py-3">
+                                    @php $jsRun = $javascriptRuns->get($advisory['package'] . '|npm-' . $advisory['advisory_id'] . '|' . $advisory['version']); @endphp
+                                    @if ($jsRun)
+                                        <a class="inline-flex items-center gap-1.5 whitespace-nowrap"
+                                            href="{{ route('security-updates.show', [$site->slug, $jsRun]) }}" data-javascript-run="{{ $jsRun->id }}">
+                                            <x-badge :tone="$jsRun->state->tone()" :pulse="$jsRun->isInProgress()">{{ $jsRun->state->label() }}</x-badge>
+                                            <span class="text-xs font-medium text-purple-700">Run #{{ $jsRun->id }}</span>
+                                        </a>
+                                    @else
+                                        <span class="text-xs text-slate-400">{{ $site->pilot_security_updates_enabled ? 'Next audit' : 'Updates off' }}</span>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach
@@ -81,8 +94,8 @@
                 </table>
             </div>
             <p class="mt-4 text-xs text-slate-500">
-                Lifna reports these but does not prepare fixes for JavaScript packages yet. Run <code class="rounded bg-slate-100 px-1">npm audit fix</code>
-                or update the package with Yarn in the theme or module, then commit the lockfile.
+                Lifna updates these packages within the version ranges in package.json, tests the site and opens a pull request with the new lockfiles.
+                When only a new major version fixes an advisory, the run asks you to upgrade by hand.
             </p>
         @endif
         @if ($jsCheckedAt && is_array($jsResult))

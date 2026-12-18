@@ -17,6 +17,7 @@ class DependencyCheckService
     public function __construct(
         private readonly SiteProvisioningService $provisioner,
         private readonly JavaScriptAuditService $javascript,
+        private readonly PilotSecurityService $pilot,
     ) {}
 
     /**
@@ -107,6 +108,10 @@ class DependencyCheckService
             'message' => $message,
             'metadata' => ['advisories' => $count, 'lockfiles' => $result['lockfiles']],
         ]);
+
+        if ($count > 0 && $site->pilot_security_updates_enabled) {
+            $this->pilot->recordJavaScriptFindings($site, $audit, $result['advisories']);
+        }
     }
 
     private function recordJavaScriptFailure(Site $site, SecurityAudit $audit, string $reason): void

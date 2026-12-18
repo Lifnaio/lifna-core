@@ -13,6 +13,7 @@ use App\Services\PilotSecurityService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\Process\Process;
@@ -266,4 +267,201 @@ test('the inventory script reads runtime versions and custom lockfiles but skips
     expect($output['php'])->toBe(PHP_VERSION)
         ->and($output['drupal'])->toBe('11.3.2')
         ->and(array_keys($lockfiles))->toBe(['web/themes/custom/acme/package-lock.json', 'yarn.lock']);
+});
+
+function javascriptFixProvisioner(string $lockAfterFix, string $lockfile = 'web/themes/custom/acme/package-lock.json', bool $berry = false): SiteProvisioningService
+{
+    return new class($lockAfterFix, $lockfile, $berry) extends MockSiteProvisioningService
+    {
+        public array $buildCommands = [];
+
+        public array $gitCommands = [];
+
+        public function __construct(private readonly string $lockAfterFix, private readonly string $lockfile, private readonly bool $berry) {}
+
+        public function createEnvironment(Site $site, Environment $env): bool
+        {
+            $env->update(['status' => 'active', 'health_ok' => true]);
+
+            return true;
+        }
+
+        public function collectDependencyInventory(Environment $env): array
+        {
+            return ['success' => true, 'output' => json_encode([
+                'php' => '8.4.1', 'drupal' => '11.3.2', 'node' => '22.12.0', 'database' => '11.8.3-MariaDB',
+                'lockfiles' => base64_encode(gzencode(json_encode([$this->lockfile => $this->lockAfterFix]))),
+            ]), 'exit_code' => 0, 'error_output' => ''];
+        }
+
+        public function runBuildCommand(Environment $env, string $command): array
+        {
+            $this->buildCommands[] = $command;
+            if (str_starts_with($command, 'grep -q "^__metadata:"')) {
+                return ['success' => $this->berry, 'output' => '', 'exit_code' => $this->berry ? 0 : 1];
+            }
+            if (str_contains($command, 'FROM {config}')) {
+                return ['success' => true, 'output' => sha1('x') . '  system.site', 'exit_code' => 0];
+            }
+            if (str_starts_with($command, 'vendor/bin/drush updatedb:status')) {
+                return ['success' => true, 'output' => '[success] No database updates required.', 'exit_code' => 0];
+            }
+
+            return ['success' => true, 'output' => 'ok', 'exit_code' => 0];
+        }
+
+        public function runGitCommand(Environment $env, array $args): array
+        {
+            $this->gitCommands[] = $args;
+
+            return match (true) {
+                $args === ['branch', '--show-current'] => ['success' => true, 'output' => $env->branch, 'exit_code' => 0],
+                ($args[0] ?? null) === 'status' => ['success' => true, 'output' => " M {$this->lockfile}\n", 'exit_code' => 0],
+                $args === ['diff', '--cached', '--name-status'] => ['success' => true, 'output' => "M\t{$this->lockfile}", 'exit_code' => 0],
+                ($args[0] ?? null) === 'rev-parse' => ['success' => true, 'output' => 'js-sha', 'exit_code' => 0],
+                ($args[0] ?? null) === 'diff' => ['success' => true, 'output' => "M\t{$this->lockfile}", 'exit_code' => 0],
+                default => ['success' => true, 'output' => 'git ' . implode(' ', $args), 'exit_code' => 0],
+            };
+        }
+    };
+}
+
+function javascriptRepositoryProvider(): App\Services\Repositories\RepositoryProvider
+{
+    return new class implements App\Services\Repositories\RepositoryProvider
+    {
+        public function name(): string
+        {
+            return 'fake';
+        }
+
+        public function branchExists(Site $site, string $branch): bool
+        {
+            return true;
+        }
+
+        public function createBranch(Site $site, string $branch, string $from): void {}
+
+        public function openReview(PilotTask $task): ?array
+        {
+            return null;
+        }
+
+        public function checks(PilotTask $task): array
+        {
+            return [];
+        }
+    };
+}
+
+function javascriptAdvisory(string $lockfile = 'web/themes/custom/acme/package-lock.json'): array
+{
+    return [
+        'package' => 'lodash', 'version' => '4.17.20', 'advisory_id' => '1106913', 'title' => 'Command Injection in lodash', 'severity' => 'high',
+        'vulnerable_versions' => '<4.17.21', 'url' => 'https://github.com/advisories/GHSA-35jh-r3h4-6jhm', 'lockfiles' => [$lockfile],
+    ];
+}
+
+function runJavaScriptFix(PilotTask $task, SiteProvisioningService $provisioner): void
+{
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    app()->instance(App\Services\Repositories\RepositoryProviderFactory::class, new class extends App\Services\Repositories\RepositoryProviderFactory
+    {
+        public function __construct() {}
+
+        public function for(Site $site): App\Services\Repositories\RepositoryProvider
+        {
+            return javascriptRepositoryProvider();
+        }
+    });
+    app(App\Jobs\PreparePilotSecurityUpdateJob::class, ['taskId' => $task->id])
+        ->handle(app(App\Services\Repositories\RepositoryProviderFactory::class), $provisioner, app(App\Services\BackupService::class));
+}
+
+test('JavaScript advisories start one update run and later audits do not duplicate it', function (): void {
+    Queue::fake();
+    $site = Site::factory()->create();
+    $audit = $site->securityAudits()->create(['status' => 'secure', 'started_at' => now(), 'completed_at' => now()]);
+    $pilot = app(PilotSecurityService::class);
+
+    $task = $pilot->recordJavaScriptFindings($site, $audit, [javascriptAdvisory()]);
+    $again = $pilot->recordJavaScriptFindings($site, $audit, [javascriptAdvisory()]);
+
+    $finding = $task?->advisoryFindings()->first();
+    expect($task?->branch)->toBe('pilot/security/javascript-run-' . $audit->id)
+        ->and($task?->fixesJavaScript())->toBeTrue()
+        ->and($again)->toBeNull()
+        ->and($finding?->ecosystem)->toBe('npm')
+        ->and($finding?->advisory_id)->toBe('npm-1106913')
+        ->and($finding?->lockfilePaths())->toBe(['web/themes/custom/acme/package-lock.json']);
+    Queue::assertPushed(App\Jobs\PreparePilotSecurityUpdateJob::class, 1);
+});
+
+test('an update run fixes npm advisories, verifies them and commits only the lockfile', function (): void {
+    Queue::fake();
+    Notification::fake();
+    Http::fake(['registry.npmjs.org/*' => Http::response(['lodash' => [['id' => 1106913, 'title' => 'Command Injection in lodash', 'severity' => 'high', 'vulnerable_versions' => '<4.17.21']]])]);
+    $site = Site::factory()->create(['git_provider' => 'github']);
+    Environment::factory()->create(['site_id' => $site->id]);
+    $audit = $site->securityAudits()->create(['status' => 'secure', 'started_at' => now(), 'completed_at' => now()]);
+    $task = app(PilotSecurityService::class)->recordJavaScriptFindings($site, $audit, [javascriptAdvisory()]);
+    $provisioner = javascriptFixProvisioner(packageLockV3(['node_modules/lodash' => '4.17.21']));
+
+    runJavaScriptFix($task, $provisioner);
+
+    $task->refresh();
+    expect($task->state)->toBe(App\Enums\PilotTaskState::ReadyForReview)
+        ->and($provisioner->buildCommands)->toContain("cd 'web/themes/custom/acme' && npm audit fix --package-lock-only --ignore-scripts --no-fund 2>&1")
+        ->and(collect($provisioner->buildCommands)->contains(fn (string $command): bool => str_starts_with($command, 'composer')))->toBeFalse()
+        ->and($provisioner->gitCommands)->toContain(['add', '--', 'web/themes/custom/acme/package-lock.json'])
+        ->and($task->advisoryFindings()->first()->fixed_version)->toBe('4.17.21')
+        ->and($task->validations()->where('type', 'javascript_audit_resolved')->value('status'))->toBe('passed');
+});
+
+test('an npm advisory that needs a major upgrade asks for review', function (): void {
+    Queue::fake();
+    Notification::fake();
+    Http::fake(['registry.npmjs.org/*' => Http::response(['lodash' => [['id' => 1106913, 'title' => 'Command Injection in lodash', 'severity' => 'high', 'vulnerable_versions' => '<4.17.21']]])]);
+    $site = Site::factory()->create(['git_provider' => 'github']);
+    Environment::factory()->create(['site_id' => $site->id]);
+    $audit = $site->securityAudits()->create(['status' => 'secure', 'started_at' => now(), 'completed_at' => now()]);
+    $task = app(PilotSecurityService::class)->recordJavaScriptFindings($site, $audit, [javascriptAdvisory()]);
+    $provisioner = javascriptFixProvisioner(packageLockV3(['node_modules/lodash' => '4.17.20']));
+
+    runJavaScriptFix($task, $provisioner);
+
+    $task->refresh();
+    expect($task->state)->toBe(App\Enums\PilotTaskState::NeedsReview)
+        ->and($task->events()->latest('id')->value('message'))->toContain('could not fix lodash')
+        ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => ($args[0] ?? null) === 'commit'))->toBeFalse();
+});
+
+test('Yarn lockfiles are fixed with the matching Yarn command', function (bool $berry, string $expected): void {
+    $site = Site::factory()->create();
+    $environment = Environment::factory()->create(['site_id' => $site->id]);
+    $audit = $site->securityAudits()->create(['status' => 'secure', 'started_at' => now(), 'completed_at' => now()]);
+    $finding = App\Models\SecurityFinding::create([
+        'site_id' => $site->id, 'security_audit_id' => $audit->id, 'package' => 'lodash', 'ecosystem' => 'npm', 'lockfiles' => ['web/themes/custom/acme/yarn.lock'],
+        'advisory_id' => 'npm-1', 'installed_version' => '4.17.20', 'status' => 'actionable', 'detected_at' => now(),
+    ]);
+    $provisioner = javascriptFixProvisioner('', 'web/themes/custom/acme/yarn.lock', $berry);
+    $fixer = app()->make(App\Services\JavaScriptSecurityFixer::class, ['provisioner' => $provisioner]);
+
+    $result = $fixer->fix($environment, collect([$finding]));
+
+    expect($result['committable'])->toBe(['web/themes/custom/acme/yarn.lock', 'web/themes/custom/acme/package.json'])
+        ->and(end($provisioner->buildCommands))->toContain($expected);
+})->with([
+    'Yarn 2+' => [true, "yarn up -R 'lodash' --mode=update-lockfile"],
+    'Yarn 1' => [false, 'npx --yes yarn@1.22.22 install --ignore-scripts'],
+]);
+
+test('the Yarn 1 forget script drops only the named packages', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'yarn');
+    file_put_contents($file, "# yarn lockfile v1\n\n\n\"@babel/core@^7.0.0\":\n  version \"7.0.0\"\n\nlodash@^4.17.0, lodash@^4.17.15:\n  version \"4.17.20\"\n  resolved \"x\"\n\nminimist@^1.2.0:\n  version \"1.2.5\"\n");
+    $script = preg_replace('/^<\?php\s*/', '', file_get_contents(resource_path('scripts/yarn-lock-forget.php')));
+
+    (new Process([PHP_BINARY, '-r', $script, $file, 'lodash']))->mustRun();
+
+    expect(file_get_contents($file))->toBe("# yarn lockfile v1\n\n\n\"@babel/core@^7.0.0\":\n  version \"7.0.0\"\n\nminimist@^1.2.0:\n  version \"1.2.5\"\n");
 });

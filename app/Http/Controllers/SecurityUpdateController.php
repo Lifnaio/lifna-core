@@ -6,6 +6,7 @@ use App\Enums\PilotTaskState;
 use App\Models\Environment;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\EndOfLifeService;
@@ -34,6 +35,9 @@ class SecurityUpdateController extends Controller
         $latestAudit = $site->securityAudits()->whereNotNull('completed_at')->first();
         $history = $site->pilotTasks()->whereIn('state', $closed)->with(['finding', 'findings'])->paginate(10, pageName: 'history');
         $events = $site->pilotEvents()->limit(30)->get();
+        $javascriptRuns = $site->securityFindings()->where('ecosystem', SecurityFinding::ECOSYSTEM_NPM)->get()
+            ->mapWithKeys(fn (SecurityFinding $finding): array => ["{$finding->package}|{$finding->advisory_id}|{$finding->installed_version}" => app(PilotSecurityService::class)->coveringTask($site, $finding)])
+            ->filter();
         $javascriptAudit = $site->securityAudits()->where(fn ($query) => $query->whereNotNull('javascript_result')->orWhereNotNull('javascript_failure'))->first();
         $runtimes = $site->auditableEnvironments()->get()
             ->sortBy(fn (Environment $environment): string => ($environment->type === 'production' ? '0' : '1') . $environment->name)
@@ -50,6 +54,7 @@ class SecurityUpdateController extends Controller
             'pollSignature' => $signature,
             'events' => $events,
             'javascriptAudit' => $javascriptAudit,
+            'javascriptRuns' => $javascriptRuns,
             'runtimes' => $runtimes,
         ]);
     }
