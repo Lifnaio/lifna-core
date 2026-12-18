@@ -53,8 +53,8 @@ test('radar shows each environment with its open issues and response times', fun
         ->assertSee('Radar')
         ->assertSee('data-radar-env="main"', false)
         ->assertSee('data-radar-env="staging"', false)
-        ->assertSee('1 open')
-        ->assertSee('1 new issue today')
+        ->assertSee('data-radar-requests', false)
+        ->assertSee('data-radar-fast', false)
         ->assertSee('Deadlock found')
         ->assertDontSee('Old and fixed')
         ->assertSee(route('environments.issues', [$site->slug, 'main']), false)
@@ -133,28 +133,47 @@ test('radar stays highlighted in the sidebar on an environment issues page', fun
     expect($html)->toMatch('/href="' . preg_quote(route('sites.radar', $site->slug), '/') . '"\s+aria-current="page"/');
 });
 
-test('radar summarises health, issues, traffic and security for the whole site', function (): void {
+test('radar shows the picked environment health and failing check message', function (): void {
     [$user, $site, $main, $staging] = radarSite();
     $main->forceFill(['health_ok' => true, 'last_health_check_at' => now()->subMinutes(3)])->save();
     $staging->forceFill(['health_ok' => false, 'health_message' => 'Drupal answered 503', 'last_health_check_at' => now()->subMinutes(3)])->save();
-    radarIssue($main, ['first_seen_at' => now()->subHours(2)]);
-    radarIssue($staging);
-
-    $summary = app(RadarService::class)->siteSummary($site, app(RadarService::class)->overview($site));
-
-    expect($summary['healthy'])->toBe(1)
-        ->and($summary['checked'])->toBe(2)
-        ->and($summary['open_issues'])->toBe(2)
-        ->and($summary['new_issues'])->toBe(1)
-        ->and($summary['security_updates'])->toBe(0);
 
     $this->actingAs($user)
         ->get(route('sites.radar', [$site->slug, 'env' => 'staging']))
         ->assertOk()
-        ->assertSee('data-radar-summary', false)
-        ->assertSee('1 down')
         ->assertSee('Health check failing')
         ->assertSee('Drupal answered 503');
+});
+
+test('radar splits requests by status and charts exceptions per hour', function (): void {
+    [$user, $site, $main] = radarSite();
+    $rows = [];
+    foreach ([200, 200, 200, 404, 503] as $i => $status) {
+        $rows[] = json_encode(['ms' => 100 + $i * 300, 'path' => '/shop', 'method' => 'GET', 'status' => $status, 't' => now()->getTimestamp()]);
+    }
+    app(PerformanceService::class)->ingest($main, implode("\n", $rows));
+    $issue = radarIssue($main);
+    $issue->events()->create(['created_at' => now()->subMinutes(5)]);
+    $issue->events()->create(['created_at' => now()->subMinutes(2)]);
+    $issue->events()->create(['created_at' => now()->subHours(30)]);
+
+    $summary = app(PerformanceService::class)->summary($main, 24);
+    $errors = app(RadarService::class)->errorEventSeries($main, 24);
+
+    expect($summary['requests'])->toBe(5)
+        ->and($summary['client_errors'])->toBe(1)
+        ->and($summary['server_errors'])->toBe(1)
+        ->and($summary['fast_share'])->toBe(0.4)
+        ->and($errors)->toHaveCount(24)
+        ->and(array_sum($errors))->toBe(2)
+        ->and(end($errors))->toBe(2);
+
+    $this->actingAs($user)
+        ->get(route('sites.radar', [$site->slug, 'hours' => 168]))
+        ->assertOk()
+        ->assertSee('<option value="168" selected', false)
+        ->assertSee('data-radar-pages="busiest"', false)
+        ->assertSee('/shop');
 });
 
 test('radar lists recent deploys for the picked environment', function (): void {

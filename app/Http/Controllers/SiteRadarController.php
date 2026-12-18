@@ -29,15 +29,21 @@ class SiteRadarController extends Controller
             ?? collect($overview)->first(fn (array $row): bool => $row['env']->isProduction())
             ?? ($overview[0] ?? null);
         $env = $selected['env'] ?? null;
+        $hours = $request->integer('hours', 24);
+        $hours = array_key_exists($hours, RadarService::RANGES) ? $hours : 24;
 
         return view('sites.radar', [
             'site' => $site,
             'overview' => $overview,
             'env' => $env,
-            'summary' => $this->radar->siteSummary($site, $overview),
+            'securityUpdates' => $this->radar->securityUpdateCount($site),
             'issues' => $env ? $this->radar->latestIssues($env) : collect(),
             'deployments' => $env ? $this->radar->recentDeployments($env) : collect(),
-            'performance' => $env && $this->performance->enabled() ? $this->performance->summary($env, 24) : null,
+            'hours' => $hours,
+            'ranges' => RadarService::RANGES,
+            'performance' => $env && $this->performance->enabled() ? $this->performance->summary($env, $hours) : null,
+            'busiest' => $env && $this->performance->enabled() ? $this->performance->busiest($env, $hours) : [],
+            'errorSeries' => $env ? $this->radar->errorEventSeries($env, $hours) : [],
         ]);
     }
 }

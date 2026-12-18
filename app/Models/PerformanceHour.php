@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $total_ms
  * @property int $max_ms
  * @property int $server_errors
+ * @property int $client_errors
  * @property int $max_memory_kb
  * @property list<int> $histogram
  */
@@ -27,7 +28,7 @@ class PerformanceHour extends Model
 {
     use MassPrunable;
 
-    protected $fillable = ['environment_id', 'hour', 'requests', 'total_ms', 'max_ms', 'server_errors', 'max_memory_kb', 'histogram'];
+    protected $fillable = ['environment_id', 'hour', 'requests', 'total_ms', 'max_ms', 'server_errors', 'client_errors', 'max_memory_kb', 'histogram'];
 
     #[\Override]
     protected function casts(): array
