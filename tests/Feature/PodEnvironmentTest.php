@@ -411,6 +411,20 @@ test('git push on a pod goes through git.push with a write token and then syncs 
         ->and($this->runner->calls[3]['params']['argv'])->toBe(['git', 'branch', '--set-upstream-to=origin/pilot/security/run-7', 'pilot/security/run-7']);
 });
 
+test('a pod environment reports the PHP version installed in its container', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => "8.4.12\n", 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->runtimePhpVersion($env))->toBe('8.4.12')
+        ->and(end($this->runner->calls)['params']['argv'])->toBe(['php', '-r', 'echo PHP_VERSION;']);
+});
+
+test('a pod that cannot run commands reports no PHP version instead of erroring', function (): void {
+    $env = podHostedEnvironment();
+
+    expect(app(SiteProvisioningService::class)->runtimePhpVersion($env))->toBeNull();
+});
+
 test('local git commands on a pod run in the checkout and a hard reset keeps the lifna settings include', function (): void {
     $env = podHostedEnvironment(envAttributes: ['drupal_docroot' => '/var/www/html/web'], capabilities: ['environment.ensure@1', 'environment.exec@1']);
     $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => "abc123\n", 'stderr' => '']];

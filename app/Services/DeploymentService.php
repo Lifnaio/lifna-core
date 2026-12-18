@@ -281,12 +281,15 @@ class DeploymentService
                 $lockResult['success'] ? null : (string) $lockResult['output'],
             );
             if ($platformFailure !== null) {
-                $reason = $this->composerPlatformFailureReason($env);
-                $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'failed', 'message' => $platformFailure];
-                $deployment->appendLog('Composer platform preflight FAILED before checkout: ' . $platformFailure);
+                $message = $platformFailure['message'];
+                $reason = $platformFailure['incompatible']
+                    ? $this->composerPlatformFailureReason($env)
+                    : 'Deploy stopped before changing any code: ' . lcfirst($message);
+                $steps[] = ['step' => 'composer_platform_preflight', 'status' => 'failed', 'message' => $message];
+                $deployment->appendLog('Composer platform preflight FAILED before checkout: ' . $message);
                 $this->failDeployment($deployment, $env, $reason);
                 $action->update(['log' => $deployment->log]);
-                $action->fail($reason . ': ' . $platformFailure);
+                $action->fail($platformFailure['incompatible'] ? "{$reason}: {$message}" : $reason);
 
                 return;
             }
@@ -781,31 +784,36 @@ class DeploymentService
         $action->update(['metadata' => $metadata]);
     }
 
-    private function composerPlatformFailureFromLock(Environment $env, ?string $composerLock, ?string $readFailure = null): ?string
+    /**
+     * Only an `incompatible` failure means the dependencies really need another PHP; the
+     * others mean the check itself could not run.
+     *
+     * @return array{message: string, incompatible: bool}|null
+     */
+    private function composerPlatformFailureFromLock(Environment $env, ?string $composerLock, ?string $readFailure = null): ?array
     {
         if (blank($composerLock) || ! str_starts_with(ltrim($composerLock), '{')) {
             $details = trim((string) $readFailure);
             $suffix = $details !== '' ? " Git output: {$details}" : '';
 
-            return "Unable to inspect target composer.lock before checkout.{$suffix}";
+            return ['message' => "Unable to inspect target composer.lock before checkout.{$suffix}", 'incompatible' => false];
         }
 
         try {
             /** @var array<string, mixed> $lock */
             $lock = json_decode($composerLock, true, flags: JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            return 'Target composer.lock is not valid JSON.';
+            return ['message' => 'Target composer.lock is not valid JSON.', 'incompatible' => false];
         }
 
-        // The configured minor release does not identify the container's installed patch.
-        $phpVersion = $this->provisioner->runtimePhpVersion($env);
-        if ($phpVersion === null || preg_match('/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/', $phpVersion) !== 1) {
-            return 'Unable to determine the container PHP version before checkout.';
+        $phpVersion = $this->runtimePhpPatchVersion($env);
+        if ($phpVersion === null) {
+            return ['message' => "Could not read the PHP version running in {$env->name}'s container. Nothing was changed; retry the deploy, and if it keeps failing check that the container is running.", 'incompatible' => false];
         }
 
         $platformPhp = data_get($lock, 'platform.php');
         if (is_string($platformPhp) && $platformPhp !== '' && ! $this->phpVersionSatisfies($phpVersion, $platformPhp)) {
-            return "Root composer platform requires php {$platformPhp}, but {$env->name} is using PHP {$phpVersion}.";
+            return ['message' => "Root composer platform requires php {$platformPhp}, but {$env->name} is using PHP {$phpVersion}.", 'incompatible' => true];
         }
 
         foreach (['packages', 'packages-dev'] as $section) {
@@ -833,7 +841,21 @@ class DeploymentService
                 $name = is_string($package['name'] ?? null) ? $package['name'] : 'A locked package';
                 $version = is_string($package['version'] ?? null) ? ' ' . $package['version'] : '';
 
-                return "{$name}{$version} requires php {$constraint}, but {$env->name} is using PHP {$phpVersion}.";
+                return ['message' => "{$name}{$version} requires php {$constraint}, but {$env->name} is using PHP {$phpVersion}.", 'incompatible' => true];
+            }
+        }
+
+        return null;
+    }
+
+    /** The configured minor release does not identify the container's installed patch, so ask the container. */
+    private function runtimePhpPatchVersion(Environment $env): ?string
+    {
+        // One retry: a container exec can fail transiently (e.g. a Pod job timing out) without anything being wrong.
+        for ($attempt = 1; $attempt <= 2; $attempt++) {
+            $version = $this->provisioner->runtimePhpVersion($env);
+            if ($version !== null && preg_match('/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/', $version) === 1) {
+                return $version;
             }
         }
 
