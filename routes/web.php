@@ -20,6 +20,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ClientTaskApprovalController;
 use App\Http\Controllers\CompromisedPasswordController;
@@ -45,6 +46,7 @@ use App\Http\Controllers\SiteEmailController;
 use App\Http\Controllers\SiteIntegrationController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
+use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -92,12 +94,14 @@ Route::middleware('guest')->group(function (): void {
     Route::get('/register', [RegisterController::class, 'showForm'])->name('register');
     Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:5,1')->name('register.post');
     Route::get('/register/sent', [RegisterController::class, 'sent'])->name('register.sent');
+    Route::get('/two-factor-challenge', [TwoFactorChallengeController::class, 'show'])->name('two-factor.challenge');
+    Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->middleware('throttle:5,1')->name('two-factor.challenge.store');
     Route::get('/register/complete', [RegisterController::class, 'showComplete'])->middleware('signed')->name('register.complete');
     Route::post('/register/complete', [RegisterController::class, 'complete'])->middleware(['signed', 'throttle:6,1'])->name('register.complete.store');
 });
 
-Route::get('/github/connect', [GitHubController::class, 'redirect'])->middleware(['password.safe', 'throttle:10,1'])->name('github.connect');
-Route::get('/github/callback', [GitHubController::class, 'callback'])->middleware(['password.safe', 'throttle:10,1'])->name('github.callback');
+Route::get('/github/connect', [GitHubController::class, 'redirect'])->middleware(['password.safe', 'two_factor', 'throttle:10,1'])->name('github.connect');
+Route::get('/github/callback', [GitHubController::class, 'callback'])->middleware(['password.safe', 'two_factor', 'throttle:10,1'])->name('github.callback');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
 
 // OAuth discovery for the MCP server. Clients probe both the bare and the path-suffixed form.
@@ -116,8 +120,19 @@ Route::middleware(['auth', 'not_blocked'])->group(function (): void {
     Route::patch('/account/password-required', [CompromisedPasswordController::class, 'update'])->middleware('throttle:6,1')->name('account.password.required.update');
 });
 
-// Authenticated user routes
+// Two-factor setup gate
 Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): void {
+    Route::get('/account/two-factor/setup', [TwoFactorController::class, 'setup'])->name('account.two-factor.setup');
+    Route::post('/account/two-factor/setup', [TwoFactorController::class, 'confirm'])->middleware('throttle:6,1')->name('account.two-factor.confirm');
+    Route::get('/account/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('account.two-factor.recovery-codes');
+    Route::get('/account/two-factor/continue', [TwoFactorController::class, 'continue'])->name('account.two-factor.continue');
+});
+
+// Authenticated user routes
+Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group(function (): void {
+    Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1')->name('account.two-factor.recovery-codes.regenerate');
+    Route::delete('/account/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1')->name('account.two-factor.destroy');
+
     // Dashboard
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/search', SearchController::class)->name('search');
@@ -354,6 +369,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
         Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
         Route::post('/users/{user}/password-reset-link', [AdminUserController::class, 'sendPasswordResetLink'])->name('users.password-reset-link');
         Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset-password');
+        Route::post('/users/{user}/reset-two-factor', [AdminUserController::class, 'resetTwoFactor'])->name('users.reset-two-factor');
         Route::post('/users/{user}/block', [AdminUserController::class, 'block'])->name('users.block');
         Route::post('/users/{user}/unblock', [AdminUserController::class, 'unblock'])->name('users.unblock');
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');

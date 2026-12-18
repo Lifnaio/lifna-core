@@ -74,6 +74,9 @@
                                 @else
                                     <x-badge tone="success" icon="lucide:check">Active</x-badge>
                                 @endif
+                                @unless ($user->hasTwoFactorEnabled())
+                                    <x-badge tone="warning" icon="lucide:shield-alert" class="ml-1">No 2FA</x-badge>
+                                @endunless
                             </td>
                             <td class="whitespace-nowrap px-5 py-3">
                                 <x-badge :tone="$user->account_type === 'agency' ? 'purple' : ($user->account_type === 'admin' ? 'warning' : 'neutral')">
@@ -116,6 +119,17 @@
                                                 Set temporary password
                                             </button>
                                         </form>
+                                        @if ($user->hasTwoFactorEnabled())
+                                            <form method="POST" action="{{ route('admin.users.reset-two-factor', $user) }}"
+                                                onsubmit="return confirm('Remove two-factor authentication from this user? They will set it up again next time they sign in.')">
+                                                @csrf
+                                                <button type="submit"
+                                                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50">
+                                                    <iconify-icon icon="lucide:shield-off" class="text-base text-slate-500"></iconify-icon>
+                                                    Reset two-factor
+                                                </button>
+                                            </form>
+                                        @endif
                                         @if (!$isSelf)
                                             <div class="my-1 border-t border-slate-100"></div>
                                             @if ($user->isBlocked())
