@@ -2428,7 +2428,7 @@ SH,
     public function phpVersionFor(Environment $env): string
     {
         $supported = config('lifna.supported_php_versions', ['8.4']);
-        $version = $env->site?->php_version ?: config('lifna.default_php_version', '8.4');
+        $version = $env->phpVersion();
 
         return in_array($version, $supported, true) ? $version : config('lifna.default_php_version', '8.4');
     }

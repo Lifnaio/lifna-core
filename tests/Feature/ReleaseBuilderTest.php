@@ -377,3 +377,9 @@ test('an environment\'s build commands replace the default install and are finge
     expect($default->build_log)->toContain('==> Installing dependencies')
         ->and($default->provenance['build_commands'])->toBeNull();
 });
+
+test('a release records the PHP version it was built on, so it is only reused on that version', function (): void {
+    $release = app(ReleaseBuilder::class)->build($this->site, $this->repo['first'], 'main', phpVersion: '8.5');
+
+    expect($release->provenance['php_version'])->toBe('8.5');
+});

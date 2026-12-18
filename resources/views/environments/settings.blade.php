@@ -2,7 +2,8 @@
     @php
         $isManualDeploy = $env->isManualDeploy();
         $isProduction = $env->isProduction();
-        $phpEndsSoon = in_array($site->php_version, config('lifna.legacy_php_versions', []), true);
+        $currentPhp = $env->phpVersion();
+        $phpEndsSoon = in_array($currentPhp, config('lifna.legacy_php_versions', []), true);
         $hasCustomDomain = filled($env->custom_domain);
         $dnsTone = ['none' => 'neutral', 'pending' => 'warning', 'verified' => 'success', 'failed' => 'danger'][$env->domain_status] ?? 'neutral';
         $sslTone = ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$env->ssl_status] ?? 'neutral';
@@ -90,7 +91,8 @@
             </div>
         </x-card>
 
-        <x-card id="runtime" title="Runtime" subtitle="Shared by every environment on this site, so they all run the same PHP." padding="p-0">
+        <x-card id="runtime" title="Runtime"
+            subtitle="Each environment picks its own PHP, so you can try a new version on a test environment before production." padding="p-0">
             <div class="border-t border-slate-100">
                 <div class="{{ $row }}" data-setting="php-version">
                     <div class="{{ $rowText }}">
@@ -100,7 +102,7 @@
                                 <x-badge tone="warning" icon="lucide:clock">Ends soon</x-badge>
                             @endif
                         </h3>
-                        <p class="{{ $rowHelp }}">Switching restarts every environment on this site.</p>
+                        <p class="{{ $rowHelp }}">Switching restarts {{ $env->name }}. Other environments stay on their own version.</p>
                         @error('php_version')
                             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                         @enderror
@@ -108,7 +110,7 @@
                     <div class="{{ $rowControl }}">
                         <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="PHP version">
                             @foreach ($phpVersions as $version)
-                                @php($isCurrentPhp = $version === $site->php_version)
+                                @php($isCurrentPhp = $version === $currentPhp)
                                 <button type="button" aria-pressed="{{ $isCurrentPhp ? 'true' : 'false' }}"
                                     class="{{ $segment }} {{ $isCurrentPhp ? $segmentOn : $segmentOff }}" @disabled(!$canEdit || $isCurrentPhp)
                                     @unless ($isCurrentPhp) onclick="openConfirmModal('confirm-php-{{ str_replace('.', '-', $version) }}')" @endunless>
@@ -122,9 +124,10 @@
         </x-card>
         @if ($canEdit)
             @foreach ($phpVersions as $version)
-                @continue($version === $site->php_version)
-                <x-confirm-modal :id="'confirm-php-' . str_replace('.', '-', $version)" :title="'Switch to PHP ' . $version . '?'" :message="'Every environment on this site restarts on the new version. Check your modules support it first.' .
-                    ($phpEndsSoon ? ' You can\'t switch back to PHP ' . $site->php_version . ' afterwards.' : '')" :confirmLabel="'Switch to PHP ' . $version" confirmTone="warning" :action="route('sites.runtime', $site->slug)">
+                @continue($version === $currentPhp)
+                <x-confirm-modal :id="'confirm-php-' . str_replace('.', '-', $version)" :title="'Switch ' . $env->name . ' to PHP ' . $version . '?'" :message="$env->name .
+                    ' restarts on the new version. Check your modules support it first.' .
+                    ($phpEndsSoon ? ' You can\'t switch back to PHP ' . $currentPhp . ' afterwards.' : '')" :confirmLabel="'Switch to PHP ' . $version" confirmTone="warning" :action="route('environments.php', [$site->slug, $env->slug])">
                     <x-slot:form>
                         <input type="hidden" name="php_version" value="{{ $version }}">
                         <input type="hidden" name="confirm_runtime_change" value="1">

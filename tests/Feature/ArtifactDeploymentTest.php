@@ -248,7 +248,7 @@ test('an artifact deploy builds a release when none exists for the commit', func
     app()->instance(SiteProvisioningService::class, artifactDeployProvisioner());
     $this->mock(ReleaseBuilder::class, function ($mock) use ($release): void {
         $mock->shouldReceive('resolveCommit')->andReturn(ARTIFACT_DEPLOY_COMMIT);
-        $mock->shouldReceive('build')->once()->with(Mockery::type(Site::class), ARTIFACT_DEPLOY_COMMIT, 'develop', 'staging', null, null)->andReturn($release);
+        $mock->shouldReceive('build')->once()->with(Mockery::type(Site::class), ARTIFACT_DEPLOY_COMMIT, 'develop', 'staging', null, null, '8.4')->andReturn($release);
     });
 
     $deployment = app(DeploymentService::class)->deploy($site, $env, 'develop');
@@ -377,11 +377,28 @@ test('a release built with other build commands is not reused, and the environme
     app()->instance(SiteProvisioningService::class, artifactDeployProvisioner());
     $this->mock(ReleaseBuilder::class, function ($mock) use ($stale): void {
         $mock->shouldReceive('resolveCommit')->andReturn(ARTIFACT_DEPLOY_COMMIT);
-        $mock->shouldReceive('build')->once()->with(Mockery::type(Site::class), ARTIFACT_DEPLOY_COMMIT, 'main', 'production', null, "composer install --no-dev\nnpm run build")->andReturn($stale);
+        $mock->shouldReceive('build')->once()->with(Mockery::type(Site::class), ARTIFACT_DEPLOY_COMMIT, 'main', 'production', null, "composer install --no-dev\nnpm run build", '8.4')->andReturn($stale);
     });
 
     $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
 
     expect($deployment->status)->toBe('success')
         ->and($deployment->log)->toContain('Building release from');
+});
+
+test('a release built on another PHP version is not reused', function (): void {
+    $site = Site::factory()->create(['type' => 'github', 'git_remote_url' => 'https://github.com/acme/shop.git', 'php_version' => '8.4']);
+    $env = Environment::factory()->for($site)->create(['type' => 'production', 'status' => 'active', 'branch' => 'main', 'deploy_strategy' => 'artifact', 'php_version' => '8.5']);
+    $stale = artifactDeployRelease($site, $this->root);
+    $stale->update(['provenance' => [...($stale->provenance ?? []), 'environment_type' => 'production', 'php_version' => '8.4']]);
+
+    app()->instance(SiteProvisioningService::class, artifactDeployProvisioner());
+    $this->mock(ReleaseBuilder::class, function ($mock) use ($stale): void {
+        $mock->shouldReceive('resolveCommit')->andReturn(ARTIFACT_DEPLOY_COMMIT);
+        $mock->shouldReceive('build')->once()->with(Mockery::type(Site::class), ARTIFACT_DEPLOY_COMMIT, 'main', 'production', null, null, '8.5')->andReturn($stale);
+    });
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'main');
+
+    expect($deployment->log)->toContain('Building release from');
 });

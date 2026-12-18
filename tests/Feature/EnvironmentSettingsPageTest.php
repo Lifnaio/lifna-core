@@ -101,31 +101,76 @@ test('the project variables page stays outside the environment settings menu', f
         ->assertDontSee('data-environment-settings-shell', false);
 });
 
-test('PHP can be changed from environment settings without leaving the page', function (): void {
+test('PHP is picked per environment from a toggle on its settings page', function (): void {
     [$user, $site] = settingsSite();
     $settings = route('environments.settings', [$site->slug, 'staging']);
 
     $this->actingAs($user)->get($settings)
         ->assertOk()
-        ->assertSee('action="' . route('sites.runtime', $site->slug) . '"', false)
+        ->assertSee('action="' . route('environments.php', [$site->slug, 'staging']) . '"', false)
         ->assertSee('role="group" aria-label="PHP version"', false)
-        ->assertSee('aria-pressed="true"', false)
         ->assertSee('<input type="hidden" name="php_version" value="8.5">', false)
         ->assertDontSee('<input type="hidden" name="php_version" value="8.4">', false)
         ->assertDontSee('name="confirm_site_slug"', false)
         ->assertDontSee(route('sites.settings', $site->slug) . '#runtime', false);
 
     $this->actingAs($user)->from($settings)
-        ->post(route('sites.runtime', $site->slug), [
-            'php_version' => '8.4',
+        ->post(route('environments.php', [$site->slug, 'staging']), [
+            'php_version' => '8.5',
             'confirm_runtime_change' => '1',
         ])
         ->assertRedirect($settings);
+
+    expect($site->environments()->where('slug', 'staging')->value('php_version'))->toBe('8.5');
+    expect($site->environments()->where('slug', 'main')->value('php_version'))->toBe('8.4');
+    expect($site->fresh()->php_version)->toBe('8.4');
+});
+
+test('switching production PHP also moves the site default', function (): void {
+    [$user, $site] = settingsSite();
+
+    $this->actingAs($user)
+        ->post(route('environments.php', [$site->slug, 'main']), [
+            'php_version' => '8.5',
+            'confirm_runtime_change' => '1',
+        ])
+        ->assertRedirect();
+
+    expect($site->environments()->where('slug', 'main')->value('php_version'))->toBe('8.5');
+    expect($site->environments()->where('slug', 'staging')->value('php_version'))->toBe('8.4');
+    expect($site->fresh()->php_version)->toBe('8.5');
+});
+
+test('an environment PHP change needs confirming and a version that environment may pick', function (): void {
+    [$user, $site, $main] = settingsSite();
+    $main->update(['php_version' => '8.3']);
+    $url = route('environments.php', [$site->slug, 'staging']);
+
+    $this->actingAs($user)->post($url, ['php_version' => '8.5'])
+        ->assertSessionHasErrors('confirm_runtime_change');
+    $this->actingAs($user)->post($url, ['php_version' => '8.3', 'confirm_runtime_change' => '1'])
+        ->assertSessionHasErrors('php_version');
+
+    $this->actingAs($user)->get(route('environments.settings', [$site->slug, 'main']))
+        ->assertSee('<input type="hidden" name="php_version" value="8.4">', false)
+        ->assertSee("You can't switch back to PHP 8.3 afterwards.");
+});
+
+test('only people who can update the site change an environment PHP version', function (): void {
+    [, $site] = settingsSite();
+    $stranger = User::factory()->create(['account_type' => 'customer']);
+
+    $this->actingAs($stranger)->post(route('environments.php', [$site->slug, 'staging']), [
+        'php_version' => '8.5',
+        'confirm_runtime_change' => '1',
+    ])->assertForbidden();
+
+    expect($site->environments()->where('slug', 'staging')->value('php_version'))->toBe('8.4');
 });
 
 test('production settings leave out the parent, domain and danger zone', function (): void {
-    [$user, $site] = settingsSite();
-    $site->update(['php_version' => '8.3']);
+    [$user, $site, $main] = settingsSite();
+    $main->update(['php_version' => '8.3']);
 
     $this->actingAs($user)->get(route('environments.settings', [$site->slug, 'main']))
         ->assertOk()
