@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\ShellSessionLimitException;
+use App\Exceptions\ShellUnavailableException;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -29,6 +30,8 @@ class ShellController extends Controller
             return response()->json($this->starter->start($user, $env));
         } catch (ShellSessionLimitException $e) {
             return response()->json(['error' => $e->getMessage()], 429);
+        } catch (ShellUnavailableException $e) {
+            return response()->json(['error' => $e->getMessage()], 503);
         }
     }
 }

@@ -1,7 +1,8 @@
 <p>Each environment page has tools for looking inside the running site, with nothing to install.</p>
 
-<h2>Shell</h2>
-<p>On the environment's <strong>Overview</strong>, under <strong>Tools</strong>, choose <strong>Shell</strong> for a terminal in the site's container. Shortcut
+<h2>Console</h2>
+<p>On the environment's <strong>Overview</strong>, under <strong>Tools</strong>, choose <strong>Console</strong> for a terminal in the site's container.
+    Shortcut
     buttons run common commands such as <code>drush cr</code>, <code>drush status</code> and <code>drush updb</code>. Production asks you to confirm first.
     Sessions are logged, with secrets removed from the history.</p>
 <p>Prefer your own terminal? Use the <a href="{{ route('support.help.show', 'cli') }}">lifna command-line tool</a>.</p>

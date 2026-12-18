@@ -12,6 +12,7 @@ use App\Services\ShellTokenService;
 
 beforeEach(function (): void {
     config()->set('lifna.shell.token_secret', 'cli-test-secret');
+    config()->set('lifna.shell.webhook_secret', 'cli-webhook-secret');
     config()->set('lifna.shell.broker_ws_url', 'wss://lifna.test/shell');
     config()->set('lifna.cli.min_version', '0.1.0');
     $this->user = User::factory()->create(['account_type' => 'customer']);

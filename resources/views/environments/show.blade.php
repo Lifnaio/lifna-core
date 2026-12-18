@@ -501,9 +501,12 @@
                         <a href="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}" class="{{ $quickButton }}">
                             Variables
                         </a>
+                        @inject('shellTokens', 'App\Services\ShellTokenService')
                         <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
-                            data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $quickButton }}">
-                            Shell
+                            data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $quickButton }}"
+                            @disabled(!$shellTokens->isConfigured())
+                            @if (!$shellTokens->isConfigured()) title="The console isn't available on this Lifna install yet." @endif>
+                            Console
                         </button>
                         <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
                             data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"

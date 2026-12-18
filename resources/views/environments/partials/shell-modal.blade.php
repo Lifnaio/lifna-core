@@ -5,59 +5,64 @@
     Logging: every session is recorded as an Action; bash history is dumped + redacted
     on close. The banner inside the modal makes this visible to the user.
 --}}
-<div id="shell-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" aria-hidden="true">
-    <div class="absolute inset-4 md:inset-12 flex flex-col bg-slate-900 rounded-xl shadow-2xl overflow-hidden">
-        <div class="flex items-center justify-between gap-4 px-4 py-2.5 border-b border-slate-800 bg-slate-950">
-            <div class="flex items-center gap-2 text-sm text-slate-300">
-                <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon>
-                <span class="font-mono" id="shell-title">shell</span>
-                <span id="shell-status" class="text-xs text-slate-500"></span>
+<div id="shell-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="shell-title"
+    aria-hidden="true">
+    <div class="absolute inset-4 md:inset-12 flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between gap-4 px-5 py-3 border-b border-slate-200 bg-slate-50">
+            <div class="flex min-w-0 items-center gap-2">
+                <h2 id="shell-title" class="truncate text-base font-semibold text-slate-900">Console</h2>
+                <span id="shell-status" class="rounded-full bg-slate-200/70 px-2 text-[11px] leading-5 text-slate-600 empty:hidden"></span>
             </div>
-            <button type="button" id="shell-close" class="text-slate-400 hover:text-white text-sm flex items-center gap-1.5">
+            <button type="button" id="shell-close"
+                class="text-slate-500 hover:text-slate-900 text-sm flex items-center gap-1.5 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+                aria-label="Close console">
                 <iconify-icon icon="lucide:x" class="text-base"></iconify-icon>
                 Close
             </button>
         </div>
 
-        <div class="px-4 py-2 bg-amber-950/60 border-b border-amber-900 text-xs text-amber-200">
-            <strong>This session is logged.</strong>
-            Bash history is captured and stored in this environment's activity feed (with secrets redacted server-side).
-            <strong>Don't paste secrets as commands</strong> — set them as environment variables instead.
-        </div>
+        <div class="flex min-h-0 flex-1 flex-col gap-4 px-6 py-5">
+            <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+                <iconify-icon icon="lucide:eye" class="mt-0.5 shrink-0 text-base text-amber-600"></iconify-icon>
+                <p><strong class="font-semibold">This session is logged.</strong> Bash history is saved to the activity feed with secrets removed. Set secrets
+                    as
+                    environment variables rather than typing them here.</p>
+            </div>
 
-        {{-- Quick commands --}}
-        <div class="px-3 py-1.5 bg-slate-950 border-b border-slate-800 flex items-center gap-2 flex-wrap">
-            <span class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mr-1">Quick</span>
-            <button type="button" data-shell-cmd="drush cr"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-slate-300 bg-slate-800 hover:bg-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
-                <iconify-icon icon="lucide:eraser" class="text-xs"></iconify-icon> drush cr
-            </button>
-            <button type="button" data-shell-cmd="drush status"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-slate-300 bg-slate-800 hover:bg-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
-                <iconify-icon icon="lucide:info" class="text-xs"></iconify-icon> drush status
-            </button>
-            <button type="button" data-shell-cmd="drush updb -y"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-slate-300 bg-slate-800 hover:bg-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
-                <iconify-icon icon="lucide:database" class="text-xs"></iconify-icon> drush updb
-            </button>
-            <button type="button" data-shell-cmd="composer install"
-                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-slate-300 bg-slate-800 hover:bg-slate-700 rounded focus:outline-none focus:ring-1 focus:ring-purple-500/50">
-                <iconify-icon icon="lucide:package" class="text-xs"></iconify-icon> composer install
-            </button>
-            <span class="ml-auto text-[10px] text-slate-500">click inserts at cursor (no Enter)</span>
-        </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="mr-1 text-xs font-medium text-slate-500">Quick commands:</span>
+                <button type="button" data-shell-cmd="drush cr"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                    <iconify-icon icon="lucide:eraser" class="text-sm text-slate-400"></iconify-icon> drush cr
+                </button>
+                <button type="button" data-shell-cmd="drush status"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                    <iconify-icon icon="lucide:info" class="text-sm text-slate-400"></iconify-icon> drush status
+                </button>
+                <button type="button" data-shell-cmd="drush updb -y"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                    <iconify-icon icon="lucide:database" class="text-sm text-slate-400"></iconify-icon> drush updb
+                </button>
+                <button type="button" data-shell-cmd="composer install"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                    <iconify-icon icon="lucide:package" class="text-sm text-slate-400"></iconify-icon> composer install
+                </button>
+                <span class="ml-auto text-xs text-slate-400">Inserts at the cursor without pressing Enter</span>
+            </div>
 
-        {{-- Padding lives on the wrapper, not on the terminal host. xterm's
-             .xterm-viewport (the scrollable element with the wheel-capture
-             listener) anchors to the host's edges; padding inside the host
-             pushes the rendered terminal off the wheel area, killing scrollback
-             scroll. --}}
-        <div class="flex-1 bg-black p-2 min-h-0">
-            <div id="shell-terminal" class="w-full h-full relative"></div>
+            {{-- Padding lives on the wrapper, not on the terminal host. xterm's
+                 .xterm-viewport (the scrollable element with the wheel-capture
+                 listener) anchors to the host's edges; padding inside the host
+                 pushes the rendered terminal off the wheel area, killing scrollback
+                 scroll. --}}
+            <div
+                class="relative min-h-0 flex-1 overflow-hidden rounded-xl bg-slate-900 py-3 pl-4 pr-2 ring-1 ring-slate-800 [color-scheme:dark] focus-within:ring-2 focus-within:ring-purple-500">
+                <div id="shell-terminal" class="w-full h-full relative"></div>
+            </div>
         </div>
 
         <div id="shell-secret-pill"
-            class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 bg-amber-500 text-amber-950 text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
+            class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 bg-amber-500 text-amber-950 text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
             ⚠ Looks like a secret on this line — Ctrl+U clears it.
         </div>
     </div>
@@ -185,10 +190,10 @@
 
         function openModal(btn) {
             const isProd = btn.dataset.isProd === '1';
-            if (isProd && !window.confirm('You are opening a shell in PRODUCTION. Commands you run here affect the live site. Continue?')) {
+            if (isProd && !window.confirm('You are opening a console in PRODUCTION. Commands you run here affect the live site. Continue?')) {
                 return;
             }
-            titleEl.textContent = btn.dataset.envName + ' — connecting...';
+            titleEl.textContent = 'Console — ' + btn.dataset.envName;
             statusEl.textContent = 'connecting';
             quickButtons.forEach(button => button.disabled = true);
             opener = btn;
@@ -203,8 +208,30 @@
                     cursorBlink: true,
                     scrollback: 5000, // ~5k lines of scrollback
                     scrollOnUserInput: true, // typing snaps back to bottom
+                    lineHeight: 1.4,
+                    // Matches the variables editor: slate-900 surface, amber keys, teal values.
                     theme: {
-                        background: '#000000'
+                        background: '#0f172a',
+                        foreground: '#f1f5f9',
+                        cursor: '#ffffff',
+                        cursorAccent: '#0f172a',
+                        selectionBackground: 'rgba(168, 85, 247, 0.4)',
+                        black: '#1e293b',
+                        red: '#f87171',
+                        green: '#5eead4',
+                        yellow: '#fcd34d',
+                        blue: '#93c5fd',
+                        magenta: '#d8b4fe',
+                        cyan: '#67e8f9',
+                        white: '#e2e8f0',
+                        brightBlack: '#64748b',
+                        brightRed: '#fca5a5',
+                        brightGreen: '#99f6e4',
+                        brightYellow: '#fde68a',
+                        brightBlue: '#bfdbfe',
+                        brightMagenta: '#e9d5ff',
+                        brightCyan: '#a5f3fc',
+                        brightWhite: '#ffffff'
                     },
                 });
                 fit = new FitAddon.FitAddon();
@@ -236,19 +263,20 @@
                         'Accept': 'application/json'
                     },
                 })
-                .then(r => r.ok ? r.json() : Promise.reject(new Error('start failed: ' + r.status)))
+                .then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(body => Promise.reject(new Error(body.error || ('start failed: ' + r
+                    .status)))))
                 .then(payload => {
                     if (attempt === connectionAttempt) connect(payload);
                 })
                 .catch(err => {
                     if (attempt !== connectionAttempt) return;
                     statusEl.textContent = 'error';
-                    term.writeln('\x1b[31mFailed to start shell session: ' + err.message + '\x1b[0m');
+                    term.writeln('\x1b[31mFailed to start console session: ' + err.message + '\x1b[0m');
                 });
         }
 
         function connect(payload) {
-            titleEl.textContent = payload.site_name + ' / ' + payload.env_name;
+            titleEl.textContent = 'Console — ' + payload.site_name + ' / ' + payload.env_name;
             statusEl.textContent = 'connecting';
             ws = new WebSocket(payload.ws_url + '/?token=' + encodeURIComponent(payload.token));
             const socket = ws;
@@ -296,7 +324,7 @@
                 if (ws !== socket) return;
                 statusEl.textContent = 'error';
                 quickButtons.forEach(button => button.disabled = true);
-                term.writeln('\r\n\x1b[31mUnable to connect to the shell server. Close and reopen Shell to retry.\x1b[0m');
+                term.writeln('\r\n\x1b[31mUnable to connect to the console server. Close and reopen Console to retry.\x1b[0m');
             };
 
             inputSubscription?.dispose();

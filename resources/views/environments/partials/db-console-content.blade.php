@@ -20,11 +20,11 @@
     @endif
 
     {{-- Query editor --}}
-    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-        <div class="flex items-center justify-between gap-2 px-4 py-2 border-b border-slate-200 bg-slate-50">
+    <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-                <label for="sql-template" class="text-xs text-slate-500 font-medium">Common queries:</label>
-                <select id="sql-template" class="rounded-md border-slate-300 text-xs focus:border-purple-700 focus:ring-purple-700">
+                <label for="sql-template" class="text-xs font-medium text-slate-500">Common queries:</label>
+                <select id="sql-template" class="rounded-lg border-slate-300 py-1.5 text-xs shadow-sm focus:border-purple-700 focus:ring-purple-700">
                     <option value="">— pick a template —</option>
                     <option value="SHOW TABLES;">List tables</option>
                     <option value="SELECT COUNT(*) AS users FROM users_field_data WHERE uid > 0;">Count active users</option>
@@ -37,11 +37,23 @@
                     </option>
                 </select>
             </div>
-            <kbd class="text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1.5 py-0.5 font-mono shadow-sm">⌘ / Ctrl + ↵ to run</kbd>
+            <kbd class="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 shadow-sm">⌘ / Ctrl + ↵ to run</kbd>
         </div>
-        <textarea id="sql-input" aria-label="SQL query" class="w-full h-40 px-4 py-3 text-sm font-mono border-0 focus:ring-0 resize-y"
-            placeholder="SELECT * FROM users_field_data LIMIT 10;" spellcheck="false" autocomplete="off"></textarea>
-        <div class="flex items-center justify-between gap-2 px-4 py-2 border-t border-slate-200 bg-slate-50">
+
+        <div
+            class="relative overflow-hidden rounded-xl bg-slate-900 font-mono text-sm leading-6 ring-1 ring-slate-800 focus-within:ring-2 focus-within:ring-purple-500">
+            <div class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-slate-800/70" aria-hidden="true"></div>
+            <div class="relative flex">
+                <div id="sql-gutter" aria-hidden="true"
+                    class="pointer-events-none absolute inset-y-0 left-0 w-12 select-none overflow-hidden py-3 pr-4 text-right text-slate-500">
+                    <div>1</div>
+                </div>
+                <textarea id="sql-input" aria-label="SQL query" spellcheck="false" autocomplete="off" placeholder="SELECT * FROM users_field_data LIMIT 10;"
+                    class="block h-40 w-full resize-y border-0 bg-transparent py-3 pl-16 pr-4 font-mono text-sm leading-6 text-slate-100 caret-white selection:bg-purple-500/40 placeholder:text-slate-600 focus:outline-none focus:ring-0"></textarea>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
             <div id="sql-warning" class="hidden text-xs text-amber-700 flex items-center gap-1.5">
                 <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
                 <span id="sql-warning-text"></span>
@@ -54,12 +66,12 @@
     </div>
 
     {{-- Result --}}
-    <div class="bg-slate-950 rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-        <div class="px-4 py-2 border-b border-slate-800 bg-slate-900 text-xs text-slate-400 flex items-center justify-between">
+    <div class="overflow-hidden rounded-xl bg-slate-900 ring-1 ring-slate-800">
+        <div class="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-slate-400">
             <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:table-2" class="text-sm"></iconify-icon>Result</span>
             <span id="sql-result-meta" class="font-mono tabular-nums"></span>
         </div>
-        <pre id="sql-result" role="status" aria-live="polite" class="px-4 py-3 text-xs font-mono text-slate-100 overflow-auto max-h-[50vh] whitespace-pre">No query run yet.</pre>
+        <pre id="sql-result" role="status" aria-live="polite" class="max-h-[50vh] overflow-auto whitespace-pre px-4 py-3 font-mono text-xs leading-5 text-slate-100">No query run yet.</pre>
     </div>
 
     {{-- Destructive-confirm overlay (z above feature-modal) --}}
@@ -92,6 +104,23 @@
         const confirmCancel = document.getElementById('sql-confirm-cancel');
         const confirmGo = document.getElementById('sql-confirm-go');
         if (!input || !runBtn) return;
+        const gutter = document.getElementById('sql-gutter');
+
+        function refreshGutter() {
+            const lines = Math.max(1, input.value.split('\n').length);
+            if (gutter.childElementCount !== lines) {
+                gutter.replaceChildren(...Array.from({
+                    length: lines
+                }, (_, i) => {
+                    const row = document.createElement('div');
+                    row.textContent = String(i + 1);
+                    return row;
+                }));
+            }
+            gutter.scrollTop = input.scrollTop;
+        }
+        input.addEventListener('input', refreshGutter);
+        input.addEventListener('scroll', refreshGutter);
         const csrf = document.querySelector('meta[name="csrf-token"]').content;
         const runUrl = @json(route('environments.db-console.run', [$site->slug, $env->slug]));
         const isProd = @json($env->isProduction());
@@ -157,6 +186,7 @@
             if (tpl.value) {
                 input.value = tpl.value;
                 refreshWarning();
+                refreshGutter();
                 input.focus();
             }
         });

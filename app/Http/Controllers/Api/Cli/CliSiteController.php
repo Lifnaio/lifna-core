@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Cli;
 
 use App\Exceptions\ShellSessionLimitException;
+use App\Exceptions\ShellUnavailableException;
 use App\Http\Controllers\Controller;
 use App\Models\Environment;
 use App\Models\LocalAccessToken;
@@ -79,6 +80,8 @@ class CliSiteController extends Controller
             );
         } catch (ShellSessionLimitException $e) {
             return response()->json(['error' => $e->getMessage()], 429);
+        } catch (ShellUnavailableException $e) {
+            return response()->json(['error' => $e->getMessage()], 503);
         }
 
         return response()->json($session);
