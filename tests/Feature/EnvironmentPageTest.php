@@ -665,7 +665,7 @@ test('database tab is labelled for what it opens', function (): void {
         ->assertOk()
         ->getContent();
 
-    expect($html)->toMatch('/data-feature-modal-title="Database console[^"]*"[^>]*>\s*Database\s*<\/a>/')
+    expect($html)->toMatch('/href="' . preg_quote(route('environments.db-console', [$site->slug, $env->slug]), '/') . '"[^>]*>\s*Database\s*<\/a>/')
         ->and($html)->not->toMatch('/Database &amp; files\s*<\/a>/');
 });
 
@@ -771,4 +771,44 @@ test('a running sync on the environment page is labelled as a sync and can be ca
 
     expect($action->fresh()->status)->toBe('cancelled')
         ->and($env->fresh()->status)->toBe('active');
+});
+
+test('database, logs and backups tabs open their own pages instead of a popup', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $response = $this->actingAs($user)
+        ->get(route('environments.settings', [$site->slug, $env->slug]))
+        ->assertOk();
+
+    foreach (['environments.db-console', 'environments.drupal-logs', 'backups.index'] as $route) {
+        $response->assertDontSee('data-feature-modal-url="' . route($route, [$site->slug, $env->slug]) . '"', false);
+    }
+});
+
+test('the backups page keeps the environment tabs with Backups selected', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $html = $this->actingAs($user)
+        ->get(route('backups.index', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('data-env-tabs', false)
+        ->getContent();
+
+    expect($html)->toMatch('/aria-current="page"[^>]*>\s*Backups\s*<\/a>/');
+});
+
+test('the backups modal fragment still renders without the tabs', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('backups.index', [$site->slug, $env->slug, 'modal' => 1]))
+        ->assertOk()
+        ->assertSee('Back up now')
+        ->assertDontSee('data-env-tabs', false);
 });

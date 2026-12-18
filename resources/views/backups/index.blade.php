@@ -10,6 +10,8 @@
                 ['label' => 'Backups'],
             ]" />
 
+            @include('environments.partials.tabs', ['current' => 'backups'])
+
             @include('backups._content', compact('site', 'env', 'backups'))
         </div>
     </x-app-layout>
