@@ -15,7 +15,7 @@
     <li><strong>Storage</strong>: 5 GB included, then £5 for each extra 10 GB. Lifna warns you at 80%, and pauses deploys at 110% until you add storage or free
         some up.</li>
     <li><strong>Visitors</strong>: 20,000 unique visitors a month, reset on the 1st, then £5 for each extra 10,000.</li>
-    <li><strong>Add-ons</strong>: Redis is free, and Meilisearch is £10 a month. See <a href="{{ route('support.help.show', 'site-services') }}">PHP, Redis,
+    <li><strong>Add-ons</strong>: Redis is free, and Meilisearch and RabbitMQ are £10 a month each. See <a href="{{ route('support.help.show', 'site-services') }}">PHP, Redis,
             search and access</a>.</li>
 </ul>
 <p>Changes to add-ons are prorated on your next invoice.</p>

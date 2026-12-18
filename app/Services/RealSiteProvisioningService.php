@@ -269,6 +269,18 @@ SH;
             $vars['MEILISEARCH_URL'] = $this->meilisearchUrlFor($env);
             $vars['MEILISEARCH_API_KEY'] = $env->ensureMeilisearchMasterKey();
         }
+        $vars['LIFNA_RABBITMQ_ENABLED'] = $site->rabbitmq_enabled ? '1' : '0';
+        // Set before user vars so a site can point at its own broker (e.g. CloudAMQP) instead.
+        if ($site->rabbitmq_enabled) {
+            $vars += [
+                'RABBITMQ_HOST' => $this->rabbitmqContainerNameFor($env),
+                'RABBITMQ_PORT' => '5672',
+                'RABBITMQ_USER' => self::RABBITMQ_USER,
+                'RABBITMQ_PASSWORD' => $env->ensureRabbitmqPassword(),
+                'RABBITMQ_VHOST' => '/',
+                'RABBITMQ_URL' => $this->rabbitmqUrlFor($env),
+            ];
+        }
         // The same names Laravel Cloud injects, so modules and scripts that talk to Resend
         // directly find the site's own domain-limited key. Set before user vars so they win.
         if ($site->sendsThroughRelay()) {
@@ -373,6 +385,7 @@ SH;
         $stopped = $this->runProcess([LocalDocker::binary(), 'stop', $container], timeout: 90);
         // A paused environment shouldn't keep its search engine's memory reserved.
         $this->runProcess([LocalDocker::binary(), 'stop', $this->meilisearchContainerNameFor($env)], timeout: 30);
+        $this->runProcess([LocalDocker::binary(), 'stop', $this->rabbitmqContainerNameFor($env)], timeout: 30);
 
         return $stopped;
     }
@@ -393,6 +406,12 @@ SH;
             $this->ensureMeilisearchSidecar($site, $env);
         } else {
             $this->removeMeilisearchSidecar($env);
+        }
+
+        if ($site->rabbitmq_enabled) {
+            $this->ensureRabbitmqSidecar($site, $env);
+        } else {
+            $this->removeRabbitmqSidecar($env);
         }
 
         if ($site->usesMariadb()) {
@@ -538,6 +557,84 @@ SH;
     {
         $this->dockerRm($this->meilisearchContainerNameFor($env));
         $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', $this->meilisearchVolumeNameFor($env)], timeout: 30);
+    }
+
+    /**
+     * Run the environment's own RabbitMQ (lifna-{site}-{env}-rabbitmq), like Meilisearch: per
+     * environment so a preview's workers never consume production's messages, and no published
+     * port. The fixed hostname matters: RabbitMQ keeps its data under rabbit@<hostname>, so a
+     * recreated container with Docker's random hostname would come up with an empty broker.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public function ensureRabbitmqSidecar(Site $site, Environment $env): array
+    {
+        $name = $this->rabbitmqContainerNameFor($env);
+        $image = config()->string('lifna.rabbitmq.image');
+        $check = $this->runProcess([LocalDocker::binary(), 'inspect', '--format', '{{ index .Config.Labels "lifna.rabbitmq_image" }}', $name], timeout: 5);
+        if ($check['success'] && trim($check['output']) === $image) {
+            return $this->runProcess([LocalDocker::binary(), 'start', $name], timeout: 30);
+        }
+        if ($check['success']) {
+            $this->dockerRm($name);
+        }
+
+        $volume = $this->rabbitmqVolumeNameFor($env);
+        $this->ensureVolume($volume);
+        $envArgs = [];
+        foreach ($this->rabbitmqEnv($env) as $key => $value) {
+            $envArgs[] = '-e';
+            $envArgs[] = "{$key}={$value}";
+        }
+
+        return $this->runProcess([
+            LocalDocker::binary(), 'run', '-d',
+            '--name', $name, '--hostname', 'rabbitmq', '--restart', 'unless-stopped', '--network', config('lifna.docker.network'),
+            '--memory', config()->string('lifna.rabbitmq.memory'),
+            '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}",
+            '--label', "lifna.environment={$env->slug}", '--label', "lifna.environment_id={$env->id}",
+            '--label', 'lifna.role=rabbitmq', '--label', "lifna.rabbitmq_image={$image}",
+            '-v', "{$volume}:/var/lib/rabbitmq",
+            ...$envArgs,
+            $image,
+        ], timeout: 60);
+    }
+
+    /**
+     * RabbitMQ sizes its memory alarm from the host's RAM, not the container's limit, so without
+     * the override it would be OOM-killed long before it starts pushing back on publishers.
+     *
+     * @return array<string, string>
+     */
+    public function rabbitmqEnv(Environment $env): array
+    {
+        return [
+            'RABBITMQ_DEFAULT_USER' => self::RABBITMQ_USER,
+            'RABBITMQ_DEFAULT_PASS' => $env->ensureRabbitmqPassword(),
+            'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS' => '-rabbit total_memory_available_override_value ' . self::memoryBytes(config()->string('lifna.rabbitmq.memory')),
+        ];
+    }
+
+    /** Docker's --memory notation (512m, 1g) in bytes. */
+    public static function memoryBytes(string $limit): int
+    {
+        if (! preg_match('/^(\d+)([bkmg]?)$/i', trim($limit), $m)) {
+            throw new \InvalidArgumentException("Memory limit {$limit} must look like 512m or 1g.");
+        }
+
+        return (int) $m[1] * match (strtolower($m[2])) {
+            'k' => 1024,
+            'm' => 1024 ** 2,
+            'g' => 1024 ** 3,
+            default => 1,
+        };
+    }
+
+    /** Turning the add-on off drops any messages still queued, like Meilisearch drops its index. */
+    private function removeRabbitmqSidecar(Environment $env): void
+    {
+        $this->dockerRm($this->rabbitmqContainerNameFor($env));
+        $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', $this->rabbitmqVolumeNameFor($env)], timeout: 30);
     }
 
     private function ensureMariadbSidecar(Site $site): void
@@ -719,6 +816,7 @@ SH;
         $this->dockerRm($container);
         $this->dockerRm($this->legacySolrContainerName($site, $env));
         $this->removeMeilisearchSidecar($env);
+        $this->removeRabbitmqSidecar($env);
         $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', $volume], timeout: 30);
         $this->runProcess([LocalDocker::binary(), 'volume', 'rm', '-f', app(TenantGitMirror::class)->volumeFor($volume)], timeout: 30);
         $this->dropMariadbDatabaseAndUser($env);

@@ -209,6 +209,15 @@ return [
         'price_pence' => (int) env('LIFNA_MEILISEARCH_PRICE', 1000),
         'stripe_price_id' => env('LIFNA_MEILISEARCH_STRIPE_PRICE_ID'),
     ],
+    // Optional per-environment message broker for Drupal queues. Pinned to a minor release:
+    // RabbitMQ only supports upgrading one minor at a time, so bumps are deliberate.
+    'rabbitmq' => [
+        'image' => env('LIFNA_RABBITMQ_IMAGE', 'rabbitmq:4.4-alpine'),
+        'memory' => env('LIFNA_RABBITMQ_MEMORY', '512m'),
+        // Paid add-on, one flat monthly price per site. Only sites on a paid plan can turn it on.
+        'price_pence' => (int) env('LIFNA_RABBITMQ_PRICE', 1000),
+        'stripe_price_id' => env('LIFNA_RABBITMQ_STRIPE_PRICE_ID'),
+    ],
 
     // Platform email relay — built-in SMTP so Drupal sites can send email out of the box.
     // Customers can override per-site with their own SMTP if they prefer.

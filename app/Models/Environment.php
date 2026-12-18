@@ -28,7 +28,7 @@ class Environment extends Model
         'runner_update_outcome', 'runner_update_message', 'runner_update_at',
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
         'domain_last_checked_at', 'domain_check_error',
-        'db_name', 'db_user', 'db_password', 'meilisearch_master_key',
+        'db_name', 'db_user', 'db_password', 'meilisearch_master_key', 'rabbitmq_password',
         'runtime_versions', 'runtime_versions_checked_at',
     ];
 
@@ -444,6 +444,37 @@ class Environment extends Model
         }
 
         return $key;
+    }
+
+    public function setRabbitmqPasswordAttribute(?string $value): void
+    {
+        $this->attributes['rabbitmq_password'] = $value ? Crypt::encryptString($value) : null;
+    }
+
+    public function getRabbitmqPasswordDecrypted(): ?string
+    {
+        $encrypted = $this->attributes['rabbitmq_password'] ?? null;
+        if (! is_string($encrypted) || $encrypted === '') {
+            return null;
+        }
+        try {
+            return Crypt::decryptString($encrypted);
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    /** Hex only, so it is safe unescaped in an amqp:// URL. */
+    public function ensureRabbitmqPassword(): string
+    {
+        $password = $this->getRabbitmqPasswordDecrypted();
+        if ($password === null) {
+            $password = bin2hex(random_bytes(24));
+            $this->rabbitmq_password = $password;
+            $this->save();
+        }
+
+        return $password;
     }
 
     /**

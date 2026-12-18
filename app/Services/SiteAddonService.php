@@ -109,6 +109,18 @@ class SiteAddonService
         );
     }
 
+    /** RabbitMQ is billed like Meilisearch: one flat-priced item while it's on. */
+    public function syncRabbitmq(Site $site): bool
+    {
+        $priceId = config('lifna.rabbitmq.stripe_price_id');
+
+        return $this->syncStripeQuantity(
+            $site->fresh(['user']) ?? $site,
+            is_string($priceId) && $priceId !== '' ? $priceId : null,
+            $site->rabbitmq_enabled ? 1 : 0,
+        );
+    }
+
     public function blockLabel(string $addon): string
     {
         return $addon === self::STORAGE

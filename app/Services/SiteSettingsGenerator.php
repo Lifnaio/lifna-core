@@ -42,6 +42,10 @@ class SiteSettingsGenerator
             $php .= $this->meilisearchBlock();
         }
 
+        if ($site->rabbitmq_enabled) {
+            $php .= $this->rabbitmqBlock();
+        }
+
         $php .= $this->runtimeEssentialsBlock($site, $env);
         $php .= $this->canonicalDomainRedirectBlock($site, $env);
         $php .= $this->cdnBlock($site);
@@ -319,6 +323,34 @@ PHP;
 if (getenv('MEILISEARCH_URL')) {
     $config['search_api.server.meilisearch']['backend_config']['url'] = getenv('MEILISEARCH_URL');
     $config['search_api.server.meilisearch']['backend_config']['api_key'] = getenv('MEILISEARCH_API_KEY');
+}
+
+
+PHP;
+    }
+
+    /**
+     * Read from the container's env so a site's own RABBITMQ_* variables (e.g. CloudAMQP) win.
+     * Fills both the Bunny module's key and the older RabbitMQ module's, without overriding
+     * credentials the project's settings.php already set. Queues stay on the database until
+     * the site opts in with $settings['queue_default'] or per-queue services.
+     */
+    private function rabbitmqBlock(): string
+    {
+        return <<<'PHP'
+
+// --- RabbitMQ (managed by Lifna) ---
+if (getenv('RABBITMQ_HOST')) {
+    $lifna_rabbitmq = [
+        'host' => getenv('RABBITMQ_HOST'),
+        'port' => (int) (getenv('RABBITMQ_PORT') ?: 5672),
+        'vhost' => getenv('RABBITMQ_VHOST') ?: '/',
+        'username' => getenv('RABBITMQ_USER'),
+        'password' => getenv('RABBITMQ_PASSWORD'),
+    ];
+    $settings['bunny_credentials']['default'] ??= $lifna_rabbitmq;
+    $settings['rabbitmq_credentials']['default'] ??= $lifna_rabbitmq;
+    unset($lifna_rabbitmq);
 }
 
 
