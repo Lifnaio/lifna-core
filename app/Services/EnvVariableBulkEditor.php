@@ -90,7 +90,7 @@ class EnvVariableBulkEditor
     public function inheritedSources(Site $site, Environment $env): array
     {
         $from = array_fill_keys(array_keys($site->getEnvVarsDecrypted()), 'project');
-        foreach ($env->ancestorChain() as $ancestor) {
+        foreach ($env->inheritableAncestors() as $ancestor) {
             foreach (array_keys($ancestor->getEnvVarsDecrypted()) as $key) {
                 $from[$key] = $ancestor->name;
             }
