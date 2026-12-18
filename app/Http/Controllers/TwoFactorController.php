@@ -10,7 +10,7 @@ use Illuminate\View\View;
 
 class TwoFactorController extends Controller
 {
-    private const SETUP_SECRET_KEY = 'two_factor_setup_secret';
+    private const string SETUP_SECRET_KEY = 'two_factor_setup_secret';
 
     public function __construct(private readonly TwoFactorAuthentication $twoFactor) {}
 

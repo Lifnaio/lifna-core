@@ -15,9 +15,9 @@ use Illuminate\Support\Facades\Auth;
  */
 class InteractiveLogin
 {
-    private const PENDING_KEY = 'two_factor_login';
+    private const string PENDING_KEY = 'two_factor_login';
 
-    private const PENDING_MINUTES = 10;
+    private const int PENDING_MINUTES = 10;
 
     /** @param LoginOptions $options */
     public function start(Request $request, User $user, bool $remember = false, array $options = []): RedirectResponse

@@ -32,8 +32,6 @@ function signInWithPassword($test, string $email = 'jane@example.com', array $ex
 beforeEach(function (): void {
     app()->instance(CompromisedPasswordChecker::class, new class extends CompromisedPasswordChecker
     {
-        public function __construct() {}
-
         public function isCompromised(string $password): bool
         {
             return $password === 'Breached-password-1';

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\InteractiveLogin;
 use App\Services\TwoFactorAuthentication;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +19,7 @@ class TwoFactorChallengeController extends Controller
 
     public function show(Request $request): View|RedirectResponse
     {
-        if (! $this->login->pendingUser($request)) {
+        if (! $this->login->pendingUser($request) instanceof User) {
             return redirect()->route('login')->with('error', 'Your sign-in timed out. Please sign in again.');
         }
 
@@ -28,7 +29,7 @@ class TwoFactorChallengeController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $this->login->pendingUser($request);
-        if (! $user) {
+        if (! $user instanceof User) {
             return redirect()->route('login')->with('error', 'Your sign-in timed out. Please sign in again.');
         }
 

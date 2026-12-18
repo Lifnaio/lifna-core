@@ -13,7 +13,7 @@ use PragmaRX\Google2FA\Google2FA;
 
 class TwoFactorAuthentication
 {
-    private const RECOVERY_CODE_COUNT = 8;
+    private const int RECOVERY_CODE_COUNT = 8;
 
     public function __construct(private readonly Google2FA $google2fa) {}
 
