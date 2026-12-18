@@ -2,6 +2,16 @@
     <x-page-header title="Admin dashboard" subtitle="Platform-wide stats and operational shortcuts." icon="lucide:shield" />
 
     @php
+        $serverOrders = \App\Models\Server::awaitingApproval()->count();
+    @endphp
+    @if ($serverOrders > 0)
+        <x-alert tone="info" title="{{ $serverOrders }} dedicated server {{ \Illuminate\Support\Str::plural('order', $serverOrders) }} waiting for approval"
+            class="mb-4" data-server-orders-alert>
+            Customers can't use a server until you approve it. <a href="{{ route('admin.servers') }}" class="font-semibold underline">Review orders</a>
+        </x-alert>
+    @endif
+
+    @php
         $cards = [
             [
                 'label' => 'Total users',
@@ -89,12 +99,13 @@
                                 $bt = match ($site->billing_status) {
                                     'active' => 'success',
                                     'exempt' => 'success',
+                                    'server' => 'neutral',
                                     'past_due' => 'warning',
                                     'restricted', 'suspended' => 'danger',
                                     default => 'neutral',
                                 };
                             @endphp
-                            <x-badge :tone="$bt">{{ str_replace('_', ' ', $site->billing_status) }}</x-badge>
+                            <x-badge :tone="$bt">{{ $site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
                         </li>
                     @endforeach
                 </ul>

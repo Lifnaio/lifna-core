@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Services\QueueBacklog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
@@ -59,6 +60,7 @@ class ActionController extends Controller
             'operation_state' => $action->operation_state,
             'progress' => $action->progress,
             'message' => $action->message,
+            'queue_note' => app(QueueBacklog::class)->note($action),
             'log' => $action->log,
             'metadata' => $action->metadata,
             'steps' => $action->steps ?? [],

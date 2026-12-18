@@ -16,6 +16,8 @@
         </x-alert>
     @endif
 
+    @include('admin.servers._setup_problems')
+
     @if (session('install_command'))
         <x-card title="Connect your server" subtitle="Run this once as root on an Ubuntu 22.04 or 24.04 server. The token in it works once." class="mb-4">
             <pre data-install-command class="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100 font-mono whitespace-pre-wrap break-all">{{ session('install_command') }}</pre>
@@ -175,7 +177,9 @@
                                         <td class="px-5 py-3 text-xs text-slate-600">
                                             @if ($server->capacity)
                                                 <p>{{ $server->capacity['cpu_cores'] ?? '?' }} cores · load {{ $server->capacity['load_1m'] ?? '?' }}</p>
-                                                <p>Memory {{ $server->usagePercent('memory') ?? '?' }}% · Disk {{ $server->usagePercent('disk') ?? '?' }}%</p>
+                                                @if ($server->usageSummary())
+                                                    <p>{{ $server->usageSummary() }}</p>
+                                                @endif
                                             @else
                                                 <span class="text-slate-400">—</span>
                                             @endif
@@ -236,6 +240,37 @@
             </x-card>
         @endforeach
     </div>
+
+    <x-card title="Runner image rollout" :subtitle="$rollout['enabled']
+        ? 'Sites move onto a newly published PHP runner every night at ' . $rollout['at'] . ', test environments first, stopping if a site fails to come back.'
+        : 'The nightly rollout is off (LIFNA_RUNNER_AUTO_ROLLOUT=false). Sites only move onto a new PHP runner when you roll out.'" class="mt-6" data-runner-rollout>
+        <x-slot:actions>
+            <form method="POST" action="{{ route('admin.servers.runner-rollout') }}">
+                @csrf
+                <x-button size="sm" icon="lucide:rocket" :disabled="$rollout['running'] || $rollout['requested'] !== null">Roll out now</x-button>
+            </form>
+        </x-slot:actions>
+        <div class="space-y-2 text-sm">
+            <p class="text-slate-500">For a critical PHP security fix: once the new runner images are published, roll out now instead of waiting for the night.
+                Each site restarts briefly.</p>
+            @if ($rollout['running'])
+                <p class="flex items-center gap-2 text-slate-700"><x-badge tone="purple" :pulse="true">Rolling out</x-badge> Sites are being moved one at
+                    a time.</p>
+            @elseif ($rollout['requested'])
+                <p class="flex items-center gap-2 text-slate-700"><x-badge tone="purple" :pulse="true">Starting</x-badge>
+                    {{ $rollout['requested']['user'] }} asked for a rollout {{ $rollout['requested']['at']->diffForHumans() }}. It starts within a minute.</p>
+            @endif
+            @if ($rollout['last'])
+                <details class="group">
+                    <summary class="flex cursor-pointer items-center gap-2 text-slate-700">
+                        <x-badge :tone="$rollout['last']['ok'] ? 'success' : 'danger'">{{ $rollout['last']['ok'] ? 'Last rollout finished' : 'Last rollout stopped' }}</x-badge>
+                        <span>{{ $rollout['last']['at']->diffForHumans() }}. {{ $rollout['last']['summary'] }}</span>
+                    </summary>
+                    <pre class="mt-2 max-h-64 overflow-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100 whitespace-pre-wrap">{{ $rollout['last']['details'] }}</pre>
+                </details>
+            @endif
+        </div>
+    </x-card>
 
     <x-card title="SSH access" subtitle="Every server Lifna creates accepts these keys, so you can log in as root if the agent can't help." class="mt-6"
         data-ssh-key>

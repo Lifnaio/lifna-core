@@ -262,6 +262,16 @@ SH;
             $vars['MEILISEARCH_URL'] = $this->meilisearchUrlFor($env);
             $vars['MEILISEARCH_API_KEY'] = $env->ensureMeilisearchMasterKey();
         }
+        // The same names Laravel Cloud injects, so modules and scripts that talk to Resend
+        // directly find the site's own domain-limited key. Set before user vars so they win.
+        if ($site->sendsThroughRelay()) {
+            $vars['MAIL_FROM_ADDRESS'] = $site->relayFromAddress();
+            $vars['MAIL_FROM_NAME'] = $site->relayFromName();
+            $resendKey = $site->getResendApiKeyDecrypted();
+            if ($resendKey !== null) {
+                $vars['RESEND_API_KEY'] = $resendKey;
+            }
+        }
         foreach (app(SiteIntegrationService::class)->containerEnv($site, $env) as $key => $value) {
             $vars[$key] = $value;
         }
@@ -2388,7 +2398,7 @@ SH,
         return false;
     }
 
-    private function phpVersionFor(Environment $env): string
+    public function phpVersionFor(Environment $env): string
     {
         $supported = config('lifna.supported_php_versions', ['8.4']);
         $version = $env->site?->php_version ?: config('lifna.default_php_version', '8.4');

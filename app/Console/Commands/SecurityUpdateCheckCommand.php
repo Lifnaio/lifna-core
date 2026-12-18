@@ -16,7 +16,7 @@ class SecurityUpdateCheckCommand extends Command
     {
         $query = Site::where('status', 'active')
             ->where('pilot_security_updates_enabled', true)
-            ->whereIn('billing_status', ['active', 'exempt']);
+            ->whereIn('billing_status', ['active', 'exempt', 'server']);
 
         if ($siteSlug = $this->option('site')) {
             $query->where('slug', $siteSlug);

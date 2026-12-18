@@ -119,7 +119,7 @@ test('returning from Checkout saves the card as the default and activates the pl
 
     $this->actingAs($user)->get(route('sites.billing.card-added', ['slug' => $site->slug, 'session_id' => 'cs_test_123']))
         ->assertRedirect(route('sites.show', $site->slug))
-        ->assertSessionHas('success', 'Plan activated — MariaDB and other paid features are now unlocked.');
+        ->assertSessionHas('success', 'Live plan active. You can now add a custom domain.');
 
     expect($calls[0])->toBe(['checkout.retrieve', 'cs_test_123', ['expand' => ['setup_intent.payment_method']]])
         ->and($calls[1])->toBe(['customers.update', 'cus_card', ['invoice_settings' => ['default_payment_method' => 'pm_123']]])

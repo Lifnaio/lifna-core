@@ -145,10 +145,15 @@ return [
         // Pin ghcr.io runner tags to the digest they point at when sending them to Pods, so a
         // freshly published runner reaches them without editing the image variables above.
         'resolve_runner_digests' => (bool) env('LIFNA_RUNNER_RESOLVE_DIGESTS', true),
-        // Nightly: recreate Pod environments on an older runner, behind a canary (site/env).
-        'runner_auto_rollout' => (bool) env('LIFNA_RUNNER_AUTO_ROLLOUT', false),
+        // Nightly: recreate environments on an older runner, test environments first. The canary (site/env) is optional.
+        'runner_auto_rollout' => (bool) env('LIFNA_RUNNER_AUTO_ROLLOUT', true),
         'runner_rollout_canary' => (string) env('LIFNA_RUNNER_ROLLOUT_CANARY', ''),
         'runner_rollout_at' => env('LIFNA_RUNNER_ROLLOUT_AT', '03:30'),
+        // Patched PHP releases a runner update must reach, e.g. "8.3.31 8.4.20". A digest proves
+        // which image a Pod runs, not that it carries the fix; empty checks only the PHP minor.
+        'runner_minimum_php' => (string) env('LIFNA_RUNNER_MINIMUM_PHP', ''),
+        // A production environment's runner is only replaced with a completed backup this recent. 0 turns the check off.
+        'runner_refresh_backup_hours' => (int) env('LIFNA_RUNNER_REFRESH_BACKUP_HOURS', 24),
         'binary' => env('LIFNA_DOCKER_BIN', 'docker'),
     ],
     'local_port' => (int) env('LIFNA_LOCAL_PORT', 8080),
@@ -200,7 +205,8 @@ return [
     // Customers can override per-site with their own SMTP if they prefer.
     'platform_smtp' => [
         'host' => env('LIFNA_SMTP_HOST', 'smtp.resend.com'),
-        'port' => (int) env('LIFNA_SMTP_PORT', 587),
+        // 2587 is Resend's STARTTLS port that hosts such as DigitalOcean don't block, unlike 587.
+        'port' => (int) env('LIFNA_SMTP_PORT', 2587),
         'username' => env('LIFNA_SMTP_USERNAME', 'resend'),
         // RESEND_API_KEY is what Laravel Cloud's Resend integration injects.
         'password' => env('LIFNA_SMTP_PASSWORD') ?: env('RESEND_API_KEY') ?: env('MAIL_PASSWORD'),
@@ -303,6 +309,10 @@ return [
         'domain' => env('LIFNA_POD_DOMAIN'),
         'dns_ttl' => (int) env('LIFNA_POD_DNS_TTL', 300),
     ],
+
+    // Queues served by the worker that runs site operations, so a queued operation can say what it waits behind.
+    // Match the --queue list of that worker; leave out queues that have a worker of their own.
+    'worker_queues' => env('LIFNA_WORKER_QUEUES', 'provisioning,deployments,builds,security-updates,backups,usage,deletions,default'),
 
     // Hetzner Cloud: Lifna-run Pod servers created through the API and joined by cloud-init.
     'hetzner' => [

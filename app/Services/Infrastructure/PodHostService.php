@@ -180,6 +180,30 @@ class PodHostService
         Log::warning('Pod host destroyed', ['server' => $server->slug, 'provider' => $server->provider]);
     }
 
+    /**
+     * Everything that would stop Lifna creating a Pod right now, so the admin pages can list it all
+     * up front instead of failing on one setting at a time after a submit.
+     *
+     * @return list<string>
+     */
+    public function setupProblems(): array
+    {
+        $problems = [];
+        foreach ([
+            $this->coreUrl(...),
+            $this->assertCanSignJobs(...),
+            fn () => $this->assertAgentReleased(config()->string('lifna.pod.agent_version')),
+        ] as $check) {
+            try {
+                $check();
+            } catch (ServerProviderException $e) {
+                $problems[] = $e->getMessage();
+            }
+        }
+
+        return $problems;
+    }
+
     private function coreUrl(): string
     {
         $configured = config('lifna.pod.core_url');

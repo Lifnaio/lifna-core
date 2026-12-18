@@ -28,15 +28,18 @@
         ];
     @endphp
 
-    <x-page-header title="Build and deploy" icon="lucide:square-code" :breadcrumbs="[
+    <x-page-header title="Settings" icon="lucide:sliders-horizontal" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
+        ['label' => 'Settings', 'url' => route('environments.settings', [$site->slug, $env->slug])],
         ['label' => 'Build and deploy'],
     ]">
         <x-slot:meta><span>Commands for <span class="font-medium text-slate-700">{{ $env->name }}</span> only. Changes apply from the next
                 deploy.</span></x-slot:meta>
     </x-page-header>
+
+    @include('environments.partials.settings-open', ['current' => 'deployments'])
 
     @unless ($canEdit)
         <x-alert tone="info" class="mb-6">Only the site owner and agency admins can change these commands.</x-alert>
@@ -86,7 +89,8 @@
                         <iconify-icon icon="lucide:list-plus" class="mt-px text-sm text-slate-400"></iconify-icon>
                         <span>
                             Then {{ count($siteBuildSteps) }} site-wide {{ Str::plural('step', count($siteBuildSteps)) }} for
-                            {{ Str::lower(\App\Models\Site::BUILD_STEP_TYPES[$env->type] ?? $env->type) }} environments from
+                            {{ Str::lower(\App\Models\Site::BUILD_STEP_TYPES[$env->type] ?? $env->type) }}
+                            environments{{ $site->inheritsProductionBuildSteps($env->type) ? ', the same as Production,' : '' }} from
                             <a href="{{ route('sites.settings', $site->slug) }}#build-commands" class="font-medium text-purple-700 hover:text-purple-800">Site
                                 settings</a>.
                         </span>
@@ -137,4 +141,5 @@
     </form>
 
     @vite('resources/js/command-editor.js')
+    @include('environments.partials.settings-close')
 </x-app-layout>

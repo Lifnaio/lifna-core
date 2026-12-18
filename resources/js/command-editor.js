@@ -58,13 +58,6 @@ function setUpEditor(root, onChange) {
             })
             .join('');
 
-        const count = document.querySelector(`[data-command-tab-count="${root.closest('[data-command-panel]')?.dataset.commandPanel}"]`);
-        if (count) {
-            const runnable = lines.filter(line => line.trim() !== '' && !line.trim().startsWith('#')).length;
-            count.textContent = runnable;
-            count.classList.toggle('hidden', runnable === 0);
-        }
-
         const isDefault = textarea.value.replace(/\s+$/gm, '').trim() === fallback;
         restore?.classList.toggle('hidden', isDefault || textarea.readOnly);
         if (badge) {
@@ -142,7 +135,22 @@ export function setUpCommandEditors(form) {
     let submitting = false;
     let editors = [];
 
+    const runnable = type => {
+        const textarea = form.querySelector(`[data-command-panel="${type}"] textarea`);
+        return textarea ? textarea.value.split('\n').filter(line => line.trim() !== '' && !line.trim().startsWith('#')).length : 0;
+    };
     const update = () => {
+        form.querySelectorAll('[data-command-inherit]').forEach(box => {
+            form.querySelector(`[data-command-inherited="${box.dataset.commandInherit}"]`)?.classList.toggle('hidden', !box.checked);
+            form.querySelector(`[data-command-own="${box.dataset.commandInherit}"]`)?.classList.toggle('hidden', box.checked);
+        });
+        form.querySelectorAll('[data-command-tab-count]').forEach(count => {
+            const type = count.dataset.commandTabCount;
+            const n = runnable(form.querySelector(`[data-command-inherit="${type}"]`)?.checked ? 'production' : type);
+            count.textContent = n;
+            count.classList.toggle('hidden', n === 0);
+        });
+
         const dirty = editors.filter(editor => editor.dirty()).length;
         bar?.classList.toggle('hidden', dirty === 0);
         bar?.classList.toggle('flex', dirty > 0);
@@ -152,6 +160,19 @@ export function setUpCommandEditors(form) {
     };
 
     editors = Array.from(form.querySelectorAll('[data-command-editor]')).map(root => setUpEditor(root, update));
+    form.querySelectorAll('[data-command-inherit]').forEach(box => {
+        const initial = box.checked;
+        box.addEventListener('change', update);
+        editors.push({
+            dirty: () => box.checked !== initial,
+            reset: () => {
+                box.checked = initial;
+            },
+        });
+    });
+    form.querySelectorAll('[data-command-tab-link]').forEach(link => link.addEventListener('click', () => {
+        form.querySelector(`[data-command-tab="${link.dataset.commandTabLink}"]`)?.click();
+    }));
     form.querySelector('[data-command-reset]')?.addEventListener('click', () => {
         editors.forEach(editor => editor.reset());
         update();

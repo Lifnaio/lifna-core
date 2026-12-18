@@ -20,7 +20,6 @@ use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\PodPlacementService;
-use App\Services\ResendDomainService;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteProvisioningService;
 use App\Services\WorkspaceBillingService;
@@ -136,6 +135,8 @@ class SiteController extends Controller
             'php_version' => ['nullable', Rule::in(Site::phpVersionsForNewSites())],
             'hosting' => ['nullable', Rule::in(['shared', 'dedicated'])],
             'server_id' => ['nullable', 'required_if:hosting,dedicated', 'integer'],
+        ], [
+            'server_id.required_if' => 'Pick one of your servers for this site, or order one first.',
         ]);
 
         $dedicated = null;
@@ -228,8 +229,8 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'] ?? config('lifna.default_php_version'),
             'db_driver' => $this->placement->databaseDriverForNewSites($validated['type'], $dedicated),
             'status' => 'provisioning',
-            'billing_status' => 'free',
-            'trial_ends_at' => now()->addDays(config('lifna.free_trial_days')),
+            'billing_status' => $dedicated instanceof Server ? 'server' : 'free',
+            'trial_ends_at' => $dedicated instanceof Server ? null : now()->addDays(config('lifna.free_trial_days')),
         ]);
 
         // A customer or team on a free plan gets the new site free too.
@@ -396,7 +397,6 @@ class SiteController extends Controller
         $this->billingService->activateBilling($site, $user);
 
         app(DomainVerifier::class)->verifySiteDomain($domain);
-        app(ResendDomainService::class)->ensureDomain($domain);
         $domain->refresh();
         if ($domain->is_primary) {
             $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
@@ -445,42 +445,6 @@ class SiteController extends Controller
         }
 
         return back()->with('success', "DNS check complete for {$domain->domain}: {$result['status']}.");
-    }
-
-    public function setupRelayDomain(string $slug, SiteDomain $domain, ResendDomainService $resend): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $this->ensureDomainBelongsToSite($site, $domain);
-
-        $resend->ensureDomain($domain);
-        $domain->refresh();
-        if ($domain->resend_check_error) {
-            return back()->with('error', "Lifna relay DNS setup failed for {$domain->domain}: {$domain->resend_check_error}");
-        }
-
-        return back()->with('success', "Lifna relay DNS records are ready for {$domain->domain}.");
-    }
-
-    public function verifyRelayDomain(string $slug, SiteDomain $domain, ResendDomainService $resend): RedirectResponse
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-        $this->ensureDomainBelongsToSite($site, $domain);
-
-        $previouslyVerified = $domain->resendDomainVerified();
-        $resend->verifyDomain($domain);
-        $domain->refresh();
-
-        if ($domain->resend_check_error) {
-            return back()->with('error', "Lifna relay DNS verification failed for {$domain->domain}: {$domain->resend_check_error}");
-        }
-
-        if (! $previouslyVerified && $domain->resendDomainVerified() && $site->relaySenderSiteDomain($site->relay_from_address)?->is($domain)) {
-            $this->restartAllEnvs($site, 'email relay domain verification');
-        }
-
-        return back()->with('success', "Lifna relay DNS check complete for {$domain->domain}: {$domain->resend_domain_status}.");
     }
 
     public function setPrimaryDomain(string $slug, SiteDomain $domain): RedirectResponse
@@ -727,7 +691,7 @@ class SiteController extends Controller
         }
 
         return redirect()->route('sites.show', $site->slug)
-            ->with('success', 'Plan activated — MariaDB and other paid features are now unlocked.');
+            ->with('success', 'Live plan active. You can now add a custom domain.');
     }
 
     public function setAddons(Request $request, string $slug)
@@ -820,13 +784,21 @@ class SiteController extends Controller
         foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
             $rules["build_steps.{$type}"] = ['nullable', ...EnvironmentCommandService::scriptRules()];
         }
+        $rules['build_steps_inherit'] = ['nullable', 'array'];
+        $rules['build_steps_inherit.*'] = ['boolean'];
         $request->validate($rules, [], collect(Site::BUILD_STEP_TYPES)->mapWithKeys(fn (string $label, string $type): array => ["build_steps.{$type}" => "{$label} build steps"])->all());
 
         $scripts = [];
         foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
             $scripts[$type] = $request->has("build_steps.{$type}") ? $request->string("build_steps.{$type}")->toString() : null;
         }
-        $changed = $buildSteps->update($site, $request->user(), $scripts);
+        $inherit = [];
+        foreach (array_keys(Site::BUILD_STEP_TYPES) as $type) {
+            if ($type !== 'production' && $request->has("build_steps_inherit.{$type}")) {
+                $inherit[$type] = $request->boolean("build_steps_inherit.{$type}");
+            }
+        }
+        $changed = $buildSteps->update($site, $request->user(), $scripts, $inherit);
 
         return redirect()->to(route('sites.settings', $site->slug) . '#build-commands')
             ->with('success', $changed ? 'Site-wide build steps saved. They run on the next deploy.' : 'Nothing changed.');
@@ -838,71 +810,6 @@ class SiteController extends Controller
         $this->authorize('update', $site);
 
         return redirect()->route('sites.settings', $site->slug);
-    }
-
-    public function setEmailSettings(Request $request, string $slug)
-    {
-        $site = $this->getSiteForUser($slug);
-        $this->authorize('update', $site);
-
-        $validated = $request->validate([
-            'mode' => ['required', 'in:platform,custom'],
-            'email_sending_enabled' => ['boolean'],
-            'smtp_host' => [Rule::requiredIf(fn (): bool => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'string', 'max:253'],
-            'smtp_port' => [Rule::requiredIf(fn (): bool => $request->boolean('email_sending_enabled') && $request->input('mode') === 'custom'), 'nullable', 'integer', 'min:1', 'max:65535'],
-            'smtp_username' => ['nullable', 'string', 'max:255'],
-            'smtp_password' => ['nullable', 'string', 'max:1024'],
-            'smtp_encryption' => ['nullable', 'in:tls,ssl,none'],
-            'relay_from_address' => ['nullable', 'email'],
-            'relay_from_name' => ['nullable', 'string', 'max:120'],
-            'smtp_from_address' => ['nullable', 'email'],
-            'smtp_from_name' => ['nullable', 'string', 'max:120'],
-        ]);
-
-        $relayFromAddress = $validated['relay_from_address'] ?? null;
-        if (($validated['mode'] === 'platform') && filled($relayFromAddress) && ! $site->relaySenderDomainIsVerified($relayFromAddress)) {
-            return back()->withInput()->withErrors([
-                'relay_from_address' => 'Use an address on a verified domain for this site, or leave it blank to use the default Lifna sender.',
-            ]);
-        }
-
-        $update = [
-            'email_sending_enabled' => $request->boolean('email_sending_enabled'),
-            'email_use_platform_relay' => $validated['mode'] === 'platform',
-            'relay_from_address' => $validated['mode'] === 'platform' ? $relayFromAddress : null,
-            'relay_from_name' => $validated['mode'] === 'platform' ? ($validated['relay_from_name'] ?? null) : null,
-            'smtp_host' => $validated['smtp_host'] ?? null,
-            'smtp_port' => $validated['smtp_port'] ?? null,
-            'smtp_username' => $validated['smtp_username'] ?? null,
-            'smtp_encryption' => ($validated['smtp_encryption'] ?? null) === 'none' ? null : ($validated['smtp_encryption'] ?? null),
-            'smtp_from_address' => $validated['smtp_from_address'] ?? null,
-            'smtp_from_name' => $validated['smtp_from_name'] ?? null,
-        ];
-        // Only update password if a new one was provided — empty input keeps the old one.
-        if (! empty($validated['smtp_password'])) {
-            $update['smtp_password'] = $validated['smtp_password'];
-        }
-
-        $site->update($update);
-        $relayDomain = null;
-        if (($validated['mode'] === 'platform') && filled($relayFromAddress)) {
-            $site->refresh();
-            $site->load('domains');
-            $relayDomain = $site->relaySenderSiteDomain($relayFromAddress);
-            if ($relayDomain instanceof SiteDomain) {
-                app(ResendDomainService::class)->ensureDomain($relayDomain);
-                $relayDomain->refresh();
-            }
-        }
-        $this->restartAllEnvs($site, 'email config change');
-
-        if ($relayDomain instanceof SiteDomain && ! $relayDomain->resendDomainVerified()) {
-            return back()
-                ->with('success', 'Email settings saved and env containers restarted to apply.')
-                ->with('warning', "Add and verify the Lifna relay DNS records for {$relayDomain->domain} before {$relayFromAddress} becomes the active sender.");
-        }
-
-        return back()->with('success', 'Email settings saved and env containers restarted to apply.');
     }
 
     public function setAccessSettings(Request $request, string $slug)

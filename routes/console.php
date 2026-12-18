@@ -76,6 +76,9 @@ Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlap
 // Re-check DNS on sites with pending custom domains every 30 minutes
 Schedule::command('lifna:verify-domains')->everyThirtyMinutes()->withoutOverlapping();
 
+// Pick up email sending domains whose DNS Resend has verified since the last check.
+Schedule::command('lifna:check-sending-domains')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+
 // Catch live-domain redirect loops or broken CDN/origin state after domain sync.
 Schedule::command('lifna:smoke-check-domains')->everyThirtyMinutes()->withoutOverlapping();
 
@@ -105,7 +108,18 @@ Schedule::command('lifna:autoscale-servers')->hourlyAt(5)->withoutOverlapping()-
 // Recover from crashed build workers and remove leftover build workspaces
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
 
-// Opt-in: move environments onto a newly published runner overnight, stopping if the canary or any site comes back unhealthy.
-Schedule::command('lifna:refresh-runner-containers', ['--recreate', '--stop-on-failure', '--canary=' . config()->string('lifna.docker.runner_rollout_canary', '')])
-    ->dailyAt(config()->string('lifna.docker.runner_rollout_at', '03:30'))->withoutOverlapping()->onOneServer()
-    ->when(static fn (): bool => (bool) config('lifna.docker.runner_auto_rollout') && filled(config('lifna.docker.runner_rollout_canary')));
+// Move environments onto a newly published runner overnight, test environments first (or the
+// configured canary first), stopping at the first site that fails to come back.
+$runnerRollout = static fn (): array => array_values(array_filter([
+    '--recreate',
+    '--stop-on-failure',
+    filled($canary = config()->string('lifna.docker.runner_rollout_canary', '')) ? "--canary={$canary}" : null,
+]));
+Schedule::command('lifna:refresh-runner-containers', $runnerRollout())
+    ->dailyAt(config()->string('lifna.docker.runner_rollout_at', '03:30'))->withoutOverlapping()->onOneServer()->runInBackground()
+    ->when(static fn (): bool => config()->boolean('lifna.docker.runner_auto_rollout'));
+// The same rollout straight away, for a critical fix, once an admin presses Roll out now.
+Schedule::command('lifna:refresh-runner-containers', $runnerRollout())
+    ->everyMinute()->name('runner-rollout-now')->withoutOverlapping()->onOneServer()->runInBackground()
+    ->when(static fn (): bool => app(App\Services\RunnerRolloutService::class)->isRequested() && ! app(App\Services\RunnerRolloutService::class)->isRunning())
+    ->before(static fn () => app(App\Services\RunnerRolloutService::class)->takeRequest());

@@ -48,7 +48,7 @@
         : 'Unlock the production features this site needs before launch.';
     $planPriceLabel = $monthlyPriceLabel;
     $planPriceQualifier = $isFreeTrial ? 'after trial' : null;
-    $planFeatures = ['Custom domains', 'Free SSL certificates', 'MariaDB database', 'Production limits'];
+    $planFeatures = ['Custom domains', 'Free SSL certificates', 'Paid add-ons', 'Production limits'];
     $siteDomains = $site->domains;
     if ($siteDomains->isEmpty() && $site->custom_domain) {
         $siteDomains = collect([
@@ -442,6 +442,18 @@
                         </button>
                     </div>
                 </section>
+            @elseif ($site->isServerBilled())
+                <x-card title="Plan">
+                    <div class="flex items-start justify-between gap-3" data-server-plan-card>
+                        <div>
+                            <p class="text-sm font-semibold text-slate-900">Included with your server</p>
+                            <p class="mt-1 text-sm text-slate-500">
+                                No per-site charge{{ $site->server ? ' on ' . $site->server->name : '' }}. Custom domains and production limits are on.
+                            </p>
+                        </div>
+                        <x-badge tone="success" icon="lucide:server">Server plan</x-badge>
+                    </div>
+                </x-card>
             @elseif ($site->isBillingExempt())
                 <x-card title="Plan" data-plan-free>
                     <div class="flex items-start justify-between gap-3">
@@ -662,12 +674,12 @@
             {{-- Plan activation modal (used by the plan and launch CTAs) --}}
             @if ($site->isFree())
                 <x-confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate your Live site plan"
-                    message="Unlock MariaDB, custom domains, and all production features." :confirmLabel="($needsCardToActivate ? 'Add card and activate — ' : 'Activate — ') . $monthlyPriceLabel" confirmTone="primary" cancelLabel="Maybe later"
-                    :action="route('sites.billing.activate', $site->slug)">
+                    message="Custom domains, production limits and paid add-ons for this site. Billing starts today and ends your free trial."
+                    :confirmLabel="($needsCardToActivate ? 'Add card and activate — ' : 'Activate — ') . $monthlyPriceLabel" confirmTone="primary" cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
                     <x-slot:extra>
                         <ul class="space-y-1.5 text-sm text-slate-700">
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
-                                MariaDB database</li>
+                                Paid add-ons such as Meilisearch</li>
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
                                 Custom domain + SSL</li>
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>

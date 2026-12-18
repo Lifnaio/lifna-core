@@ -56,7 +56,7 @@ test('live trial card shows days left, the trial end date and what live includes
         ->assertSee('days left')
         ->assertSee('Trial ends ' . $site->trial_ends_at->format('j M Y'))
         ->assertSee('role="progressbar"', false)
-        ->assertSeeInOrder(['Custom domains', 'Free SSL certificates', 'MariaDB database', 'Production limits'])
+        ->assertSeeInOrder(['Custom domains', 'Free SSL certificates', 'Paid add-ons', 'Production limits'])
         ->assertDontSee('Trial ended');
 });
 
@@ -358,58 +358,6 @@ test('site settings shows pending custom domain dns target', function (): void {
         ->assertSee('Remove');
 });
 
-test('site settings shows Lifna relay DNS records and verification controls', function (): void {
-    $user = User::factory()->create(['account_type' => 'customer']);
-    $site = Site::factory()->for($user)->create([
-        'billing_status' => 'active',
-        'slug' => 'atlas',
-    ]);
-    SiteDomain::factory()->for($site)->create([
-        'domain' => 'jamespittam.com',
-        'is_primary' => true,
-        'verified' => true,
-        'domain_status' => 'verified',
-        'ssl_status' => 'active',
-        'resend_domain_id' => 'domain_123',
-        'resend_domain_status' => 'not_started',
-        'resend_last_checked_at' => now()->subMinutes(3),
-        'resend_dns_records' => [
-            [
-                'record' => 'SPF',
-                'type' => 'MX',
-                'name' => 'send',
-                'value' => 'feedback-smtp.eu-west-1.amazonses.com',
-                'priority' => 10,
-                'status' => 'not_started',
-            ],
-            [
-                'record' => 'DKIM',
-                'type' => 'CNAME',
-                'name' => 'abc._domainkey',
-                'value' => 'abc.dkim.amazonses.com.',
-                'status' => 'not_started',
-            ],
-        ],
-    ]);
-
-    $response = $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
-        ->assertOk()
-        ->assertSee('Email Not Started')
-        ->assertSee('Verify email')
-        ->assertSee('Lifna relay DNS')
-        ->assertSee('Email DNS')
-        ->assertSee('send')
-        ->assertSee('feedback-smtp.eu-west-1.amazonses.com')
-        ->assertSee('abc._domainkey')
-        ->assertSee('abc.dkim.amazonses.com.');
-
-    expect($response->getContent())
-        ->toContain('Outgoing email')
-        ->and(strpos((string) $response->getContent(), 'Lifna relay DNS'))
-        ->toBeGreaterThan(strpos((string) $response->getContent(), 'Outgoing email'));
-});
-
 test('site settings groups sections behind an in-page nav without a duplicate state panel', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active']);
@@ -454,37 +402,6 @@ test('site settings asks for dns on unverified domains and collapses it once all
         ->assertOk()
         ->assertSee('All verified')
         ->assertSee('All domains already point to Lifna.');
-});
-
-test('site settings only shows email status for the relay sender domain', function (): void {
-    $user = User::factory()->create(['account_type' => 'customer']);
-    $site = Site::factory()->for($user)->create([
-        'billing_status' => 'active',
-        'email_use_platform_relay' => true,
-        'relay_from_address' => 'info@customer.test',
-    ]);
-    SiteDomain::factory()->for($site)->create([
-        'domain' => 'customer.test',
-        'is_primary' => true,
-        'verified' => true,
-        'domain_status' => 'verified',
-        'resend_domain_id' => 'domain_123',
-        'resend_domain_status' => 'verified',
-    ]);
-    SiteDomain::factory()->for($site)->create([
-        'domain' => 'www.customer.test',
-        'verified' => true,
-        'domain_status' => 'verified',
-        'resend_domain_status' => 'failed',
-        'resend_check_error' => 'The customer.test domain has been registered already.',
-    ]);
-
-    $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
-        ->assertOk()
-        ->assertSee('Email Verified')
-        ->assertDontSee('Email Failed')
-        ->assertDontSee('has been registered already');
 });
 
 test('site settings shows allowed viewer ip examples as help text, not as field values', function (): void {

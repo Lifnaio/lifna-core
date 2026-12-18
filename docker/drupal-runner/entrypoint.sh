@@ -357,7 +357,14 @@ fi
 # repair passes. Established sites only need the startup pass: recurring heal
 # also rebuilds caches, creating CPU and memory pressure across idle tenants.
 if [ -f /var/www/html/vendor/bin/drush ] && [ -f "${DRUPAL_DOCROOT}/sites/default/settings.php" ]; then
-    /usr/local/bin/lifna-heal --force || true
+    # A Pod replacing only this runner leaves a marker: the repair pass installs modules and
+    # writes config, which must not happen while the switch can still roll back. The Pod removes
+    # the marker when it finishes; one older than an hour is a leftover and is ignored.
+    if [ -n "$(find /var/www/html -maxdepth 1 -name .lifna-runner-refresh -mmin -60 2>/dev/null)" ]; then
+        echo "[lifna] Runner refresh in progress; skipping the startup repair pass."
+    else
+        /usr/local/bin/lifna-heal --force || true
+    fi
 
     (
         passes=0

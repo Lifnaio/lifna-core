@@ -94,6 +94,7 @@
                             $billingTone = match ($site->billing_status) {
                                 'active' => 'success',
                                 'exempt' => 'success',
+                                'server' => 'neutral',
                                 'past_due', 'grace_period' => 'warning',
                                 'restricted', 'suspended', 'cancelled' => 'danger',
                                 default => 'neutral',
@@ -162,7 +163,7 @@
                             </td>
                             <td class="px-5 py-3 align-top">
                                 <x-badge
-                                    :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
+                                    :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : ($site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status)) }}</x-badge>
                                 <p class="mt-2 text-xs text-slate-500">{{ $site->php_version }} · MariaDB</p>
                             </td>
                             <td class="px-5 py-3 align-top text-xs text-slate-500">

@@ -26,6 +26,7 @@ class Environment extends Model
         'env_vars', 'pending_env_vars', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands',
         'last_deploy_at', 'last_health_check_at', 'drupal_installed_at',
         'health_ok', 'health_message',
+        'runner_update_outcome', 'runner_update_message', 'runner_update_at',
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
         'domain_last_checked_at', 'domain_check_error',
         'db_name', 'db_user', 'db_password', 'meilisearch_master_key',
@@ -34,6 +35,12 @@ class Environment extends Model
     #[\Override]
     protected static function booted(): void
     {
+        // The column defaults to manual for production's sake; test and preview environments should deploy on push.
+        static::creating(function (Environment $env): void {
+            if ($env->getAttribute('deploy_mode') === null) {
+                $env->deploy_mode = $env->type === 'production' ? 'manual' : 'auto';
+            }
+        });
         static::created(fn (Environment $env) => ReportPreviewStatusJob::dispatchFor($env));
         static::updated(function (Environment $env): void {
             if ($env->wasChanged('status')) {
@@ -56,6 +63,7 @@ class Environment extends Model
             'last_health_check_at' => 'datetime',
             'drupal_installed_at' => 'datetime',
             'domain_last_checked_at' => 'datetime',
+            'runner_update_at' => 'datetime',
         ];
     }
 

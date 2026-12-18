@@ -71,6 +71,7 @@ class WorkspaceSpendService
 
         [$plan, $label, $tone] = match (true) {
             $exempt => ['included', 'Free plan', 'success'],
+            $site->isServerBilled() => ['server', 'Server plan', 'neutral'],
             $billable && $site->billing_status !== 'active' => ['live', 'Payment due', 'warning'],
             $billable => ['live', 'Live', 'success'],
             $site->isInTrialPeriod() => ['trial', 'Trial', 'purple'],

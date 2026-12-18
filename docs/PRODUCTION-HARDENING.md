@@ -40,7 +40,7 @@ Use this before hosting live customer Drupal sites.
 - Have a solicitor/data protection specialist review `/privacy`, `/terms`, `/dpa`, `/cookies`, and `/subprocessors` before public launch
 - Conclude the Hetzner DPA in the Hetzner customer portal and keep the TOMs/audit report with company records
 - Use EU Hetzner locations for production servers, volumes, and object storage unless a customer explicitly requires another region
-- Use a verified Resend sending domain and keep `MAIL_HOST` / `LIFNA_SMTP_HOST` on `smtp.resend.com` with STARTTLS on port `587`
+- Use a verified Resend sending domain and keep `MAIL_HOST` / `LIFNA_SMTP_HOST` on `smtp.resend.com` with STARTTLS (port `587` for `MAIL_PORT`, `2587` for `LIFNA_SMTP_PORT` so Pods on DigitalOcean can send)
 - Keep tenant Drupal sites on the Lifna relay by default, and confirm Webform/contact-form mail sends through Symfony Mailer rather than PHP sendmail
 - Do not enable analytics, advertising pixels, session replay, or third-party support widgets until cookie consent and the subprocessor list are updated
 - Self-host fonts/icons/assets where practical before broad launch, or document any CDN providers in `/cookies` and `/subprocessors`

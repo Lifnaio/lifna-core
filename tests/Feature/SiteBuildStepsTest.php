@@ -56,8 +56,9 @@ test('saving build steps stores one script per environment type and records the 
     expect($site->build_steps)->toBe([
         'production' => "# Theme assets\ncd web/themes/custom/settle && npm ci\nnpm run css",
         'preview' => 'npm run css',
+        'inherit' => ['development', 'preview'],
     ])
-        ->and($site->buildStepsFor('development'))->toBe('')
+        ->and($site->ownBuildStepsFor('development'))->toBe('')
         ->and($action->user_id)->toBe($user->id)
         ->and($action->environment_id)->toBeNull()
         ->and($action->status)->toBe('success')
@@ -71,7 +72,7 @@ test('emptying every editor clears the build steps', function (): void {
 
     saveBuildSteps($user, $site, ['production' => '', 'development' => '', 'preview' => ''])->assertSessionHas('success');
 
-    expect($site->fresh()->build_steps)->toBeNull();
+    expect($site->fresh()->build_steps)->toBe(['inherit' => []]);
 });
 
 test('saving unchanged build steps records nothing', function (): void {
@@ -113,8 +114,7 @@ test('an environment\'s commands page says how many site-wide steps follow its b
     $this->actingAs($user)
         ->get(route('environments.commands', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('Then 2 site-wide steps for', false)
-        ->assertSee('production environments from', false);
+        ->assertSeeTextInOrder(['Then 2 site-wide steps for', 'production', 'environments from']);
 });
 
 test('the migration turns old build step rows into one script per environment type', function (): void {
@@ -140,4 +140,70 @@ test('the migration turns old build step rows into one script per environment ty
     $migration->down();
 
     expect($site->fresh()->build_steps)->toBeNull();
+});
+
+test('development and preview follow Production until they are given their own steps', function (): void {
+    [$user, $site] = buildStepsSite();
+
+    expect($site->inheritsProductionBuildSteps('development'))->toBeTrue()
+        ->and($site->inheritsProductionBuildSteps('preview'))->toBeTrue()
+        ->and($site->inheritsProductionBuildSteps('production'))->toBeFalse();
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Use the Production build steps')
+        ->assertSee('data-command-inherit="development" checked', false);
+
+    $this->actingAs($user)->put(route('sites.build-steps.update', $site->slug), [
+        'build_steps' => ['production' => 'npm run css', 'development' => 'npm run dev', 'preview' => 'npm run preview'],
+        'build_steps_inherit' => ['development' => '1', 'preview' => '0'],
+    ])->assertSessionHas('success');
+
+    $site->refresh();
+    $action = Action::query()->where('site_id', $site->id)->where('type', 'commands_change')->sole();
+
+    expect($site->buildStepsFor('development'))->toBe('npm run css')
+        ->and($site->ownBuildStepsFor('development'))->toBe('npm run dev')
+        ->and($site->buildStepsFor('preview'))->toBe('npm run preview')
+        ->and($site->build_steps['inherit'])->toBe(['development'])
+        ->and($action->log)->toContain('Preview environments now use their own build steps.');
+
+    $this->actingAs($user)->put(route('sites.build-steps.update', $site->slug), [
+        'build_steps' => ['production' => 'npm run css', 'development' => 'npm run dev', 'preview' => 'npm run preview'],
+        'build_steps_inherit' => ['development' => '0', 'preview' => '0'],
+    ]);
+
+    expect($site->fresh()->buildStepsFor('development'))->toBe('npm run dev');
+});
+
+test('sites with migrated or saved steps keep their own scripts per type', function (): void {
+    [, $site] = buildStepsSite();
+    $site->update(['build_steps' => ['production' => 'npm run css']]);
+
+    expect($site->inheritsProductionBuildSteps('development'))->toBeFalse()
+        ->and($site->buildStepsFor('development'))->toBe('');
+});
+
+test('an inheriting environment runs the Production steps on deploy', function (): void {
+    [, $site] = buildStepsSite();
+    $site->update(['build_steps' => ['production' => 'npm run css', 'inherit' => ['preview']]]);
+    $preview = Environment::factory()->for($site)->create(['type' => 'preview', 'slug' => 'feature-x', 'status' => 'active']);
+    $provisioner = new class extends App\Services\MockSiteProvisioningService
+    {
+        public array $commands = [];
+
+        public function runBuildCommand(Environment $env, string $command): array
+        {
+            $this->commands[] = $command;
+
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+    };
+    app()->instance(App\Services\SiteProvisioningService::class, $provisioner);
+
+    $result = app(App\Services\BuildCommandRunner::class)->runForEnvironment($preview, fn (): null => null);
+
+    expect($result['success'])->toBeTrue()
+        ->and($provisioner->commands)->toBe(['npm run css']);
 });
