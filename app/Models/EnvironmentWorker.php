@@ -40,6 +40,53 @@ class EnvironmentWorker extends Model
 
     public const int MAX_PER_ENVIRONMENT = 20;
 
+    // queue:list only names queues that have a worker plugin, so every queue it lists can be run.
+    public const string DRUPAL_QUEUES_COMMAND = 'drush queue:list --field=queue | xargs -r -n1 drush queue:run --time-limit=60';
+
+    /**
+     * What a Drupal site needs in the background, offered as one-click additions.
+     *
+     * @return array<string, array{name: string, type: string, command: string, schedule: string|null, sleep: int, hint: string}>
+     */
+    public static function drupalDefaults(): array
+    {
+        return [
+            'cron' => [
+                'name' => 'Drupal cron',
+                'type' => 'schedule',
+                'command' => 'drush cron',
+                'schedule' => '*/15 * * * *',
+                'sleep' => 10,
+                'hint' => 'Runs drush cron every 15 minutes, for cleanup, search indexing, feeds and anything else modules do on cron.',
+            ],
+            'queues' => [
+                'name' => 'Drupal queues',
+                'type' => 'custom',
+                'command' => self::DRUPAL_QUEUES_COMMAND,
+                'schedule' => null,
+                'sleep' => 30,
+                'hint' => 'Works through every Drupal queue as items arrive, instead of waiting for the next cron run. Uses 1 process.',
+            ],
+        ];
+    }
+
+    /** @param  iterable<self>  $workers */
+    public static function hasDrupalDefault(string $key, iterable $workers): bool
+    {
+        foreach ($workers as $worker) {
+            $present = match ($key) {
+                'cron' => $worker->isSchedule() && $worker->runsDrupalCron(),
+                'queues' => $worker->isContinuous() && ($worker->type === 'queue' || trim((string) $worker->command) === self::DRUPAL_QUEUES_COMMAND),
+                default => false,
+            };
+            if ($present) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     protected $fillable = [
         'environment_id', 'name', 'type', 'queues', 'command', 'schedule',
         'time_limit', 'sleep', 'processes', 'enabled',

@@ -112,3 +112,23 @@ test('clearing pending_env_vars to null reports an empty diff', function (): voi
     $diff = $env->fresh()->envVarPendingDiff();
     expect($diff)->toBe(['added' => [], 'changed' => [], 'removed' => []]);
 });
+
+test('an ancestor that keeps its variables to itself is skipped when resolving', function (): void {
+    $site = Site::factory()->create();
+    $site->env_vars = ['A' => 'site'];
+    $site->save();
+    $main = Environment::factory()->for($site)->create(['slug' => 'main', 'env_vars_inheritable' => false]);
+    $main->env_vars = ['A' => 'main', 'B' => 'main'];
+    $main->save();
+    $child = Environment::factory()->for($site)->create(['slug' => 'child', 'source_environment_id' => $main->id]);
+
+    expect($child->fresh()->resolvedEnvVars())->toBe(['A' => 'site'])
+        ->and($child->fresh()->resolvedEnvVarsWithSource()['A']['source'])->toBe('site')
+        ->and($main->fresh()->resolvedEnvVars())->toBe(['A' => 'main', 'B' => 'main']);
+});
+
+test('environments share their variables by default', function (): void {
+    $env = Environment::factory()->create();
+
+    expect($env->fresh()->env_vars_inheritable)->toBeTrue();
+});

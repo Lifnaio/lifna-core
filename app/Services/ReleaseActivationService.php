@@ -30,7 +30,7 @@ class ReleaseActivationService
     {
         $target = $this->builder->resolveCommit($site, $commit !== null && preg_match('/^[0-9a-f]{40}$/i', $commit) === 1 ? $commit : $branch);
 
-        $buildCommands = $env->hasCustomBuildCommands() ? $env->build_commands : null;
+        $buildCommands = $env->resolvedBuildCommands();
         $existing = $this->reusableRelease($site, $target, $env->type, $buildCommands, $env->phpVersion());
         if ($existing instanceof Release) {
             $log("Reusing release {$existing->uid} built from {$target}.");

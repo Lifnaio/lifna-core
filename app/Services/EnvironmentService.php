@@ -120,6 +120,7 @@ class EnvironmentService
             'name' => $branch,
             'slug' => $slug,
             'type' => 'preview',
+            'inherit_commands' => true,
             'branch' => $branch,
             'url' => $url,
             'status' => 'provisioning',
