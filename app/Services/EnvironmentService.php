@@ -15,6 +15,39 @@ class EnvironmentService
         private readonly ActionRecorder $recorder,
     ) {}
 
+    /**
+     * Production's version is mirrored onto the site, because exports, Pilot and new environments read the site's PHP.
+     */
+    public function changePhpVersion(Environment $env, string $version, ?User $user): void
+    {
+        $site = Site::query()->findOrFail($env->site_id);
+        $env->update(['php_version' => $version]);
+
+        if ($env->isProduction()) {
+            $site->update(['php_version' => $version]);
+        }
+
+        if (blank($env->server_path)) {
+            return;
+        }
+
+        $action = $this->recorder->start('restart', $site, $env, $user, "Restart {$env->name} on PHP {$version}");
+        try {
+            $env->refresh();
+            if (! $this->provisioner->createEnvironment($site, $env)) {
+                $env->refresh();
+                $action->fail($env->health_message ?: 'Container restart failed after the PHP change.');
+
+                return;
+            }
+
+            $env->update(['status' => 'active', 'health_message' => null]);
+            $action->succeed("Restarted {$env->name} on PHP {$version}.");
+        } catch (\Throwable $e) {
+            $action->fail("PHP change restart failed: {$e->getMessage()}");
+        }
+    }
+
     public function createProductionEnvironment(Site $site): Environment
     {
         // firstOrCreate, not create — provisioning jobs can be retried by the queue
@@ -49,7 +82,7 @@ class EnvironmentService
     public function createDevelopEnvironment(Site $site): Environment
     {
         $sourceEnv = $site->productionEnvironment;
-        $phpVersion = $site->php_version ?: config('lifna.default_php_version');
+        $phpVersion = ($sourceEnv instanceof Environment ? $sourceEnv->php_version : null) ?: $site->php_version ?: config('lifna.default_php_version');
         $env = $site->environments()->firstOrCreate(
             ['slug' => 'develop'],
             [
@@ -87,10 +120,11 @@ class EnvironmentService
             'name' => $branch,
             'slug' => $slug,
             'type' => 'preview',
+            'inherit_commands' => true,
             'branch' => $branch,
             'url' => $url,
             'status' => 'provisioning',
-            'php_version' => $site->php_version ?: config('lifna.default_php_version'),
+            'php_version' => ($sourceEnv instanceof Environment ? $sourceEnv->php_version : null) ?: $site->php_version ?: config('lifna.default_php_version'),
             'source_environment_id' => $sourceEnv?->id,
         ]);
 

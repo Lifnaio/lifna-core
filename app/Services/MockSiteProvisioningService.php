@@ -153,6 +153,19 @@ class MockSiteProvisioningService extends SiteProvisioningService
         ];
     }
 
+    public function collectDependencyInventory(Environment $env): array
+    {
+        Log::info("[MOCK] dependency inventory on {$env->name}");
+
+        return ['success' => true, 'output' => (string) json_encode([
+            'php' => ($env->php_version ?: '8.4') . '.0',
+            'drupal' => '11.3.0',
+            'node' => '22.12.0',
+            'database' => '11.8.3-MariaDB',
+            'lockfiles' => base64_encode((string) gzencode('{}')),
+        ]), 'exit_code' => 0, 'error_output' => ''];
+    }
+
     public function runComposerAudit(Environment $env): array
     {
         Log::info("[MOCK] composer audit on {$env->name}");

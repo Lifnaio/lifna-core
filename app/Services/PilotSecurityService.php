@@ -55,14 +55,7 @@ class PilotSecurityService
                     ]);
                     assert($finding instanceof SecurityFinding);
 
-                    $coveringTask = PilotTask::query()
-                        ->where('site_id', $site->id)
-                        ->where('type', 'security_update')
-                        ->whereNotIn('state', [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved])
-                        ->where(function ($query) use ($finding): void {
-                            $query->where('security_finding_id', $finding->id)
-                                ->orWhereHas('findings', fn ($query) => $query->whereKey($finding->id));
-                        })->latest('id')->first();
+                    $coveringTask = $this->coveringTask($site, $finding);
                     if ($coveringTask instanceof PilotTask) {
                         $covered[$coveringTask->id] ??= ['task' => $coveringTask, 'findings' => []];
                         $covered[$coveringTask->id]['findings'][] = $finding;
@@ -131,6 +124,74 @@ class PilotSecurityService
         assert($audit instanceof SecurityAudit);
 
         return $audit;
+    }
+
+    /**
+     * JavaScript advisories get their own runs, separate from Composer ones, because the fix
+     * (npm audit fix, yarn up) and what it changes (lockfiles under themes and modules) differ.
+     *
+     * @param  list<array{package: string, version: string, advisory_id: string, title: string, severity: string, vulnerable_versions: string, url: string|null, lockfiles: list<string>}>  $advisories
+     */
+    public function recordJavaScriptFindings(Site $site, SecurityAudit $audit, array $advisories): ?PilotTask
+    {
+        return DB::transaction(function () use ($site, $audit, $advisories): ?PilotTask {
+            Site::whereKey($site->id)->lockForUpdate()->firstOrFail();
+            $uncovered = [];
+            foreach ($advisories as $advisory) {
+                $finding = SecurityFinding::firstOrCreate([
+                    'site_id' => $site->id,
+                    'package' => $advisory['package'],
+                    'advisory_id' => 'npm-' . $advisory['advisory_id'],
+                    'installed_version' => $advisory['version'],
+                ], [
+                    'ecosystem' => SecurityFinding::ECOSYSTEM_NPM,
+                    'security_audit_id' => $audit->id,
+                    'title' => $advisory['title'],
+                    'severity' => $advisory['severity'],
+                    'affected_versions' => $advisory['vulnerable_versions'],
+                    'advisory_url' => $advisory['url'],
+                    'status' => 'actionable',
+                    'detected_at' => now(),
+                ]);
+                assert($finding instanceof SecurityFinding);
+                $finding->update(['lockfiles' => $advisory['lockfiles']]);
+                if (! $this->coveringTask($site, $finding) instanceof PilotTask) {
+                    $uncovered[$finding->id] = $finding;
+                }
+            }
+            if ($uncovered === []) {
+                return null;
+            }
+
+            $task = PilotTask::create([
+                'site_id' => $site->id,
+                'type' => 'security_update',
+                'security_audit_id' => $audit->id,
+                'state' => PilotTaskState::Detected,
+                'branch' => 'pilot/security/javascript-run-' . $audit->id,
+            ]);
+            $task->findings()->sync(array_keys($uncovered));
+            foreach ($uncovered as $finding) {
+                $this->event($site, $task, 'advisory_detected', 'detected', "JavaScript security advisory detected for {$finding->package}.");
+            }
+            PreparePilotSecurityUpdateJob::dispatch($task->id)->onQueue('security-updates')->afterCommit();
+
+            return $task;
+        });
+    }
+
+    public function coveringTask(Site $site, SecurityFinding $finding): ?PilotTask
+    {
+        $task = PilotTask::query()
+            ->where('site_id', $site->id)
+            ->where('type', 'security_update')
+            ->whereNotIn('state', [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved])
+            ->where(function ($query) use ($finding): void {
+                $query->where('security_finding_id', $finding->id)
+                    ->orWhereHas('findings', fn ($query) => $query->whereKey($finding->id));
+            })->latest('id')->first();
+
+        return $task instanceof PilotTask ? $task : null;
     }
 
     public function queueAudit(Site $site, ?User $user): void

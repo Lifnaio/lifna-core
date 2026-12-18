@@ -240,6 +240,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/sites/{slug}/environments/{envSlug}/open', [EnvironmentController::class, 'open'])->name('environments.open');
     Route::get('/sites/{slug}/environments/{envSlug}', [EnvironmentController::class, 'show'])->name('environments.show');
     Route::post('/sites/{slug}/environments/{envSlug}/parent', [EnvironmentController::class, 'setParent'])->name('environments.parent');
+    Route::post('/sites/{slug}/environments/{envSlug}/php', [EnvironmentController::class, 'setPhpVersion'])->name('environments.php');
     Route::post('/sites/{slug}/environments/{envSlug}/sync', [EnvironmentController::class, 'sync'])->name('environments.sync');
     Route::post('/sites/{slug}/environments/{envSlug}/start', [EnvironmentController::class, 'start'])->name('environments.start');
     Route::post('/sites/{slug}/environments/{envSlug}/clear-cache', [EnvironmentController::class, 'clearCache'])->name('environments.clear-cache');

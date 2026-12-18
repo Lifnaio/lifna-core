@@ -6,7 +6,9 @@ namespace App\Jobs;
 
 use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
+use App\Models\SecurityAudit;
 use App\Models\Site;
+use App\Services\DependencyCheckService;
 use App\Services\GitHubService;
 use App\Services\PilotLockAuditor;
 use App\Services\PilotSecurityService;
@@ -36,18 +38,26 @@ class SecurityUpdateCheckJob implements ShouldBeUnique, ShouldQueue
         return "pilot-security-audit:{$this->site->id}";
     }
 
-    public function handle(PilotSecurityService $service, SiteProvisioningService $provisioner): void
+    public function handle(PilotSecurityService $service, SiteProvisioningService $provisioner, ?DependencyCheckService $dependencies = null): void
+    {
+        $audit = $this->auditComposer($service, $provisioner);
+        if ($audit instanceof SecurityAudit && $audit->site instanceof Site) {
+            ($dependencies ?? app()->make(DependencyCheckService::class, ['provisioner' => $provisioner]))->run($audit->site, $audit);
+        }
+    }
+
+    private function auditComposer(PilotSecurityService $service, SiteProvisioningService $provisioner): ?SecurityAudit
     {
         $site = $this->site->fresh();
         if (! $site?->pilot_security_updates_enabled) {
-            return;
+            return null;
         }
 
         $environment = $site->productionEnvironment;
         if (! $environment instanceof Environment) {
             $service->recordFailure($site, null, 'No production environment is available to audit.');
 
-            return;
+            return null;
         }
 
         try {
@@ -56,22 +66,19 @@ class SecurityUpdateCheckJob implements ShouldBeUnique, ShouldQueue
             $result = $provisioner->runComposerAudit($environment);
         } catch (ServerExecutionUnavailableException $e) {
             // Otherwise the job dies and the Security page shows "Audit running" forever.
-            $service->recordFailure($site, null, $e->getMessage());
-
-            return;
+            return $service->recordFailure($site, null, $e->getMessage());
         }
         $report = json_decode($result['output'], true);
 
         if (! $result['success'] || ! is_array($report) || ! array_key_exists('advisories', $report)) {
             $detail = trim($result['error_output'] . "\n" . $result['output']);
-            $service->recordFailure($site, $commitSha, 'Composer audit failed (exit ' . $result['exit_code'] . '): ' . substr($detail, 0, 2000));
 
-            return;
+            return $service->recordFailure($site, $commitSha, 'Composer audit failed (exit ' . $result['exit_code'] . '): ' . substr($detail, 0, 2000));
         }
 
         $defaultBranchAdvisories = filled($report['advisories']) ? $this->defaultBranchAdvisories($site) : null;
 
-        $service->recordAudit($site, $commitSha, $report, $defaultBranchAdvisories);
+        return $service->recordAudit($site, $commitSha, $report, $defaultBranchAdvisories);
     }
 
     /**

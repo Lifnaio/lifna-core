@@ -9,14 +9,14 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class SecurityFinding extends Model
 {
     protected $fillable = [
-        'site_id', 'security_audit_id', 'package', 'advisory_id', 'title', 'affected_versions', 'cve',
+        'site_id', 'security_audit_id', 'package', 'ecosystem', 'lockfiles', 'advisory_id', 'title', 'affected_versions', 'cve',
         'severity', 'installed_version', 'fixed_version', 'advisory_url', 'status', 'detected_at',
     ];
 
     #[\Override]
     protected function casts(): array
     {
-        return ['detected_at' => 'datetime'];
+        return ['detected_at' => 'datetime', 'lockfiles' => 'array'];
     }
 
     // Drupal.org advisories reach composer audit without a severity; their titles carry the risk level instead.
@@ -31,6 +31,23 @@ class SecurityFinding extends Model
     ];
 
     private const array SEVERITY_RANK = ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1];
+
+    public const string ECOSYSTEM_COMPOSER = 'composer';
+
+    public const string ECOSYSTEM_NPM = 'npm';
+
+    public function isJavaScript(): bool
+    {
+        return $this->ecosystem === self::ECOSYSTEM_NPM;
+    }
+
+    /** @return list<string> */
+    public function lockfilePaths(): array
+    {
+        $lockfiles = $this->getAttribute('lockfiles');
+
+        return is_array($lockfiles) ? array_values(array_filter($lockfiles, is_string(...))) : [];
+    }
 
     /** One of critical, high, medium, low or unrated. */
     public function normalisedSeverity(): string

@@ -114,8 +114,16 @@ class Site extends Model
      */
     public function phpVersionChoices(): array
     {
+        return self::phpVersionChoicesFor($this->php_version);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function phpVersionChoicesFor(?string $current): array
+    {
         $choices = self::phpVersionsForNewSites();
-        $current = (string) $this->php_version;
+        $current = (string) $current;
 
         if (! in_array($current, $choices, true) && in_array($current, config()->array('lifna.supported_php_versions', []), true)) {
             array_unshift($choices, $current);
@@ -243,6 +251,18 @@ class Site extends Model
     public function primaryDomain(): HasOne
     {
         return $this->hasOne(SiteDomain::class)->where('is_primary', true);
+    }
+
+    /**
+     * Live environments a security audit inspects; Pilot's temporary copies are left out.
+     *
+     * @return HasMany<Environment, $this>
+     */
+    public function auditableEnvironments(): HasMany
+    {
+        return $this->environments()
+            ->where('status', 'active')
+            ->whereNotIn('id', PilotTask::query()->where('site_id', $this->id)->whereNotNull('environment_id')->select('environment_id'));
     }
 
     public function productionEnvironment(): HasOne

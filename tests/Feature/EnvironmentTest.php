@@ -31,7 +31,7 @@ test('main and develop branch mapping', function (): void {
     expect($dev->type)->toBe('development');
 });
 
-test('environments use the site PHP runtime version', function (): void {
+test('a new environment starts on the PHP version of the environment it branches from', function (): void {
     Queue::fake();
 
     $site = Site::factory()->create([
@@ -46,7 +46,9 @@ test('environments use the site PHP runtime version', function (): void {
     $service = app(EnvironmentService::class);
     $preview = $service->createPreviewEnvironment($site, 'feature/site-runtime', $source->slug);
 
-    expect($preview->php_version)->toBe('8.4');
+    expect($preview->php_version)->toBe('8.3')
+        ->and($preview->fresh()->inherit_commands)->toBeTrue()
+        ->and($preview->fresh()->inheritsCommands())->toBeTrue();
 });
 
 test('site runtime changes require confirmation and apply to every environment', function (): void {
@@ -82,12 +84,11 @@ test('site runtime changes require confirmation and apply to every environment',
 
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
         'php_version' => '8.5',
-    ])->assertSessionHasErrors(['confirm_runtime_change', 'confirm_site_slug']);
+    ])->assertSessionHasErrors(['confirm_runtime_change']);
 
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
         'php_version' => '8.5',
         'confirm_runtime_change' => '1',
-        'confirm_site_slug' => $site->slug,
     ])->assertRedirect();
 
     expect($site->fresh()->php_version)->toBe('8.5');
@@ -121,7 +122,6 @@ test('site runtime restart records provisioner failure reason', function (): voi
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
         'php_version' => '8.5',
         'confirm_runtime_change' => '1',
-        'confirm_site_slug' => $site->slug,
     ])->assertRedirect();
 
     $action = $site->actions()->where('type', 'restart')->where('environment_id', $env->id)->latest('id')->first();
@@ -152,13 +152,11 @@ test('sites already on PHP 8.3 keep it but cannot switch back once upgraded', fu
     $this->actingAs($user)->post(route('sites.runtime', $site->slug), [
         'php_version' => '8.3',
         'confirm_runtime_change' => '1',
-        'confirm_site_slug' => $site->slug,
     ])->assertSessionHasNoErrors();
 
     $this->actingAs($user)->post(route('sites.runtime', $newer->slug), [
         'php_version' => '8.3',
         'confirm_runtime_change' => '1',
-        'confirm_site_slug' => $newer->slug,
     ])->assertSessionHasErrors(['php_version']);
 
     expect($site->fresh()->php_version)->toBe('8.3')
@@ -598,4 +596,32 @@ test('deleting preview environment decrements preview count', function (): void 
     $service->deleteEnvironment($env);
     $site->refresh();
     expect($site->preview_env_count)->toBe(0);
+});
+
+test('a provisioned environment restarts on its own PHP version and the others are left alone', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['php_version' => '8.4']);
+    $main = Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production', 'php_version' => '8.4', 'server_path' => 'php-main-data']);
+    $test = Environment::factory()->for($site)->create(['slug' => 'test', 'type' => 'preview', 'php_version' => '8.4', 'server_path' => 'php-test-data']);
+
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $restarted = [];
+
+        public function createEnvironment(Site $site, Environment $env): bool
+        {
+            $this->restarted[] = $env->slug . '@' . $env->php_version;
+
+            return true;
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    app(EnvironmentService::class)->changePhpVersion($test, '8.5', $user);
+
+    expect($provisioner->restarted)->toBe(['test@8.5']);
+    expect($main->fresh()->php_version)->toBe('8.4');
+    expect(app(RealSiteProvisioningService::class)->phpVersionFor($test->fresh()))->toBe('8.5');
+    expect(app(RealSiteProvisioningService::class)->phpVersionFor($main->fresh()))->toBe('8.4');
+    expect($site->actions()->where('type', 'restart')->latest('id')->value('status'))->toBe('success');
 });

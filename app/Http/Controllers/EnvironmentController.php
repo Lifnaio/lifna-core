@@ -20,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 
 class EnvironmentController extends Controller
 {
@@ -175,28 +176,21 @@ class EnvironmentController extends Controller
         return response()->json(['key' => $key, 'value' => $vars[$key]]);
     }
 
-    public function envVars(Request $request, string $slug, string $envSlug, EnvVariableOverview $overview)
+    public function envVars(string $slug, string $envSlug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
-        $rows = $overview->environmentRows($site, $env);
-        $ownKeys = array_column($rows['own'], 'key');
-        $editKey = $request->string('edit')->toString();
-        $editable = array_merge($ownKeys, array_column($rows['inherited'], 'key'));
-
         return view('env-vars.index', [
             'site' => $site,
             'env' => $env,
             'scopes' => $overview->scopes($site, $env),
-            'ownRows' => $rows['own'],
-            'inheritedRows' => $rows['inherited'],
-            'editKey' => in_array($editKey, $editable, true) ? $editKey : null,
-            'editIsOverride' => $editKey !== '' && ! in_array($editKey, $ownKeys, true),
-            'formAction' => route('environments.set-env-var', [$site->slug, $env->slug]),
-            'editUrl' => fn (string $key): string => route('environments.env-vars', ['slug' => $site->slug, 'envSlug' => $env->slug, 'edit' => $key]),
-            'deleteUrl' => fn (string $key): string => route('environments.delete-env-var', [$site->slug, $env->slug, $key]),
+            'lockedLines' => $overview->lockedLines($this->bulkBaseline($env)),
+            'inheritedRows' => $overview->environmentRows($site, $env)['inherited'],
+            'inheritedFrom' => $editor->inheritedSources($site, $env),
+            'overriddenIn' => $overview->overriddenIn($site, $env),
+            'inheritors' => $overview->inheritors($site, $env)->pluck('name')->all(),
         ]);
     }
 
@@ -217,7 +211,7 @@ class EnvironmentController extends Controller
                 ->get()
                 ->reject(fn (Environment $candidate): bool => $this->wouldCreateParentCycle($env, $candidate))
                 ->values(),
-            'phpVersions' => $site->phpVersionChoices(),
+            'phpVersions' => $env->phpVersionChoices(),
         ]);
     }
 
@@ -244,6 +238,7 @@ class EnvironmentController extends Controller
         $request->validate([
             'build_commands' => ['present', 'nullable', ...$script],
             'deploy_commands' => ['present', 'nullable', ...$script],
+            'inherit_commands' => ['nullable', 'boolean'],
         ]);
 
         // An emptied editor arrives as null; it means "run nothing", not "use the defaults".
@@ -252,6 +247,7 @@ class EnvironmentController extends Controller
             $request->user(),
             $request->string('build_commands')->toString(),
             $request->string('deploy_commands')->toString(),
+            $request->has('inherit_commands') ? $request->boolean('inherit_commands') : null,
         );
 
         return redirect()->route('environments.commands', [$site->slug, $env->slug])
@@ -350,26 +346,38 @@ class EnvironmentController extends Controller
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
-        $validator = validator($request->only('env_text', 'replace'), [
-            'env_text' => ['required_without:replace', 'nullable', 'string', 'max:200000'],
+        $validator = validator($request->only('env_text', 'replace', 'env_vars_inheritable'), [
+            'env_text' => ['nullable', 'string', 'max:200000'],
             'replace' => ['nullable', 'boolean'],
-        ], ['env_text.required_without' => 'Paste at least one KEY=value line.']);
+            'env_vars_inheritable' => ['nullable', 'boolean'],
+        ]);
         if ($validator->fails()) {
             return back()->withErrors($validator, 'bulk');
         }
 
-        $plan = $editor->plan(
-            $request->string('env_text')->toString(),
-            $this->bulkBaseline($env),
-            $request->boolean('replace'),
-            $editor->inheritedSources($site, $env),
-        );
+        $sharingChanged = $request->has('env_vars_inheritable') && $request->boolean('env_vars_inheritable') !== $env->env_vars_inheritable;
+        $text = $request->string('env_text')->toString();
+        if (trim($text) === '' && ! $request->boolean('replace') && ! $sharingChanged) {
+            return back()->withErrors(['env_text' => 'Add at least one KEY=value line.'], 'bulk');
+        }
+
+        $plan = $editor->plan($text, $this->bulkBaseline($env), $request->boolean('replace'), $editor->inheritedSources($site, $env));
 
         if ($plan['errors'] !== []) {
             return back()->withErrors(array_map(fn (array $e): string => "Line {$e['line']}: {$e['message']}", $plan['errors']), 'bulk');
         }
+
+        $sharingNote = '';
+        if ($sharingChanged) {
+            // Only inheriting environments see this, and like project variables they pick it up on their next restart.
+            $env->update(['env_vars_inheritable' => $request->boolean('env_vars_inheritable')]);
+            $sharingNote = $env->env_vars_inheritable
+                ? " Other environments now inherit {$env->name}'s variables from their next restart."
+                : " Other environments stop inheriting {$env->name}'s variables from their next restart.";
+        }
+
         if ($editor->changeCount($plan) === 0) {
-            return back()->with('success', "Nothing to change on {$env->name}. Every pasted value matches what is already set.");
+            return back()->with('success', $sharingChanged ? ltrim($sharingNote) : "Nothing to change on {$env->name}. Every value matches what is already set.");
         }
 
         $summary = $editor->summary($plan);
@@ -378,7 +386,7 @@ class EnvironmentController extends Controller
             $env->setPendingEnvVarsAttribute($plan['result']);
             $env->save();
 
-            return back()->with('success', "Staged {$summary} on {$env->name}. Click Apply to restart and activate.");
+            return back()->with('success', "Staged {$summary} on {$env->name}. Click Apply to restart and activate.{$sharingNote}");
         }
 
         $action = app(\App\Services\ActionRecorder::class)
@@ -395,7 +403,7 @@ class EnvironmentController extends Controller
             }
             $action->succeed("Saved {$summary} and restarted {$env->name}.");
 
-            return back()->with('success', "Saved {$summary} and restarted {$env->name}.");
+            return back()->with('success', "Saved {$summary} and restarted {$env->name}.{$sharingNote}");
         }
 
         $env->refresh();
@@ -723,6 +731,22 @@ class EnvironmentController extends Controller
         $action = $previews->queueStart($env, auth()->user());
 
         return back()->with('success', $action instanceof \App\Models\Action ? 'Starting the preview. It catches up with the latest code on its branch once it is running.' : 'This preview is already running or starting.');
+    }
+
+    public function setPhpVersion(Request $request, string $slug, string $envSlug): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
+
+        $validated = $request->validate([
+            'php_version' => ['required', Rule::in($env->phpVersionChoices())],
+            'confirm_runtime_change' => ['accepted'],
+        ]);
+
+        $this->environmentService->changePhpVersion($env, $validated['php_version'], $request->user());
+
+        return back()->with('success', "{$env->name} now runs PHP {$validated['php_version']}.");
     }
 
     public function sync(Request $request, string $slug, string $envSlug)

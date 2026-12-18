@@ -190,6 +190,12 @@ return [
     'mariadb' => [
         'image' => env('LIFNA_MARIADB_IMAGE', 'mariadb:11'),
     ],
+    // Security page checks beyond composer audit: npm/Yarn advisories and runtime end-of-life dates.
+    'dependency_checks' => [
+        'npm_audit_url' => env('LIFNA_NPM_AUDIT_URL', 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk'),
+        'eol_api_url' => env('LIFNA_EOL_API_URL', 'https://endoflife.date/api/v1'),
+        'eol_warning_days' => (int) env('LIFNA_EOL_WARNING_DAYS', 180),
+    ],
     // Optional per-environment search sidecar. Pinned to an exact release: a minor
     // Meilisearch upgrade can need a dump/import of the index, so bumps are deliberate.
     'meilisearch' => [

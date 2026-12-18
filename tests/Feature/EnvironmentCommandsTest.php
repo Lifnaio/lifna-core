@@ -315,3 +315,109 @@ SH);
     @unlink($fakeDocker);
     @unlink($capturePath);
 });
+
+function inheritingPreview(Site $site, Environment $source, bool $inherit = true): Environment
+{
+    return Environment::factory()->for($site)->create([
+        'name' => 'feature-x',
+        'slug' => 'feature-x',
+        'type' => 'preview',
+        'branch' => 'feature-x',
+        'status' => 'active',
+        'source_environment_id' => $source->id,
+        'inherit_commands' => $inherit,
+    ]);
+}
+
+test('a preview that inherits runs its source environment\'s commands and keeps its own', function (): void {
+    [, $site, $env] = commandsSite();
+    $env->update(['build_commands' => "composer install\nnpm run build", 'deploy_commands' => 'drush deploy']);
+    $preview = inheritingPreview($site, $env);
+    $preview->update(['build_commands' => 'composer install --dev']);
+
+    expect($preview->fresh()->effectiveBuildCommands())->toBe("composer install\nnpm run build")
+        ->and($preview->fresh()->effectiveDeployCommands())->toBe('drush deploy')
+        ->and($preview->fresh()->hasCustomDeployCommands())->toBeTrue()
+        ->and($preview->fresh()->build_commands)->toBe('composer install --dev');
+
+    $preview->update(['inherit_commands' => false]);
+
+    expect($preview->fresh()->effectiveBuildCommands())->toBe('composer install --dev')
+        ->and($preview->fresh()->effectiveDeployCommands())->toBe(Environment::DEFAULT_DEPLOY_COMMANDS);
+});
+
+test('inheriting follows the chain of source environments and stops at a cycle', function (): void {
+    [, $site, $env] = commandsSite();
+    $env->update(['deploy_commands' => 'drush deploy']);
+    $develop = inheritingPreview($site, $env);
+    $develop->update(['slug' => 'develop', 'name' => 'develop']);
+    $preview = Environment::factory()->for($site)->create(['slug' => 'feature-y', 'type' => 'preview', 'source_environment_id' => $develop->id, 'inherit_commands' => true]);
+
+    expect($preview->effectiveDeployCommands())->toBe('drush deploy');
+
+    $env->update(['source_environment_id' => $preview->id, 'inherit_commands' => true]);
+
+    expect($preview->fresh()->commandSource()->id)->toBeIn([$env->id, $develop->id, $preview->id]);
+});
+
+test('an environment without a source cannot inherit', function (): void {
+    [, , $env] = commandsSite();
+    $env->update(['inherit_commands' => true, 'deploy_commands' => 'drush deploy']);
+
+    expect($env->fresh()->inheritsCommands())->toBeFalse()
+        ->and($env->fresh()->effectiveDeployCommands())->toBe('drush deploy');
+});
+
+test('the commands page offers the inherit tickbox for environments with a source and saves it', function (): void {
+    [$user, $site, $env] = commandsSite();
+    $env->update(['deploy_commands' => 'drush deploy']);
+    $preview = inheritingPreview($site, $env, inherit: false);
+
+    $this->actingAs($user)->get(route('environments.commands', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertDontSee('data-command-inherit', false);
+
+    $this->actingAs($user)->get(route('environments.commands', [$site->slug, $preview->slug]))
+        ->assertOk()
+        ->assertSeeText("Use main's build and deploy commands", false);
+
+    $this->actingAs($user)->put(route('environments.update-commands', [$site->slug, $preview->slug]), [
+        'build_commands' => Environment::DEFAULT_BUILD_COMMANDS,
+        'deploy_commands' => Environment::DEFAULT_DEPLOY_COMMANDS,
+        'inherit_commands' => '1',
+    ])->assertSessionHas('success');
+
+    $action = Action::query()->where('environment_id', $preview->id)->where('type', 'commands_change')->sole();
+
+    expect($preview->fresh()->inherit_commands)->toBeTrue()
+        ->and($preview->fresh()->effectiveDeployCommands())->toBe('drush deploy')
+        ->and($action->log)->toContain("Now runs main's build and deploy commands.");
+
+    $this->actingAs($user)->get(route('environments.commands', [$site->slug, $preview->slug]))
+        ->assertOk()
+        ->assertSee('data-command-inherit="commands" checked', false)
+        ->assertSee('drush deploy');
+});
+
+test('a deploy of an inheriting preview runs the source environment\'s deploy commands', function (): void {
+    [, $site, $env] = commandsSite();
+    $env->update(['deploy_commands' => 'drush deploy']);
+    $preview = inheritingPreview($site, $env);
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $deployCommands = [];
+
+        public function runDeployCommand(Environment $env, string $command): array
+        {
+            $this->deployCommands[] = $command;
+
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $preview, 'feature-x');
+
+    expect($deployment->status)->toBe('success')
+        ->and($provisioner->deployCommands)->toBe(['drush deploy']);
+});

@@ -727,7 +727,6 @@ class SiteController extends Controller
         $validated = $request->validate([
             'php_version' => ['required', Rule::in($site->phpVersionChoices())],
             'confirm_runtime_change' => ['accepted'],
-            'confirm_site_slug' => ['required', Rule::in([$site->slug])],
         ]);
 
         $site->update([
@@ -887,25 +886,20 @@ class SiteController extends Controller
         app(\App\Services\EnvironmentService::class)->restartAll($site, $reason, request()->user());
     }
 
-    public function envVars(Request $request, string $slug, EnvVariableOverview $overview)
+    public function envVars(string $slug, EnvVariableOverview $overview)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-
-        $rows = $overview->projectRows($site);
-        $editKey = $request->string('edit')->toString();
 
         return view('env-vars.index', [
             'site' => $site,
             'env' => null,
             'scopes' => $overview->scopes($site),
-            'ownRows' => $rows,
+            'lockedLines' => $overview->lockedLines($site->getEnvVarsDecrypted()),
             'inheritedRows' => [],
-            'editKey' => in_array($editKey, array_column($rows, 'key'), true) ? $editKey : null,
-            'editIsOverride' => false,
-            'formAction' => route('sites.set-env-var', $site->slug),
-            'editUrl' => fn (string $key): string => route('sites.env-vars', ['slug' => $site->slug, 'edit' => $key]),
-            'deleteUrl' => fn (string $key): string => route('sites.delete-env-var', [$site->slug, $key]),
+            'inheritedFrom' => [],
+            'overriddenIn' => $overview->overriddenIn($site),
+            'inheritors' => $overview->inheritors($site)->pluck('name')->all(),
         ]);
     }
 
@@ -963,11 +957,14 @@ class SiteController extends Controller
 
         // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
         $validator = validator($request->only('env_text', 'replace'), [
-            'env_text' => ['required_without:replace', 'nullable', 'string', 'max:200000'],
+            'env_text' => ['nullable', 'string', 'max:200000'],
             'replace' => ['nullable', 'boolean'],
-        ], ['env_text.required_without' => 'Paste at least one KEY=value line.']);
+        ]);
         if ($validator->fails()) {
             return back()->withErrors($validator, 'bulk');
+        }
+        if (trim($request->string('env_text')->toString()) === '' && ! $request->boolean('replace')) {
+            return back()->withErrors(['env_text' => 'Add at least one KEY=value line.'], 'bulk');
         }
 
         $plan = $editor->plan($request->string('env_text')->toString(), $site->getEnvVarsDecrypted(), $request->boolean('replace'));
