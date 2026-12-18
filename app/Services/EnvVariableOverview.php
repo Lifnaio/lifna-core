@@ -80,7 +80,7 @@ class EnvVariableOverview
         foreach ($site->getEnvVarsDecrypted() as $key => $value) {
             $inherited[$key] = ['value' => $value, 'from' => 'project', 'reveal_url' => route('sites.reveal-env-var', [$site->slug, $key])];
         }
-        foreach ($env->ancestorChain() as $ancestor) {
+        foreach ($env->inheritableAncestors() as $ancestor) {
             foreach ($ancestor->getEnvVarsDecrypted() as $key => $value) {
                 $inherited[$key] = [
                     'value' => $value,
@@ -114,6 +114,53 @@ class EnvVariableOverview
         }
 
         return ['own' => $own, 'inherited' => $inheritedRows];
+    }
+
+    /**
+     * Environments that would inherit from this scope, nearest first.
+     *
+     * @return Collection<int, Environment>
+     */
+    public function inheritors(Site $site, ?Environment $scope = null): Collection
+    {
+        return $this->environments($site)
+            ->reject(fn (Environment $env): bool => $scope?->is($env) ?? false)
+            ->filter(fn (Environment $env): bool => ! $scope instanceof Environment
+                || in_array($scope->id, array_map(fn (Environment $a): int => $a->id, $env->inheritableAncestors()), true))
+            ->values();
+    }
+
+    /**
+     * Key => names of the inheriting environments that set their own value, so the editor can flag it.
+     *
+     * @return array<string, list<string>>
+     */
+    public function overriddenIn(Site $site, ?Environment $scope = null): array
+    {
+        $keys = $scope instanceof Environment ? $scope->getEnvVarsDecrypted() : $site->getEnvVarsDecrypted();
+        $inheritors = $scope instanceof Environment && $scope->env_vars_inheritable === false
+            ? collect()
+            : $this->inheritors($site, $scope);
+
+        $map = [];
+        foreach ($inheritors as $env) {
+            foreach (array_keys(array_intersect_key($env->getEnvVarsDecrypted(), $keys)) as $key) {
+                $map[$key][] = $env->name;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Masked stand-ins for the editor before it is revealed.
+     *
+     * @param  array<string, string>  $vars
+     * @return list<array{key: string, masked: string}>
+     */
+    public function lockedLines(array $vars): array
+    {
+        return array_map(fn (string $key, string $value): array => ['key' => $key, 'masked' => $this->mask($value)], array_keys($vars), $vars);
     }
 
     public function mask(string $value): string

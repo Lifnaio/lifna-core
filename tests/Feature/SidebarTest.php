@@ -51,7 +51,7 @@ test('site sidebar stays scoped to the current site on site pages', function ():
         ->toContain('jane')
         ->toContain('href="' . route('sites.show', $site->slug) . '"')
         ->toContain('href="' . route('sites.settings', $site->slug) . '"')
-        ->toContain('href="' . route('sites.env-vars', $site->slug) . '"')
+        ->not->toContain('href="' . route('sites.env-vars', $site->slug) . '"')
         ->toContain('Environments')
         ->toContain('Settings');
 });
@@ -66,7 +66,7 @@ test('site export navigation links to the current site and marks the export page
     expect(preg_match_all('/href="' . $href . '"\s+aria-current="page"/', (string) $html))->toBe(2);
 });
 
-test('project variables page is active under variables, not settings', function (): void {
+test('project variables page sits under settings now that variables left the sidebar', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'name' => 'Jane',
@@ -81,10 +81,8 @@ test('project variables page is active under variables, not settings', function 
     $envVarsHref = preg_quote(route('sites.env-vars', $site->slug), '/');
     $settingsHref = preg_quote(route('sites.settings', $site->slug), '/');
 
-    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(3)
-        ->and(preg_match_all('/href="' . $envVarsHref . '"\s+aria-current="page"/', (string) $html))->toBe(3)
-        ->and(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBe(0)
-        ->and($html)->toContain('>Variables<')
+    expect(preg_match_all('/href="' . $envVarsHref . '"\s+aria-current="page"/', (string) $html))->toBe(1)
+        ->and(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBeGreaterThanOrEqual(1)
         ->and($html)->toContain('Project variables');
 });
 

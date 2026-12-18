@@ -268,16 +268,10 @@
                     'active' => request()->routeIs('sites.usage'),
                 ],
                 [
-                    'label' => 'Variables',
-                    'icon' => 'lucide:key-round',
-                    'href' => route('sites.env-vars', $contextSite->slug),
-                    'active' => request()->routeIs('sites.env-vars', 'environments.env-vars'),
-                ],
-                [
                     'label' => 'Settings',
                     'icon' => 'lucide:settings',
                     'href' => route('sites.settings', $contextSite->slug),
-                    'active' => request()->routeIs('sites.settings') || request()->routeIs('sites.email'),
+                    'active' => request()->routeIs('sites.settings', 'sites.email', 'sites.env-vars'),
                 ],
             ]
             : [];

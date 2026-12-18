@@ -32,48 +32,64 @@ test('project and environment variables share one page with a scope switcher', f
             ->assertSee(route('sites.env-vars', $site->slug), false)
             ->assertSee(route('environments.env-vars', [$site->slug, 'main']), false)
             ->assertSee(route('environments.env-vars', [$site->slug, 'staging']), false)
-            ->assertSee('Save variable');
+            ->assertSee('data-env-form', false);
     }
 });
 
-test('project scope shows which environments override a variable', function (): void {
+test('project scope flags which environments override a variable', function (): void {
     [$user, $site] = envVarsSite();
 
     $this->actingAs($user)->get(route('sites.env-vars', $site->slug))
         ->assertOk()
         ->assertSee('Project variables')
-        ->assertSee('Overridden in main')
-        ->assertSee('data-env-var-banner="project"', false)
+        ->assertSee(e(json_encode(['SHARED_KEY' => ['main']])), false)
+        ->assertDontSee('data-env-sharing', false)
         ->assertDontSee('project-value');
 });
 
-test('environment scope separates its own variables from inherited ones', function (): void {
+test('environment scope shows its own names in the locked editor and inherited ones below it', function (): void {
     [$user, $site] = envVarsSite();
 
-    $html = $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'main']))
+    $html = (string) $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'main']))
         ->assertOk()
-        ->assertSee('Set on main')
-        ->assertSee('Overrides project')
+        ->assertSee('Variables on main')
         ->assertSee('From project')
+        ->assertDontSee('main-value')
+        ->assertDontSee('project-value')
         ->getContent();
 
-    [$own, $inherited] = explode('data-env-var-list="inherited"', (string) $html);
-    expect($own)->toContain('data-env-var-row="SHARED_KEY"')
-        ->and($own)->toContain('data-env-var-row="MAIN_ONLY"')
-        ->and($inherited)->toContain('data-env-var-row="API_URL"')
-        ->and($inherited)->not->toContain('data-env-var-row="SHARED_KEY"')
-        ->and($inherited)->toContain(route('sites.reveal-env-var', [$site->slug, 'API_URL']));
+    [, $locked] = explode('data-env-locked', $html, 2);
+    [$inherited] = explode('data-env-locked', explode('data-env-inherited', $html, 2)[1], 2);
+    expect($locked)->toContain('SHARED_KEY')->toContain('MAIN_ONLY')
+        ->and($inherited)->toContain('data-env-inherited-row="API_URL"')
+        ->and($inherited)->not->toContain('data-env-inherited-row="SHARED_KEY"');
 });
 
-test('a child environment inherits from its parent environment and links to its reveal route', function (): void {
-    [$user, $site] = envVarsSite();
+test('a child environment flags overrides of its parent in the editor', function (): void {
+    [$user, $site, , $staging] = envVarsSite();
+    $staging->env_vars = ['MAIN_ONLY' => 'staging-value'];
+    $staging->save();
 
     $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
         ->assertOk()
         ->assertSee('From main')
-        ->assertSee(route('environments.reveal-env-var', [$site->slug, 'main', 'SHARED_KEY']), false)
-        ->assertSee('data-env-var-banner="auto"', false)
+        ->assertSee(e(json_encode(['SHARED_KEY' => 'main', 'API_URL' => 'project', 'MAIN_ONLY' => 'main'])), false)
         ->assertSee('Saving restarts staging');
+
+    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'main']))
+        ->assertSee(e(json_encode(['MAIN_ONLY' => ['staging']])), false)
+        ->assertSee('staging uses these unless it sets its own value.');
+});
+
+test('a parent that keeps its variables to itself is skipped in the editor', function (): void {
+    [$user, $site, $main] = envVarsSite();
+    $main->update(['env_vars_inheritable' => false]);
+
+    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
+        ->assertOk()
+        ->assertSee('Keeps its variables to itself')
+        ->assertDontSee('From main')
+        ->assertSee('From project');
 });
 
 test('manual deploy environments explain staging and offer apply for pending changes', function (): void {
@@ -98,11 +114,14 @@ test('environment page links to the variables page instead of opening a modal', 
         ->assertDontSee('data-feature-modal-url="' . route('environments.env-vars', [$site->slug, 'staging']) . '"', false);
 });
 
-test('sidebar marks variables active on an environment scope', function (): void {
+test('variables are reached from settings rather than the sidebar', function (): void {
     [$user, $site] = envVarsSite();
 
-    $html = $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'main']))->assertOk()->getContent();
+    $this->actingAs($user)->get(route('sites.usage', $site->slug))
+        ->assertOk()
+        ->assertDontSee('href="' . route('sites.env-vars', $site->slug) . '"', false);
 
-    $href = preg_quote(route('sites.env-vars', $site->slug), '/');
-    expect(preg_match_all('/href="' . $href . '"\s+aria-current="page"/', (string) $html))->toBeGreaterThanOrEqual(1);
+    $this->actingAs($user)->get(route('environments.settings', [$site->slug, 'main']))
+        ->assertOk()
+        ->assertSee(route('environments.env-vars', [$site->slug, 'main']), false);
 });

@@ -25,17 +25,18 @@ function bulkEnvSite(): array
     return [$user, $site, $main, $staging];
 }
 
-test('both scopes offer the paste .env editor', function (): void {
+test('both scopes edit variables in one editor', function (): void {
     [$user, $site] = bulkEnvSite();
 
     $this->actingAs($user)->get(route('sites.env-vars', $site->slug))
         ->assertOk()
-        ->assertSee('Paste .env')
-        ->assertSee(route('sites.preview-bulk-env-vars', $site->slug), false);
+        ->assertSee('data-env-form', false)
+        ->assertSee(route('sites.preview-bulk-env-vars', $site->slug), false)
+        ->assertSee(route('sites.bulk-env-vars', $site->slug), false);
 
-    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']) . '?mode=bulk')
+    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
         ->assertOk()
-        ->assertSee('Paste variables')
+        ->assertSee('Let other environments inherit these')
         ->assertSee(route('environments.bulk-env-vars', [$site->slug, 'staging']), false)
         ->assertDontSee('old-value');
 });
@@ -166,10 +167,10 @@ test('people who cannot update the site cannot bulk edit or preview', function (
 test('the editor shows current names behind a reveal button but no values', function (): void {
     [$user, $site] = bulkEnvSite();
 
-    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']) . '?mode=bulk')
+    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
         ->assertOk()
-        ->assertSee('<div data-env-bulk-locked', false)
-        ->assertSee('Reveal secrets')
+        ->assertSee('<div data-env-locked', false)
+        ->assertSee('Reveal and edit')
         ->assertSee(route('environments.export-env-vars', [$site->slug, 'staging']), false)
         ->assertSee('STAGING_ONLY')
         ->assertDontSee('old-value');
@@ -181,7 +182,8 @@ test('an environment with no variables of its own has nothing to reveal', functi
 
     $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'empty']))
         ->assertOk()
-        ->assertDontSee('<div data-env-bulk-locked', false);
+        ->assertDontSee('<div data-env-locked', false)
+        ->assertSee('name="replace" value="1"', false);
 });
 
 test('reveal returns the scope as .env text', function (): void {
@@ -221,4 +223,35 @@ test('clearing a revealed editor removes every variable', function (): void {
         ->assertSessionHas('success', fn (string $m): bool => str_contains($m, '2 removed'));
 
     expect($site->fresh()->getEnvVarsDecrypted())->toBe([]);
+});
+
+test('saving can stop other environments inheriting an environment\'s variables', function (): void {
+    [$user, $site, $main] = bulkEnvSite();
+
+    $this->actingAs($user)->post(route('environments.bulk-env-vars', [$site->slug, 'main']), ['env_text' => '', 'env_vars_inheritable' => '0'])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', fn (string $m): bool => str_contains($m, 'stop inheriting'));
+
+    expect($main->fresh()->env_vars_inheritable)->toBeFalse()
+        ->and($main->fresh()->getEnvVarsDecrypted())->toBe(['MAIN_ONLY' => 'abc1234'])
+        ->and(Environment::where('slug', 'staging')->first()->resolvedEnvVars())->not->toHaveKey('MAIN_ONLY');
+});
+
+test('the sharing toggle saves alongside variable changes', function (): void {
+    [$user, $site, , $staging] = bulkEnvSite();
+    $staging->update(['env_vars_inheritable' => false]);
+
+    $this->actingAs($user)->post(route('environments.bulk-env-vars', [$site->slug, 'staging']), [
+        'env_text' => 'NEW_ONE=1', 'env_vars_inheritable' => '1',
+    ])->assertSessionHas('success', fn (string $m): bool => str_contains($m, '1 added') && str_contains($m, 'now inherit'));
+
+    expect($staging->fresh()->env_vars_inheritable)->toBeTrue()
+        ->and($staging->fresh()->getEnvVarsDecrypted())->toHaveKey('NEW_ONE');
+});
+
+test('an empty save with the toggle unchanged asks for a line', function (): void {
+    [$user, $site] = bulkEnvSite();
+
+    $this->actingAs($user)->post(route('environments.bulk-env-vars', [$site->slug, 'staging']), ['env_text' => '', 'env_vars_inheritable' => '1'])
+        ->assertSessionHasErrors('env_text', null, 'bulk');
 });
