@@ -393,6 +393,21 @@ class PodSiteProvisioningService extends SiteProvisioningService
         ], timeout: 1800);
     }
 
+    public function collectDependencyInventory(Environment $env): array
+    {
+        $run = $this->execRaw($env, ['php', '-r', $this->dependencyInventoryScript()], [], null, 120);
+        if (! $run['ran']) {
+            return ['success' => false, 'output' => '', 'exit_code' => 1, 'error_output' => $run['error']];
+        }
+
+        return [
+            'success' => $run['exit_code'] === 0 && ! $run['stdout_truncated'],
+            'output' => $run['stdout'],
+            'exit_code' => $run['exit_code'],
+            'error_output' => $run['stdout_truncated'] ? 'The lockfiles are larger than a Pod returns in one command.' : $this->sanitiseLogOutput($run['stderr']),
+        ];
+    }
+
     public function runComposerAudit(Environment $env): array
     {
         $run = $this->execRaw($env, ['composer', 'audit', '--format=json', '--no-interaction'], [], null, 300);
@@ -609,7 +624,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
             return $base + ['success' => true, 'stale' => false, 'recreated' => false, 'outcome' => 'already_current', 'resulting_image_id' => $base['previous_image_id'], 'output' => "{$container} runs the current {$image}."];
         }
         if (! $recreate) {
-            $why = $digest === null ? "no digest is known for {$image}" : (isset($health['repo_digests']) ? "it runs {$health['image']}" : 'this Pod cannot report verified image digests yet');
+            $why = $digest === null ? "no digest is known for {$image}" : (isset($health['repo_digests']) && is_string($health['image'] ?? null) ? "it runs {$health['image']}" : 'this Pod cannot report verified image digests yet');
 
             return $base + ['success' => true, 'stale' => true, 'recreated' => false, 'outcome' => null, 'output' => "{$container} is not verified to run {$image}: {$why}."];
         }
@@ -656,15 +671,16 @@ class PodSiteProvisioningService extends SiteProvisioningService
             'failed_stage' => $result['failed_stage'] ?? null,
             'php_version' => $result['php_version'] ?? null,
             'transaction_id' => $result['transaction_id'] ?? null,
-            'rollback_health' => $result['rollback']['health'] ?? null,
+            'rollback_health' => is_array($result['rollback'] ?? null) ? ($result['rollback']['health'] ?? null) : null,
             'cleanup_error' => $result['cleanup_error'] ?? null,
         ], fn (mixed $v): bool => $v !== null);
-        $why = (string) ($run['error'] ?? ($result['error'] ?? ''));
+        $error = $run['error'] ?? ($result['error'] ?? '');
+        $why = is_scalar($error) ? (string) $error : '';
         $output = match ($outcome) {
-            'updated' => "{$container} now runs {$image}" . (isset($details['php_version']) ? " (PHP {$details['php_version']})" : '') . '.' . (isset($details['cleanup_error']) ? " The old container could not be removed yet: {$details['cleanup_error']}" : ''),
+            'updated' => "{$container} now runs {$image}" . (is_string($details['php_version'] ?? null) ? " (PHP {$details['php_version']})" : '') . '.' . (is_string($details['cleanup_error'] ?? null) ? " The old container could not be removed yet: {$details['cleanup_error']}" : ''),
             'already_current' => "{$container} runs the current {$image}.",
             'preflight_failed' => "{$container} was not changed: {$why}",
-            'rolled_back' => "{$container} failed the update at " . ($details['failed_stage'] ?? 'an unknown stage') . " and was rolled back to its previous runner, which may still be vulnerable: {$why}",
+            'rolled_back' => "{$container} failed the update at " . (is_string($details['failed_stage'] ?? null) ? $details['failed_stage'] : 'an unknown stage') . " and was rolled back to its previous runner, which may still be vulnerable: {$why}",
             'rollback_failed' => "{$container} failed the update and the rollback failed; manual recovery is needed: {$why}",
             default => "{$container}: the Pod did not report how the runner refresh ended; treat recovery as pending. {$why}",
         };
@@ -682,7 +698,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
     private function refreshOutcome(Environment $env, string $outcome, array $details): array
     {
         $ok = in_array($outcome, ['updated', 'already_current'], true);
-        $output = (string) $details['output'];
+        $output = is_string($details['output'] ?? null) ? $details['output'] : '';
         $update = ['runner_update_outcome' => $outcome, 'runner_update_message' => substr($output, 0, 4000), 'runner_update_at' => now()];
         if ($outcome === 'rollback_failed') {
             $update += ['status' => 'failed', 'health_ok' => false, 'health_message' => substr($output, 0, 4000)];

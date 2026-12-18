@@ -8,12 +8,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SecurityAudit extends Model
 {
-    protected $fillable = ['site_id', 'commit_sha', 'status', 'result', 'failure', 'started_at', 'completed_at'];
+    protected $fillable = ['site_id', 'commit_sha', 'status', 'result', 'javascript_result', 'javascript_failure', 'failure', 'started_at', 'completed_at'];
 
     #[\Override]
     protected function casts(): array
     {
-        return ['result' => 'array', 'started_at' => 'datetime', 'completed_at' => 'datetime'];
+        return ['result' => 'array', 'javascript_result' => 'array', 'started_at' => 'datetime', 'completed_at' => 'datetime'];
     }
 
     public function advisoryCount(): int

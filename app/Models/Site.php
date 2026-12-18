@@ -244,6 +244,18 @@ class Site extends Model
         return $this->hasOne(SiteDomain::class)->where('is_primary', true);
     }
 
+    /**
+     * Live environments a security audit inspects; Pilot's temporary copies are left out.
+     *
+     * @return HasMany<Environment, $this>
+     */
+    public function auditableEnvironments(): HasMany
+    {
+        return $this->environments()
+            ->where('status', 'active')
+            ->whereNotIn('id', PilotTask::query()->where('site_id', $this->id)->whereNotNull('environment_id')->select('environment_id'));
+    }
+
     public function productionEnvironment(): HasOne
     {
         return $this->hasOne(Environment::class)->where('type', 'production');

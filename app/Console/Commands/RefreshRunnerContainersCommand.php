@@ -96,7 +96,7 @@ class RefreshRunnerContainersCommand extends Command
             return true;
         }
 
-        $frozen = $images->freeze($targets);
+        $frozen = $images->freeze(array_values($targets));
         foreach ($frozen['pinned'] as $tag => $pinned) {
             $this->say('line', "Target for {$tag}: {$pinned}");
         }
@@ -322,8 +322,8 @@ class RefreshRunnerContainersCommand extends Command
     private function detail(array $result): string
     {
         $parts = array_filter([
-            isset($result['failed_stage']) ? "failed at {$result['failed_stage']}" : null,
-            isset($result['php_version']) ? "PHP {$result['php_version']}" : null,
+            is_string($result['failed_stage'] ?? null) ? "failed at {$result['failed_stage']}" : null,
+            is_string($result['php_version'] ?? null) ? "PHP {$result['php_version']}" : null,
             isset($result['previous_image_id']) && is_string($result['previous_image_id']) ? 'was ' . substr($result['previous_image_id'], 0, 19) : null,
             isset($result['resulting_image_id']) && is_string($result['resulting_image_id']) ? 'now ' . substr($result['resulting_image_id'], 0, 19) : null,
         ]);

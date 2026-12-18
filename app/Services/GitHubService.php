@@ -642,7 +642,13 @@ class GitHubService
 
         $environment = $task->environment;
         $environmentUrl = $environment instanceof \App\Models\Environment ? 'Inactive by default. Start the preview from Lifna when needed.' : 'Unavailable';
-        $advisories = $task->advisoryFindings()->map(fn (SecurityFinding $item): string => "- {$item->package}: {$item->advisory_id} ({$item->installed_version} → {$item->fixed_version})")->implode("\n");
+        $advisories = $task->advisoryFindings()->map(fn (SecurityFinding $item): string => "- {$item->package}: {$item->advisory_id} ({$item->installed_version} → {$item->fixed_version})" . ($item->isJavaScript() ? ' in ' . implode(', ', $item->lockfilePaths()) : ''))->implode("\n");
+        $javascript = $task->fixesJavaScript();
+        $changed = $javascript
+            ? 'Lifna updated the vulnerable npm and Yarn packages in the lockfiles listed above, within the version ranges package.json already allows. Install scripts did not run. If a theme or module commits built assets, rebuild them before deploying.'
+            : 'Lifna applied the narrowest Composer dependency update that resolves the advisories in this run.';
+        $auditLine = $javascript ? 'npm advisory audit' : 'Composer audit';
+        $rollback = $javascript ? 'Reverting this pull request restores the previous lockfiles.' : 'Reverting this pull request restores the previous Composer lock state.';
         $majorUpgrades = $task->majorUpgrades();
         $majorSection = $majorUpgrades === [] ? '' : "## ⚠️ Major version upgrade: review carefully\n\n"
             . "Only a new major version fixes this advisory, so Lifna raised the constraint in composer.json and upgraded:\n\n"
@@ -656,12 +662,12 @@ class GitHubService
 
 ## What Lifna changed
 
-Lifna applied the narrowest Composer dependency update that resolves the advisories in this run.
+{$changed}
 
 ## Validation
 
 - Lifna test environment: Passed
-- Composer audit: Passed
+- {$auditLine}: Passed
 - Project checks: Passed
 - GitHub CI: {$task->ci_status}
 - Smoke test: Passed
@@ -676,7 +682,7 @@ Lifna applied the narrowest Composer dependency update that resolves the advisor
 
 ## Rollback
 
-Reverting this pull request restores the previous Composer lock state.
+{$rollback}
 MARKDOWN;
     }
 

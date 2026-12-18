@@ -244,6 +244,9 @@ web_environment:
   - LIFNA_RUNNER_MINIMUM_PHP=
   - LIFNA_RUNNER_REFRESH_BACKUP_HOURS=24
   - LIFNA_MARIADB_IMAGE=mariadb:11
+  - LIFNA_NPM_AUDIT_URL=https://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+  - LIFNA_EOL_API_URL=https://endoflife.date/api/v1
+  - LIFNA_EOL_WARNING_DAYS=180
   - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1
   - LIFNA_MEILISEARCH_MEMORY=512m
   - LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY=256Mb

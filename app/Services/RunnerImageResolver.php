@@ -99,11 +99,7 @@ class RunnerImageResolver
     /** The patched PHP release the rollout insists on for a minor version, if any. */
     public function minimumPhpFor(string $minor): ?string
     {
-        if (isset($this->minimumPhp[$minor])) {
-            return $this->minimumPhp[$minor];
-        }
-
-        return self::parseMinimumPhp(config()->string('lifna.docker.runner_minimum_php', ''))[$minor] ?? null;
+        return $this->minimumPhp[$minor] ?? self::parseMinimumPhp(config()->string('lifna.docker.runner_minimum_php', ''))[$minor] ?? null;
     }
 
     /**

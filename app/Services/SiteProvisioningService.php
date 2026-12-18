@@ -93,6 +93,21 @@ abstract class SiteProvisioningService
      */
     abstract public function runComposerAudit(Environment $env): array;
 
+    /**
+     * Runs resources/scripts/dependency-inventory.php in the environment's container: runtime
+     * versions plus the site's JavaScript lockfiles, as JSON on stdout.
+     *
+     * @return array{success: bool, output: string, exit_code: int, error_output: string}
+     */
+    abstract public function collectDependencyInventory(Environment $env): array;
+
+    protected function dependencyInventoryScript(): string
+    {
+        $script = (string) file_get_contents(resource_path('scripts/dependency-inventory.php'));
+
+        return (string) preg_replace('/^<\?php\s*/', '', $script);
+    }
+
     abstract public function runHealthCheck(Environment $env): array;
 
     abstract public function availableDrupalUpdates(Site $site, string $policy): array;

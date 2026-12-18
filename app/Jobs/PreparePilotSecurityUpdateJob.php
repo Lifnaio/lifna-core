@@ -15,7 +15,9 @@ use App\Notifications\PilotSecurityReadyNotification;
 use App\Services\BackupService;
 use App\Services\ComposerAuditParser;
 use App\Services\DatabaseSanitizerService;
+use App\Services\DependencyCheckService;
 use App\Services\GitHubService;
+use App\Services\JavaScriptSecurityFixer;
 use App\Services\PilotEnvironmentService;
 use App\Services\PodBackupService;
 use App\Services\Repositories\RepositoryProvider;
@@ -98,7 +100,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             $provider = $providers->for($site);
             $task->update(['provider' => $provider->name(), 'repository' => $site->git_remote_url ?: $site->git_repo_path]);
             if (in_array($task->state, [PilotTaskState::Detected, PilotTaskState::Failed], true)) {
-                $task->transitionTo(PilotTaskState::Planning, 'Lifna selected a targeted Composer update.');
+                $task->transitionTo(PilotTaskState::Planning, $task->fixesJavaScript() ? 'Lifna selected targeted npm and Yarn updates.' : 'Lifna selected a targeted Composer update.');
             }
             if ($task->state === PilotTaskState::Planning) {
                 $provider->createBranch($site, $branch, $site->git_default_branch ?: 'main');
@@ -152,15 +154,20 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 if (trim((string) $checkedOut['output']) !== $branch) {
                     throw new RuntimeException("Security update environment is not on {$branch}; refusing to update the wrong branch.");
                 }
-                $packages = $findings->flatMap(fn (SecurityFinding $finding): array => $this->updatePackages($finding->package))->unique()->values()->all();
-                $update = $provisioner->runComposerUpdate($environment, $packages);
-                $this->validation($task, 'composer_update', $update);
-                $this->assertSuccessful($update, 'Targeted Composer update');
-                $findings = $this->includeOtherFixableAdvisories($task, $findings, $provisioner, $environment);
-                $this->applyMajorUpgrades($task, $findings, $provisioner, $environment);
-                $this->applyFixedBranches($task, $findings, $provisioner, $environment);
-                foreach ($findings as $finding) {
-                    $this->recordUpdatedVersion($finding, $provisioner, $environment);
+                if ($task->fixesJavaScript()) {
+                    $committable = $this->applyJavaScriptFixes($task, $findings, $provisioner, $environment);
+                } else {
+                    $committable = self::COMMITTABLE_FILES;
+                    $packages = $findings->flatMap(fn (SecurityFinding $finding): array => $this->updatePackages($finding->package))->unique()->values()->all();
+                    $update = $provisioner->runComposerUpdate($environment, $packages);
+                    $this->validation($task, 'composer_update', $update);
+                    $this->assertSuccessful($update, 'Targeted Composer update');
+                    $findings = $this->includeOtherFixableAdvisories($task, $findings, $provisioner, $environment);
+                    $this->applyMajorUpgrades($task, $findings, $provisioner, $environment);
+                    $this->applyFixedBranches($task, $findings, $provisioner, $environment);
+                    foreach ($findings as $finding) {
+                        $this->recordUpdatedVersion($finding, $provisioner, $environment);
+                    }
                 }
                 $provisioner->runGitCommand($environment, ['config', 'user.name', 'Lifna Security Updates']);
                 $provisioner->runGitCommand($environment, ['config', 'user.email', 'pilot@lifna.io']);
@@ -168,21 +175,21 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 // The preview container carries Lifna runtime files (lifna.settings.php with
                 // database and mail credentials, drush.yml with the preview URL, a patched
                 // settings.php). Only the dependency files may ever reach the customer's repo.
-                $changes = $provisioner->runGitCommand($environment, ['status', '--porcelain', '--', ...self::COMMITTABLE_FILES]);
+                $changes = $provisioner->runGitCommand($environment, ['status', '--porcelain', '--', ...$committable]);
                 $this->assertSuccessful($changes, 'Git change detection');
                 if (trim((string) $changes['output']) === '') {
                     // A retry after a later step failed finds the update already committed on the branch.
                     if (! $this->branchDiffersFromBase($task, $provisioner, $environment)) {
-                        throw new PilotNeedsReviewException('Composer completed without changing any files. The selected security update may already be present on the base branch; no pull request was created.');
+                        throw new PilotNeedsReviewException(($task->fixesJavaScript() ? 'The npm and Yarn update' : 'Composer') . ' completed without changing any files. The selected security update may already be present on the base branch; no pull request was created.');
                     }
                 } else {
                     $this->assertSuccessful($provisioner->runGitCommand($environment, ['reset', '--quiet']), 'Git unstage');
-                    $changed = array_values(array_filter(self::COMMITTABLE_FILES, fn (string $file): bool => str_contains((string) $changes['output'], $file)));
+                    $changed = array_values(array_filter($committable, fn (string $file): bool => str_contains((string) $changes['output'], $file)));
                     $this->assertSuccessful($provisioner->runGitCommand($environment, ['add', '--', ...$changed]), 'Git stage');
                     $staged = $provisioner->runGitCommand($environment, ['diff', '--cached', '--name-status']);
                     $this->assertSuccessful($staged, 'Git staged change detection');
                     if (trim((string) $staged['output']) === '') {
-                        throw new PilotNeedsReviewException('Composer changes could not be staged, likely because they are ignored. No pull request was created.');
+                        throw new PilotNeedsReviewException('Dependency changes could not be staged, likely because they are ignored. No pull request was created.');
                     }
                     $commit = $provisioner->runGitCommand($environment, ['commit', '-m', "Lifna | Security updates for run {$task->id}"]);
                     $this->assertSuccessful($commit, 'Git commit');
@@ -197,11 +204,16 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             }
 
             if ($task->state === PilotTaskState::Testing) {
-                foreach ([
+                $javascript = $task->fixesJavaScript();
+                $commands = [
                     'composer_validate' => 'composer validate --no-check-publish --no-interaction',
                     'drupal_bootstrap' => 'vendor/bin/drush status --fields=bootstrap --format=json',
                     'database_updates' => 'vendor/bin/drush updatedb:status --format=json',
-                ] as $type => $command) {
+                ];
+                if ($javascript) {
+                    unset($commands['composer_validate']);
+                }
+                foreach ($commands as $type => $command) {
                     $result = $provisioner->runBuildCommand($environment, $command);
                     $this->validation($task, $type, $result);
                     $this->assertSuccessful($result, str($type)->headline());
@@ -210,13 +222,15 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                     }
                 }
                 $this->recordConfigChanges($task, $provisioner, $environment);
-                $audit = $provisioner->runComposerAudit($environment);
-                $this->validation($task, 'composer_audit_resolved', [
-                    'success' => $audit['success'] && is_array(json_decode($audit['output'], true)),
-                    'output' => trim($audit['output'] . "\n" . $audit['error_output']),
-                ]);
-                foreach ($findings as $finding) {
-                    $this->assertComposerAuditResolved($audit, $finding, $provisioner, $environment);
+                if (! $javascript) {
+                    $audit = $provisioner->runComposerAudit($environment);
+                    $this->validation($task, 'composer_audit_resolved', [
+                        'success' => $audit['success'] && is_array(json_decode($audit['output'], true)),
+                        'output' => trim($audit['output'] . "\n" . $audit['error_output']),
+                    ]);
+                    foreach ($findings as $finding) {
+                        $this->assertComposerAuditResolved($audit, $finding, $provisioner, $environment);
+                    }
                 }
                 $health = $provisioner->runHealthCheck($environment);
                 $healthResult = ['success' => $health['success'], 'output' => $health['message'], 'exit_code' => $health['success'] ? 0 : 1];
@@ -730,6 +744,44 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             ['pilot_task_id' => $task->id, 'type' => $type, 'name' => null],
             ['status' => ($result['success'] ?? false) ? 'passed' : 'failed', 'output' => substr(is_scalar($output) ? (string) $output : '', 0, 10000), 'started_at' => now(), 'completed_at' => now()],
         );
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, SecurityFinding>  $findings
+     * @return list<string> files the fix may change, for staging
+     */
+    private function applyJavaScriptFixes(PilotTask $task, \Illuminate\Support\Collection $findings, SiteProvisioningService $provisioner, Environment $environment): array
+    {
+        $dependencies = app()->make(DependencyCheckService::class, ['provisioner' => $provisioner]);
+        $fixer = app()->make(JavaScriptSecurityFixer::class, ['provisioner' => $provisioner, 'dependencies' => $dependencies]);
+
+        $fix = $fixer->fix($environment, $findings);
+        $this->validation($task, 'javascript_update', $fix);
+        $check = $fixer->verify($environment, $findings);
+        $unresolved = $check['unresolved'];
+        $this->validation($task, 'javascript_audit_resolved', [
+            'success' => $unresolved->isEmpty(),
+            'output' => $unresolved->isEmpty()
+                ? 'No advisory from this run is reported any more.'
+                : 'Still reported: ' . $unresolved->map(fn (SecurityFinding $finding): string => "{$finding->package} {$finding->installed_version} ({$finding->shortTitle()})")->implode(', '),
+        ]);
+
+        foreach ($findings as $finding) {
+            $versions = $check['versions'][$finding->package] ?? [];
+            usort($versions, fn (string $a, string $b): int => version_compare($b, $a));
+            if (! $unresolved->contains($finding) && $versions !== [] && $versions[0] !== $finding->installed_version) {
+                $finding->update(['fixed_version' => $versions[0]]);
+            }
+        }
+
+        if ($unresolved->isNotEmpty()) {
+            $packages = $unresolved->pluck('package')->unique()->implode(', ');
+            $detail = $fix['success'] ? '' : ' The update command also reported an error: ' . substr($fix['output'], -1000);
+
+            throw new PilotNeedsReviewException("npm and Yarn could not fix {$packages} within the version ranges in package.json, so a dependency needs a new major version. Update it by hand and test the theme or module build.{$detail}");
+        }
+
+        return $fix['committable'];
     }
 
     private function recordUpdatedVersion(SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): void
