@@ -22,24 +22,42 @@ function envVarsSite(): array
     return [$user, $site, $main, $staging];
 }
 
-test('project and environment variables share one page with a scope switcher', function (): void {
-    [$user, $site, $main, $staging] = envVarsSite();
+test('environment variables have a scope switcher whose project tab opens site settings', function (): void {
+    [$user, $site] = envVarsSite();
 
-    foreach ([route('sites.env-vars', $site->slug), route('environments.env-vars', [$site->slug, 'staging'])] as $url) {
-        $this->actingAs($user)->get($url)
-            ->assertOk()
-            ->assertSee('data-env-var-scopes', false)
-            ->assertSee(route('sites.env-vars', $site->slug), false)
-            ->assertSee(route('environments.env-vars', [$site->slug, 'main']), false)
-            ->assertSee(route('environments.env-vars', [$site->slug, 'staging']), false)
-            ->assertSee('data-env-form', false);
-    }
+    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
+        ->assertOk()
+        ->assertSee('data-env-var-scopes', false)
+        ->assertSee(route('sites.settings', $site->slug) . '#variables', false)
+        ->assertSee(route('environments.env-vars', [$site->slug, 'main']), false)
+        ->assertSee('data-env-form', false);
+});
+
+test('the old project variables address redirects to site settings', function (): void {
+    [$user, $site] = envVarsSite();
+
+    $this->actingAs($user)->get(route('sites.env-vars', $site->slug))
+        ->assertRedirect(route('sites.settings', $site->slug) . '#variables');
+});
+
+test('site settings edit project variables and link to each environment to override them', function (): void {
+    [$user, $site] = envVarsSite();
+
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('id="variables"', false)
+        ->assertSee('Project variables')
+        ->assertSee(route('sites.bulk-env-vars', $site->slug), false)
+        ->assertSee(route('sites.export-env-vars', $site->slug), false)
+        ->assertSee('Override per environment')
+        ->assertSee(route('environments.env-vars', [$site->slug, 'staging']), false)
+        ->assertDontSee('project-value');
 });
 
 test('project scope flags which environments override a variable', function (): void {
     [$user, $site] = envVarsSite();
 
-    $this->actingAs($user)->get(route('sites.env-vars', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('Project variables')
         ->assertSee(e(json_encode(['SHARED_KEY' => ['main']])), false)

@@ -26,7 +26,7 @@ class EnvVariableOverview
         $scopes = [[
             'key' => 'project',
             'label' => 'Project',
-            'url' => route('sites.env-vars', $site->slug),
+            'url' => route('sites.settings', $site->slug) . '#variables',
             'count' => count($site->getEnvVarsDecrypted()),
             'active' => ! $current instanceof Environment,
         ]];

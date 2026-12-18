@@ -314,7 +314,7 @@ class SiteController extends Controller
         ]);
     }
 
-    public function settings(string $slug)
+    public function settings(string $slug, EnvVariableOverview $overview)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -323,6 +323,14 @@ class SiteController extends Controller
 
         return view('sites.settings', [
             'site' => $site,
+            'projectVars' => [
+                'lockedLines' => $overview->lockedLines($site->getEnvVarsDecrypted()),
+                'inheritedRows' => [],
+                'inheritedFrom' => [],
+                'overriddenIn' => $overview->overriddenIn($site),
+                'inheritors' => $overview->inheritors($site)->pluck('name')->all(),
+                'environments' => array_values(array_filter($overview->scopes($site), fn (array $scope): bool => $scope['key'] !== 'project')),
+            ],
             'phpVersions' => $site->phpVersionChoices(),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);
@@ -880,21 +888,12 @@ class SiteController extends Controller
         app(\App\Services\EnvironmentService::class)->restartAll($site, $reason, request()->user());
     }
 
-    public function envVars(string $slug, EnvVariableOverview $overview)
+    public function envVars(string $slug): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        return view('env-vars.index', [
-            'site' => $site,
-            'env' => null,
-            'scopes' => $overview->scopes($site),
-            'lockedLines' => $overview->lockedLines($site->getEnvVarsDecrypted()),
-            'inheritedRows' => [],
-            'inheritedFrom' => [],
-            'overriddenIn' => $overview->overriddenIn($site),
-            'inheritors' => $overview->inheritors($site)->pluck('name')->all(),
-        ]);
+        return redirect()->to(route('sites.settings', $site->slug) . '#variables');
     }
 
     public function setEnvVar(Request $request, string $slug)

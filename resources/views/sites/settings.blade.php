@@ -51,6 +51,12 @@
         'Build and runtime' => [
             ['id' => 'runtime', 'label' => 'Runtime', 'icon' => 'lucide:cpu', 'hint' => 'PHP ' . $site->php_version],
             [
+                'id' => 'variables',
+                'label' => 'Variables',
+                'icon' => 'lucide:key-round',
+                'hint' => count($projectVars['lockedLines']) === 0 ? 'None' : count($projectVars['lockedLines']),
+            ],
+            [
                 'id' => 'build-commands',
                 'label' => 'Site-wide build steps',
                 'icon' => 'lucide:hammer',
@@ -826,6 +832,27 @@
                     </details>
                 </x-card>
 
+                <div id="variables" class="scroll-mt-6 space-y-3">
+                    @include('env-vars.partials.editor', ['env' => null] + $projectVars)
+                    @if ($projectVars['environments'] !== [])
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm"
+                            data-env-var-overrides>
+                            <span class="flex items-center gap-2 text-slate-600">
+                                <iconify-icon icon="lucide:git-branch" class="text-base text-slate-400"></iconify-icon>
+                                Override per environment:
+                            </span>
+                            @foreach ($projectVars['environments'] as $scope)
+                                <a href="{{ $scope['url'] }}"
+                                    class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-purple-700 hover:bg-purple-50 hover:text-purple-900">
+                                    {{ $scope['label'] }}
+                                    <span
+                                        class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] leading-none text-slate-500">{{ $scope['count'] }}</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
                 <x-card id="build-commands" class="scroll-mt-6" title="Site-wide build steps"
                     subtitle="Build steps shared by every environment of a type, such as compiling theme assets. They run after each environment's own build commands.">
                     <div class="space-y-4">
@@ -981,7 +1008,8 @@
                             <span class="min-w-0">
                                 <span class="block font-medium text-slate-900">RabbitMQ <span
                                         class="ml-1 text-xs text-purple-700">{{ $rabbitmqPrice }}</span></span>
-                                <span class="block text-xs text-slate-500 mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets its
+                                <span class="block text-xs text-slate-500 mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets
+                                    its
                                     own private broker ({{ config('lifna.rabbitmq.memory') }} memory) with <code>RABBITMQ_URL</code> and the
                                     <code>RABBITMQ_*</code> connection variables set. Use it with the
                                     <a href="{{ route('docs.setting-up-a-site') }}#use-rabbitmq"
@@ -1122,5 +1150,5 @@
         </x-confirm-modal>
     @endif
 
-    @vite('resources/js/command-editor.js')
+    @vite(['resources/js/command-editor.js', 'resources/js/env-var-editor.js'])
 </x-app-layout>
