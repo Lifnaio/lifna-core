@@ -31,7 +31,11 @@
         '. Unique visitors, not page requests. Resets on the 1st.';
     $meilisearchPricePence = config()->integer('lifna.meilisearch.price_pence');
     $rabbitmqPricePence = config()->integer('lifna.rabbitmq.price_pence');
-    $addonTotalPence = $storage['addon_price_pence'] + $visitorAddon['addon_price_pence'] + ($site->meilisearch_enabled ? $meilisearchPricePence : 0) + ($site->rabbitmq_enabled ? $rabbitmqPricePence : 0);
+    $addonTotalPence =
+        $storage['addon_price_pence'] +
+        $visitorAddon['addon_price_pence'] +
+        ($site->meilisearch_enabled ? $meilisearchPricePence : 0) +
+        ($site->rabbitmq_enabled ? $rabbitmqPricePence : 0);
     $raise = [
         'bandwidth' => $cdnBillingEstimate['enabled']
             ? 'Nothing to buy. Extra bandwidth is billed automatically at ' .
@@ -161,7 +165,8 @@
                     <span class="font-medium text-slate-900">{{ $site->rabbitmq_enabled ? 'On' : 'Off' }}</span>
                 </div>
                 <p class="mt-1 text-slate-500">
-                    A message broker for Drupal queues with its own instance in each environment, {{ config('lifna.rabbitmq.memory') }} memory each. Paid plans only.
+                    A message broker for Drupal queues with its own instance in each environment, {{ config('lifna.rabbitmq.memory') }} memory each. Paid plans
+                    only.
                 </p>
                 <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
                     class="mt-1 inline-block font-medium text-purple-700 hover:text-purple-900">{{ $site->rabbitmq_enabled ? 'Manage RabbitMQ' : 'Turn on RabbitMQ' }}</a>

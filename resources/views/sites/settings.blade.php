@@ -981,7 +981,8 @@
                             <span class="min-w-0">
                                 <span class="block font-medium text-slate-900">RabbitMQ <span
                                         class="ml-1 text-xs text-purple-700">{{ $rabbitmqPrice }}</span></span>
-                                <span class="block text-xs text-slate-500 mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets its
+                                <span class="block text-xs text-slate-500 mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets
+                                    its
                                     own private broker ({{ config('lifna.rabbitmq.memory') }} memory) with <code>RABBITMQ_URL</code> and the
                                     <code>RABBITMQ_*</code> connection variables set. Use it with the
                                     <a href="{{ route('docs.setting-up-a-site') }}#use-rabbitmq"
