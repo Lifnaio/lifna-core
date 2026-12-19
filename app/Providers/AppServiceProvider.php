@@ -3,7 +3,10 @@
 namespace App\Providers;
 
 use App\Models\User;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -46,5 +49,8 @@ class AppServiceProvider extends ServiceProvider
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);
         Gate::policy(\App\Models\SupportTicket::class, \App\Policies\SupportTicketPolicy::class);
+
+        // The uptime monitor watches /up; without this it reports healthy while the database is unreachable.
+        Event::listen(DiagnosingHealth::class, fn () => DB::select('select 1'));
     }
 }

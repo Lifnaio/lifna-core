@@ -21,11 +21,14 @@ class RadarService
 
     private const int SUMMARY_HOURS = 24;
 
-    public function __construct(private readonly PerformanceService $performance) {}
+    public function __construct(
+        private readonly PerformanceService $performance,
+        private readonly UptimeMonitorService $uptime,
+    ) {}
 
     public function enabled(): bool
     {
-        if (config()->boolean('lifna.error_tracking.enabled')) {
+        if (config()->boolean('lifna.error_tracking.enabled') || $this->uptime->enabled()) {
             return true;
         }
 

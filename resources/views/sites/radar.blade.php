@@ -28,6 +28,7 @@
                         @php
                             $isSelected = $row['env']->id === $env->id;
                             $checkedAt = $row['env']->last_health_check_at;
+                            $isDown = $row['env']->uptime_status === 'down';
                         @endphp
                         <a href="{{ route('sites.radar', [$site->slug, 'env' => $row['env']->slug, 'hours' => $hours]) }}"
                             data-radar-env="{{ $row['env']->slug }}" @if ($isSelected) aria-current="true" @endif @class([
@@ -37,11 +38,11 @@
                             ])>
                             <span @class([
                                 'h-2 w-2 rounded-full',
-                                'bg-emerald-500' => $checkedAt && $row['env']->health_ok,
-                                'bg-red-500' => $checkedAt && !$row['env']->health_ok,
-                                'bg-slate-300' => !$checkedAt,
+                                'bg-emerald-500' => !$isDown && $checkedAt && $row['env']->health_ok,
+                                'bg-red-500' => $isDown || ($checkedAt && !$row['env']->health_ok),
+                                'bg-slate-300' => !$isDown && !$checkedAt,
                             ])
-                                title="{{ $checkedAt ? ($row['env']->health_ok ? 'Healthy' : 'Health check failing') : 'Not checked yet' }}"></span>
+                                title="{{ $isDown ? 'Down' : ($checkedAt ? ($row['env']->health_ok ? 'Healthy' : 'Health check failing') : 'Not checked yet') }}"></span>
                             {{ $row['env']->name }}
                             @if ($trackErrors && $row['open_issues'] > 0)
                                 <span class="rounded-full bg-red-100 px-1.5 text-[11px] font-semibold text-red-700"
@@ -66,6 +67,85 @@
                     <noscript><x-button variant="secondary" size="sm">Apply</x-button></noscript>
                 </form>
             </div>
+
+            @if ($uptimeEnabled && $env->isProduction())
+                @php
+                    $uptimeStatus = $env->uptime_status;
+                    $since = $env->uptime_status_changed_at;
+                    $downtime = $availability['downtime_seconds'] ?? 0;
+                @endphp
+                <x-card data-radar-uptime>
+                    <div class="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="flex items-center gap-3">
+                            <span @class([
+                                'flex h-11 w-11 shrink-0 items-center justify-center rounded-full',
+                                'bg-emerald-100 text-emerald-700' => $uptimeStatus === 'up',
+                                'bg-red-100 text-red-700' => $uptimeStatus === 'down',
+                                'bg-slate-100 text-slate-500' => $uptimeStatus === null,
+                            ])>
+                                <iconify-icon
+                                    icon="{{ $uptimeStatus === 'down' ? 'lucide:circle-alert' : ($uptimeStatus === 'up' ? 'lucide:circle-check' : 'lucide:clock') }}"
+                                    class="text-xl"></iconify-icon>
+                            </span>
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium text-slate-500">Uptime</p>
+                                <p class="font-semibold text-slate-900" data-radar-uptime-status>
+                                    @if ($uptimeStatus === 'down')
+                                        Down since {{ $since?->timezone($tz)->format('j M, H:i') }}
+                                    @elseif ($uptimeStatus === 'up')
+                                        Up{{ $since ? ' for ' . $since->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE) : '' }}
+                                    @else
+                                        Checking starts within a minute
+                                    @endif
+                                </p>
+                                <p class="text-xs text-slate-500">Checked every minute. We email you if it stops answering.</p>
+                            </div>
+                        </div>
+                        <dl class="flex gap-6 text-sm sm:text-right">
+                            <div>
+                                <dt class="text-xs text-slate-500">Availability</dt>
+                                <dd class="text-xl font-semibold tabular-nums text-slate-950">
+                                    {{ $availability ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : '–' }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs text-slate-500">Downtime</dt>
+                                <dd class="text-xl font-semibold tabular-nums text-slate-950">
+                                    {{ $availability? ($downtime === 0? 'None': \Carbon\CarbonInterval::seconds($downtime)->cascade()->forHumans(['short' => true, 'parts' => 2])): '–' }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs text-slate-500">Incidents</dt>
+                                <dd class="text-xl font-semibold tabular-nums text-slate-950">{{ $availability['incidents'] ?? '–' }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                    @if ($uptimeIncidents->isNotEmpty())
+                        <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100 text-sm" data-radar-incidents>
+                            @foreach ($uptimeIncidents as $incident)
+                                <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
+                                    <span class="min-w-0 truncate text-slate-700">{{ $incident->reason }}</span>
+                                    <span class="shrink-0 tabular-nums text-slate-500">
+                                        {{ $incident->started_at->timezone($tz)->format('j M, H:i') }}
+                                        ·
+                                        @if ($incident->resolved_at)
+                                            down {{ $incident->started_at->diffForHumans($incident->resolved_at, \Carbon\CarbonInterface::DIFF_ABSOLUTE) }}
+                                        @else
+                                            <span class="font-medium text-red-700">ongoing</span>
+                                        @endif
+                                    </span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                    @if ($statusPageUrl)
+                        <p class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                            Something wrong but your site is up? Check the
+                            <a href="{{ $statusPageUrl }}" target="_blank" rel="noopener" class="font-medium text-purple-700 hover:text-purple-900">Lifna
+                                status page</a>.
+                        </p>
+                    @endif
+                </x-card>
+            @endif
 
             @if ($performance !== null)
                 @php
