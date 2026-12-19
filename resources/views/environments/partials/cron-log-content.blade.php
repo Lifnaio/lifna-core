@@ -2,7 +2,8 @@
     <p class="text-xs text-slate-500">{{ \App\Services\EnvironmentLogService::SOURCES['cron']['description'] }}</p>
 
     @if ($schedules->isEmpty())
-        <x-empty-state icon="lucide:clock" title="No scheduled jobs" description="Add a schedule on the Workers page to run a command on a timetable, such as drush cron.">
+        <x-empty-state icon="lucide:clock" title="No scheduled jobs"
+            description="Add a schedule on the Workers page to run a command on a timetable, such as drush cron.">
             <x-slot:action>
                 <x-button variant="secondary" size="sm" :href="route('environments.workers', [$site->slug, $env->slug])">Open workers</x-button>
             </x-slot:action>

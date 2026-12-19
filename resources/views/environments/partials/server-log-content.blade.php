@@ -10,8 +10,7 @@
         <div class="flex items-center gap-1 text-xs" aria-label="Lines to show">
             @foreach (\App\Services\EnvironmentLogService::LINE_CHOICES as $choice)
                 <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => $source, 'lines' => $choice]) }}"
-                    @if ($choice === $lines) aria-current="true" @endif
-                    @class([
+                    @if ($choice === $lines) aria-current="true" @endif @class([
                         'rounded-md px-2 py-1 font-medium',
                         'bg-slate-900 text-white' => $choice === $lines,
                         'text-slate-600 hover:bg-slate-100' => $choice !== $lines,
@@ -26,7 +25,8 @@
                 <iconify-icon icon="lucide:circle-alert" class="text-base"></iconify-icon>
                 Not recording yet
             </p>
-            <p>{{ $env->name }} runs on an older Lifna runner that doesn't keep web server logs. They start recording once the environment moves to the latest
+            <p>{{ $env->name }} runs on an older Lifna runner that doesn't keep web server logs. They start recording once the environment moves to the
+                latest
                 runner.</p>
         </div>
     @elseif ($server['state'] === 'failed')

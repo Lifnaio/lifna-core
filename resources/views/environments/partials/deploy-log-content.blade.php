@@ -4,7 +4,7 @@
 <div class="space-y-4">
     <p class="text-xs text-slate-500">{{ \App\Services\EnvironmentLogService::SOURCES['deploy']['description'] }}</p>
 
-    @if (! $latest)
+    @if (!$latest)
         <x-empty-state icon="lucide:rocket" title="No deploys yet" description="Deploy logs appear here after the first deploy to {{ $env->name }}." />
     @else
         <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -13,7 +13,8 @@
                         <span class="font-mono text-xs text-slate-500">{{ substr($latest->commit_hash, 0, 7) }}</span>
                     @endif
                 </p>
-                <p class="text-xs text-slate-500">{{ $latest->commit_message ? Str::limit($latest->commit_message, 90) . ' · ' : '' }}{{ $latest->created_at?->diffForHumans() }}</p>
+                <p class="text-xs text-slate-500">
+                    {{ $latest->commit_message ? Str::limit($latest->commit_message, 90) . ' · ' : '' }}{{ $latest->created_at?->diffForHumans() }}</p>
             </div>
             <x-badge :tone="match ($latest->status) {
                 'success' => 'success',
