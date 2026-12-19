@@ -458,7 +458,7 @@ SH;
             '--security-opt', 'no-new-privileges',
             '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=redis',
             '--label', 'lifna.redis_auth=1',
-            config('lifna.redis.image', 'redis:7-alpine'),
+            config('lifna.redis.image', 'valkey/valkey:9-alpine'),
             'redis-server', '--requirepass', $password,
         ], timeout: 30);
         if (! $run['success']) {
