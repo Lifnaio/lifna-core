@@ -221,7 +221,7 @@ class UptimeMonitorService
             'confirmation_period' => self::CONFIRMATION_SECONDS,
             'ssl_expiration' => self::SSL_WARNING_DAYS,
             'monitor_group_id' => filled($groupId) ? (string) $groupId : null,
-        ], fn ($value): bool => $value !== null))->throw()->json('data.id');
+        ], fn (string|int|null $value): bool => $value !== null))->throw()->json('data.id');
 
         $env->forceFill([
             'uptime_monitor_id' => (string) $id,

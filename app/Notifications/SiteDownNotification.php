@@ -42,7 +42,7 @@ class SiteDownNotification extends Notification implements ShouldQueue
                 ->subject("[Lifna] Back up: {$site->name}")
                 ->greeting($greeting)
                 ->line("{$site->name} is answering again at {$url}.");
-            if ($this->downSince !== null) {
+            if ($this->downSince instanceof CarbonInterface) {
                 $mail->line('It was down for ' . $this->downSince->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE, false, 2) . '.');
             }
 

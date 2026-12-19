@@ -44,7 +44,7 @@ test('a live production site gets a monitor and staging does not', function (): 
     Http::assertSentCount(1);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && $request->hasHeader('Authorization', 'Bearer bs-token')
-        && $request['url'] === rtrim($site->main_url, '/') . '/'
+        && $request['url'] === rtrim((string) $site->main_url, '/') . '/'
         && $request['pronounceable_name'] === 'Canoe / main'
         && $request['monitor_group_id'] === '42'
         && $request['ssl_expiration'] === UptimeMonitorService::SSL_WARNING_DAYS);
@@ -88,9 +88,8 @@ test('the owner is emailed once when the site goes down and once when it is back
 
     $state = 'up';
     expect($uptime->refresh())->toBe(1);
-    Notification::assertSentTo($owner, SiteDownNotification::class, function (SiteDownNotification $n) use ($owner): bool {
-        return $n->recovered && str_contains(implode(' ', $n->toMail($owner)->introLines), 'down for 12 minutes');
-    });
+    Notification::assertSentTo($owner, SiteDownNotification::class, fn (SiteDownNotification $n): bool => $n->recovered
+        && str_contains(implode(' ', $n->toMail($owner)->introLines), 'down for 12 minutes'));
     Notification::assertSentToTimes($owner, SiteDownNotification::class, 2);
 });
 
@@ -111,7 +110,7 @@ test('a new monitor coming up is not news, and one deleted in Better Stack is re
 });
 
 test('nothing talks to Better Stack without a token', function (): void {
-    config()->set('lifna.uptime.betterstack_token', null);
+    config()->set('lifna.uptime.betterstack_token');
     uptimeSite();
     Http::fake();
 
