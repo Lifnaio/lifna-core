@@ -497,32 +497,32 @@ test('bunny canonical sync keeps a pod site\'s origin host on the environment ho
     ]);
 
     $site = Site::factory()->create([
-        'slug' => 'james-pittam',
+        'slug' => 'acme',
         'bunny_cdn_enabled' => true,
         'bunny_pull_zone_id' => 12345,
-        'bunny_cdn_hostname' => 'lifna-james-pittam.b-cdn.net',
+        'bunny_cdn_hostname' => 'lifna-acme.b-cdn.net',
     ]);
     Environment::factory()->for($site)->create([
         'type' => 'production',
-        'url' => 'https://james-pittam.lifna.site',
+        'url' => 'https://acme.lifna.site',
         'server_id' => Server::factory()->create()->id,
     ]);
     SiteDomain::factory()->for($site)->create([
-        'domain' => 'jamespittam.com',
+        'domain' => 'acme.example',
         'is_primary' => true,
         'verified' => true,
         'domain_status' => 'verified',
     ]);
 
     Http::fake(fn ($request) => $request->method() === 'GET'
-        ? Http::response(['DisableCookies' => false, 'OriginHostHeader' => 'jamespittam.com', 'EdgeRules' => []])
+        ? Http::response(['DisableCookies' => false, 'OriginHostHeader' => 'acme.example', 'EdgeRules' => []])
         : Http::response([], 204));
 
     app(App\Services\BunnyCdnService::class)->syncCanonicalRedirects($site->fresh());
 
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.bunny.net/pullzone/12345'
-        && $request['OriginHostHeader'] === 'james-pittam.lifna.site');
+        && $request['OriginHostHeader'] === 'acme.lifna.site');
 });
 
 test('bunny canonical sync leaves origin host alone when already canonical', function (): void {
