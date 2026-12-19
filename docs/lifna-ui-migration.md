@@ -1,18 +1,19 @@
 # Moving Core onto lifna-ui v0.2
 
-Core adopts the shared "ink and signal" design system in stages, so each one can ship and be checked on its own. Nothing here changes how Core's pages look until stage 2.
+Core adopts the shared "ink and signal" design system in stages, so each one can ship and be checked on its own. Stage 1 already changes how the shared components look (see below), so it needs a visual check before it merges.
 
 ## Where Core starts
 
 - Composer and npm pinned to lifna-ui v0.1 commits (`2286692` and `00b81bf`, which also differed from each other).
 - `resources/css/app.css` imports only `tokens.css`; `tailwind.config.js` uses the preset.
-- None of lifna-ui's Blade components or token classes are used. Views use raw Tailwind palette classes instead: about 4,300 of them across 137 files, mostly `slate-*` (2,773) and `purple-*` (884). By folder: `sites` 1,122, `environments` 590, `admin` 507, `components` 410, `marketing` 358, `security-updates` 203, then everything else under 150 each.
+- lifna-ui's components are used under their bare names: `AppServiceProvider` registers the package's component folder with no prefix, so `<x-button>` is lifna-ui's button. About 700 tags: `button` 200, `card` 184, `badge` 124, `page-header` 59, `empty-state` 41, `label` 20, `alert` 19, `field-error` 18, `confirm-modal` 11, `toast` 10, then `input`, `status-dot`, `usage-meter`. `<x-logo>` is Core's own (app components win). Outside those components, views use raw Tailwind palette classes instead: about 4,300 of them across 137 files, mostly `slate-*` (2,773) and `purple-*` (884). By folder: `sites` 1,122, `environments` 590, `admin` 507, `components` 410, `marketing` 358, `security-updates` 203, then everything else under 150 each.
 
 ## Stage 1: pin v0.2.0, stay light (this PR)
 
 - Composer `lifnaio/lifna-ui: 0.2.0` and npm `github:Lifnaio/lifna-ui#v0.2.0`, the same release in both. Until the tag exists the PR pins the PR 6 head commit so CI can run the full suite against it.
 - Every full-page layout sets `data-theme="light"` on `<html>`. v0.2's `tokens.css` switches its variables, and the browser's `color-scheme`, to dark when the OS is dark and the page names no theme. Core's slate classes would stay light while native controls and scrollbars went dark. A test fails if a new layout forgets the attribute.
-- Expected visual change: none. Breakpoints are identical at the default text size (v0.2 states them in `em`), the theme variables are unused, and the fonts are unchanged.
+- Expected visual change: the shared components take the v0.2 look everywhere Core uses them. Primary buttons turn ink instead of purple, cards, badges and alerts move to the token colours and radii, inputs grow to 40px with 16px text on phones, `confirm-modal` becomes a native dialog that starts on Cancel (`openConfirmModal(id)` still works), and error toasts stay until dismissed. Raw-class views around them stay as they are, so pages will mix both looks until stage 3. Breakpoints are identical at the default text size (v0.2 states them in `em`).
+- Before merging: screenshot the main pages (dashboard, site overview, environment, deployments, backups, admin, sign-in) in light at desktop and phone widths and compare them with `main`. `tests/Feature/LifnaUiComponentsTest.php` asserts the v0.2 classes.
 
 ## Stage 2: base styles and the brand
 
