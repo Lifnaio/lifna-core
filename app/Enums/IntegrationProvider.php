@@ -57,6 +57,14 @@ enum IntegrationProvider: string
         };
     }
 
+    public function isAvailable(): bool
+    {
+        return match ($this) {
+            self::Logzio => true,
+            self::NewRelic => (bool) config('lifna.integrations.new_relic'),
+        };
+    }
+
     /**
      * @return list<self>
      */
