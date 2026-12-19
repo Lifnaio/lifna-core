@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "75007d0a1b7f9ac7d694ec121b65b64e",
+    "content-hash": "406b33a9ca267c352f3c41fbb0810f84",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -2485,23 +2485,22 @@
         },
         {
             "name": "lifnaio/lifna-ui",
-            "version": "dev-main",
+            "version": "dev-claude/project-thread-d25dnf",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Lifnaio/lifna-ui.git",
-                "reference": "22866920644d43ff501c786b3747b49a83e6cd1c"
+                "reference": "94dd39391c079d21dabba5ee1118cf7b9934948c"
             },
             "require": {
-                "illuminate/support": "^11.0|^12.0",
-                "illuminate/view": "^11.0|^12.0",
+                "illuminate/support": "^11.0|^12.0|^13.0",
+                "illuminate/view": "^11.0|^12.0|^13.0",
                 "php": "^8.3"
             },
             "require-dev": {
                 "laravel/pint": "^1.13",
-                "orchestra/testbench": "^9.0|^10.0",
-                "pestphp/pest": "^3.0"
+                "orchestra/testbench": "^9.0|^10.0|^11.0",
+                "pestphp/pest": "^3.0|^4.0"
             },
-            "default-branch": true,
             "type": "library",
             "extra": {
                 "laravel": {
@@ -2532,7 +2531,7 @@
                 "MIT"
             ],
             "description": "Lifna's shared Blade components",
-            "time": "2026-12-11T23:13:04+00:00"
+            "time": "2026-12-19T07:31:51+00:00"
         },
         {
             "name": "moneyphp/money",
