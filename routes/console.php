@@ -58,6 +58,13 @@ Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyFiveMinutes()-
 // Refresh tenant health so installed sites stop showing stale installer state.
 Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping()->onOneServer()->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
 
+// Better Stack alerts if these pings stop, which means the scheduler or every queue worker is down.
+Schedule::command('lifna:send-heartbeats')->everyMinute()->onOneServer();
+
+// Better Stack checks each live site; this keeps its monitors in step and turns down/up changes into owner emails.
+Schedule::command('lifna:check-uptime')->everyMinute()->withoutOverlapping()->onOneServer()
+    ->when(static fn (): bool => filled(config('lifna.uptime.betterstack_token')));
+
 // Customers' own scheduled jobs (Workers page); each run is queued so a slow one never delays the rest
 Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOverlapping();
 

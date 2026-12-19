@@ -319,6 +319,9 @@
                             <div class="flex items-center gap-4 text-sm font-bold text-slate-500">
                                 <a href="{{ route('docs.index') }}" class="hover:text-slate-950">Docs</a>
                                 <a href="{{ route('support.index') }}" class="hover:text-slate-950">Support</a>
+                                @if (config('lifna.uptime.status_page_url'))
+                                    <a href="{{ config('lifna.uptime.status_page_url') }}" target="_blank" rel="noopener" class="hover:text-slate-950">Status</a>
+                                @endif
                                 <a href="{{ route('account.show') }}"
                                     class="flex h-11 w-11 items-center justify-center rounded-full bg-purple-700 text-base font-extrabold text-white shadow-sm shadow-purple-900/20"
                                     aria-label="Account">
