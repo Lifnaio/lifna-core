@@ -13,6 +13,10 @@ use Throwable;
 
 class BunnyCdnService
 {
+    public const string FORWARDED_HOST_HEADER = 'X-Lifna-Host';
+
+    public const string FORWARDED_HOST_RULE = 'Lifna forwarded host';
+
     public function configured(): bool
     {
         return (bool) config('lifna.bunny.enabled') && filled(config('lifna.bunny.api_key'));
@@ -469,7 +473,10 @@ class BunnyCdnService
         $pullZone = $this->pullZone($site);
         $changed = $this->syncCookieForwarding($site, $pullZone);
         $changed = $this->maintainCachingDefaults($site, $pullZone) || $changed;
-        $changed = $this->syncOriginHostHeader($site, $pullZone, $canonicalHost) || $changed;
+        // A Pod only routes and holds a certificate for the environment's own hostname; the
+        // visitor's hostname reaches Drupal through the forwarded-host edge rule instead.
+        $originHostHeader = $site->runsOnPods() ? strtolower((string) parse_url($this->originUrl($site), PHP_URL_HOST)) : $canonicalHost;
+        $changed = $this->syncOriginHostHeader($site, $pullZone, $originHostHeader) || $changed;
 
         $existingRules = $this->edgeRulesFromPayload($pullZone);
         foreach ($existingRules as $rule) {
@@ -816,6 +823,23 @@ class BunnyCdnService
         ];
 
         return [
+            // The runner hands this to Drupal as X-Forwarded-Host, so a Pod reached on its own
+            // hostname still builds links and redirects for the domain the visitor used.
+            self::FORWARDED_HOST_RULE => [
+                'ActionType' => 6,
+                'ActionParameter1' => self::FORWARDED_HOST_HEADER,
+                'ActionParameter2' => '%{Url.Hostname}',
+                'ActionParameter3' => null,
+                'Triggers' => [
+                    ['Type' => 0, 'PatternMatches' => ['*://*/*'], 'PatternMatchingType' => 0, 'Parameter1' => null],
+                ],
+                'TriggerMatchingType' => 0,
+                'Description' => self::FORWARDED_HOST_RULE,
+                'Enabled' => true,
+                'OrderIndex' => 0,
+                'ReadOnly' => false,
+                'ExtraActions' => [],
+            ],
             'Lifna Drupal dynamic path cache bypass' => $this->edgeRule(
                 'Lifna Drupal dynamic path cache bypass',
                 1,
