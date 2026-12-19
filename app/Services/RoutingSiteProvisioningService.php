@@ -306,6 +306,11 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         return $this->resolver->for($env)->scrubGitCredentials($env, $recreate);
     }
 
+    public function connectRepository(Environment $env): array
+    {
+        return $this->resolver->for($env)->connectRepository($env);
+    }
+
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
         return $this->resolver->for($env)->refreshRunnerContainer($env, $recreate);

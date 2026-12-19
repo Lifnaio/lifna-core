@@ -227,6 +227,15 @@ abstract class SiteProvisioningService
     abstract public function scrubGitCredentials(Environment $env, bool $recreate = false): array;
 
     /**
+     * Makes an environment whose code never came from git track the site's
+     * newly connected remote. The current code is committed locally first and
+     * nothing is pushed; `branches` lists the branches the remote already has.
+     *
+     * @return array{success: bool, output: string, branches: list<string>}
+     */
+    abstract public function connectRepository(Environment $env): array;
+
+    /**
      * Compare an env's running container with the current runner image tag. A
      * rebuilt image only reaches a tenant once its container is recreated.
      *

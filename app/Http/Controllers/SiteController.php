@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\ProvisionSiteJob;
 use App\Jobs\RefreshDrupalInstallStateJob;
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
@@ -20,6 +21,7 @@ use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\PodPlacementService;
+use App\Services\RepositoryConnectionService;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteProvisioningService;
 use App\Services\WorkspaceBillingService;
@@ -314,7 +316,7 @@ class SiteController extends Controller
         ]);
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview)
+    public function settings(string $slug, EnvVariableOverview $overview, RepositoryConnectionService $connections)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -333,7 +335,46 @@ class SiteController extends Controller
             ],
             'phpVersions' => $site->phpVersionChoices(),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
+            'repository' => $this->repositoryCard($site, $connections),
         ]);
+    }
+
+    /**
+     * @return array{connecting: ?Action, refusal: ?string, last_failure: mixed, choices: array<mixed>, error: ?string, install_url: ?string}
+     */
+    private function repositoryCard(Site $site, RepositoryConnectionService $connections): array
+    {
+        $user = $this->signedInUser(request());
+        $connecting = $connections->inProgress($site);
+        $refusal = $connecting instanceof Action ? null : $connections->refusal($site);
+        $choices = [];
+        $error = null;
+
+        $lastAttempt = blank($site->git_remote_url) && ! $connecting instanceof Action
+            ? Action::query()
+                ->where('site_id', $site->id)
+                ->where('type', RepositoryConnectionService::ACTION_TYPE)
+                ->where('created_at', '>=', now()->subDay())
+                ->latest('id')
+                ->first()
+            : null;
+
+        if ($refusal === null && ! $connecting instanceof Action && $user->hasGithubConnection()) {
+            try {
+                $choices = $this->github->repositories($user);
+            } catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+        }
+
+        return [
+            'connecting' => $connecting,
+            'refusal' => $refusal,
+            'last_failure' => $lastAttempt?->status === 'failed' ? $lastAttempt->message : null,
+            'choices' => $choices,
+            'error' => $error,
+            'install_url' => $this->github->installUrl(),
+        ];
     }
 
     public function updateName(Request $request, string $slug): RedirectResponse

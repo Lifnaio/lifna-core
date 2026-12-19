@@ -49,6 +49,12 @@
             ['id' => 'email', 'label' => 'Outgoing email', 'icon' => 'lucide:mail', 'hint' => $emailSummary],
         ],
         'Build and runtime' => [
+            [
+                'id' => 'repository',
+                'label' => 'Repository',
+                'icon' => 'lucide:git-branch',
+                'hint' => filled($site->git_remote_url) ? 'GitHub' : ($repository['connecting'] ? 'Connecting' : 'None'),
+            ],
             ['id' => 'runtime', 'label' => 'Runtime', 'icon' => 'lucide:cpu', 'hint' => 'PHP ' . $site->php_version],
             [
                 'id' => 'variables',
@@ -785,6 +791,8 @@
 
             <section class="space-y-4" aria-labelledby="settings-group-runtime">
                 <h2 id="settings-group-runtime" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Build and runtime</h2>
+
+                @include('sites.partials.repository-card', ['site' => $site, 'repository' => $repository])
 
                 <x-card id="runtime" class="scroll-mt-6" title="Runtime and database"
                     subtitle="Site-wide stack used by every environment. Changing PHP restarts provisioned environments.">

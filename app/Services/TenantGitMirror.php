@@ -95,6 +95,61 @@ class TenantGitMirror
     }
 
     /**
+     * Turns a checkout that was never git-backed into a repository tracking the
+     * site's remote. The current code is committed first, on the environment's
+     * branch and on lifna/before-repository, so a later reset to the remote can't
+     * lose it.
+     *
+     * @return array{success: bool, output: string, exit_code: int, branches: list<string>}
+     */
+    public function attach(Environment $env, string $tenantVolume, string $image, string $branch): array
+    {
+        return $this->locked($env, function () use ($env, $tenantVolume, $image, $branch): array {
+            $remote = $this->remoteFetch($env, $image, $tenantVolume);
+            if (! $remote['success']) {
+                return $this->withoutBranches($remote);
+            }
+
+            $init = $this->run([
+                ...$this->helperRun(),
+                '-e', 'LIFNA_BRANCH=' . $branch,
+                '-e', 'LIFNA_ORIGIN=' . static::remoteUrl($this->siteOf($env)),
+                '-v', $tenantVolume . ':' . self::CHECKOUT_PATH,
+                '-w', self::CHECKOUT_PATH,
+                '--entrypoint', 'sh',
+                $image,
+                '-c', $this->attachScript(),
+            ]);
+            if (! $init['success']) {
+                return $this->withoutBranches($init);
+            }
+
+            $sync = $this->syncCheckoutFromMirror($env, $tenantVolume, $image, prune: true);
+            if (! $sync['success']) {
+                return $this->withoutBranches($sync);
+            }
+
+            $heads = $this->run([
+                ...$this->helperRun(),
+                '-v', $this->volumeFor($tenantVolume) . ':' . self::MIRROR_PATH . ':ro',
+                '--entrypoint', 'git',
+                $image,
+                '-C', self::MIRROR_PATH,
+                'for-each-ref', '--format=%(refname:short)', 'refs/heads/',
+            ]);
+
+            return [
+                'success' => $heads['success'],
+                'output' => trim($init['output'] . "\n" . $heads['output']),
+                'exit_code' => $heads['exit_code'],
+                'branches' => $heads['success']
+                    ? array_values(array_filter(array_map(trim(...), explode("\n", $heads['output']))))
+                    : [],
+            ];
+        });
+    }
+
+    /**
      * Populates the mirror before a container's first boot so the entrypoint can
      * clone from it without credentials.
      *
@@ -252,6 +307,48 @@ class TenantGitMirror
     }
 
     /**
+     * @param  array{success: bool, output: string, exit_code: int}  $result
+     * @return array{success: bool, output: string, exit_code: int, branches: list<string>}
+     */
+    private function withoutBranches(array $result): array
+    {
+        return [...$result, 'branches' => []];
+    }
+
+    private function attachScript(): string
+    {
+        // Dependencies, uploads, the SQLite database and settings files holding
+        // the hash salt or credentials must never reach the customer's repository.
+        $ignored = [
+            '/vendor/', '/web/core/', '/web/modules/contrib/', '/web/themes/contrib/', '/web/profiles/contrib/',
+            '/web/libraries/', '**/sites/*/files/', '**/sites/*/settings.php', '**/sites/*/settings.local.php',
+            '**/sites/*/lifna.settings.php', '/db/', '/private/', '/.lifna-install-pending',
+        ];
+        $patterns = implode(' ', array_map(escapeshellarg(...), $ignored));
+
+        return <<<SH
+set -e
+if [ ! -d .git ]; then
+    git init -q
+    git symbolic-ref HEAD "refs/heads/\$LIFNA_BRANCH"
+fi
+git remote remove origin >/dev/null 2>&1 || true
+git remote add origin "\$LIFNA_ORIGIN"
+touch .gitignore
+for pattern in {$patterns}; do
+    grep -qxF "\$pattern" .gitignore || printf '%s\\n' "\$pattern" >> .gitignore
+done
+git add -A
+if ! git diff --cached --quiet; then
+    git -c user.name=Lifna -c user.email=noreply@lifna.io commit -q -m "Site code before connecting this repository"
+fi
+if git rev-parse --verify -q HEAD >/dev/null; then
+    git branch -f lifna/before-repository HEAD
+fi
+SH;
+    }
+
+    /**
      * @return list<string>
      */
     private function helperRun(): array
@@ -286,8 +383,10 @@ class TenantGitMirror
     }
 
     /**
-     * @param  callable(): array{success: bool, output: string, exit_code: int}  $callback
-     * @return array{success: bool, output: string, exit_code: int}
+     * @template TResult of array{success: bool, output: string, exit_code: int}
+     *
+     * @param  callable(): TResult  $callback
+     * @return TResult
      */
     private function locked(Environment $env, callable $callback): array
     {
