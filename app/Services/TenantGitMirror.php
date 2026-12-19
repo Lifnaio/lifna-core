@@ -315,7 +315,7 @@ class TenantGitMirror
             '/web/libraries/', '**/sites/*/files/', '**/sites/*/settings.php', '**/sites/*/settings.local.php',
             '**/sites/*/lifna.settings.php', '/db/', '/private/', '/.lifna-install-pending',
         ];
-        $patterns = implode(' ', array_map('escapeshellarg', $ignored));
+        $patterns = implode(' ', array_map(escapeshellarg(...), $ignored));
 
         return <<<SH
 set -e
