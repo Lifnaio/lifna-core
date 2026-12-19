@@ -79,7 +79,7 @@
                 'id' => 'logs',
                 'label' => 'Log shipping',
                 'icon' => 'lucide:scroll-text',
-                'hint' => \App\Enums\IntegrationProvider::NewRelic->isAvailable() && $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::Logzio)
+                'hint' => $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::Logzio)
                     ? 'Logz.io'
                     : 'Off',
             ],
@@ -87,11 +87,13 @@
                 'id' => 'performance',
                 'label' => 'Performance',
                 'icon' => 'lucide:gauge',
-                'hint' => \App\Enums\IntegrationProvider::NewRelic->isAvailable() && $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::NewRelic)
-                    ? 'New Relic'
-                    : (config('lifna.performance.enabled')
-                        ? 'Built in'
-                        : 'Off'),
+                'hint' =>
+                    \App\Enums\IntegrationProvider::NewRelic->isAvailable() &&
+                    $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::NewRelic)
+                        ? 'New Relic'
+                        : (config('lifna.performance.enabled')
+                            ? 'Built in'
+                            : 'Off'),
             ],
         ],
         'Security and access' => [
