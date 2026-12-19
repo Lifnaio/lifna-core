@@ -28,8 +28,39 @@ class PodAgentUpgradeService
 
     public function __construct(private readonly PodJobService $jobs) {}
 
-    /** The release Pods should run, with "latest" resolved to its tag; null when it can't be found. */
+    /** The release Pods should run, with "latest" resolved to its tag and never below the minimum; null when it can't be found. */
     public function targetVersion(): ?string
+    {
+        $target = $this->configuredVersion();
+        $minimum = $this->minimumVersion();
+        if ($target !== null && $minimum !== null && version_compare(ltrim($minimum, 'v'), ltrim($target, 'v'), '>')) {
+            return $minimum;
+        }
+
+        return $target;
+    }
+
+    /** The oldest agent this Core works with, when one is set. */
+    public function minimumVersion(): ?string
+    {
+        $minimum = (string) config('lifna.pod.agent_minimum_version');
+
+        return preg_match(self::TAG, $minimum) === 1 ? $minimum : null;
+    }
+
+    /** Why the target isn't LIFNA_POD_AGENT_VERSION as set, when a pin is older than the minimum. */
+    public function pinWarning(): ?string
+    {
+        $configured = config()->string('lifna.pod.agent_version');
+        $target = $this->targetVersion();
+        if ($configured === 'latest' || $target === null || $target === $configured) {
+            return null;
+        }
+
+        return "LIFNA_POD_AGENT_VERSION is {$configured}, older than {$target}, which runner rollouts need. Using {$target}; set it to latest or {$target} or newer.";
+    }
+
+    private function configuredVersion(): ?string
     {
         $configured = config()->string('lifna.pod.agent_version');
         if ($configured !== 'latest') {
@@ -131,7 +162,14 @@ class PodAgentUpgradeService
         }
         $result['target'] = $target;
 
-        foreach ($this->behind($target) as $server) {
+        $behind = $this->behind($target);
+        if ($onlySlug !== null && ! $behind->contains('slug', $onlySlug)) {
+            $result['skipped'][$onlySlug] = $this->whyNotBehind($onlySlug, $target);
+
+            return $result;
+        }
+
+        foreach ($behind as $server) {
             if ($onlySlug !== null && $server->slug !== $onlySlug) {
                 continue;
             }
@@ -201,6 +239,23 @@ class PodAgentUpgradeService
             ->whereIn('status', ['queued', ...PodJob::ACTIVE])
             ->get()
             ->keyBy('server_id');
+    }
+
+    /** Why a named Pod isn't among those due an upgrade, so the operator isn't told every Pod is current. */
+    private function whyNotBehind(string $slug, string $target): string
+    {
+        $server = Server::where('slug', $slug)->first();
+        $version = $server instanceof Server ? (string) $server->pod_version : '';
+
+        return match (true) {
+            ! $server instanceof Server => 'No such Pod.',
+            $server->provider === 'local' => 'This is the control plane host, not a Pod.',
+            $server->revoked_at !== null => 'Revoked.',
+            ! in_array($server->status, ['active', 'degraded'], true) => "It is {$server->status}; upgrades go only to Pods that are checking in.",
+            $server->pod_public_key === null => 'It has not enrolled yet.',
+            $version === '' || str_contains($version, '-dev') => 'It runs a development build (' . ($version !== '' ? $version : 'unknown version') . '), which is left alone.',
+            default => 'Already on v' . ltrim($version, 'v') . "; the target is {$target}.",
+        };
     }
 
     private function blocker(Server $server, string $target, bool $force): ?string
