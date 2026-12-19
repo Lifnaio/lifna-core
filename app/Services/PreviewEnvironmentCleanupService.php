@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Removes a branch's test environment once the pull request for that branch
- * is merged, so finished work doesn't keep using a test slot and a container.
+ * is merged or closed, so finished work doesn't keep using a test slot and a container.
  */
 class PreviewEnvironmentCleanupService
 {
@@ -20,13 +20,13 @@ class PreviewEnvironmentCleanupService
     ) {}
 
     /**
-     * Test environments that a merge of $branch finishes. The site's default
+     * Test environments that merging or closing $branch's pull request finishes. The site's default
      * and develop branches are long-lived, so a release PR from them never
      * removes their environment.
      *
      * @return Collection<int, Environment>
      */
-    public function environmentsForMergedBranch(Site $site, string $branch): Collection
+    public function environmentsForClosedBranch(Site $site, string $branch): Collection
     {
         if ($branch === '' || $this->isLongLivedBranch($site, $branch)) {
             return collect();
@@ -40,15 +40,15 @@ class PreviewEnvironmentCleanupService
             ->get();
     }
 
-    public function queueForMergedPullRequest(Site $site, string $branch, int $number, ?Carbon $mergedAt = null): int
+    public function queueForClosedPullRequest(Site $site, string $branch, int $number, ?Carbon $closedAt = null, bool $merged = true): int
     {
         $queued = 0;
-        foreach ($this->environmentsForMergedBranch($site, $branch) as $env) {
-            // A test site created after the merge belongs to new work on a reused branch name.
-            if ($mergedAt instanceof Carbon && $env->created_at !== null && $env->created_at->gt($mergedAt)) {
+        foreach ($this->environmentsForClosedBranch($site, $branch) as $env) {
+            // A test site created after the pull request closed belongs to new work on a reused branch name.
+            if ($closedAt instanceof Carbon && $env->created_at !== null && $env->created_at->gt($closedAt)) {
                 continue;
             }
-            DeletePreviewEnvironmentJob::dispatch($env->id, $number)->onQueue('provisioning');
+            DeletePreviewEnvironmentJob::dispatch($env->id, $number, $merged)->onQueue('provisioning');
             $queued++;
         }
 
@@ -56,23 +56,25 @@ class PreviewEnvironmentCleanupService
     }
 
     /**
-     * The merged pull request that finished $env's branch, given GitHub's pull
-     * requests for that branch. An open one means work on the branch continues.
+     * The merged or closed pull request that finished $env's branch, given GitHub's
+     * pull requests for that branch. An open one means work on the branch continues.
      *
-     * @param  list<array{number: int, state: string, merged_at: ?string}>  $pulls
+     * @param  list<array{number: int, state: string, merged_at: ?string, closed_at?: ?string}>  $pulls
+     * @return array{number: int, merged: bool}|null
      */
-    public function mergedPullRequestFor(Environment $env, array $pulls): ?int
+    public function closedPullRequestFor(Environment $env, array $pulls): ?array
     {
         if (collect($pulls)->contains(fn (array $pull): bool => $pull['state'] === 'open')) {
             return null;
         }
 
         foreach ($pulls as $pull) {
-            if ($pull['merged_at'] === null) {
+            $endedAt = $pull['merged_at'] ?? $pull['closed_at'] ?? null;
+            if ($endedAt === null) {
                 continue;
             }
-            if ($env->created_at === null || Carbon::parse($pull['merged_at'])->gte($env->created_at)) {
-                return $pull['number'];
+            if ($env->created_at === null || Carbon::parse($endedAt)->gte($env->created_at)) {
+                return ['number' => $pull['number'], 'merged' => $pull['merged_at'] !== null];
             }
         }
 
@@ -85,7 +87,7 @@ class PreviewEnvironmentCleanupService
     }
 
     /** Returns false while the environment is busy, so the caller can retry later. */
-    public function remove(Environment $env, int $pullRequestNumber): bool
+    public function remove(Environment $env, int $pullRequestNumber, bool $merged = true): bool
     {
         $site = $env->site;
         if (! $env->isPreview() || $env->trashed() || ! $site instanceof Site) {
@@ -95,12 +97,13 @@ class PreviewEnvironmentCleanupService
             return false;
         }
 
+        $outcome = $merged ? 'merged' : 'closed';
         $action = $this->recorder->start(
             'environment_delete',
             $site,
             $env,
             null,
-            "Deleting test environment {$env->name}: pull request #{$pullRequestNumber} was merged",
+            "Deleting test environment {$env->name}: pull request #{$pullRequestNumber} was {$outcome}",
         );
         $action->update(['metadata' => ['pull_request_number' => $pullRequestNumber, 'branch' => $env->branch]]);
 
@@ -112,7 +115,7 @@ class PreviewEnvironmentCleanupService
             throw $e;
         }
 
-        $action->succeed("Test environment {$env->name} deleted after pull request #{$pullRequestNumber} was merged.");
+        $action->succeed("Test environment {$env->name} deleted after pull request #{$pullRequestNumber} was {$outcome}.");
 
         return true;
     }

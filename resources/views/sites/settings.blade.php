@@ -73,6 +73,7 @@
                         ->implode(', ') ?:
                     'None',
             ],
+            ['id' => 'previews', 'label' => 'Previews', 'icon' => 'lucide:timer', 'hint' => $site->previewAutoStopLabel()],
         ],
         'Monitoring' => [
             [
@@ -1028,6 +1029,28 @@
                     <p class="mt-3 text-xs text-slate-500">Extra storage and higher plan limits are on the <a
                             href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-purple-700 hover:text-purple-900">Usage page</a>.
                     </p>
+                </x-card>
+                <x-card id="previews" class="scroll-mt-6" title="Previews"
+                    subtitle="Branch previews stop on their own so they don't keep running when nobody is testing.">
+                    <form method="POST" action="{{ route('sites.previews.save', $site->slug) }}" class="space-y-4">
+                        @csrf
+                        <label class="block text-sm">
+                            <span class="block font-medium text-slate-900">Stop previews after</span>
+                            <select name="preview_auto_stop_minutes"
+                                class="mt-1 block w-full max-w-xs rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                @foreach (\App\Models\Site::PREVIEW_AUTO_STOP_OPTIONS as $minutes => $label)
+                                    <option value="{{ $minutes }}" @selected((int) old('preview_auto_stop_minutes', $site->preview_auto_stop_minutes) === $minutes)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <span class="block text-xs leading-5 text-slate-500 mt-1">Counted from when a preview starts. A stopped preview keeps its data, and
+                                you
+                                can start it again from its environment page. Previews are removed when their pull request is merged or closed.</span>
+                        </label>
+                        @error('preview_auto_stop_minutes')
+                            <p class="text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                        <x-button variant="primary" size="sm" icon="lucide:save">Save preview setting</x-button>
+                    </form>
                 </x-card>
             </section>
 

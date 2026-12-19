@@ -352,6 +352,20 @@ class SiteController extends Controller
         return back()->with('success', 'Site name saved.');
     }
 
+    public function updatePreviewSettings(Request $request, string $slug): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $validated = $request->validate([
+            'preview_auto_stop_minutes' => ['required', 'integer', Rule::in(array_keys(Site::PREVIEW_AUTO_STOP_OPTIONS))],
+        ]);
+
+        $site->update(['preview_auto_stop_minutes' => (int) $validated['preview_auto_stop_minutes']]);
+
+        return back()->with('success', 'Previews now ' . ($site->preview_auto_stop_minutes > 0 ? 'stop after ' . $site->previewAutoStopLabel() . '.' : 'keep running until you stop or remove them.'));
+    }
+
     public function addDomain(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);

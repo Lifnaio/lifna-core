@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Jobs\ReportPreviewStatusJob;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,7 +21,7 @@ class Environment extends Model
     public const string DEFAULT_DEPLOY_COMMANDS = "drush updb -y\ndrush cim -y\ndrush cr";
 
     protected $fillable = [
-        'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
+        'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status', 'started_at',
         'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
         'env_vars', 'pending_env_vars', 'env_vars_inheritable', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands', 'inherit_commands',
         'last_deploy_at', 'last_health_check_at', 'drupal_installed_at',
@@ -59,6 +60,7 @@ class Environment extends Model
             'env_vars_inheritable' => 'boolean',
             'health_ok' => 'boolean',
             'custom_domain_verified' => 'boolean',
+            'started_at' => 'datetime',
             'last_deploy_at' => 'datetime',
             'runtime_versions' => 'array',
             'runtime_versions_checked_at' => 'datetime',
@@ -283,6 +285,20 @@ class Environment extends Model
     public function isPreview(): bool
     {
         return $this->type === 'preview';
+    }
+
+    /** When a running preview will be stopped to free its resources, or null if it won't be. */
+    public function autoStopsAt(): ?CarbonInterface
+    {
+        $site = $this->site;
+        $minutes = $site instanceof Site ? $site->preview_auto_stop_minutes : 0;
+        if (! $this->isPreview() || $this->status !== 'active' || $minutes <= 0) {
+            return null;
+        }
+
+        $since = $this->started_at ?? $this->created_at;
+
+        return $since instanceof CarbonInterface ? $since->copy()->addMinutes($minutes) : null;
     }
 
     public function getEnvVarsDecrypted(): array

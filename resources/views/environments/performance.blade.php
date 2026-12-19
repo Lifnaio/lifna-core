@@ -13,6 +13,11 @@
                 ['label' => 'Performance'],
             ]">
             <x-slot:actions>
+                @can('update', $site)
+                    @if ($pilotLink = app(\App\Services\PilotApi\PilotLinks::class)->analysePerformance($env, $hours))
+                        <x-button variant="secondary" icon="lucide:sparkles" :href="$pilotLink" target="_blank" rel="noopener">Analyse with Pilot</x-button>
+                    @endif
+                @endcan
                 @if ($newRelic)
                     <x-button variant="secondary" icon="lucide:external-link" href="https://one.newrelic.com/nr1-core?filters=%28domain%20%3D%20%27APM%27%29"
                         target="_blank" rel="noopener">Open New Relic</x-button>

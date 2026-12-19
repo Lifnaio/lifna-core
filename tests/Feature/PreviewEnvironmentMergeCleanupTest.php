@@ -93,11 +93,35 @@ test('the delete job waits while the test environment is deploying', function ()
         ->and($env->refresh()->trashed())->toBeFalse();
 });
 
-test('closing a pull request without merging keeps the test environment', function (): void {
+test('closing a pull request without merging also removes its test environment', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $env = previewEnvironment($site);
+    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['merged' => false, 'merged_at' => null, 'closed_at' => now()->toIso8601String()]]);
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['queued' => 1]);
+
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $env->id && ! $job->merged);
+});
+
+test('the delete job says when a pull request was closed without merging', function (): void {
+    $site = previewSite();
+    $env = previewEnvironment($site);
+
+    (new DeletePreviewEnvironmentJob($env->id, 42, false))->handle(app(PreviewEnvironmentCleanupService::class));
+
+    expect($env->refresh()->trashed())->toBeTrue()
+        ->and(Action::where('environment_id', $env->id)->where('type', 'environment_delete')->value('message'))
+        ->toBe('Test environment feature-search deleted after pull request #42 was closed.');
+});
+
+test('reopening or editing a pull request leaves the test environment alone', function (): void {
     Queue::fake();
     $site = previewSite();
     previewEnvironment($site);
-    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['merged' => false, 'merged_at' => null]]);
+    $payload = mergedPullRequestPayload(overrides: ['action' => 'edited', 'pull_request' => ['merged' => false, 'merged_at' => null]]);
 
     $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
         ->assertOk()
@@ -191,15 +215,18 @@ test('the sweep deletes test environments whose merge webhook was missed', funct
             ['number' => 8, 'state' => 'closed', 'merged_at' => now()->subDay()->toIso8601String()],
         ],
         'feature-reused' => [['number' => 3, 'state' => 'closed', 'merged_at' => now()->subDays(30)->toIso8601String()]],
+        'feature-abandoned' => [['number' => 11, 'state' => 'closed', 'merged_at' => null, 'closed_at' => now()->subHours(2)->toIso8601String()]],
         default => [],
     });
     app()->instance(GitHubService::class, $github);
+    $abandoned = previewEnvironment($site, 'feature-abandoned', ['created_at' => now()->subDays(2)]);
 
     $this->artisan('lifna:cleanup-merged-previews')
-        ->expectsOutput('Queued deletion of 1 test environment(s).')
+        ->expectsOutput('Queued deletion of 2 test environment(s).')
         ->assertSuccessful();
 
-    Queue::assertPushed(DeletePreviewEnvironmentJob::class, 1);
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, 2);
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $abandoned->id && $job->pullRequestNumber === 11 && ! $job->merged);
     Queue::assertPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $merged->id && $job->pullRequestNumber === 7);
     expect($open->refresh()->trashed())->toBeFalse()
         ->and($reused->refresh()->trashed())->toBeFalse();
@@ -232,7 +259,7 @@ test('pull requests for a branch are read from the site repository', function ()
     ]);
 
     expect(app(GitHubService::class)->pullRequestsForBranch($site, 'feature-search'))
-        ->toBe([['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z', 'head_sha' => null]]);
+        ->toBe([['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z', 'closed_at' => null, 'head_sha' => null]]);
 
     Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'head=acme%3Afeature-search')
         && str_contains((string) $request->url(), 'state=all'));
