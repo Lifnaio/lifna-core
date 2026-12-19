@@ -43,7 +43,7 @@ class RepositoryConnectionService
             return 'A repository is already being connected to this site.';
         }
 
-        $onPod = $site->environments->contains(fn (Environment $env): bool => ! ($env->server ?? Server::local())->isLocal());
+        $onPod = Environment::query()->where('site_id', $site->id)->with('server')->get()->contains(fn (Environment $env): bool => ! ($env->server ?? Server::local())->isLocal());
         if ($site->hosting === 'dedicated' || $onPod) {
             return 'Connecting a repository is not available yet for sites on your own server.';
         }
@@ -124,7 +124,8 @@ class RepositoryConnectionService
 
         $site->forceFill([...$connect, 'git_token' => $token])->save();
 
-        $environments = $site->environments()
+        $environments = Environment::query()
+            ->where('site_id', $site->id)
             ->whereNotNull('server_path')
             ->get()
             ->sortBy(fn (Environment $env): string => ($env->isProduction() ? '0' : '1') . str_pad((string) $env->id, 10, '0', STR_PAD_LEFT))

@@ -373,7 +373,8 @@ class MockSiteProvisioningService extends SiteProvisioningService
 
     public function connectRepository(Environment $env): array
     {
-        Log::info("[MOCK] Connecting {$env->slug} to " . $env->site?->git_remote_url);
+        $site = $env->site;
+        Log::info("[MOCK] Connecting {$env->slug} to " . ($site instanceof Site ? $site->git_remote_url : 'nothing'));
 
         return ['success' => true, 'output' => '[MOCK] connected', 'branches' => []];
     }

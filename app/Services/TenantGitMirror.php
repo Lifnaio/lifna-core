@@ -107,7 +107,7 @@ class TenantGitMirror
         return $this->locked($env, function () use ($env, $tenantVolume, $image, $branch): array {
             $remote = $this->remoteFetch($env, $image, $tenantVolume);
             if (! $remote['success']) {
-                return $remote + ['branches' => []];
+                return $this->withoutBranches($remote);
             }
 
             $init = $this->run([
@@ -121,12 +121,12 @@ class TenantGitMirror
                 '-c', $this->attachScript(),
             ]);
             if (! $init['success']) {
-                return $init + ['branches' => []];
+                return $this->withoutBranches($init);
             }
 
             $sync = $this->syncCheckoutFromMirror($env, $tenantVolume, $image, prune: true);
             if (! $sync['success']) {
-                return $sync + ['branches' => []];
+                return $this->withoutBranches($sync);
             }
 
             $heads = $this->run([
@@ -304,6 +304,15 @@ class TenantGitMirror
             '-c', 'test -f ' . self::MIRROR_PATH . '/HEAD || git init --bare -q ' . self::MIRROR_PATH
                 . '; chown -R www-data:www-data ' . self::MIRROR_PATH,
         ]);
+    }
+
+    /**
+     * @param  array{success: bool, output: string, exit_code: int}  $result
+     * @return array{success: bool, output: string, exit_code: int, branches: list<string>}
+     */
+    private function withoutBranches(array $result): array
+    {
+        return [...$result, 'branches' => []];
     }
 
     private function attachScript(): string
