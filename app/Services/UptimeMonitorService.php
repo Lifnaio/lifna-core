@@ -8,12 +8,14 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Notifications\SiteDownNotification;
+use Carbon\Carbon;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
+use UnexpectedValueException;
 
 /**
  * Keeps one Better Stack monitor per live production environment and turns its up/down changes into owner emails.
@@ -150,7 +152,7 @@ class UptimeMonitorService
         $owner->notify(new SiteDownNotification(
             $env,
             recovered: $status === self::UP,
-            downSince: $status === self::UP ? $downSince : null,
+            downSince: $status === self::UP ? Carbon::make($downSince) : null,
         ));
 
         return 1;
@@ -185,8 +187,8 @@ class UptimeMonitorService
 
             return [
                 'availability' => (float) $attributes['availability'],
-                'downtime_seconds' => (int) ($attributes['total_downtime'] ?? 0),
-                'incidents' => (int) ($attributes['number_of_incidents'] ?? 0),
+                'downtime_seconds' => is_numeric($attributes['total_downtime'] ?? null) ? (int) $attributes['total_downtime'] : 0,
+                'incidents' => is_numeric($attributes['number_of_incidents'] ?? null) ? (int) $attributes['number_of_incidents'] : 0,
             ];
         });
     }
@@ -220,8 +222,11 @@ class UptimeMonitorService
             'check_frequency' => self::CHECK_SECONDS,
             'confirmation_period' => self::CONFIRMATION_SECONDS,
             'ssl_expiration' => self::SSL_WARNING_DAYS,
-            'monitor_group_id' => filled($groupId) ? (string) $groupId : null,
+            'monitor_group_id' => is_scalar($groupId) && $groupId !== '' ? (string) $groupId : null,
         ], fn (string|int|null $value): bool => $value !== null))->throw()->json('data.id');
+        if (! is_scalar($id)) {
+            throw new UnexpectedValueException('Better Stack did not return a monitor id.');
+        }
 
         $env->forceFill([
             'uptime_monitor_id' => (string) $id,
@@ -250,8 +255,10 @@ class UptimeMonitorService
         do {
             $response = $this->client()->get('monitors', ['page' => $page, 'per_page' => 250])->throw();
             foreach ((array) $response->json('data', []) as $monitor) {
-                if (is_array($monitor) && isset($monitor['id'])) {
-                    $statuses[(string) $monitor['id']] = (string) ($monitor['attributes']['status'] ?? '');
+                $id = is_array($monitor) ? ($monitor['id'] ?? null) : null;
+                $status = is_array($monitor) && is_array($monitor['attributes'] ?? null) ? ($monitor['attributes']['status'] ?? null) : null;
+                if (is_scalar($id) && is_string($status)) {
+                    $statuses[(string) $id] = $status;
                 }
             }
             $page++;
@@ -263,7 +270,7 @@ class UptimeMonitorService
     private function client(): PendingRequest
     {
         return Http::baseUrl(self::API_URL)
-            ->withToken((string) config('lifna.uptime.betterstack_token'))
+            ->withToken(config()->string('lifna.uptime.betterstack_token', ''))
             ->acceptJson()
             ->timeout(15);
     }

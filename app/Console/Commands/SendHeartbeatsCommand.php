@@ -18,18 +18,18 @@ class SendHeartbeatsCommand extends Command
     public function handle(): int
     {
         $scheduler = config('lifna.uptime.scheduler_heartbeat_url');
-        if (filled($scheduler)) {
+        if (is_string($scheduler) && $scheduler !== '') {
             try {
-                Http::timeout(10)->get((string) $scheduler);
+                Http::timeout(10)->get($scheduler);
             } catch (Throwable $e) {
                 $this->warn('Scheduler heartbeat failed: ' . $e->getMessage());
             }
         }
 
         $queue = config('lifna.uptime.queue_heartbeat_url');
-        if (filled($queue)) {
+        if (is_string($queue) && $queue !== '') {
             // Sent from a job rather than here, so the ping only arrives if a worker actually picks work up.
-            PingHeartbeatJob::dispatch((string) $queue);
+            PingHeartbeatJob::dispatch($queue);
         }
 
         return self::SUCCESS;
