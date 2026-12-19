@@ -69,6 +69,8 @@ class WorkspaceBillingService
             'payment_method_types' => ['card'],
             'success_url' => $successUrl . (str_contains($successUrl, '?') ? '&' : '?') . 'session_id={CHECKOUT_SESSION_ID}',
             'cancel_url' => $cancelUrl,
+            // Stripe's Managed Payments, on by default for new accounts, rejects setup mode.
+            'managed_payments' => ['enabled' => false],
         ])->url);
     }
 
