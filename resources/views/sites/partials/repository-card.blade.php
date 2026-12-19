@@ -5,8 +5,7 @@
     $productionBranch = $site->environments->firstWhere('type', 'production')?->branch ?: $site->git_default_branch;
     $connecting = $repository['connecting'];
 @endphp
-<x-card id="repository" class="scroll-mt-6" title="Repository"
-    subtitle="The Git repository this site deploys from.">
+<x-card id="repository" class="scroll-mt-6" title="Repository" subtitle="The Git repository this site deploys from.">
     @if ($connectedRepository)
         <dl class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm">
             <div class="flex items-center justify-between gap-4 px-4 py-3">
@@ -101,8 +100,7 @@
                 <div class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <p class="text-sm text-slate-600">Connect your GitHub account to choose a repository.</p>
                     @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-                        <x-button :href="route('github.connect', ['return_to' => 'sites.settings', 'site' => $site->slug])" variant="secondary"
-                            icon="lucide:github" class="whitespace-nowrap">
+                        <x-button :href="route('github.connect', ['return_to' => 'sites.settings', 'site' => $site->slug])" variant="secondary" icon="lucide:github" class="whitespace-nowrap">
                             Connect GitHub
                         </x-button>
                     @else
