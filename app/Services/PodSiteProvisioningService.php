@@ -646,6 +646,11 @@ class PodSiteProvisioningService extends SiteProvisioningService
         return $this->runComposerInstall($target);
     }
 
+    public function connectRepository(Environment $env): array
+    {
+        return ['success' => false, 'output' => 'Connecting a repository is not available yet for sites on your own server.', 'branches' => []];
+    }
+
     public function scrubGitCredentials(Environment $env, bool $recreate = false): array
     {
         // Pods clone from the read-only mirror, so no credential ever reaches the container.

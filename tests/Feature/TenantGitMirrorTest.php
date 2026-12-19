@@ -291,3 +291,97 @@ test('scrub command lists git environments and succeeds when nothing is exposed'
         ->expectsOutputToContain("{$site->slug}/main: clean.")
         ->assertSuccessful();
 });
+
+/**
+ * A site created from a starter whose checkout has never been a git repository,
+ * now pointed at an origin that is either empty or already has code.
+ */
+function starterSiteWithCheckout(string $root, bool $originHasCode): array
+{
+    $origin = $root . '/origin.git';
+    hostGit($root, 'init', '-q', '--bare', '-b', 'main', $origin);
+    $upstream = null;
+    if ($originHasCode) {
+        $seed = $root . '/seed';
+        hostGit($root, 'clone', '-q', $origin, $seed);
+        file_put_contents($seed . '/composer.json', '{"name": "acme/upstream"}');
+        hostGit($seed, 'add', 'composer.json');
+        hostGit($seed, 'commit', '-q', '-m', 'Upstream');
+        hostGit($seed, 'push', '-q', 'origin', 'HEAD:main');
+        $upstream = hostGit($seed, 'rev-parse', 'HEAD');
+    }
+
+    $user = User::factory()->create();
+    $user->github_token = 'gho_secret_token';
+    $user->save();
+
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'starter',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'file://' . $origin,
+        'git_default_branch' => 'main',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'branch' => 'main',
+        'server_path' => 'lifna-starter-main-' . $site->id . '-data',
+    ]);
+
+    $checkout = $root . '/volumes/' . $env->server_path;
+    foreach ([
+        'composer.json' => '{"name": "acme/starter"}',
+        'web/modules/custom/acme/acme.module' => '<?php',
+        'vendor/autoload.php' => '<?php',
+        'web/core/index.php' => '<?php',
+        'web/sites/default/settings.php' => '<?php $settings["hash_salt"] = "secret";',
+        'web/sites/default/lifna.settings.php' => '<?php',
+        'web/sites/default/files/logo.png' => 'png',
+        'db/drupal.sqlite' => 'sqlite',
+    ] as $path => $contents) {
+        File::ensureDirectoryExists(dirname($checkout . '/' . $path));
+        file_put_contents($checkout . '/' . $path, $contents);
+    }
+
+    return [$site, $env, $origin, $checkout, $upstream];
+}
+
+test('connecting an empty repository commits the starter code and pushes it without dependencies, uploads or secrets', function (): void {
+    $root = fakeDockerRoot();
+    [, $env, $origin] = starterSiteWithCheckout($root, originHasCode: false);
+    $provisioner = new RealSiteProvisioningService;
+
+    $connected = $provisioner->connectRepository($env);
+    $pushed = $provisioner->runGitCommand($env, ['push', '--set-upstream', 'origin', 'main']);
+
+    expect($connected['success'])->toBeTrue($connected['output'])
+        ->and($connected['branches'])->toBe([])
+        ->and($pushed['success'])->toBeTrue($pushed['output'])
+        ->and(explode("\n", hostGit($origin, 'ls-tree', '-r', '--name-only', 'main')))
+        ->toBe(['.gitignore', 'composer.json', 'web/modules/custom/acme/acme.module']);
+
+    foreach (dockerCalls($root) as $call) {
+        expect(implode(' ', $call['argv']))->not->toContain('gho_secret_token');
+        if ($call['credential'] !== null) {
+            expect(implode(' ', $call['argv']))->not->toContain($env->server_path . ':');
+        }
+    }
+
+    File::deleteDirectory($root);
+});
+
+test('connecting a repository that has code fetches it and keeps the site code on a local branch', function (): void {
+    $root = fakeDockerRoot();
+    [, $env, , $checkout, $upstream] = starterSiteWithCheckout($root, originHasCode: true);
+
+    $connected = (new RealSiteProvisioningService)->connectRepository($env);
+
+    expect($connected['success'])->toBeTrue($connected['output'])
+        ->and($connected['branches'])->toBe(['main'])
+        ->and(hostGit($checkout, 'rev-parse', 'origin/main'))->toBe($upstream)
+        ->and(hostGit($checkout, 'log', '-1', '--format=%s', 'lifna/before-repository'))->toBe('Site code before connecting this repository')
+        ->and(hostGit($checkout, 'remote', 'get-url', 'origin'))->toStartWith('file://')
+        ->and(file_exists($checkout . '/.git/FETCH_HEAD'))->toBeFalse();
+
+    File::deleteDirectory($root);
+});

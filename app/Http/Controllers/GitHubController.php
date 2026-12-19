@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\GitHubService;
 use App\Services\InteractiveLogin;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -13,14 +14,17 @@ use Spatie\Permission\Models\Role;
 
 class GitHubController extends Controller
 {
+    // Connecting from a site's settings returns there, to the repository card.
+    private const string SITE_SETTINGS_RETURN = '/^sites\.settings:([a-z0-9\-]+)$/';
+
     public function __construct(private readonly GitHubService $github) {}
 
     public function redirect(Request $request)
     {
-        $returnTo = $this->returnRoute($request->query('return_to'), $request->user());
+        $returnTo = $this->returnRoute($this->requestedReturn($request), $request->user());
 
         if (! $this->github->isConfigured()) {
-            return redirect()->route($request->user() ? $returnTo : 'login')
+            return $this->redirectTo($request->user() ? $returnTo : 'login')
                 ->with('error', 'GitHub is not configured yet.');
         }
 
@@ -37,7 +41,7 @@ class GitHubController extends Controller
         $errorRoute = $request->user() ? $returnTo : 'login';
 
         if ($request->filled('error')) {
-            return redirect()->route($errorRoute)
+            return $this->redirectTo($errorRoute)
                 ->with('error', 'GitHub connection was cancelled.');
         }
 
@@ -52,7 +56,7 @@ class GitHubController extends Controller
 
         $expectedState = (string) $request->session()->pull('github_oauth_state');
         if (blank($expectedState) || ! hash_equals($expectedState, (string) $request->input('state'))) {
-            return redirect()->route($errorRoute)
+            return $this->redirectTo($errorRoute)
                 ->with('error', 'GitHub connection could not be verified. Please try again.');
         }
 
@@ -64,17 +68,17 @@ class GitHubController extends Controller
             $tokens = $this->github->exchangeCode($validated['code']);
             $githubUser = $this->github->fetchUser($tokens['access_token']);
         } catch (RuntimeException $e) {
-            return redirect()->route($errorRoute)->with('error', $e->getMessage());
+            return $this->redirectTo($errorRoute)->with('error', $e->getMessage());
         }
 
         if ($request->user()) {
             try {
                 $this->connectUser($request->user(), $githubUser, $tokens);
             } catch (RuntimeException $e) {
-                return redirect()->route($returnTo)->with('error', $e->getMessage());
+                return $this->redirectTo($returnTo)->with('error', $e->getMessage());
             }
 
-            return redirect()->route($returnTo)
+            return $this->redirectTo($returnTo)
                 ->with('success', 'GitHub connected.');
         }
 
@@ -119,7 +123,30 @@ class GitHubController extends Controller
             ? ['account.show', 'sites.create', 'dashboard']
             : ['dashboard', 'sites.create', 'login', 'register'];
 
+        if ($user instanceof User && is_string($route) && preg_match(self::SITE_SETTINGS_RETURN, $route) === 1) {
+            return $route;
+        }
+
         return in_array($route, $allowed, true) ? $route : $fallback;
+    }
+
+    private function requestedReturn(Request $request): ?string
+    {
+        $route = $request->query('return_to');
+        if ($route === 'sites.settings' && is_string($request->query('site'))) {
+            return 'sites.settings:' . $request->query('site');
+        }
+
+        return is_string($route) ? $route : null;
+    }
+
+    private function redirectTo(string $returnTo): RedirectResponse
+    {
+        if (preg_match(self::SITE_SETTINGS_RETURN, $returnTo, $matches) === 1) {
+            return redirect()->to(route('sites.settings', $matches[1]) . '#repository');
+        }
+
+        return redirect()->route($returnTo);
     }
 
     /**

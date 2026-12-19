@@ -371,6 +371,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return ['success' => true, 'token_in_container_env' => false, 'recreated' => false, 'output' => '[MOCK] scrubbed'];
     }
 
+    public function connectRepository(Environment $env): array
+    {
+        Log::info("[MOCK] Connecting {$env->slug} to " . $env->site?->git_remote_url);
+
+        return ['success' => true, 'output' => '[MOCK] connected', 'branches' => []];
+    }
+
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
         Log::info("[MOCK] Checking runner image for {$env->slug}");

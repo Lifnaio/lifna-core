@@ -1581,6 +1581,27 @@ SH;
         ];
     }
 
+    public function connectRepository(Environment $env): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'output' => "Environment {$env->id} has no site.", 'branches' => []];
+        }
+
+        $result = app(TenantGitMirror::class)->attach(
+            $env,
+            $this->volumeName($site, $env),
+            $this->runnerImageFor($env),
+            (string) ($env->branch ?: $site->git_default_branch),
+        );
+
+        return [
+            'success' => $result['success'],
+            'output' => $this->sanitiseLogOutput($result['output']),
+            'branches' => $result['branches'],
+        ];
+    }
+
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
         $site = $env->site;
