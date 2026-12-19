@@ -215,6 +215,7 @@ web_environment:
   - LIFNA_DELETION_RETENTION_DAYS=30
   - LIFNA_BUNNY_ENABLED=false
   - LIFNA_BUNNY_API_KEY=
+  - LIFNA_BUNNY_API_KEY_EXPIRES_AT=
   - LIFNA_BUNNY_BASE_URL=https://api.bunny.net
   - LIFNA_BUNNY_LOGGING_URL=https://logging.bunnycdn.com
   - LIFNA_BUNNY_ZONE_PREFIX=lifna-local

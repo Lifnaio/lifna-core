@@ -88,6 +88,9 @@ Schedule::command('lifna:cleanup-tenants')->hourly()->withoutOverlapping()->when
 // Advance failed-payment grace ladder daily at 1 AM
 Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOverlapping();
 
+// Warn admins before platform API keys expire, so Pod DNS and the CDN don't stop without notice
+Schedule::command('lifna:check-api-key-expiry')->dailyAt('08:00')->withoutOverlapping()->onOneServer();
+
 // Expire release artifacts beyond the rollback policy; live and in-flight releases are kept
 Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping()->onOneServer();
 

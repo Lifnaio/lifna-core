@@ -122,6 +122,8 @@ return [
     'bunny' => [
         'enabled' => (bool) env('LIFNA_BUNNY_ENABLED', false),
         'api_key' => env('LIFNA_BUNNY_API_KEY'),
+        // YYYY-MM-DD the key stops working, so admins are emailed a month, a week and a day before. Empty for no reminder.
+        'api_key_expires_at' => env('LIFNA_BUNNY_API_KEY_EXPIRES_AT'),
         'base_url' => env('LIFNA_BUNNY_BASE_URL', 'https://api.bunny.net'),
         'logging_url' => env('LIFNA_BUNNY_LOGGING_URL', 'https://logging.bunnycdn.com'),
         'zone_prefix' => env('LIFNA_BUNNY_ZONE_PREFIX', 'lifna'),
