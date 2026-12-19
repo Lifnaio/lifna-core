@@ -406,7 +406,7 @@
                     </div>
                 </x-card>
                 <x-card id="email" class="scroll-mt-6" title="Outgoing email"
-                    subtitle="Send Drupal's mail through Lifna's Resend relay from a domain you own, or through your own SMTP provider.">
+                    subtitle="Password resets, contact forms and any other email your Drupal site sends.">
                     <x-slot:actions>
                         <x-badge :tone="$site->email_sending_enabled ? 'success' : 'neutral'">{{ $emailSummary }}</x-badge>
                     </x-slot:actions>
@@ -425,49 +425,91 @@
                         );
                         $suggestedSendingDomain =
                             'notifications.' . ($site->custom_domain ? preg_replace('/^www\./', '', $site->custom_domain) : 'example.com');
+                        $sendingAs = $site->relayFromName() . ' <' . $site->relayFromAddress() . '>';
+                        $emailStatus = match (true) {
+                            !$site->email_sending_enabled => [
+                                'box' => 'border-slate-200 bg-slate-50 text-slate-700',
+                                'icon' => 'lucide:mail-x',
+                                'title' => 'Email is off',
+                                'detail' => "Drupal's emails are kept back and never delivered.",
+                            ],
+                            !$site->email_use_platform_relay => [
+                                'box' => 'border-emerald-200 bg-emerald-50 text-emerald-900',
+                                'icon' => 'lucide:mail-check',
+                                'title' => 'Sending through your own SMTP server',
+                                'detail' => $site->smtp_host ?: null,
+                            ],
+                            $site->relaySenderReady() => [
+                                'box' => 'border-emerald-200 bg-emerald-50 text-emerald-900',
+                                'icon' => 'lucide:mail-check',
+                                'title' => 'Sending as ' . $sendingAs,
+                                'detail' => null,
+                            ],
+                            $selectedSendingDomain !== null && !$selectedSendingDomain->isVerified() => [
+                                'box' => 'border-sky-200 bg-sky-50 text-sky-900',
+                                'icon' => 'lucide:mail',
+                                'title' => 'Sending as ' . $sendingAs,
+                                'detail' => "Drupal keeps sending from {$site->relayFromAddress()} until {$selectedSendingDomain->domain} is verified.",
+                            ],
+                            default => [
+                                'box' => 'border-sky-200 bg-sky-50 text-sky-900',
+                                'icon' => 'lucide:mail',
+                                'title' => 'Sending as ' . $sendingAs,
+                                'detail' => 'Add your own domain below if you want email to come from it.',
+                            ],
+                        };
                     @endphp
                     <form id="email-settings" method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
                         @csrf
-                        <input type="hidden" name="email_sending_enabled" value="0">
-                        <label class="flex items-start gap-3 text-sm cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-                            <input type="checkbox" name="email_sending_enabled" value="1" @checked(old('email_sending_enabled', $site->email_sending_enabled))
-                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                            <span>
-                                <span class="block font-medium text-slate-900">Allow this site to send email</span>
-                                <span class="block text-xs text-slate-500 mt-0.5">When off, Drupal's mail is captured and never delivered.</span>
+                        <div data-email-status class="flex items-start gap-3 rounded-lg border px-4 py-3 text-sm {{ $emailStatus['box'] }}">
+                            <iconify-icon icon="{{ $emailStatus['icon'] }}" class="mt-0.5 text-lg"></iconify-icon>
+                            <span class="min-w-0">
+                                <span class="block font-medium break-words">{{ $emailStatus['title'] }}</span>
+                                @if ($emailStatus['detail'])
+                                    <span class="mt-0.5 block text-xs opacity-80">{{ $emailStatus['detail'] }}</span>
+                                @endif
                             </span>
+                        </div>
+
+                        <input type="hidden" name="email_sending_enabled" value="0">
+                        <label class="flex items-center gap-3 text-sm cursor-pointer">
+                            <input type="checkbox" name="email_sending_enabled" value="1" @checked(old('email_sending_enabled', $site->email_sending_enabled))
+                                class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                            <span class="font-medium text-slate-900">Allow this site to send email</span>
                         </label>
 
-                        <div class="grid sm:grid-cols-2 gap-3">
-                            <label
-                                class="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
-                                <input type="radio" name="mode" value="platform" @checked($emailMode === 'platform')
-                                    class="mt-1 text-purple-700 focus:ring-purple-700">
-                                <span>
-                                    <span class="flex items-center gap-2 font-medium text-slate-900">Lifna relay <span
-                                            class="rounded border border-slate-200 px-1.5 text-[11px] font-medium text-slate-500">Resend</span></span>
-                                    <span class="block text-xs text-slate-500 mt-0.5">{{ number_format(config('lifna.platform_smtp.monthly_quota')) }}
-                                        emails a month included. No Resend account needed.</span>
-                                </span>
-                            </label>
-                            <label
-                                class="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
-                                <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom')
-                                    class="mt-1 text-purple-700 focus:ring-purple-700">
-                                <span>
-                                    <span class="block font-medium text-slate-900">Custom SMTP</span>
-                                    <span class="block text-xs text-slate-500 mt-0.5">Use your own provider's SMTP server.</span>
-                                </span>
-                            </label>
-                        </div>
+                        <fieldset class="space-y-2">
+                            <legend class="mb-2 text-xs font-medium text-slate-600">Send with</legend>
+                            <div class="grid sm:grid-cols-2 gap-3">
+                                <label
+                                    class="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
+                                    <input type="radio" name="mode" value="platform" @checked($emailMode === 'platform')
+                                        class="mt-1 text-purple-700 focus:ring-purple-700">
+                                    <span>
+                                        <span class="block font-medium text-slate-900">Lifna <span class="text-xs font-normal text-slate-500">(recommended)</span></span>
+                                        <span class="block text-xs text-slate-500 mt-0.5">Nothing to set up.
+                                            {{ number_format(config('lifna.platform_smtp.monthly_quota')) }} emails a month included.</span>
+                                    </span>
+                                </label>
+                                <label
+                                    class="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
+                                    <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom')
+                                        class="mt-1 text-purple-700 focus:ring-purple-700">
+                                    <span>
+                                        <span class="block font-medium text-slate-900">My own SMTP server</span>
+                                        <span class="block text-xs text-slate-500 mt-0.5">For when you already use a mail provider.</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </fieldset>
 
                         <div data-email-platform-details class="space-y-5 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
                             <section class="rounded-lg border border-slate-200" aria-labelledby="sending-domains-heading">
                                 <div class="flex flex-col gap-1 border-b border-slate-200 px-4 py-3">
-                                    <h3 id="sending-domains-heading" class="text-sm font-semibold text-slate-900">Sending domain</h3>
-                                    <p class="text-xs text-slate-500">Prove you own a domain and Drupal can send from it. A subdomain such as
-                                        <code class="font-mono">{{ $suggestedSendingDomain }}</code> keeps your site's mail reputation separate from your
-                                        team's own mail.
+                                    <h3 id="sending-domains-heading" class="text-sm font-semibold text-slate-900">Sending domain <span
+                                            class="font-normal text-slate-500">(optional)</span></h3>
+                                    <p class="text-xs text-slate-500">Send from your own domain instead of Lifna's. We suggest
+                                        <code class="font-mono">{{ $suggestedSendingDomain }}</code>, so it never clashes with your team's own email.
                                     </p>
                                 </div>
 
@@ -475,6 +517,7 @@
                                     @php
                                         $records = $sendingDomain->records();
                                         $failing = $sendingDomain->failingRecords();
+                                        $alternative = $sendingDomain->registeredElsewhere() ? $sendingDomain->suggestedAlternative() : null;
                                     @endphp
                                     <div class="border-b border-slate-200 px-4 py-4 space-y-3" data-sending-domain="{{ $sendingDomain->domain }}">
                                         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -491,21 +534,20 @@
                                                     <span class="flex flex-wrap items-center gap-2">
                                                         <code
                                                             class="truncate font-mono text-sm font-medium text-slate-900">{{ $sendingDomain->domain }}</code>
-                                                        <x-badge :tone="$sendingDomain->statusTone()" :pulse="$sendingDomain->isVerifying()">{{ $sendingDomain->statusLabel() }}</x-badge>
+                                                        <x-badge :tone="$sendingDomain->registeredElsewhere() ? 'warning' : $sendingDomain->statusTone()" :pulse="$sendingDomain->isVerifying()">{{ $sendingDomain->registeredElsewhere() ? 'In use elsewhere' : $sendingDomain->statusLabel() }}</x-badge>
                                                     </span>
-                                                    <span class="block text-xs text-slate-500">
-                                                        {{ $sendingDomain->regionLabel() }}
-                                                        @if ($sendingDomain->last_checked_at)
-                                                            · Checked {{ $sendingDomain->last_checked_at->diffForHumans() }}
-                                                        @endif
-                                                        @unless ($sendingDomain->isVerified())
-                                                            · Lifna re-checks every 10 minutes
-                                                        @endunless
-                                                    </span>
+                                                    @if ($sendingDomain->last_checked_at && !$sendingDomain->registeredElsewhere())
+                                                        <span class="block text-xs text-slate-500">
+                                                            Checked {{ $sendingDomain->last_checked_at->diffForHumans() }}
+                                                            @unless ($sendingDomain->isVerified())
+                                                                · Lifna re-checks every 10 minutes
+                                                            @endunless
+                                                        </span>
+                                                    @endif
                                                 </span>
                                             </label>
                                             <div class="flex shrink-0 flex-wrap gap-2">
-                                                @unless ($sendingDomain->isVerified())
+                                                @unless ($sendingDomain->isVerified() || $sendingDomain->registeredElsewhere())
                                                     <x-button variant="secondary" size="sm" icon="lucide:badge-check"
                                                         form="sending-domain-verify-{{ $sendingDomain->id }}">Verify records</x-button>
                                                 @endunless
@@ -514,7 +556,23 @@
                                             </div>
                                         </div>
 
-                                        @if ($sendingDomain->check_error)
+                                        @if ($sendingDomain->registeredElsewhere())
+                                            <div data-sending-domain-in-use
+                                                class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                                                <span>{{ $sendingDomain->domain }} is already set up to send email from another account, often an older
+                                                    hosting platform.
+                                                    @if ($alternative)
+                                                        The quickest fix is to send from <code class="font-mono">{{ $alternative }}</code> instead.
+                                                    @else
+                                                        Remove it there first, or pick a different domain.
+                                                    @endif
+                                                </span>
+                                                @if ($alternative)
+                                                    <x-button variant="primary" size="sm" icon="lucide:wand-sparkles" class="shrink-0"
+                                                        form="sending-domain-replace-{{ $sendingDomain->id }}">Use {{ $alternative }}</x-button>
+                                                @endif
+                                            </div>
+                                        @elseif ($sendingDomain->check_error)
                                             <p class="flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
                                                 <iconify-icon icon="lucide:x-circle"
                                                     class="mt-0.5"></iconify-icon><span>{{ $sendingDomain->check_error }}</span>
@@ -527,12 +585,12 @@
                                                     {{ count($failing) === 1 ? 'it' : 'them' }} at your DNS provider, then verify again.</span>
                                             </p>
                                         @elseif (!$sendingDomain->isVerified() && $records !== [])
-                                            <p class="text-xs text-slate-600">Add these records at your DNS provider exactly as shown, then click
-                                                <span class="font-medium">Verify records</span>. DNS changes can take up to 72 hours to show up.
+                                            <p class="text-xs text-slate-600">Copy these records into your DNS provider, then click
+                                                <span class="font-medium">Verify records</span>. DNS changes can take a while to show up.
                                             </p>
                                         @endif
 
-                                        @if ($records !== [])
+                                        @if ($records !== [] && !$sendingDomain->registeredElsewhere())
                                             <details class="group overflow-hidden rounded-lg border border-slate-200"
                                                 @unless ($sendingDomain->isVerified()) open @endunless>
                                                 <summary
@@ -595,11 +653,11 @@
                                     </div>
                                 @endforeach
 
-                                <div class="px-4 py-4">
-                                    @if ($sendingDomains->isNotEmpty())
-                                        <p class="mb-2 text-xs font-medium text-slate-600">Add another domain</p>
-                                    @endif
-                                    <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-start">
+                                <details class="group px-4 py-4" @if ($sendingDomains->isEmpty() || $errors->sendingDomain->any()) open @endif>
+                                    <summary class="{{ $sendingDomains->isEmpty() ? 'hidden' : 'flex' }} cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-purple-700 hover:text-purple-900">
+                                        <iconify-icon icon="lucide:plus"></iconify-icon> Add another domain
+                                    </summary>
+                                    <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start {{ $sendingDomains->isEmpty() ? '' : 'mt-3' }}">
                                         <label class="block">
                                             <span class="sr-only">Domain</span>
                                             <input type="text" name="domain" form="sending-domain-add" value="{{ old('domain') }}"
@@ -607,18 +665,19 @@
                                                 autocomplete="off" spellcheck="false" class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
                                             <x-field-error :messages="$errors->sendingDomain->get('domain')" class="text-xs" />
                                         </label>
-                                        <label class="block">
-                                            <span class="sr-only">Region</span>
-                                            <select name="region" form="sending-domain-add" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
-                                                @foreach (\App\Models\SiteSendingDomain::REGIONS as $value => $label)
-                                                    <option value="{{ $value }}" @selected(old('region', config('lifna.resend.region')) === $value)>{{ $label }}</option>
-                                                @endforeach
-                                            </select>
-                                        </label>
                                         <x-button :variant="$sendingDomains->isEmpty() ? 'primary' : 'secondary'" size="sm" icon="lucide:plus" form="sending-domain-add" class="sm:mt-0.5">Add
                                             domain</x-button>
                                     </div>
-                                </div>
+                                    <label class="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                                        Sent from
+                                        <select name="region" form="sending-domain-add"
+                                            class="rounded-md border-slate-200 py-0.5 pl-2 pr-7 text-xs text-slate-600 shadow-none">
+                                            @foreach (\App\Models\SiteSendingDomain::REGIONS as $value => $label)
+                                                <option value="{{ $value }}" @selected(old('region', config('lifna.resend.region')) === $value)>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                </details>
                             </section>
 
                             <section class="rounded-lg border border-slate-200 p-4 space-y-4" aria-labelledby="sender-heading">
@@ -648,46 +707,32 @@
                                     </label>
                                 </div>
 
-                                <dl class="divide-y divide-slate-100 rounded-lg border border-slate-200 text-xs">
-                                    <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                                        <dt class="text-slate-500">Drupal sends as</dt>
-                                        <dd class="font-medium text-slate-900">
-                                            {{ $site->relayFromName() }} &lt;{{ $site->relayFromAddress() }}&gt;
-                                        </dd>
-                                    </div>
-                                    @if ($selectedSendingDomain && !$site->relaySenderReady())
-                                        <div class="flex items-start gap-2 bg-amber-50 px-3 py-2.5 text-amber-900">
-                                            <iconify-icon icon="lucide:info" class="mt-0.5 text-amber-700"></iconify-icon>
-                                            <span>
-                                                @if (!$selectedSendingDomain->isVerified())
-                                                    Drupal keeps sending from {{ $site->relayFromAddress() }} until {{ $selectedSendingDomain->domain }} is
-                                                    verified.
+                                <details class="group text-xs">
+                                    <summary class="flex cursor-pointer list-none items-center gap-1.5 text-slate-500 hover:text-slate-700">
+                                        <iconify-icon icon="lucide:chevron-right" class="transition-transform group-open:rotate-90"></iconify-icon>
+                                        Technical details
+                                    </summary>
+                                    <dl class="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                                        <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                            <dt class="text-slate-500">Sending key</dt>
+                                            <dd class="text-slate-700 sm:text-right">
+                                                @if ($site->resend_api_key_id)
+                                                    <code class="font-mono">lifna-{{ $site->slug }}</code>
+                                                    <span class="text-slate-500">· can only send, and only as
+                                                        {{ substr(strrchr($site->relayFromAddress(), '@'), 1) }}</span>
                                                 @else
-                                                    Save to start sending from {{ $selectedSendingDomain->domain }}.
+                                                    <span class="text-slate-500">Created for this site when you save</span>
                                                 @endif
-                                            </span>
+                                            </dd>
                                         </div>
-                                    @endif
-                                    <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                                        <dt class="text-slate-500">Sending key</dt>
-                                        <dd class="text-slate-700 sm:text-right">
-                                            @if ($site->resend_api_key_id)
-                                                <code class="font-mono">lifna-{{ $site->slug }}</code>
-                                                <span class="text-slate-500">· can only send, and only as
-                                                    {{ substr(strrchr($site->relayFromAddress(), '@'), 1) }}</span>
-                                            @else
-                                                <span class="text-slate-500">Created for this site when you save</span>
-                                            @endif
-                                        </dd>
-                                    </div>
-                                    <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between">
-                                        <dt class="text-slate-500">Environment variables</dt>
-                                        <dd class="font-mono text-slate-600 sm:text-right">RESEND_API_KEY · MAIL_FROM_ADDRESS · MAIL_FROM_NAME</dd>
-                                    </div>
-                                </dl>
+                                        <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between">
+                                            <dt class="text-slate-500">Environment variables</dt>
+                                            <dd class="font-mono text-slate-600 sm:text-right">RESEND_API_KEY · MAIL_FROM_ADDRESS · MAIL_FROM_NAME</dd>
+                                        </div>
+                                    </dl>
+                                </details>
                             </section>
                         </div>
-
                         <div data-email-custom-details class="rounded-lg border border-slate-200 p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
                             <h3 class="text-sm font-semibold text-slate-900">Custom SMTP details</h3>
                             <div class="grid sm:grid-cols-2 gap-3">
@@ -739,6 +784,15 @@
                         @csrf
                     </form>
                     @foreach ($sendingDomains as $sendingDomain)
+                        @if ($sendingDomain->registeredElsewhere() && $sendingDomain->suggestedAlternative())
+                            <form id="sending-domain-replace-{{ $sendingDomain->id }}" method="POST"
+                                action="{{ route('sites.email.domains.store', $site->slug) }}" class="hidden">
+                                @csrf
+                                <input type="hidden" name="domain" value="{{ $sendingDomain->suggestedAlternative() }}">
+                                <input type="hidden" name="region" value="{{ $sendingDomain->region }}">
+                                <input type="hidden" name="replaces" value="{{ $sendingDomain->id }}">
+                            </form>
+                        @endif
                         <form id="sending-domain-verify-{{ $sendingDomain->id }}" method="POST"
                             action="{{ route('sites.email.domains.verify', [$site->slug, $sendingDomain->id]) }}" class="hidden">
                             @csrf
