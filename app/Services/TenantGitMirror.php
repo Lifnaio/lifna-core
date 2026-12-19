@@ -383,8 +383,10 @@ SH;
     }
 
     /**
-     * @param  callable(): array{success: bool, output: string, exit_code: int}  $callback
-     * @return array{success: bool, output: string, exit_code: int}
+     * @template TResult of array{success: bool, output: string, exit_code: int}
+     *
+     * @param  callable(): TResult  $callback
+     * @return TResult
      */
     private function locked(Environment $env, callable $callback): array
     {
