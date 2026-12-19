@@ -200,6 +200,7 @@ return [
     // Security page checks beyond composer audit: npm/Yarn advisories and runtime end-of-life dates.
     'dependency_checks' => [
         'npm_audit_url' => env('LIFNA_NPM_AUDIT_URL', 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk'),
+        'npm_registry_url' => env('LIFNA_NPM_REGISTRY_URL', 'https://registry.npmjs.org'),
         'eol_api_url' => env('LIFNA_EOL_API_URL', 'https://endoflife.date/api/v1'),
         'eol_warning_days' => (int) env('LIFNA_EOL_WARNING_DAYS', 180),
     ],

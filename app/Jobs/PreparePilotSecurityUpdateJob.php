@@ -757,8 +757,21 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
         $fix = $fixer->fix($environment, $findings);
         $this->validation($task, 'javascript_update', $fix);
+        $committable = $fix['committable'];
         $check = $fixer->verify($environment, $findings);
         $unresolved = $check['unresolved'];
+
+        $pinned = ['pins' => [], 'committable' => [], 'success' => true, 'output' => ''];
+        if ($unresolved->isNotEmpty()) {
+            $pinned = $fixer->pin($environment, $unresolved, $check['report']);
+            if ($pinned['pins'] !== []) {
+                $this->validation($task, 'javascript_major_update', ['success' => $pinned['success'], 'output' => implode("\n", $pinned['pins']) . "\n\n" . $pinned['output']]);
+                $committable = array_values(array_unique([...$committable, ...$pinned['committable']]));
+                $check = $fixer->verify($environment, $findings);
+                $unresolved = $check['unresolved'];
+            }
+        }
+
         $this->validation($task, 'javascript_audit_resolved', [
             'success' => $unresolved->isEmpty(),
             'output' => $unresolved->isEmpty()
@@ -776,12 +789,37 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
         if ($unresolved->isNotEmpty()) {
             $packages = $unresolved->pluck('package')->unique()->implode(', ');
+            if ($pinned['pins'] !== []) {
+                $detail = $pinned['success'] ? '' : ' The update command reported an error: ' . substr($pinned['output'], -1000);
+
+                throw new PilotNeedsReviewException('Lifna raised the vulnerable packages to their first fixed releases (' . implode('; ', $pinned['pins']) . "), but {$packages} is still reported. Update it by hand and test the theme or module build.{$detail}");
+            }
             $detail = $fix['success'] ? '' : ' The update command also reported an error: ' . substr($fix['output'], -1000);
 
-            throw new PilotNeedsReviewException("npm and Yarn could not fix {$packages} within the version ranges in package.json, so a dependency needs a new major version. Update it by hand and test the theme or module build.{$detail}");
+            throw new PilotNeedsReviewException("npm and Yarn could not fix {$packages} within the version ranges in package.json, and no published release of it is outside the advisory ranges yet. Update it by hand or wait for a fixed release.{$detail}");
         }
 
-        return $fix['committable'];
+        if ($pinned['pins'] !== []) {
+            $build = $fixer->build($environment, array_values(array_filter($pinned['committable'], fn (string $file): bool => ! str_ends_with($file, 'package.json'))));
+            if ($build['ran']) {
+                $this->validation($task, 'javascript_build', $build);
+                if (! $build['success']) {
+                    throw new PilotNeedsReviewException('Lifna raised packages past the ranges their parents allow to fix the advisories (' . implode('; ', $pinned['pins']) . '), but the build script failed with them, so no pull request was created. Update the parent package by hand or adjust the build. Build output: ' . substr($build['output'], -1500));
+                }
+            }
+            PilotValidationResult::updateOrCreate(
+                ['pilot_task_id' => $task->id, 'type' => 'major_upgrade', 'name' => null],
+                ['status' => 'needs_review', 'output' => implode("\n", $pinned['pins']), 'started_at' => now(), 'completed_at' => now()],
+            );
+            $task->events()->create([
+                'site_id' => $task->site_id,
+                'type' => 'major_upgrade',
+                'status' => $task->state->value,
+                'message' => 'No version within package.json ranges fixes these advisories, so Lifna raised the packages to their first fixed releases' . ($build['ran'] ? ' and the build script passed' : '; there is no build script to check them with') . ': ' . implode('; ', $pinned['pins']),
+            ]);
+        }
+
+        return $committable;
     }
 
     private function recordUpdatedVersion(SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): void
