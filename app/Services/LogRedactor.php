@@ -21,7 +21,26 @@ class LogRedactor
     {
         // Named-prefix patterns first (highest confidence), then env-style assignments,
         // then generic high-entropy fallback so we don't leak unknown token formats.
-        $this->patterns = $patterns ?? [
+        $this->patterns = $patterns ?? self::defaultPatterns();
+    }
+
+    /**
+     * Web server logs are mostly long URL paths and user agents, which the high-entropy
+     * fallback would blank out, so it is swapped for rules aimed at secrets that travel in URLs.
+     */
+    public static function forWebServerLogs(): self
+    {
+        $patterns = array_values(array_filter(self::defaultPatterns(), fn (array $rule): bool => $rule['name'] !== 'high_entropy'));
+        $patterns[] = ['name' => 'url_secret', 'pattern' => '/([?&](?:token|access_token|api_key|apikey|key|password|pass|secret|signature|sig|hash|code)=)([^&\s"]+)/i'];
+        $patterns[] = ['name' => 'one_time_login', 'pattern' => '#(/user/reset/\d+/\d+/)([A-Za-z0-9_-]+)#'];
+
+        return new self($patterns);
+    }
+
+    /** @return list<array{name: string, pattern: string}> */
+    private static function defaultPatterns(): array
+    {
+        return [
             ['name' => 'stripe_secret', 'pattern' => '/\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b/'],
             ['name' => 'stripe_publishable', 'pattern' => '/\bpk_(?:live|test)_[A-Za-z0-9]{16,}\b/'],
             ['name' => 'github_pat', 'pattern' => '/\bghp_[A-Za-z0-9]{30,}\b/'],
