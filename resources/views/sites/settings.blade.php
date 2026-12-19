@@ -9,7 +9,7 @@
         fn($label, $type) => count(\App\Services\EnvironmentCommandService::lines($site->buildStepsFor($type))),
     );
     $buildStepTab = collect(\App\Models\Site::BUILD_STEP_TYPES)->keys()->first(fn($type) => $errors->has("build_steps.{$type}")) ?? 'production';
-    $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . config('lifna.domain');
+    $customDomainTarget = $site->hasBunnyCdn() && $site->bunnyDnsTarget() ? $site->bunnyDnsTarget() : $site->slug . '.' . $site->siteDomain();
     $siteDomains = $site->domains;
     if ($siteDomains->isEmpty() && $site->custom_domain) {
         $siteDomains = collect([
