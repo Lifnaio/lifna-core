@@ -413,6 +413,14 @@ test('composer docroot detection normalizes relative path components', function 
     ['.', '/var/www/html'],
 ]);
 
+test('runner hands the cdn visitor hostname to drupal as the forwarded host', function (): void {
+    $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
+
+    expect($entrypoint)
+        ->toContain('SetEnvIf X-Lifna-Host "^([A-Za-z0-9.-]+)$" LIFNA_PUBLIC_HOST=$1')
+        ->toContain('RequestHeader set X-Forwarded-Host "%{LIFNA_PUBLIC_HOST}e" env=LIFNA_PUBLIC_HOST');
+});
+
 test('runner redirects pending installs to Drupal installer', function (): void {
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));
     $heal = file_get_contents(base_path('docker/drupal-runner/lifna-heal.sh'));
