@@ -108,6 +108,58 @@ test('latest resolves to the newest release tag', function (): void {
     expect(app(PodAgentUpgradeService::class)->targetVersion())->toBe('v0.4.1');
 });
 
+test('a pin older than the minimum agent is raised to it, with a warning', function (): void {
+    config(['lifna.pod.agent_version' => 'v0.2.2', 'lifna.pod.agent_minimum_version' => 'v0.3.0']);
+    [$server] = upgradablePod('0.2.2');
+
+    $this->artisan('lifna:upgrade-pod-agents', ['--server' => $server->slug])
+        ->expectsOutputToContain('LIFNA_POD_AGENT_VERSION is v0.2.2, older than v0.3.0')
+        ->expectsOutputToContain("{$server->slug}: upgrade to v0.3.0 queued.")
+        ->assertSuccessful();
+
+    expect(PodJob::where('server_id', $server->id)->sole()->params['version'])->toBe('v0.3.0');
+});
+
+test('the minimum agent does not hold back a newer target', function (): void {
+    config(['lifna.pod.agent_minimum_version' => 'v0.3.3']);
+    $upgrades = app(PodAgentUpgradeService::class);
+
+    config(['lifna.pod.agent_version' => 'latest']);
+    expect($upgrades->targetVersion())->toBe('v0.4.1')->and($upgrades->pinWarning())->toBeNull();
+
+    config(['lifna.pod.agent_version' => 'v0.3.4']);
+    expect($upgrades->targetVersion())->toBe('v0.3.4')->and($upgrades->pinWarning())->toBeNull();
+});
+
+test('naming a pod that is not due an upgrade says why instead of claiming every pod is current', function (): void {
+    [$current] = upgradablePod('0.3.0');
+    [$offline] = upgradablePod('0.2.1');
+    $offline->update(['status' => 'offline']);
+
+    $this->artisan('lifna:upgrade-pod-agents', ['--server' => $current->slug])
+        ->expectsOutputToContain("{$current->slug}: Already on v0.3.0; the target is v0.3.0.")
+        ->doesntExpectOutputToContain('Every Pod is on')
+        ->assertSuccessful();
+
+    $this->artisan('lifna:upgrade-pod-agents', ['--server' => $offline->slug])
+        ->expectsOutputToContain("{$offline->slug}: It is offline")
+        ->assertSuccessful();
+
+    expect(PodJob::count())->toBe(0);
+});
+
+test('the servers page warns when the agent pin is older than the minimum', function (): void {
+    config(['lifna.pod.agent_version' => 'v0.3.1', 'lifna.pod.agent_minimum_version' => 'v0.3.3']);
+    upgradablePod('0.3.1');
+    Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+    $admin = User::factory()->create(['account_type' => 'admin']);
+    $admin->assignRole('admin');
+
+    $this->actingAs($admin)->get(route('admin.servers'))
+        ->assertOk()
+        ->assertSee('LIFNA_POD_AGENT_VERSION is v0.3.1, older than v0.3.3');
+});
+
 test('nothing is sent when auto upgrade is off, unless one pod is named', function (): void {
     config(['lifna.pod.auto_upgrade' => false]);
     [$server] = upgradablePod('0.2.1');
