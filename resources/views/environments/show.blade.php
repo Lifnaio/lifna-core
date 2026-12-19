@@ -510,7 +510,7 @@
                         </button>
                         <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
                             data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-title="Drupal logs — {{ $env->name }}" data-tools-logs class="{{ $quickButton }}">
+                            data-feature-modal-title="Logs — {{ $env->name }}" data-tools-logs class="{{ $quickButton }}">
                             Logs
                         </a>
                         <button form="admin-login-{{ $env->slug }}" type="submit" class="{{ $quickButton }} col-span-2" @disabled($hasActiveAction || !$env->server_path)>

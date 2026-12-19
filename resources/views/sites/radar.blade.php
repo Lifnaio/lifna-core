@@ -361,7 +361,7 @@
                         @endif
                     </x-card>
 
-                    <x-card title="Logs" subtitle="Drupal's own log of warnings, errors and notices.">
+                    <x-card title="Logs" subtitle="Drupal, web server access and error, cron and deploy logs.">
                         <x-button variant="secondary" size="sm" icon="lucide:scroll-text" :href="route('environments.drupal-logs', [$site->slug, $env->slug])">Open
                             {{ $env->name }} logs</x-button>
                         <p class="mt-3 text-xs text-slate-500">
