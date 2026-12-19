@@ -367,9 +367,9 @@
                         <p class="mt-3 text-xs text-slate-500">
                             Want them in your own tools?
                             <a href="{{ route('sites.settings', $site->slug) }}#logs" class="font-medium text-purple-700 hover:text-purple-900">Ship logs to
-                                Logz.io</a>
-                            or <a href="{{ route('sites.settings', $site->slug) }}#performance"
-                                class="font-medium text-purple-700 hover:text-purple-900">connect New Relic</a>.
+                                Logz.io</a>@if (\App\Enums\IntegrationProvider::NewRelic->isAvailable())
+                                or <a href="{{ route('sites.settings', $site->slug) }}#performance"
+                                    class="font-medium text-purple-700 hover:text-purple-900">connect New Relic</a>@endif.
                         </p>
                     </x-card>
                 </div>

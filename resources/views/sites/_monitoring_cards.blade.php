@@ -1,5 +1,6 @@
 @php
     $logzio = $site->integrations->first(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::Logzio);
+    $newRelicAvailable = \App\Enums\IntegrationProvider::NewRelic->isAvailable();
     $newRelic = $site->integrations->first(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::NewRelic);
     $firstEnv = $site->environments->sortBy(fn($env) => $env->type === 'production' ? 0 : 1)->first();
 @endphp
@@ -93,9 +94,11 @@
 </x-card>
 
 <x-card id="performance" class="scroll-mt-6" title="Performance monitoring"
-    subtitle="Response times and slowest pages are built in. Connect New Relic too if you want full request traces.">
+    :subtitle="$newRelicAvailable
+        ? 'Response times and slowest pages are built in. Connect New Relic too if you want full request traces.'
+        : 'Response times and slowest pages are built in.'">
     <x-slot:actions>
-        @if ($newRelic)
+        @if ($newRelic && $newRelicAvailable)
             <x-badge :tone="$newRelic->enabled ? 'success' : 'neutral'" icon="lucide:activity">{{ $newRelic->enabled ? 'New Relic' : 'Paused' }}</x-badge>
         @elseif (config('lifna.performance.enabled'))
             <x-badge tone="success" icon="lucide:gauge">Built in</x-badge>
@@ -121,6 +124,7 @@
             </div>
         @endif
 
+        @if ($newRelicAvailable)
         <form method="POST" action="{{ route('sites.integrations.update', [$site->slug, 'newrelic']) }}"
             class="space-y-4 rounded-xl border border-slate-200 px-4 py-4" data-integration="newrelic">
             <div class="flex items-center gap-3">
@@ -167,5 +171,6 @@
             @csrf
             @method('PUT')
         </form>
+        @endif
     </div>
 </x-card>

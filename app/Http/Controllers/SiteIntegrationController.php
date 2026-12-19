@@ -19,6 +19,7 @@ class SiteIntegrationController extends Controller
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
         $provider = IntegrationProvider::from($provider);
+        abort_unless($provider->isAvailable(), 404);
         $existing = $site->integrations()->where('provider', $provider->value)->first();
 
         $request->merge(['secret' => preg_replace('/\s+/', '', $request->string('secret')->toString())]);
