@@ -347,7 +347,7 @@ test('the email card shows each record with copy buttons, the status and who Dru
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSeeInOrder(['Outgoing email', 'Sending domain', 'notifications.pinfold.test', 'Verifying', 'Verify records'])
+        ->assertSeeInOrder(['Outgoing email', 'Sending as Pinfold &lt;noreply@lifna.io&gt;', 'Sending domain', 'notifications.pinfold.test', 'Verifying', 'Verify records'], false)
         ->assertSee('EU West (Ireland)')
         ->assertSee('Checked 3 minutes ago')
         ->assertSee('send.notifications')
@@ -357,7 +357,7 @@ test('the email card shows each record with copy buttons, the status and who Dru
         ->assertSee('_dmarc.notifications.pinfold.test')
         ->assertSee('@notifications.pinfold.test')
         ->assertSee('Pinfold &lt;noreply@lifna.io&gt;', false)
-        ->assertSeeInOrder(['Drupal keeps sending from noreply@lifna.io until notifications.pinfold.test is', 'verified.'])
+        ->assertSee('Drupal keeps sending from noreply@lifna.io until notifications.pinfold.test is verified.')
         ->assertSee('Created for this site when you save')
         ->assertDontSee('re_lifna_full_access');
 });
@@ -372,6 +372,66 @@ test('the email card suggests a notifications subdomain when there is no sending
         ->assertSee('placeholder="notifications.pinfoldpottery.co.uk"', false)
         ->assertSee('Add a sending domain to send as your own address.')
         ->assertSee('US East (N. Virginia)');
+});
+
+test('the email card leads with one plain line saying how the site sends', function (array $attributes, string $line): void {
+    $user = emailCustomer();
+    $site = relaySite($user, ['slug' => 'acme', 'name' => 'Acme', ...$attributes]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSeeInOrder(['data-email-status', $line], false);
+})->with([
+    'off' => [['email_sending_enabled' => false], 'Email is off'],
+    'lifna sender' => [[], 'Sending as Acme &lt;noreply@lifna.io&gt;'],
+    'own smtp' => [['email_use_platform_relay' => false, 'smtp_host' => 'smtp.acme.example'], 'Sending through your own SMTP server'],
+]);
+
+test('a domain another account already holds offers a one-click switch to a notifications subdomain', function (): void {
+    $user = emailCustomer();
+    $site = relaySite($user, ['slug' => 'acme', 'name' => 'Acme']);
+    $taken = SiteSendingDomain::factory()->for($site)->create([
+        'domain' => 'acme.example',
+        'resend_domain_id' => null,
+        'status' => 'failed',
+        'check_error' => 'The acme.example domain has been registered already.',
+    ]);
+    $site->update(['sending_domain_id' => $taken->id, 'relay_from_address' => 'hello@acme.example']);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('In use elsewhere')
+        ->assertSee('Use notifications.acme.example')
+        ->assertSee('name="replaces" value="' . $taken->id . '"', false)
+        ->assertDontSee('has been registered already');
+
+    Http::fake([
+        'https://api.resend.test/domains' => Http::response(['id' => 'dom_456', 'name' => 'notifications.acme.example', 'status' => 'not_started', 'records' => []], 201),
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('sites.email.domains.store', $site->slug), ['domain' => 'notifications.acme.example', 'region' => 'eu-west-1', 'replaces' => $taken->id])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $site->refresh();
+    expect($site->sendingDomains()->pluck('domain')->all())->toBe(['notifications.acme.example'])
+        ->and($site->sendingDomain->domain)->toBe('notifications.acme.example')
+        ->and($site->relay_from_address)->toBe('hello@notifications.acme.example');
+});
+
+test('a site cannot replace another site\'s sending domain', function (): void {
+    $user = emailCustomer();
+    $site = relaySite($user, ['slug' => 'acme', 'name' => 'Acme']);
+    $other = SiteSendingDomain::factory()->create(['domain' => 'atlas.example']);
+
+    $this->actingAs($user)
+        ->post(route('sites.email.domains.store', $site->slug), ['domain' => 'notifications.acme.example', 'region' => 'eu-west-1', 'replaces' => $other->id])
+        ->assertSessionHasErrors('replaces', null, 'sendingDomain');
+
+    expect($other->fresh())->not->toBeNull();
 });
 
 test('the runtime gives drupal the site\'s own key and sender like Laravel Cloud does', function (): void {
