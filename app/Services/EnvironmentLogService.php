@@ -41,7 +41,9 @@ class EnvironmentLogService
 
     public function normaliseLines(mixed $lines): int
     {
-        return in_array((int) $lines, self::LINE_CHOICES, true) ? (int) $lines : self::LINE_CHOICES[0];
+        $lines = is_numeric($lines) ? (int) $lines : 0;
+
+        return in_array($lines, self::LINE_CHOICES, true) ? $lines : self::LINE_CHOICES[0];
     }
 
     /**
@@ -100,6 +102,10 @@ class EnvironmentLogService
     /** @return Collection<int, Deployment> */
     public function recentDeployments(Environment $env, int $limit = 10): Collection
     {
-        return $env->deployments()->latest('id')->limit($limit)->get();
+        return Deployment::query()
+            ->where('environment_id', $env->id)
+            ->latest('id')
+            ->limit($limit)
+            ->get();
     }
 }
