@@ -61,6 +61,9 @@
                         </td>
                         <td class="px-4 py-3">
                             <x-badge :tone="$statusTone" :pulse="$backup->status === 'running'">{{ ucfirst($backup->status) }}</x-badge>
+                            @if ($backup->status === 'failed')
+                                <p class="mt-1 max-w-xs break-words text-xs text-red-700" data-backup-failure>{{ $backup->failure_reason ?: 'No reason was recorded for this backup. Try again, and contact support if it keeps failing.' }}</p>
+                            @endif
                         </td>
                         <td class="px-4 py-3 text-xs text-slate-600">{{ ucfirst($backup->retention_tier ?? 'daily') }} ·
                             {{ $backup->verified_at ? 'verified' : 'pending' }} · {{ $backup->offsite_status ?? 'local' }}</td>
