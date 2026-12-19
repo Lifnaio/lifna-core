@@ -96,9 +96,10 @@ test('radar is only visible to people who can view the site', function (): void 
         ->assertForbidden();
 });
 
-test('radar is off when neither error tracking nor performance is enabled', function (): void {
+test('radar is off when error tracking, performance and uptime checks are all disabled', function (): void {
     config()->set('lifna.error_tracking.enabled', false);
     config()->set('lifna.performance.enabled', false);
+    config()->set('lifna.uptime.enabled', false);
     [$user, $site] = radarSite();
 
     $this->actingAs($user)->get(route('sites.radar', $site->slug))->assertNotFound();

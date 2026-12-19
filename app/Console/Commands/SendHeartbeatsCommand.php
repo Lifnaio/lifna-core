@@ -13,7 +13,7 @@ class SendHeartbeatsCommand extends Command
 {
     protected $signature = 'lifna:send-heartbeats';
 
-    protected $description = 'Tell Better Stack the scheduler and queue workers are alive, so it alerts when either stops';
+    protected $description = 'Tell UptimeRobot the scheduler and queue workers are alive, so it alerts when either stops';
 
     public function handle(): int
     {

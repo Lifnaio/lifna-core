@@ -95,10 +95,10 @@
                                     @elseif ($uptimeStatus === 'up')
                                         Up{{ $since ? ' for ' . $since->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE) : '' }}
                                     @else
-                                        Checking starts within a few minutes
+                                        Checking starts within a minute
                                     @endif
                                 </p>
-                                <p class="text-xs text-slate-500">Checked from outside every 3 minutes. We email you if it stops answering.</p>
+                                <p class="text-xs text-slate-500">Checked every minute. We email you if it stops answering.</p>
                             </div>
                         </div>
                         <dl class="flex gap-6 text-sm sm:text-right">
@@ -119,6 +119,24 @@
                             </div>
                         </dl>
                     </div>
+                    @if ($uptimeIncidents->isNotEmpty())
+                        <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100 text-sm" data-radar-incidents>
+                            @foreach ($uptimeIncidents as $incident)
+                                <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
+                                    <span class="min-w-0 truncate text-slate-700">{{ $incident->reason }}</span>
+                                    <span class="shrink-0 tabular-nums text-slate-500">
+                                        {{ $incident->started_at->timezone($tz)->format('j M, H:i') }}
+                                        ·
+                                        @if ($incident->resolved_at)
+                                            down {{ $incident->started_at->diffForHumans($incident->resolved_at, \Carbon\CarbonInterface::DIFF_ABSOLUTE) }}
+                                        @else
+                                            <span class="font-medium text-red-700">ongoing</span>
+                                        @endif
+                                    </span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                     @if ($statusPageUrl)
                         <p class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
                             Something wrong but your site is up? Check the

@@ -21,6 +21,7 @@ class SiteDownNotification extends Notification implements ShouldQueue
         public Environment $environment,
         public bool $recovered = false,
         public ?CarbonInterface $downSince = null,
+        public ?string $reason = null,
     ) {}
 
     /** @return list<string> */
@@ -32,7 +33,7 @@ class SiteDownNotification extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         $site = Site::withTrashed()->findOrFail($this->environment->site_id);
-        $url = (string) ($this->environment->uptime_monitor_url ?: $site->main_url);
+        $url = $site->main_url;
         $greeting = is_string($notifiable->name ?? null) ? "Hi {$notifiable->name}," : 'Hi,';
         $radar = route('sites.radar', [$site->slug, 'env' => $this->environment->slug]);
 
@@ -49,11 +50,16 @@ class SiteDownNotification extends Notification implements ShouldQueue
             return $mail->action('Open Radar', $radar);
         }
 
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->error()
             ->subject("[Lifna] Down: {$site->name}")
             ->greeting($greeting)
-            ->line("{$site->name} is not responding at {$url}. It has failed checks for more than a minute.")
+            ->line("{$site->name} is not responding at {$url}. It has failed our checks for over a minute.");
+        if ($this->reason !== null) {
+            $mail->line($this->reason);
+        }
+
+        return $mail
             ->line('Recent errors, deploys and logs are on Radar. If you deployed just now, the deploy is the first place to look.')
             ->action('Open Radar', $radar)
             ->line("We'll email you again when it's back up.");

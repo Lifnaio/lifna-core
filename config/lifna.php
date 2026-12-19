@@ -88,14 +88,13 @@ return [
         'enabled' => (bool) env('LIFNA_PERFORMANCE_ENABLED', false),
         'retention_days' => (int) env('LIFNA_PERFORMANCE_RETENTION_DAYS', 30),
     ],
-    // Better Stack watches Lifna from outside: heartbeats prove the scheduler and queue workers are alive,
-    // and with a token each live production site gets its own monitor that Radar and owner alerts read.
+    // Lifna checks live customer sites itself; UptimeRobot watches Lifna from outside, takes the heartbeats that
+    // prove the scheduler and queue workers are alive, and hosts the public status page.
     'uptime' => [
+        'enabled' => (bool) env('LIFNA_UPTIME_ENABLED', true),
         'status_page_url' => env('LIFNA_STATUS_PAGE_URL'),
         'scheduler_heartbeat_url' => env('LIFNA_SCHEDULER_HEARTBEAT_URL'),
         'queue_heartbeat_url' => env('LIFNA_QUEUE_HEARTBEAT_URL'),
-        'betterstack_token' => env('LIFNA_BETTERSTACK_TOKEN'),
-        'betterstack_monitor_group_id' => env('LIFNA_BETTERSTACK_MONITOR_GROUP_ID'),
     ],
     // Everyone must set up an authenticator app before they can use Lifna.
     'two_factor' => [

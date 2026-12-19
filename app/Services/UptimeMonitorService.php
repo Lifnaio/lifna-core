@@ -6,191 +6,154 @@ namespace App\Services;
 
 use App\Models\Environment;
 use App\Models\Site;
+use App\Models\UptimeIncident;
 use App\Models\User;
 use App\Notifications\SiteDownNotification;
-use Carbon\Carbon;
-use Illuminate\Http\Client\PendingRequest;
+use Carbon\CarbonImmutable;
+use GuzzleHttp\RequestOptions;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Throwable;
-use UnexpectedValueException;
 
 /**
- * Keeps one Better Stack monitor per live production environment and turns its up/down changes into owner emails.
- * Better Stack does the checking from several regions, so a blip on Lifna's own network can't page anyone.
+ * Checks every live production site from Lifna once a minute, records incidents and emails the owner when a
+ * site stops answering and when it comes back. Lifna's own uptime is watched from outside by UptimeRobot.
  */
 class UptimeMonitorService
 {
-    public const string API_URL = 'https://incidents.betterstack.com/api/v6';
-
-    public const int CHECK_SECONDS = 180;
-
-    // Better Stack waits this long after a failed check before opening an incident, so one slow response isn't an outage.
-    public const int CONFIRMATION_SECONDS = 60;
-
-    public const int SSL_WARNING_DAYS = 14;
-
     public const string UP = 'up';
 
     public const string DOWN = 'down';
 
+    // Two failed checks in a row, about two minutes, before anyone is emailed; one slow response isn't an outage.
+    public const int FAILURES_BEFORE_DOWN = 2;
+
+    public const int TIMEOUT_SECONDS = 15;
+
+    private const int BATCH_SIZE = 25;
+
     public function enabled(): bool
     {
-        return filled(config('lifna.uptime.betterstack_token'));
+        return config()->boolean('lifna.uptime.enabled');
     }
 
-    /**
-     * Creates, repoints or removes monitors so they match the environments that should be watched.
-     *
-     * @return array{created: int, updated: int, removed: int}
-     */
-    public function sync(): array
-    {
-        $counts = ['created' => 0, 'updated' => 0, 'removed' => 0];
-        if (! $this->enabled()) {
-            return $counts;
-        }
-
-        $watched = $this->watchedEnvironments();
-        foreach ($watched as $env) {
-            $url = $this->monitorUrl($env);
-            try {
-                if ($env->uptime_monitor_id === null) {
-                    $this->create($env, $url);
-                    $counts['created']++;
-                } elseif ($env->uptime_monitor_url !== $url) {
-                    $this->client()->patch("monitors/{$env->uptime_monitor_id}", ['url' => $url])->throw();
-                    $env->forceFill(['uptime_monitor_url' => $url])->save();
-                    $counts['updated']++;
-                }
-            } catch (Throwable $e) {
-                Log::warning('Could not sync uptime monitor', ['environment_id' => $env->id, 'error' => $e->getMessage()]);
-            }
-        }
-
-        Environment::withTrashed()
-            ->whereNotNull('uptime_monitor_id')
-            ->whereNotIn('id', $watched->pluck('id'))
-            ->each(function (Environment $env) use (&$counts): void {
-                try {
-                    $response = $this->client()->delete("monitors/{$env->uptime_monitor_id}");
-                    if ($response->failed() && $response->status() !== 404) {
-                        $response->throw();
-                    }
-                    $this->forget($env);
-                    $counts['removed']++;
-                } catch (Throwable $e) {
-                    Log::warning('Could not remove uptime monitor', ['environment_id' => $env->id, 'error' => $e->getMessage()]);
-                }
-            });
-
-        return $counts;
-    }
-
-    /**
-     * Reads every monitor's state and emails owners when a site goes down or comes back.
-     *
-     * @return int Notifications sent
-     */
-    public function refresh(): int
+    /** @return int Notifications sent */
+    public function checkAll(): int
     {
         if (! $this->enabled()) {
             return 0;
         }
 
-        $statuses = $this->statuses();
+        $results = [];
+        $environments = $this->watchedEnvironments();
+        foreach ($environments->chunk(self::BATCH_SIZE) as $batch) {
+            $results += $this->probe($batch);
+        }
+
+        // When most sites fail at once the problem is almost certainly Lifna's own network, not every customer.
+        $failed = count(array_filter($results, fn (?string $error): bool => $error !== null));
+        if ($failed >= 3 && $failed > count($results) / 2) {
+            return 0;
+        }
+
         $sent = 0;
-
-        Environment::query()
-            ->whereNotNull('uptime_monitor_id')
-            ->with('site')
-            ->each(function (Environment $env) use ($statuses, &$sent): void {
-                $status = $statuses[$env->uptime_monitor_id] ?? null;
-                if ($status === null) {
-                    // Deleted in Better Stack by hand: the next sync creates a fresh one.
-                    $this->forget($env);
-
-                    return;
-                }
-
-                $sent += $this->record($env, $status);
-            });
+        foreach ($environments as $env) {
+            $sent += $this->record($env, array_key_exists($env->id, $results) ? $results[$env->id] : 'No response.');
+        }
 
         return $sent;
     }
 
-    /**
-     * Applies one monitor state. Only "up" and "down" count; pending, validating, paused and maintenance leave the
-     * last known state alone so a recovery isn't announced until Better Stack is sure.
-     */
-    public function record(Environment $env, string $status): int
+    /** Applies one check result: null when the site answered, otherwise why it didn't. */
+    public function record(Environment $env, ?string $error): int
     {
-        $env->forceFill(['uptime_checked_at' => now()]);
-        $previous = $env->uptime_status;
+        $env->uptime_checked_at = now();
 
-        if (! in_array($status, [self::UP, self::DOWN], true) || $status === $previous) {
+        if ($error === null) {
+            $env->uptime_failures = 0;
+            if ($env->uptime_status === self::UP) {
+                $env->save();
+
+                return 0;
+            }
+
+            $wasDown = $env->uptime_status === self::DOWN;
+            $env->uptime_status = self::UP;
+            $env->uptime_status_changed_at = now();
+            $env->save();
+            if (! $wasDown) {
+                return 0;
+            }
+
+            $incident = $env->uptimeIncidents()->whereNull('resolved_at')->latest('started_at')->first();
+            $incident?->update(['resolved_at' => now()]);
+
+            return $this->notify($env, new SiteDownNotification($env, recovered: true, downSince: $incident?->started_at));
+        }
+
+        // A deploy shows the "updating" page with a 503 on purpose; that isn't an outage.
+        if ($env->actions()->where('type', 'deploy')->where('status', 'running')->exists()) {
             $env->save();
 
             return 0;
         }
 
-        $downSince = $env->uptime_status_changed_at;
-        $env->forceFill(['uptime_status' => $status, 'uptime_status_changed_at' => now()])->save();
+        $env->uptime_failures = min(255, $env->uptime_failures + 1);
+        if ($env->uptime_status === self::DOWN || $env->uptime_failures < self::FAILURES_BEFORE_DOWN) {
+            $env->save();
 
-        // The first reading of a new monitor is a baseline, not news.
-        if ($previous === null && $status === self::UP) {
             return 0;
         }
 
-        $owner = $env->site instanceof Site ? User::query()->find($env->site->user_id) : null;
-        if (! $owner instanceof User) {
-            return 0;
-        }
+        // The site really went down at the first failed check, a minute or so before it was confirmed.
+        $startedAt = now()->subMinutes(self::FAILURES_BEFORE_DOWN - 1);
+        $env->uptime_status = self::DOWN;
+        $env->uptime_status_changed_at = $startedAt;
+        $env->save();
+        $env->uptimeIncidents()->create(['started_at' => $startedAt, 'reason' => mb_substr($error, 0, 255)]);
 
-        $owner->notify(new SiteDownNotification(
-            $env,
-            recovered: $status === self::UP,
-            downSince: $status === self::UP ? Carbon::make($downSince) : null,
-        ));
-
-        return 1;
+        return $this->notify($env, new SiteDownNotification($env, reason: $error));
     }
 
     /**
-     * Availability over the last few days from Better Stack, cached briefly because Radar asks on every page view.
+     * Availability over the last few hours, worked out from incidents.
      *
      * @return array{availability: float, downtime_seconds: int, incidents: int}|null
      */
-    public function availability(Environment $env, int $days): ?array
+    public function availability(Environment $env, int $hours): ?array
     {
-        if (! $this->enabled() || $env->uptime_monitor_id === null) {
+        if (! $this->enabled() || $env->uptime_checked_at === null) {
             return null;
         }
 
-        return Cache::remember("uptime-sla:{$env->uptime_monitor_id}:{$days}", now()->addMinutes(10), function () use ($env, $days): ?array {
-            try {
-                $attributes = $this->client()
-                    ->get("monitors/{$env->uptime_monitor_id}/sla", ['from' => "now-{$days}d"])
-                    ->throw()
-                    ->json('data.attributes');
-            } catch (Throwable $e) {
-                Log::info('Could not read uptime availability', ['environment_id' => $env->id, 'error' => $e->getMessage()]);
+        $to = CarbonImmutable::now();
+        $from = $to->subHours($hours);
+        $incidents = $env->uptimeIncidents()
+            ->where('started_at', '<', $to)
+            ->where(fn ($query) => $query->whereNull('resolved_at')->orWhere('resolved_at', '>', $from))
+            ->get();
 
-                return null;
-            }
+        $downtime = (int) $incidents->sum(function (UptimeIncident $incident) use ($from, $to): int {
+            $start = $incident->started_at->max($from);
+            $end = ($incident->resolved_at ?? $to)->min($to);
 
-            if (! is_array($attributes) || ! is_numeric($attributes['availability'] ?? null)) {
-                return null;
-            }
-
-            return [
-                'availability' => (float) $attributes['availability'],
-                'downtime_seconds' => is_numeric($attributes['total_downtime'] ?? null) ? (int) $attributes['total_downtime'] : 0,
-                'incidents' => is_numeric($attributes['number_of_incidents'] ?? null) ? (int) $attributes['number_of_incidents'] : 0,
-            ];
+            return max(0, (int) $start->diffInSeconds($end));
         });
+        $range = $hours * 3600;
+
+        return [
+            'availability' => round(max(0, $range - $downtime) / $range * 100, 3),
+            'downtime_seconds' => $downtime,
+            'incidents' => $incidents->count(),
+        ];
+    }
+
+    /** @return Collection<int, UptimeIncident> */
+    public function recentIncidents(Environment $env, int $limit = 5): Collection
+    {
+        return $env->uptimeIncidents()->latest('started_at')->limit($limit)->get();
     }
 
     /** @return Collection<int, Environment> */
@@ -205,73 +168,56 @@ class UptimeMonitorService
             ->get();
     }
 
-    public function monitorUrl(Environment $env): string
+    public function checkUrl(Environment $env): string
     {
         return rtrim($env->site instanceof Site ? $env->site->main_url : (string) $env->url, '/') . '/';
     }
 
-    private function create(Environment $env, string $url): void
+    /**
+     * @param  Collection<int, Environment>  $batch
+     * @return array<int, string|null> Error per environment id, null when it answered.
+     */
+    private function probe(Collection $batch): array
     {
-        $site = $env->site;
-        $groupId = config('lifna.uptime.betterstack_monitor_group_id');
+        $responses = Http::pool(fn (Pool $pool): array => $batch->map(
+            fn (Environment $env) => $pool->as((string) $env->id)
+                ->timeout(self::TIMEOUT_SECONDS)
+                ->withUserAgent('Lifna uptime check')
+                ->withOptions([RequestOptions::ALLOW_REDIRECTS => ['max' => 5]])
+                ->get($this->checkUrl($env)),
+        )->values()->all());
 
-        $id = $this->client()->post('monitors', array_filter([
-            'monitor_type' => 'status',
-            'url' => $url,
-            'pronounceable_name' => ($site instanceof Site ? $site->name : 'Site') . ' / ' . $env->name,
-            'check_frequency' => self::CHECK_SECONDS,
-            'confirmation_period' => self::CONFIRMATION_SECONDS,
-            'ssl_expiration' => self::SSL_WARNING_DAYS,
-            'monitor_group_id' => is_scalar($groupId) && $groupId !== '' ? (string) $groupId : null,
-        ], fn (string|int|null $value): bool => $value !== null))->throw()->json('data.id');
-        if (! is_scalar($id)) {
-            throw new UnexpectedValueException('Better Stack did not return a monitor id.');
+        $results = [];
+        foreach ($batch as $env) {
+            $results[$env->id] = $this->failure($responses[(string) $env->id] ?? null);
         }
 
-        $env->forceFill([
-            'uptime_monitor_id' => (string) $id,
-            'uptime_monitor_url' => $url,
-            'uptime_status' => null,
-            'uptime_status_changed_at' => null,
-        ])->save();
+        return $results;
     }
 
-    private function forget(Environment $env): void
+    /** Server errors and no answer at all count as down; a 404 or 403 still means the site is serving. */
+    private function failure(mixed $response): ?string
     {
-        $env->forceFill([
-            'uptime_monitor_id' => null,
-            'uptime_monitor_url' => null,
-            'uptime_status' => null,
-            'uptime_status_changed_at' => null,
-            'uptime_checked_at' => null,
-        ])->save();
+        if ($response instanceof Throwable) {
+            return str_contains($response->getMessage(), 'timed out')
+                ? 'No response within ' . self::TIMEOUT_SECONDS . ' seconds.'
+                : 'Could not connect: ' . mb_substr($response->getMessage(), 0, 200);
+        }
+        if (! $response instanceof Response) {
+            return 'No response.';
+        }
+
+        return $response->serverError() ? "It answered with HTTP {$response->status()}." : null;
     }
 
-    /** @return array<string, string> Monitor status keyed by monitor id. */
-    private function statuses(): array
+    private function notify(Environment $env, SiteDownNotification $notification): int
     {
-        $statuses = [];
-        $page = 1;
-        do {
-            $response = $this->client()->get('monitors', ['page' => $page, 'per_page' => 250])->throw();
-            foreach ((array) $response->json('data', []) as $monitor) {
-                $id = is_array($monitor) ? ($monitor['id'] ?? null) : null;
-                $status = is_array($monitor) && is_array($monitor['attributes'] ?? null) ? ($monitor['attributes']['status'] ?? null) : null;
-                if (is_scalar($id) && is_string($status)) {
-                    $statuses[(string) $id] = $status;
-                }
-            }
-            $page++;
-        } while ($response->json('pagination.next') !== null && $page <= 20);
+        $owner = $env->site instanceof Site ? User::query()->find($env->site->user_id) : null;
+        if (! $owner instanceof User) {
+            return 0;
+        }
+        $owner->notify($notification);
 
-        return $statuses;
-    }
-
-    private function client(): PendingRequest
-    {
-        return Http::baseUrl(self::API_URL)
-            ->withToken(config()->string('lifna.uptime.betterstack_token', ''))
-            ->acceptJson()
-            ->timeout(15);
+        return 1;
     }
 }

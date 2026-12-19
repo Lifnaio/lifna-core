@@ -40,12 +40,6 @@
                     <td class="px-5 py-3 text-slate-600">US processing with Resend DPA and transfer safeguards.</td>
                 </tr>
                 <tr class="hover:bg-slate-50">
-                    <td class="px-5 py-3 font-medium text-slate-900">Better Stack, Inc.</td>
-                    <td class="px-5 py-3 text-slate-600">Uptime checks for live sites and the platform, and the public status page.</td>
-                    <td class="px-5 py-3 text-slate-600">Site URLs and names, check results, and the email addresses of Lifna staff who receive alerts.</td>
-                    <td class="px-5 py-3 text-slate-600">Better Stack DPA and transfer safeguards apply.</td>
-                </tr>
-                <tr class="hover:bg-slate-50">
                     <td class="px-5 py-3 font-medium text-slate-900">Git provider configured by customer</td>
                     <td class="px-5 py-3 text-slate-600">Repository import, deploys, branch workflows, and update branches.</td>
                     <td class="px-5 py-3 text-slate-600">Repository URL, branch metadata, commit metadata, and customer-provided access token.</td>
