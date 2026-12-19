@@ -103,4 +103,3 @@ test('a backup job that dies marks its backup and action failed', function (): v
         ->and($backup->fresh()->failure_reason)->toContain('stopped before it finished')
         ->and($action->fresh()->status)->toBe('failed');
 });
-
