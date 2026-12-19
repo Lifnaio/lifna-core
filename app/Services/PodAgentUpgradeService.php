@@ -43,9 +43,9 @@ class PodAgentUpgradeService
     /** The oldest agent this Core works with, when one is set. */
     public function minimumVersion(): ?string
     {
-        $minimum = (string) config('lifna.pod.agent_minimum_version');
+        $minimum = config('lifna.pod.agent_minimum_version');
 
-        return preg_match(self::TAG, $minimum) === 1 ? $minimum : null;
+        return is_string($minimum) && preg_match(self::TAG, $minimum) === 1 ? $minimum : null;
     }
 
     /** Why the target isn't LIFNA_POD_AGENT_VERSION as set, when a pin is older than the minimum. */
