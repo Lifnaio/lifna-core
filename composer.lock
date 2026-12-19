@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "75007d0a1b7f9ac7d694ec121b65b64e",
+    "content-hash": "3698a730103ad6c7a1050945c71a93ac",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -2485,23 +2485,22 @@
         },
         {
             "name": "lifnaio/lifna-ui",
-            "version": "dev-main",
+            "version": "v0.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Lifnaio/lifna-ui.git",
-                "reference": "22866920644d43ff501c786b3747b49a83e6cd1c"
+                "reference": "acfb8ea1898e649dfbfcd788de8cebb021249315"
             },
             "require": {
-                "illuminate/support": "^11.0|^12.0",
-                "illuminate/view": "^11.0|^12.0",
+                "illuminate/support": "^11.0|^12.0|^13.0",
+                "illuminate/view": "^11.0|^12.0|^13.0",
                 "php": "^8.3"
             },
             "require-dev": {
                 "laravel/pint": "^1.13",
-                "orchestra/testbench": "^9.0|^10.0",
-                "pestphp/pest": "^3.0"
+                "orchestra/testbench": "^9.0|^10.0|^11.0",
+                "pestphp/pest": "^3.0|^4.0"
             },
-            "default-branch": true,
             "type": "library",
             "extra": {
                 "laravel": {
@@ -2532,7 +2531,7 @@
                 "MIT"
             ],
             "description": "Lifna's shared Blade components",
-            "time": "2026-12-11T23:13:04+00:00"
+            "time": "2026-12-19T13:22:36+00:00"
         },
         {
             "name": "moneyphp/money",
@@ -10766,9 +10765,7 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {
-        "lifnaio/lifna-ui": 20
-    },
+    "stability-flags": {},
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
