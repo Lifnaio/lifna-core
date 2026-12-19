@@ -83,7 +83,8 @@
                                 'bg-red-100 text-red-700' => $uptimeStatus === 'down',
                                 'bg-slate-100 text-slate-500' => $uptimeStatus === null,
                             ])>
-                                <iconify-icon icon="{{ $uptimeStatus === 'down' ? 'lucide:circle-alert' : ($uptimeStatus === 'up' ? 'lucide:circle-check' : 'lucide:clock') }}"
+                                <iconify-icon
+                                    icon="{{ $uptimeStatus === 'down' ? 'lucide:circle-alert' : ($uptimeStatus === 'up' ? 'lucide:circle-check' : 'lucide:clock') }}"
                                     class="text-xl"></iconify-icon>
                             </span>
                             <div class="min-w-0">
@@ -109,7 +110,8 @@
                             <div>
                                 <dt class="text-xs text-slate-500">Downtime</dt>
                                 <dd class="text-xl font-semibold tabular-nums text-slate-950">
-                                    {{ $availability ? ($downtime === 0 ? 'None' : \Carbon\CarbonInterval::seconds($downtime)->cascade()->forHumans(['short' => true, 'parts' => 2])) : '–' }}</dd>
+                                    {{ $availability? ($downtime === 0? 'None': \Carbon\CarbonInterval::seconds($downtime)->cascade()->forHumans(['short' => true, 'parts' => 2])): '–' }}
+                                </dd>
                             </div>
                             <div>
                                 <dt class="text-xs text-slate-500">Incidents</dt>
@@ -120,7 +122,8 @@
                     @if ($statusPageUrl)
                         <p class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
                             Something wrong but your site is up? Check the
-                            <a href="{{ $statusPageUrl }}" target="_blank" rel="noopener" class="font-medium text-purple-700 hover:text-purple-900">Lifna status page</a>.
+                            <a href="{{ $statusPageUrl }}" target="_blank" rel="noopener" class="font-medium text-purple-700 hover:text-purple-900">Lifna
+                                status page</a>.
                         </p>
                     @endif
                 </x-card>
