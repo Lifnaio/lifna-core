@@ -214,7 +214,7 @@ test('site settings ask people without GitHub to connect it and come back', func
     $connectUrl = route('github.connect', ['return_to' => 'sites.settings', 'site' => $site->slug]);
     $this->actingAs($user)->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee($connectUrl, false);
+        ->assertSee(e($connectUrl), false);
 
     $this->actingAs($user)->get($connectUrl)->assertRedirect();
     expect(session('github_oauth_return_to'))->toBe('sites.settings:' . $site->slug);
