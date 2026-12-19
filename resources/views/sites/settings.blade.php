@@ -486,7 +486,8 @@
                                     <input type="radio" name="mode" value="platform" @checked($emailMode === 'platform')
                                         class="mt-1 text-purple-700 focus:ring-purple-700">
                                     <span>
-                                        <span class="block font-medium text-slate-900">Lifna <span class="text-xs font-normal text-slate-500">(recommended)</span></span>
+                                        <span class="block font-medium text-slate-900">Lifna <span
+                                                class="text-xs font-normal text-slate-500">(recommended)</span></span>
                                         <span class="block text-xs text-slate-500 mt-0.5">Nothing to set up.
                                             {{ number_format(config('lifna.platform_smtp.monthly_quota')) }} emails a month included.</span>
                                     </span>
@@ -534,7 +535,8 @@
                                                     <span class="flex flex-wrap items-center gap-2">
                                                         <code
                                                             class="truncate font-mono text-sm font-medium text-slate-900">{{ $sendingDomain->domain }}</code>
-                                                        <x-badge :tone="$sendingDomain->registeredElsewhere() ? 'warning' : $sendingDomain->statusTone()" :pulse="$sendingDomain->isVerifying()">{{ $sendingDomain->registeredElsewhere() ? 'In use elsewhere' : $sendingDomain->statusLabel() }}</x-badge>
+                                                        <x-badge :tone="$sendingDomain->registeredElsewhere() ? 'warning' : $sendingDomain->statusTone()"
+                                                            :pulse="$sendingDomain->isVerifying()">{{ $sendingDomain->registeredElsewhere() ? 'In use elsewhere' : $sendingDomain->statusLabel() }}</x-badge>
                                                     </span>
                                                     @if ($sendingDomain->last_checked_at && !$sendingDomain->registeredElsewhere())
                                                         <span class="block text-xs text-slate-500">
@@ -654,7 +656,8 @@
                                 @endforeach
 
                                 <details class="group px-4 py-4" @if ($sendingDomains->isEmpty() || $errors->sendingDomain->any()) open @endif>
-                                    <summary class="{{ $sendingDomains->isEmpty() ? 'hidden' : 'flex' }} cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-purple-700 hover:text-purple-900">
+                                    <summary
+                                        class="{{ $sendingDomains->isEmpty() ? 'hidden' : 'flex' }} cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-purple-700 hover:text-purple-900">
                                         <iconify-icon icon="lucide:plus"></iconify-icon> Add another domain
                                     </summary>
                                     <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start {{ $sendingDomains->isEmpty() ? '' : 'mt-3' }}">
