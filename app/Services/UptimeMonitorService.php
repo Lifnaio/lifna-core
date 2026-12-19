@@ -69,7 +69,7 @@ class UptimeMonitorService
     /** Applies one check result: null when the site answered, otherwise why it didn't. */
     public function record(Environment $env, ?string $error): int
     {
-        $env->uptime_checked_at = now();
+        $env->forceFill(['uptime_checked_at' => now()]);
 
         if ($error === null) {
             $env->uptime_failures = 0;
@@ -80,9 +80,7 @@ class UptimeMonitorService
             }
 
             $wasDown = $env->uptime_status === self::DOWN;
-            $env->uptime_status = self::UP;
-            $env->uptime_status_changed_at = now();
-            $env->save();
+            $env->forceFill(['uptime_status' => self::UP, 'uptime_status_changed_at' => now()])->save();
             if (! $wasDown) {
                 return 0;
             }
@@ -109,9 +107,7 @@ class UptimeMonitorService
 
         // The site really went down at the first failed check, a minute or so before it was confirmed.
         $startedAt = now()->subMinutes(self::FAILURES_BEFORE_DOWN - 1);
-        $env->uptime_status = self::DOWN;
-        $env->uptime_status_changed_at = $startedAt;
-        $env->save();
+        $env->forceFill(['uptime_status' => self::DOWN, 'uptime_status_changed_at' => $startedAt])->save();
         $env->uptimeIncidents()->create(['started_at' => $startedAt, 'reason' => mb_substr($error, 0, 255)]);
 
         return $this->notify($env, new SiteDownNotification($env, reason: $error));
@@ -135,12 +131,12 @@ class UptimeMonitorService
             ->where(fn ($query) => $query->whereNull('resolved_at')->orWhere('resolved_at', '>', $from))
             ->get();
 
-        $downtime = (int) $incidents->sum(function (UptimeIncident $incident) use ($from, $to): int {
+        $downtime = 0;
+        foreach ($incidents as $incident) {
             $start = $incident->started_at->max($from);
             $end = ($incident->resolved_at ?? $to)->min($to);
-
-            return max(0, (int) $start->diffInSeconds($end));
-        });
+            $downtime += max(0, (int) $start->diffInSeconds($end));
+        }
         $range = $hours * 3600;
 
         return [
