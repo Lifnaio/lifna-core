@@ -32,8 +32,11 @@ class SiteRadarController extends Controller
         $hours = $request->integer('hours', 24);
         $hours = array_key_exists($hours, RadarService::RANGES) ? $hours : 24;
 
+        $view = in_array($request->string('view')->toString(), ['errors', 'performance'], true) ? $request->string('view')->toString() : 'errors';
+
         return view('sites.radar', [
             'site' => $site,
+            'view' => $view,
             'overview' => $overview,
             'env' => $env,
             'securityUpdates' => $this->radar->securityUpdateCount($site),

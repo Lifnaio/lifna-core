@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 
 test('example sites are added to an empty install and can be opened', function (): void {
+    config(['lifna.performance.enabled' => true, 'lifna.error_tracking.enabled' => true]);
     $user = User::factory()->create();
 
     $this->artisan('lifna:seed-examples', ['email' => $user->email])->assertSuccessful();
@@ -16,9 +17,10 @@ test('example sites are added to an empty install and can be opened', function (
         ->and(Server::query()->where('user_id', $user->id)->count())->toBe(1);
 
     $this->actingAs($user)->get(route('sites.index'))->assertOk()->assertSee('Pinfold Pottery')->assertSee('Northgate Dental');
-    foreach (['sites.show', 'deployments.index', 'sites.backups', 'sites.domains', 'sites.environments'] as $route) {
+    foreach (['sites.show', 'deployments.index', 'sites.backups', 'sites.domains', 'sites.environments', 'sites.radar'] as $route) {
         $this->actingAs($user)->get(route($route, 'example-pinfold-pottery'))->assertOk();
     }
+    $this->actingAs($user)->get(route('sites.radar', 'example-pinfold-pottery'))->assertSee('Call to a member function label() on null');
     $this->actingAs($user)->get(route('security-updates.index', 'example-pinfold-pottery'))->assertOk()
         ->assertSee('drupal/webform')
         ->assertSee('Review pull request')

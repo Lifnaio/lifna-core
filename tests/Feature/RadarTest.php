@@ -51,18 +51,25 @@ test('radar shows each environment with its open issues and response times', fun
         ->get(route('sites.radar', $site->slug))
         ->assertOk()
         ->assertSee('Monitoring')
-        ->assertSee('data-radar-env="main"', false)
-        ->assertSee('data-radar-env="staging"', false)
-        ->assertSee('data-radar-requests', false)
-        ->assertSee('data-radar-fast', false)
+        ->assertSee('<option value="main" selected', false)
+        ->assertSee('<option value="staging"', false)
+        ->assertSee('data-radar-stats', false)
+        ->assertSee('Median response')
         ->assertSee('Deadlock found')
         ->assertDontSee('Old and fixed')
         ->assertSee(route('environments.issues', [$site->slug, 'main']), false)
-        ->assertSee(route('environments.performance', [$site->slug, 'main']), false)
         ->assertSee(route('environments.drupal-logs', [$site->slug, 'main']), false)
         ->getContent();
 
-    expect($html)->toContain('aria-current="true"');
+    expect($html)->toContain('aria-current="page"');
+
+    $this->actingAs($user)
+        ->get(route('sites.radar', [$site->slug, 'view' => 'performance']))
+        ->assertOk()
+        ->assertSee('data-radar-requests', false)
+        ->assertSee('data-radar-fast', false)
+        ->assertSee(route('environments.performance', [$site->slug, 'main']), false)
+        ->assertDontSee('Deadlock found');
 });
 
 test('radar switches to the environment picked in the query string', function (): void {
@@ -73,7 +80,7 @@ test('radar switches to the environment picked in the query string', function ()
     $this->actingAs($user)
         ->get(route('sites.radar', [$site->slug, 'env' => 'staging']))
         ->assertOk()
-        ->assertSee('Open issues on staging')
+        ->assertSee('Open errors on')
         ->assertSee('Only on staging')
         ->assertDontSee('Only on production');
 });
@@ -85,7 +92,7 @@ test('radar leaves out security update environments', function (): void {
     $this->actingAs($user)
         ->get(route('sites.radar', $site->slug))
         ->assertOk()
-        ->assertDontSee('data-radar-env="security-update"', false);
+        ->assertDontSee('<option value="security-update"', false);
 });
 
 test('radar is only visible to people who can view the site', function (): void {
@@ -171,7 +178,7 @@ test('radar splits requests by status and charts exceptions per hour', function 
         ->and(end($errors))->toBe(2);
 
     $this->actingAs($user)
-        ->get(route('sites.radar', [$site->slug, 'hours' => 168]))
+        ->get(route('sites.radar', [$site->slug, 'view' => 'performance', 'hours' => 168]))
         ->assertOk()
         ->assertSee('<option value="168" selected', false)
         ->assertSee('data-radar-pages="busiest"', false)

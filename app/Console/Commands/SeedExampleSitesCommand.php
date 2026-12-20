@@ -3,10 +3,14 @@
 namespace App\Console\Commands;
 
 use App\Models\Environment;
+use App\Models\ErrorIssue;
+use App\Models\PerformanceHour;
+use App\Models\PerformanceRoute;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\EmailSignupService;
+use App\Services\PerformanceService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -85,6 +89,7 @@ class SeedExampleSitesCommand extends Command
             $this->backups($pinfold, $main, $user, $now);
             $this->usage($pinfold, $now);
             $this->security($pinfold, $now);
+            $this->monitoring($main, $now);
 
             $northgate = $this->site($user, $now, [
                 'name' => 'Northgate Dental', 'slug' => self::SLUGS[1], 'hosting' => 'dedicated', 'server_id' => $server->id,
@@ -248,6 +253,42 @@ class SeedExampleSitesCommand extends Command
         DB::table('pilot_task_findings')->insert(['pilot_task_id' => $id, 'security_finding_id' => $findingId]);
 
         return $id;
+    }
+
+    private function monitoring(Environment $environment, Carbon $now): void
+    {
+        for ($i = 23; $i >= 0; $i--) {
+            $hour = $now->copy()->startOfHour()->subHours($i);
+            $requests = 600 + (int) round(sin($i / 4) * 320) + ($i % 5) * 40;
+            $histogram = array_fill(0, count(PerformanceService::BUCKETS_MS) + 1, 0);
+            $slow = $i % 6 === 2 ? 0.06 : 0.0;
+            foreach ([1 => 0.22, 2 => 0.38 - $slow, 3 => 0.2, 4 => 0.12, 5 => 0.05, 6 => 0.02 + $slow / 2, 8 => 0.01 + $slow / 2] as $bucket => $share) {
+                $histogram[$bucket] = (int) round($requests * $share);
+            }
+            PerformanceHour::create([
+                'environment_id' => $environment->id, 'hour' => $hour, 'requests' => $requests, 'total_ms' => $requests * (190 + $i % 7 * 12),
+                'max_ms' => 1400 + $i * 13, 'server_errors' => $i === 3 ? 2 : ($i === 11 ? 1 : 0), 'client_errors' => 8 + $i % 4,
+                'max_memory_kb' => 96 * 1024, 'histogram' => $histogram,
+            ]);
+            foreach ([['GET', '/', 0.34, 120], ['GET', '/shop', 0.22, 210], ['GET', '/product/{id}', 0.18, 260], ['POST', '/cart/add', 0.04, 640], ['GET', '/checkout', 0.03, 910]] as [$method, $path, $share, $ms]) {
+                $count = max(1, (int) round($requests * $share));
+                PerformanceRoute::create([
+                    'environment_id' => $environment->id, 'hour' => $hour, 'method' => $method, 'path' => $path,
+                    'requests' => $count, 'total_ms' => $count * $ms, 'max_ms' => $ms * 3, 'server_errors' => 0,
+                ]);
+            }
+        }
+
+        foreach ([
+            ['Error', 'Call to a member function label() on null', 'modules/custom/wishlist/src/WishlistBlock.php', 48, 3, 20, 12],
+            ['GuzzleHttp\\Exception\\ConnectException', 'cURL error 28: Operation timed out', 'modules/contrib/commerce_stripe/src/Plugin/Commerce/PaymentGateway/Stripe.php', 211, 14, 60 * 24 * 6, 60 * 20],
+        ] as [$type, $message, $file, $line, $times, $firstAgo, $lastAgo]) {
+            ErrorIssue::create([
+                'environment_id' => $environment->id, 'fingerprint' => hash('sha256', $message), 'type' => $type, 'message' => $message,
+                'file' => $file, 'line' => $line, 'status' => ErrorIssue::STATUS_OPEN, 'occurrences' => $times, 'latest_event' => [],
+                'first_seen_at' => $now->copy()->subMinutes($firstAgo), 'last_seen_at' => $now->copy()->subMinutes($lastAgo),
+            ]);
+        }
     }
 
     private function usage(Site $site, Carbon $now): void

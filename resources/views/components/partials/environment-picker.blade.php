@@ -1,4 +1,4 @@
-@props(['environments', 'env' => null, 'all' => false])
+@props(['environments', 'env' => null, 'all' => false, 'keep' => []])
 {{--
     The one environment selector every environment-specific page of a site shares. It is a plain GET form, so the
     choice travels in the address (?env=) and the site navigation carries it to the next page. Production is first
@@ -10,6 +10,9 @@
         ($environment->type === 'production' ? '' : ': ' . $environment->name);
 @endphp
 <form method="GET" class="mb-5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-3" data-environment-picker>
+    @foreach ($keep ?? [] as $keepName => $keepValue)
+        <input type="hidden" name="{{ $keepName }}" value="{{ $keepValue }}">
+    @endforeach
     <div class="w-full sm:w-64">
         <x-lifna::label for="environment-picker">Environment</x-lifna::label>
         <x-lifna::select id="environment-picker" name="env" data-auto-submit>
@@ -37,7 +40,9 @@
 @once
     <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
         // With scripts on, choosing an environment applies at once and the Show button is not needed.
-        document.querySelectorAll('[data-auto-submit-fallback]').forEach(button => button.classList.add('hidden'));
+        const hideFallbacks = () => document.querySelectorAll('[data-auto-submit-fallback]').forEach(button => button.classList.add('hidden'));
+        hideFallbacks();
+        document.addEventListener('DOMContentLoaded', hideFallbacks);
         document.addEventListener('change', event => {
             if (event.target.matches('[data-auto-submit]')) event.target.form.submit();
         });
