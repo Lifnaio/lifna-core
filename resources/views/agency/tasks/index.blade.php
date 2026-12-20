@@ -6,7 +6,7 @@
 @endphp
 
 <x-app-layout title="Client Tasks">
-    <x-page-header title="Client tasks" :subtitle="$siteContext ? 'Draft, test, approve, and archive work for ' . $siteContext->name . '.' : 'Draft, test, approve, and archive client work.'" icon="lucide:list-checks">
+    <x-page-header title="Client tasks" :subtitle="$siteContext ? 'Draft, test, approve, and archive work for ' . $siteContext->name . '.' : 'Draft, test, approve, and archive client work.'">
         <x-slot:actions>
             <x-button :href="$taskRoute('index', ['tab' => 'new']) . '#new-task'" icon="lucide:plus">New task</x-button>
         </x-slot:actions>

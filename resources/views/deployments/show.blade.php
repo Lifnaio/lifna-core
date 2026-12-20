@@ -7,6 +7,26 @@
     $title = $deployment->commit_message ? str($deployment->commit_message)->before("\n")->limit(80) : 'Deployment #' . $deployment->id;
     $stepStatus = ['ok' => 'done', 'failed' => 'failed', 'skipped' => 'skipped', 'running' => 'current'];
     $steps = collect($deployment->steps ?? []);
+    $stepNames = [
+        'git_fetch' => 'Fetch code',
+        'git_reset' => 'Check out the commit',
+        'composer_platform_preflight' => 'Check PHP requirements',
+        'pre_deploy_backup' => 'Back up the database',
+        'release_build' => 'Build',
+        'composer_install' => 'Install packages',
+        'runtime_config' => 'Write settings',
+        'release_activate' => 'Switch to the new release',
+        'drush_updb' => 'Update the database',
+        'drush_cim' => 'Import configuration',
+        'config_import' => 'Import configuration',
+        'drush_cr' => 'Clear caches',
+        'drupal_post_install' => 'Finish the Drupal install',
+        'health_check' => 'Check the site responds',
+    ];
+    $failedStep = $steps->firstWhere('status', 'failed');
+    $envName = $deployment->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($deployment->environment) : 'Environment removed';
+    $who = $deployment->trigger === 'auto' ? 'Push' : ucfirst(str_replace('_', ' ', (string) $deployment->trigger));
+    $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
 @endphp
 <x-app-layout :title="'Deployment #' . $deployment->id">
     <x-page-header :title="$title" :breadcrumbs="[
@@ -17,49 +37,51 @@
     ]">
         <x-slot:meta>
             <x-badge :tone="$tone">{{ $label }}</x-badge>
-            <span>{{ $deployment->environment->name ?? 'Environment removed' }}</span>
-            <span>branch <span class="font-mono text-xs">{{ $deployment->branch }}</span></span>
+            <span>{{ $envName }}</span>
             @if ($deployment->commit_hash)
                 <span class="font-mono text-xs">{{ substr($deployment->commit_hash, 0, 7) }}</span>
             @endif
-            <span>{{ ucfirst(str_replace('_', ' ', $deployment->trigger)) }}@if ($deployment->triggeredBy)
+            <span>{{ $who }}@if ($deployment->triggeredBy)
                     by {{ $deployment->triggeredBy->name }}
+                @endif · {{ ($deployment->started_at ?? $deployment->created_at)->diffForHumans() }}@if ($deployment->duration_formatted)
+                    · {{ $deployment->duration_formatted }}
                 @endif
             </span>
+            <span>branch <span class="font-mono text-xs">{{ $deployment->branch }}</span></span>
         </x-slot:meta>
+        @if ($deployment->status === 'failed' && $deployment->environment && $canDeploy)
+            <x-slot:actions>
+                <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $deployment->environment->slug]) }}">
+                    @csrf
+                    <x-lifna::button type="submit" icon="lucide:rotate-cw">Deploy again</x-lifna::button>
+                </form>
+            </x-slot:actions>
+        @endif
     </x-page-header>
 
     @if ($deployment->status === 'failed')
-        <x-alert tone="danger" title="This deployment failed" class="mb-6" :live="false">
-            The previous version is still running. The steps and the log below show where it stopped.
+        <x-alert tone="danger" :title="$failedStep ? ($stepNames[$failedStep['step']] ?? ucfirst(str_replace('_', ' ', $failedStep['step']))) . ' stopped' : 'This deployment failed'" class="mb-6" :live="false">
+            @if (is_string($failedStep['message'] ?? null) && $failedStep['message'] !== '')
+                {{ str($failedStep['message'])->limit(300) }}
+            @endif
+            Nothing was changed and the previous version is still running on {{ $envName }}. The log below shows where it stopped.
         </x-alert>
     @endif
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div class="min-w-0 space-y-6">
-            <x-card title="Timing" :level="2">
-                <dl class="divide-y divide-line text-sm">
-                    @foreach ([
-        'Started' => $deployment->started_at?->format('d M Y H:i:s'),
-        'Finished' => $deployment->finished_at?->format('d M Y H:i:s'),
-        'Duration' => $deployment->duration_formatted,
-    ] as $term => $value)
-                        <div class="flex items-baseline justify-between gap-4 py-2">
-                            <dt class="text-fg-muted">{{ $term }}</dt>
-                            <dd class="text-right font-medium text-fg">{{ $value ?? 'Not yet' }}</dd>
-                        </div>
-                    @endforeach
-                </dl>
-            </x-card>
-
             @if ($steps->isNotEmpty())
-                <x-card title="Steps" :level="2">
+                <x-lifna::card title="Steps" :level="2">
                     <x-lifna::timeline label="Deployment steps">
                         @foreach ($steps as $step)
-                            <x-lifna::timeline-item :title="ucfirst(str_replace('_', ' ', $step['step'] ?? 'Step'))" :status="$stepStatus[$step['status'] ?? ''] ?? 'warning'" :last="$loop->last" />
+                            <x-lifna::timeline-item :title="$stepNames[$step['step'] ?? ''] ?? ucfirst(str_replace('_', ' ', $step['step'] ?? 'Step'))" :status="$stepStatus[$step['status'] ?? ''] ?? 'warning'" :last="$loop->last">{{ ($step['status'] ?? '') === 'failed' && is_string($step['message'] ?? null) ? str($step['message'])->limit(120) : '' }}</x-lifna::timeline-item>
                         @endforeach
                     </x-lifna::timeline>
-                </x-card>
+                </x-lifna::card>
+            @else
+                <x-lifna::card title="Steps" :level="2">
+                    <p class="text-fg-muted">{{ $deployment->status === 'queued' ? 'Steps appear once the deploy is released and starts.' : 'This deployment did not record its steps. The log has the detail.' }}</p>
+                </x-lifna::card>
             @endif
         </div>
 

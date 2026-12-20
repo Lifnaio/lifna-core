@@ -5,8 +5,7 @@
 @endphp
 <x-app-layout title="Revenue (Admin)">
     <x-page-header title="Revenue"
-        subtitle="Dedicated server revenue per customer, ex VAT. Management fees and 24/7 cover are Lifna's; server cost is passed on to the provider."
-        icon="lucide:pound-sterling">
+        subtitle="Dedicated server revenue per customer, ex VAT. Management fees and 24/7 cover are Lifna's; server cost is passed on to the provider.">
         <x-slot:actions>
             <x-button :href="route('admin.revenue', ['month' => $month->subMonth()->format('Y-m')])" variant="secondary" icon="lucide:chevron-left">
                 {{ $month->subMonth()->format('M Y') }}</x-button>

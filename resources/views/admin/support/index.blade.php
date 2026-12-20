@@ -1,5 +1,5 @@
 <x-app-layout title="Support Tickets (Admin)">
-    <x-page-header title="Support tickets" subtitle="All customer tickets across the platform." icon="lucide:life-buoy" />
+    <x-page-header title="Support tickets" subtitle="All customer tickets across the platform." />
 
     <x-card padding="p-0">
         <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">

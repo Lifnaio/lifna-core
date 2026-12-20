@@ -62,13 +62,12 @@ class AppNavigation
         $env = $this->request->query('env') ? ['env' => (string) $this->request->query('env')] : [];
 
         $items = [
-            $this->item('overview', 'Overview', 'lucide:layout-dashboard', route('sites.show', $site->slug), ['sites.show'], $deployReady, trans_choice(
-                '{1} :count environment has a deploy ready|[2,*] :count environments have a deploy ready',
+            $this->item('overview', 'Overview', 'lucide:layout-dashboard', route('sites.show', $site->slug), ['sites.show']),
+            $this->item('deployments', 'Deployments', 'lucide:rocket', route('deployments.index', [$site->slug, ...$env]), ['deployments.*'], $deployReady, trans_choice(
+                '{1} :count deploy waiting for release|[2,*] :count deploys waiting for release',
                 $deployReady,
             )),
             $this->item('environments', 'Environments', 'lucide:git-branch', route('sites.environments', $site->slug), ['sites.environments', 'environments.show']),
-            $this->item('deployments', 'Deployments', 'lucide:rocket', route('deployments.index', [$site->slug, ...$env]), ['deployments.*']),
-            $this->item('backups', 'Backups', 'lucide:archive', route('sites.backups', [$site->slug, ...$env]), ['sites.backups', 'backups.*']),
         ];
 
         if ($this->radar->enabled()) {
@@ -77,6 +76,8 @@ class AppNavigation
                 'sites.radar', 'environments.issues', 'environments.issues.*', 'environments.performance', 'environments.drupal-logs',
             ], $issues, trans_choice('{1} :count open issue seen in the last day|[2,*] :count open issues seen in the last day', $issues));
         }
+
+        $items[] = $this->item('backups', 'Backups', 'lucide:archive', route('sites.backups', [$site->slug, ...$env]), ['sites.backups', 'backups.*']);
 
         $securityLabel = $securityTasks->count() . ' ' . str('security update')->plural($securityTasks->count()) . ' pending'
             . (in_array($severity, ['critical', 'high'], true) ? ', ' . $severity . ' severity' : '');
@@ -88,7 +89,7 @@ class AppNavigation
 
         if ($this->request->user()?->can('update', $site)) {
             $waitingDomains = $site->domains()->where('domain_status', '!=', 'verified')->count();
-            $items[] = $this->item('domains', 'Domains', 'lucide:globe', route('sites.domains', $site->slug), ['sites.domains'], $waitingDomains, trans_choice(
+            $items[] = $this->item('domains', 'Domains', 'lucide:link', route('sites.domains', $site->slug), ['sites.domains'], $waitingDomains, trans_choice(
                 '{1} :count domain is waiting for DNS|[2,*] :count domains are waiting for DNS',
                 $waitingDomains,
             ));

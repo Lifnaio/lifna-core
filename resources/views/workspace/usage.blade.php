@@ -47,7 +47,7 @@
     ];
 @endphp
 <x-app-layout title="Usage and spend">
-    <x-page-header title="Usage and spend" icon="lucide:bar-chart-3"
+    <x-page-header title="Usage and spend"
         subtitle="What every site in {{ $workspaceName }} is using this month, and what it is likely to cost.">
         <x-slot:actions>
             <x-button :href="route('workspace.billing')" variant="secondary" icon="lucide:credit-card">Billing</x-button>

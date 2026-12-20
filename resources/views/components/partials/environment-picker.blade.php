@@ -9,30 +9,28 @@
     $name = fn($environment) => ($labels[$environment->type] ?? ucfirst($environment->type)) .
         ($environment->type === 'production' ? '' : ': ' . $environment->name);
 @endphp
-<form method="GET" class="mb-6 rounded-card border border-line bg-surface p-4 shadow-surface" data-environment-picker>
-    <div class="flex flex-wrap items-end gap-3">
-        <div class="min-w-0 flex-1 basis-56">
-            <x-lifna::label for="environment-picker">Environment</x-lifna::label>
-            <x-lifna::select id="environment-picker" name="env" data-auto-submit class="mt-1">
-                @if ($all)
-                    <option value="" @selected(!$env)>All environments</option>
-                @endif
-                @foreach ($environments as $environment)
-                    <option value="{{ $environment->slug }}" @selected($env?->id === $environment->id)>{{ $name($environment) }}</option>
-                @endforeach
-            </x-lifna::select>
-        </div>
-        <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
+<form method="GET" class="mb-5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-3" data-environment-picker>
+    <div class="w-full sm:w-64">
+        <x-lifna::label for="environment-picker">Environment</x-lifna::label>
+        <x-lifna::select id="environment-picker" name="env" data-auto-submit>
+            @if ($all)
+                <option value="all" @selected(!$env)>All environments</option>
+            @endif
+            @foreach ($environments as $environment)
+                <option value="{{ $environment->slug }}" @selected($env?->id === $environment->id)>{{ $name($environment) }}</option>
+            @endforeach
+        </x-lifna::select>
     </div>
-    <p class="mt-3 flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+    <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
+    <p class="flex min-h-9 flex-1 flex-wrap items-center gap-2 text-fg-muted">
         @if (!$env)
-            <x-lifna::badge>All</x-lifna::badge> Showing every environment of this site.
+            Showing every environment.
         @elseif ($env->isProduction())
             <x-lifna::badge tone="warning" icon="lucide:globe">Live site</x-lifna::badge> Changes here reach your visitors.
         @elseif ($env->type === 'preview')
-            <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge> A temporary copy for one branch. Safe to try things.
+            <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge> Safe to change. A temporary copy for one branch.
         @else
-            <x-lifna::badge tone="info" icon="lucide:flask-conical">Test</x-lifna::badge> Not seen by visitors. Safe to try things.
+            <x-lifna::badge icon="lucide:flask-conical">Test</x-lifna::badge> Safe to change. Follows the {{ $env->branch }} branch.
         @endif
     </p>
 </form>

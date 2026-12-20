@@ -1,5 +1,5 @@
 <x-app-layout :title="$article['title']">
-    <x-page-header :title="$article['title']" :subtitle="$article['summary']" :icon="$article['icon']" :breadcrumbs="[
+    <x-page-header :title="$article['title']" :subtitle="$article['summary']" :breadcrumbs="[
         ['label' => 'Support', 'url' => route('support.index')],
         ['label' => $categoryTitle, 'url' => route('support.index') . '#help'],
         ['label' => $article['title']],

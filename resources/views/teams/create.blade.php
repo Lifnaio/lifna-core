@@ -1,5 +1,5 @@
 <x-app-layout title="Create a team">
-    <x-page-header title="Create a team" subtitle="Share sites with the people you work with. You'll be the team's owner." icon="lucide:users" />
+    <x-page-header title="Create a team" subtitle="Share sites with the people you work with. You'll be the team's owner." />
 
     <div class="max-w-xl">
         <x-card>

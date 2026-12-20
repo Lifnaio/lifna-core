@@ -1,39 +1,48 @@
 <x-app-layout :title="$isAdmin ? 'All Sites' : 'Sites'">
-    <x-page-header :title="$isAdmin ? 'All sites' : 'Sites'" :subtitle="$isAdmin ? 'System-wide Drupal sites and account ownership.' : 'Drupal sites you manage on Lifna.'" icon="lucide:globe">
+    @php
+        $filtering = $filters['q'] !== '' || $filters['show'] !== 'all' || $filters['sort'] !== 'attention';
+        $subtitle = $isAdmin
+            ? 'System-wide Drupal sites and account ownership.'
+            : ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') . ($filters['sort'] === 'attention' ? ' Sites that need you are listed first.' : '');
+    @endphp
+    <x-page-header :title="$isAdmin ? 'All sites' : 'Sites'" :subtitle="$subtitle">
         <x-slot:actions>
-            <x-button variant="secondary" :href="route('sites.migrate')" icon="lucide:arrow-right-left">Move a site here</x-button>
+            <x-button variant="secondary" :href="route('sites.migrate')" icon="lucide:arrow-right-left">Migrate a site</x-button>
             <x-button :href="route('sites.create')" icon="lucide:plus">New site</x-button>
         </x-slot:actions>
     </x-page-header>
 
     @if ($hasSites)
-        <form method="GET" action="{{ route('sites.index') }}" role="search" aria-label="Find a site"
-            class="mb-5 grid grid-cols-2 gap-3 rounded-card border border-line bg-surface p-4 shadow-surface sm:grid-cols-[minmax(0,1fr),auto,auto,auto] sm:items-end"
-            data-site-filters>
-            <div class="col-span-2 min-w-0 sm:col-span-1">
-                <x-lifna::label for="site-search">Search</x-lifna::label>
-                <input id="site-search" type="search" name="q" value="{{ $filters['q'] }}" placeholder="Name or domain" autocomplete="off"
-                    class="mt-1 block w-full rounded-control border-line-control bg-surface text-sm text-fg shadow-sm focus:border-accent focus:ring-accent">
-            </div>
-            <div>
-                <x-lifna::label for="site-show">Show</x-lifna::label>
-                <x-lifna::select id="site-show" name="show" class="mt-1">
-                    @foreach (['all' => 'All sites', 'attention' => 'Needs you', 'shared' => 'Shared', 'dedicated' => 'Dedicated'] as $value => $label)
-                        <option value="{{ $value }}" @selected($filters['show'] === $value)>{{ $label }}</option>
-                    @endforeach
-                </x-lifna::select>
-            </div>
-            <div>
-                <x-lifna::label for="site-sort">Sort by</x-lifna::label>
-                <x-lifna::select id="site-sort" name="sort" class="mt-1">
-                    @foreach (['attention' => $isAdmin ? 'Newest' : 'Attention', 'name' => 'Name', 'newest' => 'Newest'] as $value => $label)
-                        @continue($isAdmin && $value === 'newest')
-                        <option value="{{ $value }}" @selected($filters['sort'] === $value)>{{ $label }}</option>
-                    @endforeach
-                </x-lifna::select>
-            </div>
-            <x-lifna::button variant="secondary" type="submit" icon="lucide:search" class="col-span-2 sm:col-span-1">Apply</x-lifna::button>
-        </form>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            @php
+                $countLine = $total . ' ' . str('site')->plural($total) . (! $isAdmin && $needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
+            @endphp
+            <p class="text-sm text-fg-muted" data-site-count>{{ $countLine }}</p>
+            {{-- A short list needs no search; it appears once the cards no longer fit a screen, or while a search is applied. --}}
+            @if ($total > 6 || $filtering)
+                <form method="GET" action="{{ route('sites.index') }}" role="search" aria-label="Find a site" class="flex flex-wrap items-center gap-2" data-site-filters>
+                    <label for="site-search" class="sr-only">Search sites</label>
+                    <x-lifna::input id="site-search" type="search" name="q" :value="$filters['q']" placeholder="Search by name or domain" autocomplete="off" class="sm:w-60" />
+                    <label for="site-show" class="sr-only">Show</label>
+                    <x-lifna::select id="site-show" name="show" class="w-auto">
+                        @foreach (['all' => 'All sites', 'attention' => 'Needs you', 'shared' => 'Shared', 'dedicated' => 'Dedicated'] as $value => $label)
+                            <option value="{{ $value }}" @selected($filters['show'] === $value)>{{ $label }}</option>
+                        @endforeach
+                    </x-lifna::select>
+                    <label for="site-sort" class="sr-only">Sort by</label>
+                    <x-lifna::select id="site-sort" name="sort" class="w-auto">
+                        @foreach (['attention' => $isAdmin ? 'Newest first' : 'Needs you first', 'name' => 'By name', 'newest' => 'Newest first'] as $value => $label)
+                            @continue($isAdmin && $value === 'newest')
+                            <option value="{{ $value }}" @selected($filters['sort'] === $value)>{{ $label }}</option>
+                        @endforeach
+                    </x-lifna::select>
+                    <x-lifna::button variant="secondary" size="sm" type="submit">Apply</x-lifna::button>
+                    @if ($filtering)
+                        <x-lifna::button variant="ghost" size="sm" :href="route('sites.index')">Clear</x-lifna::button>
+                    @endif
+                </form>
+            @endif
+        </div>
     @endif
 
     @if ($sites->isEmpty() && $hasSites)

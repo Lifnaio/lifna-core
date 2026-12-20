@@ -1,6 +1,6 @@
 <x-app-layout :title="$env->name . ' — Issues'" :currentSite="$site">
     <div class="max-w-5xl mx-auto space-y-6">
-        <x-page-header title="Issues — {{ $env->name }}" subtitle="Unhandled errors from this environment, grouped by cause." icon="lucide:bug"
+        <x-page-header title="Issues — {{ $env->name }}" subtitle="Unhandled errors from this environment, grouped by cause."
             :breadcrumbs="[
                 ['label' => 'Sites', 'url' => route('sites.index')],
                 ['label' => $site->name, 'url' => route('sites.show', $site->slug)],

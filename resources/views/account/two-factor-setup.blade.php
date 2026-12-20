@@ -1,7 +1,6 @@
 <x-app-layout title="Set up two-factor authentication">
     <x-page-header title="Set up two-factor authentication"
-        subtitle="{{ $required ? 'Lifna needs a code from your phone as well as your password. Finish this step to continue.' : 'Add a code from your phone to your password when you sign in.' }}"
-        icon="lucide:shield-check" />
+        subtitle="{{ $required ? 'Lifna needs a code from your phone as well as your password. Finish this step to continue.' : 'Add a code from your phone to your password when you sign in.' }}" />
 
     <div class="max-w-2xl space-y-4">
         <x-card title="Scan the QR code" subtitle="Use an authenticator app such as 1Password, Google Authenticator, Microsoft Authenticator or Authy.">

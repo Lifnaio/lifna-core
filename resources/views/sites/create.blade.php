@@ -34,10 +34,10 @@
 @endphp
 
 <x-app-layout title="Create a new site">
-    <x-page-header title="Create a new site" subtitle="Pick a starting point, name it, and Lifna has it running in about a minute." icon="lucide:plus-circle"
+    <x-page-header title="Create a new site" subtitle="Pick a starting point, name it, and Lifna has it running in about a minute."
         :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'New site']]">
         <x-slot:actions>
-            <x-button variant="secondary" icon="lucide:arrow-right-left" :href="route('sites.migrate')">Moving an existing site?</x-button>
+            <x-button variant="secondary" icon="lucide:arrow-right-left" :href="route('sites.migrate')">Already have a Drupal site?</x-button>
         </x-slot:actions>
     </x-page-header>
 

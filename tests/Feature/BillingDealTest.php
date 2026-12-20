@@ -370,24 +370,24 @@ test('the billing page shows a customer their deals and the discount', function 
         ->assertDontSee('Test deal');
 });
 
-test('a free site says so on its overview', function (): void {
+test('a free site says so on its plan in settings', function (): void {
     $owner = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($owner)->create(['billing_status' => 'active']);
     giveDeal($site, ['kind' => 'free', 'ends_at' => now()->addMonths(6)]);
 
-    $this->actingAs($owner)->get(route('sites.show', $site->slug))
+    $this->actingAs($owner)->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('data-plan-free', false)
         ->assertSee('courtesy of Lifna')
         ->assertSee('Free until ' . now()->addMonths(6)->format('j M Y'));
 });
 
-test('a discounted site shows its price and the deal on its overview', function (): void {
+test('a discounted site shows its price and the deal on its plan in settings', function (): void {
     $owner = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($owner)->create(['billing_status' => 'active']);
     giveDeal($owner, ['kind' => 'percent', 'percent_off' => 20]);
 
-    $this->actingAs($owner)->get(route('sites.show', $site->slug))
+    $this->actingAs($owner)->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('£20/mo')
         ->assertSee('£25/mo')

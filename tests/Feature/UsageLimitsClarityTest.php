@@ -71,7 +71,7 @@ test('site overview no longer reports a separate database cap', function (): voi
         ->assertDontSee('This site has exceeded its usage limits.')
         ->assertDontSee('Database 392%')
         ->assertSee(route('sites.usage', $site->slug) . '#plan', false)
-        ->assertSee('Plan limits &amp; storage add-ons', false);
+        ->assertSee('Plan limits and storage add-ons');
 });
 
 test('site overview storage banner names the shared allowance and links to add storage', function (): void {

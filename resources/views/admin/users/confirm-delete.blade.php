@@ -1,5 +1,5 @@
 <x-app-layout title="Delete User (Admin)">
-    <x-page-header :title="'Delete ' . $user->email" subtitle="Confirm account deletion before any teardown starts." icon="lucide:user-x">
+    <x-page-header :title="'Delete ' . $user->email" subtitle="Confirm account deletion before any teardown starts.">
         <x-slot:actions>
             <x-button :href="route('admin.users')" variant="ghost" size="sm" icon="lucide:arrow-left">Back to users</x-button>
         </x-slot:actions>

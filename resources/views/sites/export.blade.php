@@ -40,7 +40,7 @@
 @endphp
 
 <x-app-layout title="Export" :currentSite="$site">
-    <x-page-header title="Export" subtitle="Prepare an archive for migration or local development." icon="lucide:download" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Export']]" />
+    <x-page-header title="Export" subtitle="Prepare an archive for migration or local development." :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Export']]" />
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr),360px]">
         <div class="min-w-0">

@@ -1,5 +1,5 @@
 <x-app-layout title="Support">
-    <x-page-header title="Support" subtitle="Find answers in the help articles, or raise a ticket with the Lifna team." icon="lucide:life-buoy">
+    <x-page-header title="Support" subtitle="Find answers in the help articles, or raise a ticket with the Lifna team.">
         <x-slot:actions>
             <x-button :href="route('docs.index')" variant="secondary" icon="lucide:book-open">Developer docs</x-button>
             <x-button :href="route('support.create')" icon="lucide:plus">New ticket</x-button>

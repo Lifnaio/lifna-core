@@ -1,5 +1,5 @@
 <x-app-layout title="Authorize Lifna CLI">
-    <x-page-header title="Authorize Lifna CLI" subtitle="Sign a computer in to the lifna command-line tool." icon="lucide:terminal" />
+    <x-page-header title="Authorize Lifna CLI" subtitle="Sign a computer in to the lifna command-line tool." />
 
     <div class="max-w-xl">
         @if ($result === 'approve')

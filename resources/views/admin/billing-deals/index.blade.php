@@ -12,7 +12,7 @@
     $field = 'block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent';
 @endphp
 <x-app-layout title="Billing deals (Admin)">
-    <x-page-header title="Billing deals" icon="lucide:badge-percent"
+    <x-page-header title="Billing deals"
         subtitle="Give a customer, a team or a single site a free plan or a discount on the Live plan. The most specific deal wins: a site's own deal beats its team's, which beats its owner's." />
 
     <div class="grid gap-5 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">

@@ -1,5 +1,5 @@
 <x-app-layout title="Failed Deploys">
-    <x-page-header title="Failed deploys" subtitle="Deployments from the last 24 hours that need attention." icon="lucide:rocket">
+    <x-page-header title="Failed deploys" subtitle="Deployments from the last 24 hours that need attention.">
         <x-slot:actions>
             <x-button :href="route('dashboard')" variant="secondary" icon="lucide:arrow-left">Dashboard</x-button>
         </x-slot:actions>

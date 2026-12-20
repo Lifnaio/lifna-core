@@ -140,3 +140,16 @@ test('a percent sign in the site search is matched literally', function (): void
 
     $this->actingAs($user)->get(route('sites.index', ['q' => '%']))->assertOk()->assertSee('No sites match');
 });
+
+test('a short sites list shows a count line and no search, as designed', function (): void {
+    $user = User::factory()->create();
+    Site::factory()->for($user)->create(['name' => 'Calm Site', 'status' => 'active']);
+    Site::factory()->for($user)->create(['name' => 'Broken Site', 'status' => 'failed']);
+
+    $this->actingAs($user)->get(route('sites.index'))
+        ->assertOk()
+        ->assertSee('data-site-count', false)
+        ->assertSeeText('2 sites · 1 needs you')
+        ->assertSeeText('Sites that need you are listed first.')
+        ->assertDontSee('data-site-filters', false);
+});

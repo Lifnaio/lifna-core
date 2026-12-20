@@ -140,7 +140,7 @@
             </div>
         @endif
 
-        <div class="w-full px-4 py-6 sm:px-6 xl:px-8">
+        <div class="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 md:px-8 md:pt-8">
             {{-- v0.2 toasts are floating surfaces whose icon carries the tone, so they sit in the fixed corner region, not in the page flow. --}}
             @if (session()->hasAny(['success', 'error', 'warning', 'info']) || $errors->any())
                 <x-toast-region>

@@ -59,7 +59,7 @@ Real sites need a machine to run on. On Laravel Cloud that is a Pod.
 1. Set `LIFNA_POD_ENABLED=true`, `LIFNA_PROVISIONING_DRIVER=real`, `LIFNA_LOCAL_DOCKER=false`, `LIFNA_POD_ACME_EMAIL`, and the preview's own `LIFNA_POD_JOB_SIGNING_KEY`.
 2. Start a fresh Ubuntu 24.04 machine that is not a production Pod. Run `php artisan lifna:pod-register preview-01 --pool=shared`, which prints a one-time enrolment token, and install the lifna-pod agent on that machine with it (see the lifna-pod README). `php artisan lifna:pod-list` shows it once it checks in.
 3. Point `*.<test domain>` at the machine's public IP. A site with more than one environment also needs `*.<site>.<test domain>`.
-4. Create a site from **New site**, or follow **Move a site here** for a repository site.
+4. Create a site from **New site**, or follow **Migrate a site** for a repository site.
 
 `LIFNA_PROVISIONING_DRIVER=mock` with `LIFNA_POD_ENABLED=false` is the alternative when no test machine is available. (With Pods on and none enrolled, setup fails honestly with "Environment has no provisioned container".) Site creation, deploys and backups then report success without running anything. It is useful for walking the journeys end to end, and it must never be set on an install customers use.
 

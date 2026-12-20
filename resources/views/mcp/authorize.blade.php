@@ -1,5 +1,5 @@
 <x-app-layout title="Connect an AI assistant">
-    <x-page-header title="Connect an AI assistant" subtitle="Let an AI tool work with your Lifna sites on your behalf." icon="lucide:bot" />
+    <x-page-header title="Connect an AI assistant" subtitle="Let an AI tool work with your Lifna sites on your behalf." />
 
     <div class="max-w-xl">
         @if ($error)

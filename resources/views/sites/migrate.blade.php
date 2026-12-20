@@ -28,9 +28,9 @@
         ],
     ];
 @endphp
-<x-app-layout title="Move a site to Lifna">
-    <x-page-header title="Move a site to Lifna" subtitle="Five steps, at your own pace. Your current site keeps running throughout." icon="lucide:arrow-right-left"
-        :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'Move a site']]">
+<x-app-layout title="Migrate a site">
+    <x-page-header title="Migrate a site" subtitle="Five steps, at your own pace. Your current site keeps running throughout."
+        :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'Migrate a site']]">
         <x-slot:actions>
             <x-button icon="lucide:github" :href="route('sites.create', ['starter' => 'github'])">Connect a repository</x-button>
         </x-slot:actions>

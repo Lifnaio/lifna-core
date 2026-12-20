@@ -28,7 +28,7 @@
         ];
     @endphp
 
-    <x-page-header title="Settings" icon="lucide:sliders-horizontal" :breadcrumbs="[
+    <x-page-header title="Settings" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],

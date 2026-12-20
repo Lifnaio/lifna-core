@@ -1,5 +1,5 @@
 <x-app-layout title="Agency Discount Applications">
-    <x-page-header title="Agency discount applications" subtitle="Review and approve volume discount requests." icon="lucide:percent" />
+    <x-page-header title="Agency discount applications" subtitle="Review and approve volume discount requests." />
 
     <div class="max-w-4xl space-y-4">
         @forelse($applications as $app)

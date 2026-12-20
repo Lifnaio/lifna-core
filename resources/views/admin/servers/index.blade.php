@@ -1,5 +1,5 @@
 <x-app-layout title="Servers (Admin)">
-    <x-page-header title="Servers" subtitle="The shared pool that hosts customers' sites, and the dedicated servers customers run on." icon="lucide:server">
+    <x-page-header title="Servers" subtitle="The shared pool that hosts customers' sites, and the dedicated servers customers run on.">
         <x-slot:actions>
             <x-button :href="route('admin.servers.create')" icon="lucide:plus">Add a Pod</x-button>
         </x-slot:actions>

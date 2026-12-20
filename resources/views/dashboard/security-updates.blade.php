@@ -1,5 +1,5 @@
 <x-app-layout title="Security updates">
-    <x-page-header title="Security updates" subtitle="Updates ready for review or needing intervention across your sites." icon="lucide:shield-check">
+    <x-page-header title="Security updates" subtitle="Updates ready for review or needing intervention across your sites.">
         <x-slot:actions><x-button :href="route('dashboard')" variant="secondary" icon="lucide:arrow-left">Dashboard</x-button></x-slot:actions>
     </x-page-header>
     <x-card padding="p-0">

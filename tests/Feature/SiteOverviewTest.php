@@ -10,36 +10,31 @@ use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-test('site overview keeps essentials focused and surfaces a trial-aware live plan', function (): void {
+test('the plan lives on the settings page and the overview only says what the site is on', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
+        ->assertSee('id="plan"', false)
         ->assertSee('Live trial')
         ->assertSee('£25/mo')
         ->assertSee('after trial')
         ->assertSee('Activate Live plan')
         ->assertSee('Add card and activate — £25/mo')
         ->assertSee(route('sites.billing.activate', $site->slug), false)
-        ->assertSee('Essentials')
-        ->assertSee('MariaDB')
-        ->assertSee('Redis')
-        ->assertSee('Custom domains')
-        ->assertSee('Available on Live')
-        ->assertSee('Settings')
-        ->assertSee('Variables')
-        ->assertSee(route('sites.settings', $site->slug), false)
-        ->assertSee(e(route('sites.settings', $site->slug) . '#variables'), false)
+        ->assertSee('data-site-delete', false);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Shared hosting · Trial')
+        ->assertDontSee('data-plan-card', false)
+        ->assertDontSee('Essentials')
+        ->assertDontSee('Danger zone')
         ->assertDontSee('Site info')
-        ->assertDontSee('Quick links')
-        ->assertDontSee('Go live with the paid plan')
-        ->assertDontSee('View plan options')
-        ->assertDontSee('Launch')
-        ->assertDontSee('Custom domains are included on Live')
-        ->assertDontSee('Manage runtime')
-        ->assertDontSee('Save add-ons');
+        ->assertDontSee('Quick links');
 });
 
 test('live trial card shows days left, the trial end date and what live includes', function (): void {
@@ -51,7 +46,7 @@ test('live trial card shows days left, the trial end date and what live includes
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('data-plan-card', false)
         ->assertSee('days left')
@@ -70,29 +65,27 @@ test('plan card says the trial has ended once it runs out', function (): void {
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('Activate Live')
         ->assertSee('Trial ended')
         ->assertDontSee('days left')
         ->assertDontSee('after trial')
-        ->assertDontSee('role="progressbar"', false);
+        ->assertDontSee('aria-label="Trial used"', false);
 });
 
-test('site overview hides plan card when billing is disabled', function (): void {
+test('the settings page hides the plan card when billing is disabled', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'exempt']);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertDontSee('No billing plan')
         ->assertDontSee('Billing is disabled for this account.')
-        ->assertDontSee('No billing')
         ->assertDontSee('Live site plan')
         ->assertDontSee('billing active')
-        ->assertDontSee('Activate Live plan')
-        ->assertSee('Essentials');
+        ->assertDontSee('Activate Live plan');
 });
 
 test('github site overview links to the source repository', function (): void {
@@ -163,8 +156,16 @@ test('site overview shows pushed github commits that are waiting for manual depl
         'duration_seconds' => 0,
     ]);
 
+    // The overview's timeline names the push; the full detail sits on All activity, as designed.
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Code pushed')
+        ->assertSee('feat: update homepage')
+        ->assertSee(route('actions.index', $site->slug), false);
+
+    $this->actingAs($user)
+        ->get(route('actions.index', $site->slug))
         ->assertOk()
         ->assertSee('Code pushed')
         ->assertSee('Code push')
@@ -265,8 +266,6 @@ test('site overview links domain management to settings', function (): void {
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('Domains')
-        ->assertSee('Not configured')
-        ->assertSee('Manage')
         ->assertSee(route('sites.domains', $site->slug), false)
         ->assertDontSee('Use a CNAME for www or another subdomain')
         ->assertDontSee('Add domain');
@@ -300,7 +299,7 @@ test('site overview shows configured default domain while dns is pending', funct
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('https://www.james-pittam.co.uk')
+        ->assertSee('www.james-pittam.co.uk')
         ->assertDontSee('https://james-pittam.lifna.site');
 });
 
@@ -732,7 +731,7 @@ test('environments is a section of the site and the overview only summarises it'
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('data-site-environments', false)
-        ->assertSee('Live site')
+        ->assertSee('Production')
         ->assertSee(route('sites.environments', $site->slug), false)
         ->assertDontSee('Environment tree');
 });
@@ -751,6 +750,6 @@ test('the overview says how a site is hosted without server detail for shared si
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('data-site-hosting', false)
-        ->assertSee('Lifna runs and looks after the server for you.')
+        ->assertSee('Lifna looks after the servers. There is nothing here to manage.')
         ->assertDontSee('Figures are for the whole server');
 });

@@ -8,12 +8,12 @@
     $from = $series[0]['hour'] ?? now()->startOfHour();
     $tz = config('app.timezone');
 @endphp
-<x-app-layout title="Radar — {{ $site->name }}" :currentSite="$site">
+<x-app-layout title="Monitoring — {{ $site->name }}" :currentSite="$site">
     <div class="max-w-6xl mx-auto space-y-6">
-        <x-page-header title="Radar" subtitle="Traffic, speed, errors and health for {{ $site->name }}." icon="lucide:radar" :breadcrumbs="[
+        <x-page-header title="Monitoring" subtitle="How the site is performing, what is going wrong and the logs behind it." :breadcrumbs="[
             ['label' => 'Sites', 'url' => route('sites.index')],
             ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-            ['label' => 'Radar'],
+            ['label' => 'Monitoring'],
         ]" />
 
         @if ($env === null)

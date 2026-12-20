@@ -13,7 +13,7 @@
 @endphp
 <x-app-layout :title="$issue->type . ' — ' . $env->name" :currentSite="$site">
     <div class="max-w-5xl mx-auto space-y-6">
-        <x-page-header title="Issue #{{ $issue->id }}" icon="lucide:bug" :breadcrumbs="[
+        <x-page-header title="Issue #{{ $issue->id }}" :breadcrumbs="[
             ['label' => 'Sites', 'url' => route('sites.index')],
             ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
             ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],

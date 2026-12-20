@@ -11,7 +11,7 @@
         ];
     @endphp
 
-    <x-page-header :title="$agency->name" subtitle="Agency dashboard." icon="lucide:building-2">
+    <x-page-header :title="$agency->name" subtitle="Agency dashboard.">
         <x-slot:actions>
             <x-button :href="route('sites.create')" icon="lucide:plus">New client site</x-button>
         </x-slot:actions>

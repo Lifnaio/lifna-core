@@ -50,7 +50,7 @@ test('radar shows each environment with its open issues and response times', fun
     $html = (string) $this->actingAs($user)
         ->get(route('sites.radar', $site->slug))
         ->assertOk()
-        ->assertSee('Radar')
+        ->assertSee('Monitoring')
         ->assertSee('data-radar-env="main"', false)
         ->assertSee('data-radar-env="staging"', false)
         ->assertSee('data-radar-requests', false)

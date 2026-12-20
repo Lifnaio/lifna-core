@@ -3,7 +3,7 @@
     $typeLabels = ['production' => 'Live site', 'development' => 'Test', 'preview' => 'Preview'];
 @endphp
 <x-app-layout :title="$server->name">
-    <x-page-header :title="$server->name" icon="lucide:server" :breadcrumbs="[['label' => 'Servers', 'url' => route('servers.index')], ['label' => $server->name]]">
+    <x-page-header :title="$server->name" :breadcrumbs="[['label' => 'Servers', 'url' => route('servers.index')], ['label' => $server->name]]">
         <x-slot:meta>
             <x-badge :tone="$ordered ? 'purple' : $server->statusTone()">{{ $ordered ? 'Order received' : $server->statusLabel() }}</x-badge>
             <span>{{ $server->provider === 'manual' ? 'Connected by you' : 'Run by Lifna on ' . $server->providerLabel() }}{{ $server->provider_location ? ' · ' . $server->provider_location : '' }}</span>

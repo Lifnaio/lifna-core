@@ -1,5 +1,5 @@
 <x-app-layout :title="$query !== '' ? 'Search help' : 'Help articles'">
-    <x-page-header :title="$query !== '' ? 'Search help' : 'Help articles'" subtitle="Guides to each part of Lifna." icon="lucide:book-open" :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => 'Help articles']]" />
+    <x-page-header :title="$query !== '' ? 'Search help' : 'Help articles'" subtitle="Guides to each part of Lifna." :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => 'Help articles']]" />
 
     <div class="max-w-2xl">
         @include('support.help._search')

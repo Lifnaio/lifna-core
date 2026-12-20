@@ -41,12 +41,11 @@ test('deployment index labels environment branch and trigger details clearly', f
     $this->actingAs($user)
         ->get(route('deployments.index', $site->slug))
         ->assertOk()
-        ->assertSee('Deployment')
+        ->assertSee('Change')
         ->assertSee('Environment')
-        ->assertSee('Branch')
-        ->assertSee('Started')
-        ->assertSee('System')
-        ->assertSee('Auto trigger')
+        ->assertSee('Started by')
+        ->assertSee('Push to main')
+        ->assertSee('Succeeded')
         ->assertSee('8s');
 });
 

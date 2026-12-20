@@ -8,6 +8,7 @@ use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\SiteDomain;
+use App\Models\Team;
 use App\Models\User;
 use App\Services\BillingService;
 use App\Services\CurrentTeam;
@@ -55,6 +56,9 @@ class SiteController extends Controller
             'sort' => in_array($request->query('sort'), ['name', 'newest'], true) ? (string) $request->query('sort') : 'attention',
         ];
         $hasSites = (clone $sites)->exists();
+        $total = (clone $sites)->count();
+        $needYou = (clone $sites)->where(fn ($query) => $query->where('status', 'failed')->orWhereHas('queuedDeployments')->orWhereHas('openPilotTasks'))->count();
+        $team = $isAdmin ? null : $currentTeam->for($user);
 
         if ($filters['q'] !== '') {
             $term = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $filters['q']) . '%';
@@ -82,6 +86,9 @@ class SiteController extends Controller
             'isAdmin' => $isAdmin,
             'filters' => $filters,
             'hasSites' => $hasSites,
+            'total' => $total,
+            'needYou' => $needYou,
+            'spaceName' => $team instanceof Team ? $team->name : null,
         ]);
     }
 
@@ -298,15 +305,11 @@ class SiteController extends Controller
 
         $branches = $this->branchesFor($site);
 
-        $this->allowCardCheckoutRedirect($site);
-
         $user = $this->signedInUser(request());
 
         return view('sites.show', [
             'site' => $site,
             'branches' => $branches,
-            'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
-            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $user),
             'podHosting' => $user->isAdmin() ? $moves->hostingOverview($site) : null,
         ]);
     }

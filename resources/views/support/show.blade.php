@@ -8,7 +8,7 @@
     };
 @endphp
 <x-app-layout :title="$ticket->reference">
-    <x-page-header :title="$ticket->subject" icon="lucide:life-buoy" :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => $ticket->reference]]">
+    <x-page-header :title="$ticket->subject" :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => $ticket->reference]]">
         <x-slot:meta>
             <code class="font-mono text-fg-muted text-xs">{{ $ticket->reference }}</code>
             <span>· {{ ucfirst(str_replace('_', ' ', $ticket->type)) }}</span>

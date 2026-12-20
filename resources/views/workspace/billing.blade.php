@@ -10,7 +10,7 @@
     };
 @endphp
 <x-app-layout title="Billing">
-    <x-page-header title="Billing" icon="lucide:credit-card"
+    <x-page-header title="Billing"
         subtitle="Your plan, payment method and invoices. Sites you create are billed to you, whichever team they are in." />
 
     <div class="space-y-5">

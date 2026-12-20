@@ -23,8 +23,10 @@ class DeploymentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $environments = $site->selectableEnvironments();
-        // Deployments default to every environment; the picker narrows the list to one.
-        $env = $environments->firstWhere('slug', $request->query('env'));
+        // Deployments open on Production, like every other page with the picker; "all" lists every environment.
+        $env = $request->query('env') === 'all'
+            ? null
+            : ($environments->firstWhere('slug', $request->query('env')) ?? $environments->firstWhere('type', 'production'));
         $query = Deployment::query()->where('site_id', $site->id)->latest();
         if ($env instanceof Environment) {
             $query->where('environment_id', $env->id);

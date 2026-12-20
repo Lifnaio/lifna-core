@@ -1,5 +1,5 @@
 <x-app-layout :title="$site->name . ' — Usage'" :currentSite="$site">
-    <x-page-header title="Usage" icon="lucide:bar-chart-3" :subtitle="'Plan limits, add-ons, visitors, storage growth, and deploy activity over the last ' . $days . ' days.'" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Usage']]">
+    <x-page-header title="Usage" :subtitle="'Plan limits, add-ons, visitors, storage growth, and deploy activity over the last ' . $days . ' days.'" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Usage']]">
         <x-slot:actions>
             <div class="flex items-center gap-1 bg-surface border border-line rounded-lg p-0.5">
                 @foreach ([7, 30, 60, 90] as $opt)

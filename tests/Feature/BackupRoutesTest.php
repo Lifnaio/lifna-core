@@ -42,7 +42,7 @@ test('the backups section switches environment from the address', function (): v
     $this->actingAs($user)
         ->get('/sites/demo/backups?env=develop')
         ->assertOk()
-        ->assertSee('Not seen by visitors')
+        ->assertSee('Safe to change.')
         ->assertDontSee('Live site')
         ->assertSee(route('deployments.index', ['demo', 'env' => 'develop']), false);
 });

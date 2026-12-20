@@ -1,5 +1,5 @@
 <x-app-layout title="Interest registrations (Admin)">
-    <x-page-header title="Interest registrations" subtitle="People who asked for early access." icon="lucide:mail-plus" />
+    <x-page-header title="Interest registrations" subtitle="People who asked for early access." />
 
     <div class="mb-4 flex items-center gap-2 text-sm">
         <a href="{{ route('admin.interest') }}"

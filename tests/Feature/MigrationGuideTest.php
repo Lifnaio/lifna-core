@@ -6,7 +6,7 @@ test('the migration guide lists only steps that work today', function (): void {
     $response = $this->actingAs(User::factory()->create())
         ->get(route('sites.migrate'))
         ->assertOk()
-        ->assertSee('Move a site to Lifna')
+        ->assertSee('Migrate a site')
         ->assertSee('ddev push lifna')
         ->assertDontSee('Coming later')
         ->assertDontSee('planned')

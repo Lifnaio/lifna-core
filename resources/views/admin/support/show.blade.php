@@ -8,7 +8,7 @@
     };
 @endphp
 <x-app-layout :title="'Ticket: ' . $ticket->reference">
-    <x-page-header :title="$ticket->subject" icon="lucide:life-buoy" :breadcrumbs="[['label' => 'Admin support', 'url' => route('admin.support.index')], ['label' => $ticket->reference]]">
+    <x-page-header :title="$ticket->subject" :breadcrumbs="[['label' => 'Admin support', 'url' => route('admin.support.index')], ['label' => $ticket->reference]]">
         <x-slot:meta>
             <code class="font-mono text-fg-muted text-xs">{{ $ticket->reference }}</code>
             <span>· {{ $ticket->user->email ?? '—' }}</span>

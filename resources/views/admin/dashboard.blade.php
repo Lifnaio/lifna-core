@@ -1,5 +1,5 @@
 <x-app-layout title="Admin Dashboard">
-    <x-page-header title="Admin dashboard" subtitle="Platform-wide stats and operational shortcuts." icon="lucide:shield" />
+    <x-page-header title="Admin dashboard" subtitle="Platform-wide stats and operational shortcuts." />
 
     @php
         $serverOrders = \App\Models\Server::awaitingApproval()->count();

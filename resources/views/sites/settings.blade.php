@@ -11,6 +11,7 @@
     $buildStepTab = collect(\App\Models\Site::BUILD_STEP_TYPES)->keys()->first(fn($type) => $errors->has("build_steps.{$type}")) ?? 'production';
     $emailSummary = !$site->email_sending_enabled ? 'Off' : ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP');
     $sectionGroups = [
+        'Plan' => [['id' => 'plan', 'label' => 'Plan', 'icon' => 'lucide:receipt', 'hint' => app(\App\Services\SiteCardSummary::class)->for($site)['plan']]],
         'General' => [
             ['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null],
             ['id' => 'team', 'label' => 'Team', 'icon' => 'lucide:users', 'hint' => $site->team?->name ?? 'Personal'],
@@ -74,11 +75,12 @@
             ],
             ['id' => 'access', 'label' => 'Access', 'icon' => 'lucide:lock', 'hint' => $accessRestricted ? 'Restricted' : 'Public'],
         ],
+        'Delete' => [['id' => 'delete', 'label' => 'Delete this site', 'icon' => 'lucide:trash-2', 'hint' => null]],
     ];
 @endphp
 
 <x-app-layout :title="$site->name . ' settings'" :currentSite="$site">
-    <x-page-header :title="$site->name . ' settings'" icon="lucide:settings" :breadcrumbs="[
+    <x-page-header :title="$site->name . ' settings'" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Settings'],
@@ -133,6 +135,11 @@
         </nav>
 
         <div class="space-y-8 min-w-0">
+            <section id="plan" class="scroll-mt-6 space-y-4" aria-labelledby="settings-group-plan">
+                <h2 id="settings-group-plan" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Plan</h2>
+                @include('sites.partials.plan', ['site' => $site, 'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site)])
+            </section>
+
             <section class="space-y-4" aria-labelledby="settings-group-general">
                 <h2 id="settings-group-general" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">General</h2>
 
@@ -985,6 +992,17 @@
                         </label>
 
                         <x-button variant="primary" size="sm">Save access settings</x-button>
+                    </form>
+                </x-card>
+            </section>
+
+            <section id="delete" class="scroll-mt-6 space-y-4" aria-labelledby="settings-group-delete">
+                <h2 id="settings-group-delete" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Delete</h2>
+                <x-card title="Delete this site" subtitle="Removes the site, its environments, containers and database. This cannot be undone." data-site-delete>
+                    <form method="POST" action="{{ route('sites.destroy', $site->slug) }}"
+                        onsubmit="return confirm('Delete this site? This immediately removes the container, volume, and database record. This cannot be undone.')">
+                        @csrf @method('DELETE')
+                        <x-button variant="danger" size="sm" icon="lucide:trash-2">Delete this site</x-button>
                     </form>
                 </x-card>
             </section>

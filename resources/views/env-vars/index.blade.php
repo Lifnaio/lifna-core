@@ -9,7 +9,7 @@
         $exampleKey = $lockedLines[0]['key'] ?? ($inheritedRows[0]['key'] ?? 'STRIPE_SECRET_KEY');
     @endphp
 
-    <x-page-header :title="$isProject ? 'Variables' : 'Settings'" :icon="$isProject ? 'lucide:key-round' : 'lucide:sliders-horizontal'" :breadcrumbs="$isProject
+    <x-page-header :title="$isProject ? 'Variables' : 'Settings'" :breadcrumbs="$isProject
         ? [['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Variables']]
         : [
             ['label' => 'Sites', 'url' => route('sites.index')],

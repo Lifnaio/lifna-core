@@ -28,7 +28,7 @@
             default => 'bg-subtle text-fg-muted',
         };
     @endphp
-    <x-page-header :title="'Security update run #' . $task->id" icon="lucide:shield-check" :breadcrumbs="[
+    <x-page-header :title="'Security update run #' . $task->id" :breadcrumbs="[
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Security', 'url' => route('security-updates.index', $site->slug)],
         ['label' => 'Run #' . $task->id],

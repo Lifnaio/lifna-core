@@ -29,10 +29,10 @@ test('a site on the customer\'s own server has Live features without a per-site 
         ->and($site->hasActiveBillingEntitlement())->toBeTrue();
 });
 
-test('the site page shows the server plan instead of the trial and Live card', function (): void {
+test('the settings page shows the server plan instead of the trial and Live card', function (): void {
     $site = serverBilledSite();
 
-    $this->actingAs($site->user)->get(route('sites.show', $site->slug))->assertOk()
+    $this->actingAs($site->user)->get(route('sites.settings', $site->slug))->assertOk()
         ->assertSee('data-server-plan-card', false)
         ->assertSee('Included with your server')
         ->assertSee('Acme box')

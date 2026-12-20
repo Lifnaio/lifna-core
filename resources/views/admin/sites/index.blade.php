@@ -1,5 +1,5 @@
 <x-app-layout title="All Sites (Admin)">
-    <x-page-header title="All sites" subtitle="System-wide site inventory, health, and usage." icon="lucide:server-cog">
+    <x-page-header title="All sites" subtitle="System-wide site inventory, health, and usage.">
         <x-slot:actions>
             <x-button :href="route('admin.users')" variant="ghost" size="sm" icon="lucide:users">Users</x-button>
             <x-button :href="route('admin.agencies')" variant="ghost" size="sm" icon="lucide:building-2">Agencies</x-button>

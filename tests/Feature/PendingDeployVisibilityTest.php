@@ -57,7 +57,7 @@ test('site overview shows one production deploy card with a single deploy button
         ->assertSee('913bb51')
         ->assertSee(route('deployments.release-queue', [$site->slug, 'main']), false)
         ->assertSee('data-env-deploy-ready', false)
-        ->assertSee('1 environment has a deploy ready');
+        ->assertSee('1 deploy waiting for release');
 
     expect(substr_count((string) $response->getContent(), route('deployments.release-queue', [$site->slug, 'main'])))->toBe(1);
 });

@@ -1,5 +1,5 @@
 <x-app-layout title="Delete Site (Admin)">
-    <x-page-header :title="'Delete ' . $site->name" subtitle="Confirm site deletion before hosted environments are torn down." icon="lucide:trash-2">
+    <x-page-header :title="'Delete ' . $site->name" subtitle="Confirm site deletion before hosted environments are torn down.">
         <x-slot:actions>
             <x-button :href="route('admin.sites')" variant="ghost" size="sm" icon="lucide:arrow-left">Back to sites</x-button>
         </x-slot:actions>

@@ -46,7 +46,7 @@
         $isFirstVisit = $openTasks->isEmpty() && $history->total() === 0 && $events->isEmpty();
     @endphp
 
-    <x-page-header title="Security" icon="lucide:shield-check" :breadcrumbs="[
+    <x-page-header title="Security" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Security'],

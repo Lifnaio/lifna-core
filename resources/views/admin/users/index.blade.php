@@ -2,7 +2,7 @@
     @php($createFields = ['name', 'email', 'company_name', 'account_type', 'password'])
     @php($openAddUser = collect($createFields)->contains(fn($field) => $errors->has($field)))
 
-    <x-page-header title="Users" subtitle="Create accounts, block access, and reset temporary passwords." icon="lucide:users">
+    <x-page-header title="Users" subtitle="Create accounts, block access, and reset temporary passwords.">
         <x-slot:actions>
             <x-button type="button" icon="lucide:user-plus" data-add-user-open>Add user</x-button>
         </x-slot:actions>

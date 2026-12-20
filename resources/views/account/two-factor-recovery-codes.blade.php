@@ -1,6 +1,5 @@
 <x-app-layout title="Recovery codes">
-    <x-page-header title="Save your recovery codes" subtitle="If you lose your phone, each code lets you sign in once. This is the only time they are shown."
-        icon="lucide:life-buoy" />
+    <x-page-header title="Save your recovery codes" subtitle="If you lose your phone, each code lets you sign in once. This is the only time they are shown." />
 
     <div class="max-w-2xl space-y-4">
         <x-card title="Recovery codes" subtitle="Store them in your password manager or somewhere safe offline." tone="warning">

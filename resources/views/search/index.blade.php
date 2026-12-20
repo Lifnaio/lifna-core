@@ -1,5 +1,5 @@
 <x-app-layout title="Search">
-    <x-page-header title="Search" :subtitle="$query !== '' ? 'Results for ' . $query . '.' : 'Find sites, environments, deploys, and recent activity.'" icon="lucide:search" />
+    <x-page-header title="Search" :subtitle="$query !== '' ? 'Results for ' . $query . '.' : 'Find sites, environments, deploys, and recent activity.'" />
 
     @if ($query === '')
         <x-card>

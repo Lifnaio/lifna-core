@@ -7,21 +7,10 @@
 @php
     $quotaGb = $storage['quota_mb'] / 1024;
     $includedGb = ($storage['included_mb'] ?? config('lifna.storage.included_mb')) / 1024;
-    $addonGb = ($storage['addon_mb'] ?? 0) / 1024;
 @endphp
-<div class="mb-3 grid grid-cols-2 gap-2 text-xs">
-    <div class="rounded-xl border border-line bg-subtle px-3 py-2">
-        <p class="text-fg-muted">Total allowance</p>
-        <p class="mt-0.5 font-semibold text-fg">{{ number_format($quotaGb, 1) }} GB</p>
-    </div>
-    <div class="rounded-xl border border-line bg-subtle px-3 py-2">
-        <p class="text-fg-muted">Add-ons</p>
-        <p class="mt-0.5 font-semibold text-fg">{{ $storage['addon_blocks'] ?? $site->storage_addon_blocks }} × 10 GB</p>
-    </div>
-</div>
-<x-usage-meter label="Used" unit="MB" :used="$storage['used_mb']" :quota="$storage['quota_mb']" :segments="[
-    ['label' => 'Database', 'value' => $storage['db_mb'], 'tone' => 'primary'],
-    ['label' => 'Files', 'value' => $storage['files_mb'], 'tone' => 'secondary'],
+<x-usage-meter label="Database and files" unit="GB" :used="$storage['used_mb'] / 1024" :quota="$storage['quota_mb'] / 1024" :segments="[
+    ['label' => 'Database', 'value' => $storage['db_mb'] / 1024, 'tone' => 'primary'],
+    ['label' => 'Files', 'value' => $storage['files_mb'] / 1024, 'tone' => 'secondary'],
 ]" />
 @if ($storage['hard_block'])
     <p class="text-xs text-danger-fg mt-2">Over quota — deploys are blocked. Buy more storage to continue.</p>
@@ -29,7 +18,7 @@
     <p class="text-xs text-warning-fg mt-2">Approaching the storage limit.</p>
 @endif
 @if ($site->storage_addon_blocks > 0)
-    <p class="text-xs text-fg-muted mt-2">{{ number_format($includedGb, 1) }} GB included + {{ number_format($addonGb, 1) }} GB add-ons
+    <p class="text-xs text-fg-muted mt-2">Total allowance {{ number_format($quotaGb, 1) }} GB: {{ number_format($includedGb, 1) }} GB included + {{ $storage['addon_blocks'] ?? $site->storage_addon_blocks }} × 10 GB add-ons
         ({{ '£' . number_format(($site->storage_addon_blocks * config('lifna.storage.block_price_pence')) / 100, 2) }}/mo).</p>
 @else
     <p class="text-xs text-fg-muted mt-2">{{ number_format($includedGb, 1) }} GB included for database and files combined.</p>

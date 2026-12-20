@@ -1,5 +1,5 @@
 <x-app-layout title="Account">
-    <x-page-header title="Account settings" subtitle="Profile, integrations, data rights, and account closure." icon="lucide:user-cog" />
+    <x-page-header title="Account settings" subtitle="Profile, integrations, data rights, and account closure." />
 
     <div class="max-w-2xl space-y-5">
         <x-card title="Account details" subtitle="Update the details you use to sign in to Lifna.">

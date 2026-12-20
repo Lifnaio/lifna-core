@@ -165,11 +165,11 @@ test('the card return page is only for people who can change the site', function
     expect($site->fresh()->billing_status)->toBe('free');
 });
 
-test('the site page lets the plan form redirect to Stripe Checkout and says a card comes next', function (): void {
+test('the settings page lets the plan form redirect to Stripe Checkout and says a card comes next', function (): void {
     $user = cardlessSiteOwner();
     $site = Site::factory()->for($user)->create(['billing_status' => 'free']);
 
-    $response = $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk();
+    $response = $this->actingAs($user)->get(route('sites.settings', $site->slug))->assertOk();
 
     expect($response->headers->get('Content-Security-Policy'))->toContain("form-action 'self' https://checkout.stripe.com");
     $response->assertSee('Add card and activate')->assertSee('secure page next', false);

@@ -14,7 +14,7 @@
         ][$export->type] ?? ucfirst(str_replace('_', ' ', $export->type));
 @endphp
 <x-app-layout title="Data export">
-    <x-page-header title="Data export" icon="lucide:download" />
+    <x-page-header title="Data export" />
 
     <div class="max-w-xl">
         <x-card>

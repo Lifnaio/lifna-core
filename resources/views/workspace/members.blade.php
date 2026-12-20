@@ -1,5 +1,5 @@
 <x-app-layout title="Members">
-    <x-page-header title="Members" icon="lucide:users" subtitle="Your personal space is just you. Create a team to work on sites with other people." />
+    <x-page-header title="Members" subtitle="Your personal space is just you. Create a team to work on sites with other people." />
 
     <div class="max-w-3xl space-y-5">
         <x-card>

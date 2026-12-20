@@ -1,5 +1,5 @@
 <x-app-layout title="Activity" :currentSite="$site">
-    <x-page-header title="Activity" icon="lucide:activity" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Activity']]" />
+    <x-page-header title="Activity" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Activity']]" />
 
     @php
         $filters = [

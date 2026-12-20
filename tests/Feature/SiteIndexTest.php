@@ -54,7 +54,7 @@ test('customer sites index only shows their own sites', function (): void {
     $this->actingAs($user)
         ->get(route('sites.index'))
         ->assertOk()
-        ->assertSee('Drupal sites you manage on Lifna.')
+        ->assertSee('Every site in your personal space.')
         ->assertSee('Owned Site')
         ->assertDontSee('Hidden Site')
         ->assertDontSee('other-owner@example.com');

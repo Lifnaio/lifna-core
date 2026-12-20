@@ -31,12 +31,12 @@ test('the deployment page shows the log with copy, download and share actions', 
     $this->actingAs($user)->get(route('deployments.show', [$site->slug, $deployment->id]))
         ->assertOk()
         ->assertSee('Update opening hours')
-        ->assertSee('This deployment failed')
+        ->assertSee('Import configuration stopped')
         ->assertSee('Error: configuration import failed')
         ->assertSee('data-lifna-copy="deployment-log"', false)
         ->assertSee('href="' . route('deployments.log', [$site->slug, $deployment->id]) . '"', false)
         ->assertSee('data-copy-link="' . route('deployments.show', [$site->slug, $deployment->id]) . '"', false)
-        ->assertSee('Config import');
+        ->assertSee('Import configuration');
 });
 
 test('the deployment log downloads as a text file', function (): void {
@@ -84,9 +84,14 @@ test('the deployments list can be narrowed to one environment', function (): voi
         'trigger' => 'manual',
     ]);
 
+    // Like every page with the environment picker, the list opens on Production.
     $this->actingAs($user)->get(route('deployments.index', $site->slug))
         ->assertOk()
         ->assertSee('All environments')
+        ->assertViewHas('deployments', fn ($deployments): bool => $deployments->total() === 1 && $deployments->first()->commit_message === 'Live change');
+
+    $this->actingAs($user)->get(route('deployments.index', [$site->slug, 'env' => 'all']))
+        ->assertOk()
         ->assertViewHas('deployments', fn ($deployments): bool => $deployments->total() === 2);
 
     $this->actingAs($user)->get(route('deployments.index', [$site->slug, 'env' => 'develop']))

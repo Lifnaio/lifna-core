@@ -10,7 +10,7 @@
     };
 @endphp
 <x-app-layout :title="$team->name">
-    <x-page-header :title="$team->name" icon="lucide:users"
+    <x-page-header :title="$team->name"
         subtitle="{{ $members->count() }} {{ \Illuminate\Support\Str::plural('member', $members->count()) }} · {{ $siteCount }} {{ \Illuminate\Support\Str::plural('site', $siteCount) }} · You're {{ $role->label() }}" />
 
     <div class="max-w-3xl space-y-5">

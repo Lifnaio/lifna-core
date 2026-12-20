@@ -5,7 +5,7 @@
 @endphp
 <x-app-layout :title="$env->name . ' — Performance'" :currentSite="$site">
     <div class="max-w-5xl mx-auto space-y-6">
-        <x-page-header title="Performance — {{ $env->name }}" subtitle="How fast Drupal answers page requests on this environment." icon="lucide:gauge"
+        <x-page-header title="Performance — {{ $env->name }}" subtitle="How fast Drupal answers page requests on this environment."
             :breadcrumbs="[
                 ['label' => 'Sites', 'url' => route('sites.index')],
                 ['label' => $site->name, 'url' => route('sites.show', $site->slug)],

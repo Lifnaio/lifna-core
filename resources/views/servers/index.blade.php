@@ -1,5 +1,5 @@
 <x-app-layout title="Your servers">
-    <x-page-header title="Your servers" subtitle="Dedicated servers that only ever run your own sites, previews included." icon="lucide:server">
+    <x-page-header title="Your servers" subtitle="Dedicated servers that only ever run your own sites, previews included.">
         @if ($podsEnabled)
             <x-slot:actions>
                 <x-button :href="route('servers.create')" icon="lucide:plus">Add a server</x-button>

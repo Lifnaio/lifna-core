@@ -164,13 +164,19 @@ await journey('Sites list searches, filters, sorts and clears', async () => {
     await go(page, '/sites');
     const total = await page.locator('[data-site-card]').count();
     const form = page.locator('[data-site-filters]');
+    // Short lists hide the search until one is applied, as the design does.
+    if (!(await form.count())) await go(page, '/sites?sort=name');
     await form.locator('[name=q]').fill('zzz-no-such-site');
     await Promise.all([page.waitForNavigation(), form.locator('[name=q]').press('Enter')]);
     assert(await page.locator('[data-site-no-matches]').isVisible(), 'no empty-result message');
     await Promise.all([page.waitForNavigation(), page.locator('[data-site-no-matches] a').click()]);
     assert(await page.locator('[data-site-card]').count() === total, 'clearing did not restore the list');
-    await page.locator('[data-site-filters] [name=sort]').selectOption('name');
-    await Promise.all([page.waitForURL(/sort=name/), page.click('[data-site-filters] button[type=submit]')]);
+    if (await form.count()) {
+        await page.locator('[data-site-filters] [name=sort]').selectOption('name');
+        await Promise.all([page.waitForURL(/sort=name/), page.click('[data-site-filters] button[type=submit]')]);
+    } else {
+        await go(page, '/sites?sort=name');
+    }
     const names = await page.locator('[data-site-card] h3 a').allTextContents();
     const tidy = names.map((name) => name.trim().toLowerCase());
     assert(JSON.stringify(tidy) === JSON.stringify([...tidy].sort((a, b) => a.localeCompare(b))), `not sorted by name: ${tidy.join(', ')}`);
@@ -182,7 +188,7 @@ await journey('Sites list searches, filters, sorts and clears', async () => {
 
 await journey('Migration guide leads to the new site form with a repository chosen', async () => {
     await go(page, '/sites');
-    await Promise.all([page.waitForNavigation(), page.click('a:has-text("Move a site here")')]);
+    await Promise.all([page.waitForNavigation(), page.click('a:has-text("Migrate a site")')]);
     assert(await page.locator('[data-migration-step]').count() > 0, 'no steps');
     await Promise.all([page.waitForNavigation(), page.locator('[data-migration-step] a[href*="/sites/create"]').first().click()]);
     assert(new URL(page.url()).searchParams.get('starter') === 'github', 'repository option not carried');

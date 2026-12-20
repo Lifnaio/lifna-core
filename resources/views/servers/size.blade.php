@@ -1,6 +1,6 @@
 <x-app-layout title="Resize {{ $server->name }}">
     <x-page-header title="Resize {{ $server->name }}"
-        subtitle="Move this server to a bigger or smaller size. Its sites stay on it, with their files and databases." icon="lucide:scaling">
+        subtitle="Move this server to a bigger or smaller size. Its sites stay on it, with their files and databases.">
         <x-slot:actions>
             <x-button :href="route('servers.index')" variant="secondary" icon="lucide:arrow-left">Your servers</x-button>
         </x-slot:actions>

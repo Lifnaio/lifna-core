@@ -3,7 +3,7 @@
 @else
     <x-app-layout :title="$env->name . ' — Backups'" :currentSite="$site">
         <div class="max-w-4xl mx-auto space-y-6">
-            <x-page-header title="Backups — {{ $env->name }}" icon="lucide:archive" :breadcrumbs="[
+            <x-page-header title="Backups — {{ $env->name }}" :breadcrumbs="[
                 ['label' => 'Sites', 'url' => route('sites.index')],
                 ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
                 ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],

@@ -1,5 +1,5 @@
 <x-app-layout title="New Support Ticket">
-    <x-page-header title="New support ticket" icon="lucide:life-buoy" :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => 'New ticket']]" />
+    <x-page-header title="New support ticket" :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => 'New ticket']]" />
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,42rem)_18rem]">
         <form method="POST" action="{{ route('support.store') }}" class="space-y-5">

@@ -1,5 +1,5 @@
 <x-app-layout title="Change password">
-    <x-page-header title="Change your password" subtitle="Your current password needs to be replaced before you can continue." icon="lucide:shield-alert" />
+    <x-page-header title="Change your password" subtitle="Your current password needs to be replaced before you can continue." />
 
     <div class="max-w-2xl space-y-4">
         <x-card title="Choose a new password" subtitle="The password you just used appears in a known data breach. Use a new, unique password for Lifna."
