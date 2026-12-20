@@ -1,6 +1,6 @@
 @props(['title' => 'Dashboard', 'currentSite' => null, 'topChrome' => null])
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
+<html data-theme="light" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
 
 <head>
     <meta charset="utf-8">
@@ -353,29 +353,32 @@
 
             <main>
                 <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                    <div class="space-y-3 mb-4">
-                        @if (session('success'))
-                            <x-toast tone="success">{{ session('success') }}</x-toast>
-                        @endif
-                        @if (session('error'))
-                            <x-toast tone="error">{{ session('error') }}</x-toast>
-                        @endif
-                        @if (session('warning'))
-                            <x-toast tone="warning">{{ session('warning') }}</x-toast>
-                        @endif
-                        @if (session('info'))
-                            <x-toast tone="info">{{ session('info') }}</x-toast>
-                        @endif
-                        @if ($errors->any())
-                            <x-toast tone="error" :autoDismissMs="0">
-                                <ul class="list-disc list-inside space-y-1">
-                                    @foreach ($errors->all() as $error)
-                                        <li>{{ $error }}</li>
-                                    @endforeach
-                                </ul>
-                            </x-toast>
-                        @endif
-                    </div>
+                    {{-- v0.2 toasts are floating surfaces whose icon carries the tone, so they sit in the fixed corner region, not in the page flow. --}}
+                    @if (session()->hasAny(['success', 'error', 'warning', 'info']) || $errors->any())
+                        <x-toast-region>
+                            @if (session('success'))
+                                <x-toast tone="success">{{ session('success') }}</x-toast>
+                            @endif
+                            @if (session('error'))
+                                <x-toast tone="error">{{ session('error') }}</x-toast>
+                            @endif
+                            @if (session('warning'))
+                                <x-toast tone="warning">{{ session('warning') }}</x-toast>
+                            @endif
+                            @if (session('info'))
+                                <x-toast tone="info">{{ session('info') }}</x-toast>
+                            @endif
+                            @if ($errors->any())
+                                <x-toast tone="error" :autoDismissMs="0">
+                                    <ul class="list-disc list-inside space-y-1">
+                                        @foreach ($errors->all() as $error)
+                                            <li>{{ $error }}</li>
+                                        @endforeach
+                                    </ul>
+                                </x-toast>
+                            @endif
+                        </x-toast-region>
+                    @endif
 
                     {{ $slot }}
                 </div>
@@ -426,34 +429,31 @@
                 {{-- overflow-x-clip, not overflow-auto: a scroll container here breaks position: sticky in page content. --}}
                 <main class="min-w-0 flex-1 overflow-x-clip">
                     <div class="w-full px-4 py-6 sm:px-6 xl:px-8">
-                        <div @class([
-                            'space-y-3',
-                            'mb-4' =>
-                                session()->hasAny(['success', 'error', 'warning', 'info']) ||
-                                $errors->any(),
-                        ])>
-                            @if (session('success'))
-                                <x-toast tone="success">{{ session('success') }}</x-toast>
-                            @endif
-                            @if (session('error'))
-                                <x-toast tone="error">{{ session('error') }}</x-toast>
-                            @endif
-                            @if (session('warning'))
-                                <x-toast tone="warning">{{ session('warning') }}</x-toast>
-                            @endif
-                            @if (session('info'))
-                                <x-toast tone="info">{{ session('info') }}</x-toast>
-                            @endif
-                            @if ($errors->any())
-                                <x-toast tone="error" :autoDismissMs="0">
-                                    <ul class="list-disc list-inside space-y-1">
-                                        @foreach ($errors->all() as $error)
-                                            <li>{{ $error }}</li>
-                                        @endforeach
-                                    </ul>
-                                </x-toast>
-                            @endif
-                        </div>
+                        @if (session()->hasAny(['success', 'error', 'warning', 'info']) || $errors->any())
+                            <x-toast-region>
+                                @if (session('success'))
+                                    <x-toast tone="success">{{ session('success') }}</x-toast>
+                                @endif
+                                @if (session('error'))
+                                    <x-toast tone="error">{{ session('error') }}</x-toast>
+                                @endif
+                                @if (session('warning'))
+                                    <x-toast tone="warning">{{ session('warning') }}</x-toast>
+                                @endif
+                                @if (session('info'))
+                                    <x-toast tone="info">{{ session('info') }}</x-toast>
+                                @endif
+                                @if ($errors->any())
+                                    <x-toast tone="error" :autoDismissMs="0">
+                                        <ul class="list-disc list-inside space-y-1">
+                                            @foreach ($errors->all() as $error)
+                                                <li>{{ $error }}</li>
+                                            @endforeach
+                                        </ul>
+                                    </x-toast>
+                                @endif
+                            </x-toast-region>
+                        @endif
 
                         {{ $slot }}
                     </div>
