@@ -18,9 +18,10 @@ test('every full-page layout follows the chosen theme', function (): void {
         ->and($withoutScript->map(fn (SplFileInfo $file): string => $file->getRelativePathname())->values()->all())->toBe([]);
 });
 
-test('the marketing home stays light while the sign-in page follows the chosen theme', function (): void {
+test('the marketing home is left as it was while the sign-in page follows the chosen theme', function (): void {
     $this->withoutVite();
-    $this->get('/')->assertOk()->assertSee('<html data-theme="light"', false);
+    // The public home page belongs to the marketing redesign, so it keeps its own markup and no theme toggle.
+    $this->get('/')->assertOk()->assertDontSee('data-theme-toggle', false);
     $this->get(route('login'))->assertOk()->assertDontSee('data-theme="light"', false)->assertSee('lifna-theme', false);
 });
 
