@@ -50,7 +50,7 @@ class DeploymentController extends Controller
         abort_unless($deployment->site_id === $site->id && filled($deployment->log), 404);
 
         return response()->streamDownload(
-            fn () => print ($deployment->log),
+            fn (): int => print ($deployment->log),
             "{$site->slug}-deployment-{$deployment->id}.log",
             ['Content-Type' => 'text/plain; charset=UTF-8'],
         );

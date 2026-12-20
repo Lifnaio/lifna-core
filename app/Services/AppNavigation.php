@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Site;
+use App\Models\Team;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -13,7 +14,7 @@ use Illuminate\Http\Request;
  */
 class AppNavigation
 {
-    private const SITE_ROUTES = ['sites.*', 'environments.*', 'deployments.*', 'actions.*', 'backups.*', 'security-updates.*', 'exports.*'];
+    private const array SITE_ROUTES = ['sites.*', 'environments.*', 'deployments.*', 'actions.*', 'backups.*', 'security-updates.*', 'exports.*'];
 
     public function __construct(
         private readonly CurrentTeam $currentTeam,
@@ -49,9 +50,9 @@ class AppNavigation
         $deployReady = $site->environments()->where('type', '!=', 'update')->whereHas('pendingDeployments')->count();
         $securityTasks = $site->openPilotTasks()->with(['finding', 'findings'])->get();
         $severity = $securityTasks
-            ->map(fn ($task) => $task->highestSeverity())
+            ->map(fn ($task): ?string => $task->highestSeverity())
             ->filter()
-            ->sortByDesc(fn ($level) => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$level] ?? 0)
+            ->sortByDesc(fn ($level): int => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$level] ?? 0)
             ->first();
 
         // The environment picked on one page carries to the other pages that have a picker.
@@ -140,7 +141,7 @@ class AppNavigation
             'name' => 'Personal',
             'action' => route('teams.switch'),
             'description' => 'Just you',
-            'current' => $current === null,
+            'current' => ! $current instanceof Team,
         ]];
 
         foreach ($user->teams()->orderBy('name')->get() as $team) {
@@ -155,7 +156,7 @@ class AppNavigation
         return [
             'current' => $current->name ?? 'Personal',
             'teams' => $teams,
-            'settings' => $current ? route('teams.show', $current) : null,
+            'settings' => $current instanceof Team ? route('teams.show', $current) : null,
         ];
     }
 
