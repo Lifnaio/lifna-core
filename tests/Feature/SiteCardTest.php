@@ -99,3 +99,42 @@ test('the sites list card opens the site and keeps its actions reachable', funct
         ->assertSee('data-site-setup-failed', false)
         ->assertSee('aria-label="See what failed for Jane"', false);
 });
+
+test('the sites list can be searched, filtered and sorted', function (): void {
+    $user = User::factory()->create();
+    Site::factory()->for($user)->create(['name' => 'Zebra Crossing', 'slug' => 'zebra', 'status' => 'active', 'hosting' => 'shared']);
+    Site::factory()->for($user)->create(['name' => 'Apple Orchard', 'slug' => 'apple', 'status' => 'failed', 'hosting' => 'shared']);
+    Site::factory()->for($user)->create(['name' => 'Mango Grove', 'slug' => 'mango', 'status' => 'active', 'hosting' => 'dedicated']);
+
+    $this->actingAs($user)->get(route('sites.index', ['q' => 'zeb']))
+        ->assertOk()
+        ->assertSee('data-site-filters', false)
+        ->assertSee('Zebra Crossing')
+        ->assertDontSee('Apple Orchard');
+
+    $this->actingAs($user)->get(route('sites.index', ['show' => 'attention']))
+        ->assertOk()
+        ->assertSee('Apple Orchard')
+        ->assertDontSee('Zebra Crossing');
+
+    $this->actingAs($user)->get(route('sites.index', ['show' => 'dedicated']))
+        ->assertOk()
+        ->assertSee('Mango Grove')
+        ->assertDontSee('Zebra Crossing');
+
+    $this->actingAs($user)->get(route('sites.index', ['sort' => 'name']))
+        ->assertOk()
+        ->assertSeeInOrder(['Apple Orchard', 'Mango Grove', 'Zebra Crossing']);
+
+    $this->actingAs($user)->get(route('sites.index', ['q' => 'nothing-like-this']))
+        ->assertOk()
+        ->assertSee('No sites match')
+        ->assertSee('Clear filters');
+});
+
+test('a percent sign in the site search is matched literally', function (): void {
+    $user = User::factory()->create();
+    Site::factory()->for($user)->create(['name' => 'Harbour Arts', 'slug' => 'harbour']);
+
+    $this->actingAs($user)->get(route('sites.index', ['q' => '%']))->assertOk()->assertSee('No sites match');
+});

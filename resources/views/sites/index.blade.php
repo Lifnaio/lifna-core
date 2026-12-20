@@ -6,7 +6,45 @@
         </x-slot:actions>
     </x-page-header>
 
-    @if ($sites->isEmpty())
+    @if ($hasSites)
+        <form method="GET" action="{{ route('sites.index') }}" role="search" aria-label="Find a site"
+            class="mb-5 grid grid-cols-2 gap-3 rounded-card border border-line bg-surface p-4 shadow-surface sm:grid-cols-[minmax(0,1fr),auto,auto,auto] sm:items-end"
+            data-site-filters>
+            <div class="col-span-2 min-w-0 sm:col-span-1">
+                <x-lifna::label for="site-search">Search</x-lifna::label>
+                <input id="site-search" type="search" name="q" value="{{ $filters['q'] }}" placeholder="Name or domain" autocomplete="off"
+                    class="mt-1 block w-full rounded-control border-line-control bg-surface text-sm text-fg shadow-sm focus:border-accent focus:ring-accent">
+            </div>
+            <div>
+                <x-lifna::label for="site-show">Show</x-lifna::label>
+                <x-lifna::select id="site-show" name="show" class="mt-1">
+                    @foreach (['all' => 'All sites', 'attention' => 'Needs you', 'shared' => 'Shared', 'dedicated' => 'Dedicated'] as $value => $label)
+                        <option value="{{ $value }}" @selected($filters['show'] === $value)>{{ $label }}</option>
+                    @endforeach
+                </x-lifna::select>
+            </div>
+            <div>
+                <x-lifna::label for="site-sort">Sort by</x-lifna::label>
+                <x-lifna::select id="site-sort" name="sort" class="mt-1">
+                    @foreach (['attention' => $isAdmin ? 'Newest' : 'Attention', 'name' => 'Name', 'newest' => 'Newest'] as $value => $label)
+                        @continue($isAdmin && $value === 'newest')
+                        <option value="{{ $value }}" @selected($filters['sort'] === $value)>{{ $label }}</option>
+                    @endforeach
+                </x-lifna::select>
+            </div>
+            <x-lifna::button variant="secondary" type="submit" icon="lucide:search" class="col-span-2 sm:col-span-1">Apply</x-lifna::button>
+        </form>
+    @endif
+
+    @if ($sites->isEmpty() && $hasSites)
+        <x-card data-site-no-matches>
+            <x-empty-state icon="lucide:search-x" title="No sites match" description="Try a different name, or clear the search and filters.">
+                <x-slot:action>
+                    <x-button variant="secondary" :href="route('sites.index')">Clear filters</x-button>
+                </x-slot:action>
+            </x-empty-state>
+        </x-card>
+    @elseif ($sites->isEmpty())
         <x-card>
             <x-empty-state icon="lucide:globe" :title="$isAdmin ? 'No sites on the system yet' : 'No sites yet'" :description="$isAdmin
                 ? 'Customer sites will appear here as they are created.'

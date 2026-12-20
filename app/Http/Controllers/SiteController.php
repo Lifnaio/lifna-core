@@ -47,15 +47,42 @@ class SiteController extends Controller
 
         $sites = ($isAdmin ? Site::query() : $currentTeam->sites($user))
             ->with(['currentUsage', 'environments', 'user', 'agency', 'server', 'primaryDomain'])
-            ->withCount(['environments', 'queuedDeployments', 'openPilotTasks'])
-            // Customers see the sites that need them first; the admin table stays newest first.
-            ->when(! $isAdmin, fn ($query) => $query
-                ->orderByRaw("case when status = 'failed' then 0 else 1 end")
-                ->orderByRaw('case when queued_deployments_count + open_pilot_tasks_count > 0 then 0 else 1 end'))
-            ->latest()
-            ->paginate(12);
+            ->withCount(['environments', 'queuedDeployments', 'openPilotTasks']);
 
-        return view('sites.index', ['sites' => $sites, 'isAdmin' => $isAdmin]);
+        $filters = [
+            'q' => trim($request->string('q')->toString()),
+            'show' => in_array($request->query('show'), ['attention', 'shared', 'dedicated'], true) ? (string) $request->query('show') : 'all',
+            'sort' => in_array($request->query('sort'), ['name', 'newest'], true) ? (string) $request->query('sort') : 'attention',
+        ];
+        $hasSites = (clone $sites)->exists();
+
+        if ($filters['q'] !== '') {
+            $term = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $filters['q']) . '%';
+            $sites->where(fn ($query) => $query->where('name', 'like', $term)->orWhere('slug', 'like', $term)->orWhere('custom_domain', 'like', $term));
+        }
+
+        if ($filters['show'] === 'attention') {
+            $sites->where(fn ($query) => $query->where('status', 'failed')->orWhereHas('queuedDeployments')->orWhereHas('openPilotTasks'));
+        } elseif ($filters['show'] === 'shared') {
+            $sites->where(fn ($query) => $query->where('hosting', '!=', 'dedicated')->orWhereNull('hosting'));
+        } elseif ($filters['show'] === 'dedicated') {
+            $sites->where('hosting', 'dedicated');
+        }
+
+        // Customers see the sites that need them first unless they ask for another order; the admin table stays newest first.
+        if ($filters['sort'] === 'name') {
+            $sites->orderBy('name');
+        } elseif ($filters['sort'] === 'attention' && ! $isAdmin) {
+            $sites->orderByRaw("case when status = 'failed' then 0 else 1 end")
+                ->orderByRaw('case when queued_deployments_count + open_pilot_tasks_count > 0 then 0 else 1 end');
+        }
+
+        return view('sites.index', [
+            'sites' => $sites->latest()->paginate(12)->withQueryString(),
+            'isAdmin' => $isAdmin,
+            'filters' => $filters,
+            'hasSites' => $hasSites,
+        ]);
     }
 
     public function create(Request $request)
