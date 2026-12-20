@@ -343,7 +343,8 @@ drush en bunny -y</code></pre>
                                 visible and a fresh backup has completed.</span></li>
                         <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Security updates
                                 page has no urgent unresolved work.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Custom domain DNS
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Custom domain
+                                DNS
                                 verifies and HTTPS opens correctly.</span></li>
                     </ul>
                 </div>
