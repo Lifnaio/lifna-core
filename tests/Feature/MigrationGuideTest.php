@@ -24,5 +24,9 @@ test('the new site form opens on the repository option when asked', function ():
         ->get(route('sites.create', ['starter' => 'github']))
         ->assertOk()
         ->assertSee(route('sites.migrate'), false)
-        ->assertSee('name="starter" value="github" class="peer sr-only" checked', false);
+        ->assertSee('data-starter-option="github"', false)
+        ->assertSee('name="starter" value="github"', false);
+
+    $html = (string) $this->actingAs(User::factory()->create())->get(route('sites.create', ['starter' => 'github']))->getContent();
+    expect(preg_match('/<input type="radio"[^>]*name="starter" value="github"[^>]*checked/s', $html))->toBe(1);
 });
