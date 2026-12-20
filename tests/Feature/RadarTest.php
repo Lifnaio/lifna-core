@@ -118,7 +118,7 @@ test('site sidebar links to radar with a badge for issues seen in the last day',
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
         ->assertSee('href="' . route('sites.radar', $site->slug) . '"', false)
-        ->assertSee('<span class="truncate">Radar</span>', false)
+        ->assertSee('<span data-sidebar-label class="min-w-0 flex-1 truncate">Monitoring</span>', false)
         ->assertSee('2 open issues seen in the last day');
 });
 

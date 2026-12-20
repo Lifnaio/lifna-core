@@ -277,7 +277,7 @@ test('a site cannot be moved into a team you are not in', function (): void {
     expect($site->fresh()->team_id)->toBeNull();
 });
 
-test('the sidebar offers the team switcher', function (): void {
+test('the header offers the team switcher', function (): void {
     $user = User::factory()->create();
     teamWith($user);
 

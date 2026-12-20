@@ -49,7 +49,7 @@ function fakeWorkspaceStripe(array $invoices = []): ArrayObject
     return $calls;
 }
 
-test('the sidebar workspace section links to members, usage and spend, billing, integrations and help', function (): void {
+test('the header and account menu link to members, usage and billing, integrations and help', function (): void {
     $user = User::factory()->create();
 
     $html = (string) $this->actingAs($user)->get(route('workspace.usage'))->assertOk()->getContent();
@@ -60,9 +60,9 @@ test('the sidebar workspace section links to members, usage and spend, billing, 
         ->toContain('href="' . route('workspace.usage') . '"')
         ->toContain('href="' . route('workspace.billing') . '"')
         ->toContain('href="' . route('account.show') . '#integrations"')
-        ->toContain('<span class="truncate">Usage and spend</span>')
-        ->toContain('<span class="truncate">Help and support</span>');
-    expect(preg_match_all('/href="' . preg_quote(route('workspace.usage'), '/') . '"\s+aria-current="page"/', $html))->toBe(2);
+        ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Usage and billing</span>')
+        ->toContain('Help and support');
+    expect(preg_match_all('/href="' . preg_quote(route('workspace.usage'), '/') . '" data-nav-item aria-current="page"/', $html))->toBe(1);
 });
 
 test('members in the personal space offers to create a team', function (): void {

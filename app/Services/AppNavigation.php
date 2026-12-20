@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Site;
+use App\Models\User;
+use Illuminate\Http\Request;
+
+/**
+ * What the app shell shows: workspace areas across the top, the current site's sections in the sidebar, and the
+ * lists behind the team and site switchers. Every item is ['key', 'label', 'icon', 'href', 'active'] plus an
+ * optional 'count' and 'countLabel'.
+ */
+class AppNavigation
+{
+    private const SITE_ROUTES = ['sites.*', 'environments.*', 'deployments.*', 'actions.*', 'backups.*', 'security-updates.*', 'exports.*'];
+
+    public function __construct(
+        private readonly CurrentTeam $currentTeam,
+        private readonly RadarService $radar,
+        private readonly Request $request,
+    ) {}
+
+    /** @return list<array<string, mixed>> */
+    public function workspace(User $user): array
+    {
+        $items = [
+            $this->item('sites', 'Sites', 'lucide:globe', route('sites.index'), ['dashboard', 'dashboard.*', ...self::SITE_ROUTES]),
+        ];
+
+        if (config('lifna.pod.enabled')) {
+            $items[] = $this->item('servers', 'Servers', 'lucide:server', route('servers.index'), ['servers.*']);
+        }
+
+        $items[] = $this->item('usage', 'Usage and billing', 'lucide:chart-column', route('workspace.usage'), ['workspace.usage', 'workspace.billing']);
+        $items[] = $this->item('members', 'Members', 'lucide:users', route('workspace.members'), ['workspace.members', 'teams.show', 'teams.create']);
+
+        if ($user->isAgency()) {
+            $items[] = $this->item('clients', 'Clients', 'lucide:building-2', route('agency.dashboard'), ['agency.dashboard']);
+            $items[] = $this->item('agency-tasks', 'Tasks', 'lucide:list-checks', route('agency.tasks.index'), ['agency.tasks.*']);
+        }
+
+        return $items;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function site(Site $site): array
+    {
+        $deployReady = $site->environments()->where('type', '!=', 'update')->whereHas('pendingDeployments')->count();
+        $securityTasks = $site->openPilotTasks()->with(['finding', 'findings'])->get();
+        $severity = $securityTasks
+            ->map(fn ($task) => $task->highestSeverity())
+            ->filter()
+            ->sortByDesc(fn ($level) => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$level] ?? 0)
+            ->first();
+
+        $items = [
+            $this->item('overview', 'Overview', 'lucide:layout-dashboard', route('sites.show', $site->slug), ['sites.show', 'environments.show'], $deployReady, trans_choice(
+                '{1} :count environment has a deploy ready|[2,*] :count environments have a deploy ready',
+                $deployReady,
+            )),
+            $this->item('deployments', 'Deployments', 'lucide:rocket', route('deployments.index', $site->slug), ['deployments.*']),
+        ];
+
+        if ($this->radar->enabled()) {
+            $issues = $this->radar->activeIssueCount($site);
+            $items[] = $this->item('monitoring', 'Monitoring', 'lucide:activity', route('sites.radar', $site->slug), [
+                'sites.radar', 'environments.issues', 'environments.issues.*', 'environments.performance', 'environments.drupal-logs',
+            ], $issues, trans_choice('{1} :count open issue seen in the last day|[2,*] :count open issues seen in the last day', $issues));
+        }
+
+        $securityLabel = $securityTasks->count() . ' ' . str('security update')->plural($securityTasks->count()) . ' pending'
+            . (in_array($severity, ['critical', 'high'], true) ? ', ' . $severity . ' severity' : '');
+        $items[] = $this->item('security', 'Security', 'lucide:shield-check', route('security-updates.index', $site->slug), ['security-updates.*'], $securityTasks->count(), $securityLabel);
+
+        if (config('lifna.features.site_tasks')) {
+            $items[] = $this->item('tasks', 'Tasks', 'lucide:list-checks', route('sites.tasks.index', $site->slug), ['sites.tasks.*']);
+        }
+
+        $items[] = $this->item('usage', 'Usage', 'lucide:chart-column', route('sites.usage', $site->slug), ['sites.usage']);
+        $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.env-vars']);
+
+        if ($this->request->user()?->can('update', $site)) {
+            $items[] = $this->item('export', 'Export', 'lucide:download', route('exports.create', $site->slug), ['exports.*']);
+        }
+
+        return $items;
+    }
+
+    /**
+     * The site switcher. Switching keeps the section you are on when that section's address needs only the site.
+     *
+     * @return list<array{name: string, href: string, description: string, current: bool}>
+     */
+    public function sites(User $user, ?Site $current): array
+    {
+        $route = $this->request->route();
+        $keepSection = $current && $route && $route->parameterNames() === ['slug'] && $this->request->isMethod('GET');
+
+        return $this->currentTeam->sites($user)->orderBy('name')->get(['id', 'slug', 'name', 'custom_domain'])
+            ->map(fn (Site $site): array => [
+                'name' => $site->name,
+                'href' => $keepSection ? route($route->getName(), $site->slug) : route('sites.show', $site->slug),
+                'description' => $site->custom_domain ?: $site->slug . '.' . config('lifna.domain'),
+                'current' => $current?->id === $site->id,
+            ])->all();
+    }
+
+    /**
+     * Teams change with a POST, so each entry carries the form action instead of a link.
+     *
+     * @return array{current: string, teams: list<array{name: string, action: string, description: string, current: bool}>, settings: ?string}
+     */
+    public function teams(User $user): array
+    {
+        $current = $this->currentTeam->for($user);
+        $teams = [[
+            'name' => 'Personal',
+            'action' => route('teams.switch'),
+            'description' => 'Just you',
+            'current' => $current === null,
+        ]];
+
+        foreach ($user->teams()->orderBy('name')->get() as $team) {
+            $teams[] = [
+                'name' => $team->name,
+                'action' => route('teams.switch', $team),
+                'description' => $team->membership->role->label(),
+                'current' => $current?->id === $team->id,
+            ];
+        }
+
+        return [
+            'current' => $current->name ?? 'Personal',
+            'teams' => $teams,
+            'settings' => $current ? route('teams.show', $current) : null,
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function admin(User $user): array
+    {
+        if (! $user->isAdmin()) {
+            return [];
+        }
+
+        return [
+            $this->item('admin', 'Admin dashboard', 'lucide:gauge', route('admin.dashboard'), ['admin.dashboard']),
+            $this->item('admin-users', 'Users', 'lucide:users', route('admin.users'), ['admin.users*']),
+            $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*']),
+            $this->item('admin-revenue', 'Revenue', 'lucide:banknote', route('admin.revenue'), ['admin.revenue*']),
+            $this->item('admin-deals', 'Billing deals', 'lucide:tag', route('admin.billing-deals'), ['admin.billing-deals*']),
+            $this->item('admin-interest', 'Interest', 'lucide:mail', route('admin.interest'), ['admin.interest']),
+        ];
+    }
+
+    /**
+     * @param  list<string>  $matches
+     * @return array<string, mixed>
+     */
+    private function item(string $key, string $label, string $icon, string $href, array $matches, int $count = 0, ?string $countLabel = null): array
+    {
+        return [
+            'key' => $key,
+            'label' => $label,
+            'icon' => $icon,
+            'href' => $href,
+            'active' => $this->request->routeIs(...$matches),
+            'count' => $count > 0 ? $count : null,
+            'countLabel' => $count > 0 ? $countLabel : null,
+        ];
+    }
+}
