@@ -12,7 +12,7 @@ test('the migration guide lists only steps that work today', function (): void {
         ->assertDontSee('planned')
         ->assertSee(e(route('sites.create', ['starter' => 'github'])), false);
 
-    expect(preg_match_all('/<li[^>]*data-migration-step(?!s)/', (string) $response->getContent()))->toBe(5);
+    expect(preg_match_all('/<section[^>]*data-migration-step(?!s)/', (string) $response->getContent()))->toBe(5);
 });
 
 test('the migration guide needs a signed-in person', function (): void {

@@ -29,34 +29,57 @@
     ];
 @endphp
 <x-app-layout title="Migrate a site">
-    <x-page-header title="Migrate a site" subtitle="Five steps, at your own pace. Your current site keeps running throughout." :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'Migrate a site']]">
-        <x-slot:actions>
-            <x-button icon="lucide:github" :href="route('sites.create', ['starter' => 'github'])">Connect a repository</x-button>
-        </x-slot:actions>
-    </x-page-header>
+    <x-lifna::page-header title="Migrate a site"
+        subtitle="Bring an existing Drupal site to Lifna on its own Lifna address. Your live site keeps running until you choose to switch." :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'Migrate a site']]" />
 
-    <x-alert tone="info" title="Before you start" class="mb-5">You need a Drupal site kept in a GitHub repository, and DDEV on your computer to
-        send the database and files. Lifna never changes your current site or its hosting.</x-alert>
+    <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+        <nav aria-label="Migration steps">
+            <ol class="space-y-1">
+                @foreach ($steps as $step)
+                    <li>
+                        <a href="#migration-step-{{ $loop->iteration }}"
+                            class="flex items-center gap-3 rounded-control px-2 py-1.5 text-fg-muted hover:bg-subtle hover:text-fg">
+                            <span class="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border border-line-strong text-2xs font-semibold"
+                                aria-hidden="true">{{ $loop->iteration }}</span>
+                            <span>{{ $step['title'] }}</span>
+                        </a>
+                    </li>
+                @endforeach
+            </ol>
+            <p class="mt-4 hidden border-t border-line pt-4 text-xs text-fg-muted lg:block">Lifna never changes your current site or its hosting. Visitors
+                move only when you change your domain's DNS.</p>
+        </nav>
 
-    <x-card padding="p-0" data-migration-steps>
-        <ol role="list" class="divide-y divide-line">
+        <div class="min-w-0 max-w-3xl space-y-6" data-migration-steps>
+            <x-lifna::alert tone="info" title="Before you start">You need a Drupal site kept in a GitHub repository, and DDEV on your computer to send
+                the database and files.</x-lifna::alert>
             @foreach ($steps as $step)
-                <li class="flex gap-4 p-5" data-migration-step>
-                    <span aria-hidden="true"
-                        class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-line bg-surface text-xs font-semibold text-fg">{{ $loop->iteration }}</span>
-                    <div class="min-w-0 flex-1">
-                        <h2 class="text-sm font-semibold text-fg"><span class="sr-only">Step {{ $loop->iteration }}: </span>{{ $step['title'] }}</h2>
-                        <p class="mt-1 text-sm text-fg-muted">{{ $step['body'] }}</p>
-                        @isset($step['code'])
-                            <pre class="mt-3 overflow-x-auto rounded-control border border-line bg-subtle px-3 py-2 font-mono text-xs text-fg" tabindex="0" role="region"
-                                aria-label="Command"><code>{{ $step['code'] }}</code></pre>
-                        @endisset
-                        @isset($step['action'])
-                            <x-button variant="secondary" size="sm" class="mt-3" :href="$step['action'][1]">{{ $step['action'][0] }}</x-button>
-                        @endisset
-                    </div>
-                </li>
+                <section id="migration-step-{{ $loop->iteration }}" class="scroll-mt-6" data-migration-step>
+                    <x-lifna::card :level="2">
+                        <div class="flex gap-4">
+                            <span aria-hidden="true"
+                                class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-fg text-xs font-semibold text-fg-inverse">{{ $loop->iteration }}</span>
+                            <div class="min-w-0 flex-1">
+                                <h2 class="text-sm font-semibold text-fg"><span class="sr-only">Step {{ $loop->iteration }}: </span>{{ $step['title'] }}</h2>
+                                <p class="mt-1 text-sm text-fg-muted">{{ $step['body'] }}</p>
+                                @isset($step['code'])
+                                    <div class="mt-3">
+                                        <x-lifna::code-block language="shell">{{ $step['code'] }}</x-lifna::code-block>
+                                    </div>
+                                @endisset
+                                @isset($step['action'])
+                                    <x-lifna::button variant="secondary" size="sm" class="mt-3" :href="$step['action'][1]">{{ $step['action'][0] }}</x-lifna::button>
+                                @endisset
+                            </div>
+                        </div>
+                    </x-lifna::card>
+                </section>
             @endforeach
-        </ol>
-    </x-card>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
+                <x-lifna::button variant="ghost" icon="lucide:arrow-left" :href="route('sites.index')">Back</x-lifna::button>
+                <x-lifna::button icon="lucide:github" :href="route('sites.create', ['starter' => 'github'])">Connect a repository</x-lifna::button>
+            </div>
+        </div>
+    </div>
 </x-app-layout>
