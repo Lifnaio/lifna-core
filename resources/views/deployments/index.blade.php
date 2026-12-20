@@ -67,9 +67,8 @@
                             </p>
                         </div>
 
-                        <a href="{{ route('deployments.show', [$site->slug, $d->id]) }}"
-                            class="inline-flex items-center justify-start gap-1 text-sm font-medium text-accent-fg hover:text-accent-fg sm:justify-end whitespace-nowrap">View
-                            logs →</a>
+                        <x-button variant="secondary" size="sm" icon="lucide:scroll-text" :href="route('deployments.show', [$site->slug, $d->id])"
+                            aria-label="View log for deployment #{{ $d->id }}">View log</x-button>
                     </div>
                 @endforeach
             </div>

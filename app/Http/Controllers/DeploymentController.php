@@ -29,9 +29,22 @@ class DeploymentController extends Controller
     public function show(string $slug, Deployment $deployment)
     {
         $site = $this->getSiteForUser($slug);
+        abort_unless($deployment->site_id === $site->id, 404);
         $deployment->load(['environment', 'triggeredBy']);
 
         return view('deployments.show', ['site' => $site, 'deployment' => $deployment]);
+    }
+
+    public function log(string $slug, Deployment $deployment)
+    {
+        $site = $this->getSiteForUser($slug);
+        abort_unless($deployment->site_id === $site->id && filled($deployment->log), 404);
+
+        return response()->streamDownload(
+            fn () => print ($deployment->log),
+            "{$site->slug}-deployment-{$deployment->id}.log",
+            ['Content-Type' => 'text/plain; charset=UTF-8'],
+        );
     }
 
     public function deploy(Request $request, string $slug, string $envSlug, DeploymentService $deploymentService)

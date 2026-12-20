@@ -294,6 +294,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     // Deployments
     Route::get('/sites/{slug}/deployments', [DeploymentController::class, 'index'])->name('deployments.index');
     Route::get('/sites/{slug}/deployments/{deployment}', [DeploymentController::class, 'show'])->name('deployments.show');
+    Route::get('/sites/{slug}/deployments/{deployment}/log', [DeploymentController::class, 'log'])->name('deployments.log');
     Route::get('/sites/{slug}/actions', [ActionController::class, 'index'])->name('actions.index');
     Route::get('/sites/{slug}/actions/{action}', [ActionController::class, 'show'])->name('actions.show');
     Route::get('/sites/{slug}/actions/{action}/json', [ActionController::class, 'showJson'])->name('actions.json');
