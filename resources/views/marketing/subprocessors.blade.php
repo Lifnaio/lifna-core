@@ -8,7 +8,7 @@
         <a href="{{ route('dpa') }}">Data Processing Agreement</a>.
     </p>
 
-    <div class="not-prose overflow-x-auto rounded-xl border border-line mt-6">
+    <div class="not-prose overflow-x-auto rounded-xl border border-line mt-6" tabindex="0" role="region" aria-label="Scrollable table">
         <table class="min-w-full divide-y divide-line text-sm">
             <thead class="bg-subtle">
                 <tr>

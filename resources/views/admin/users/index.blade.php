@@ -29,7 +29,7 @@
             </p>
             <p class="hidden text-xs text-fg-subtle sm:block">Public signup is disabled. New accounts are created here.</p>
         </div>
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
             <table class="min-w-full divide-y divide-line">
                 <thead class="bg-subtle">
                     <tr>

@@ -128,7 +128,7 @@
                 @if ($active->isEmpty())
                     <x-empty-state icon="lucide:badge-percent" title="No deals yet" description="Free plans and discounts you give show here." />
                 @else
-                    <div class="overflow-x-auto">
+                    <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
                         <table class="min-w-full divide-y divide-line text-sm">
                             <thead class="bg-subtle">
                                 <tr>

@@ -50,7 +50,7 @@
             </aside>
 
             <article
-                class="docs-prose prose prose-slate max-w-none rounded-xl border border-line bg-surface p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-fg prose-h2:scroll-mt-24 prose-a:text-accent-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
+                class="docs-prose min-w-0 prose prose-slate dark:prose-invert max-w-none rounded-xl border border-line bg-surface p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-fg prose-h2:scroll-mt-24 prose-a:text-accent-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
                 <h2 id="choose-how-the-site-starts">1. Choose how the site starts</h2>
                 <p>
                     From the Lifna dashboard, choose <strong>New site</strong>. Lifna can either create a fresh Drupal codebase or import an existing Drupal
@@ -273,7 +273,7 @@
                     Install the official <a href="https://www.drupal.org/project/meilisearch">Meilisearch module for Search API</a> and add a Search API
                     server with the machine name <code>meilisearch</code>:
                 </p>
-                <pre><code>composer require 'drupal/meilisearch:^1.0@alpha'
+                <pre tabindex="0" role="region" aria-label="Command"><code>composer require 'drupal/meilisearch:^1.0@alpha'
 drush en meilisearch -y</code></pre>
                 <p>
                     Lifna fills in that server's URL and key from the variables above, so they never end up in your exported config. If your server has
@@ -301,7 +301,7 @@ drush en meilisearch -y</code></pre>
                 <p>
                     Install the <a href="https://www.drupal.org/project/bunny">Bunny module</a> (the successor to the RabbitMQ module):
                 </p>
-                <pre><code>composer require 'drupal/bunny:^1.0'
+                <pre tabindex="0" role="region" aria-label="Command"><code>composer require 'drupal/bunny:^1.0'
 drush en bunny -y</code></pre>
                 <p>
                     Lifna fills in the module's <code>default</code> connection from the variables above, for Bunny and for the older RabbitMQ module.

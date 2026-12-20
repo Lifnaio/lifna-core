@@ -2,7 +2,7 @@
     <x-page-header title="Support tickets" subtitle="All customer tickets across the platform." icon="lucide:life-buoy" />
 
     <x-card padding="p-0">
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
             <table class="min-w-full divide-y divide-line">
                 <thead class="bg-subtle">
                     <tr>

@@ -44,13 +44,13 @@
             </header>
 
             <div
-                class="prose prose-slate max-w-none prose-headings:font-semibold prose-headings:text-fg prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-3 prose-a:text-accent-fg prose-a:no-underline hover:prose-a:underline prose-code:bg-subtle prose-code:px-1 prose-code:rounded prose-code:before:content-none prose-code:after:content-none">
+                class="prose prose-slate dark:prose-invert max-w-none prose-headings:font-semibold prose-headings:text-fg prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-3 prose-a:text-accent-fg prose-a:no-underline hover:prose-a:underline prose-code:bg-subtle prose-code:px-1 prose-code:rounded prose-code:before:content-none prose-code:after:content-none">
                 {{ $slot }}
             </div>
         </article>
     </main>
 
-    <footer class="py-10 px-6 bg-slate-900 text-fg-subtle text-sm mt-16">
+    <footer class="py-10 px-6 bg-slate-900 text-slate-400 text-sm mt-16">
         <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
             <div class="flex items-center gap-2">
                 <div class="w-6 h-6 bg-accent-solid rounded flex items-center justify-center">

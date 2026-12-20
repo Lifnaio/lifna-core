@@ -16,7 +16,7 @@
     </p>
 
     <h2>Processing details</h2>
-    <div class="not-prose overflow-x-auto rounded-xl border border-line">
+    <div class="not-prose overflow-x-auto rounded-xl border border-line" tabindex="0" role="region" aria-label="Scrollable table">
         <table class="min-w-full divide-y divide-line text-sm">
             <tbody class="divide-y divide-line">
                 <tr>

@@ -43,7 +43,7 @@
             </aside>
 
             <article
-                class="docs-prose prose prose-slate max-w-none rounded-xl border border-line bg-surface p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-fg prose-h2:scroll-mt-24 prose-a:text-accent-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
+                class="docs-prose min-w-0 prose prose-slate dark:prose-invert max-w-none rounded-xl border border-line bg-surface p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-fg prose-h2:scroll-mt-24 prose-a:text-accent-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
                 <h2 id="supported-php-versions">Supported PHP versions</h2>
                 <p>
                     Lifna supports the PHP versions below for Drupal tenant containers. PHP 8.4 is the default for new sites.
@@ -104,7 +104,7 @@
                     Match your local development PHP version to the target Lifna runtime whenever possible. Before switching a live site, run the same update
                     flow you expect Lifna to run during deploy.
                 </p>
-                <pre><code>composer install
+                <pre tabindex="0" role="region" aria-label="Command"><code>composer install
 drush updb
 drush cim
 drush cr</code></pre>
