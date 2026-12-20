@@ -18,7 +18,8 @@
     <p class="text-xs text-warning-fg mt-2">Approaching the storage limit.</p>
 @endif
 @if ($site->storage_addon_blocks > 0)
-    <p class="text-xs text-fg-muted mt-2">Total allowance {{ number_format($quotaGb, 1) }} GB: {{ number_format($includedGb, 1) }} GB included + {{ $storage['addon_blocks'] ?? $site->storage_addon_blocks }} × 10 GB add-ons
+    <p class="text-xs text-fg-muted mt-2">Total allowance {{ number_format($quotaGb, 1) }} GB: {{ number_format($includedGb, 1) }} GB included +
+        {{ $storage['addon_blocks'] ?? $site->storage_addon_blocks }} × 10 GB add-ons
         ({{ '£' . number_format(($site->storage_addon_blocks * config('lifna.storage.block_price_pence')) / 100, 2) }}/mo).</p>
 @else
     <p class="text-xs text-fg-muted mt-2">{{ number_format($includedGb, 1) }} GB included for database and files combined.</p>

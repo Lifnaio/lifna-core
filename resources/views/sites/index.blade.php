@@ -3,7 +3,8 @@
         $filtering = $filters['q'] !== '' || $filters['show'] !== 'all' || $filters['sort'] !== 'attention';
         $subtitle = $isAdmin
             ? 'System-wide Drupal sites and account ownership.'
-            : ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') . ($filters['sort'] === 'attention' ? ' Sites that need you are listed first.' : '');
+            : ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') .
+                ($filters['sort'] === 'attention' ? ' Sites that need you are listed first.' : '');
     @endphp
     <x-page-header :title="$isAdmin ? 'All sites' : 'Sites'" :subtitle="$subtitle">
         <x-slot:actions>
@@ -15,14 +16,20 @@
     @if ($hasSites)
         <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             @php
-                $countLine = $total . ' ' . str('site')->plural($total) . (! $isAdmin && $needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
+                $countLine =
+                    $total .
+                    ' ' .
+                    str('site')->plural($total) .
+                    (!$isAdmin && $needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
             @endphp
             <p class="text-sm text-fg-muted" data-site-count>{{ $countLine }}</p>
             {{-- A short list needs no search; it appears once the cards no longer fit a screen, or while a search is applied. --}}
             @if ($total > 6 || $filtering)
-                <form method="GET" action="{{ route('sites.index') }}" role="search" aria-label="Find a site" class="flex flex-wrap items-center gap-2" data-site-filters>
+                <form method="GET" action="{{ route('sites.index') }}" role="search" aria-label="Find a site" class="flex flex-wrap items-center gap-2"
+                    data-site-filters>
                     <label for="site-search" class="sr-only">Search sites</label>
-                    <x-lifna::input id="site-search" type="search" name="q" :value="$filters['q']" placeholder="Search by name or domain" autocomplete="off" class="sm:w-60" />
+                    <x-lifna::input id="site-search" type="search" name="q" :value="$filters['q']" placeholder="Search by name or domain" autocomplete="off"
+                        class="sm:w-60" />
                     <label for="site-show" class="sr-only">Show</label>
                     <x-lifna::select id="site-show" name="show" class="w-auto">
                         @foreach (['all' => 'All sites', 'attention' => 'Needs you', 'shared' => 'Shared', 'dedicated' => 'Dedicated'] as $value => $label)

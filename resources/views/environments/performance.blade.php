@@ -5,13 +5,12 @@
 @endphp
 <x-app-layout :title="$env->name . ' — Performance'" :currentSite="$site">
     <div class="max-w-5xl mx-auto space-y-6">
-        <x-page-header title="Performance — {{ $env->name }}" subtitle="How fast Drupal answers page requests on this environment."
-            :breadcrumbs="[
-                ['label' => 'Sites', 'url' => route('sites.index')],
-                ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-                ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
-                ['label' => 'Performance'],
-            ]">
+        <x-page-header title="Performance — {{ $env->name }}" subtitle="How fast Drupal answers page requests on this environment." :breadcrumbs="[
+            ['label' => 'Sites', 'url' => route('sites.index')],
+            ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+            ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
+            ['label' => 'Performance'],
+        ]">
             <x-slot:actions>
                 @if ($newRelic)
                     <x-button variant="secondary" icon="lucide:external-link" href="https://one.newrelic.com/nr1-core?filters=%28domain%20%3D%20%27APM%27%29"

@@ -45,12 +45,16 @@
                         <dl class="divide-y divide-line">
                             @foreach ($runtime['checks'] as $check)
                                 @php $state = $eolStates[$check['state']]; @endphp
-                                <div class="flex flex-wrap items-baseline justify-between gap-x-4 py-2" data-end-of-life-check="{{ $check['key'] }}:{{ $check['state'] }}">
-                                    <dt class="font-medium text-fg">{{ ['php' => 'PHP', 'drupal' => 'Drupal core', 'database' => 'Database', 'node' => 'Node.js'][$check['key']] ?? $check['label'] }}</dt>
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+                                    data-end-of-life-check="{{ $check['key'] }}:{{ $check['state'] }}">
+                                    <dt class="font-medium text-fg">
+                                        {{ ['php' => 'PHP', 'drupal' => 'Drupal core', 'database' => 'Database', 'node' => 'Node.js'][$check['key']] ?? $check['label'] }}
+                                    </dt>
                                     <dd class="flex items-center gap-1.5 text-fg-muted">
                                         @if ($check['version'])
                                             <x-lifna::status-dot :tone="$state['tone']" :label="$state['label']" />
-                                            {{ $check['key'] === 'database' ? $check['label'] . ' ' : '' }}{{ $check['version'] }}{{ $check['detected'] ? '' : '*' }} ·
+                                            {{ $check['key'] === 'database' ? $check['label'] . ' ' : '' }}{{ $check['version'] }}{{ $check['detected'] ? '' : '*' }}
+                                            ·
                                             @if ($check['eol'])
                                                 {{ $check['state'] === 'end_of_life' ? 'Ended' : 'Supported until' }} {{ $check['eol']->format('j M Y') }}
                                             @elseif ($check['state'] === 'supported')
@@ -80,7 +84,8 @@
             <p class="text-fg-muted">Not checked yet. The next audit also checks the site's theme and module JavaScript.</p>
         @elseif (!is_array($jsResult))
             <div data-javascript-audit-failed>
-                <p class="flex items-center gap-1.5 font-medium text-fg"><x-lifna::status-dot tone="danger" label="Failed" />The last JavaScript audit failed.</p>
+                <p class="flex items-center gap-1.5 font-medium text-fg"><x-lifna::status-dot tone="danger" label="Failed" />The last JavaScript audit failed.
+                </p>
                 <p class="mt-1 break-words text-fg-muted">{{ Str::limit((string) $javascriptAudit->javascript_failure, 300) }}</p>
             </div>
         @elseif ($jsLockfiles === [])
@@ -94,7 +99,8 @@
         @else
             <p class="flex items-center gap-1.5 text-fg">
                 <x-lifna::status-dot tone="warning" label="Vulnerabilities found" />
-                {{ $jsAdvisories->count() }} {{ Str::plural('vulnerability', $jsAdvisories->count()) }} in {{ count($jsLockfiles) }} {{ Str::plural('lockfile', count($jsLockfiles)) }}.
+                {{ $jsAdvisories->count() }} {{ Str::plural('vulnerability', $jsAdvisories->count()) }} in {{ count($jsLockfiles) }}
+                {{ Str::plural('lockfile', count($jsLockfiles)) }}.
             </p>
             <ul class="mt-3 divide-y divide-line border-y border-line">
                 @foreach ($jsAdvisories as $advisory)
@@ -109,11 +115,14 @@
                                 @endif
                             </span>
                         </span>
-                        <x-lifna::badge :tone="['critical' => 'danger', 'high' => 'danger', 'medium' => 'warning', 'moderate' => 'warning'][$advisory['severity']] ?? 'neutral'">{{ ucfirst($advisory['severity'] === 'medium' ? 'moderate' : $advisory['severity']) }}</x-lifna::badge>
+                        <x-lifna::badge
+                            :tone="['critical' => 'danger', 'high' => 'danger', 'medium' => 'warning', 'moderate' => 'warning'][$advisory['severity']] ??
+                                'neutral'">{{ ucfirst($advisory['severity'] === 'medium' ? 'moderate' : $advisory['severity']) }}</x-lifna::badge>
                     </li>
                 @endforeach
             </ul>
-            <p class="mt-2 text-fg-muted">Lifna updates these within the version ranges in package.json and opens a pull request with the new lockfiles. When only a new major version fixes one, the run asks you to upgrade by hand.</p>
+            <p class="mt-2 text-fg-muted">Lifna updates these within the version ranges in package.json and opens a pull request with the new lockfiles. When
+                only a new major version fixes one, the run asks you to upgrade by hand.</p>
         @endif
         @if (is_array($jsResult) && $jsLockfiles !== [])
             <ul class="mt-3 space-y-0.5">

@@ -92,28 +92,36 @@
                     <td data-actions class="px-4 py-3 sm:text-right">
                         <div class="flex items-center gap-1 sm:justify-end">
                             @if ($domain->domain_status !== 'verified')
-                                <x-lifna::button variant="secondary" size="sm" type="button" data-submits="{{ $menuId }}-verify">Check again</x-lifna::button>
+                                <x-lifna::button variant="secondary" size="sm" type="button"
+                                    data-submits="{{ $menuId }}-verify">{{ __('Check again') }}</x-lifna::button>
                             @endif
                             @if ($domain->id)
                                 <div class="max-sm:absolute max-sm:right-2 max-sm:top-2">
-                                <x-lifna::dropdown :id="$menuId" icon="lucide:ellipsis" ariaLabel="Actions for {{ $domain->domain }}" align="right" size="sm" variant="ghost">
-                                    @if ($domain->domain_status === 'verified')
-                                        <x-lifna::dropdown-item icon="lucide:refresh-cw" data-submits="{{ $menuId }}-verify">Check again</x-lifna::dropdown-item>
-                                    @endif
-                                    @if ($domain->verified && !$domain->is_primary)
-                                        <x-lifna::dropdown-item icon="lucide:star" data-submits="{{ $menuId }}-primary">Make primary</x-lifna::dropdown-item>
-                                    @endif
-                                    <x-lifna::dropdown-item icon="lucide:external-link" :href="'https://' . $domain->domain" target="_blank" rel="noopener">Visit</x-lifna::dropdown-item>
-                                    <x-lifna::dropdown-separator />
-                                    <x-lifna::dropdown-item icon="lucide:trash-2" onclick="openConfirmModal('{{ $menuId }}-remove')">Remove…</x-lifna::dropdown-item>
-                                </x-lifna::dropdown>
+                                    <x-lifna::dropdown :id="$menuId" icon="lucide:ellipsis" ariaLabel="Actions for {{ $domain->domain }}" align="right"
+                                        size="sm" variant="ghost">
+                                        @if ($domain->domain_status === 'verified')
+                                            <x-lifna::dropdown-item icon="lucide:refresh-cw"
+                                                data-submits="{{ $menuId }}-verify">{{ __('Check again') }}</x-lifna::dropdown-item>
+                                        @endif
+                                        @if ($domain->verified && !$domain->is_primary)
+                                            <x-lifna::dropdown-item icon="lucide:star"
+                                                data-submits="{{ $menuId }}-primary">{{ __('Make primary') }}</x-lifna::dropdown-item>
+                                        @endif
+                                        <x-lifna::dropdown-item icon="lucide:external-link" :href="'https://' . $domain->domain" target="_blank"
+                                            rel="noopener">Visit</x-lifna::dropdown-item>
+                                        <x-lifna::dropdown-separator />
+                                        <x-lifna::dropdown-item icon="lucide:trash-2"
+                                            onclick="openConfirmModal('{{ $menuId }}-remove')">Remove…</x-lifna::dropdown-item>
+                                    </x-lifna::dropdown>
                                 </div>
                             @endif
                         </div>
                         @if ($domain->id)
-                            <form id="{{ $menuId }}-verify" method="POST" action="{{ route('sites.domains.verify', [$site->slug, $domain->id]) }}" hidden>@csrf</form>
+                            <form id="{{ $menuId }}-verify" method="POST" action="{{ route('sites.domains.verify', [$site->slug, $domain->id]) }}"
+                                hidden>@csrf</form>
                             @if ($domain->verified && !$domain->is_primary)
-                                <form id="{{ $menuId }}-primary" method="POST" action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}" hidden>@csrf</form>
+                                <form id="{{ $menuId }}-primary" method="POST"
+                                    action="{{ route('sites.domains.primary', [$site->slug, $domain->id]) }}" hidden>@csrf</form>
                             @endif
                             <x-confirm-modal :id="$menuId . '-remove'" :title="'Remove ' . $domain->domain . '?'"
                                 message="Visitors using this address will no longer reach the site. You can add it again later." confirmLabel="Remove"
@@ -129,7 +137,8 @@
                     <span class="break-all font-mono text-xs text-fg-muted">{{ $lifnaHost }}</span>
                     <span class="mt-0.5 block text-xs text-fg-muted">Lifna address, always available</span>
                 </td>
-                <td data-label="DNS" class="px-4 py-3"><span class="flex items-center gap-1.5"><x-lifna::status-dot tone="success" label="Connected" />Connected</span></td>
+                <td data-label="DNS" class="px-4 py-3"><span class="flex items-center gap-1.5"><x-lifna::status-dot tone="success"
+                            label="Connected" />Connected</span></td>
                 <td data-label="Certificate" class="px-4 py-3 text-fg-muted">Active</td>
                 <td data-actions class="px-4 py-3 sm:text-right">
                     <x-lifna::link :href="'https://' . $lifnaHost" :external="true" :subtle="true" class="text-sm">Visit</x-lifna::link>
@@ -139,11 +148,14 @@
     </x-lifna::table>
 
     @if ($waiting->isNotEmpty())
-        <x-lifna::alert tone="warning" :live="false" class="mt-5" data-dns-waiting
-            :title="$waiting->count() === 1 ? $waiting->first()->domain . ' is not pointing at Lifna yet' : $waiting->count() . ' domains are not pointing at Lifna yet'">
-            Add {{ $waiting->count() === 1 ? 'this record' : 'these records' }} at your DNS provider, then choose Check again. For a root domain such as example.com, use an ALIAS or ANAME record, or CNAME flattening, in place of CNAME.
+        <x-lifna::alert tone="warning" :live="false" class="mt-5" data-dns-waiting :title="$waiting->count() === 1
+            ? $waiting->first()->domain . ' is not pointing at Lifna yet'
+            : $waiting->count() . ' domains are not pointing at Lifna yet'">
+            Add {{ $waiting->count() === 1 ? 'this record' : 'these records' }} at your DNS provider, then choose Check again. For a root domain such as
+            example.com, use an ALIAS or ANAME record, or CNAME flattening, in place of CNAME.
             <div class="mt-3">
-                <x-lifna::code-block language="dns">@foreach ($waiting as $domain){{ $domain->domain }}   CNAME   {{ $dnsTarget }}{{ $loop->last ? '' : "\n" }}@endforeach</x-lifna::code-block>
+                @php $dnsRecords = $waiting->map(fn($waitingDomain) => $waitingDomain->domain . '   CNAME   ' . $dnsTarget)->implode("\n"); @endphp
+                <x-lifna::code-block language="dns">{{ $dnsRecords }}</x-lifna::code-block>
             </div>
         </x-lifna::alert>
     @endif
@@ -158,7 +170,8 @@
                     @csrf
                     <div class="min-w-0 flex-1">
                         <x-lifna::label for="new-domain">Domain</x-lifna::label>
-                        <x-lifna::input id="new-domain" name="custom_domain" placeholder="www.example.com" required autocomplete="off" spellcheck="false" :error="$errors->get('custom_domain')" />
+                        <x-lifna::input id="new-domain" name="custom_domain" placeholder="www.example.com" required autocomplete="off" spellcheck="false"
+                            :error="$errors->get('custom_domain')" />
                     </div>
                     <x-lifna::button type="submit" icon="lucide:plus">Add domain</x-lifna::button>
                 </form>
@@ -170,7 +183,8 @@
         </div>
     </section>
 
-    <x-lifna::card id="cdn" title="CDN" subtitle="Pages and files are cached close to your visitors." :level="2" class="mt-8 scroll-mt-6" data-cdn-card>
+    <x-lifna::card id="cdn" title="CDN" subtitle="Pages and files are cached close to your visitors." :level="2" class="mt-8 scroll-mt-6"
+        data-cdn-card>
         @if ($site->hasBunnyCdn())
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="flex items-center gap-1.5 text-fg">
@@ -207,7 +221,8 @@
             </div>
             <p class="mt-3 text-xs text-fg-muted">Once it is on, point your domains at the CDN address shown here instead of the Lifna address.</p>
         @else
-            <p class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot tone="neutral" label="Off" />The CDN is not available on this Lifna install.</p>
+            <p class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot tone="neutral" label="Off" />The CDN is not available on this Lifna
+                install.</p>
         @endif
     </x-lifna::card>
 

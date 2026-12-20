@@ -43,9 +43,9 @@
             @endif
             <span>{{ $who }}@if ($deployment->triggeredBy)
                     by {{ $deployment->triggeredBy->name }}
-                @endif · {{ ($deployment->started_at ?? $deployment->created_at)->diffForHumans() }}@if ($deployment->duration_formatted)
-                    · {{ $deployment->duration_formatted }}
-                @endif
+                    @endif · {{ ($deployment->started_at ?? $deployment->created_at)->diffForHumans() }}@if ($deployment->duration_formatted)
+                        · {{ $deployment->duration_formatted }}
+                    @endif
             </span>
             <span>branch <span class="font-mono text-xs">{{ $deployment->branch }}</span></span>
         </x-slot:meta>
@@ -60,7 +60,9 @@
     </x-page-header>
 
     @if ($deployment->status === 'failed')
-        <x-alert tone="danger" :title="$failedStep ? ($stepNames[$failedStep['step']] ?? ucfirst(str_replace('_', ' ', $failedStep['step']))) . ' stopped' : 'This deployment failed'" class="mb-6" :live="false">
+        <x-alert tone="danger" :title="$failedStep
+            ? ($stepNames[$failedStep['step']] ?? ucfirst(str_replace('_', ' ', $failedStep['step']))) . ' stopped'
+            : 'This deployment failed'" class="mb-6" :live="false">
             @if (is_string($failedStep['message'] ?? null) && $failedStep['message'] !== '')
                 {{ str($failedStep['message'])->limit(300) }}
             @endif
@@ -74,13 +76,16 @@
                 <x-lifna::card title="Steps" :level="2">
                     <x-lifna::timeline label="Deployment steps">
                         @foreach ($steps as $step)
-                            <x-lifna::timeline-item :title="$stepNames[$step['step'] ?? ''] ?? ucfirst(str_replace('_', ' ', $step['step'] ?? 'Step'))" :status="$stepStatus[$step['status'] ?? ''] ?? 'warning'" :last="$loop->last">{{ ($step['status'] ?? '') === 'failed' && is_string($step['message'] ?? null) ? str($step['message'])->limit(120) : '' }}</x-lifna::timeline-item>
+                            <x-lifna::timeline-item :title="$stepNames[$step['step'] ?? ''] ?? ucfirst(str_replace('_', ' ', $step['step'] ?? 'Step'))" :status="$stepStatus[$step['status'] ?? ''] ?? 'warning'"
+                                :last="$loop->last">{{ ($step['status'] ?? '') === 'failed' && is_string($step['message'] ?? null) ? str($step['message'])->limit(120) : '' }}</x-lifna::timeline-item>
                         @endforeach
                     </x-lifna::timeline>
                 </x-lifna::card>
             @else
                 <x-lifna::card title="Steps" :level="2">
-                    <p class="text-fg-muted">{{ $deployment->status === 'queued' ? 'Steps appear once the deploy is released and starts.' : 'This deployment did not record its steps. The log has the detail.' }}</p>
+                    <p class="text-fg-muted">
+                        {{ $deployment->status === 'queued' ? 'Steps appear once the deploy is released and starts.' : 'This deployment did not record its steps. The log has the detail.' }}
+                    </p>
                 </x-lifna::card>
             @endif
         </div>

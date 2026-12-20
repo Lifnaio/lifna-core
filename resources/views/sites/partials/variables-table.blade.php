@@ -2,7 +2,9 @@
     $labels = app(\App\Services\SiteOverview::class);
     $scopeName = $varsEnv ? $labels->environmentLabel($varsEnv) : 'Site-wide';
     $setUrl = $varsEnv ? route('environments.set-env-var', [$site->slug, $varsEnv->slug]) : route('sites.set-env-var', $site->slug);
-    $deleteUrl = fn(string $key) => $varsEnv ? route('environments.delete-env-var', [$site->slug, $varsEnv->slug, $key]) : route('sites.delete-env-var', [$site->slug, $key]);
+    $deleteUrl = fn(string $key) => $varsEnv
+        ? route('environments.delete-env-var', [$site->slug, $varsEnv->slug, $key])
+        : route('sites.delete-env-var', [$site->slug, $key]);
     $pending = $varsEnv ? $varsEnv->envVarPendingDiff() : ['added' => [], 'changed' => [], 'removed' => []];
     $pendingCount = count($pending['added']) + count($pending['changed']) + count($pending['removed']);
     $pendingNote = fn(string $key) => match (true) {
@@ -10,12 +12,19 @@
         in_array($key, $pending['removed'], true) => 'Removed, waiting for release',
         default => null,
     };
-    $rows = collect($varRows['own'])->map(fn($row) => $row + ['set_on' => $scopeName, 'own' => true])
-        ->concat(collect($varRows['inherited'])->map(fn($row) => $row + ['set_on' => $row['note'] === 'From project' ? 'Site-wide' : str_replace('From ', '', $row['note']), 'own' => false]))
-        ->sortBy('key')->values();
+    $rows = collect($varRows['own'])
+        ->map(fn($row) => $row + ['set_on' => $scopeName, 'own' => true])
+        ->concat(
+            collect($varRows['inherited'])->map(
+                fn($row) => $row + ['set_on' => $row['note'] === 'From project' ? 'Site-wide' : str_replace('From ', '', $row['note']), 'own' => false],
+            ),
+        )
+        ->sortBy('key')
+        ->values();
 @endphp
 <div id="variables" class="scroll-mt-6" data-variables-table>
-    <form method="GET" action="{{ route('sites.settings', $site->slug) }}" class="mb-5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-3" data-environment-picker>
+    <form method="GET" action="{{ route('sites.settings', $site->slug) }}"
+        class="mb-5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-3" data-environment-picker>
         <input type="hidden" name="tab" value="variables">
         <div class="w-full sm:w-64">
             <x-lifna::label for="variables-scope">Environment</x-lifna::label>
@@ -58,8 +67,7 @@
     </div>
 
     @if ($pendingCount > 0)
-        <x-lifna::alert tone="info" :live="false" class="mb-5" data-variables-pending
-            :title="$pendingCount . ' ' . Str::plural('change', $pendingCount) . ' ' . ($pendingCount === 1 ? 'is' : 'are') . ' waiting to be applied'">
+        <x-lifna::alert tone="info" :live="false" class="mb-5" data-variables-pending :title="$pendingCount . ' ' . Str::plural('change', $pendingCount) . ' ' . ($pendingCount === 1 ? 'is' : 'are') . ' waiting to be applied'">
             {{ $scopeName }} is released by hand, so changes to its variables are held until you apply them. Applying restarts {{ $scopeName }}.
             <x-slot:actions>
                 <form method="POST" action="{{ route('environments.apply-pending-env-vars', [$site->slug, $varsEnv->slug]) }}">@csrf
@@ -74,7 +82,8 @@
 
     @if ($rows->isEmpty() && $pending['added'] === [])
         <x-lifna::empty-state :level="3" icon="lucide:key-round" title="No variables yet"
-            description="Add API keys and other settings here. Drupal reads them with getenv(), and they are stored encrypted." class="rounded-card border border-line bg-surface" />
+            description="Add API keys and other settings here. Drupal reads them with getenv(), and they are stored encrypted."
+            class="rounded-card border border-line bg-surface" />
     @else
         <x-lifna::table caption="Variables for {{ $scopeName }}">
             <thead class="border-b border-line text-left text-xs text-fg-muted">
@@ -90,6 +99,8 @@
                     @php
                         $menuId = 'var-' . md5($row['key'] . $row['set_on']);
                         $note = $row['own'] ? $pendingNote($row['key']) : null;
+                        $sourceSlug = $row['set_on'] === 'Site-wide' ? null : $varsEnvironments->firstWhere('name', $row['set_on'])?->slug;
+                        $sourceUrl = route('sites.settings', array_filter([$site->slug, 'tab' => 'variables', 'vars' => $sourceSlug]));
                     @endphp
                     <tr class="max-sm:relative" data-variable-row="{{ $row['key'] }}">
                         <td data-primary class="px-4 py-3 max-sm:!pr-10">
@@ -103,27 +114,32 @@
                         <td data-label="Value" class="px-4 py-3">
                             <span class="flex min-w-0 items-center gap-2">
                                 <span class="break-all font-mono text-xs text-fg-muted" data-variable-value>{{ $row['masked'] }}</span>
-                                <button type="button" class="shrink-0 rounded-control px-1.5 text-xs font-medium text-fg-muted underline-offset-4 hover:text-fg hover:underline"
+                                <button type="button"
+                                    class="shrink-0 rounded-control px-1.5 text-xs font-medium text-fg-muted underline-offset-4 hover:text-fg hover:underline"
                                     data-reveal-url="{{ $row['reveal_url'] }}" aria-label="Show the value of {{ $row['key'] }}">Show</button>
                             </span>
                         </td>
                         <td data-label="Set on" class="px-4 py-3 text-fg-muted">{{ $row['set_on'] }}</td>
                         <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
-                            <x-lifna::dropdown :id="$menuId" icon="lucide:ellipsis" ariaLabel="Actions for {{ $row['key'] }}" align="right" size="sm" variant="ghost">
+                            <x-lifna::dropdown :id="$menuId" icon="lucide:ellipsis" ariaLabel="Actions for {{ $row['key'] }}" align="right"
+                                size="sm" variant="ghost">
                                 @if ($row['own'])
                                     <x-lifna::dropdown-item icon="lucide:pencil" data-variable-edit="{{ $row['key'] }}">Edit</x-lifna::dropdown-item>
-                                    <x-lifna::dropdown-item icon="lucide:trash-2" onclick="openConfirmModal('{{ $menuId }}-remove')">Remove…</x-lifna::dropdown-item>
+                                    <x-lifna::dropdown-item icon="lucide:trash-2"
+                                        onclick="openConfirmModal('{{ $menuId }}-remove')">Remove…</x-lifna::dropdown-item>
                                 @else
-                                    <x-lifna::dropdown-item icon="lucide:split" data-variable-edit="{{ $row['key'] }}">Override on {{ $scopeName }}</x-lifna::dropdown-item>
-                                    <x-lifna::dropdown-item icon="lucide:arrow-up-right" :href="$row['set_on'] === 'Site-wide'
-                                        ? route('sites.settings', [$site->slug, 'tab' => 'variables'])
-                                        : route('sites.settings', [$site->slug, 'tab' => 'variables', 'vars' => $varsEnvironments->firstWhere('name', $row['set_on'])?->slug])">Change where it is set</x-lifna::dropdown-item>
+                                    <x-lifna::dropdown-item icon="lucide:split" data-variable-edit="{{ $row['key'] }}">Override on
+                                        {{ $scopeName }}</x-lifna::dropdown-item>
+                                    <x-lifna::dropdown-item icon="lucide:arrow-up-right" :href="$sourceUrl">Change where it is set</x-lifna::dropdown-item>
                                 @endif
                             </x-lifna::dropdown>
                             @if ($row['own'])
-                                <x-confirm-modal :id="$menuId . '-remove'" :title="'Remove ' . $row['key'] . '?'"
-                                    :message="$varsEnv ? ($varsEnv->envVarsAreStaged() ? 'The removal waits until you apply changes on ' . $scopeName . '.' : $scopeName . ' restarts without it.') : 'Environments stop using it on their next restart, unless they set their own value.'"
-                                    confirmLabel="Remove" :action="$deleteUrl($row['key'])" method="DELETE" />
+                                <x-confirm-modal :id="$menuId . '-remove'" :title="'Remove ' . $row['key'] . '?'" :message="$varsEnv
+                                    ? ($varsEnv->envVarsAreStaged()
+                                        ? 'The removal waits until you apply changes on ' . $scopeName . '.'
+                                        : $scopeName . ' restarts without it.')
+                                    : 'Environments stop using it on their next restart, unless they set their own value.'" confirmLabel="Remove" :action="$deleteUrl($row['key'])"
+                                    method="DELETE" />
                             @endif
                         </td>
                     </tr>
@@ -142,19 +158,21 @@
             </tbody>
         </x-lifna::table>
     @endif
-    <p class="mt-3 text-xs text-fg-muted">An environment uses its own value first, then the one it was copied from, then the site-wide value. Values are stored encrypted and only load when you choose Show.</p>
+    <p class="mt-3 text-xs text-fg-muted">An environment uses its own value first, then the one it was copied from, then the site-wide value. Values are stored
+        encrypted and only load when you choose Show.</p>
 
     <x-lifna::dialog id="variable-add" title="Add a variable" :description="'Set on ' . $scopeName . '.'">
         <form method="POST" action="{{ $setUrl }}" class="space-y-4 p-5" data-variable-form>
             @csrf
             <div>
                 <x-lifna::label for="variable-key">Name</x-lifna::label>
-                <x-lifna::input id="variable-key" name="key" required pattern="[A-Z][A-Z0-9_]*" placeholder="STRIPE_SECRET_KEY" autocomplete="off" spellcheck="false"
-                    class="font-mono" hint="Capital letters, digits and underscores." :error="$errors->get('key')" />
+                <x-lifna::input id="variable-key" name="key" required pattern="[A-Z][A-Z0-9_]*" placeholder="STRIPE_SECRET_KEY" autocomplete="off"
+                    spellcheck="false" class="font-mono" hint="Capital letters, digits and underscores." :error="$errors->get('key')" />
             </div>
             <div>
                 <x-lifna::label for="variable-value">Value</x-lifna::label>
-                <x-lifna::textarea id="variable-value" name="value" required rows="3" autocomplete="off" spellcheck="false" :mono="true" :error="$errors->get('value')" />
+                <x-lifna::textarea id="variable-value" name="value" required rows="3" autocomplete="off" spellcheck="false" :mono="true"
+                    :error="$errors->get('value')" />
             </div>
             <div class="flex justify-end gap-2">
                 <x-lifna::button variant="secondary" type="button" data-lifna-close>Cancel</x-lifna::button>
@@ -176,7 +194,11 @@
                     delete reveal.dataset.revealed;
                     return;
                 }
-                const response = await fetch(reveal.dataset.revealUrl, { headers: { Accept: 'application/json' } });
+                const response = await fetch(reveal.dataset.revealUrl, {
+                    headers: {
+                        Accept: 'application/json'
+                    }
+                });
                 if (!response.ok) return;
                 reveal.dataset.masked = cell.textContent;
                 cell.textContent = (await response.json()).value;

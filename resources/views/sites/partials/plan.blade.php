@@ -41,8 +41,8 @@
 
             @if ($isFreeTrial && $trialEndsAt)
                 <div class="mt-4">
-                    <div class="h-1.5 overflow-hidden rounded-full bg-subtle" role="progressbar" aria-label="Trial used" aria-valuemin="0"
-                        aria-valuemax="100" aria-valuenow="{{ $trialProgress }}">
+                    <div class="h-1.5 overflow-hidden rounded-full bg-subtle" role="progressbar" aria-label="Trial used" aria-valuemin="0" aria-valuemax="100"
+                        aria-valuenow="{{ $trialProgress }}">
                         <div class="h-full rounded-full bg-accent-solid" style="width: {{ $trialProgress }}%"></div>
                     </div>
                     <p class="mt-1.5 text-xs text-fg-muted">Trial ends {{ $trialEndsAt->format('j M Y') }}</p>

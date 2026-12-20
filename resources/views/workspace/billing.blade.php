@@ -10,8 +10,7 @@
     };
 @endphp
 <x-app-layout title="Billing">
-    <x-page-header title="Billing"
-        subtitle="Your plan, payment method and invoices. Sites you create are billed to you, whichever team they are in." />
+    <x-page-header title="Billing" subtitle="Your plan, payment method and invoices. Sites you create are billed to you, whichever team they are in." />
 
     <div class="space-y-5">
         @if (session('error'))

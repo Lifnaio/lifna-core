@@ -20,7 +20,8 @@
         <x-lifna::alert tone="info" :live="false" class="mb-6" data-deploy-waiting
             title="{{ $waiting->count() }} {{ $waiting->count() === 1 ? 'deploy is' : 'deploys are' }} waiting for release to {{ $overview->environmentLabel($releaseEnv) }}">
             {{ \Illuminate\Support\Str::limit(strtok((string) ($first->commit_message ?? $first->branch), "\n"), 80) }}
-            (<span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>) was pushed {{ $first->created_at->diffForHumans() }}.
+            (<span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>) was pushed
+            {{ $first->created_at->diffForHumans() }}.
             {{ $releaseEnv->isProduction() ? 'Production deploys wait until someone releases them.' : 'This environment deploys by hand.' }}
             @if ($canDeploy)
                 <x-slot:actions>
@@ -75,7 +76,8 @@
                     @endphp
                     <tr>
                         <td data-primary class="px-4 py-3">
-                            <a href="{{ route('deployments.show', [$site->slug, $d->id]) }}" class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $change }}</a>
+                            <a href="{{ route('deployments.show', [$site->slug, $d->id]) }}"
+                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $change }}</a>
                             <span class="mt-0.5 block font-mono text-xs text-fg-muted">{{ substr($d->commit_hash ?? '', 0, 7) ?: '#' . $d->id }}</span>
                         </td>
                         <td data-label="Status" class="px-4 py-3"><x-lifna::badge :tone="$tone" :pulse="$tone === 'info'">{{ $state }}</x-lifna::badge></td>

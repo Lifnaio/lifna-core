@@ -1,12 +1,11 @@
 <x-app-layout :title="$env->name . ' — Issues'" :currentSite="$site">
     <div class="max-w-5xl mx-auto space-y-6">
-        <x-page-header title="Issues — {{ $env->name }}" subtitle="Unhandled errors from this environment, grouped by cause."
-            :breadcrumbs="[
-                ['label' => 'Sites', 'url' => route('sites.index')],
-                ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-                ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
-                ['label' => 'Issues'],
-            ]" />
+        <x-page-header title="Issues — {{ $env->name }}" subtitle="Unhandled errors from this environment, grouped by cause." :breadcrumbs="[
+            ['label' => 'Sites', 'url' => route('sites.index')],
+            ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+            ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
+            ['label' => 'Issues'],
+        ]" />
 
         <nav class="flex flex-wrap gap-2" aria-label="Filter issues">
             @foreach (['open' => 'Open', 'resolved' => 'Resolved', 'ignored' => 'Ignored', 'all' => 'All'] as $value => $label)

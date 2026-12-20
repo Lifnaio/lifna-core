@@ -26,11 +26,15 @@
     $trialDaysLeft = $trialEndsAt ? max(0, (int) ceil(now()->diffInDays($trialEndsAt, false))) : 0;
     $trialNeedsYou = $site->isFree() && (!$isFreeTrial || $trialDaysLeft <= 7);
     $currentUsage = $site->currentUsage;
-    $usageLimitSummary = collect($currentUsage?->activeLimitDetails() ?? [])->pluck('summary')->join(', ', ' and ');
+    $usageLimitSummary = collect($currentUsage?->activeLimitDetails() ?? [])
+        ->pluck('summary')
+        ->join(', ', ' and ');
     $usagePlanUrl = route('sites.usage', $site->slug) . '#plan';
     $openUrl = $prodEnv ? route('environments.open', [$site->slug, $prodEnv->slug]) : $site->default_domain_url;
     $hasNextSteps = $needsInstaller || ($prodEnv && $prodPendingDeploys->isNotEmpty()) || $securityReviews !== [] || $trialNeedsYou;
-    $environmentRows = collect([$prodEnv, $devEnv])->filter()->merge($previews);
+    $environmentRows = collect([$prodEnv, $devEnv])
+        ->filter()
+        ->merge($previews);
 @endphp
 <x-app-layout :title="$site->name" :currentSite="$site" :topChrome="false">
     {{-- The live-action-strip below polls actions.json directly. Only fall back to a full reload when the site is
@@ -43,7 +47,8 @@
 
     <x-page-header :title="$site->name" :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name]]">
         <x-slot:meta>
-            <span class="flex items-center gap-1.5" data-site-state><x-lifna::status-dot :tone="$card['health']['tone']" :label="$card['health']['label']" />{{ $card['health']['label'] }}</span>
+            <span class="flex items-center gap-1.5" data-site-state><x-lifna::status-dot :tone="$card['health']['tone']"
+                    :label="$card['health']['label']" />{{ $card['health']['label'] }}</span>
             <x-lifna::link :href="$openUrl" :external="true" class="font-mono text-xs">{{ $card['host'] }}</x-lifna::link>
             <span class="font-mono text-xs">PHP {{ $prodEnv?->phpVersion() ?? $site->php_version }}</span>
             <span>{{ $card['hosting'] }} hosting · {{ $card['plan'] }}</span>
@@ -93,8 +98,7 @@
             ])->filter();
             $canBuyAddons = auth()->user()?->can('update', $site) ?? false;
         @endphp
-        <x-lifna::alert :tone="$currentUsage->over_limit ? 'danger' : 'warning'"
-            :title="$currentUsage->over_limit ? 'This site has exceeded its usage limits.' : 'This site is approaching its usage limits.'" class="mb-6" data-site-usage-alert>
+        <x-lifna::alert :tone="$currentUsage->over_limit ? 'danger' : 'warning'" :title="$currentUsage->over_limit ? 'This site has exceeded its usage limits.' : 'This site is approaching its usage limits.'" class="mb-6" data-site-usage-alert>
             {{ $usageLimitSummary !== '' ? $usageLimitSummary . '.' : 'Open the usage page to review the current monthly usage.' }}
             <x-slot:actions>
                 @if ($canBuyAddons)
@@ -136,9 +140,9 @@
                 <p class="mt-1 text-fg-muted">
                     {{ $latest['environment'] }}@if ($latest['hash'])
                         · <span class="font-mono text-xs">{{ $latest['hash'] }}</span>
-                    @endif · {{ $latest['by'] }} {{ $latest['when'] }}@if ($latest['duration'])
-                        · {{ $latest['duration'] }}
-                    @endif
+                        @endif · {{ $latest['by'] }} {{ $latest['when'] }}@if ($latest['duration'])
+                            · {{ $latest['duration'] }}
+                        @endif
                 </p>
             @else
                 <p class="text-fg-muted">Nothing has been deployed yet. The first deploy runs when the site is created or when you push to its branch.</p>
@@ -159,7 +163,8 @@
                     </div>
                     <div>
                         <dt class="text-xs text-fg-muted">Median response</dt>
-                        <dd class="font-mono text-lg text-fg">{{ $performance['median_ms'] !== null ? number_format($performance['median_ms']) . ' ms' : '–' }}</dd>
+                        <dd class="font-mono text-lg text-fg">{{ $performance['median_ms'] !== null ? number_format($performance['median_ms']) . ' ms' : '–' }}
+                        </dd>
                     </div>
                     <div>
                         <dt class="text-xs text-fg-muted">Server errors</dt>
@@ -167,7 +172,8 @@
                     </div>
                 </dl>
             @elseif ($performance)
-                <p class="text-fg-muted">No visits recorded on Production in the last 24 hours. Figures appear about a minute after it serves its first pages.</p>
+                <p class="text-fg-muted">No visits recorded on Production in the last 24 hours. Figures appear about a minute after it serves its first pages.
+                </p>
             @else
                 <p class="text-fg-muted">Performance tracking is not turned on for this installation.</p>
             @endif
@@ -184,7 +190,8 @@
                             <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-installer>
                                 <div class="min-w-0">
                                     <p class="font-medium text-fg">Finish the Drupal installer</p>
-                                    <p class="mt-0.5 text-fg-muted">Until it is done, visitors see the setup page. Then add a test environment and your domain.</p>
+                                    <p class="mt-0.5 text-fg-muted">Until it is done, visitors see the setup page. Then add a test environment and your domain.
+                                    </p>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
                                     @if ($prodEnv)
@@ -192,10 +199,12 @@
                                             onsubmit="return confirm('Start the Drupal installer over? Anything the installer has already set up is removed.')">
                                             @csrf
                                             <x-button type="submit" variant="ghost" icon="lucide:rotate-ccw"
-                                                title="Use this if the installer says it can only be continued in the browser session that started it">Start over</x-button>
+                                                title="Use this if the installer says it can only be continued in the browser session that started it">Start
+                                                over</x-button>
                                         </form>
                                     @endif
-                                    <x-button variant="secondary" icon="lucide:external-link" :href="$openUrl" target="_blank" rel="noopener">Open installer</x-button>
+                                    <x-button variant="secondary" icon="lucide:external-link" :href="$openUrl" target="_blank" rel="noopener">Open
+                                        installer</x-button>
                                 </div>
                             </div>
                         @endif
@@ -204,7 +213,9 @@
                             @php $first = $prodPendingDeploys->first(); @endphp
                             <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-pending-deploy>
                                 <div class="min-w-0">
-                                    <p class="font-medium text-fg">{{ $prodPendingDeploys->count() }} {{ $prodPendingDeploys->count() === 1 ? 'change' : 'changes' }} ready to deploy to Production</p>
+                                    <p class="font-medium text-fg">
+                                        {{ $prodPendingDeploys->count() . ' ' . str('change')->plural($prodPendingDeploys->count()) . ' ready to deploy to Production' }}
+                                    </p>
                                     <p class="mt-0.5 text-fg-muted">
                                         {{ \Illuminate\Support\Str::limit(strtok((string) ($first->commit_message ?? $first->branch), "\n"), 80) }}
                                         · <span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>
@@ -234,11 +245,13 @@
                                             <x-lifna::badge tone="warning">{{ ucfirst($review['severity']) }}</x-lifna::badge>
                                         @endif
                                     </p>
-                                    <p class="mt-0.5 text-fg-muted"><span class="font-mono text-xs">{{ $review['title'] }}</span> · {{ $review['detail'] }}</p>
+                                    <p class="mt-0.5 text-fg-muted"><span class="font-mono text-xs">{{ $review['title'] }}</span> · {{ $review['detail'] }}
+                                    </p>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
                                     @if ($review['preview'])
-                                        <x-button variant="secondary" icon="lucide:external-link" :href="$review['preview']" target="_blank" rel="noopener">Open preview</x-button>
+                                        <x-button variant="secondary" icon="lucide:external-link" :href="$review['preview']" target="_blank" rel="noopener">Open
+                                            preview</x-button>
                                     @endif
                                     <x-button variant="secondary" :href="$review['review']">Review</x-button>
                                 </div>
@@ -247,7 +260,9 @@
                         @if ($trialNeedsYou)
                             <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-trial-step>
                                 <div class="min-w-0">
-                                    <p class="font-medium text-fg">{{ $isFreeTrial ? 'The free trial ends in ' . $trialDaysLeft . ' ' . str('day')->plural($trialDaysLeft) : 'The free trial has ended' }}</p>
+                                    <p class="font-medium text-fg">
+                                        {{ $isFreeTrial ? 'The free trial ends in ' . $trialDaysLeft . ' ' . str('day')->plural($trialDaysLeft) : 'The free trial has ended' }}
+                                    </p>
                                     <p class="mt-0.5 text-fg-muted">Activate the Live plan to keep the site, connect your domain and lift the trial limits.</p>
                                 </div>
                                 <x-button variant="secondary" :href="route('sites.settings', $site->slug) . '#plan'">See the plan</x-button>
@@ -268,7 +283,8 @@
                     @else
                         <x-lifna::timeline label="Recent activity">
                             @foreach ($recent as $item)
-                                <x-lifna::timeline-item :title="$item['title']" :status="$item['status']" :label="$item['label']" :time="$item['time']" :last="$loop->last">{{ $item['detail'] }}</x-lifna::timeline-item>
+                                <x-lifna::timeline-item :title="$item['title']" :status="$item['status']" :label="$item['label']" :time="$item['time']"
+                                    :last="$loop->last">{{ $item['detail'] }}</x-lifna::timeline-item>
                             @endforeach
                         </x-lifna::timeline>
                     @endif
@@ -302,7 +318,8 @@
                                     <span class="block break-all font-mono text-xs text-fg-muted">{{ $environment->branch }}</span>
                                 </span>
                                 <span class="flex flex-shrink-0 flex-col items-end gap-1">
-                                    <span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot :tone="$envTone" :label="$envState" />{{ $envState }}</span>
+                                    <span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot :tone="$envTone"
+                                            :label="$envState" />{{ $envState }}</span>
                                     @if ($environment->pendingDeployments->isNotEmpty())
                                         <span class="text-xs text-fg-muted" data-env-deploy-ready>Deploy waiting</span>
                                     @endif
@@ -317,7 +334,8 @@
                 @if ($site->isDedicated())
                     <p class="mb-3 flex flex-wrap items-center gap-2">
                         @if ($site->server)
-                            <a href="{{ route('servers.show', $site->server) }}" class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->server->name }}</a>
+                            <a href="{{ route('servers.show', $site->server) }}"
+                                class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->server->name }}</a>
                         @endif
                         <span class="text-fg-muted">Dedicated server</span>
                     </p>

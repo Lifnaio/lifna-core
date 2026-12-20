@@ -1,7 +1,7 @@
 @php
     $fmt = fn(?int $ms) => \App\Services\PerformanceService::formatDuration($ms);
-    $pct = fn(?float $rate) => $rate === null ? '–' : number_format($rate * 100, $rate > 0 && $rate < 0.001 ? 2 : 1) . '%';
-    $compact = fn(int $n) => $n >= 10000 ? number_format($n / 1000, $n >= 100000 ? 0 : 1) . 'K' : number_format($n);
+    $pct = fn(?float $rate) => $rate === null ? '–' : number_format($rate * 100, $rate && $rate * 1000 < 1 ? 2 : 1) . '%';
+    $compact = fn(int $n) => \Illuminate\Support\Number::abbreviate($n, maxPrecision: 1);
     $trackErrors = config('lifna.error_tracking.enabled');
     $series = $performance['series'] ?? [];
     $from = $series[0]['hour'] ?? now()->startOfHour();
@@ -38,7 +38,10 @@
                 $stats[] = [
                     'label' => 'Requests',
                     'value' => number_format($performance['requests']),
-                    'hint' => $performance['server_errors'] === 0 ? 'no server errors' : number_format($performance['server_errors']) . ' server ' . Str::plural('error', $performance['server_errors']),
+                    'hint' =>
+                        $performance['server_errors'] === 0
+                            ? 'no server errors'
+                            : number_format($performance['server_errors']) . ' server ' . Str::plural('error', $performance['server_errors']),
                 ];
             } elseif ($trackErrors) {
                 $stats[] = ['label' => 'Open errors', 'value' => (string) $openIssues, 'hint' => 'grouped by cause'];
@@ -77,7 +80,8 @@
                 </div>
                 @if ($issues->isEmpty())
                     <x-lifna::empty-state :level="3" icon="lucide:circle-check" title="No open errors"
-                        description="Uncaught exceptions and PHP fatal errors on {{ $envLabel }} show up here." class="rounded-card border border-line bg-surface" />
+                        description="Uncaught exceptions and PHP fatal errors on {{ $envLabel }} show up here."
+                        class="rounded-card border border-line bg-surface" />
                 @else
                     <x-lifna::table caption="Open errors on {{ $envLabel }}, most recently seen first">
                         <thead class="border-b border-line text-left text-xs text-fg-muted">
@@ -94,9 +98,15 @@
                                     <td data-primary class="px-4 py-3">
                                         <a href="{{ route('environments.issues.show', [$site->slug, $env->slug, $issue->id]) }}"
                                             class="font-medium text-fg hover:underline hover:underline-offset-4">{{ Str::limit($issue->message, 140) }}</a>
-                                        <span class="mt-0.5 block break-all font-mono text-xs text-fg-muted">{{ $issue->type }}@if ($issue->file) · {{ $issue->file }}@if ($issue->line):{{ $issue->line }}@endif @endif</span>
+                                        <span class="mt-0.5 block break-all font-mono text-xs text-fg-muted">{{ $issue->type }}@if ($issue->file)
+                                                · {{ $issue->file }}@if ($issue->line)
+                                                    :{{ $issue->line }}
+                                                @endif
+                                            @endif
+                                        </span>
                                     </td>
-                                    <td data-label="Seen" class="whitespace-nowrap px-4 py-3 text-fg-muted" title="{{ $issue->last_seen_at->toIso8601String() }}">{{ $issue->last_seen_at->diffForHumans() }}</td>
+                                    <td data-label="Seen" class="whitespace-nowrap px-4 py-3 text-fg-muted"
+                                        title="{{ $issue->last_seen_at->toIso8601String() }}">{{ $issue->last_seen_at->diffForHumans() }}</td>
                                     <td data-label="Times" class="px-4 py-3 font-mono text-xs">{{ number_format($issue->occurrences) }}</td>
                                     <td data-label="First seen" class="px-4 py-3 text-fg-muted">
                                         <span>{{ $issue->first_seen_at->diffForHumans() }}
@@ -120,7 +130,8 @@
                 @if ($deployments->isEmpty())
                     <p class="rounded-card border border-line bg-surface p-4 text-fg-muted">No deploys to {{ $envLabel }} yet.</p>
                 @else
-                    <x-lifna::table caption="Recent deploys to {{ $envLabel }}, newest first. An error that first appeared just after a deploy probably came with it.">
+                    <x-lifna::table
+                        caption="Recent deploys to {{ $envLabel }}, newest first. An error that first appeared just after a deploy probably came with it.">
                         <thead class="border-b border-line text-left text-xs text-fg-muted">
                             <tr>
                                 <th scope="col" class="px-4 py-2.5 font-medium">Change</th>
@@ -131,16 +142,23 @@
                         <tbody class="divide-y divide-line">
                             @foreach ($deployments as $deployment)
                                 @php
-                                    [$tone, $word] = ['success' => ['success', 'Succeeded'], 'failed' => ['danger', 'Failed'], 'running' => ['running', 'Deploying'], 'queued' => ['neutral', 'Waiting']][$deployment->status] ?? ['neutral', ucfirst($deployment->status)];
+                                    [$tone, $word] = [
+                                        'success' => ['success', 'Succeeded'],
+                                        'failed' => ['danger', 'Failed'],
+                                        'running' => ['running', 'Deploying'],
+                                        'queued' => ['neutral', 'Waiting'],
+                                    ][$deployment->status] ?? ['neutral', ucfirst($deployment->status)];
                                 @endphp
                                 <tr>
                                     <td data-primary class="px-4 py-3">
-                                        <a href="{{ route('deployments.show', [$site->slug, $deployment->id]) }}" class="font-medium text-fg hover:underline hover:underline-offset-4">{{ Str::limit($deployment->commit_message ?: 'Deploy #' . $deployment->id, 80) }}</a>
+                                        <a href="{{ route('deployments.show', [$site->slug, $deployment->id]) }}"
+                                            class="font-medium text-fg hover:underline hover:underline-offset-4">{{ Str::limit($deployment->commit_message ?: 'Deploy #' . $deployment->id, 80) }}</a>
                                         @if ($deployment->commit_hash)
                                             <span class="mt-0.5 block font-mono text-xs text-fg-muted">{{ substr($deployment->commit_hash, 0, 7) }}</span>
                                         @endif
                                     </td>
-                                    <td data-label="Status" class="px-4 py-3"><span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot :tone="$tone" :label="$word" />{{ $word }}</span></td>
+                                    <td data-label="Status" class="px-4 py-3"><span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot
+                                                :tone="$tone" :label="$word" />{{ $word }}</span></td>
                                     <td data-label="When" class="px-4 py-3 text-fg-muted">{{ $deployment->created_at->diffForHumans() }}</td>
                                 </tr>
                             @endforeach
@@ -180,14 +198,16 @@
                         <dl class="flex gap-5">
                             @foreach ([['Successful', $okTotal, 'bg-accent'], ['4xx', $performance['client_errors'], 'bg-warning'], ['5xx', $performance['server_errors'], 'bg-danger-solid']] as [$label, $value, $dot])
                                 <div class="text-right">
-                                    <dt class="flex items-center justify-end gap-1.5 text-xs text-fg-muted"><span class="h-2 w-2 rounded-sm {{ $dot }}" aria-hidden="true"></span>{{ $label }}</dt>
+                                    <dt class="flex items-center justify-end gap-1.5 text-xs text-fg-muted"><span
+                                            class="h-2 w-2 rounded-sm {{ $dot }}" aria-hidden="true"></span>{{ $label }}</dt>
                                     <dd class="font-medium tabular-nums text-fg">{{ $compact(max(0, $value)) }}</dd>
                                 </div>
                             @endforeach
                         </dl>
                     </div>
                     @if ($performance['requests'] === 0)
-                        <p class="mt-4 text-fg-muted">No requests recorded yet. Traffic appears about a minute after {{ $envLabel }} serves its first pages.</p>
+                        <p class="mt-4 text-fg-muted">No requests recorded yet. Traffic appears about a minute after {{ $envLabel }} serves its first
+                            pages.</p>
                     @else
                         <div class="relative mt-5 h-40">
                             <div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
@@ -195,7 +215,8 @@
                                 <div class="border-t border-dashed border-line"></div>
                                 <div class="border-t border-line"></div>
                             </div>
-                            <div class="relative flex h-full items-end gap-px" role="img" aria-label="Requests per hour, peaking at {{ number_format($peakRequests) }}">
+                            <div class="relative flex h-full items-end gap-px" role="img"
+                                aria-label="Requests per hour, peaking at {{ number_format($peakRequests) }}">
                                 @foreach ($series as $point)
                                     @php
                                         $total = $point['requests'];
@@ -206,7 +227,8 @@
                                     <div class="group flex h-full flex-1 items-end justify-center"
                                         title="{{ $point['hour']->timezone($tz)->format('D j M, H:00') }} · {{ number_format($total) }} requests · {{ $point['client_errors'] }} 4xx · {{ $point['server_errors'] }} 5xx">
                                         @if ($total > 0)
-                                            <div class="flex w-full max-w-[14px] flex-col overflow-hidden rounded-t-[3px]" style="height: {{ $barHeight }}%">
+                                            <div class="flex w-full max-w-[14px] flex-col overflow-hidden rounded-t-[3px]"
+                                                style="height: {{ $barHeight }}%">
                                                 @if ($point['server_errors'] > 0)
                                                     <div class="w-full bg-danger-solid" style="height: {{ max(4, $errorsShare) }}%"></div>
                                                 @endif
@@ -232,8 +254,12 @@
                         <svg viewBox="0 0 36 36" class="h-full w-full -rotate-90" aria-hidden="true">
                             <circle cx="18" cy="18" r="15.915" fill="none" class="stroke-line" stroke-width="3" />
                             @if ($fastShare !== null)
-                                <circle cx="18" cy="18" r="15.915" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="{{ round($fastShare * 100, 1) }} 100"
-                                    @class(['stroke-success' => $fastShare >= 0.8, 'stroke-warning' => $fastShare >= 0.5 && $fastShare < 0.8, 'stroke-danger' => $fastShare < 0.5]) />
+                                <circle cx="18" cy="18" r="15.915" fill="none" stroke-width="3" stroke-linecap="round"
+                                    stroke-dasharray="{{ round($fastShare * 100, 1) }} 100" @class([
+                                        'stroke-success' => $fastShare >= 0.8,
+                                        'stroke-warning' => $fastShare >= 0.5 && $fastShare < 0.8,
+                                        'stroke-danger' => $fastShare < 0.5,
+                                    ]) />
                             @endif
                         </svg>
                         <div class="absolute inset-0 flex flex-col items-center justify-center">
@@ -268,7 +294,8 @@
 
                 <x-lifna::card title="Errors" :level="2" data-radar-errors>
                     <div class="mb-3 flex items-baseline justify-between gap-3">
-                        <p class="tabular-nums text-fg"><span class="text-xl font-semibold">{{ number_format(array_sum($errorSeries)) }}</span> <span class="text-xs text-fg-muted">exceptions</span></p>
+                        <p class="tabular-nums text-fg"><span class="text-xl font-semibold">{{ number_format(array_sum($errorSeries)) }}</span> <span
+                                class="text-xs text-fg-muted">exceptions</span></p>
                         <span class="text-xs text-fg-muted">5xx rate {{ $pct($performance['error_rate']) }}</span>
                     </div>
                     @include('sites.partials.radar-line', [
@@ -292,12 +319,14 @@
                             <ul class="-mx-2">
                                 @foreach ($rows as $route)
                                     <li class="relative flex items-center justify-between gap-4 px-2 py-1.5">
-                                        <span class="absolute inset-y-0.5 left-0 rounded-control bg-subtle" style="width: {{ max(4, (int) round(($route[$key] / $max) * 100)) }}%" aria-hidden="true"></span>
+                                        <span class="absolute inset-y-0.5 left-0 rounded-control bg-subtle"
+                                            style="width: {{ max(4, (int) round(($route[$key] / $max) * 100)) }}%" aria-hidden="true"></span>
                                         <span class="relative min-w-0 truncate">
                                             <span class="mr-1.5 font-mono text-[11px] text-fg-muted">{{ $route['method'] }}</span>
                                             <span class="font-mono text-xs text-fg">{{ $route['path'] }}</span>
                                         </span>
-                                        <span class="relative shrink-0 font-medium tabular-nums text-fg">{{ $key === 'avg_ms' ? $fmt($route['avg_ms']) : number_format($route['requests']) }}</span>
+                                        <span
+                                            class="relative shrink-0 font-medium tabular-nums text-fg">{{ $key === 'avg_ms' ? $fmt($route['avg_ms']) : number_format($route['requests']) }}</span>
                                     </li>
                                 @endforeach
                             </ul>

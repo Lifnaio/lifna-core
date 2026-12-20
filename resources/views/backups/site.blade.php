@@ -11,7 +11,11 @@
         'manual' => 'Manual' . ($backup->createdBy ? ', by ' . $backup->createdBy->name : ''),
         default => ucfirst(str_replace('_', ' ', (string) $backup->type)),
     };
-    $when = fn($date) => $date->isToday() ? 'Today, ' . $date->format('H:i') : ($date->isYesterday() ? 'Yesterday, ' . $date->format('H:i') : $date->format('j F, H:i'));
+    $when = fn($date) => $date->isToday()
+        ? 'Today, ' . $date->format('H:i')
+        : ($date->isYesterday()
+            ? 'Yesterday, ' . $date->format('H:i')
+            : $date->format('j F, H:i'));
 @endphp
 <x-app-layout title="Backups" :currentSite="$site">
     <x-page-header title="Backups" subtitle="Copies of the database and files you can restore from." :breadcrumbs="[
@@ -31,7 +35,8 @@
 
     @if (!$env)
         <div class="rounded-card border border-line bg-surface">
-            <x-empty-state icon="lucide:archive" title="No environments yet" :level="2" description="Backups appear here once the site has an environment to back up." />
+            <x-empty-state icon="lucide:archive" title="No environments yet" :level="2"
+                description="Backups appear here once the site has an environment to back up." />
         </div>
     @else
         @include('components.partials.environment-picker', ['environments' => $environments, 'env' => $env])
@@ -40,35 +45,41 @@
             <x-lifna::alert tone="warning" title="Backups are not running for this environment" class="mb-6">{{ $blocker }}</x-lifna::alert>
         @endif
 
-        <x-lifna::stats class="mb-6" data-backup-summary :items="[
-            [
-                'label' => 'Last successful backup',
-                'value' => $summary['last'] ? $when($summary['last']->created_at) : 'None yet',
-                'hint' => $summary['last'] ? trim($summary['last']->size_formatted . ($summary['last']->verified_at ? ' · verified' : ' · not checked yet')) : null,
-            ],
-            [
-                'label' => 'Next scheduled backup',
-                'value' => $summary['next'] ? ($summary['next']->isToday() ? 'Tonight, ' : 'Tomorrow, ') . $summary['next']->format('H:i') : 'On demand',
-                'hint' => $summary['next'] ? 'and before every deploy' : 'only Production is backed up every night',
-            ],
-            [
-                'label' => 'Restore points',
-                'value' => (string) $summary['count'],
-                'hint' => $summary['oldest'] ? 'oldest ' . $summary['oldest']->created_at->format('j F') : null,
-            ],
-            [
-                'label' => 'Stored off the server',
-                'value' => $summary['last'] && $summary['last']->offsite_status === 'complete' ? 'Yes' : ($summary['last'] ? 'Not yet' : '–'),
-                'hint' => $summary['last'] && $summary['last']->offsite_status === 'complete' ? 'copy in object storage' : null,
-            ],
-        ]" />
+        @php
+            $backupStats = [
+                [
+                    'label' => 'Last successful backup',
+                    'value' => $summary['last'] ? $when($summary['last']->created_at) : 'None yet',
+                    'hint' => $summary['last']
+                        ? trim($summary['last']->size_formatted . ($summary['last']->verified_at ? ' · verified' : ' · not checked yet'))
+                        : null,
+                ],
+                [
+                    'label' => 'Next scheduled backup',
+                    'value' => $summary['next'] ? ($summary['next']->isToday() ? 'Tonight, ' : 'Tomorrow, ') . $summary['next']->format('H:i') : 'On demand',
+                    'hint' => $summary['next'] ? 'and before every deploy' : 'only Production is backed up every night',
+                ],
+                [
+                    'label' => 'Restore points',
+                    'value' => (string) $summary['count'],
+                    'hint' => $summary['oldest'] ? 'oldest ' . $summary['oldest']->created_at->format('j F') : null,
+                ],
+                [
+                    'label' => 'Stored off the server',
+                    'value' => $summary['last'] && $summary['last']->offsite_status === 'complete' ? 'Yes' : ($summary['last'] ? 'Not yet' : '–'),
+                    'hint' => $summary['last'] && $summary['last']->offsite_status === 'complete' ? 'copy in object storage' : null,
+                ],
+            ];
+        @endphp
+        <x-lifna::stats class="mb-6" data-backup-summary :items="$backupStats" />
 
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div class="min-w-0">
                 @if ($backups->isEmpty())
                     <div class="rounded-card border border-line bg-surface">
-                        <x-empty-state icon="lucide:archive" title="No backups yet" :level="2"
-                            :description="$env->isProduction() ? 'The first backup is taken tonight at 02:00, or straight away if you choose Back up now.' : 'Test and preview environments back up when you choose Back up now.'" />
+                        <x-empty-state icon="lucide:archive" title="No backups yet" :level="2" :description="$env->isProduction()
+                            ? 'The first backup is taken tonight at 02:00, or straight away if you choose Back up now.'
+                            : 'Test and preview environments back up when you choose Back up now.'" />
                     </div>
                 @else
                     <x-lifna::table :caption="'Restore points for ' . $overview->environmentLabel($env)" data-backup-table>
@@ -98,32 +109,44 @@
                                         <span class="font-medium text-fg">{{ $taken }}</span>
                                         <span class="mt-0.5 block text-xs text-fg-muted">{{ $why($backup) }}</span>
                                     </td>
-                                    <td data-label="Kept as" class="px-4 py-3"><x-lifna::badge>{{ ucfirst($backup->retention_tier ?? 'daily') }}</x-lifna::badge></td>
+                                    <td data-label="Kept as" class="px-4 py-3">
+                                        <x-lifna::badge>{{ ucfirst($backup->retention_tier ?? 'daily') }}</x-lifna::badge>
+                                    </td>
                                     <td data-label="Size" class="whitespace-nowrap px-4 py-3 font-mono text-xs">{{ $backup->size_formatted }}</td>
-                                    <td data-label="Check" class="px-4 py-3"><span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot :tone="$checkTone" :label="$check" />{{ $check }}</span></td>
-                                    <td data-label="Kept until" class="whitespace-nowrap px-4 py-3 text-fg-muted">{{ $backup->expires_at?->format('j F Y') ?? 'Until deleted' }}</td>
+                                    <td data-label="Check" class="px-4 py-3"><span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot
+                                                :tone="$checkTone" :label="$check" />{{ $check }}</span></td>
+                                    <td data-label="Kept until" class="whitespace-nowrap px-4 py-3 text-fg-muted">
+                                        {{ $backup->expires_at?->format('j F Y') ?? 'Until deleted' }}</td>
                                     <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                                         @if ($backup->status === 'complete')
-                                            <x-lifna::dropdown id="backup-{{ $backup->id }}" icon="lucide:ellipsis" ariaLabel="Actions for the backup taken {{ $taken }}" align="right" size="sm" variant="ghost">
+                                            <x-lifna::dropdown id="backup-{{ $backup->id }}" icon="lucide:ellipsis"
+                                                ariaLabel="Actions for the backup taken {{ $taken }}" align="right" size="sm" variant="ghost">
                                                 @if ($testEnv)
-                                                    <x-lifna::dropdown-item icon="lucide:flask-conical" onclick="openConfirmModal('confirm-restore-test-{{ $backup->id }}')">Restore to Test…</x-lifna::dropdown-item>
+                                                    <x-lifna::dropdown-item icon="lucide:flask-conical"
+                                                        onclick="openConfirmModal('confirm-restore-test-{{ $backup->id }}')">Restore to
+                                                        Test…</x-lifna::dropdown-item>
                                                 @endif
                                                 <x-lifna::dropdown-item :href="route('backups.download', [$site->slug, $backup->id, 'db'])" icon="lucide:database">Download database</x-lifna::dropdown-item>
                                                 <x-lifna::dropdown-item :href="route('backups.download', [$site->slug, $backup->id, 'files'])" icon="lucide:files">Download files</x-lifna::dropdown-item>
                                                 <x-lifna::dropdown-separator />
-                                                <x-lifna::dropdown-item icon="lucide:rotate-ccw" onclick="openConfirmModal('confirm-restore-{{ $backup->id }}')">Restore to {{ $overview->environmentLabel($env) }}…</x-lifna::dropdown-item>
+                                                <x-lifna::dropdown-item icon="lucide:rotate-ccw"
+                                                    onclick="openConfirmModal('confirm-restore-{{ $backup->id }}')">Restore to
+                                                    {{ $overview->environmentLabel($env) }}…</x-lifna::dropdown-item>
                                             </x-lifna::dropdown>
                                             @foreach (array_filter([$env, $testEnv]) as $target)
-                                                <x-confirm-modal :id="($target->id === $env->id ? 'confirm-restore-' : 'confirm-restore-test-') . $backup->id" :title="'Restore ' . $overview->environmentLabel($target) . ' from this backup?'"
-                                                    :message="$overview->environmentLabel($target) . '\'s database and files are replaced with the copy taken ' . $taken . '.'" confirmLabel="Restore" :confirmTone="$target->isProduction() ? 'danger' : 'warning'"
-                                                    :action="route('backups.restore', [$site->slug, $backup->id])">
+                                                <x-confirm-modal :id="($target->id === $env->id ? 'confirm-restore-' : 'confirm-restore-test-') . $backup->id" :title="'Restore ' . $overview->environmentLabel($target) . ' from this backup?'" :message="$overview->environmentLabel($target) .
+                                                    '\'s database and files are replaced with the copy taken ' .
+                                                    $taken .
+                                                    '.'" confirmLabel="Restore"
+                                                    :confirmTone="$target->isProduction() ? 'danger' : 'warning'" :action="route('backups.restore', [$site->slug, $backup->id])">
                                                     <x-slot:form>
                                                         <input type="hidden" name="target_environment_id" value="{{ $target->id }}">
                                                         <input type="hidden" name="confirmed" value="1">
                                                     </x-slot:form>
                                                     @if ($target->isProduction())
                                                         <x-slot:extra>
-                                                            <p class="text-sm text-fg-muted">Visitors see the restored site straight away. Restoring to Test first is the safer way to look inside a backup.</p>
+                                                            <p class="text-sm text-fg-muted">Visitors see the restored site straight away. Restoring to Test
+                                                                first is the safer way to look inside a backup.</p>
                                                         </x-slot:extra>
                                                     @endif
                                                 </x-confirm-modal>
@@ -153,7 +176,8 @@
                     </dl>
                 </x-lifna::card>
                 <x-lifna::card title="Verification" :level="2">
-                    <p class="text-fg-muted">Each backup is checked against its checksum as soon as it is taken. A backup that fails the check is marked here.</p>
+                    <p class="text-fg-muted">Each backup is checked against its checksum as soon as it is taken. A backup that fails the check is marked here.
+                    </p>
                 </x-lifna::card>
                 @if ($env->isProduction())
                     <x-lifna::card title="Restoring Production" :level="2">
