@@ -11,16 +11,16 @@
         ];
     @endphp
 
-    <section class="border-b border-slate-200 bg-white px-5 py-10 sm:px-6 lg:px-8">
+    <section class="border-b border-line bg-surface px-5 py-10 sm:px-6 lg:px-8">
         <div class="mx-auto max-w-7xl">
-            <a href="{{ route('docs.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-950">
+            <a href="{{ route('docs.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-fg-muted hover:text-fg">
                 <iconify-icon icon="lucide:arrow-left"></iconify-icon>
                 Docs home
             </a>
             <div class="mt-8 max-w-3xl">
-                <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Reference</p>
-                <h1 class="mt-3 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">PHP on Lifna</h1>
-                <p class="mt-5 text-lg leading-8 text-slate-600">
+                <p class="text-sm font-bold uppercase tracking-wider text-accent-fg">Reference</p>
+                <h1 class="mt-3 text-4xl font-black tracking-tight text-fg sm:text-5xl">PHP on Lifna</h1>
+                <p class="mt-5 text-lg leading-8 text-fg-muted">
                     Lifna runs Drupal sites in managed Apache PHP runner containers. Choose the PHP version per site, test changes in development and preview
                     environments, then deploy with confidence.
                 </p>
@@ -31,51 +31,51 @@
     <section class="px-5 py-10 sm:px-6 lg:px-8">
         <div class="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
             <aside class="hidden lg:block">
-                <div class="sticky top-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">On this page</p>
+                <div class="sticky top-24 rounded-xl border border-line bg-surface p-4 shadow-sm">
+                    <p class="mb-3 text-xs font-bold uppercase tracking-wider text-fg-subtle">On this page</p>
                     <nav class="space-y-1 text-sm">
                         @foreach ($sections as [$id, $label])
                             <a href="#{{ $id }}"
-                                class="block rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-950">{{ $label }}</a>
+                                class="block rounded-lg px-3 py-2 text-fg-muted hover:bg-subtle hover:text-fg">{{ $label }}</a>
                         @endforeach
                     </nav>
                 </div>
             </aside>
 
             <article
-                class="docs-prose prose prose-slate max-w-none rounded-xl border border-slate-200 bg-white p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-slate-950 prose-h2:scroll-mt-24 prose-a:text-purple-700 prose-code:rounded prose-code:bg-slate-100 prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
+                class="docs-prose prose prose-slate max-w-none rounded-xl border border-line bg-surface p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-fg prose-h2:scroll-mt-24 prose-a:text-accent-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
                 <h2 id="supported-php-versions">Supported PHP versions</h2>
                 <p>
                     Lifna supports the PHP versions below for Drupal tenant containers. PHP 8.4 is the default for new sites.
                 </p>
-                <div class="not-prose overflow-hidden rounded-xl border border-slate-200">
-                    <table class="min-w-full divide-y divide-slate-100 text-sm">
-                        <thead class="bg-slate-50">
+                <div class="not-prose overflow-hidden rounded-xl border border-line">
+                    <table class="min-w-full divide-y divide-line text-sm">
+                        <thead class="bg-subtle">
                             <tr>
-                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Version</th>
-                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Lifna status</th>
-                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Upstream lifecycle</th>
-                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Recommended use</th>
+                                <th class="px-4 py-3 text-left font-semibold text-fg-muted">Version</th>
+                                <th class="px-4 py-3 text-left font-semibold text-fg-muted">Lifna status</th>
+                                <th class="px-4 py-3 text-left font-semibold text-fg-muted">Upstream lifecycle</th>
+                                <th class="px-4 py-3 text-left font-semibold text-fg-muted">Recommended use</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
+                        <tbody class="divide-y divide-line">
                             <tr>
-                                <td class="px-4 py-3 font-semibold text-slate-950">PHP 8.5</td>
-                                <td class="px-4 py-3 text-slate-600">Supported</td>
-                                <td class="px-4 py-3 text-slate-600">Active support until 31 Dec 2027; security support until 31 Dec 2029.</td>
-                                <td class="px-4 py-3 text-slate-600">New sites whose modules support it, and projects moving to Drupal 12.</td>
+                                <td class="px-4 py-3 font-semibold text-fg">PHP 8.5</td>
+                                <td class="px-4 py-3 text-fg-muted">Supported</td>
+                                <td class="px-4 py-3 text-fg-muted">Active support until 31 Dec 2027; security support until 31 Dec 2029.</td>
+                                <td class="px-4 py-3 text-fg-muted">New sites whose modules support it, and projects moving to Drupal 12.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-3 font-semibold text-slate-950">PHP 8.4</td>
-                                <td class="px-4 py-3 text-slate-600">Default and recommended</td>
-                                <td class="px-4 py-3 text-slate-600">Active support until 31 Dec 2026; security support until 31 Dec 2028.</td>
-                                <td class="px-4 py-3 text-slate-600">New Drupal sites and upgraded projects.</td>
+                                <td class="px-4 py-3 font-semibold text-fg">PHP 8.4</td>
+                                <td class="px-4 py-3 text-fg-muted">Default and recommended</td>
+                                <td class="px-4 py-3 text-fg-muted">Active support until 31 Dec 2026; security support until 31 Dec 2028.</td>
+                                <td class="px-4 py-3 text-fg-muted">New Drupal sites and upgraded projects.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-3 font-semibold text-slate-950">PHP 8.3</td>
-                                <td class="px-4 py-3 text-slate-600">Existing sites only</td>
-                                <td class="px-4 py-3 text-slate-600">Security support until 31 Dec 2027.</td>
-                                <td class="px-4 py-3 text-slate-600">Sites already on 8.3 keep running while module, theme, or dependency upgrades are
+                                <td class="px-4 py-3 font-semibold text-fg">PHP 8.3</td>
+                                <td class="px-4 py-3 text-fg-muted">Existing sites only</td>
+                                <td class="px-4 py-3 text-fg-muted">Security support until 31 Dec 2027.</td>
+                                <td class="px-4 py-3 text-fg-muted">Sites already on 8.3 keep running while module, theme, or dependency upgrades are
                                     completed. New sites can't choose it.</td>
                             </tr>
                         </tbody>
@@ -118,16 +118,16 @@ drush cr</code></pre>
                     Lifna tenant images include the PHP extensions and command-line tools expected by modern Drupal projects.
                 </p>
                 <div class="not-prose grid gap-4 md:grid-cols-2">
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-5">
-                        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">PHP extensions</h3>
-                        <p class="mt-3 text-sm leading-6 text-slate-700">
+                    <div class="rounded-xl border border-line bg-subtle p-5">
+                        <h3 class="text-sm font-bold uppercase tracking-wider text-fg-muted">PHP extensions</h3>
+                        <p class="mt-3 text-sm leading-6 text-fg-muted">
                             <code>pdo_mysql</code>, <code>mysqli</code>, <code>zip</code>, <code>bcmath</code>, <code>gd</code>, <code>intl</code>,
                             <code>mbstring</code>, <code>opcache</code>, and <code>xml</code>.
                         </p>
                     </div>
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-5">
-                        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Runtime tools</h3>
-                        <p class="mt-3 text-sm leading-6 text-slate-700">
+                    <div class="rounded-xl border border-line bg-subtle p-5">
+                        <h3 class="text-sm font-bold uppercase tracking-wider text-fg-muted">Runtime tools</h3>
+                        <p class="mt-3 text-sm leading-6 text-fg-muted">
                             Composer 2, Git, curl, unzip, zip, Node.js, npm, MariaDB/MySQL client tools, and per-project Drush from
                             <code>vendor/bin/drush</code>.
                         </p>

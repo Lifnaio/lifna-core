@@ -1,6 +1,6 @@
 @props(['title' => '', 'subtitle' => null])
 <!DOCTYPE html>
-<html data-theme="light" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-subtle">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-subtle">
 
 <head>
     <meta charset="utf-8">
@@ -12,15 +12,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     @vite('resources/css/app.css')
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background: #F8FAFC;
-        }
-    </style>
+    <x-lifna::theme-script />
 </head>
 
-<body class="h-full">
+<body class="h-full bg-canvas text-fg antialiased">
     <div class="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8">
         <div class="sm:mx-auto sm:w-full sm:max-w-md">
             <a href="{{ route('welcome') }}" class="flex justify-center items-center gap-2 mb-6">
@@ -33,7 +28,7 @@
         </div>
 
         <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-            <div class="bg-surface py-8 px-6 shadow-sm shadow-slate-200/70 rounded-2xl border border-line">
+            <div class="bg-surface py-8 px-6 shadow-sm  rounded-2xl border border-line">
                 @if ($errors->any())
                     <div class="mb-6 p-4 bg-danger-soft border border-danger-line rounded-xl text-danger-fg text-sm">
                         <ul class="list-disc list-inside space-y-1">

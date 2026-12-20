@@ -13,30 +13,30 @@
         optional "remember me" login feature. We do not currently use advertising cookies, behavioural tracking cookies, or analytics cookies.
     </p>
 
-    <div class="not-prose overflow-x-auto rounded-xl border border-slate-200">
-        <table class="min-w-full divide-y divide-slate-100 text-sm">
-            <thead class="bg-slate-50">
+    <div class="not-prose overflow-x-auto rounded-xl border border-line">
+        <table class="min-w-full divide-y divide-line text-sm">
+            <thead class="bg-subtle">
                 <tr>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-700">Cookie</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-700">Purpose</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-700">Duration</th>
+                    <th class="px-4 py-3 text-left font-semibold text-fg-muted">Cookie</th>
+                    <th class="px-4 py-3 text-left font-semibold text-fg-muted">Purpose</th>
+                    <th class="px-4 py-3 text-left font-semibold text-fg-muted">Duration</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
+            <tbody class="divide-y divide-line">
                 <tr>
-                    <td class="px-4 py-3 font-mono text-slate-700">lifna_session</td>
-                    <td class="px-4 py-3 text-slate-600">Encrypted session cookie used to keep you signed in and secure app requests.</td>
-                    <td class="px-4 py-3 text-slate-600">Session or configured session lifetime.</td>
+                    <td class="px-4 py-3 font-mono text-fg-muted">lifna_session</td>
+                    <td class="px-4 py-3 text-fg-muted">Encrypted session cookie used to keep you signed in and secure app requests.</td>
+                    <td class="px-4 py-3 text-fg-muted">Session or configured session lifetime.</td>
                 </tr>
                 <tr>
-                    <td class="px-4 py-3 font-mono text-slate-700">XSRF-TOKEN</td>
-                    <td class="px-4 py-3 text-slate-600">CSRF protection cookie used to verify form submissions came from Lifna pages.</td>
-                    <td class="px-4 py-3 text-slate-600">Session or configured session lifetime.</td>
+                    <td class="px-4 py-3 font-mono text-fg-muted">XSRF-TOKEN</td>
+                    <td class="px-4 py-3 text-fg-muted">CSRF protection cookie used to verify form submissions came from Lifna pages.</td>
+                    <td class="px-4 py-3 text-fg-muted">Session or configured session lifetime.</td>
                 </tr>
                 <tr>
-                    <td class="px-4 py-3 font-mono text-slate-700">remember_web_*</td>
-                    <td class="px-4 py-3 text-slate-600">Optional persistent login cookie if you choose "Remember me".</td>
-                    <td class="px-4 py-3 text-slate-600">Until expiry, logout, or browser removal.</td>
+                    <td class="px-4 py-3 font-mono text-fg-muted">remember_web_*</td>
+                    <td class="px-4 py-3 text-fg-muted">Optional persistent login cookie if you choose "Remember me".</td>
+                    <td class="px-4 py-3 text-fg-muted">Until expiry, logout, or browser removal.</td>
                 </tr>
             </tbody>
         </table>

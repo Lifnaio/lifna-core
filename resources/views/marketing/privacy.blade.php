@@ -32,34 +32,34 @@
     </ul>
 
     <h2>Why we use personal data</h2>
-    <div class="not-prose overflow-x-auto rounded-xl border border-slate-200">
-        <table class="min-w-full divide-y divide-slate-100 text-sm">
-            <thead class="bg-slate-50">
+    <div class="not-prose overflow-x-auto rounded-xl border border-line">
+        <table class="min-w-full divide-y divide-line text-sm">
+            <thead class="bg-subtle">
                 <tr>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-700">Purpose</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-700">Lawful basis</th>
+                    <th class="px-4 py-3 text-left font-semibold text-fg-muted">Purpose</th>
+                    <th class="px-4 py-3 text-left font-semibold text-fg-muted">Lawful basis</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
+            <tbody class="divide-y divide-line">
                 <tr>
-                    <td class="px-4 py-3 text-slate-600">Create accounts, provide hosting, deploy sites, run backups, and provide support.</td>
-                    <td class="px-4 py-3 text-slate-600">Contract and legitimate interests.</td>
+                    <td class="px-4 py-3 text-fg-muted">Create accounts, provide hosting, deploy sites, run backups, and provide support.</td>
+                    <td class="px-4 py-3 text-fg-muted">Contract and legitimate interests.</td>
                 </tr>
                 <tr>
-                    <td class="px-4 py-3 text-slate-600">Bill customers, process payments, manage failed payments, and keep accounting records.</td>
-                    <td class="px-4 py-3 text-slate-600">Contract, legitimate interests, and legal obligation.</td>
+                    <td class="px-4 py-3 text-fg-muted">Bill customers, process payments, manage failed payments, and keep accounting records.</td>
+                    <td class="px-4 py-3 text-fg-muted">Contract, legitimate interests, and legal obligation.</td>
                 </tr>
                 <tr>
-                    <td class="px-4 py-3 text-slate-600">Secure the platform, investigate abuse, keep audit logs, and prevent unauthorised access.</td>
-                    <td class="px-4 py-3 text-slate-600">Legitimate interests and legal obligation.</td>
+                    <td class="px-4 py-3 text-fg-muted">Secure the platform, investigate abuse, keep audit logs, and prevent unauthorised access.</td>
+                    <td class="px-4 py-3 text-fg-muted">Legitimate interests and legal obligation.</td>
                 </tr>
                 <tr>
-                    <td class="px-4 py-3 text-slate-600">Respond to early-access interest and product enquiries.</td>
-                    <td class="px-4 py-3 text-slate-600">Legitimate interests or consent where required.</td>
+                    <td class="px-4 py-3 text-fg-muted">Respond to early-access interest and product enquiries.</td>
+                    <td class="px-4 py-3 text-fg-muted">Legitimate interests or consent where required.</td>
                 </tr>
                 <tr>
-                    <td class="px-4 py-3 text-slate-600">Send essential service emails about accounts, security, billing, support, and hosted sites.</td>
-                    <td class="px-4 py-3 text-slate-600">Contract and legitimate interests.</td>
+                    <td class="px-4 py-3 text-fg-muted">Send essential service emails about accounts, security, billing, support, and hosted sites.</td>
+                    <td class="px-4 py-3 text-fg-muted">Contract and legitimate interests.</td>
                 </tr>
             </tbody>
         </table>

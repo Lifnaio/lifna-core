@@ -16,33 +16,33 @@
     </p>
 
     <h2>Processing details</h2>
-    <div class="not-prose overflow-x-auto rounded-xl border border-slate-200">
-        <table class="min-w-full divide-y divide-slate-100 text-sm">
-            <tbody class="divide-y divide-slate-100">
+    <div class="not-prose overflow-x-auto rounded-xl border border-line">
+        <table class="min-w-full divide-y divide-line text-sm">
+            <tbody class="divide-y divide-line">
                 <tr>
-                    <th class="w-48 bg-slate-50 px-4 py-3 text-left font-semibold text-slate-700">Subject matter</th>
-                    <td class="px-4 py-3 text-slate-600">Managed Drupal hosting, deploys, backups, restores, security updates, monitoring, and support.</td>
+                    <th class="w-48 bg-subtle px-4 py-3 text-left font-semibold text-fg-muted">Subject matter</th>
+                    <td class="px-4 py-3 text-fg-muted">Managed Drupal hosting, deploys, backups, restores, security updates, monitoring, and support.</td>
                 </tr>
                 <tr>
-                    <th class="bg-slate-50 px-4 py-3 text-left font-semibold text-slate-700">Duration</th>
-                    <td class="px-4 py-3 text-slate-600">For the term of the Customer's use of Lifna and any deletion or retention period that follows.</td>
+                    <th class="bg-subtle px-4 py-3 text-left font-semibold text-fg-muted">Duration</th>
+                    <td class="px-4 py-3 text-fg-muted">For the term of the Customer's use of Lifna and any deletion or retention period that follows.</td>
                 </tr>
                 <tr>
-                    <th class="bg-slate-50 px-4 py-3 text-left font-semibold text-slate-700">Nature</th>
-                    <td class="px-4 py-3 text-slate-600">Storage, hosting, transmission, backup, restoration, deployment, troubleshooting, and deletion.</td>
+                    <th class="bg-subtle px-4 py-3 text-left font-semibold text-fg-muted">Nature</th>
+                    <td class="px-4 py-3 text-fg-muted">Storage, hosting, transmission, backup, restoration, deployment, troubleshooting, and deletion.</td>
                 </tr>
                 <tr>
-                    <th class="bg-slate-50 px-4 py-3 text-left font-semibold text-slate-700">Purpose</th>
-                    <td class="px-4 py-3 text-slate-600">To provide Lifna hosting and operational services to the Customer.</td>
+                    <th class="bg-subtle px-4 py-3 text-left font-semibold text-fg-muted">Purpose</th>
+                    <td class="px-4 py-3 text-fg-muted">To provide Lifna hosting and operational services to the Customer.</td>
                 </tr>
                 <tr>
-                    <th class="bg-slate-50 px-4 py-3 text-left font-semibold text-slate-700">Data subjects</th>
-                    <td class="px-4 py-3 text-slate-600">Customer staff, agency users, Drupal site admins, site visitors, client contacts, and other people
+                    <th class="bg-subtle px-4 py-3 text-left font-semibold text-fg-muted">Data subjects</th>
+                    <td class="px-4 py-3 text-fg-muted">Customer staff, agency users, Drupal site admins, site visitors, client contacts, and other people
                         whose data is placed in hosted sites.</td>
                 </tr>
                 <tr>
-                    <th class="bg-slate-50 px-4 py-3 text-left font-semibold text-slate-700">Data types</th>
-                    <td class="px-4 py-3 text-slate-600">Drupal account data, content, form submissions, logs, files, database records, configuration, secrets,
+                    <th class="bg-subtle px-4 py-3 text-left font-semibold text-fg-muted">Data types</th>
+                    <td class="px-4 py-3 text-fg-muted">Drupal account data, content, form submissions, logs, files, database records, configuration, secrets,
                         and metadata.</td>
                 </tr>
             </tbody>
