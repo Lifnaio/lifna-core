@@ -91,9 +91,9 @@
         ['Is self-hosting a paid add-on?', 'No. Self-hosting Lifna Core will be free and open source. It is planned, not available yet.'],
     ];
 @endphp
-<x-marketing.layout product="Cloud" title="Pricing · Lifna Cloud"
+<x-marketing.layout product="Cloud" title="Drupal Hosting Pricing: {{ $price }} a Site a Month | Lifna Cloud"
     description="Managed Drupal hosting from {{ $price }} a site a month, with a {{ $trialDays }}-day free trial. Dedicated servers at cost plus {{ $managementPercent }}%."
-    :nav="$nav" :sign-in="route('login')" :cta="['Start free', route('register')]" :footer-links="[
+    :assets="['resources/css/app.css', 'resources/js/marketing.js']" :nav="$nav" :sign-in="route('login')" :cta="['Start free', route('register')]" :footer-links="[
         ['Privacy', route('privacy')],
         ['Terms', route('terms')],
         ['DPA', route('dpa')],
@@ -104,9 +104,6 @@
         'name' => 'Lifna Cloud',
         'offers' => ['@type' => 'Offer', 'price' => config('lifna.base_price_pence') / 100, 'priceCurrency' => 'GBP'],
     ]">
-    <x-slot:head>
-        <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
-    </x-slot:head>
     <x-marketing.hero eyebrow="Pricing" title="One price per site. Pay for more only when you need it."
         lead="Every site gets live, test and preview environments, nightly security updates and verified backups." note="No card needed to start." />
 
@@ -119,4 +116,5 @@
     </x-marketing.section>
 
     <x-marketing.faq :items="$faq" />
+    <x-marketing.hub-footer :groups="app(\App\Services\MarketingPages::class)->groups()" />
 </x-marketing.layout>

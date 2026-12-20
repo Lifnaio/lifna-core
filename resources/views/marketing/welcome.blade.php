@@ -177,9 +177,9 @@
         ['Can I leave?', 'Yes. Export code, database and files at any time. It is plain Drupal.'],
     ];
 @endphp
-<x-marketing.layout product="Cloud" title="Lifna Cloud: managed Drupal hosting that keeps itself up to date"
-    description="Managed Drupal hosting in the EU from {{ $price }} a site a month: a preview for every branch, deploys that wait for your approval, nightly security updates and verified backups."
-    :nav="$nav" :sign-in="route('login')" :cta="['Start free', route('register')]" :footer-links="[
+<x-marketing.layout product="Cloud" title="Drupal Hosting from {{ $price }}/month | Lifna Cloud"
+    description="Managed Drupal hosting for developers and agencies. Git deploys, preview environments, nightly security updates and verified backups. {{ $trialDays }}-day free trial."
+    :assets="['resources/css/app.css', 'resources/js/marketing.js']" :nav="$nav" :sign-in="route('login')" :cta="['Start free', route('register')]" :footer-links="[
         ['Privacy', route('privacy')],
         ['Terms', route('terms')],
         ['DPA', route('dpa')],
@@ -193,9 +193,6 @@
         'provider' => ['@type' => 'Organization', 'name' => 'Lifna', 'url' => 'https://lifna.io'],
         'url' => route('welcome'),
     ]">
-    <x-slot:head>
-        <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
-    </x-slot:head>
     <x-marketing.hero eyebrow="Built only for Drupal · Hosted in the EU" title="Managed Drupal hosting that keeps itself up to date."
         lead="A preview for every branch, deploys that wait for your approval, nightly security updates and backups that are checked. Move an existing site or start a new one."
         note="{{ $price }} a site a month, with a {{ $trialDays }}-day free trial.">
@@ -277,4 +274,5 @@
     </section>
 
     <x-marketing.faq :items="$faq" />
+    <x-marketing.hub-footer :groups="app(\App\Services\MarketingPages::class)->groups()" />
 </x-marketing.layout>

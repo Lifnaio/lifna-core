@@ -71,9 +71,9 @@
         ['Can you move several client sites for us?', 'Agencies can register interest and we will help plan the move.'],
     ];
 @endphp
-<x-marketing.layout product="Cloud" title="Move your Drupal site to Lifna Cloud"
+<x-marketing.layout product="Cloud" title="Migrate a Drupal Site to Lifna Cloud in Four Steps"
     description="Move an existing Drupal site to Lifna Cloud in four steps: connect the repository, push the data with DDEV, check it on a preview, then go live."
-    :nav="$nav" :sign-in="route('login')" :cta="['Start free', route('register')]" :footer-links="[
+    :assets="['resources/css/app.css', 'resources/js/marketing.js']" :nav="$nav" :sign-in="route('login')" :cta="['Start free', route('register')]" :footer-links="[
         ['Privacy', route('privacy')],
         ['Terms', route('terms')],
         ['DPA', route('dpa')],
@@ -84,9 +84,6 @@
         'name' => 'Move a Drupal site to Lifna Cloud',
         'step' => array_map(fn($s) => ['@type' => 'HowToStep', 'name' => $s['tab'], 'text' => $s['lead']], $migrate['steps']),
     ]">
-    <x-slot:head>
-        <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
-    </x-slot:head>
     <x-marketing.hero eyebrow="Migrate" title="Move your Drupal site in four steps."
         lead="Bring the repository, the database and the files. Check everything on a preview before your domain moves."
         note="{{ $price }} a site a month, with a {{ $trialDays }}-day free trial.">
@@ -111,4 +108,5 @@
     </x-marketing.section>
 
     <x-marketing.faq :items="$faq" />
+    <x-marketing.hub-footer :groups="app(\App\Services\MarketingPages::class)->groups()" />
 </x-marketing.layout>
