@@ -91,7 +91,15 @@
                             <x-lifna::dropdown-separator />
                             <x-lifna::dropdown-group label="Lifna admin" id="account-menu-admin">
                                 @foreach ($adminNav as $item)
-                                    <x-lifna::dropdown-item :href="$item['href']" :icon="$item['icon']">{{ $item['label'] }}</x-lifna::dropdown-item>
+                                    <x-lifna::dropdown-item :href="$item['href']" :icon="$item['icon']">
+                                        {{ $item['label'] }}
+                                        @if ($item['count'])
+                                            <x-lifna::badge tone="warning" class="ml-2" data-nav-count>
+                                                <span aria-hidden="true">{{ $item['count'] }}</span>
+                                                <span class="sr-only">{{ $item['countLabel'] }}</span>
+                                            </x-lifna::badge>
+                                        @endif
+                                    </x-lifna::dropdown-item>
                                 @endforeach
                             </x-lifna::dropdown-group>
                         @endif

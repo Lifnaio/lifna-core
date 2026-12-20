@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\Team;
 use App\Models\TeamMembership;
@@ -113,17 +114,21 @@ class AppNavigation
         // Only a section whose address needs nothing but the site can be kept when switching.
         $section = $current instanceof Site && $route instanceof Route && $route->parameterNames() === ['slug'] && $this->request->isMethod('GET') ? $route->getName() : null;
         $domain = config()->string('lifna.domain');
+        $podDomain = config('lifna.pod.domain');
+        $podDomain = is_string($podDomain) && $podDomain !== '' ? $podDomain : $domain;
 
         return array_values($this->currentTeam->sites($user)->orderBy('name')
             ->withCount(['queuedDeployments', 'openPilotTasks'])
+            // Sites on a server live under the Pod domain; one query answers that for the whole list.
+            ->withExists(['environments as on_pods' => fn ($query) => $query->whereHas('server', fn ($server) => $server->where('provider', '!=', 'local'))])
             ->get(['id', 'slug', 'name', 'custom_domain'])
             ->map(fn (Site $site): array => [
                 'name' => $site->name,
                 'href' => route($section ?? 'sites.show', $site->slug),
-                'host' => $site->custom_domain ?: $site->slug . '.' . $domain,
+                'host' => $site->custom_domain ?: $site->slug . '.' . ($site->getAttribute('on_pods') ? $podDomain : $domain),
                 // What is waiting on a site shows in the switcher, so you can see where to go next.
                 'description' => implode(' · ', array_filter([
-                    $site->custom_domain ?: $site->slug . '.' . $domain,
+                    $site->custom_domain ?: $site->slug . '.' . ($site->getAttribute('on_pods') ? $podDomain : $domain),
                     $site->queued_deployments_count > 0 ? 'deploy waiting' : null,
                     $site->open_pilot_tasks_count > 0
                         ? $site->open_pilot_tasks_count . ' security ' . str('update')->plural($site->open_pilot_tasks_count) . ' open'
@@ -172,10 +177,12 @@ class AppNavigation
             return [];
         }
 
+        $serverOrders = Server::awaitingApproval()->count();
+
         return [
             $this->item('admin', 'Admin dashboard', 'lucide:gauge', route('admin.dashboard'), ['admin.dashboard']),
             $this->item('admin-users', 'Users', 'lucide:users', route('admin.users'), ['admin.users*']),
-            $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*']),
+            $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*'], $serverOrders, $serverOrders . ' server ' . str('order')->plural($serverOrders) . ' to approve'),
             $this->item('admin-revenue', 'Revenue', 'lucide:banknote', route('admin.revenue'), ['admin.revenue*']),
             $this->item('admin-deals', 'Billing deals', 'lucide:tag', route('admin.billing-deals'), ['admin.billing-deals*']),
             $this->item('admin-interest', 'Interest', 'lucide:mail', route('admin.interest'), ['admin.interest']),

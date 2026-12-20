@@ -20,7 +20,7 @@ test('site navigation exposes the active page in the header and the site sidebar
     $html = $response->getContent();
 
     // Sites in the header, Security in the site sidebar, and the breadcrumb's last crumb.
-    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(3)
+    expect(preg_match_all('/\saria-current="page"/', (string) $html))->toBe(3)
         ->and($html)->toMatch('/aria-label="Breadcrumb".*aria-current="page"\s*>Security</s')
         ->and($html)->not->toContain('Lifna Pilot')
         ->and($html)->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Security</span>')
@@ -66,7 +66,7 @@ test('site export navigation links to the current site and marks the export page
     $html = $this->actingAs($user)->get(route('exports.create', $site->slug))->assertOk()->getContent();
 
     $href = preg_quote(route('exports.create', $site->slug), '/');
-    expect(preg_match_all('/href="' . $href . '" data-nav-item aria-current="page"/', (string) $html))->toBe(1);
+    expect(preg_match_all('/href="' . $href . '"\s+data-nav-item\s+aria-current="page"/', (string) $html))->toBe(1);
 });
 
 test('project variables page sits under settings now that variables left the sidebar', function (): void {
@@ -83,7 +83,7 @@ test('project variables page sits under settings now that variables left the sid
 
     $settingsHref = preg_quote(route('sites.settings', $site->slug), '/');
 
-    expect(preg_match_all('/href="' . $settingsHref . '" data-nav-item aria-current="page"/', (string) $html))->toBe(1)
+    expect(preg_match_all('/href="' . $settingsHref . '"\s+data-nav-item\s+aria-current="page"/', (string) $html))->toBe(1)
         ->and($html)->toContain('Project variables');
 });
 

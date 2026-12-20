@@ -62,7 +62,7 @@ test('the header and account menu link to members, usage and billing, integratio
         ->toContain('href="' . route('account.show') . '#integrations"')
         ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Usage and billing</span>')
         ->toContain('Help and support');
-    expect(preg_match_all('/href="' . preg_quote(route('workspace.usage'), '/') . '" data-nav-item aria-current="page"/', $html))->toBe(1);
+    expect(preg_match_all('/href="' . preg_quote(route('workspace.usage'), '/') . '"\s+data-nav-item\s+aria-current="page"/', $html))->toBe(1);
 });
 
 test('members in the personal space offers to create a team', function (): void {

@@ -135,7 +135,7 @@ test('the logo names the product in purple after Lifna', function (): void {
 
     expect($html)->toContain('Lifna')
         ->toContain('data-logo-product')
-        ->toContain('text-purple-700')
+        ->toContain('text-accent-fg')
         ->toContain('Cloud');
 
     expect(Blade::render('<x-logo product="" />'))->not->toContain('data-logo-product');

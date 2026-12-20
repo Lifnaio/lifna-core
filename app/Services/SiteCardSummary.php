@@ -28,7 +28,7 @@ class SiteCardSummary
         $security = (int) ($site->open_pilot_tasks_count ?? $site->openPilotTasks()->count());
 
         return [
-            'host' => $site->primaryDomain->domain ?? ($site->custom_domain ?: $site->slug . '.' . config()->string('lifna.domain')),
+            'host' => $site->primaryDomain->domain ?? ($site->custom_domain ?: $site->slug . '.' . $site->siteDomain()),
             'initials' => $this->initials($site->name),
             'hosting' => $site->isDedicated() ? 'Dedicated' : 'Shared',
             'plan' => $this->plan($site),
