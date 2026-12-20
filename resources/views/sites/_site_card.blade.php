@@ -3,26 +3,12 @@
     $card = app(\App\Services\SiteCardSummary::class)->for($site);
     $deployTone = ['danger' => 'text-danger-fg', 'running' => 'text-info-fg'][$card['deploy']['tone']] ?? 'text-fg-muted';
     $needCount = count($card['needs']);
+    $description = new \Illuminate\Support\HtmlString('<span class="font-medium text-fg">' . e($card['hosting']) . '</span> · ' . e($card['plan']));
 @endphp
-<article aria-labelledby="site-card-{{ $site->id }}" data-site-card="{{ $site->slug }}" data-site-hosting="{{ strtolower($card['hosting']) }}"
-    class="relative flex min-w-0 flex-col rounded-card border border-line bg-surface shadow-surface transition-colors hover:border-line-strong focus-within:border-line-strong">
-    <div class="flex items-start gap-3 p-4">
-        <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-control bg-subtle text-xs font-semibold text-fg-muted"
-            aria-hidden="true">{{ $card['initials'] }}</span>
-        <div class="min-w-0 flex-1">
-            <h3 id="site-card-{{ $site->id }}" class="text-base font-semibold leading-snug text-fg [overflow-wrap:anywhere]">
-                {{-- The link stretches over the whole card; actions inside the card sit above it. --}}
-                <a href="{{ route('sites.show', $site->slug) }}"
-                    class="rounded-card after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent">{{ $site->name }}<span
-                        class="sr-only">, open site overview</span></a>
-            </h3>
-            <p class="mt-0.5 font-mono text-xs text-fg-muted [overflow-wrap:anywhere]">{{ $card['host'] }}</p>
-            <p class="mt-1.5 text-xs text-fg-muted"><span class="font-medium text-fg">{{ $card['hosting'] }}</span> · {{ $card['plan'] }}</p>
-        </div>
-        <iconify-icon icon="lucide:chevron-right" class="mt-1 flex-shrink-0 text-lg text-fg-subtle" aria-hidden="true"></iconify-icon>
-    </div>
-
-    <dl class="flex flex-wrap gap-x-5 gap-y-1.5 border-t border-line px-4 py-3 text-sm">
+{{-- The card itself is lifna-ui's generic entity card. Everything about sites and hosting is filled in here. --}}
+<x-lifna::entity-card :title="$site->name" :href="route('sites.show', $site->slug)" :id="'site-card-' . $site->id" :meta="$card['host']" :description="$description" :initials="$card['initials']" link-hint="open site overview"
+    data-site-card="{{ $site->slug }}" data-site-hosting="{{ strtolower($card['hosting']) }}">
+    <x-slot:facts>
         <div class="flex items-center gap-1.5">
             <dt class="sr-only">Health</dt>
             <dd class="flex items-center gap-1.5 text-fg">
@@ -46,7 +32,7 @@
                 <dd><x-lifna::badge tone="warning" icon="lucide:bell">{{ $needCount }} {{ $needCount === 1 ? 'needs' : 'need' }} you</x-lifna::badge></dd>
             </div>
         @endif
-    </dl>
+    </x-slot:facts>
 
     @if ($card['server'])
         <div class="border-t border-line px-4 py-3" data-site-server>
@@ -73,7 +59,7 @@
     @endif
 
     @if ($needCount > 0)
-        <div class="mt-auto rounded-b-card border-t border-warning-line bg-warning-soft/60 px-4 py-1">
+        <x-slot:attention>
             <ul role="list" class="divide-y divide-warning-line/60">
                 @foreach ($card['needs'] as $need)
                     <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3" data-site-{{ $need['key'] }}>
@@ -86,6 +72,6 @@
                     </li>
                 @endforeach
             </ul>
-        </div>
+        </x-slot:attention>
     @endif
-</article>
+</x-lifna::entity-card>
