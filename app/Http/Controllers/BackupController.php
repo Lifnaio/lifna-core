@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\BackupService;
 use App\Services\PodBackupService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class BackupController extends Controller
@@ -24,12 +25,10 @@ class BackupController extends Controller
     }
 
     /** Backups as a section of the site: one page, with the environment chosen on it. Production is the default. */
-    public function site(Request $request, string $slug)
+    public function site(Request $request, string $slug): View
     {
         $site = $this->getSiteForUser($slug);
-        $environments = $site->environments()->where('type', '!=', 'update')->get()
-            ->sortBy(fn (Environment $environment): int => ['production' => 0, 'development' => 1, 'preview' => 2][$environment->type] ?? 3)
-            ->values();
+        $environments = $site->selectableEnvironments();
         $env = $environments->firstWhere('slug', $request->query('env')) ?? $environments->first();
 
         if (! $env instanceof Environment) {

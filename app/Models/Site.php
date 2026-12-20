@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\IntegrationProvider;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -219,6 +220,21 @@ class Site extends Model
     public function team(): BelongsTo
     {
         return $this->belongsTo(Team::class);
+    }
+
+    /**
+     * The environments a person can choose between on a site page, live site first. Pilot's update copies are left out.
+     *
+     * @return Collection<int, Environment>
+     */
+    public function selectableEnvironments(): Collection
+    {
+        return Environment::query()
+            ->where('site_id', $this->id)
+            ->where('type', '!=', 'update')
+            ->get()
+            ->sortBy(fn (Environment $environment): int => ['production' => 0, 'development' => 1, 'preview' => 2][$environment->type] ?? 3)
+            ->values();
     }
 
     public function environments(): HasMany

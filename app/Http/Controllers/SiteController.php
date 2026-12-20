@@ -23,6 +23,7 @@ use App\Services\PodPlacementService;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteProvisioningService;
 use App\Services\WorkspaceBillingService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -356,7 +357,7 @@ class SiteController extends Controller
         return back()->with('success', 'Site name saved.');
     }
 
-    public function domains(string $slug)
+    public function domains(string $slug): View
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);

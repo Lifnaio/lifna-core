@@ -2,7 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Deployment;
+use App\Models\Environment;
 use App\Models\Site;
+use App\Models\UsageRecord;
+use DateTimeInterface;
+use Illuminate\Support\Carbon;
 
 /**
  * What a site card shows on the sites list. Health, the last deployment and what is waiting for a person are
@@ -16,12 +21,14 @@ class SiteCardSummary
         $production = $site->relationLoaded('environments')
             ? $site->environments->firstWhere('type', 'production')
             : $site->productionEnvironment;
-        $deployment = $production ? $site->deployments()->where('environment_id', $production->id)->first() : null;
+        $deployment = $production instanceof Environment
+            ? Deployment::query()->where('site_id', $site->id)->where('environment_id', $production->id)->latest()->first()
+            : null;
         $queued = (int) ($site->queued_deployments_count ?? $site->queuedDeployments()->count());
         $security = (int) ($site->open_pilot_tasks_count ?? $site->openPilotTasks()->count());
 
         return [
-            'host' => $site->primaryDomain->domain ?? ($site->custom_domain ?: $site->slug . '.' . config('lifna.domain')),
+            'host' => $site->primaryDomain->domain ?? ($site->custom_domain ?: $site->slug . '.' . config()->string('lifna.domain')),
             'initials' => $this->initials($site->name),
             'hosting' => $site->isDedicated() ? 'Dedicated' : 'Shared',
             'plan' => $this->plan($site),
@@ -40,7 +47,7 @@ class SiteCardSummary
     private function plan(Site $site): string
     {
         return match ($site->billing_status) {
-            'active' => 'Live, £' . number_format(config('lifna.base_price_pence') / 100, 0) . ' a month',
+            'active' => 'Live, £' . number_format(config()->integer('lifna.base_price_pence') / 100, 0) . ' a month',
             'exempt' => 'No billing',
             'server' => 'Included with server',
             'past_due' => 'Payment failed',
@@ -54,7 +61,7 @@ class SiteCardSummary
 
     private function trial(Site $site): string
     {
-        $ends = $site->trial_ends_at ?? $site->created_at?->copy()->addDays((int) config('lifna.free_trial_days'));
+        $ends = $site->trial_ends_at ?? $site->created_at?->copy()->addDays(config()->integer('lifna.free_trial_days'));
         $days = $ends ? (int) ceil(now()->diffInHours($ends, false) / 24) : 0;
 
         return $days > 0 ? 'Trial, ' . $days . ' ' . str('day')->plural($days) . ' left' : 'Trial';
@@ -72,20 +79,17 @@ class SiteCardSummary
         };
     }
 
-    /**
-     * @param  \App\Models\Deployment|null  $deployment
-     * @return array{tone: string, icon: string, label: string, when: ?string}
-     */
-    private function deploy($deployment): array
+    /** @return array{tone: string, icon: string, label: string, when: ?string} */
+    private function deploy(?Deployment $deployment): array
     {
-        if (! $deployment) {
+        if (! $deployment instanceof Deployment) {
             return ['tone' => 'neutral', 'icon' => 'lucide:circle-dashed', 'label' => 'No deployments yet', 'when' => null];
         }
 
-        $when = ($deployment->finished_at ?? $deployment->started_at ?? $deployment->created_at)?->diffForHumans();
+        $when = $this->ago($deployment->finished_at ?? $deployment->started_at ?? $deployment->created_at);
 
         return match ($deployment->status) {
-            'running' => ['tone' => 'running', 'icon' => 'lucide:loader', 'label' => 'Building now', 'when' => $deployment->started_at ? 'started ' . $deployment->started_at->diffForHumans() : null],
+            'running' => ['tone' => 'running', 'icon' => 'lucide:loader', 'label' => 'Building now', 'when' => $deployment->started_at ? 'started ' . $this->ago($deployment->started_at) : null],
             'failed' => ['tone' => 'danger', 'icon' => 'lucide:circle-x', 'label' => 'Deployment failed', 'when' => $when],
             'success' => ['tone' => 'success', 'icon' => 'lucide:circle-check', 'label' => 'Deployed', 'when' => $when],
             'queued' => ['tone' => 'neutral', 'icon' => 'lucide:clock', 'label' => 'Waiting for release', 'when' => $when],
@@ -94,11 +98,13 @@ class SiteCardSummary
         };
     }
 
-    /**
-     * @param  \App\Models\Deployment|null  $deployment
-     * @return list<array{key: string, icon: string, text: string, action: string, href: string}>
-     */
-    private function needs(Site $site, $deployment, int $queued, int $security): array
+    private function ago(mixed $moment): ?string
+    {
+        return $moment instanceof DateTimeInterface ? Carbon::instance($moment)->diffForHumans() : null;
+    }
+
+    /** @return list<array{key: string, icon: string, text: string, action: string, href: string}> */
+    private function needs(Site $site, ?Deployment $deployment, int $queued, int $security): array
     {
         $needs = [];
 
@@ -116,7 +122,8 @@ class SiteCardSummary
             $needs[] = ['key' => 'deploy-ready', 'icon' => 'lucide:rocket', 'text' => $queued . ' ' . ($queued === 1 ? 'change is' : 'changes are') . ' waiting to be released.', 'action' => 'Review release', 'href' => route('deployments.index', $site->slug)];
         }
 
-        if ($site->currentUsage?->over_limit) {
+        $usage = $site->currentUsage;
+        if ($usage instanceof UsageRecord && $usage->over_limit) {
             $needs[] = ['key' => 'over-limit', 'icon' => 'lucide:triangle-alert', 'text' => 'This site is over its usage limit.', 'action' => 'See usage', 'href' => route('sites.usage', $site->slug)];
         }
 

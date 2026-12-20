@@ -15,19 +15,21 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DeploymentController extends Controller
 {
-    public function index(Request $request, string $slug)
+    public function index(Request $request, string $slug): View
     {
         $site = $this->getSiteForUser($slug);
-        $environments = $site->environments()->where('type', '!=', 'update')->get()
-            ->sortBy(fn (Environment $environment): int => ['production' => 0, 'development' => 1, 'preview' => 2][$environment->type] ?? 3)
-            ->values();
+        $environments = $site->selectableEnvironments();
         // Deployments default to every environment; the picker narrows the list to one.
         $env = $environments->firstWhere('slug', $request->query('env'));
-        $deployments = $site->deployments()
-            ->when($env, fn ($query) => $query->where('environment_id', $env->id))
+        $query = Deployment::query()->where('site_id', $site->id)->latest();
+        if ($env instanceof Environment) {
+            $query->where('environment_id', $env->id);
+        }
+        $deployments = $query
             ->with(['environment', 'triggeredBy'])
             ->paginate(20)
             ->withQueryString();
@@ -44,7 +46,7 @@ class DeploymentController extends Controller
         return view('deployments.show', ['site' => $site, 'deployment' => $deployment]);
     }
 
-    public function log(string $slug, Deployment $deployment)
+    public function log(string $slug, Deployment $deployment): StreamedResponse
     {
         $site = $this->getSiteForUser($slug);
         abort_unless($deployment->site_id === $site->id && filled($deployment->log), 404);

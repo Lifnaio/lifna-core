@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Site;
 use App\Models\Team;
+use App\Models\TeamMembership;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 
 /**
  * What the app shell shows: workspace areas across the top, the current site's sections in the sidebar, and the
@@ -108,25 +110,27 @@ class AppNavigation
     public function sites(User $user, ?Site $current): array
     {
         $route = $this->request->route();
-        $keepSection = $current && $route && $route->parameterNames() === ['slug'] && $this->request->isMethod('GET');
+        // Only a section whose address needs nothing but the site can be kept when switching.
+        $section = $current instanceof Site && $route instanceof Route && $route->parameterNames() === ['slug'] && $this->request->isMethod('GET') ? $route->getName() : null;
+        $domain = config()->string('lifna.domain');
 
         return $this->currentTeam->sites($user)->orderBy('name')
             ->withCount(['queuedDeployments', 'openPilotTasks'])
             ->get(['id', 'slug', 'name', 'custom_domain'])
             ->map(fn (Site $site): array => [
                 'name' => $site->name,
-                'href' => $keepSection ? route($route->getName(), $site->slug) : route('sites.show', $site->slug),
-                'host' => $site->custom_domain ?: $site->slug . '.' . config('lifna.domain'),
+                'href' => route($section ?? 'sites.show', $site->slug),
+                'host' => $site->custom_domain ?: $site->slug . '.' . $domain,
                 // What is waiting on a site shows in the switcher, so you can see where to go next.
                 'description' => implode(' · ', array_filter([
-                    $site->custom_domain ?: $site->slug . '.' . config('lifna.domain'),
+                    $site->custom_domain ?: $site->slug . '.' . $domain,
                     $site->queued_deployments_count > 0 ? 'deploy waiting' : null,
                     $site->open_pilot_tasks_count > 0
                         ? $site->open_pilot_tasks_count . ' security ' . str('update')->plural($site->open_pilot_tasks_count) . ' open'
                         : null,
                 ])),
                 'current' => $current?->id === $site->id,
-            ])->all();
+            ])->values()->all();
     }
 
     /**
@@ -145,10 +149,11 @@ class AppNavigation
         ]];
 
         foreach ($user->teams()->orderBy('name')->get() as $team) {
+            $membership = $team->getRelationValue('membership');
             $teams[] = [
                 'name' => $team->name,
                 'action' => route('teams.switch', $team),
-                'description' => $team->membership->role->label(),
+                'description' => $membership instanceof TeamMembership ? $membership->role->label() : 'Member',
                 'current' => $current?->id === $team->id,
             ];
         }

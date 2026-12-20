@@ -2,7 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\Backup;
+use App\Models\Deployment;
+use App\Models\Environment;
 use App\Models\Site;
+use App\Models\SiteDomain;
+use DateTimeInterface;
+use Illuminate\Support\Carbon;
 
 /**
  * The "Site status" list on a site's overview: one line each for the site, its last production deployment,
@@ -16,7 +22,7 @@ class SiteStatusSummary
         $production = $site->productionEnvironment;
         $items = [$this->site($site)];
 
-        if ($production) {
+        if ($production instanceof Environment) {
             $items[] = $this->deployment($site, $production->id);
             $items[] = $this->backups($site, $production->id, route('environments.show', [$site->slug, $production->slug]) . '#backups');
         }
@@ -51,14 +57,15 @@ class SiteStatusSummary
     /** @return array<string, mixed> */
     private function deployment(Site $site, int $environmentId): array
     {
-        $deployment = $site->deployments()->where('environment_id', $environmentId)->first();
+        $deployment = Deployment::query()->where('site_id', $site->id)->where('environment_id', $environmentId)->latest()->first();
         $item = ['name' => 'Last deployment', 'icon' => 'lucide:rocket'];
 
-        if (! $deployment) {
+        if (! $deployment instanceof Deployment) {
             return $item + ['status' => 'pending', 'state' => 'None yet'];
         }
 
-        $when = ($deployment->finished_at ?? $deployment->started_at ?? $deployment->created_at)?->diffForHumans();
+        $moment = $deployment->finished_at ?? $deployment->started_at ?? $deployment->created_at;
+        $when = $moment instanceof DateTimeInterface ? Carbon::instance($moment)->diffForHumans() : null;
 
         return $item + match ($deployment->status) {
             'success' => ['status' => 'success', 'state' => 'Succeeded', 'detail' => $when],
@@ -81,10 +88,10 @@ class SiteStatusSummary
     /** @return array<string, mixed> */
     private function backups(Site $site, int $environmentId, string $href): array
     {
-        $latest = $site->backups()->where('environment_id', $environmentId)->whereIn('status', ['complete', 'failed'])->first();
+        $latest = Backup::query()->where('site_id', $site->id)->where('environment_id', $environmentId)->whereIn('status', ['complete', 'failed'])->latest()->first();
         $item = ['name' => 'Backups', 'icon' => 'lucide:archive'];
 
-        if (! $latest) {
+        if (! $latest instanceof Backup) {
             return $item + ['status' => 'pending', 'state' => 'None yet'];
         }
 
@@ -133,6 +140,6 @@ class SiteStatusSummary
 
         $waiting = $domains->firstWhere('verified', false);
 
-        return $item + ['status' => 'warning', 'note' => $waiting->domain . ' is waiting for its DNS record.', 'href' => route('sites.domains', $site->slug)];
+        return $item + ['status' => 'warning', 'note' => ($waiting instanceof SiteDomain ? $waiting->domain : 'A domain') . ' is waiting for its DNS record.', 'href' => route('sites.domains', $site->slug)];
     }
 }
