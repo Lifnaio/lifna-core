@@ -43,8 +43,10 @@ lifna-ui: Composer and npm both pin `v0.2.1`. The build script installs and buil
 ### Look around with example data
 
 ```
-php artisan lifna:seed-examples you@example.com
+php artisan lifna:seed-examples customer@example.com --create
 ```
+
+Use a separate customer address, not your admin one: admins sign in to the admin dashboard and see the admin version of the sites list, not the customer screens in the designs. `--create` makes the customer account and prints its password once.
 
 Adds three sites to that account (a healthy shared site with domains, backups and deployments, a dedicated site on an example server, and a trial site whose first deployment failed) and one server. The command refuses to run on an install that already has sites or servers of its own, so it cannot run against production.
 

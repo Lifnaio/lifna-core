@@ -6,9 +6,11 @@ use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\EmailSignupService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class SeedExampleSitesCommand extends Command
 {
@@ -16,17 +18,32 @@ class SeedExampleSitesCommand extends Command
 
     private const string SERVER_SLUG = 'example-northgate-01';
 
-    protected $signature = 'lifna:seed-examples {email : Email address of an existing account that will own the example sites}';
+    protected $signature = 'lifna:seed-examples {email : Email address of the account that will own the example sites}
+        {--create : Create a customer account with that address first, if none exists, and print a one-time password}';
 
     protected $description = 'Add example sites and a server to a preview install, for looking around. Refuses on an install that has real sites';
 
-    public function handle(): int
+    public function handle(EmailSignupService $signup): int
     {
         $email = strtolower(trim((string) $this->argument('email')));
         $user = User::where('email', $email)->first();
 
+        if (! $user instanceof User && $this->option('create')) {
+            if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                $this->error("{$email} is not an email address.");
+
+                return self::FAILURE;
+            }
+
+            $password = Str::password(24);
+            $user = $signup->createAccount('Example Customer', $email, $password);
+            $this->info("Created a customer account for {$user->email}.");
+            // Shown once and stored only as a hash.
+            $this->line("Password: {$password}");
+        }
+
         if (! $user instanceof User) {
-            $this->error("No account uses {$email}. Sign up with that address first, then run this again.");
+            $this->error("No account uses {$email}. Sign up with that address first, or run this again with --create.");
 
             return self::FAILURE;
         }

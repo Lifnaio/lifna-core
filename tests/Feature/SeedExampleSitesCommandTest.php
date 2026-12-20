@@ -3,6 +3,8 @@
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Hash;
 
 test('example sites are added to an empty install and can be opened', function (): void {
     $user = User::factory()->create();
@@ -43,4 +45,17 @@ test('example sites need an existing account', function (): void {
     $this->artisan('lifna:seed-examples', ['email' => 'nobody@example.com'])->assertFailed();
 
     expect(Site::query()->count())->toBe(0);
+});
+
+test('example sites can come with a new customer account that signs in', function (): void {
+    Artisan::call('lifna:seed-examples', ['email' => 'Customer@Example.com', '--create' => true]);
+    $output = Artisan::output();
+
+    $user = User::query()->where('email', 'customer@example.com')->firstOrFail();
+    $found = preg_match('/^Password: (\S{24})$/m', $output, $match);
+
+    expect($found)->toBe(1)
+        ->and($user->isAdmin())->toBeFalse()
+        ->and(Hash::check($match[1] ?? '', (string) $user->password))->toBeTrue()
+        ->and(Site::query()->where('user_id', $user->id)->count())->toBe(3);
 });
