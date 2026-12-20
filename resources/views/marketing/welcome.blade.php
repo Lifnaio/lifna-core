@@ -193,6 +193,9 @@
         'provider' => ['@type' => 'Organization', 'name' => 'Lifna', 'url' => 'https://lifna.io'],
         'url' => route('welcome'),
     ]">
+    <x-slot:head>
+        <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
+    </x-slot:head>
     <x-marketing.hero eyebrow="Built only for Drupal · Hosted in the EU" title="Managed Drupal hosting that keeps itself up to date."
         lead="A preview for every branch, deploys that wait for your approval, nightly security updates and backups that are checked. Move an existing site or start a new one."
         note="{{ $price }} a site a month, with a {{ $trialDays }}-day free trial.">

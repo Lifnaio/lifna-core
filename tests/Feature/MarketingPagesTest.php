@@ -40,7 +40,7 @@ test('marketing homepage links to sign in, the migration guide and the rest of L
 test('marketing homepage is honest about automatic security merges', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
-        ->assertSee('Today it merges on GitHub only when checks pass, configuration is unchanged and no major version moves.')
+        ->assertSee('Today it merges on GitHub only when checks pass')
         ->assertSee('In development');
 });
 

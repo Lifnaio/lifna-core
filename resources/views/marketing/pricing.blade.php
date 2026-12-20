@@ -104,6 +104,9 @@
         'name' => 'Lifna Cloud',
         'offers' => ['@type' => 'Offer', 'price' => config('lifna.base_price_pence') / 100, 'priceCurrency' => 'GBP'],
     ]">
+    <x-slot:head>
+        <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
+    </x-slot:head>
     <x-marketing.hero eyebrow="Pricing" title="One price per site. Pay for more only when you need it."
         lead="Every site gets live, test and preview environments, nightly security updates and verified backups." note="No card needed to start." />
 

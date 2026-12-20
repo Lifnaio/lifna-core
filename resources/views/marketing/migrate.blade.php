@@ -84,6 +84,9 @@
         'name' => 'Move a Drupal site to Lifna Cloud',
         'step' => array_map(fn($s) => ['@type' => 'HowToStep', 'name' => $s['tab'], 'text' => $s['lead']], $migrate['steps']),
     ]">
+    <x-slot:head>
+        <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
+    </x-slot:head>
     <x-marketing.hero eyebrow="Migrate" title="Move your Drupal site in four steps."
         lead="Bring the repository, the database and the files. Check everything on a preview before your domain moves."
         note="{{ $price }} a site a month, with a {{ $trialDays }}-day free trial.">
