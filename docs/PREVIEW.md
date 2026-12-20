@@ -28,7 +28,13 @@ Do not import a production database dump into a preview.
 2. Attach an empty MySQL database, a cache and a private bucket.
 3. Set the variables above, then the rest from `.env.production.example`.
 4. Add the worker cluster and turn the scheduler on, as in LARAVEL-CLOUD.md. Without a worker, site creation, deploys and backups stay queued.
-5. Sign up through `/register`, then make the account an admin if you want the admin pages: `php artisan lifna:super-admin you@example.com`.
+5. Create a test administrator from the environment's **Commands** tab:
+
+   ```
+   php artisan lifna:super-admin you@example.com --create --name="Your Name"
+   ```
+
+   It creates the account, already verified, prints a random password once, and gives it the admin role. Sign in at `/login` with that address and password, then change the password under Account. If the account already exists the command only adds the admin role and leaves the password alone. To sign up the usual way instead, use `/register` (the link arrives by email, or in the log with `MAIL_MAILER=log`) and run the command without `--create`.
 
 lifna-ui: Composer and npm both pin `v0.2.0`. The build script installs and builds it; there is nothing to do by hand.
 
@@ -62,7 +68,7 @@ npm install --no-save playwright && npx playwright install chromium
 BASE_URL=https://<preview address> JOURNEY_EMAIL=you@example.com JOURNEY_PASSWORD=... node tests/browser/journeys.mjs
 ```
 
-Read-only as written. `JOURNEY_WRITES=1` also registers an address, adds and removes a domain and a variable, takes a backup and creates a site, so only add it on a preview. `JOURNEY_SHARED_SITE` and `JOURNEY_DEDICATED_SITE` choose which sites the site journeys use.
+Read-only as written. `JOURNEY_WRITES=1` also registers an address, adds and removes a domain and a variable, takes a backup and creates a site, so only add it on a preview. `JOURNEY_SHARED_SITE` and `JOURNEY_DEDICATED_SITE` choose which sites the site journeys use. `JOURNEY_SCHEME=dark` runs everything with the system theme set to dark.
 
 ## What a preview cannot show
 

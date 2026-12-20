@@ -17,6 +17,7 @@ const writes = process.env.JOURNEY_WRITES === '1';
 const shared = process.env.JOURNEY_SHARED_SITE || '';
 const dedicated = process.env.JOURNEY_DEDICATED_SITE || '';
 const only = process.env.JOURNEY_ONLY || '';
+const colorScheme = process.env.JOURNEY_SCHEME === 'dark' ? 'dark' : 'light';
 
 const results = [];
 const assert = (condition, message) => {
@@ -56,7 +57,7 @@ async function journey(name, fn, { needsWrites = false, needs = true } = {}) {
 const browser = await chromium.launch();
 
 async function newPage(viewport = { width: 1440, height: 900 }, storageState = undefined) {
-    const context = await browser.newContext({ viewport, storageState });
+    const context = await browser.newContext({ viewport, storageState, colorScheme });
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     const errors = [];
@@ -277,6 +278,60 @@ await journey('Add and remove a variable', async () => {
     await save();
     await go(page, `/sites/${slug}/env-vars`);
     assert(!(await page.locator('#main').innerText()).includes(`${key}=`), 'the variable was not removed');
+}, { needsWrites: true });
+
+await journey('Variables: a test environment inherits the site value, can override it, and values stay hidden', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/deployments`);
+    const envs = await page.locator('select[name=env] option').evaluateAll((items) => items.map((item) => item.value).filter(Boolean));
+    const child = envs.find((env) => env === 'develop') || envs[1];
+    if (!child) {
+        throw new Blocked('the site has only one environment');
+    }
+    const key = `JOURNEY_INHERIT_${Date.now()}`;
+    const siteValue = `site-${Date.now()}`;
+    const ownValue = `own-${Date.now()}`;
+    const area = () => page.locator('textarea[name=env_text]');
+    const save = () => Promise.all([page.waitForNavigation(), area().locator('xpath=ancestor::form').locator('button[type=submit]').click()]);
+    const sitePage = `/sites/${slug}/env-vars`;
+    const childPage = `/sites/${slug}/environments/${child}/env-vars`;
+    const removeFrom = async (path) => {
+        await go(page, path);
+        if (!(await page.locator('#main').innerText()).includes(`${key}=`)) {
+            return;
+        }
+        await page.click('button:has-text("Reveal and edit")');
+        await page.waitForFunction((name) => document.querySelector('textarea[name=env_text]').value.includes(`${name}=`), key);
+        await area().fill((await area().inputValue()).split('\n').filter((line) => !line.startsWith(`${key}=`)).join('\n'));
+        await save();
+    };
+
+    try {
+        await go(page, sitePage);
+        await area().fill(`${key}=${siteValue}\n`);
+        await save();
+
+        await go(page, childPage);
+        assert(await page.locator(`[data-env-inherited-row="${key}"]`).count() === 1, `${child} does not show the site value as inherited`);
+        assert(!(await page.content()).includes(siteValue), 'the inherited value is in the page before anyone reveals it');
+
+        await area().fill(`${key}=${ownValue}\n`);
+        await save();
+        await go(page, childPage);
+        assert(await page.locator(`[data-env-inherited-row="${key}"]`).count() === 0, `${child} still lists the value as inherited after setting its own`);
+        assert((await page.locator('#main').innerText()).includes(`${key}=`), `${child} does not list its own value`);
+        assert(!(await page.content()).includes(ownValue), 'the overriding value is in the page before anyone reveals it');
+
+        await page.click('button:has-text("Reveal and edit")');
+        await page.waitForFunction((name) => document.querySelector('textarea[name=env_text]').value.includes(`${name}=`), key);
+        assert((await area().inputValue()).includes(`${key}=${ownValue}`), 'revealing does not show the overriding value');
+
+        await go(page, sitePage);
+        assert(!(await page.content()).includes(siteValue), 'the site value is in the page before anyone reveals it');
+    } finally {
+        await removeFrom(childPage);
+        await removeFrom(sitePage);
+    }
 }, { needsWrites: true });
 
 await journey('Take a backup of the live site', async () => {
