@@ -37,14 +37,4 @@
         @endif
     </p>
 </form>
-@once
-    <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
-        // With scripts on, choosing an environment applies at once and the Show button is not needed.
-        const hideFallbacks = () => document.querySelectorAll('[data-auto-submit-fallback]').forEach(button => button.classList.add('hidden'));
-        hideFallbacks();
-        document.addEventListener('DOMContentLoaded', hideFallbacks);
-        document.addEventListener('change', event => {
-            if (event.target.matches('[data-auto-submit]')) event.target.form.submit();
-        });
-    </script>
-@endonce
+@include('components.partials.auto-submit')

@@ -155,3 +155,47 @@ test('variables are reached from settings rather than the sidebar', function ():
         ->assertOk()
         ->assertSee(route('environments.env-vars', [$site->slug, 'main']), false);
 });
+
+test('the settings variables table lists site-wide variables with masked values and row actions', function (): void {
+    [$user, $site] = envVarsSite();
+
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('data-variable-row="API_URL"', false)
+        ->assertSee('data-variable-row="SHARED_KEY"', false)
+        ->assertSee(route('sites.reveal-env-var', [$site->slug, 'API_URL']), false)
+        ->assertSee(route('sites.delete-env-var', [$site->slug, 'API_URL']), false)
+        ->assertSee(route('sites.set-env-var', $site->slug), false)
+        ->assertSee('Paste a .env file')
+        ->assertDontSee('project-value');
+});
+
+test('the settings variables table shows an environment with what it inherits and lets it override', function (): void {
+    [$user, $site] = envVarsSite();
+
+    $html = (string) $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'vars' => 'staging']))
+        ->assertOk()
+        ->assertSee('data-variable-row="MAIN_ONLY"', false)
+        ->assertSee('data-variable-row="API_URL"', false)
+        ->assertSee(route('environments.set-env-var', [$site->slug, 'staging']), false)
+        ->assertSee(route('environments.env-vars', [$site->slug, 'staging']), false)
+        ->assertDontSee('main-value')
+        ->getContent();
+
+    expect($html)->toContain('data-variable-edit="API_URL"')->toContain('Override on');
+});
+
+test('the settings variables table offers apply and discard for staged production changes', function (): void {
+    [$user, $site, $main] = envVarsSite();
+    $main->update(['deploy_mode' => 'manual']);
+    $main->pending_env_vars = ['SHARED_KEY' => 'changed', 'MAIN_ONLY' => 'abc1234', 'NEW_ONE' => 'x'];
+    $main->save();
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'vars' => 'main']))
+        ->assertOk()
+        ->assertSee('data-variables-pending', false)
+        ->assertSee('Changed, waiting for release')
+        ->assertSee('Added, waiting for release')
+        ->assertSee(route('environments.apply-pending-env-vars', [$site->slug, 'main']), false)
+        ->assertSee(route('environments.discard-pending-env-vars', [$site->slug, 'main']), false);
+});

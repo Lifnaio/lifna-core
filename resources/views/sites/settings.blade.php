@@ -44,25 +44,34 @@
 
     <div class="min-w-0">
         <div data-settings-panel="variables" @class(['space-y-4', 'hidden' => $activeTab !== 'variables'])>
-                <div id="variables" class="scroll-mt-6 space-y-3">
-                    @include('env-vars.partials.editor', ['env' => null] + $projectVars)
+                @include('sites.partials.variables-table')
+                @unless ($varsEnv)
+                    <details id="paste-env" class="group scroll-mt-6 rounded-card border border-line bg-surface" @if ($errors->bulk->any()) open @endif>
+                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium text-fg [&::-webkit-details-marker]:hidden">
+                            Paste a .env file
+                            <iconify-icon icon="lucide:chevron-down" class="text-base text-fg-muted transition-transform group-open:rotate-180" aria-hidden="true"></iconify-icon>
+                        </summary>
+                        <div class="space-y-3 border-t border-line p-4">
+                            @include('env-vars.partials.editor', ['env' => null] + $projectVars)
                     @if ($projectVars['environments'] !== [])
-                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm shadow-sm"
-                            data-env-var-overrides>
-                            <span class="flex items-center gap-2 text-fg-muted">
-                                <iconify-icon icon="lucide:git-branch" class="text-base text-fg-subtle"></iconify-icon>
-                                Override per environment:
-                            </span>
-                            @foreach ($projectVars['environments'] as $scope)
-                                <a href="{{ $scope['url'] }}"
-                                    class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-accent-fg hover:bg-accent-soft hover:text-accent-fg">
-                                    {{ $scope['label'] }}
-                                    <span class="rounded-full bg-subtle px-1.5 py-0.5 text-[11px] leading-none text-fg-muted">{{ $scope['count'] }}</span>
-                                </a>
-                            @endforeach
+                                <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm shadow-sm"
+                                    data-env-var-overrides>
+                                    <span class="flex items-center gap-2 text-fg-muted">
+                                        <iconify-icon icon="lucide:git-branch" class="text-base text-fg-subtle"></iconify-icon>
+                                        Override per environment:
+                                    </span>
+                                    @foreach ($projectVars['environments'] as $scope)
+                                        <a href="{{ $scope['url'] }}"
+                                            class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-accent-fg hover:bg-accent-soft hover:text-accent-fg">
+                                            {{ $scope['label'] }}
+                                            <span class="rounded-full bg-subtle px-1.5 py-0.5 text-[11px] leading-none text-fg-muted">{{ $scope['count'] }}</span>
+                                        </a>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
-                    @endif
-                </div>
+                    </details>
+                @endunless
         </div>
         <div data-settings-panel="services" @class(['space-y-4', 'hidden' => $activeTab !== 'services'])>
                 <x-card id="runtime" class="scroll-mt-6" title="Runtime and database"

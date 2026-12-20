@@ -171,6 +171,7 @@
                     <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
                 </div>
             </form>
+            @include('components.partials.auto-submit')
 
             <div class="grid gap-4 lg:grid-cols-3">
                 <x-lifna::card title="Requests" :level="2" class="lg:col-span-2" data-radar-requests>

@@ -377,9 +377,15 @@ class SiteController extends Controller
         $this->authorize('update', $site);
         $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
         $this->allowCardCheckoutRedirect($site);
+        $varScope = request()->string('vars')->toString();
+        $varsEnv = $varScope === '' || $varScope === 'site' ? null : $site->environments->firstWhere('slug', $varScope);
+        $varsEnv = $varsEnv instanceof Environment ? $varsEnv : null;
 
         return view('sites.settings', [
             'site' => $site,
+            'varsEnv' => $varsEnv,
+            'varsEnvironments' => $overview->environments($site),
+            'varRows' => $varsEnv instanceof Environment ? $overview->environmentRows($site, $varsEnv) : ['own' => $overview->projectRows($site), 'inherited' => []],
             'projectVars' => [
                 'lockedLines' => $overview->lockedLines($site->getEnvVarsDecrypted()),
                 'inheritedRows' => [],
