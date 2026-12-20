@@ -473,5 +473,5 @@ test('the security page opens with a summary of advisories, fixes and the last a
     $this->actingAs($user)->get(route('security-updates.index', $site->slug))
         ->assertOk()
         ->assertSee('data-security-summary', false)
-        ->assertSeeInOrder(['Outstanding advisories', 'Fixes waiting for you', 'Updates in progress', 'Last audit', 'Not yet', 'runs every night']);
+        ->assertSeeInOrder(['Outstanding vulnerabilities', 'Fixes waiting for you', 'Updates in progress', 'Last audit', 'Not yet', 'runs every night']);
 });

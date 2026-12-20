@@ -19,6 +19,10 @@ test('example sites are added to an empty install and can be opened', function (
     foreach (['sites.show', 'deployments.index', 'sites.backups', 'sites.domains', 'sites.environments'] as $route) {
         $this->actingAs($user)->get(route($route, 'example-pinfold-pottery'))->assertOk();
     }
+    $this->actingAs($user)->get(route('security-updates.index', 'example-pinfold-pottery'))->assertOk()
+        ->assertSee('drupal/webform')
+        ->assertSee('Review pull request')
+        ->assertSee('Fix being prepared');
     $this->actingAs($user)->get(route('sites.show', 'example-northgate-dental'))->assertOk()->assertSee('northgate-01');
     $this->actingAs($user)->get(route('servers.show', Server::query()->where('user_id', $user->id)->firstOrFail()))->assertOk();
 });

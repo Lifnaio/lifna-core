@@ -20,7 +20,7 @@ use Illuminate\View\View;
 
 class SecurityUpdateController extends Controller
 {
-    public function index(Request $request, string $slug, PilotSecurityStatus $statuses, EndOfLifeService $endOfLife): View|JsonResponse
+    public function index(Request $request, string $slug, PilotSecurityStatus $statuses, EndOfLifeService $endOfLife, PilotSecurityService $pilot): View|JsonResponse
     {
         $site = $this->site($slug);
         $closed = [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved];
@@ -35,9 +35,10 @@ class SecurityUpdateController extends Controller
         $latestAudit = $site->securityAudits()->whereNotNull('completed_at')->first();
         $history = $site->pilotTasks()->whereIn('state', $closed)->with(['finding', 'findings'])->paginate(10, pageName: 'history');
         $events = $site->pilotEvents()->limit(30)->get();
-        $javascriptRuns = $site->securityFindings()->where('ecosystem', SecurityFinding::ECOSYSTEM_NPM)->get()
-            ->mapWithKeys(fn (SecurityFinding $finding): array => ["{$finding->package}|{$finding->advisory_id}|{$finding->installed_version}" => app(PilotSecurityService::class)->coveringTask($site, $finding)])
-            ->filter();
+        $findings = $site->securityFindings()->where('status', 'actionable')->get()
+            ->sortByDesc(fn (SecurityFinding $finding): int => $finding->severityRank())
+            ->map(fn (SecurityFinding $finding): array => ['finding' => $finding, 'task' => $pilot->coveringTask($site, $finding)])
+            ->values();
         $javascriptAudit = $site->securityAudits()->where(fn ($query) => $query->whereNotNull('javascript_result')->orWhereNotNull('javascript_failure'))->first();
         $runtimes = $site->auditableEnvironments()->get()
             ->sortBy(fn (Environment $environment): string => ($environment->type === 'production' ? '0' : '1') . $environment->name)
@@ -54,7 +55,7 @@ class SecurityUpdateController extends Controller
             'pollSignature' => $signature,
             'events' => $events,
             'javascriptAudit' => $javascriptAudit,
-            'javascriptRuns' => $javascriptRuns,
+            'findings' => $findings,
             'runtimes' => $runtimes,
             'summary' => [
                 'advisories' => $site->securityFindings()->where('status', 'actionable')->count(),

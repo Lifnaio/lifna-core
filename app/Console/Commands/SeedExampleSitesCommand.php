@@ -69,7 +69,7 @@ class SeedExampleSitesCommand extends Command
 
             $pinfold = $this->site($user, $now, [
                 'name' => 'Pinfold Pottery', 'slug' => self::SLUGS[0], 'hosting' => 'shared', 'billing_status' => 'active',
-                'billing_started_at' => $now->copy()->subDays(40), 'drupal_version' => '11.2.4', 'redis_enabled' => true,
+                'billing_started_at' => $now->copy()->subDays(40), 'drupal_version' => '11.2.4', 'redis_enabled' => true, 'pilot_security_updates_enabled' => true,
                 'git_remote_url' => 'https://github.com/example/pinfold-pottery.git',
                 'last_deploy_at' => $now->copy()->subHours(5), 'last_backup_at' => $now->copy()->subHours(9),
             ]);
@@ -84,6 +84,7 @@ class SeedExampleSitesCommand extends Command
             $this->domains($pinfold, $now);
             $this->backups($pinfold, $main, $user, $now);
             $this->usage($pinfold, $now);
+            $this->security($pinfold, $now);
 
             $northgate = $this->site($user, $now, [
                 'name' => 'Northgate Dental', 'slug' => self::SLUGS[1], 'hosting' => 'dedicated', 'server_id' => $server->id,
@@ -146,7 +147,7 @@ class SeedExampleSitesCommand extends Command
     /** @param  array<string, mixed>  $extra */
     private function environment(Site $site, Carbon $now, string $slug, string $type, string $branch, array $extra = []): Environment
     {
-        $prefix = ['production' => '', 'development' => 'develop.', 'preview' => $slug . '.'][$type] ?? '';
+        $prefix = ['production' => '', 'development' => 'develop.', 'preview' => $slug . '.', 'update' => $slug . '.'][$type] ?? '';
         $environment = new Environment;
         $environment->forceFill($extra + [
             'site_id' => $site->id, 'name' => $slug, 'slug' => $slug, 'type' => $type, 'branch' => $branch, 'status' => 'active',
@@ -194,6 +195,59 @@ class SeedExampleSitesCommand extends Command
                 'size_bytes' => (380 + $hoursAgo) * 1048576, 'created_at' => $at, 'updated_at' => $at, 'expires_at' => $now->copy()->addDays(30),
             ]);
         }
+    }
+
+    private function security(Site $site, Carbon $now): void
+    {
+        $auditAt = $now->copy()->subHours(6);
+        $auditId = DB::table('security_audits')->insertGetId([
+            'site_id' => $site->id, 'commit_sha' => '9f3c2a1b7d1e4f60a2b3c4d5e6f708192a3b4c5d', 'status' => 'findings_detected',
+            'result' => json_encode(['advisories' => []]), 'started_at' => $auditAt, 'completed_at' => $auditAt, 'created_at' => $auditAt, 'updated_at' => $auditAt,
+        ]);
+        $finding = fn (string $package, string $title, string $severity, string $installed, ?string $fixed, string $id): int => DB::table('security_findings')->insertGetId([
+            'site_id' => $site->id, 'security_audit_id' => $auditId, 'package' => $package, 'ecosystem' => 'composer', 'advisory_id' => $id,
+            'title' => $title, 'severity' => $severity, 'installed_version' => $installed, 'fixed_version' => $fixed, 'status' => 'actionable',
+            'detected_at' => $auditAt, 'created_at' => $auditAt, 'updated_at' => $auditAt,
+        ]);
+        $webform = $finding('drupal/webform', 'Access bypass in submission exports', 'high', '6.3.0', '6.3.2', 'SA-CONTRIB-2026-118');
+        $core = $finding('drupal/core', 'Cross-site scripting in the toolbar', 'medium', '11.2.4', '11.2.5', 'SA-CORE-2026-007');
+        $finding('npm-asset/swiper', 'Prototype pollution', 'low', '11.1.1', null, 'GHSA-example');
+
+        $update = $this->environment($site, $now, 'update-webform-632', 'update', 'lifna/security-webform-632');
+        $review = $this->pilotTask($site, $now, $auditId, $webform, 'ready_for_review', 6, [
+            'branch' => 'lifna/security-webform-632', 'environment_id' => $update->id, 'pull_request_number' => 43,
+            'pull_request_url' => 'https://github.com/example/pinfold-pottery/pull/43', 'ci_status' => 'success',
+        ]);
+        $running = $this->pilotTask($site, $now, $auditId, $core, 'update_applied', 0, ['branch' => 'lifna/security-core-1125']);
+        $oldFinding = $finding('drupal/metatag', 'Information disclosure', 'medium', '2.1.0', '2.1.1', 'SA-CONTRIB-2026-090');
+        DB::table('security_findings')->where('id', $oldFinding)->update(['status' => 'resolved']);
+        $merged = $this->pilotTask($site, $now, $auditId, $oldFinding, 'resolved', 24 * 9, ['branch' => 'lifna/security-metatag-211', 'pull_request_number' => 39, 'pull_request_url' => 'https://github.com/example/pinfold-pottery/pull/39']);
+
+        $event = fn (?int $taskId, string $type, ?string $status, string $message, int $minutesAgo): bool => DB::table('pilot_events')->insert([
+            'site_id' => $site->id, 'pilot_task_id' => $taskId, 'type' => $type, 'status' => $status, 'message' => $message,
+            'created_at' => $now->copy()->subMinutes($minutesAgo), 'updated_at' => $now->copy()->subMinutes($minutesAgo),
+        ]);
+        $event($merged, 'task_state_changed', 'resolved', 'Update run merged: drupal/metatag 2.1.0 to 2.1.1.', 60 * 24 * 9);
+        $event(null, 'audit_completed', 'findings_detected', 'Nightly audit found 3 advisories.', 60 * 6);
+        foreach ([['planning', 358], ['branch_created', 356], ['update_applied', 350], ['testing', 330], ['ci_pending', 320], ['ready_for_review', 300]] as [$state, $ago]) {
+            $event($review, 'task_state_changed', $state, 'drupal/webform: ' . str_replace('_', ' ', $state) . '.', $ago);
+        }
+        foreach ([['planning', 6], ['branch_created', 5], ['update_applied', 4]] as [$state, $ago]) {
+            $event($running, 'task_state_changed', $state, 'drupal/core: ' . str_replace('_', ' ', $state) . '.', $ago);
+        }
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function pilotTask(Site $site, Carbon $now, int $auditId, int $findingId, string $state, int $hoursAgo, array $extra = []): int
+    {
+        $id = DB::table('pilot_tasks')->insertGetId($extra + [
+            'site_id' => $site->id, 'type' => 'security_update', 'security_finding_id' => $findingId, 'state' => $state, 'provider' => 'github',
+            'repository' => 'example/pinfold-pottery', 'security_audit_id' => $auditId, 'repair_attempts' => 0,
+            'created_at' => $now->copy()->subHours($hoursAgo), 'updated_at' => $now->copy()->subHours($hoursAgo),
+        ]);
+        DB::table('pilot_task_findings')->insert(['pilot_task_id' => $id, 'security_finding_id' => $findingId]);
+
+        return $id;
     }
 
     private function usage(Site $site, Carbon $now): void

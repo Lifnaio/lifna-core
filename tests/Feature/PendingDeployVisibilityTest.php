@@ -146,9 +146,8 @@ test('site overview collapses unprovisioned github branches into a disclosure', 
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('<details data-inactive-branches', false)
-        ->assertSee('2 unprovisioned')
-        ->assertSee('branches')
+        ->assertSee('data-inactive-branches', false)
+        ->assertSee('2 branches on GitHub without an environment')
         ->assertSee('codex/one');
 });
 
