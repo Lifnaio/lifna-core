@@ -20,14 +20,14 @@
 @endphp
 
 <x-app-layout :title="$site->name . ' environments'" :currentSite="$site">
-    <x-page-header title="Environments" :breadcrumbs="[
+    <x-page-header title="Environments" subtitle="Production is the live site. Test and preview environments are copies you can change safely." :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Environments'],
     ]">
-        <x-slot:meta>
-            <span>The live site, and the test and preview copies that branch from it.</span>
-        </x-slot:meta>
+        <x-slot:actions>
+            <x-button icon="lucide:plus" href="#add-environment">Add environment</x-button>
+        </x-slot:actions>
     </x-page-header>
 
     <div data-live-action-slot @class(['mb-5' => $hasActiveAction])>
@@ -36,9 +36,7 @@
         @endif
     </div>
 
-    <div class="space-y-5">
-        @include('sites.partials.environment-tree')
-    </div>
+    @include('sites.partials.environment-tree')
 
     @include('sites.partials.deploy-script')
 </x-app-layout>

@@ -459,18 +459,16 @@ test('site overview renders environments as a parent tree', function (): void {
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('Environment tree')
-        ->assertSee('Production is the root')
-        ->assertSee('2/5 test slots')
-        ->assertSee('PROD')
-        ->assertSee('TEST')
-        ->assertSee('PREVIEW')
+        ->assertSee('data-environment-table', false)
+        ->assertSee('2 of 5 test and preview environments in use.')
+        ->assertSeeInOrder(['Production', 'Test', 'Preview: '])
         ->assertSee('main')
         ->assertSee('develop')
         ->assertSee('feature/tree')
+        ->assertSee('Copied from')
         ->assertSee('Add environment')
-        ->assertSee(route('environments.parent', [$site->slug, 'develop']), false)
-        ->assertSee(route('environments.parent', [$site->slug, 'feature-tree']), false)
+        ->assertSee(route('environments.settings', [$site->slug, 'develop']), false)
+        ->assertSee(route('environments.settings', [$site->slug, 'feature-tree']), false)
         ->assertDontSee('Promote to production')
         ->assertDontSee('Live environment');
 });
@@ -498,9 +496,9 @@ test('site overview shows temporary pilot update environments without consuming 
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('Environment tree')
-        ->assertSee('0/5 test slots')
-        ->assertSee('UPDATE')
+        ->assertSee('data-environment-table', false)
+        ->assertSee('0 of 5 test and preview environments in use.')
+        ->assertSee('Security update copy')
         ->assertSee('security-42')
         ->assertSee('pilot/security/drupal-entity-sa-contrib-2026-113')
         ->assertSee(route('environments.show', [$site->slug, 'security-42']), false);
@@ -543,13 +541,10 @@ test('github site overview renders inactive branches from github', function (): 
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSeeInOrder(['PROD', 'main', 'Inactive', 'develop', 'Inactive', 'feature/search'])
-        ->assertSee('develop')
-        ->assertSee('feature/search')
-        ->assertSee('GitHub branch not provisioned yet.')
-        ->assertDontSee('Inactive GitHub branches')
+        ->assertSeeInOrder(['Production', 'main', 'on GitHub without an environment', 'develop', 'feature/search'])
+        ->assertSee('data-inactive-branches', false)
         ->assertSee('name="branch" value="feature/search"', false)
-        ->assertSee('<select name="source"', false)
+        ->assertSee('name="source"', false)
         ->assertSee(route('environments.create-preview', $site->slug), false);
 
     Http::assertSent(fn ($request): bool => str_starts_with((string) $request->url(), 'https://api.github.com/repos/acme/settle-railway/branches'));
@@ -724,7 +719,7 @@ test('environments is a section of the site and the overview only summarises it'
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('Environment tree')
+        ->assertSee('data-environment-table', false)
         ->assertSee('develop');
 
     $this->actingAs($user)
@@ -733,7 +728,7 @@ test('environments is a section of the site and the overview only summarises it'
         ->assertSee('data-site-environments', false)
         ->assertSee('Production')
         ->assertSee(route('sites.environments', $site->slug), false)
-        ->assertDontSee('Environment tree');
+        ->assertDontSee('data-environment-table', false);
 });
 
 test('the environments page is closed to people outside the site', function (): void {

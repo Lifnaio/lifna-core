@@ -57,9 +57,8 @@ test('the backups section shows the configured retention policy', function (): v
     $this->actingAs($user)
         ->get('/sites/demo/backups')
         ->assertOk()
-        ->assertSee('Daily kept for 11 days')
-        ->assertSee('Weekly kept for 6 weeks')
-        ->assertSee('Monthly kept for 9 months');
+        ->assertSee('data-retention-policy', false)
+        ->assertSeeTextInOrder(['Daily', 'kept for 11 days', 'Weekly', 'kept for 6 weeks', 'Monthly', 'kept for 9 months']);
 });
 
 test('the backups section is closed to people outside the site', function (): void {
