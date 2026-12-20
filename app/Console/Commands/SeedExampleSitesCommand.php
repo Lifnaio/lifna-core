@@ -281,7 +281,7 @@ class SeedExampleSitesCommand extends Command
 
         foreach ([
             ['Error', 'Call to a member function label() on null', 'modules/custom/wishlist/src/WishlistBlock.php', 48, 3, 20, 12],
-            ['GuzzleHttp\\Exception\\ConnectException', 'cURL error 28: Operation timed out', 'modules/contrib/commerce_stripe/src/Plugin/Commerce/PaymentGateway/Stripe.php', 211, 14, 60 * 24 * 6, 60 * 20],
+            [\GuzzleHttp\Exception\ConnectException::class, 'cURL error 28: Operation timed out', 'modules/contrib/commerce_stripe/src/Plugin/Commerce/PaymentGateway/Stripe.php', 211, 14, 60 * 24 * 6, 60 * 20],
         ] as [$type, $message, $file, $line, $times, $firstAgo, $lastAgo]) {
             ErrorIssue::create([
                 'environment_id' => $environment->id, 'fingerprint' => hash('sha256', $message), 'type' => $type, 'message' => $message,
