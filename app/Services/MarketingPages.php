@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Route;
 class MarketingPages
 {
     /** @var array<string, array<int, array{0: string, 1: string}>> group => [[route name, label], ...] */
-    private const GROUPS = [
+    private const array GROUPS = [
         'Drupal hosting' => [
             ['welcome', 'Drupal hosting'],
             ['pricing', 'Drupal hosting pricing'],
@@ -27,7 +27,7 @@ class MarketingPages
         ],
     ];
 
-    private const LEGAL = ['privacy', 'terms', 'dpa', 'cookies', 'subprocessors'];
+    private const array LEGAL = ['privacy', 'terms', 'dpa', 'cookies', 'subprocessors'];
 
     /**
      * Footer groups with resolved links; a route that does not exist yet is left out rather than linked.
@@ -59,11 +59,11 @@ class MarketingPages
      */
     public function sitemapUrls(): array
     {
-        $names = array_merge(...array_map(fn (array $pages) => array_column($pages, 0), array_values(self::GROUPS)));
+        $names = array_merge(...array_map(fn (array $pages): array => array_column($pages, 0), array_values(self::GROUPS)));
 
         return collect([...$names, ...self::LEGAL])
             ->filter(fn (string $name) => Route::has($name))
-            ->map(fn (string $name) => $this->canonical(route($name, [], false)))
+            ->map(fn (string $name): string => $this->canonical(route($name, [], false)))
             ->unique()
             ->values()
             ->all();

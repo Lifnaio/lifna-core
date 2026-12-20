@@ -28,8 +28,8 @@ test('the sitemap lists the marketing pages on the canonical host', function ():
         ->assertOk()
         ->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
 
-    $xml = simplexml_load_string($response->getContent());
-    $locs = collect($xml->url)->map(fn ($url) => (string) $url->loc)->all();
+    $xml = simplexml_load_string((string) $response->getContent());
+    $locs = collect($xml->url)->map(fn ($url): string => (string) $url->loc)->all();
 
     expect($locs)->toContain('https://cloud.lifna.io/')
         ->toContain('https://cloud.lifna.io/pricing')
@@ -45,7 +45,7 @@ test('the hub footer leaves out pages that do not exist yet', function (): void 
 
     expect($urls)->toContain(route('pricing'))
         ->toContain(route('migrate'))
-        ->and($urls->every(fn (string $url) => str_starts_with($url, url('/'))))->toBeTrue();
+        ->and($urls->every(fn (string $url): bool => str_starts_with($url, url('/'))))->toBeTrue();
 });
 
 test('the homepage title leads with Drupal hosting and the price from config', function (): void {
