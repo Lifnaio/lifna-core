@@ -715,3 +715,30 @@ test('the domains page is closed to people who cannot change the site', function
 
     $this->actingAs(User::factory()->create())->get(route('sites.domains', $site->slug))->assertForbidden();
 });
+
+test('environments is a section of the site and the overview only summarises it', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'name' => 'main']);
+    Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'name' => 'develop']);
+
+    $this->actingAs($user)
+        ->get(route('sites.environments', $site->slug))
+        ->assertOk()
+        ->assertSee('Environment tree')
+        ->assertSee('develop');
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('data-site-environments', false)
+        ->assertSee('Live site')
+        ->assertSee(route('sites.environments', $site->slug), false)
+        ->assertDontSee('Environment tree');
+});
+
+test('the environments page is closed to people outside the site', function (): void {
+    $site = Site::factory()->create(['slug' => 'atlas']);
+
+    $this->actingAs(User::factory()->create())->get(route('sites.environments', $site->slug))->assertForbidden();
+});

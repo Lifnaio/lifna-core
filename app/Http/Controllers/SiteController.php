@@ -269,6 +269,38 @@ class SiteController extends Controller
 
         $this->refreshInstallStateIfStale($site);
 
+        $branches = $this->branchesFor($site);
+
+        $this->allowCardCheckoutRedirect($site);
+
+        $user = $this->signedInUser(request());
+
+        return view('sites.show', [
+            'site' => $site,
+            'branches' => $branches,
+            'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
+            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $user),
+            'podHosting' => $user->isAdmin() ? $moves->hostingOverview($site) : null,
+        ]);
+    }
+
+    /** The environment tree: the live site with the test and preview copies that branch from it. */
+    public function environments(string $slug): View
+    {
+        $site = $this->getSiteForUser($slug);
+        $site->load(['environments']);
+        $this->refreshInstallStateIfStale($site);
+
+        return view('sites.environments', ['site' => $site, 'branches' => $this->branchesFor($site)]);
+    }
+
+    /**
+     * Branches a new environment could be made from: GitHub first, then the production checkout.
+     *
+     * @return array<int|string, mixed>
+     */
+    private function branchesFor(Site $site): array
+    {
         $branches = [];
         if ($site->git_provider === 'github') {
             $githubWebhookCheckedAt = $site->github_webhook_checked_at;
@@ -306,17 +338,7 @@ class SiteController extends Controller
             }
         }
 
-        $this->allowCardCheckoutRedirect($site);
-
-        $user = $this->signedInUser(request());
-
-        return view('sites.show', [
-            'site' => $site,
-            'branches' => $branches,
-            'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
-            'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $user),
-            'podHosting' => $user->isAdmin() ? $moves->hostingOverview($site) : null,
-        ]);
+        return $branches;
     }
 
     public function settings(string $slug, EnvVariableOverview $overview)

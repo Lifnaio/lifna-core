@@ -251,6 +251,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::delete('/sites/{slug}', [SiteController::class, 'destroy'])->name('sites.destroy');
 
     // Environments
+    Route::get('/sites/{slug}/environments', [SiteController::class, 'environments'])->name('sites.environments');
     Route::post('/sites/{slug}/environments/develop', [EnvironmentController::class, 'createDevelop'])->name('environments.create-develop');
     Route::post('/sites/{slug}/environments/preview', [EnvironmentController::class, 'createPreview'])->name('environments.create-preview');
     Route::get('/sites/{slug}/environments/{envSlug}/open', [EnvironmentController::class, 'open'])->name('environments.open');
