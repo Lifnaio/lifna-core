@@ -207,6 +207,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::get('/sites/{slug}/radar', [App\Http\Controllers\SiteRadarController::class, 'show'])->name('sites.radar');
+    Route::get('/sites/{slug}/domains', [SiteController::class, 'domains'])->name('sites.domains');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
     Route::post('/sites/{slug}/domains/{domain}/verify', [SiteController::class, 'verifySiteDomain'])->name('sites.domains.verify');

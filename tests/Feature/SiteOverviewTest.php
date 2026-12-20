@@ -267,7 +267,7 @@ test('site overview links domain management to settings', function (): void {
         ->assertSee('Domains')
         ->assertSee('Not configured')
         ->assertSee('Manage')
-        ->assertSee(route('sites.settings', $site->slug) . '#domains', false)
+        ->assertSee(route('sites.domains', $site->slug), false)
         ->assertDontSee('Use a CNAME for www or another subdomain')
         ->assertDontSee('Add domain');
 });
@@ -304,7 +304,7 @@ test('site overview shows configured default domain while dns is pending', funct
         ->assertDontSee('https://james-pittam.lifna.site');
 });
 
-test('site settings explains dns setup before adding a custom domain', function (): void {
+test('the domains page explains dns setup before adding a custom domain', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
@@ -314,7 +314,7 @@ test('site settings explains dns setup before adding a custom domain', function 
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('Domains')
         ->assertSee('Point your DNS here')
@@ -331,7 +331,7 @@ test('site settings explains dns setup before adding a custom domain', function 
         ->assertSee('Add domain');
 });
 
-test('site settings shows pending custom domain dns target', function (): void {
+test('the domains page shows pending custom domain dns target', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
@@ -347,7 +347,7 @@ test('site settings shows pending custom domain dns target', function (): void {
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('www.customer.test')
         ->assertSee('atlas.' . config('lifna.domain'))
@@ -367,34 +367,34 @@ test('site settings groups sections behind an in-page nav without a duplicate st
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('aria-label="Settings sections"', false)
-        ->assertSee('Domains and email')
+        ->assertSee('CDN and email')
         ->assertSee('Build and runtime')
         ->assertSee('Security and access')
         ->assertSee('Runtime and database')
         ->assertSee('Managed by Lifna')
         ->assertDontSee('Current state');
 
-    foreach (['site-details', 'domains', 'cdn', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access'] as $section) {
+    foreach (['site-details', 'cdn', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access'] as $section) {
         expect($response->getContent())
             ->toContain('href="#' . $section . '"')
             ->toContain('id="' . $section . '"');
     }
 });
 
-test('site settings points custom domains at the pod hostname for a site on a pod', function (): void {
+test('the domains page points custom domains at the pod hostname for a site on a pod', function (): void {
     config(['lifna.domain' => 'lifna.io', 'lifna.pod.domain' => 'lifna.site']);
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
     Environment::factory()->for($site)->create(['server_id' => Server::factory()->create()->id]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('atlas.lifna.site')
         ->assertDontSee('atlas.lifna.io');
 });
 
-test('site settings asks for dns on unverified domains and collapses it once all are verified', function (): void {
+test('the domains page asks for dns on unverified domains and collapses it once all are verified', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
     $domain = SiteDomain::factory()->for($site)->create([
@@ -404,7 +404,7 @@ test('site settings asks for dns on unverified domains and collapses it once all
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('1 domain needs DNS')
         ->assertSeeInOrder(['Point your DNS here', 'Host', 'www.customer.test', 'CNAME']);
@@ -412,7 +412,7 @@ test('site settings asks for dns on unverified domains and collapses it once all
     $domain->update(['domain_status' => 'verified', 'verified' => true]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('All verified')
         ->assertSee('All domains already point to Lifna.');
@@ -689,4 +689,29 @@ test('site overview reloads itself when provisioning completes', function (): vo
         ->get(route('sites.show', $active->slug))
         ->assertOk()
         ->assertSee('const reloadWhenProvisioned = false;', false);
+});
+
+test('domains is a section of the site and no longer a settings card', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+    SiteDomain::factory()->for($site)->create(['domain' => 'www.customer.test', 'is_primary' => true, 'domain_status' => 'pending']);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('data-default-address', false)
+        ->assertSee('1 domain is waiting for DNS')
+        ->assertSee('Add domain');
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertDontSee('Point your DNS here')
+        ->assertSee(route('sites.domains', $site->slug), false);
+});
+
+test('the domains page is closed to people who cannot change the site', function (): void {
+    $site = Site::factory()->create(['slug' => 'atlas']);
+
+    $this->actingAs(User::factory()->create())->get(route('sites.domains', $site->slug))->assertForbidden();
 });

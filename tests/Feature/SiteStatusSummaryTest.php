@@ -63,7 +63,7 @@ test('a domain waiting for DNS is named and links to the domain settings', funct
     expect($item['state'])->toBe('1 of 2 connected')
         ->and($item['status'])->toBe('warning')
         ->and($item['note'])->toBe('www.example.com is waiting for its DNS record.')
-        ->and($item['href'])->toBe(route('sites.settings', 'jane') . '#domains');
+        ->and($item['href'])->toBe(route('sites.domains', 'jane'));
 });
 
 test('the site overview shows the site status list', function (): void {

@@ -133,6 +133,6 @@ class SiteStatusSummary
 
         $waiting = $domains->firstWhere('verified', false);
 
-        return $item + ['status' => 'warning', 'note' => $waiting->domain . ' is waiting for its DNS record.', 'href' => route('sites.settings', $site->slug) . '#domains'];
+        return $item + ['status' => 'warning', 'note' => $waiting->domain . ' is waiting for its DNS record.', 'href' => route('sites.domains', $site->slug)];
     }
 }

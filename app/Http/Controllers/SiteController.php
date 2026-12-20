@@ -356,6 +356,15 @@ class SiteController extends Controller
         return back()->with('success', 'Site name saved.');
     }
 
+    public function domains(string $slug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $site->load(['domains', 'primaryDomain']);
+
+        return view('sites.domains', ['site' => $site]);
+    }
+
     public function addDomain(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);

@@ -81,6 +81,14 @@ class AppNavigation
             $items[] = $this->item('tasks', 'Tasks', 'lucide:list-checks', route('sites.tasks.index', $site->slug), ['sites.tasks.*']);
         }
 
+        if ($this->request->user()?->can('update', $site)) {
+            $waitingDomains = $site->domains()->where('domain_status', '!=', 'verified')->count();
+            $items[] = $this->item('domains', 'Domains', 'lucide:globe', route('sites.domains', $site->slug), ['sites.domains'], $waitingDomains, trans_choice(
+                '{1} :count domain is waiting for DNS|[2,*] :count domains are waiting for DNS',
+                $waitingDomains,
+            ));
+        }
+
         $items[] = $this->item('usage', 'Usage', 'lucide:chart-column', route('sites.usage', $site->slug), ['sites.usage']);
         $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.env-vars']);
 

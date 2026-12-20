@@ -571,7 +571,7 @@
                                 <p class="mt-1 text-xs text-fg-muted">{{ $site->isFree() ? 'Available on Live' : 'Not configured' }}</p>
                             @endif
                         </div>
-                        <a href="{{ route('sites.settings', $site->slug) }}#domains"
+                        <a href="{{ route('sites.domains', $site->slug) }}"
                             class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-semibold text-fg-muted hover:bg-accent-soft hover:text-accent-fg">
                             <iconify-icon icon="lucide:globe"></iconify-icon>
                             Manage
