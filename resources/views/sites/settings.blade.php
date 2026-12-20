@@ -301,7 +301,7 @@
                             <span class="min-w-0">
                                 <span class="block font-medium break-words">{{ $emailStatus['title'] }}</span>
                                 @if ($emailStatus['detail'])
-                                    <span class="mt-0.5 block text-xs opacity-80">{{ $emailStatus['detail'] }}</span>
+                                    <span class="mt-0.5 block text-xs">{{ $emailStatus['detail'] }}</span>
                                 @endif
                             </span>
                         </div>

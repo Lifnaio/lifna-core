@@ -44,7 +44,7 @@
                 {{ count($jsLockfiles) }} {{ Str::plural('lockfile', count($jsLockfiles)) }}.
             </div>
         @else
-            <div class="-mx-5 overflow-x-auto">
+            <div class="-mx-5 overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
                 <table class="w-full min-w-[760px] text-left text-sm">
                     <thead class="border-y border-line bg-subtle/60 text-xs uppercase tracking-wide text-fg-muted">
                         <tr>
@@ -127,7 +127,7 @@
         @if ($runtimes->isEmpty())
             <p class="text-sm text-fg-muted">No running environments to check.</p>
         @else
-            <div class="-mx-5 overflow-x-auto">
+            <div class="-mx-5 overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
                 <table class="w-full min-w-[720px] text-left text-sm">
                     <thead class="border-y border-line bg-subtle/60 text-xs uppercase tracking-wide text-fg-muted">
                         <tr>

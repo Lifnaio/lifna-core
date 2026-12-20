@@ -76,7 +76,7 @@
             <p class="text-base font-semibold {{ $style['title'] }}">{{ $status['title'] }}</p>
             <p class="mt-0.5 text-sm {{ $style['text'] }}">{{ $status['detail'] }}</p>
             @if ($latestAudit)
-                <p class="mt-2 text-xs {{ $style['text'] }} opacity-80">
+                <p class="mt-2 text-xs {{ $style['text'] }}">
                     Last audit {{ $latestAudit->completed_at?->diffForHumans() }}:
                     @if ($latestAudit->status === 'failed')
                         failed.
@@ -293,7 +293,7 @@
                                 </div>
                             </li>
                         @empty
-                            <p class="text-sm text-fg-muted">No security update activity yet.</p>
+                            <li class="text-sm text-fg-muted">No security update activity yet.</li>
                         @endforelse
                     </ol>
                 </x-card>

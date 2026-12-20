@@ -142,7 +142,7 @@
                     class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono focus:border-accent focus:ring-accent">
                 <span class="block text-xs text-fg-muted mt-1">
                     <a href="{{ \App\Enums\IntegrationProvider::NewRelic->docsUrl() }}" target="_blank" rel="noopener"
-                        class="font-medium text-accent-fg hover:text-accent-fg">Where to find it</a></span>
+                        class="inline-block py-1 font-medium text-accent-fg hover:underline">Where to find it</a></span>
             </label>
             @if ($errors->has('secret') && !old('region'))
                 <p class="text-xs text-danger-fg">{{ $errors->first('secret') }}</p>

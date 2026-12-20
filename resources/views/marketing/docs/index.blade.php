@@ -25,7 +25,7 @@
                     <span class="h-2.5 w-2.5 rounded-full bg-danger"></span>
                     <span class="h-2.5 w-2.5 rounded-full bg-warning"></span>
                     <span class="h-2.5 w-2.5 rounded-full bg-success"></span>
-                    <span class="ml-2">lifna deploy</span>
+                    <span class="ml-2 text-slate-300">lifna deploy</span>
                 </div>
                 <pre class="whitespace-pre-wrap leading-7"><code>$ lifna create site drupal-cms
 ✓ Production environment created
