@@ -2,21 +2,17 @@
 
 use App\Models\User;
 
-test('the migration guide separates what works today from what is planned', function (): void {
+test('the migration guide lists only steps that work today', function (): void {
     $response = $this->actingAs(User::factory()->create())
         ->get(route('sites.migrate'))
         ->assertOk()
         ->assertSee('Move a site to Lifna')
-        ->assertSee('Available now')
-        ->assertSee('Coming later')
         ->assertSee('ddev push lifna')
+        ->assertDontSee('Coming later')
+        ->assertDontSee('planned')
         ->assertSee(e(route('sites.create', ['starter' => 'github'])), false);
 
-    $html = (string) $response->getContent();
-
-    // A planned step never offers an action.
-    expect(substr_count($html, 'data-migration-step="now"'))->toBe(5)
-        ->and(substr_count($html, 'data-migration-step="later"'))->toBe(4);
+    expect(substr_count((string) $response->getContent(), 'data-migration-step'))->toBe(6);
 });
 
 test('the migration guide needs a signed-in person', function (): void {

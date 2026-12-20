@@ -4,7 +4,7 @@
     $deployTone = ['danger' => 'text-danger-fg', 'running' => 'text-info-fg'][$card['deploy']['tone']] ?? 'text-fg-muted';
     $needCount = count($card['needs']);
 @endphp
-<article aria-labelledby="site-card-{{ $site->id }}" data-site-card
+<article aria-labelledby="site-card-{{ $site->id }}" data-site-card="{{ $site->slug }}" data-site-hosting="{{ strtolower($card['hosting']) }}"
     class="relative flex min-w-0 flex-col rounded-card border border-line bg-surface shadow-surface transition-colors hover:border-line-strong focus-within:border-line-strong">
     <div class="flex items-start gap-3 p-4">
         <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-control bg-subtle text-xs font-semibold text-fg-muted"

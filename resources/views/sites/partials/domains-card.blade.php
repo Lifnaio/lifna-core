@@ -46,7 +46,7 @@
                                     ['none' => 'neutral', 'pending' => 'warning', 'active' => 'success', 'failed' => 'danger'][$domain->ssl_status] ??
                                     'neutral';
                             @endphp
-                            <div class="bg-surface p-4">
+                            <div class="bg-surface p-4" data-domain-row="{{ $domain->domain }}">
                                 <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                                     <div class="min-w-0 space-y-2">
                                         <div class="flex flex-wrap items-center gap-1.5">

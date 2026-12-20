@@ -1,0 +1,421 @@
+/* global process, console, document, URL */
+// Browser journeys for the Lifna Cloud interface.
+//
+//   npm install --no-save playwright && npx playwright install chromium
+//   BASE_URL=http://127.0.0.1:8000 node tests/browser/journeys.mjs
+//
+// Read-only by default. JOURNEY_WRITES=1 also adds and removes a domain and a
+// variable, takes a backup and creates a site, so only set it against a
+// disposable install running LIFNA_PROVISIONING_DRIVER=mock.
+
+import { chromium } from 'playwright';
+
+const base = (process.env.BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+const email = process.env.JOURNEY_EMAIL || 'demo@example.com';
+const password = process.env.JOURNEY_PASSWORD || 'password';
+const writes = process.env.JOURNEY_WRITES === '1';
+const shared = process.env.JOURNEY_SHARED_SITE || '';
+const dedicated = process.env.JOURNEY_DEDICATED_SITE || '';
+const only = process.env.JOURNEY_ONLY || '';
+
+const results = [];
+const assert = (condition, message) => {
+    if (!condition) {
+        throw new Error(message);
+    }
+};
+
+// Thrown when the install cannot reach the step at all, for example no payment method on the account.
+class Blocked extends Error {}
+
+async function journey(name, fn, { needsWrites = false, needs = true } = {}) {
+    if (only && !name.toLowerCase().includes(only.toLowerCase())) {
+        return;
+    }
+    if ((needsWrites && !writes) || !needs) {
+        results.push({ name, status: 'skipped' });
+        console.log(`SKIP  ${name}${needsWrites && !writes ? ': changes data, set JOURNEY_WRITES=1' : ''}`);
+        return;
+    }
+    try {
+        await fn();
+        results.push({ name, status: 'passed' });
+        console.log(`PASS  ${name}`);
+    } catch (error) {
+        if (error instanceof Blocked) {
+            results.push({ name, status: 'skipped' });
+            console.log(`SKIP  ${name}: ${error.message}`);
+
+            return;
+        }
+        results.push({ name, status: 'failed', error: String(error.message || error).split('\n')[0] });
+        console.log(`FAIL  ${name}: ${String(error.message || error).split('\n')[0]}`);
+    }
+}
+
+const browser = await chromium.launch();
+
+async function newPage(viewport = { width: 1440, height: 900 }, storageState = undefined) {
+    const context = await browser.newContext({ viewport, storageState });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    page.on('response', (response) => {
+        if (response.status() >= 500 && response.url().startsWith(base)) {
+            errors.push(`${response.status()} ${response.url()}`);
+        }
+    });
+
+    return { context, page, errors };
+}
+
+async function signIn(page) {
+    await page.goto(`${base}/login`);
+    await page.fill('input[name=email]', email);
+    await page.fill('input[name=password]', password);
+    await Promise.all([page.waitForURL((url) => !url.pathname.startsWith('/login')), page.click('button[type=submit]')]);
+}
+
+const go = async (page, path) => {
+    const response = await page.goto(`${base}${path}`);
+    assert(response && response.status() < 400, `${path} answered ${response?.status()}`);
+
+    return response;
+};
+
+const submit = (page, selector) => Promise.all([page.waitForLoadState('load'), page.waitForNavigation(), page.click(selector)]);
+
+// ---------------------------------------------------------------- signed out
+
+{
+    const { context, page } = await newPage();
+
+    await journey('Signed-out visitors are sent to sign in', async () => {
+        await page.goto(`${base}/sites`);
+        assert(new URL(page.url()).pathname === '/login', `landed on ${page.url()}`);
+    });
+
+    await journey('A wrong password is refused with a message', async () => {
+        await page.goto(`${base}/login`);
+        await page.fill('input[name=email]', email);
+        await page.fill('input[name=password]', 'not-the-password');
+        await submit(page, 'button[type=submit]');
+        assert(new URL(page.url()).pathname === '/login', 'left the sign-in page');
+        assert(await page.locator('[role=alert], .text-danger-fg').count() > 0, 'no error shown');
+    });
+
+    await journey('Registration asks for an email and confirms it was sent', async () => {
+        await page.goto(`${base}/register`);
+        await page.fill('input[name=name]', 'Journey Tester');
+        await page.fill('input[name=email]', `journey-${Date.now()}@example.com`);
+        for (const box of await page.locator('form input[type=checkbox][required]').all()) {
+            await box.check();
+        }
+        await submit(page, 'form button[type=submit]');
+        assert(new URL(page.url()).pathname === '/register/sent', `landed on ${page.url()}`);
+    }, { needsWrites: true });
+
+    await journey('Sign-in and documentation follow the dark theme', async () => {
+        const dark = await browser.newContext({ colorScheme: 'dark' });
+        const darkPage = await dark.newPage();
+        for (const path of ['/login', '/docs']) {
+            await darkPage.goto(`${base}${path}`);
+            const theme = await darkPage.evaluate(() => document.documentElement.dataset.theme);
+            assert(theme === 'dark', `${path} rendered ${theme}`);
+        }
+        await dark.close();
+    });
+
+    await context.close();
+}
+
+// ----------------------------------------------------------------- signed in
+
+const { context, page, errors } = await newPage();
+await signIn(page);
+
+// One sign-in for the whole run, so the sign-in rate limit is never the thing under test.
+const session = await context.storageState();
+
+await page.goto(`${base}/sites`);
+const sites = await page.locator('[data-site-card]').evaluateAll((cards) => cards.map((card) => ({
+    slug: card.dataset.siteCard,
+    hosting: card.dataset.siteHosting || '',
+})));
+
+await journey('Signing in lands inside the app with the header', async () => {
+    assert(await page.locator('header').first().isVisible(), 'no header');
+    assert(await page.locator('#account-menu-button').isVisible(), 'no account menu');
+});
+
+await journey('Sites list shows a card per site and opens one', async () => {
+    await go(page, '/sites');
+    assert(await page.locator('[data-site-card]').count() > 0, 'no site cards');
+    await Promise.all([page.waitForNavigation(), page.locator('[data-site-card] a').first().click()]);
+    assert(/^\/sites\/[^/]+$/.test(new URL(page.url()).pathname), `landed on ${page.url()}`);
+});
+
+const sharedSlug = () => shared || sites.find((site) => site.hosting === 'shared')?.slug || sites[0]?.slug;
+const dedicatedSlug = () => dedicated || sites.find((site) => site.hosting === 'dedicated')?.slug;
+
+await journey('Sites list searches, filters, sorts and clears', async () => {
+    await go(page, '/sites');
+    const total = await page.locator('[data-site-card]').count();
+    const form = page.locator('[data-site-filters]');
+    await form.locator('[name=q]').fill('zzz-no-such-site');
+    await Promise.all([page.waitForNavigation(), form.locator('[name=q]').press('Enter')]);
+    assert(await page.locator('[data-site-no-matches]').isVisible(), 'no empty-result message');
+    await Promise.all([page.waitForNavigation(), page.locator('[data-site-no-matches] a').click()]);
+    assert(await page.locator('[data-site-card]').count() === total, 'clearing did not restore the list');
+    await page.locator('[data-site-filters] [name=sort]').selectOption('name');
+    await Promise.all([page.waitForURL(/sort=name/), page.click('[data-site-filters] button[type=submit]')]);
+    const names = await page.locator('[data-site-card] h3 a').allTextContents();
+    const tidy = names.map((name) => name.trim().toLowerCase());
+    assert(JSON.stringify(tidy) === JSON.stringify([...tidy].sort((a, b) => a.localeCompare(b))), `not sorted by name: ${tidy.join(', ')}`);
+    await page.locator('[data-site-filters] [name=show]').selectOption('dedicated');
+    await Promise.all([page.waitForURL(/show=dedicated/), page.click('[data-site-filters] button[type=submit]')]);
+    const hostings = await page.locator('[data-site-card]').evaluateAll((cards) => cards.map((card) => card.dataset.siteHosting));
+    assert(hostings.every((hosting) => hosting === 'dedicated'), 'the dedicated filter let a shared site through');
+});
+
+await journey('Migration guide leads to the new site form with a repository chosen', async () => {
+    await go(page, '/sites');
+    await Promise.all([page.waitForNavigation(), page.click('a:has-text("Move a site here")')]);
+    assert(await page.locator('[data-migration-step]').count() > 0, 'no steps');
+    await Promise.all([page.waitForNavigation(), page.locator('[data-migration-step] a[href*="/sites/create"]').first().click()]);
+    assert(new URL(page.url()).searchParams.get('starter') === 'github', 'repository option not carried');
+    assert(await page.locator('[data-starter-option="github"] input:checked, [data-starter-option="github"][aria-checked="true"], input[value="github"]:checked').count() > 0, 'repository option not selected');
+});
+
+await journey('Every site section opens and marks itself current', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}`);
+    const links = await page.locator('#site-nav a[data-nav-item]').evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+    assert(links.length >= 6, `only ${links.length} sections in the site navigation`);
+    for (const href of links) {
+        const response = await page.goto(href);
+        assert(response.status() === 200, `${href} answered ${response.status()}`);
+        assert(await page.locator('#site-nav a[aria-current="page"]').count() === 1, `${href} does not mark one current section`);
+        assert(await page.locator('h1').count() === 1, `${href} has ${await page.locator('h1').count()} h1 headings`);
+    }
+});
+
+await journey('Chosen environment carries from Deployments to Backups', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/deployments`);
+    const options = await page.locator('select[name=env] option').evaluateAll((items) => items.map((item) => item.value).filter(Boolean));
+    assert(options.length > 0, 'no environments to choose');
+    const pick = options[options.length - 1];
+    await page.locator('select[name=env]').selectOption(pick);
+    await page.waitForURL(new RegExp(`env=${pick}`));
+    await Promise.all([page.waitForNavigation(), page.locator('#site-nav a[data-nav-item]:has-text("Backups")').click()]);
+    assert(new URL(page.url()).searchParams.get('env') === pick, 'environment not carried to Backups');
+    assert(await page.locator('select[name=env]').inputValue() === pick, 'Backups shows a different environment');
+});
+
+await journey('Deployment log opens and can be downloaded', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/deployments`);
+    const link = page.locator('a:has-text("View log")').first();
+    assert(await link.count() > 0, 'no deployment with a log');
+    await Promise.all([page.waitForNavigation(), link.click()]);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('a:has-text("Download")')]);
+    assert(download.suggestedFilename().endsWith('.txt') || download.suggestedFilename().endsWith('.log'), `unexpected file ${download.suggestedFilename()}`);
+});
+
+await journey('Restore asks for confirmation and can be cancelled', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/backups`);
+    const open = page.locator('button:has-text("Restore")').first();
+    assert(await open.count() > 0, 'no backup to restore');
+    await open.click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.waitFor();
+    await dialog.locator('button:has-text("Cancel")').click();
+    assert(await page.locator('dialog[open]').count() === 0, 'dialog stayed open');
+    assert(new URL(page.url()).pathname.endsWith('/backups'), 'left the backups page');
+});
+
+await journey('Add and remove a custom domain', async () => {
+    const slug = sharedSlug();
+    const domain = `journey-${Date.now()}.example.org`;
+    await go(page, `/sites/${slug}/domains`);
+    await page.fill('input[name=custom_domain]', domain);
+    await submit(page, 'button:has-text("Add domain")');
+    if ((await page.locator('main').innerText()).includes('add a payment method')) {
+        throw new Blocked('the account has no payment method, and the app asked for one as it should');
+    }
+    const row = page.locator(`[data-domain-row="${domain}"]`);
+    assert(await row.count() === 1, 'the new domain is not listed');
+    page.once('dialog', (dialog) => dialog.accept());
+    await row.locator('button:has-text("Remove")').click();
+    const confirm = page.locator('dialog[open] button:has-text("Remove"), dialog[open] button[type=submit]');
+    if (await confirm.count() > 0) {
+        await confirm.first().click();
+    }
+    await page.waitForLoadState('load');
+    await go(page, `/sites/${slug}/domains`);
+    assert(await page.locator(`text=${domain}`).count() === 0, 'the domain is still listed after removal');
+}, { needsWrites: true });
+
+await journey('Add and remove a variable', async () => {
+    const slug = sharedSlug();
+    const key = `JOURNEY_${Date.now()}`;
+    const area = () => page.locator('textarea[name=env_text]');
+    const save = () => Promise.all([page.waitForNavigation(), area().locator('xpath=ancestor::form').locator('button[type=submit]').click()]);
+    await go(page, `/sites/${slug}/env-vars`);
+    await area().fill(`${key}=hello\n`);
+    await save();
+    await go(page, `/sites/${slug}/env-vars`);
+    assert((await page.locator('main').innerText()).includes(`${key}=`), 'the variable was not saved');
+    assert(!(await page.locator('main').innerText()).includes(`${key}=hello`), 'the value is shown without being revealed');
+    await page.click('button:has-text("Reveal and edit")');
+    await page.waitForFunction((name) => document.querySelector('textarea[name=env_text]').value.includes(`${name}=hello`), key);
+    const revealed = await area().inputValue();
+    await area().fill(revealed.split('\n').filter((line) => !line.startsWith(`${key}=`)).join('\n'));
+    await save();
+    await go(page, `/sites/${slug}/env-vars`);
+    assert(!(await page.locator('main').innerText()).includes(`${key}=`), 'the variable was not removed');
+}, { needsWrites: true });
+
+await journey('Take a backup of the live site', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/backups`);
+    const before = await page.locator('form[action*="/restore"]').count();
+    await submit(page, 'button:has-text("Back up now")');
+    await go(page, `/sites/${slug}/backups`);
+    const after = await page.locator('form[action*="/restore"]').count();
+    assert(after >= before, 'backups went missing');
+    assert(await page.locator('[role=status], [role=alert], [data-backup-row]').count() > 0 || after > before, 'no sign the backup started');
+}, { needsWrites: true });
+
+await journey('Create a new site from a starter', async () => {
+    await go(page, '/sites/create');
+    await page.locator('[data-starter-option]:not([data-starter-option="github"])').first().click();
+    await page.fill('#name', `Journey ${Date.now()}`);
+    await Promise.all([page.waitForNavigation({ timeout: 90000 }), page.click('button:has-text("Create site")')]);
+    assert(/^\/sites\/journey-/.test(new URL(page.url()).pathname), `landed on ${page.url()}`);
+    assert(await page.locator('h1').count() === 1, 'no page heading on the new site');
+}, { needsWrites: true });
+
+await journey('Dedicated site names its server and the server page lists the site', async () => {
+    const slug = dedicatedSlug();
+    await go(page, `/sites/${slug}`);
+    const hosting = page.locator('[data-site-hosting]');
+    assert((await hosting.textContent()).toLowerCase().includes('dedicated'), 'hosting card does not say dedicated');
+    await go(page, '/servers');
+    await Promise.all([page.waitForNavigation(), page.locator(`[data-server-row] a, a[href*="/servers/"]`).filter({ hasNot: page.locator('iconify-icon[icon="lucide:plus"]') }).and(page.locator('a:not([href$="/create"]):not([href*="/size"])')).first().click()]);
+    for (const part of ['data-server-health', 'data-server-capacity', 'data-server-sites']) {
+        assert(await page.locator(`[${part}]`).count() === 1, `server page is missing ${part}`);
+    }
+    assert(await page.locator(`[data-server-sites] a[href$="/sites/${slug}"]`).count() > 0, 'the site is not listed on its server');
+}, { needs: Boolean(dedicatedSlug()) });
+
+await journey('Shared site says it is on shared hosting without server detail', async () => {
+    await go(page, `/sites/${sharedSlug()}`);
+    const text = (await page.locator('[data-site-hosting]').textContent()).toLowerCase();
+    assert(text.includes('shared'), 'hosting card does not say shared');
+    assert(await page.locator('[data-site-hosting] a[href*="/servers/"]').count() === 0, 'shared site links to a server');
+});
+
+await journey('Workspace pages open: servers, usage and billing, members, account, support', async () => {
+    for (const path of ['/servers', '/workspace/usage', '/workspace/members', '/account', '/support', '/dashboard']) {
+        await go(page, path);
+        assert(await page.locator('h1').count() === 1, `${path} has ${await page.locator('h1').count()} h1 headings`);
+    }
+});
+
+await journey('Search opens from the keyboard, finds a page and closes on Escape', async () => {
+    await go(page, '/sites');
+    await page.keyboard.press('Control+k');
+    const palette = page.locator('dialog[data-lifna-command][open]');
+    await palette.waitFor();
+    await page.keyboard.type('Servers');
+    await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+    assert(new URL(page.url()).pathname === '/servers', `search went to ${page.url()}`);
+    await page.keyboard.press('Control+k');
+    await palette.waitFor();
+    await page.keyboard.press('Escape');
+    assert(await page.locator('dialog[data-lifna-command][open]').count() === 0, 'search stayed open');
+});
+
+await journey('Theme choice applies and survives a reload', async () => {
+    await go(page, '/sites');
+    await page.click('#account-menu-button');
+    await page.click('[data-theme-choice="dark"]');
+    assert(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'dark not applied');
+    await page.reload();
+    assert(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'dark lost on reload');
+    await page.click('#account-menu-button');
+    await page.click('[data-theme-choice="light"]');
+    assert(await page.evaluate(() => document.documentElement.dataset.theme) === 'light', 'light not applied');
+    await page.click('[data-theme-choice="system"]');
+    assert(await page.locator('[data-theme-choice="system"]').getAttribute('aria-pressed') === 'true', 'system not selected');
+});
+
+await journey('Keyboard: first Tab reaches a skip link that moves to the content', async () => {
+    await go(page, '/sites');
+    await page.keyboard.press('Tab');
+    const first = await page.evaluate(() => ({ text: document.activeElement?.textContent?.trim(), href: document.activeElement?.getAttribute('href') }));
+    assert(/skip/i.test(first.text || ''), `first focus is "${first.text}"`);
+    assert(first.href?.startsWith('#') && await page.locator(first.href).count() === 1, 'skip link has no target');
+});
+
+await context.close();
+
+// --------------------------------------------------------------------- phone
+
+{
+    const { context: phone, page: small } = await newPage({ width: 390, height: 800 }, session);
+
+    await journey('Phone: no page scrolls sideways', async () => {
+        const slug = sharedSlug();
+        for (const path of ['/sites', '/servers', `/sites/${slug}`, `/sites/${slug}/deployments`, `/sites/${slug}/backups`, `/sites/${slug}/domains`, `/sites/${slug}/env-vars`]) {
+            await go(small, path);
+            const overflow = await small.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+            assert(overflow <= 1, `${path} overflows by ${overflow}px`);
+        }
+    });
+
+    await journey('Phone: section drawer opens, closes on Escape and returns focus', async () => {
+        await go(small, `/sites/${sharedSlug()}/deployments`);
+        const button = small.locator('button[aria-controls="site-nav"]');
+        await button.click();
+        assert(await button.getAttribute('aria-expanded') === 'true', 'drawer did not open');
+        await small.keyboard.press('Escape');
+        await small.waitForTimeout(350);
+        assert(await button.getAttribute('aria-expanded') === 'false', 'drawer did not close');
+        assert(await button.evaluate((element) => element === document.activeElement), 'focus did not return to the button');
+    });
+
+    await journey('Phone: switching site keeps the section', async () => {
+        const from = sharedSlug();
+        const to = sites.find((site) => site.slug !== from)?.slug;
+        assert(to, 'needs two sites');
+        await go(small, `/sites/${from}/deployments`);
+        await small.click('#site-switcher-bar-button');
+        await Promise.all([small.waitForNavigation(), small.locator(`#site-switcher-bar-menu a[href*="/sites/${to}"]`).first().click()]);
+        assert(new URL(small.url()).pathname === `/sites/${to}/deployments`, `landed on ${small.url()}`);
+    });
+
+    await journey('Signing out returns to the public site and locks the app', async () => {
+        await go(small, '/sites');
+        await small.click('#account-menu-button');
+        await Promise.all([small.waitForNavigation(), small.click('[data-submit-form="sign-out"]')]);
+        await small.goto(`${base}/sites`);
+        assert(new URL(small.url()).pathname === '/login', 'still signed in');
+    });
+
+    await phone.close();
+}
+
+await browser.close();
+
+const failed = results.filter((result) => result.status === 'failed');
+const count = (status) => results.filter((result) => result.status === status).length;
+console.log(`\n${count('passed')} passed, ${failed.length} failed, ${count('skipped')} skipped`);
+if (errors.length > 0) {
+    console.log(`Server or script errors seen while signed in:\n  ${[...new Set(errors)].join('\n  ')}`);
+}
+process.exit(failed.length > 0 || errors.length > 0 ? 1 : 0);

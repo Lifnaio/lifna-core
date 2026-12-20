@@ -102,29 +102,31 @@ test('the sites list card opens the site and keeps its actions reachable', funct
 
 test('the sites list can be searched, filtered and sorted', function (): void {
     $user = User::factory()->create();
-    Site::factory()->for($user)->create(['name' => 'Zebra Crossing', 'slug' => 'zebra', 'status' => 'active', 'hosting' => 'shared']);
-    Site::factory()->for($user)->create(['name' => 'Apple Orchard', 'slug' => 'apple', 'status' => 'failed', 'hosting' => 'shared']);
-    Site::factory()->for($user)->create(['name' => 'Mango Grove', 'slug' => 'mango', 'status' => 'active', 'hosting' => 'dedicated']);
+    $zebra = Site::factory()->for($user)->create(['name' => 'Zebra Crossing', 'slug' => 'zebra', 'status' => 'active', 'hosting' => 'shared']);
+    $apple = Site::factory()->for($user)->create(['name' => 'Apple Orchard', 'slug' => 'apple', 'status' => 'failed', 'hosting' => 'shared']);
+    $mango = Site::factory()->for($user)->create(['name' => 'Mango Grove', 'slug' => 'mango', 'status' => 'active', 'hosting' => 'dedicated']);
+    // The header switcher lists every site, so look for the cards themselves.
+    $card = fn (Site $site): string => 'id="site-card-'.$site->id.'"';
 
     $this->actingAs($user)->get(route('sites.index', ['q' => 'zeb']))
         ->assertOk()
         ->assertSee('data-site-filters', false)
-        ->assertSee('Zebra Crossing')
-        ->assertDontSee('Apple Orchard');
+        ->assertSee($card($zebra), false)
+        ->assertDontSee($card($apple), false);
 
     $this->actingAs($user)->get(route('sites.index', ['show' => 'attention']))
         ->assertOk()
-        ->assertSee('Apple Orchard')
-        ->assertDontSee('Zebra Crossing');
+        ->assertSee($card($apple), false)
+        ->assertDontSee($card($zebra), false);
 
     $this->actingAs($user)->get(route('sites.index', ['show' => 'dedicated']))
         ->assertOk()
-        ->assertSee('Mango Grove')
-        ->assertDontSee('Zebra Crossing');
+        ->assertSee($card($mango), false)
+        ->assertDontSee($card($zebra), false);
 
     $this->actingAs($user)->get(route('sites.index', ['sort' => 'name']))
         ->assertOk()
-        ->assertSeeInOrder(['Apple Orchard', 'Mango Grove', 'Zebra Crossing']);
+        ->assertSeeInOrder([$card($apple), $card($mango), $card($zebra)], false);
 
     $this->actingAs($user)->get(route('sites.index', ['q' => 'nothing-like-this']))
         ->assertOk()
