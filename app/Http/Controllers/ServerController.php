@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Environment;
 use App\Models\Server;
+use App\Models\ServerUsageSample;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Billing\FeeTerms;
@@ -26,9 +27,35 @@ class ServerController extends Controller
     public function index(Request $request): View
     {
         $user = $this->user($request);
+        $servers = Server::ownedBy($user)->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get();
+        $serverIds = $servers->pluck('id');
+
+        $siteCounts = Environment::query()
+            ->whereIn('server_id', $serverIds)
+            ->where('type', '!=', 'update')
+            ->selectRaw('server_id, count(distinct site_id) as sites')
+            ->groupBy('server_id')
+            ->pluck('sites', 'server_id');
+
+        $latestCpu = ServerUsageSample::query()
+            ->whereIn('server_id', $serverIds)
+            ->where('recorded_at', '>=', now()->subHour())
+            ->orderBy('recorded_at')
+            ->get()
+            ->keyBy('server_id')
+            ->map(fn (ServerUsageSample $sample): int => $sample->cpu_percent);
+
+        $agencyId = $user->ownedAgency?->id;
+        $sharedSites = Site::query()
+            ->where(fn ($q) => $q->where('user_id', $user->id)->when($agencyId !== null, fn ($inner) => $inner->orWhere('agency_id', $agencyId)))
+            ->where('hosting', '!=', 'dedicated')
+            ->count();
 
         return view('servers.index', [
-            'servers' => Server::ownedBy($user)->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get(),
+            'servers' => $servers,
+            'siteCounts' => $siteCounts,
+            'latestCpu' => $latestCpu,
+            'sharedSites' => $sharedSites,
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
         ]);
     }
@@ -93,7 +120,7 @@ class ServerController extends Controller
     }
 
     /** One server: how it is doing, how full it is, then the sites and environments it runs. */
-    public function show(Request $request, Server $server): View
+    public function show(Request $request, Server $server, ServerUsageService $usage): View
     {
         abort_unless($server->isOwnedBy($this->user($request)) && ! $server->isRevoked(), 404);
 
@@ -117,6 +144,8 @@ class ServerController extends Controller
                 'Memory' => $server->usagePercent('memory'),
                 'Disk' => $server->usagePercent('disk'),
             ], fn (?int $percent): bool => $percent !== null),
+            'usage' => $usage->summary($server),
+            'pressure' => $usage->pressure($server),
         ]);
     }
 

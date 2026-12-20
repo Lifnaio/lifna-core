@@ -1,105 +1,217 @@
 @php
     $ordered = $server->isAwaitingApproval();
-    $typeLabels = ['production' => 'Live site', 'development' => 'Test', 'preview' => 'Preview'];
+    $typeLabels = ['production' => 'Production', 'development' => 'Test', 'preview' => 'Preview'];
+    $where = $server->provider === 'manual' ? ($server->agency_id ? 'Agency server' : 'Connected by you') : $server->providerLabel();
+    $placeLabel = implode(' · ', array_filter([$where, $server->provider_location]));
+    $gb = fn($bytes) => is_numeric($bytes) ? (int) round((float) $bytes / 1024 ** 3) . ' GB' : null;
+    $cores = $server->capacity['cpu_cores'] ?? null;
+    $specLabel = implode(
+        ' · ',
+        array_filter([
+            $server->provider_server_type,
+            is_numeric($cores) ? (int) $cores . ' vCPU' : null,
+            $gb($server->capacity['memory_bytes'] ?? null),
+            $gb($server->capacity['disk_bytes'] ?? null),
+        ]),
+    );
+    $costLabel = $server->monthly_price_pence ? '£' . number_format($server->monthly_price_pence / 100, 2) . ' / month' : null;
+
+    $allEnvironments = $sites->flatten(1);
+    $running = $allEnvironments->where('status', 'active')->count();
+    $failing = $allEnvironments->where('status', 'failed')->count();
+    $siteCount = $sites->count();
+
+    $serverItem = [
+        'name' => 'Server',
+        'icon' => 'lucide:server',
+        'status' => $ordered
+            ? 'pending'
+            : match ($server->statusTone()) {
+                'success' => 'success',
+                'warning' => 'warning',
+                'danger' => 'danger',
+                default => 'pending',
+            },
+        'state' => $ordered ? 'Order received' : $server->statusLabel(),
+        'detail' => $ordered
+            ? 'Lifna is confirming your order'
+            : ($server->last_heartbeat_at
+                ? 'seen ' . $server->last_heartbeat_at->diffForHumans()
+                : 'not seen yet'),
+    ];
+    $sitesItem = [
+        'name' => 'Sites',
+        'icon' => 'lucide:globe',
+        'status' => $failing > 0 ? 'danger' : ($siteCount === 0 ? 'neutral' : 'success'),
+        'state' => $failing > 0 ? $failing . ' failed' : ($siteCount === 0 ? 'None yet' : $running . ' running'),
+    ];
+    if ($failing > 0) {
+        $sitesItem['note'] = 'An environment on this server failed to start. Open it below to see why.';
+    }
+    $capacityItem = ['name' => 'Capacity', 'icon' => 'lucide:gauge'];
+    if ($usage === null && $meters === []) {
+        $capacityItem += ['status' => 'unknown', 'state' => 'Not reported yet'];
+    } elseif ($pressure !== null) {
+        $capacityItem += ['status' => 'warning', 'state' => 'Getting full', 'note' => ucfirst($pressure) . '.'];
+        if ($server->canResize()) {
+            $capacityItem['href'] = route('servers.size', $server);
+        }
+    } else {
+        $capacityItem += ['status' => 'success', 'state' => 'Fits its size', 'detail' => 'last 24 hours'];
+    }
+    $updatesItem = $server->reboot_required
+        ? [
+            'name' => 'Updates',
+            'icon' => 'lucide:refresh-cw',
+            'status' => 'warning',
+            'state' => 'Restart needed',
+            'note' => 'Updates on this server only take effect after a restart. Sites stay online until then.',
+        ]
+        : ['name' => 'Updates', 'icon' => 'lucide:refresh-cw', 'status' => 'success', 'state' => 'No restart needed'];
+    $healthItems = [$serverItem, $sitesItem, $capacityItem, $updatesItem];
+
+    $capacityStats = [];
+    if ($usage !== null) {
+        $capacityStats[] = [
+            'label' => 'CPU, average',
+            'value' => $usage['cpu_avg'] . '%',
+            'hint' => 'peak ' . $usage['cpu_p95'] . '%' . (is_numeric($cores) ? ' on ' . (int) $cores . ' cores' : ''),
+        ];
+        $capacityStats[] = ['label' => 'Memory, average', 'value' => $usage['memory_avg'] . '%', 'hint' => 'peak ' . $usage['memory_p95'] . '%'];
+    }
+    if (isset($meters['Memory']) && $usage === null) {
+        $capacityStats[] = ['label' => 'Memory', 'value' => $meters['Memory'] . '%', 'hint' => 'at the last check'];
+    }
+    if (isset($meters['Disk'])) {
+        $diskUsed = $gb($server->capacity['disk_used_bytes'] ?? null);
+        $diskTotal = $gb($server->capacity['disk_bytes'] ?? null);
+        $capacityStats[] = [
+            'label' => 'Disk',
+            'value' => $meters['Disk'] . '%',
+            'hint' => $diskUsed && $diskTotal ? $diskUsed . ' of ' . $diskTotal : 'at the last check',
+        ];
+    }
+    if ($server->provider_server_type) {
+        $sizeHint = $server->isResizing() ? 'moving to ' . $server->resizing_to : ($server->autoscale_enabled ? 'auto resize on' : 'auto resize off');
+        $capacityStats[] = ['label' => 'Size', 'value' => $server->provider_server_type, 'hint' => $sizeHint];
+    }
+
+    $groupStatus = $serverItem['status'] === 'pending' ? 'pending' : ($server->reboot_required ? 'warning' : $serverItem['status']);
+    $groupState = $server->reboot_required && !$ordered ? 'Restart needed' : $serverItem['state'];
+    $treeItems = [];
+    foreach ($sites as $environments) {
+        $site = $environments->first()->site;
+        $children = [];
+        foreach ($environments as $environment) {
+            [$tone, $state] = match ($environment->status) {
+                'active' => ['success', 'Live'],
+                'provisioning' => ['pending', 'Being created'],
+                'deploying' => ['running', 'Deploying'],
+                'failed' => ['danger', 'Failed'],
+                'stopped' => ['neutral', 'Stopped'],
+                default => ['neutral', ucfirst(str_replace('_', ' ', (string) $environment->status))],
+            };
+            $children[] = [
+                'name' =>
+                    ($typeLabels[$environment->type] ?? ucfirst($environment->type)) . ($environment->type === 'preview' ? ': ' . $environment->name : ''),
+                'meta' => array_values(array_filter([$environment->branch])),
+                'status' => $tone,
+                'state' => $state,
+                'href' => $site ? route('environments.show', [$site->slug, $environment->slug]) : null,
+            ];
+        }
+        $treeItems[] = [
+            'name' => $site?->name ?? 'Removed site',
+            'detail' => $site ? (string) parse_url($site->default_domain_url, PHP_URL_HOST) : null,
+            'href' => $site ? route('sites.show', $site->slug) : null,
+            'childrenLabel' => 'Environments',
+            'children' => $children,
+        ];
+    }
+    $metrics = array_values(
+        array_filter([
+            $usage !== null ? ['label' => 'CPU', 'value' => $usage['cpu_avg']] : null,
+            isset($meters['Memory']) ? ['label' => 'Memory', 'value' => $meters['Memory']] : null,
+            isset($meters['Disk']) ? ['label' => 'Disk', 'value' => $meters['Disk']] : null,
+        ]),
+    );
+    $treeGroups = [
+        [
+            'name' => $server->name,
+            'icon' => 'lucide:server',
+            'mono' => true,
+            'tag' => 'Dedicated',
+            'status' => $groupStatus,
+            'state' => $groupState,
+            'metrics' => $metrics,
+            'itemsLabel' => 'Sites on ' . $server->name,
+            'items' => $treeItems,
+        ],
+    ];
 @endphp
 <x-app-layout :title="$server->name">
-    <x-page-header :title="$server->name" :breadcrumbs="[['label' => 'Servers', 'url' => route('servers.index')], ['label' => $server->name]]">
+    <x-lifna::page-header :title="$server->name" :breadcrumbs="[['label' => 'Servers', 'url' => route('servers.index')], ['label' => $server->name]]">
         <x-slot:meta>
-            <x-badge :tone="$ordered ? 'purple' : $server->statusTone()">{{ $ordered ? 'Order received' : $server->statusLabel() }}</x-badge>
-            <span>{{ $server->provider === 'manual' ? 'Connected by you' : 'Run by Lifna on ' . $server->providerLabel() }}{{ $server->provider_location ? ' · ' . $server->provider_location : '' }}</span>
-        </x-slot:meta>
-        @if ($server->canResize())
-            <x-slot:actions>
-                <x-button variant="secondary" icon="lucide:scaling" :href="route('servers.size', $server)">Resize</x-button>
-            </x-slot:actions>
-        @endif
-    </x-page-header>
-
-    <div class="space-y-5">
-        <x-card title="Health" data-server-health>
-            @if ($server->reboot_required)
-                <x-alert tone="warning" title="Restart needed" class="mb-4">This server has updates that only take effect after a restart.</x-alert>
+            <span class="flex items-center gap-1.5"><x-lifna::status-dot :tone="$groupStatus === 'pending' ? 'neutral' : $groupStatus" :label="$groupState" />{{ $groupState }}</span>
+            @if ($placeLabel !== '')
+                <span>{{ $placeLabel }}</span>
             @endif
-            <dl class="grid gap-4 sm:grid-cols-3">
-                <div>
-                    <dt class="text-xs text-fg-muted">Status</dt>
-                    <dd class="mt-1 text-sm text-fg">{{ $ordered ? 'Lifna is confirming your order' : $server->statusLabel() }}</dd>
-                </div>
-                <div>
-                    <dt class="text-xs text-fg-muted">Last seen</dt>
-                    <dd class="mt-1 text-sm text-fg">{{ $server->last_heartbeat_at ? $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-xs text-fg-muted">Out-of-hours cover</dt>
-                    <dd class="mt-1 text-sm text-fg">{{ $server->cover_enabled ? 'On' : 'Off' }}</dd>
-                </div>
-            </dl>
-        </x-card>
+            @if ($specLabel !== '')
+                <span class="font-mono text-xs">{{ $specLabel }}</span>
+            @endif
+            @if ($costLabel)
+                <span>{{ $costLabel }}</span>
+            @endif
+        </x-slot:meta>
+        <x-slot:actions>
+            @if ($server->canResize())
+                <x-lifna::button variant="secondary" icon="lucide:scaling" :href="route('servers.size', $server)">Resize</x-lifna::button>
+            @endif
+            @unless ($ordered)
+                <x-lifna::dropdown id="server-more" icon="lucide:ellipsis" ariaLabel="More server actions" align="right">
+                    @if ($server->canResize())
+                        <x-lifna::dropdown-item :href="route('servers.size', $server)"
+                            icon="lucide:trending-up">{{ 'Auto resize: ' . ($server->autoscale_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
+                        <x-lifna::dropdown-item :href="route('servers.size', $server)"
+                            icon="lucide:shield-check">{{ '24/7 cover: ' . ($server->cover_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
+                    @endif
+                    <x-lifna::dropdown-item :href="route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id])" icon="lucide:plus">New site on this server</x-lifna::dropdown-item>
+                </x-lifna::dropdown>
+            @endunless
+        </x-slot:actions>
+    </x-lifna::page-header>
 
-        <x-card title="Capacity" subtitle="Figures are for the whole server, shared by every site on it." data-server-capacity>
-            @if ($meters === [])
+    <div class="space-y-6">
+        <div data-server-health>
+            <x-lifna::health-summary title="Is the server healthy?" :items="$healthItems" reviewLabel="Resize" />
+        </div>
+
+        <section aria-labelledby="server-capacity-heading" data-server-capacity>
+            <div class="mb-3 flex flex-wrap items-baseline gap-x-2">
+                <h2 id="server-capacity-heading" class="text-sm font-semibold text-fg">{{ $usage !== null ? 'Capacity, last 24 hours' : 'Capacity' }}</h2>
+                <span class="text-xs text-fg-muted">Figures are for the whole server, shared by every site on it.</span>
+            </div>
+            @if ($capacityStats === [])
                 <p class="text-sm text-fg-muted">This server has not reported its memory and disk yet.</p>
             @else
-                <dl class="grid gap-4 sm:grid-cols-2">
-                    @foreach ($meters as $meter => $percent)
-                        <div class="grid min-w-0 grid-cols-[1fr_auto] items-baseline gap-x-1 gap-y-1 text-sm">
-                            <dt class="text-fg-muted">{{ $meter }}</dt>
-                            <dd class="font-mono tabular-nums text-fg">{{ $percent }}%</dd>
-                            <dd class="col-span-2">
-                                <div class="h-2 overflow-hidden rounded-full bg-subtle forced-colors:border forced-colors:border-[CanvasText]" role="meter"
-                                    aria-label="{{ $meter }} used on {{ $server->name }}" aria-valuemin="0" aria-valuemax="100"
-                                    aria-valuenow="{{ $percent }}" aria-valuetext="{{ $percent }} percent">
-                                    <div class="h-full rounded-full bg-fg forced-colors:bg-[CanvasText]" style="width: {{ $percent }}%"></div>
-                                </div>
-                            </dd>
-                        </div>
-                    @endforeach
-                </dl>
+                <x-lifna::stats :items="$capacityStats" />
             @endif
-            <p class="mt-4 text-xs text-fg-muted">
-                @if ($server->provider_server_type)
-                    Size <span class="font-mono text-fg">{{ $server->provider_server_type }}</span>.
-                @endif
-                @if ($server->isResizing())
-                    Moving to <span class="font-mono text-fg">{{ $server->resizing_to }}</span>.
-                @elseif ($server->autoscale_enabled)
-                    Auto resize is on.
-                @endif
-            </p>
-        </x-card>
+        </section>
 
-        <x-card title="Sites on this server" data-server-sites>
+        <section aria-labelledby="server-sites-heading" data-server-sites>
+            <h2 id="server-sites-heading" class="mb-3 text-sm font-semibold text-fg">What runs here</h2>
             @if ($sites->isEmpty())
-                <x-empty-state icon="lucide:globe" title="No sites here yet" description="Choose this server when you create a site to run it here." />
+                <x-lifna::empty-state icon="lucide:globe" title="No sites here yet" description="Choose this server when you create a site to run it here."
+                    :level="3">
+                    @unless ($ordered)
+                        <x-slot:action>
+                            <x-lifna::button variant="secondary" icon="lucide:plus" :href="route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id])">New site on this server</x-lifna::button>
+                        </x-slot:action>
+                    @endunless
+                </x-lifna::empty-state>
             @else
-                <ul role="list" class="space-y-4">
-                    @foreach ($sites as $environments)
-                        @php($site = $environments->first()->site)
-                        <li>
-                            @if ($site)
-                                <a href="{{ route('sites.show', $site->slug) }}"
-                                    class="break-words text-sm font-semibold text-fg hover:underline">{{ $site->name }}</a>
-                            @else
-                                <span class="text-sm font-semibold text-fg">Removed site</span>
-                            @endif
-                            <ul role="list" class="mt-2 space-y-1 border-l border-line pl-4">
-                                @foreach ($environments as $environment)
-                                    <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
-                                        @if ($site)
-                                            <a href="{{ route('environments.show', [$site->slug, $environment->slug]) }}"
-                                                class="min-w-0 break-words text-sm text-fg hover:underline">{{ $environment->name }}</a>
-                                        @else
-                                            <span class="text-sm text-fg">{{ $environment->name }}</span>
-                                        @endif
-                                        <x-badge :tone="$environment->type === 'production' ? 'warning' : 'info'">{{ $typeLabels[$environment->type] ?? ucfirst($environment->type) }}</x-badge>
-                                        <span class="ml-auto text-xs text-fg-muted">{{ ucfirst(str_replace('_', ' ', $environment->status)) }}</span>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </li>
-                    @endforeach
-                </ul>
+                <x-lifna::resource-tree :groups="$treeGroups" :columns="3" :level="3" />
             @endif
-        </x-card>
+        </section>
     </div>
 </x-app-layout>

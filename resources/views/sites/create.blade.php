@@ -28,7 +28,8 @@
     $sharedRefusal = $sharedRefusals[$selectedStarter === 'github' ? 'github' : 'new'] ?? null;
     $selectedHosting = old('hosting', (request()->query('hosting') === 'dedicated' || $sharedRefusal) && $podsEnabled ? 'dedicated' : 'shared');
     $readyServers = $dedicatedServers->filter(fn($server) => $server->canHostNewSites());
-    $selectedServer = (int) old('server_id', $readyServers->count() === 1 ? $readyServers->first()->id : 0);
+    $requestedServer = $readyServers->firstWhere('id', (int) request()->query('server'));
+    $selectedServer = (int) old('server_id', $requestedServer?->id ?? ($readyServers->count() === 1 ? $readyServers->first()->id : 0));
     $sharedPrice = '£' . number_format(config('lifna.base_price_pence') / 100, 0);
     $inputClass = 'block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent';
 @endphp
