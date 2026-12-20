@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Environment;
 use App\Models\Server;
+use App\Models\Site;
 use App\Models\User;
 use App\Services\Billing\FeeTerms;
 use App\Services\Billing\ServerFeeCalculator;
@@ -103,9 +104,11 @@ class ServerController extends Controller
             ->orderBy('name')
             ->get();
 
+        $siteNames = Site::query()->whereIn('id', $environments->pluck('site_id')->unique())->pluck('name', 'id');
+
         return view('servers.show', [
             'server' => $server,
-            'sites' => $environments->groupBy('site_id')->sortBy(fn ($group): string => (string) $group->first()?->site?->name),
+            'sites' => $environments->groupBy('site_id')->sortBy(fn ($group, int|string $siteId): string => (string) $siteNames->get($siteId)),
             'meters' => array_filter([
                 'Memory' => $server->usagePercent('memory'),
                 'Disk' => $server->usagePercent('disk'),
