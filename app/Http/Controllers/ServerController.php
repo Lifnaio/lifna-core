@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\Environment;
 use App\Models\Server;
 use App\Models\User;
 use App\Services\Billing\FeeTerms;
@@ -88,6 +89,28 @@ class ServerController extends Controller
         return $redirect
             ->with('success', "Added {$connected['server']->name}. Run the command below as root on the server within " . config()->integer('lifna.pod.enrolment_token_ttl_minutes') . ' minutes.')
             ->with('install_command', $connected['command']);
+    }
+
+    /** One server: how it is doing, how full it is, then the sites and environments it runs. */
+    public function show(Request $request, Server $server): View
+    {
+        abort_unless($server->isOwnedBy($this->user($request)) && ! $server->isRevoked(), 404);
+
+        $environments = Environment::query()
+            ->where('server_id', $server->id)
+            ->where('type', '!=', 'update')
+            ->with('site')
+            ->orderBy('name')
+            ->get();
+
+        return view('servers.show', [
+            'server' => $server,
+            'sites' => $environments->groupBy('site_id')->sortBy(fn ($group): string => (string) $group->first()?->site?->name),
+            'meters' => array_filter([
+                'Memory' => $server->usagePercent('memory'),
+                'Disk' => $server->usagePercent('disk'),
+            ], fn (?int $percent): bool => $percent !== null),
+        ]);
     }
 
     public function size(Request $request, Server $server, ServerResizeService $resizes, ServerUsageService $usage, ServerFeeCalculator $fees): View

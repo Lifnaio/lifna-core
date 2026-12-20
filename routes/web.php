@@ -167,6 +167,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('/servers/create', [ServerController::class, 'create'])->name('servers.create');
     Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
+    Route::get('/servers/{server}', [ServerController::class, 'show'])->name('servers.show');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::get('/servers/{server}/size', [ServerController::class, 'size'])->name('servers.size');
     Route::post('/servers/{server}/resize', [ServerController::class, 'resize'])->middleware('throttle:10,1')->name('servers.resize');

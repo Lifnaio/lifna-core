@@ -55,7 +55,8 @@
                                 @php($ordered = $server->isAwaitingApproval())
                                 <tr class="align-top" data-server="{{ $server->slug }}" @if (($server->status === 'pending' && !$ordered) || $server->isResizing()) data-pending @endif>
                                     <td class="px-5 py-3">
-                                        <p class="text-sm font-semibold text-fg">{{ $server->name }}</p>
+                                        <a href="{{ route('servers.show', $server) }}"
+                                            class="text-sm font-semibold text-fg hover:underline">{{ $server->name }}</a>
                                         <p class="text-xs text-fg-muted">
                                             {{ $server->provider === 'manual' ? ($server->agency_id ? 'Agency server' : 'Connected by you') : 'Run by Lifna on ' . $server->providerLabel() }}
                                             @if ($server->provider_location)
