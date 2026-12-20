@@ -43,7 +43,7 @@
     <x-slot:actions>
         @if ($viewAllUrl)
             <a href="{{ $viewAllUrl }}"
-                class="text-xs font-medium text-purple-700 hover:text-purple-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded px-1">View all
+                class="text-xs font-medium text-accent-fg hover:text-accent-fg focus:outline-none focus:ring-2 focus:ring-accent/30 rounded px-1">View all
                 activity →</a>
         @endif
     </x-slot:actions>
@@ -54,7 +54,7 @@
             @foreach ($filters as $key => $label)
                 @php $active = $filter === $key; @endphp
                 <a href="{{ request()->fullUrlWithQuery(['activity_filter' => $key]) }}" role="tab" aria-selected="{{ $active ? 'true' : 'false' }}"
-                    class="px-2.5 py-1 text-xs font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500/30 {{ $active ? 'bg-purple-100 text-purple-800' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100' }}">
+                    class="px-2.5 py-1 text-xs font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-accent/30 {{ $active ? 'bg-accent-soft text-accent-fg' : 'text-fg-muted hover:text-fg hover:bg-subtle' }}">
                     {{ $label }}
                 </a>
             @endforeach
@@ -67,9 +67,9 @@
         <div class="-mx-6">
             @foreach ($groups as $label => $items)
                 @if (!empty($items))
-                    <div class="px-6 pt-4 pb-1.5 text-[10px] uppercase tracking-wider text-slate-400 font-semibold border-t border-slate-100 first:border-t-0">
+                    <div class="px-6 pt-4 pb-1.5 text-[10px] uppercase tracking-wider text-fg-subtle font-semibold border-t border-line first:border-t-0">
                         {{ $label }}</div>
-                    <div class="divide-y divide-slate-100">
+                    <div class="divide-y divide-line">
                         @foreach ($items as $action)
                             <x-activity-item :action="$action" />
                         @endforeach
@@ -78,7 +78,7 @@
             @endforeach
         </div>
     @else
-        <div class="-mx-6 divide-y divide-slate-100">
+        <div class="-mx-6 divide-y divide-line">
             @foreach ($filtered as $action)
                 <x-activity-item :action="$action" />
             @endforeach

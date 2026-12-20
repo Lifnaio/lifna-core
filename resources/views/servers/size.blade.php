@@ -32,28 +32,27 @@
                         @csrf
                         <fieldset @disabled(!$server->canResize())>
                             <legend class="sr-only">Size</legend>
-                            <ul class="divide-y divide-slate-100">
+                            <ul class="divide-y divide-line">
                                 @foreach ($sizes as $size)
                                     @php($memory = rtrim(rtrim(number_format($size['memory_gb'], 1), '0'), '.'))
                                     <li>
                                         <label data-size-option="{{ $size['name'] }}"
-                                            class="flex cursor-pointer items-center gap-4 px-5 py-3 transition-colors hover:bg-slate-50 has-[:checked]:bg-purple-50/60">
+                                            class="flex cursor-pointer items-center gap-4 px-5 py-3 transition-colors hover:bg-subtle has-[:checked]:bg-accent-soft/60">
                                             <input type="radio" name="server_type" value="{{ $size['name'] }}" @checked($size['current'])
-                                                class="h-4 w-4 border-slate-300 text-purple-700 focus:ring-purple-600">
+                                                class="h-4 w-4 border-line-control text-accent-fg focus:ring-accent">
                                             <span
-                                                class="w-16 flex-shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-slate-900">{{ $size['label'] }}</span>
+                                                class="w-16 flex-shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-fg">{{ $size['label'] }}</span>
                                             <span class="min-w-0 flex-1">
-                                                <span class="grid grid-cols-3 gap-2 text-sm text-slate-700 sm:max-w-sm">
-                                                    <span><strong class="font-semibold text-slate-900">{{ $size['cores'] }}</strong> vCPU</span>
-                                                    <span><strong class="font-semibold text-slate-900">{{ $memory }}</strong> GB RAM</span>
-                                                    <span><strong class="font-semibold text-slate-900">{{ $size['disk_gb'] }}</strong> GB disk</span>
+                                                <span class="grid grid-cols-3 gap-2 text-sm text-fg-muted sm:max-w-sm">
+                                                    <span><strong class="font-semibold text-fg">{{ $size['cores'] }}</strong> vCPU</span>
+                                                    <span><strong class="font-semibold text-fg">{{ $memory }}</strong> GB RAM</span>
+                                                    <span><strong class="font-semibold text-fg">{{ $size['disk_gb'] }}</strong> GB disk</span>
                                                 </span>
-                                                <span class="mt-0.5 block text-xs text-slate-500">{{ $size['family'] }}</span>
+                                                <span class="mt-0.5 block text-xs text-fg-muted">{{ $size['family'] }}</span>
                                             </span>
                                             <span class="text-right">
-                                                <span
-                                                    class="block text-sm font-semibold text-slate-900">£{{ number_format($size['price_pence'] / 100, 2) }}</span>
-                                                <span class="block text-xs text-slate-500">
+                                                <span class="block text-sm font-semibold text-fg">£{{ number_format($size['price_pence'] / 100, 2) }}</span>
+                                                <span class="block text-xs text-fg-muted">
                                                     @if ($size['current'])
                                                         <x-badge tone="purple">Current</x-badge>
                                                     @else
@@ -66,10 +65,10 @@
                                 @endforeach
                             </ul>
                             @error('server_type')
-                                <p class="px-5 pt-3 text-sm text-red-700">{{ $message }}</p>
+                                <p class="px-5 pt-3 text-sm text-danger-fg">{{ $message }}</p>
                             @enderror
-                            <div class="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                                <p class="text-xs text-slate-500">The disk never shrinks, so smaller sizes need a disk at least as big as this server's.</p>
+                            <div class="flex flex-col gap-3 border-t border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                <p class="text-xs text-fg-muted">The disk never shrinks, so smaller sizes need a disk at least as big as this server's.</p>
                                 <x-button type="submit" icon="lucide:scaling" :disabled="!$server->canResize()">Resize server</x-button>
                             </div>
                         </fieldset>
@@ -84,22 +83,22 @@
                     <dl class="space-y-2 text-sm">
                         @foreach ([['CPU', $usage['cpu_avg'], $usage['cpu_p95']], ['Memory', $usage['memory_avg'], $usage['memory_p95']]] as [$label, $avg, $peak])
                             <div class="flex items-center justify-between gap-3">
-                                <dt class="text-slate-500">{{ $label }}</dt>
-                                <dd class="text-right text-slate-900"><strong class="font-semibold">{{ $avg }}%</strong> average ·
+                                <dt class="text-fg-muted">{{ $label }}</dt>
+                                <dd class="text-right text-fg"><strong class="font-semibold">{{ $avg }}%</strong> average ·
                                     {{ $peak }}% busy</dd>
                             </div>
                         @endforeach
                         <div class="flex items-center justify-between gap-3">
-                            <dt class="text-slate-500">Disk</dt>
-                            <dd class="text-right text-slate-900"><strong class="font-semibold">{{ $usage['disk_max'] }}%</strong> used</dd>
+                            <dt class="text-fg-muted">Disk</dt>
+                            <dd class="text-right text-fg"><strong class="font-semibold">{{ $usage['disk_max'] }}%</strong> used</dd>
                         </div>
                     </dl>
-                    <p class="mt-3 text-xs text-slate-500">"Busy" is the level use stays under 95% of the time.</p>
+                    <p class="mt-3 text-xs text-fg-muted">"Busy" is the level use stays under 95% of the time.</p>
                     @if ($pressure)
                         <x-alert tone="warning" class="mt-3">This server needs more room: {{ $pressure }}.</x-alert>
                     @endif
                 @else
-                    <p class="text-sm text-slate-500">Lifna needs a couple of hours of readings from the server before it can show how busy it is.</p>
+                    <p class="text-sm text-fg-muted">Lifna needs a couple of hours of readings from the server before it can show how busy it is.</p>
                 @endif
             </x-card>
 
@@ -110,13 +109,13 @@
                     <label class="flex items-start gap-3">
                         <input type="hidden" name="autoscale_enabled" value="0">
                         <input type="checkbox" name="autoscale_enabled" value="1" @checked(old('autoscale_enabled', $server->autoscale_enabled))
-                            class="mt-0.5 h-4 w-4 rounded border-slate-300 text-purple-700 focus:ring-purple-600">
-                        <span class="text-sm text-slate-700">Move this server up one size when it's been short of memory or CPU for a day. Lifna emails you
+                            class="mt-0.5 h-4 w-4 rounded border-line-control text-accent-fg focus:ring-accent">
+                        <span class="text-sm text-fg-muted">Move this server up one size when it's been short of memory or CPU for a day. Lifna emails you
                             when it does.</span>
                     </label>
                     <div>
                         <x-label for="autoscale_max_server_type">Never go above</x-label>
-                        <select id="autoscale_max_server_type" name="autoscale_max_server_type" class="w-full rounded-lg border-slate-200 text-sm">
+                        <select id="autoscale_max_server_type" name="autoscale_max_server_type" class="w-full rounded-lg border-line text-sm">
                             <option value="">No limit</option>
                             @foreach ($sizes as $size)
                                 <option value="{{ $size['name'] }}" @selected(old('autoscale_max_server_type', $server->autoscale_max_server_type) === $size['name'])>
@@ -124,18 +123,18 @@
                             @endforeach
                         </select>
                         @error('autoscale_max_server_type')
-                            <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                            <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                         @enderror
                     </div>
                     <div>
                         <x-label for="autoscale_window_hour">Resize window (UTC)</x-label>
-                        <select id="autoscale_window_hour" name="autoscale_window_hour" class="w-full rounded-lg border-slate-200 text-sm">
+                        <select id="autoscale_window_hour" name="autoscale_window_hour" class="w-full rounded-lg border-line text-sm">
                             @for ($hour = 0; $hour < 24; $hour++)
                                 <option value="{{ $hour }}" @selected((int) old('autoscale_window_hour', $server->autoscale_window_hour) === $hour)>
                                     {{ sprintf('%02d:00 to %02d:00', $hour, ($hour + 1) % 24) }}</option>
                             @endfor
                         </select>
-                        <p class="mt-1 text-xs text-slate-500">Sites are offline for a few minutes during a resize, so pick a quiet hour.</p>
+                        <p class="mt-1 text-xs text-fg-muted">Sites are offline for a few minutes during a resize, so pick a quiet hour.</p>
                     </div>
                     <x-button type="submit" variant="secondary" class="w-full">Save auto resize</x-button>
                 </form>
@@ -143,9 +142,9 @@
 
             @if ($coverPricePence !== null)
                 <x-card title="24/7 cover" data-cover>
-                    <p class="text-sm text-slate-700">An engineer on call around the clock, and a 99.9% uptime guarantee for this server.</p>
-                    <p class="mt-2 text-sm text-slate-500">
-                        <strong class="font-semibold text-slate-900">£{{ number_format($coverPricePence / 100, 2) }}</strong> / month, charged for the days
+                    <p class="text-sm text-fg-muted">An engineer on call around the clock, and a 99.9% uptime guarantee for this server.</p>
+                    <p class="mt-2 text-sm text-fg-muted">
+                        <strong class="font-semibold text-fg">£{{ number_format($coverPricePence / 100, 2) }}</strong> / month, charged for the days
                         it's on.
                     </p>
                     <form method="POST" action="{{ route('servers.cover', $server) }}" class="mt-4">

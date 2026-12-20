@@ -9,8 +9,8 @@
     <section id="help" aria-labelledby="help-heading" class="scroll-mt-6">
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-                <h2 id="help-heading" class="text-base font-semibold text-slate-900">Help articles</h2>
-                <p class="mt-0.5 text-sm text-slate-500">Step-by-step guides to each part of Lifna.</p>
+                <h2 id="help-heading" class="text-base font-semibold text-fg">Help articles</h2>
+                <p class="mt-0.5 text-sm text-fg-muted">Step-by-step guides to each part of Lifna.</p>
             </div>
             <div class="w-full sm:max-w-sm">
                 @include('support.help._search', ['query' => ''])
@@ -19,7 +19,7 @@
         @include('support.help._categories')
     </section>
 
-    <h2 class="mb-4 mt-10 text-base font-semibold text-slate-900">Your tickets</h2>
+    <h2 class="mb-4 mt-10 text-base font-semibold text-fg">Your tickets</h2>
     @if ($tickets->isEmpty())
         <x-card>
             <x-empty-state icon="lucide:life-buoy" title="No tickets yet"
@@ -31,7 +31,7 @@
         </x-card>
     @else
         <x-card padding="p-0">
-            <div class="divide-y divide-slate-100">
+            <div class="divide-y divide-line">
                 @foreach ($tickets as $ticket)
                     @php
                         $tone = match ($ticket->status) {
@@ -43,14 +43,14 @@
                             default => 'neutral',
                         };
                     @endphp
-                    <a href="{{ route('support.show', $ticket->id) }}" class="flex items-center gap-4 px-5 py-3 hover:bg-slate-50">
-                        <code class="text-xs font-mono text-slate-500 w-24">{{ $ticket->reference }}</code>
+                    <a href="{{ route('support.show', $ticket->id) }}" class="flex items-center gap-4 px-5 py-3 hover:bg-subtle">
+                        <code class="text-xs font-mono text-fg-muted w-24">{{ $ticket->reference }}</code>
                         <div class="flex-1 min-w-0">
-                            <p class="text-sm font-semibold text-slate-900 truncate">{{ $ticket->subject }}</p>
-                            <p class="text-xs text-slate-500 mt-0.5">{{ $ticket->created_at->diffForHumans() }}</p>
+                            <p class="text-sm font-semibold text-fg truncate">{{ $ticket->subject }}</p>
+                            <p class="text-xs text-fg-muted mt-0.5">{{ $ticket->created_at->diffForHumans() }}</p>
                         </div>
                         <x-badge :tone="$tone">{{ ucfirst(str_replace('_', ' ', $ticket->status)) }}</x-badge>
-                        <iconify-icon icon="lucide:chevron-right" class="text-slate-400"></iconify-icon>
+                        <iconify-icon icon="lucide:chevron-right" class="text-fg-subtle"></iconify-icon>
                     </a>
                 @endforeach
             </div>

@@ -29,7 +29,7 @@
     $readyServers = $dedicatedServers->filter(fn($server) => $server->canHostNewSites());
     $selectedServer = (int) old('server_id', $readyServers->count() === 1 ? $readyServers->first()->id : 0);
     $sharedPrice = '£' . number_format(config('lifna.base_price_pence') / 100, 0);
-    $inputClass = 'block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700';
+    $inputClass = 'block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent';
 @endphp
 
 <x-app-layout title="Create a new site">
@@ -41,14 +41,14 @@
 
         <div class="min-w-0 space-y-5">
             @if ($isFirstSite)
-                <div class="flex items-start gap-3 rounded-xl border border-purple-200 bg-purple-50/70 px-5 py-4">
-                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-700 text-white">
+                <div class="flex items-start gap-3 rounded-xl border border-accent-line bg-accent-soft/70 px-5 py-4">
+                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-solid text-accent-on">
                         <iconify-icon class="text-lg" icon="lucide:wand-sparkles"></iconify-icon>
                     </span>
                     <div class="text-sm">
-                        <p class="font-semibold text-slate-900">Quick start picked for you</p>
-                        <p class="mt-0.5 text-slate-600">We've selected <strong class="font-semibold text-slate-900">Drupal CMS</strong> on a free
-                            <code class="rounded bg-white px-1 text-xs">.{{ config('lifna.domain') }}</code> URL. Give it a name and create it. You can add a
+                        <p class="font-semibold text-fg">Quick start picked for you</p>
+                        <p class="mt-0.5 text-fg-muted">We've selected <strong class="font-semibold text-fg">Drupal CMS</strong> on a free
+                            <code class="rounded bg-surface px-1 text-xs">.{{ config('lifna.domain') }}</code> URL. Give it a name and create it. You can add a
                             custom domain later.
                         </p>
                     </div>
@@ -63,28 +63,28 @@
                             <label class="relative block cursor-pointer" data-starter-option="{{ $value }}">
                                 <input type="radio" name="starter" value="{{ $value }}" class="peer sr-only" @checked($selectedStarter === $value)>
                                 <span
-                                    class="flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40">
-                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                                    class="flex h-full items-start gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-accent-line peer-checked:border-accent peer-checked:bg-accent-soft/60 peer-checked:ring-1 peer-checked:ring-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40">
+                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg">
                                         <iconify-icon class="text-lg" icon="{{ $choice['icon'] }}"></iconify-icon>
                                     </span>
                                     <span class="min-w-0 flex-1 pr-5">
                                         <span class="flex flex-wrap items-center gap-2">
-                                            <span class="text-sm font-semibold text-slate-900">{{ $choice['label'] }}</span>
+                                            <span class="text-sm font-semibold text-fg">{{ $choice['label'] }}</span>
                                             <x-badge class="!px-2 !py-0.5" :tone="$loop->first ? 'purple' : 'neutral'">{{ $choice['tagline'] }}</x-badge>
                                         </span>
-                                        <span class="mt-1 block text-xs leading-relaxed text-slate-500">{{ $choice['description'] }}</span>
+                                        <span class="mt-1 block text-xs leading-relaxed text-fg-muted">{{ $choice['description'] }}</span>
                                     </span>
                                 </span>
-                                <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
+                                <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-accent-fg peer-checked:block"
                                     icon="lucide:circle-check"></iconify-icon>
                             </label>
                         @endforeach
                     </div>
                     @error('starter')
-                        <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                        <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
                     @enderror
                     @error('drupal_package')
-                        <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                        <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
                     @enderror
                 </fieldset>
             </x-card>
@@ -92,28 +92,28 @@
             <div id="github-import-step" class="{{ $selectedStarter === 'github' ? '' : 'hidden' }}">
                 <x-card title="GitHub repository" subtitle="Choose the repository Lifna should import.">
                     @if ($githubConnected)
-                        <label for="github_repository_search" class="mb-1 block text-sm font-medium text-slate-700">Repository</label>
+                        <label for="github_repository_search" class="mb-1 block text-sm font-medium text-fg-muted">Repository</label>
                         <div data-repo-picker>
                             {{-- The icon is centred on this wrapper, so it must hold only the input, not the list below it. --}}
                             <div class="relative">
-                                <iconify-icon class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                <iconify-icon class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle"
                                     icon="lucide:search"></iconify-icon>
                                 <input type="text" id="github_repository_search" role="combobox" aria-expanded="false" aria-controls="github_repository_list"
                                     aria-autocomplete="list" autocomplete="off" placeholder="Search your repositories" value="{{ $selectedGithubRepository }}"
                                     class="{{ $inputClass }} pl-9">
                             </div>
                             <ul id="github_repository_list" role="listbox"
-                                class="mt-1 hidden max-h-72 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-sm">
+                                class="mt-1 hidden max-h-72 w-full overflow-auto rounded-lg border border-line bg-surface py-1 text-sm shadow-sm">
                                 @foreach ($githubRepositories as $repo)
                                     <li role="option" id="github-repo-{{ $loop->index }}" data-value="{{ $repo['full_name'] }}" aria-selected="false"
-                                        class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-slate-700 hover:bg-purple-50 aria-selected:bg-purple-50 aria-selected:text-purple-900">
+                                        class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-fg-muted hover:bg-accent-soft aria-selected:bg-accent-soft aria-selected:text-accent-fg">
                                         <span class="truncate">{{ $repo['full_name'] }}</span>
                                         @if ($repo['private'])
-                                            <span class="flex-shrink-0 text-xs text-slate-400">Private</span>
+                                            <span class="flex-shrink-0 text-xs text-fg-subtle">Private</span>
                                         @endif
                                     </li>
                                 @endforeach
-                                <li class="hidden px-3 py-2 text-slate-500" data-repo-empty>No repositories match.</li>
+                                <li class="hidden px-3 py-2 text-fg-muted" data-repo-empty>No repositories match.</li>
                             </ul>
                         </div>
                         {{-- The select stays the form field so a choice submits and fills the branch as before. --}}
@@ -126,27 +126,26 @@
                             @endforeach
                         </select>
                         @error('github_repository')
-                            <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                            <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                         @enderror
                         @if ($githubError)
-                            <p class="mt-1 text-xs text-amber-700">{{ $githubError }}</p>
+                            <p class="mt-1 text-xs text-warning-fg">{{ $githubError }}</p>
                         @elseif (empty($githubRepositories))
-                            <p class="mt-1 text-xs text-slate-500">No repositories were returned by GitHub.</p>
+                            <p class="mt-1 text-xs text-fg-muted">No repositories were returned by GitHub.</p>
                         @elseif (!$githubInstallUrl)
-                            <p class="mt-1 text-xs text-slate-500">Private repositories use your encrypted GitHub connection.</p>
+                            <p class="mt-1 text-xs text-fg-muted">Private repositories use your encrypted GitHub connection.</p>
                         @endif
                         @if ($githubInstallUrl)
-                            <p class="mt-1 text-xs text-slate-500">
+                            <p class="mt-1 text-xs text-fg-muted">
                                 Lifna only gets access to the repositories you install its GitHub App on.
-                                <a href="{{ $githubInstallUrl }}" class="font-medium text-slate-900 underline">Install it on a repository</a>
+                                <a href="{{ $githubInstallUrl }}" class="font-medium text-fg underline">Install it on a repository</a>
                                 then come back and choose it here.
                             </p>
                         @endif
                     @else
-                        <div
-                            class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div class="text-sm text-slate-600">
-                                <p class="font-semibold text-slate-900">Connect GitHub to choose a repository</p>
+                        <div class="flex flex-col gap-3 rounded-xl border border-line bg-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div class="text-sm text-fg-muted">
+                                <p class="font-semibold text-fg">Connect GitHub to choose a repository</p>
                                 <p class="mt-0.5 text-xs">You will come back here before entering the site name.</p>
                             </div>
                             @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
@@ -154,7 +153,7 @@
                                     Connect GitHub
                                 </x-button>
                             @else
-                                <span class="text-xs font-medium text-amber-700">GitHub is not configured.</span>
+                                <span class="text-xs font-medium text-warning-fg">GitHub is not configured.</span>
                             @endif
                         </div>
                     @endif
@@ -166,57 +165,57 @@
                     <div class="space-y-5">
                         <div class="grid gap-4 md:grid-cols-2">
                             <div>
-                                <label for="name" class="mb-1 block text-sm font-medium text-slate-700">Site name</label>
+                                <label for="name" class="mb-1 block text-sm font-medium text-fg-muted">Site name</label>
                                 <input id="name" name="name" type="text" required placeholder="My Drupal Site" value="{{ old('name') }}"
                                     data-slug-source="name" autocomplete="off" class="{{ $inputClass }}">
                                 @error('name')
-                                    <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                                    <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                                 @enderror
                             </div>
                             <div>
-                                <label for="slug" class="mb-1 block text-sm font-medium text-slate-700">
-                                    Site URL <span class="text-xs font-normal text-slate-400">(from the site name)</span>
+                                <label for="slug" class="mb-1 block text-sm font-medium text-fg-muted">
+                                    Site URL <span class="text-xs font-normal text-fg-subtle">(from the site name)</span>
                                 </label>
                                 <div class="flex rounded-lg shadow-sm">
                                     <input id="slug" name="slug" type="text" required readonly value="{{ old('slug') }}"
                                         data-slug-target="slug" pattern="[a-z0-9\-]+" placeholder="my-drupal-site"
-                                        class="min-w-0 flex-1 cursor-not-allowed rounded-l-lg rounded-r-none border-slate-300 bg-slate-50 font-mono text-sm text-slate-700 shadow-sm">
+                                        class="min-w-0 flex-1 cursor-not-allowed rounded-l-lg rounded-r-none border-line-control bg-subtle font-mono text-sm text-fg-muted shadow-sm">
                                     <span
-                                        class="inline-flex items-center rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 px-3 text-sm text-slate-500">.{{ config('lifna.domain') }}</span>
+                                        class="inline-flex items-center rounded-r-lg border border-l-0 border-line-control bg-subtle px-3 text-sm text-fg-muted">.{{ config('lifna.domain') }}</span>
                                 </div>
                                 @error('slug')
-                                    <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                                    <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                                 @enderror
                             </div>
                         </div>
 
                         <div id="import-fields" class="grid gap-4 md:grid-cols-2 {{ $selectedStarter === 'github' ? '' : 'hidden' }}">
                             <div>
-                                <label for="git_default_branch" class="mb-1 block text-sm font-medium text-slate-700">Production branch</label>
+                                <label for="git_default_branch" class="mb-1 block text-sm font-medium text-fg-muted">Production branch</label>
                                 <input id="git_default_branch" name="git_default_branch" type="text" placeholder="main"
                                     value="{{ old('git_default_branch', 'main') }}" class="{{ $inputClass }} font-mono">
                             </div>
                             <div>
-                                <label for="git_develop_branch" class="mb-1 block text-sm font-medium text-slate-700">Test branch</label>
+                                <label for="git_develop_branch" class="mb-1 block text-sm font-medium text-fg-muted">Test branch</label>
                                 <input id="git_develop_branch" name="git_develop_branch" type="text" placeholder="develop"
                                     value="{{ old('git_develop_branch', 'develop') }}" class="{{ $inputClass }} font-mono">
                             </div>
                         </div>
 
-                        <fieldset class="border-t border-slate-100 pt-5">
+                        <fieldset class="border-t border-line pt-5">
                             <legend class="sr-only">PHP version</legend>
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
-                                    <p class="text-sm font-medium text-slate-700">PHP version</p>
-                                    <p class="mt-0.5 text-xs text-slate-500">You can change this later in site settings.</p>
+                                    <p class="text-sm font-medium text-fg-muted">PHP version</p>
+                                    <p class="mt-0.5 text-xs text-fg-muted">You can change this later in site settings.</p>
                                 </div>
-                                <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+                                <div class="inline-flex rounded-lg border border-line bg-subtle p-1">
                                     @foreach ($phpVersions as $version)
                                         <label class="cursor-pointer">
                                             <input type="radio" name="php_version" value="{{ $version }}" class="peer sr-only"
                                                 @checked($selectedPhp === $version)>
                                             <span
-                                                class="block rounded-md px-4 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900 peer-checked:bg-white peer-checked:text-purple-700 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40">PHP
+                                                class="block rounded-md px-4 py-1.5 text-sm font-medium text-fg-muted transition-colors hover:text-fg peer-checked:bg-surface peer-checked:text-accent-fg peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40">PHP
                                                 {{ $version }}</span>
                                         </label>
                                     @endforeach
@@ -239,22 +238,22 @@
                                 <input type="radio" name="hosting" value="{{ $value }}" class="peer sr-only" @checked($selectedHosting === $value)
                                     @disabled(!$enabled || ($value === 'shared' && $sharedRefusal))>
                                 <span
-                                    class="flex h-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-purple-300 peer-checked:border-purple-500 peer-checked:bg-purple-50/60 peer-checked:ring-1 peer-checked:ring-purple-500 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-60">
-                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                                    class="flex h-full items-start gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-accent-line peer-checked:border-accent peer-checked:bg-accent-soft/60 peer-checked:ring-1 peer-checked:ring-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-60">
+                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg">
                                         <iconify-icon class="text-lg" icon="{{ $icon }}"></iconify-icon>
                                     </span>
                                     <span class="min-w-0 flex-1 pr-5">
                                         <span class="flex flex-wrap items-center gap-2">
-                                            <span class="text-sm font-semibold text-slate-900">{{ $label }}</span>
+                                            <span class="text-sm font-semibold text-fg">{{ $label }}</span>
                                             @if (!$enabled)
                                                 <x-badge class="!px-2 !py-0.5">Coming soon</x-badge>
                                             @endif
                                         </span>
-                                        <span class="mt-0.5 block text-sm font-medium text-purple-800">{{ $price }}</span>
-                                        <span class="mt-1 block text-xs leading-relaxed text-slate-500">{{ $description }}</span>
+                                        <span class="mt-0.5 block text-sm font-medium text-accent-fg">{{ $price }}</span>
+                                        <span class="mt-1 block text-xs leading-relaxed text-fg-muted">{{ $description }}</span>
                                         @if ($value === 'shared')
                                             <span
-                                                class="{{ $sharedRefusal ? '' : 'hidden' }} mt-2 flex items-start gap-1.5 text-xs font-medium text-amber-700"
+                                                class="{{ $sharedRefusal ? '' : 'hidden' }} mt-2 flex items-start gap-1.5 text-xs font-medium text-warning-fg"
                                                 data-shared-refusal>
                                                 <iconify-icon class="mt-px flex-shrink-0" icon="lucide:info"></iconify-icon>
                                                 <span data-shared-refusal-text>{{ $sharedRefusal }}</span>
@@ -262,35 +261,34 @@
                                         @endif
                                     </span>
                                 </span>
-                                <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-purple-600 peer-checked:block"
+                                <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-accent-fg peer-checked:block"
                                     icon="lucide:circle-check"></iconify-icon>
                             </label>
                         @endforeach
                     </div>
                     @error('hosting')
-                        <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                        <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
                     @enderror
                 </fieldset>
 
-                <div class="mt-5 border-t border-slate-100 pt-5 {{ $selectedHosting === 'dedicated' ? '' : 'hidden' }}" data-dedicated-step>
+                <div class="mt-5 border-t border-line pt-5 {{ $selectedHosting === 'dedicated' ? '' : 'hidden' }}" data-dedicated-step>
                     @if ($dedicatedServers->isNotEmpty())
                         <fieldset>
-                            <legend class="mb-2 text-sm font-medium text-slate-700">Choose a server</legend>
-                            <div class="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+                            <legend class="mb-2 text-sm font-medium text-fg-muted">Choose a server</legend>
+                            <div class="divide-y divide-line overflow-hidden rounded-xl border border-line">
                                 @foreach ($dedicatedServers as $server)
                                     @php($ready = $server->canHostNewSites())
                                     <label
-                                        class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 has-[:checked]:bg-purple-50/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-white"
+                                        class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-subtle has-[:checked]:bg-accent-soft/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-surface"
                                         data-server-option="{{ $server->slug }}">
                                         @php($githubReady = in_array($server->id, $githubReadyServerIds, true))
                                         <input type="radio" name="server_id" value="{{ $server->id }}"
-                                            class="h-4 w-4 border-slate-300 text-purple-700 focus:ring-purple-600" @checked($selectedServer === $server->id)
+                                            class="h-4 w-4 border-line-control text-accent-fg focus:ring-accent" @checked($selectedServer === $server->id)
                                             data-ready="{{ $ready ? '1' : '0' }}" data-github-ready="{{ $githubReady ? '1' : '0' }}"
                                             @disabled(!$ready || ($selectedStarter === 'github' && !$githubReady))>
                                         <span class="min-w-0 flex-1">
-                                            <span
-                                                class="block text-sm font-semibold {{ $ready ? 'text-slate-900' : 'text-slate-500' }}">{{ $server->name }}</span>
-                                            <span class="block text-xs text-slate-500">
+                                            <span class="block text-sm font-semibold {{ $ready ? 'text-fg' : 'text-fg-muted' }}">{{ $server->name }}</span>
+                                            <span class="block text-xs text-fg-muted">
                                                 {{ $server->provider === 'manual' ? 'Connected by you' : 'Run by Lifna on ' . $server->providerLabel() }}
                                                 @if ($server->provider_server_type)
                                                     · <span class="font-mono">{{ $server->provider_server_type }}</span>
@@ -302,10 +300,10 @@
                                                 {{ trans_choice('{0} no sites yet|{1} 1 environment|[2,*] :count environments', $server->environments_count) }}
                                             </span>
                                             @unless ($ready)
-                                                <span class="block text-xs font-medium text-amber-700" data-server-blocker>{{ $server->newSiteBlocker() }}</span>
+                                                <span class="block text-xs font-medium text-warning-fg" data-server-blocker>{{ $server->newSiteBlocker() }}</span>
                                             @endunless
                                             @if ($ready && !$githubReady)
-                                                <span class="{{ $selectedStarter === 'github' ? '' : 'hidden' }} block text-xs font-medium text-amber-700"
+                                                <span class="{{ $selectedStarter === 'github' ? '' : 'hidden' }} block text-xs font-medium text-warning-fg"
                                                     data-github-unready>Needs a Pod agent update before it can host sites from GitHub.</span>
                                             @endif
                                         </span>
@@ -314,31 +312,31 @@
                                 @endforeach
                             </div>
                             @error('server_id')
-                                <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                                <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
                             @enderror
                         </fieldset>
                         <p class="mt-3 text-sm">
-                            <span class="text-slate-500">Need another?</span>
+                            <span class="text-fg-muted">Need another?</span>
                             <a href="{{ route('servers.create', ['return_to' => 'sites.create']) }}" data-save-site-draft
-                                class="font-medium text-purple-700 hover:text-purple-900">Order a
+                                class="font-medium text-accent-fg hover:text-accent-fg">Order a
                                 server</a>
                         </p>
                     @else
                         <a href="{{ $podsEnabled ? route('servers.create', ['return_to' => 'sites.create']) : '#' }}" data-save-site-draft
-                            class="flex items-center gap-4 rounded-xl border border-dashed border-slate-300 p-4 transition-colors hover:border-purple-400 hover:bg-purple-50/40">
-                            <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                            class="flex items-center gap-4 rounded-xl border border-dashed border-line-control p-4 transition-colors hover:border-accent hover:bg-accent-soft/40">
+                            <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg">
                                 <iconify-icon class="text-xl" icon="lucide:server-cog"></iconify-icon>
                             </span>
                             <span class="min-w-0 flex-1">
-                                <span class="block text-sm font-semibold text-slate-900">Order a dedicated server</span>
-                                <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">Pick a provider, region and size. Once it's running, come
+                                <span class="block text-sm font-semibold text-fg">Order a dedicated server</span>
+                                <span class="mt-0.5 block text-xs leading-relaxed text-fg-muted">Pick a provider, region and size. Once it's running, come
                                     back and
                                     choose it here.</span>
                             </span>
-                            <iconify-icon class="text-lg text-slate-400" icon="lucide:arrow-right"></iconify-icon>
+                            <iconify-icon class="text-lg text-fg-subtle" icon="lucide:arrow-right"></iconify-icon>
                         </a>
                         @error('server_id')
-                            <p class="mt-2 text-sm text-red-700">{{ $message }}</p>
+                            <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
                         @enderror
                     @endif
                 </div>
@@ -350,18 +348,18 @@
                 @foreach ($choices as $value => $choice)
                     <div data-starter-summary="{{ $value }}" class="{{ $selectedStarter === $value ? '' : 'hidden' }}">
                         <div class="flex items-center gap-3">
-                            <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
+                            <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg">
                                 <iconify-icon class="text-lg" icon="{{ $choice['icon'] }}"></iconify-icon>
                             </span>
                             <div class="min-w-0">
-                                <p class="text-sm font-semibold text-slate-900">{{ $choice['label'] }}</p>
-                                <p class="text-xs text-slate-500">{{ $choice['tagline'] }}</p>
+                                <p class="text-sm font-semibold text-fg">{{ $choice['label'] }}</p>
+                                <p class="text-xs text-fg-muted">{{ $choice['tagline'] }}</p>
                             </div>
                         </div>
-                        <ul class="mt-4 space-y-1.5 text-sm text-slate-700">
+                        <ul class="mt-4 space-y-1.5 text-sm text-fg-muted">
                             @foreach ($choice['highlights'] as $highlight)
                                 <li class="flex items-start gap-2">
-                                    <iconify-icon class="mt-0.5 flex-shrink-0 text-emerald-600" icon="lucide:check"></iconify-icon>
+                                    <iconify-icon class="mt-0.5 flex-shrink-0 text-success-fg" icon="lucide:check"></iconify-icon>
                                     {{ $highlight }}
                                 </li>
                             @endforeach
@@ -369,24 +367,24 @@
                     </div>
                 @endforeach
 
-                <dl class="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm">
+                <dl class="mt-4 space-y-2 border-t border-line pt-4 text-sm">
                     <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500">URL</dt>
-                        <dd class="min-w-0 truncate font-mono text-xs text-slate-900" data-summary-url>
+                        <dt class="text-fg-muted">URL</dt>
+                        <dd class="min-w-0 truncate font-mono text-xs text-fg" data-summary-url>
                             {{ old('slug') ?: 'your-site' }}.{{ config('lifna.domain') }}</dd>
                     </div>
                     <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500">Hosting</dt>
-                        <dd class="min-w-0 truncate text-right text-slate-900" data-summary-hosting>Shared</dd>
+                        <dt class="text-fg-muted">Hosting</dt>
+                        <dd class="min-w-0 truncate text-right text-fg" data-summary-hosting>Shared</dd>
                     </div>
                     <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500">Runtime</dt>
-                        <dd class="text-slate-900" data-summary-php>PHP {{ $selectedPhp }}</dd>
+                        <dt class="text-fg-muted">Runtime</dt>
+                        <dd class="text-fg" data-summary-php>PHP {{ $selectedPhp }}</dd>
                     </div>
                 </dl>
 
-                <p class="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600" data-summary-next>
-                    <iconify-icon class="mt-px flex-shrink-0 text-sm text-slate-400" icon="lucide:info"></iconify-icon>
+                <p class="mt-4 flex items-start gap-2 rounded-lg bg-subtle px-3 py-2 text-xs text-fg-muted" data-summary-next>
+                    <iconify-icon class="mt-px flex-shrink-0 text-sm text-fg-subtle" icon="lucide:info"></iconify-icon>
                     <span data-next-new class="{{ $selectedStarter === 'github' ? 'hidden' : '' }}">After provisioning you'll finish setup in the Drupal
                         installer, where you choose
                         the admin account and any optional recipes.</span>
@@ -401,17 +399,17 @@
                 </div>
             </x-card>
 
-            <div class="rounded-xl border border-purple-200 bg-purple-50/60 px-5 py-4">
-                <p class="text-sm font-semibold text-slate-900">Included free during development</p>
-                <ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-slate-700">
+            <div class="rounded-xl border border-accent-line bg-accent-soft/60 px-5 py-4">
+                <p class="text-sm font-semibold text-fg">Included free during development</p>
+                <ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-fg-muted">
                     @foreach (['Lifna preview URL', 'Git-managed code', 'Deploy pipeline', config('lifna.free_trial_days') . '-day free trial', 'Backups', 'Security updates'] as $perk)
                         <li class="flex items-center gap-1.5">
-                            <iconify-icon class="flex-shrink-0 text-emerald-600" icon="lucide:check-circle-2"></iconify-icon> {{ $perk }}
+                            <iconify-icon class="flex-shrink-0 text-success-fg" icon="lucide:check-circle-2"></iconify-icon> {{ $perk }}
                         </li>
                     @endforeach
                 </ul>
-                <p class="mt-3 text-xs text-slate-500" data-price-shared>{{ $sharedPrice }}/month when you add a custom domain and go live.</p>
-                <p class="mt-3 hidden text-xs text-slate-500" data-price-dedicated>Runs on your dedicated server, with no per-site charge. The server price
+                <p class="mt-3 text-xs text-fg-muted" data-price-shared>{{ $sharedPrice }}/month when you add a custom domain and go live.</p>
+                <p class="mt-3 hidden text-xs text-fg-muted" data-price-dedicated>Runs on your dedicated server, with no per-site charge. The server price
                     covers it.</p>
             </div>
         </aside>

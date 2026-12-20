@@ -126,11 +126,11 @@
                 @foreach ($sectionGroups as $sections)
                     @foreach ($sections as $section)
                         <a href="#{{ $section['id'] }}" data-settings-nav-link="{{ $section['id'] }}"
-                            class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900">
+                            class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-fg-muted hover:text-fg">
                             <iconify-icon icon="{{ $section['icon'] }}" class="text-sm"></iconify-icon>
                             {{ $section['label'] }}
                             @if (!empty($section['attention']))
-                                <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                                <span class="h-1.5 w-1.5 rounded-full bg-warning-solid"></span>
                             @endif
                         </a>
                     @endforeach
@@ -140,17 +140,17 @@
             <div class="sticky top-4 hidden space-y-5 lg:block">
                 @foreach ($sectionGroups as $group => $sections)
                     <div>
-                        <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $group }}</p>
+                        <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">{{ $group }}</p>
                         <ul class="mt-1.5 space-y-0.5">
                             @foreach ($sections as $section)
                                 <li>
                                     <a href="#{{ $section['id'] }}" data-settings-nav-link="{{ $section['id'] }}"
-                                        class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-white hover:text-slate-900">
-                                        <iconify-icon icon="{{ $section['icon'] }}" class="text-base text-slate-400"></iconify-icon>
+                                        class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-fg-muted hover:bg-surface hover:text-fg">
+                                        <iconify-icon icon="{{ $section['icon'] }}" class="text-base text-fg-subtle"></iconify-icon>
                                         <span class="min-w-0 flex-1 truncate">{{ $section['label'] }}</span>
                                         @if ($section['hint'] !== null)
                                             <span
-                                                class="shrink-0 text-xs {{ !empty($section['attention']) ? 'font-medium text-amber-700' : 'text-slate-400' }}">{{ $section['hint'] }}</span>
+                                                class="shrink-0 text-xs {{ !empty($section['attention']) ? 'font-medium text-warning-fg' : 'text-fg-subtle' }}">{{ $section['hint'] }}</span>
                                         @endif
                                     </a>
                                 </li>
@@ -163,7 +163,7 @@
 
         <div class="space-y-8 min-w-0">
             <section class="space-y-4" aria-labelledby="settings-group-general">
-                <h2 id="settings-group-general" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">General</h2>
+                <h2 id="settings-group-general" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">General</h2>
 
                 <x-card id="site-details" class="scroll-mt-6" title="Site details"
                     subtitle="Change the display name shown in Lifna. The site URL stays the same.">
@@ -171,11 +171,11 @@
                         @csrf
                         @method('PATCH')
                         <label class="block flex-1">
-                            <span class="block text-xs font-medium text-slate-600 mb-1">Site name</span>
+                            <span class="block text-xs font-medium text-fg-muted mb-1">Site name</span>
                             <input type="text" name="site_name" value="{{ old('site_name', $site->name) }}" required maxlength="80"
-                                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                             @error('site_name')
-                                <span class="mt-1 block text-xs text-red-600">{{ $message }}</span>
+                                <span class="mt-1 block text-xs text-danger-fg">{{ $message }}</span>
                             @enderror
                         </label>
                         <x-button variant="primary" size="sm" icon="lucide:save" class="sm:mb-0.5">Save site name</x-button>
@@ -193,9 +193,8 @@
                             @csrf
                             @method('PATCH')
                             <label class="block flex-1">
-                                <span class="block text-xs font-medium text-slate-600 mb-1">Owned by</span>
-                                <select name="team_id"
-                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                <span class="block text-xs font-medium text-fg-muted mb-1">Owned by</span>
+                                <select name="team_id" class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                                     <option value="" @selected(!$site->team_id)>{{ $site->user?->name ?? 'Creator' }} (personal)</option>
                                     @foreach ($teamChoices as $choice)
                                         <option value="{{ $choice->id }}" @selected($site->team_id === $choice->id)>{{ $choice->name }}</option>
@@ -208,17 +207,17 @@
                             <x-button variant="primary" size="sm" icon="lucide:arrow-right-left" class="sm:mb-0.5">Move site</x-button>
                         </form>
                         @if ($teamChoices->isEmpty())
-                            <p class="mt-3 text-xs text-slate-500">You're not in a team yet. <a href="{{ route('teams.create') }}"
-                                    class="font-medium text-purple-700 hover:text-purple-900">Create a team</a> to share this site.</p>
+                            <p class="mt-3 text-xs text-fg-muted">You're not in a team yet. <a href="{{ route('teams.create') }}"
+                                    class="font-medium text-accent-fg hover:text-accent-fg">Create a team</a> to share this site.</p>
                         @endif
                     @else
-                        <p class="text-sm text-slate-700">{{ $site->team?->name ?? 'Personal' }}</p>
+                        <p class="text-sm text-fg-muted">{{ $site->team?->name ?? 'Personal' }}</p>
                     @endcan
                 </x-card>
             </section>
 
             <section class="space-y-4" aria-labelledby="settings-group-domains">
-                <h2 id="settings-group-domains" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Domains and email</h2>
+                <h2 id="settings-group-domains" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Domains and email</h2>
 
                 <x-card id="domains" class="scroll-mt-6" title="Domains" subtitle="Production hostnames, DNS verification, and the default public URL.">
                     @if ($domainsNeedingDns->isNotEmpty())
@@ -232,13 +231,13 @@
                     @endif
                     <div class="space-y-4">
                         @if ($site->isFree())
-                            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                            <div class="rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning-fg">
                                 Activate Live before adding production domains.
                             </div>
                         @else
                             @if ($siteDomains->isNotEmpty())
-                                <div class="overflow-hidden rounded-xl border border-slate-200">
-                                    <div class="divide-y divide-slate-200">
+                                <div class="overflow-hidden rounded-xl border border-line">
+                                    <div class="divide-y divide-line">
                                         @foreach ($siteDomains as $domain)
                                             @php
                                                 $dnsTone =
@@ -250,12 +249,12 @@
                                                         $domain->ssl_status
                                                     ] ?? 'neutral';
                                             @endphp
-                                            <div class="bg-white p-4">
+                                            <div class="bg-surface p-4">
                                                 <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                                                     <div class="min-w-0 space-y-2">
                                                         <div class="flex flex-wrap items-center gap-1.5">
                                                             <code
-                                                                class="max-w-full truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{{ $domain->domain }}</code>
+                                                                class="max-w-full truncate rounded bg-subtle px-2 py-1 text-xs text-fg-muted">{{ $domain->domain }}</code>
                                                             @if ($domain->is_primary)
                                                                 <x-badge tone="info">Default</x-badge>
                                                             @endif
@@ -263,10 +262,10 @@
                                                             <x-badge :tone="$sslTone">SSL {{ ucfirst($domain->ssl_status) }}</x-badge>
                                                         </div>
                                                         @if ($domain->check_error)
-                                                            <p class="text-xs text-red-600">{{ $domain->check_error }}</p>
+                                                            <p class="text-xs text-danger-fg">{{ $domain->check_error }}</p>
                                                         @endif
                                                         @if ($domain->last_checked_at)
-                                                            <p class="text-xs text-slate-400">Last checked {{ $domain->last_checked_at->diffForHumans() }}</p>
+                                                            <p class="text-xs text-fg-subtle">Last checked {{ $domain->last_checked_at->diffForHumans() }}</p>
                                                         @endif
                                                     </div>
 
@@ -302,41 +301,40 @@
                                 </div>
                             @endif
 
-                            <details class="group rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700"
+                            <details class="group rounded-xl border border-line bg-subtle text-sm text-fg-muted"
                                 @if ($domainsNeedingDns->isNotEmpty() || $siteDomains->isEmpty()) open @endif>
                                 <summary class="flex cursor-pointer list-none items-center gap-2 px-4 py-3">
                                     <iconify-icon icon="lucide:chevron-right"
-                                        class="text-base text-slate-400 transition-transform group-open:rotate-90"></iconify-icon>
-                                    <span class="font-semibold text-slate-900">Point your DNS here</span>
+                                        class="text-base text-fg-subtle transition-transform group-open:rotate-90"></iconify-icon>
+                                    <span class="font-semibold text-fg">Point your DNS here</span>
                                     @if ($siteDomains->isNotEmpty() && $domainsNeedingDns->isEmpty())
-                                        <span class="text-xs text-slate-500">All domains already point to Lifna.</span>
+                                        <span class="text-xs text-fg-muted">All domains already point to Lifna.</span>
                                     @endif
                                 </summary>
-                                <div class="grid gap-4 border-t border-slate-200 p-4 lg:grid-cols-[minmax(0,1fr),minmax(280px,0.9fr)] lg:items-start">
-                                    <p class="text-xs leading-5 text-slate-500">
+                                <div class="grid gap-4 border-t border-line p-4 lg:grid-cols-[minmax(0,1fr),minmax(280px,0.9fr)] lg:items-start">
+                                    <p class="text-xs leading-5 text-fg-muted">
                                         Add this record at your DNS provider. For a subdomain, create a CNAME. For a root domain, use ALIAS, ANAME, or CNAME
                                         flattening.
                                     </p>
-                                    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                                        <div class="grid grid-cols-[88px,minmax(0,1fr)] border-b border-slate-100 text-xs">
-                                            <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Host</span>
+                                    <div class="overflow-hidden rounded-xl border border-line bg-surface">
+                                        <div class="grid grid-cols-[88px,minmax(0,1fr)] border-b border-line text-xs">
+                                            <span class="bg-subtle px-3 py-2 font-semibold text-fg-muted">Host</span>
                                             @if ($domainsNeedingDns->isNotEmpty())
                                                 <code
-                                                    class="break-all px-3 py-2 font-mono text-slate-800">{{ $domainsNeedingDns->pluck('domain')->implode(', ') }}</code>
+                                                    class="break-all px-3 py-2 font-mono text-fg">{{ $domainsNeedingDns->pluck('domain')->implode(', ') }}</code>
                                             @elseif ($siteDomains->isNotEmpty())
-                                                <code
-                                                    class="break-all px-3 py-2 font-mono text-slate-800">{{ $siteDomains->pluck('domain')->implode(', ') }}</code>
+                                                <code class="break-all px-3 py-2 font-mono text-fg">{{ $siteDomains->pluck('domain')->implode(', ') }}</code>
                                             @else
-                                                <span class="px-3 py-2 text-slate-500">The domain you add below</span>
+                                                <span class="px-3 py-2 text-fg-muted">The domain you add below</span>
                                             @endif
                                         </div>
-                                        <div class="grid grid-cols-[88px,minmax(0,1fr)] border-b border-slate-100 text-xs">
-                                            <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Type</span>
-                                            <code class="px-3 py-2 font-mono text-slate-800">CNAME</code>
+                                        <div class="grid grid-cols-[88px,minmax(0,1fr)] border-b border-line text-xs">
+                                            <span class="bg-subtle px-3 py-2 font-semibold text-fg-muted">Type</span>
+                                            <code class="px-3 py-2 font-mono text-fg">CNAME</code>
                                         </div>
                                         <div class="grid grid-cols-[88px,minmax(0,1fr)] text-xs">
-                                            <span class="bg-slate-50 px-3 py-2 font-semibold text-slate-500">Value</span>
-                                            <code class="break-all px-3 py-2 font-mono text-slate-800">{{ $customDomainTarget }}</code>
+                                            <span class="bg-subtle px-3 py-2 font-semibold text-fg-muted">Value</span>
+                                            <code class="break-all px-3 py-2 font-mono text-fg">{{ $customDomainTarget }}</code>
                                         </div>
                                     </div>
                                 </div>
@@ -347,7 +345,7 @@
                                 <label class="block">
                                     <span class="sr-only">Domain</span>
                                     <input type="text" name="custom_domain" placeholder="Add a domain, e.g. www.example.com" required
-                                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                        class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                                 </label>
                                 <x-button variant="primary" size="sm" icon="lucide:plus">Add domain</x-button>
                             </form>
@@ -361,28 +359,27 @@
                     </x-slot:actions>
                     <div class="space-y-4">
                         @if ($site->hasBunnyCdn())
-                            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                            <div class="rounded-xl border border-line bg-subtle p-4 text-sm">
                                 <div class="grid gap-3 sm:grid-cols-2">
                                     <div>
-                                        <p class="text-xs font-medium text-slate-500">Bunny hostname</p>
-                                        <code
-                                            class="mt-1 block break-all rounded bg-white px-2 py-1 text-xs text-slate-800">{{ $site->bunny_cdn_hostname }}</code>
+                                        <p class="text-xs font-medium text-fg-muted">Bunny hostname</p>
+                                        <code class="mt-1 block break-all rounded bg-surface px-2 py-1 text-xs text-fg">{{ $site->bunny_cdn_hostname }}</code>
                                     </div>
                                     <div>
-                                        <p class="text-xs font-medium text-slate-500">Origin</p>
-                                        <code class="mt-1 block break-all rounded bg-white px-2 py-1 text-xs text-slate-800">{{ $bunnyOrigin }}</code>
+                                        <p class="text-xs font-medium text-fg-muted">Origin</p>
+                                        <code class="mt-1 block break-all rounded bg-surface px-2 py-1 text-xs text-fg">{{ $bunnyOrigin }}</code>
                                     </div>
                                 </div>
-                                <p class="mt-3 text-xs text-slate-500">Your domains reach the CDN through the CNAME shown under
-                                    <a href="#domains" class="font-medium text-purple-700 hover:text-purple-900">Domains</a>.
+                                <p class="mt-3 text-xs text-fg-muted">Your domains reach the CDN through the CNAME shown under
+                                    <a href="#domains" class="font-medium text-accent-fg hover:text-accent-fg">Domains</a>.
                                 </p>
                                 @if ($site->bunny_last_synced_at)
-                                    <p class="mt-1 text-xs text-slate-500">Last synced {{ $site->bunny_last_synced_at->diffForHumans() }}</p>
+                                    <p class="mt-1 text-xs text-fg-muted">Last synced {{ $site->bunny_last_synced_at->diffForHumans() }}</p>
                                 @endif
                             </div>
 
                             @if ($site->bunny_last_error)
-                                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                                <div class="rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning-fg">
                                     {{ $site->bunny_last_error }}
                                 </div>
                             @endif
@@ -398,7 +395,7 @@
                                     <x-button variant="primary" size="sm" icon="lucide:cloud">Enable Bunny CDN</x-button>
                                 </form>
                             @else
-                                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                                <div class="rounded-xl border border-line bg-subtle px-4 py-3 text-sm text-fg-muted">
                                     Bunny CDN is not configured on this Lifna install.
                                 </div>
                             @endif
@@ -428,31 +425,31 @@
                         $sendingAs = $site->relayFromName() . ' <' . $site->relayFromAddress() . '>';
                         $emailStatus = match (true) {
                             !$site->email_sending_enabled => [
-                                'box' => 'border-slate-200 bg-slate-50 text-slate-700',
+                                'box' => 'border-line bg-subtle text-fg-muted',
                                 'icon' => 'lucide:mail-x',
                                 'title' => 'Email is off',
                                 'detail' => "Drupal's emails are kept back and never delivered.",
                             ],
                             !$site->email_use_platform_relay => [
-                                'box' => 'border-emerald-200 bg-emerald-50 text-emerald-900',
+                                'box' => 'border-success-line bg-success-soft text-success-fg',
                                 'icon' => 'lucide:mail-check',
                                 'title' => 'Sending through your own SMTP server',
                                 'detail' => $site->smtp_host ?: null,
                             ],
                             $site->relaySenderReady() => [
-                                'box' => 'border-emerald-200 bg-emerald-50 text-emerald-900',
+                                'box' => 'border-success-line bg-success-soft text-success-fg',
                                 'icon' => 'lucide:mail-check',
                                 'title' => 'Sending as ' . $sendingAs,
                                 'detail' => null,
                             ],
                             $selectedSendingDomain !== null && !$selectedSendingDomain->isVerified() => [
-                                'box' => 'border-sky-200 bg-sky-50 text-sky-900',
+                                'box' => 'border-info-line bg-info-soft text-info-fg',
                                 'icon' => 'lucide:mail',
                                 'title' => 'Sending as ' . $sendingAs,
                                 'detail' => "Drupal keeps sending from {$site->relayFromAddress()} until {$selectedSendingDomain->domain} is verified.",
                             ],
                             default => [
-                                'box' => 'border-sky-200 bg-sky-50 text-sky-900',
+                                'box' => 'border-info-line bg-info-soft text-info-fg',
                                 'icon' => 'lucide:mail',
                                 'title' => 'Sending as ' . $sendingAs,
                                 'detail' => 'Add your own domain below if you want email to come from it.',
@@ -474,42 +471,42 @@
                         <input type="hidden" name="email_sending_enabled" value="0">
                         <label class="flex items-center gap-3 text-sm cursor-pointer">
                             <input type="checkbox" name="email_sending_enabled" value="1" @checked(old('email_sending_enabled', $site->email_sending_enabled))
-                                class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                            <span class="font-medium text-slate-900">Allow this site to send email</span>
+                                class="rounded border-line-control text-accent-fg focus:ring-accent">
+                            <span class="font-medium text-fg">Allow this site to send email</span>
                         </label>
 
                         <fieldset class="space-y-2">
-                            <legend class="mb-2 text-xs font-medium text-slate-600">Send with</legend>
+                            <legend class="mb-2 text-xs font-medium text-fg-muted">Send with</legend>
                             <div class="grid sm:grid-cols-2 gap-3">
                                 <label
-                                    class="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
+                                    class="flex items-start gap-3 rounded-lg border border-line px-4 py-3 cursor-pointer has-[:checked]:border-accent-line has-[:checked]:bg-accent-soft/40">
                                     <input type="radio" name="mode" value="platform" @checked($emailMode === 'platform')
-                                        class="mt-1 text-purple-700 focus:ring-purple-700">
+                                        class="mt-1 text-accent-fg focus:ring-accent">
                                     <span>
-                                        <span class="block font-medium text-slate-900">Lifna <span
-                                                class="text-xs font-normal text-slate-500">(recommended)</span></span>
-                                        <span class="block text-xs text-slate-500 mt-0.5">Nothing to set up.
+                                        <span class="block font-medium text-fg">Lifna <span
+                                                class="text-xs font-normal text-fg-muted">(recommended)</span></span>
+                                        <span class="block text-xs text-fg-muted mt-0.5">Nothing to set up.
                                             {{ number_format(config('lifna.platform_smtp.monthly_quota')) }} emails a month included.</span>
                                     </span>
                                 </label>
                                 <label
-                                    class="flex items-start gap-3 rounded-lg border border-slate-200 px-4 py-3 cursor-pointer has-[:checked]:border-purple-300 has-[:checked]:bg-purple-50/40">
+                                    class="flex items-start gap-3 rounded-lg border border-line px-4 py-3 cursor-pointer has-[:checked]:border-accent-line has-[:checked]:bg-accent-soft/40">
                                     <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom')
-                                        class="mt-1 text-purple-700 focus:ring-purple-700">
+                                        class="mt-1 text-accent-fg focus:ring-accent">
                                     <span>
-                                        <span class="block font-medium text-slate-900">My own SMTP server</span>
-                                        <span class="block text-xs text-slate-500 mt-0.5">For when you already use a mail provider.</span>
+                                        <span class="block font-medium text-fg">My own SMTP server</span>
+                                        <span class="block text-xs text-fg-muted mt-0.5">For when you already use a mail provider.</span>
                                     </span>
                                 </label>
                             </div>
                         </fieldset>
 
                         <div data-email-platform-details class="space-y-5 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
-                            <section class="rounded-lg border border-slate-200" aria-labelledby="sending-domains-heading">
-                                <div class="flex flex-col gap-1 border-b border-slate-200 px-4 py-3">
-                                    <h3 id="sending-domains-heading" class="text-sm font-semibold text-slate-900">Sending domain <span
-                                            class="font-normal text-slate-500">(optional)</span></h3>
-                                    <p class="text-xs text-slate-500">Send from your own domain instead of Lifna's. We suggest
+                            <section class="rounded-lg border border-line" aria-labelledby="sending-domains-heading">
+                                <div class="flex flex-col gap-1 border-b border-line px-4 py-3">
+                                    <h3 id="sending-domains-heading" class="text-sm font-semibold text-fg">Sending domain <span
+                                            class="font-normal text-fg-muted">(optional)</span></h3>
+                                    <p class="text-xs text-fg-muted">Send from your own domain instead of Lifna's. We suggest
                                         <code class="font-mono">{{ $suggestedSendingDomain }}</code>, so it never clashes with your team's own email.
                                     </p>
                                 </div>
@@ -520,26 +517,25 @@
                                         $failing = $sendingDomain->failingRecords();
                                         $alternative = $sendingDomain->registeredElsewhere() ? $sendingDomain->suggestedAlternative() : null;
                                     @endphp
-                                    <div class="border-b border-slate-200 px-4 py-4 space-y-3" data-sending-domain="{{ $sendingDomain->domain }}">
+                                    <div class="border-b border-line px-4 py-4 space-y-3" data-sending-domain="{{ $sendingDomain->domain }}">
                                         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                             <label class="flex min-w-0 items-start gap-3 {{ $sendingDomains->count() > 1 ? 'cursor-pointer' : '' }}">
                                                 @if ($sendingDomains->count() > 1)
                                                     <input type="radio" name="sending_domain_id" value="{{ $sendingDomain->id }}"
-                                                        @checked($selectedSendingDomainId === $sendingDomain->id) class="mt-1 text-purple-700 focus:ring-purple-700"
+                                                        @checked($selectedSendingDomainId === $sendingDomain->id) class="mt-1 text-accent-fg focus:ring-accent"
                                                         aria-label="Send from {{ $sendingDomain->domain }}">
                                                 @else
                                                     <input type="hidden" name="sending_domain_id" value="{{ $sendingDomain->id }}">
-                                                    <iconify-icon icon="lucide:globe" class="mt-0.5 text-base text-slate-400"></iconify-icon>
+                                                    <iconify-icon icon="lucide:globe" class="mt-0.5 text-base text-fg-subtle"></iconify-icon>
                                                 @endif
                                                 <span class="min-w-0 space-y-1">
                                                     <span class="flex flex-wrap items-center gap-2">
-                                                        <code
-                                                            class="truncate font-mono text-sm font-medium text-slate-900">{{ $sendingDomain->domain }}</code>
+                                                        <code class="truncate font-mono text-sm font-medium text-fg">{{ $sendingDomain->domain }}</code>
                                                         <x-badge :tone="$sendingDomain->registeredElsewhere() ? 'warning' : $sendingDomain->statusTone()"
                                                             :pulse="$sendingDomain->isVerifying()">{{ $sendingDomain->registeredElsewhere() ? 'In use elsewhere' : $sendingDomain->statusLabel() }}</x-badge>
                                                     </span>
                                                     @if ($sendingDomain->last_checked_at && !$sendingDomain->registeredElsewhere())
-                                                        <span class="block text-xs text-slate-500">
+                                                        <span class="block text-xs text-fg-muted">
                                                             Checked {{ $sendingDomain->last_checked_at->diffForHumans() }}
                                                             @unless ($sendingDomain->isVerified())
                                                                 · Lifna re-checks every 10 minutes
@@ -560,7 +556,7 @@
 
                                         @if ($sendingDomain->registeredElsewhere())
                                             <div data-sending-domain-in-use
-                                                class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                                                class="flex flex-col gap-3 rounded-lg border border-warning-line bg-warning-soft px-3 py-3 text-xs text-warning-fg sm:flex-row sm:items-center sm:justify-between">
                                                 <span>{{ $sendingDomain->domain }} is already set up to send email from another account, often an older
                                                     hosting platform.
                                                     @if ($alternative)
@@ -575,35 +571,37 @@
                                                 @endif
                                             </div>
                                         @elseif ($sendingDomain->check_error)
-                                            <p class="flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                                            <p
+                                                class="flex items-start gap-1.5 rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-xs text-danger-fg">
                                                 <iconify-icon icon="lucide:x-circle"
                                                     class="mt-0.5"></iconify-icon><span>{{ $sendingDomain->check_error }}</span>
                                             </p>
                                         @elseif ($sendingDomain->hasFailed() && $failing !== [])
-                                            <p class="flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                                            <p
+                                                class="flex items-start gap-1.5 rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-xs text-danger-fg">
                                                 <iconify-icon icon="lucide:x-circle"
                                                     class="mt-0.5"></iconify-icon><span>{{ count($failing) === 1 ? '1 record' : count($failing) . ' records' }}
                                                     didn't pass. Fix
                                                     {{ count($failing) === 1 ? 'it' : 'them' }} at your DNS provider, then verify again.</span>
                                             </p>
                                         @elseif (!$sendingDomain->isVerified() && $records !== [])
-                                            <p class="text-xs text-slate-600">Copy these records into your DNS provider, then click
+                                            <p class="text-xs text-fg-muted">Copy these records into your DNS provider, then click
                                                 <span class="font-medium">Verify records</span>. DNS changes can take a while to show up.
                                             </p>
                                         @endif
 
                                         @if ($records !== [] && !$sendingDomain->registeredElsewhere())
-                                            <details class="group overflow-hidden rounded-lg border border-slate-200"
+                                            <details class="group overflow-hidden rounded-lg border border-line"
                                                 @unless ($sendingDomain->isVerified()) open @endunless>
                                                 <summary
-                                                    class="flex cursor-pointer list-none items-center gap-2 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
+                                                    class="flex cursor-pointer list-none items-center gap-2 bg-subtle px-3 py-2 text-xs font-medium text-fg-muted">
                                                     <iconify-icon icon="lucide:chevron-right"
-                                                        class="text-sm text-slate-400 transition-transform group-open:rotate-90"></iconify-icon>
+                                                        class="text-sm text-fg-subtle transition-transform group-open:rotate-90"></iconify-icon>
                                                     {{ $sendingDomain->isVerified() ? 'All ' . count($records) . ' DNS records verified' : count($records) . ' DNS records' }}
                                                 </summary>
-                                                <div class="overflow-x-auto border-t border-slate-200">
+                                                <div class="overflow-x-auto border-t border-line">
                                                     <table class="w-full min-w-[640px] text-left text-xs">
-                                                        <thead class="bg-slate-50 text-slate-500">
+                                                        <thead class="bg-subtle text-fg-muted">
                                                             <tr>
                                                                 <th class="px-3 py-2 font-medium w-16">Type</th>
                                                                 <th class="px-3 py-2 font-medium">Name</th>
@@ -612,7 +610,7 @@
                                                                 <th class="px-3 py-2 font-medium w-24">Status</th>
                                                             </tr>
                                                         </thead>
-                                                        <tbody class="divide-y divide-slate-200 bg-white text-slate-700">
+                                                        <tbody class="divide-y divide-line bg-surface text-fg-muted">
                                                             @foreach ($records as $record)
                                                                 <tr class="align-top">
                                                                     <td class="px-3 py-2"><code class="font-mono">{{ $record['type'] ?? 'TXT' }}</code></td>
@@ -620,7 +618,7 @@
                                                                         <span class="flex items-start gap-1.5">
                                                                             <code class="whitespace-nowrap font-mono">{{ $record['name'] ?? '@' }}</code>
                                                                             <button type="button" data-copy-value="{{ $record['name'] ?? '@' }}"
-                                                                                class="shrink-0 text-slate-400 hover:text-slate-700" aria-label="Copy name">
+                                                                                class="shrink-0 text-fg-subtle hover:text-fg-muted" aria-label="Copy name">
                                                                                 <iconify-icon icon="lucide:copy"></iconify-icon>
                                                                             </button>
                                                                         </span>
@@ -630,12 +628,12 @@
                                                                             <code class="break-all font-mono"
                                                                                 title="{{ $record['value'] ?? '' }}">{{ $record['value'] ?? '' }}</code>
                                                                             <button type="button" data-copy-value="{{ $record['value'] ?? '' }}"
-                                                                                class="shrink-0 text-slate-400 hover:text-slate-700" aria-label="Copy value">
+                                                                                class="shrink-0 text-fg-subtle hover:text-fg-muted" aria-label="Copy value">
                                                                                 <iconify-icon icon="lucide:copy"></iconify-icon>
                                                                             </button>
                                                                         </span>
                                                                     </td>
-                                                                    <td class="px-3 py-2 font-mono text-slate-500">{{ $record['priority'] ?? '' }}</td>
+                                                                    <td class="px-3 py-2 font-mono text-fg-muted">{{ $record['priority'] ?? '' }}</td>
                                                                     <td class="px-3 py-2">
                                                                         <x-badge
                                                                             :tone="\App\Models\SiteSendingDomain::toneFor($record['status'] ?? null)">{{ \App\Models\SiteSendingDomain::labelFor($record['status'] ?? null) }}</x-badge>
@@ -645,8 +643,7 @@
                                                         </tbody>
                                                     </table>
                                                 </div>
-                                                <p
-                                                    class="break-words border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500 [overflow-wrap:anywhere]">
+                                                <p class="break-words border-t border-line bg-subtle px-3 py-2 text-xs text-fg-muted [overflow-wrap:anywhere]">
                                                     Recommended: a DMARC record too, <code class="font-mono">TXT _dmarc.{{ $sendingDomain->domain }}</code>
                                                     with <code class="font-mono">v=DMARC1; p=none;</code>
                                                 </p>
@@ -657,7 +654,7 @@
 
                                 <details class="group px-4 py-4" @if ($sendingDomains->isEmpty() || $errors->sendingDomain->any()) open @endif>
                                     <summary
-                                        class="{{ $sendingDomains->isEmpty() ? 'hidden' : 'flex' }} cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-purple-700 hover:text-purple-900">
+                                        class="{{ $sendingDomains->isEmpty() ? 'hidden' : 'flex' }} cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-accent-fg hover:text-accent-fg">
                                         <iconify-icon icon="lucide:plus"></iconify-icon> Add another domain
                                     </summary>
                                     <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start {{ $sendingDomains->isEmpty() ? '' : 'mt-3' }}">
@@ -665,16 +662,17 @@
                                             <span class="sr-only">Domain</span>
                                             <input type="text" name="domain" form="sending-domain-add" value="{{ old('domain') }}"
                                                 placeholder="{{ $sendingDomains->isEmpty() ? $suggestedSendingDomain : 'notifications.example.com' }}"
-                                                autocomplete="off" spellcheck="false" class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                                                autocomplete="off" spellcheck="false"
+                                                class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
                                             <x-field-error :messages="$errors->sendingDomain->get('domain')" class="text-xs" />
                                         </label>
                                         <x-button :variant="$sendingDomains->isEmpty() ? 'primary' : 'secondary'" size="sm" icon="lucide:plus" form="sending-domain-add" class="sm:mt-0.5">Add
                                             domain</x-button>
                                     </div>
-                                    <label class="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                                    <label class="mt-2 flex items-center gap-2 text-xs text-fg-muted">
                                         Sent from
                                         <select name="region" form="sending-domain-add"
-                                            class="rounded-md border-slate-200 py-0.5 pl-2 pr-7 text-xs text-slate-600 shadow-none">
+                                            class="rounded-md border-line py-0.5 pl-2 pr-7 text-xs text-fg-muted shadow-none">
                                             @foreach (\App\Models\SiteSendingDomain::REGIONS as $value => $label)
                                                 <option value="{{ $value }}" @selected(old('region', config('lifna.resend.region')) === $value)>{{ $label }}</option>
                                             @endforeach
@@ -683,100 +681,100 @@
                                 </details>
                             </section>
 
-                            <section class="rounded-lg border border-slate-200 p-4 space-y-4" aria-labelledby="sender-heading">
-                                <h3 id="sender-heading" class="text-sm font-semibold text-slate-900">Sender</h3>
+                            <section class="rounded-lg border border-line p-4 space-y-4" aria-labelledby="sender-heading">
+                                <h3 id="sender-heading" class="text-sm font-semibold text-fg">Sender</h3>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <label class="block min-w-0">
-                                        <span class="block text-xs font-medium text-slate-600 mb-1">From address</span>
+                                        <span class="block text-xs font-medium text-fg-muted mb-1">From address</span>
                                         @if ($selectedSendingDomain)
                                             <span
-                                                class="flex rounded-lg border border-slate-300 shadow-sm focus-within:border-purple-500 focus-within:ring-1 focus-within:ring-purple-500">
+                                                class="flex rounded-lg border border-line-control shadow-sm focus-within:border-accent focus-within:ring-1 focus-within:ring-accent">
                                                 <input type="text" name="relay_from_local" value="{{ $relayFromLocal }}" autocomplete="off"
                                                     class="min-w-0 flex-1 rounded-l-lg border-0 text-sm focus:ring-0">
                                                 <span data-sender-suffix
-                                                    class="flex min-w-0 max-w-[65%] items-center truncate rounded-r-lg border-l border-slate-200 bg-slate-50 px-3 text-sm text-slate-500">{{ '@' . $selectedSendingDomain->domain }}</span>
+                                                    class="flex min-w-0 max-w-[65%] items-center truncate rounded-r-lg border-l border-line bg-subtle px-3 text-sm text-fg-muted">{{ '@' . $selectedSendingDomain->domain }}</span>
                                             </span>
                                             <x-field-error :messages="$errors->get('relay_from_local')" class="text-xs" />
                                         @else
                                             <input type="text" value="{{ $site->relayFromAddress() }}" disabled
-                                                class="w-full rounded-lg border-slate-200 bg-slate-50 text-sm text-slate-500 shadow-sm">
-                                            <span class="block text-xs text-slate-500 mt-1">Add a sending domain to send as your own address.</span>
+                                                class="w-full rounded-lg border-line bg-subtle text-sm text-fg-muted shadow-sm">
+                                            <span class="block text-xs text-fg-muted mt-1">Add a sending domain to send as your own address.</span>
                                         @endif
                                     </label>
                                     <label class="block min-w-0">
-                                        <span class="block text-xs font-medium text-slate-600 mb-1">From name</span>
+                                        <span class="block text-xs font-medium text-fg-muted mb-1">From name</span>
                                         <input type="text" name="relay_from_name" value="{{ old('relay_from_name', $site->relay_from_name) }}"
-                                            placeholder="{{ $site->name }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                            placeholder="{{ $site->name }}" class="w-full rounded-lg border-line-control shadow-sm text-sm">
                                     </label>
                                 </div>
 
                                 <details class="group text-xs">
-                                    <summary class="flex cursor-pointer list-none items-center gap-1.5 text-slate-500 hover:text-slate-700">
+                                    <summary class="flex cursor-pointer list-none items-center gap-1.5 text-fg-muted hover:text-fg-muted">
                                         <iconify-icon icon="lucide:chevron-right" class="transition-transform group-open:rotate-90"></iconify-icon>
                                         Technical details
                                     </summary>
-                                    <dl class="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                                    <dl class="mt-2 divide-y divide-line rounded-lg border border-line">
                                         <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                                            <dt class="text-slate-500">Sending key</dt>
-                                            <dd class="text-slate-700 sm:text-right">
+                                            <dt class="text-fg-muted">Sending key</dt>
+                                            <dd class="text-fg-muted sm:text-right">
                                                 @if ($site->resend_api_key_id)
                                                     <code class="font-mono">lifna-{{ $site->slug }}</code>
-                                                    <span class="text-slate-500">· can only send, and only as
+                                                    <span class="text-fg-muted">· can only send, and only as
                                                         {{ substr(strrchr($site->relayFromAddress(), '@'), 1) }}</span>
                                                 @else
-                                                    <span class="text-slate-500">Created for this site when you save</span>
+                                                    <span class="text-fg-muted">Created for this site when you save</span>
                                                 @endif
                                             </dd>
                                         </div>
                                         <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between">
-                                            <dt class="text-slate-500">Environment variables</dt>
-                                            <dd class="font-mono text-slate-600 sm:text-right">RESEND_API_KEY · MAIL_FROM_ADDRESS · MAIL_FROM_NAME</dd>
+                                            <dt class="text-fg-muted">Environment variables</dt>
+                                            <dd class="font-mono text-fg-muted sm:text-right">RESEND_API_KEY · MAIL_FROM_ADDRESS · MAIL_FROM_NAME</dd>
                                         </div>
                                     </dl>
                                 </details>
                             </section>
                         </div>
-                        <div data-email-custom-details class="rounded-lg border border-slate-200 p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
-                            <h3 class="text-sm font-semibold text-slate-900">Custom SMTP details</h3>
+                        <div data-email-custom-details class="rounded-lg border border-line p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
+                            <h3 class="text-sm font-semibold text-fg">Custom SMTP details</h3>
                             <div class="grid sm:grid-cols-2 gap-3">
                                 <label class="block">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">Host</span>
+                                    <span class="block text-xs font-medium text-fg-muted mb-1">Host</span>
                                     <input type="text" name="smtp_host" value="{{ old('smtp_host', $site->smtp_host) }}" placeholder="smtp.example.com"
-                                        class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                                        class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
                                 </label>
                                 <label class="block">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">Port</span>
+                                    <span class="block text-xs font-medium text-fg-muted mb-1">Port</span>
                                     <input type="number" name="smtp_port" value="{{ old('smtp_port', $site->smtp_port ?: 587) }}"
-                                        class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                                        class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
                                 </label>
                                 <label class="block">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">Username</span>
+                                    <span class="block text-xs font-medium text-fg-muted mb-1">Username</span>
                                     <input type="text" name="smtp_username" value="{{ old('smtp_username', $site->smtp_username) }}" autocomplete="off"
-                                        class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                                        class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
                                 </label>
                                 <label class="block">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">Password</span>
+                                    <span class="block text-xs font-medium text-fg-muted mb-1">Password</span>
                                     <input type="password" name="smtp_password"
                                         placeholder="{{ $site->smtp_password ? 'Leave blank to keep current password' : '' }}" autocomplete="new-password"
-                                        class="w-full rounded-lg border-slate-300 shadow-sm text-sm font-mono">
+                                        class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
                                 </label>
                                 <label class="block">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">Encryption</span>
-                                    <select name="smtp_encryption" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                    <span class="block text-xs font-medium text-fg-muted mb-1">Encryption</span>
+                                    <select name="smtp_encryption" class="w-full rounded-lg border-line-control shadow-sm text-sm">
                                         @foreach (['tls' => 'TLS (STARTTLS)', 'ssl' => 'SSL/TLS', 'none' => 'None'] as $value => $label)
                                             <option value="{{ $value }}" @selected(old('smtp_encryption', $site->smtp_encryption ?: 'tls') === $value)>{{ $label }}</option>
                                         @endforeach
                                     </select>
                                 </label>
                                 <label class="block">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">From address</span>
+                                    <span class="block text-xs font-medium text-fg-muted mb-1">From address</span>
                                     <input type="email" name="smtp_from_address" value="{{ old('smtp_from_address', $site->smtp_from_address) }}"
-                                        placeholder="noreply@example.com" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                        placeholder="noreply@example.com" class="w-full rounded-lg border-line-control shadow-sm text-sm">
                                 </label>
                                 <label class="block sm:col-span-2">
-                                    <span class="block text-xs font-medium text-slate-600 mb-1">From name</span>
+                                    <span class="block text-xs font-medium text-fg-muted mb-1">From name</span>
                                     <input type="text" name="smtp_from_name" value="{{ old('smtp_from_name', $site->smtp_from_name) }}"
-                                        placeholder="{{ $site->name }}" class="w-full rounded-lg border-slate-300 shadow-sm text-sm">
+                                        placeholder="{{ $site->name }}" class="w-full rounded-lg border-line-control shadow-sm text-sm">
                                 </label>
                             </div>
                         </div>
@@ -841,32 +839,32 @@
             </section>
 
             <section class="space-y-4" aria-labelledby="settings-group-runtime">
-                <h2 id="settings-group-runtime" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Build and runtime</h2>
+                <h2 id="settings-group-runtime" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Build and runtime</h2>
 
                 <x-card id="runtime" class="scroll-mt-6" title="Runtime and database"
                     subtitle="Site-wide stack used by every environment. Changing PHP restarts provisioned environments.">
-                    <dl class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm">
+                    <dl class="divide-y divide-line rounded-xl border border-line text-sm">
                         <div class="flex items-center justify-between gap-4 px-4 py-3">
-                            <dt class="text-slate-500">PHP</dt>
+                            <dt class="text-fg-muted">PHP</dt>
                             <dd><x-badge tone="purple">PHP {{ $site->php_version }}</x-badge></dd>
                         </div>
                         <div id="database" class="flex items-center justify-between gap-4 px-4 py-3">
-                            <dt class="text-slate-500">Database</dt>
+                            <dt class="text-fg-muted">Database</dt>
                             <dd class="text-right">
                                 <x-badge tone="success">MariaDB</x-badge>
-                                <span class="mt-1 block text-xs text-slate-500">Managed by Lifna, with isolated credentials per environment.</span>
+                                <span class="mt-1 block text-xs text-fg-muted">Managed by Lifna, with isolated credentials per environment.</span>
                             </dd>
                         </div>
                     </dl>
 
-                    <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50">
-                        <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800">Change runtime</summary>
-                        <form method="POST" action="{{ route('sites.runtime', $site->slug) }}" class="border-t border-slate-200 p-4 space-y-4">
+                    <details class="mt-4 rounded-xl border border-line bg-subtle">
+                        <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-fg">Change runtime</summary>
+                        <form method="POST" action="{{ route('sites.runtime', $site->slug) }}" class="border-t border-line p-4 space-y-4">
                             @csrf
                             <label class="block">
-                                <span class="block text-xs font-medium text-slate-600 mb-1">PHP version</span>
+                                <span class="block text-xs font-medium text-fg-muted mb-1">PHP version</span>
                                 <select name="php_version"
-                                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                    class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                                     @foreach ($phpVersions as $version)
                                         <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}@if (in_array($version, config('lifna.legacy_php_versions', []), true))
                                                 (not offered for new sites)
@@ -875,13 +873,13 @@
                                     @endforeach
                                 </select>
                                 @if (in_array($site->php_version, config('lifna.legacy_php_versions', []), true))
-                                    <span class="mt-1 block text-xs text-slate-500">PHP {{ $site->php_version }} keeps working on this site. Once you switch
+                                    <span class="mt-1 block text-xs text-fg-muted">PHP {{ $site->php_version }} keeps working on this site. Once you switch
                                         to a newer version you can't switch back.</span>
                                 @endif
                             </label>
-                            <label class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+                            <label class="flex items-start gap-2 text-sm text-fg-muted cursor-pointer">
                                 <input type="checkbox" name="confirm_runtime_change" value="1"
-                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                                 <span>Restart every provisioned environment on this site</span>
                             </label>
                             <x-button variant="primary" size="sm">Save site runtime</x-button>
@@ -892,18 +890,17 @@
                 <div id="variables" class="scroll-mt-6 space-y-3">
                     @include('env-vars.partials.editor', ['env' => null] + $projectVars)
                     @if ($projectVars['environments'] !== [])
-                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm"
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm shadow-sm"
                             data-env-var-overrides>
-                            <span class="flex items-center gap-2 text-slate-600">
-                                <iconify-icon icon="lucide:git-branch" class="text-base text-slate-400"></iconify-icon>
+                            <span class="flex items-center gap-2 text-fg-muted">
+                                <iconify-icon icon="lucide:git-branch" class="text-base text-fg-subtle"></iconify-icon>
                                 Override per environment:
                             </span>
                             @foreach ($projectVars['environments'] as $scope)
                                 <a href="{{ $scope['url'] }}"
-                                    class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-purple-700 hover:bg-purple-50 hover:text-purple-900">
+                                    class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-accent-fg hover:bg-accent-soft hover:text-accent-fg">
                                     {{ $scope['label'] }}
-                                    <span
-                                        class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] leading-none text-slate-500">{{ $scope['count'] }}</span>
+                                    <span class="rounded-full bg-subtle px-1.5 py-0.5 text-[11px] leading-none text-fg-muted">{{ $scope['count'] }}</span>
                                 </a>
                             @endforeach
                         </div>
@@ -915,8 +912,8 @@
                     <div class="space-y-4">
                         @if ($site->productionEnvironment)
                             <a href="{{ route('environments.commands', [$site->slug, $site->productionEnvironment->slug]) }}"
-                                class="flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-sm text-purple-900 hover:bg-purple-100">
-                                <iconify-icon icon="lucide:square-code" class="text-base text-purple-700"></iconify-icon>
+                                class="flex items-center gap-2 rounded-lg border border-accent-line bg-accent-soft px-3 py-2 text-sm text-accent-fg hover:bg-accent-soft">
+                                <iconify-icon icon="lucide:square-code" class="text-base text-accent-fg"></iconify-icon>
                                 <span>Composer, deploy and Drush commands are set per environment. <span class="font-semibold">Edit
                                         {{ $site->productionEnvironment->name }}'s
                                         build and deploy commands</span></span>
@@ -927,15 +924,15 @@
                             @method('PUT')
                             <div data-command-tabs class="space-y-4">
                                 <div role="tablist" aria-label="Environment type"
-                                    class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm font-semibold">
+                                    class="inline-flex rounded-lg border border-line bg-subtle p-0.5 text-sm font-semibold">
                                     @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
                                         <button type="button" role="tab" id="build-steps-tab-{{ $type }}"
                                             aria-controls="build-steps-panel-{{ $type }}" data-command-tab="{{ $type }}"
                                             aria-selected="{{ $type === $buildStepTab ? 'true' : 'false' }}"
-                                            class="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-slate-600 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 aria-selected:bg-white aria-selected:text-purple-800 aria-selected:shadow-sm">
+                                            class="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-accent/30 aria-selected:bg-surface aria-selected:text-accent-fg aria-selected:shadow-sm">
                                             {{ $label }}
                                             <span data-command-tab-count="{{ $type }}"
-                                                class="{{ $buildStepCounts[$type] === 0 ? 'hidden' : '' }} rounded-full bg-purple-100 px-1.5 text-xs font-semibold text-purple-800">{{ $buildStepCounts[$type] }}</span>
+                                                class="{{ $buildStepCounts[$type] === 0 ? 'hidden' : '' }} rounded-full bg-accent-soft px-1.5 text-xs font-semibold text-accent-fg">{{ $buildStepCounts[$type] }}</span>
                                         </button>
                                     @endforeach
                                 </div>
@@ -951,24 +948,24 @@
                                         @if ($type !== 'production')
                                             <input type="hidden" name="build_steps_inherit[{{ $type }}]" value="0">
                                             <label
-                                                class="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                                                class="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
                                                 <input type="checkbox" name="build_steps_inherit[{{ $type }}]" value="1"
                                                     data-command-inherit="{{ $type }}" @checked($inheriting)
-                                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                                                 <span>
-                                                    <span class="block font-medium text-slate-900">Use the Production build steps</span>
-                                                    <span class="block text-slate-500">{{ $label }} environments run the same site-wide steps as
+                                                    <span class="block font-medium text-fg">Use the Production build steps</span>
+                                                    <span class="block text-fg-muted">{{ $label }} environments run the same site-wide steps as
                                                         Production. Untick to give them their own.</span>
                                                 </span>
                                             </label>
                                             <div data-command-inherited="{{ $type }}" @class([
-                                                'flex items-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-sm text-slate-600',
+                                                'flex items-center gap-2 rounded-xl border border-dashed border-line-control px-4 py-6 text-sm text-fg-muted',
                                                 'hidden' => !$inheriting,
                                             ])>
-                                                <iconify-icon icon="lucide:link" class="text-base text-purple-700"></iconify-icon>
+                                                <iconify-icon icon="lucide:link" class="text-base text-accent-fg"></iconify-icon>
                                                 <span>Following Production. Edit the steps on the
                                                     <button type="button" data-command-tab-link="production"
-                                                        class="font-medium text-purple-700 hover:text-purple-800">Production tab</button>.</span>
+                                                        class="font-medium text-accent-fg hover:text-accent-fg">Production tab</button>.</span>
                                             </div>
                                         @endif
                                         <div data-command-own="{{ $type }}" @class(['hidden' => $inheriting])>
@@ -980,10 +977,10 @@
                                                 'readonly' => false,
                                             ])
                                             <x-field-error :messages="$errors->get('build_steps.' . $type)" class="mt-2" />
-                                            <p id="build_steps_{{ $type }}-hint" class="mt-3 flex items-start gap-2 text-xs text-slate-500">
-                                                <iconify-icon icon="lucide:hammer" class="mt-px text-sm text-slate-400"></iconify-icon>
+                                            <p id="build_steps_{{ $type }}-hint" class="mt-3 flex items-start gap-2 text-xs text-fg-muted">
+                                                <iconify-icon icon="lucide:hammer" class="mt-px text-sm text-fg-subtle"></iconify-icon>
                                                 <span>Runs after the build commands of every {{ Str::lower($label) }} environment, one line at a time from the
-                                                    project root. Lines starting with <code class="rounded bg-slate-100 px-1 font-mono">#</code> are comments.
+                                                    project root. Lines starting with <code class="rounded bg-subtle px-1 font-mono">#</code> are comments.
                                                     Leave it empty to add nothing.</span>
                                             </p>
                                         </div>
@@ -994,12 +991,12 @@
                             <div data-command-unsaved role="status" aria-live="polite"
                                 class="fixed bottom-6 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-4 rounded-xl bg-slate-900 py-2.5 pl-4 pr-2.5 text-sm text-white shadow-xl shadow-slate-900/30">
                                 <span class="flex items-center gap-2">
-                                    <iconify-icon icon="lucide:circle-alert" class="text-lg text-amber-400"></iconify-icon>
+                                    <iconify-icon icon="lucide:circle-alert" class="text-lg text-warning"></iconify-icon>
                                     <span data-command-unsaved-count>1 unsaved change</span>
                                 </span>
                                 <span class="flex items-center gap-2">
                                     <button type="button" data-command-reset
-                                        class="rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 transition-colors hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400">
+                                        class="rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 transition-colors hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                                         Reset
                                     </button>
                                     <x-button size="sm" class="!px-4 !text-sm">Save build steps</x-button>
@@ -1013,12 +1010,12 @@
                     <form method="POST" action="{{ route('sites.addons', $site->slug) }}" class="space-y-4">
                         @csrf
                         <input type="hidden" name="redis_enabled" value="0">
-                        <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                        <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
                             <input type="checkbox" name="redis_enabled" value="1" @checked(old('redis_enabled', $site->redis_enabled))
-                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                             <span class="min-w-0">
-                                <span class="block font-medium text-slate-900">Redis cache <span class="ml-1 text-xs text-emerald-700">free</span></span>
-                                <span class="block text-xs text-slate-500 mt-0.5">Page and entity cache for faster Drupal responses.</span>
+                                <span class="block font-medium text-fg">Redis cache <span class="ml-1 text-xs text-success-fg">free</span></span>
+                                <span class="block text-xs text-fg-muted mt-0.5">Page and entity cache for faster Drupal responses.</span>
                             </span>
                         </label>
                         @php
@@ -1027,28 +1024,28 @@
                         @endphp
                         <input type="hidden" name="meilisearch_enabled" value="0">
                         <label @class([
-                            'flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm',
+                            'flex items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm',
                             'cursor-pointer' => !$meilisearchLocked,
                             'cursor-not-allowed opacity-75' => $meilisearchLocked,
                         ]) data-addon="meilisearch">
                             <input type="checkbox" name="meilisearch_enabled" value="1" @checked(old('meilisearch_enabled', $site->meilisearch_enabled)) @disabled($meilisearchLocked)
-                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                             <span class="min-w-0">
-                                <span class="block font-medium text-slate-900">Meilisearch <span
-                                        class="ml-1 text-xs text-purple-700">{{ $meilisearchPrice }}</span></span>
-                                <span class="block text-xs text-slate-500 mt-0.5">Fast, typo-tolerant site search. Each environment gets its own private
+                                <span class="block font-medium text-fg">Meilisearch <span
+                                        class="ml-1 text-xs text-accent-fg">{{ $meilisearchPrice }}</span></span>
+                                <span class="block text-xs text-fg-muted mt-0.5">Fast, typo-tolerant site search. Each environment gets its own private
                                     search engine ({{ config('lifna.meilisearch.memory') }} memory) with <code>MEILISEARCH_URL</code> and
                                     <code>MEILISEARCH_API_KEY</code> set. Use it with the
                                     <a href="{{ route('docs.setting-up-a-site') }}#use-meilisearch"
-                                        class="font-medium text-purple-700 hover:text-purple-900">Meilisearch Drupal module</a>.
+                                        class="font-medium text-accent-fg hover:text-accent-fg">Meilisearch Drupal module</a>.
                                     Turning it off deletes the search indexes.</span>
                                 @if ($meilisearchLocked)
-                                    <span class="block text-xs text-amber-800 mt-1">Available on paid plans. Activate a plan to turn it on.</span>
+                                    <span class="block text-xs text-warning-fg mt-1">Available on paid plans. Activate a plan to turn it on.</span>
                                 @endif
                             </span>
                         </label>
                         @error('meilisearch_enabled')
-                            <p class="text-xs text-red-600">{{ $message }}</p>
+                            <p class="text-xs text-danger-fg">{{ $message }}</p>
                         @enderror
                         @php
                             $rabbitmqLocked = $site->isFree() && !$site->rabbitmq_enabled;
@@ -1056,45 +1053,45 @@
                         @endphp
                         <input type="hidden" name="rabbitmq_enabled" value="0">
                         <label @class([
-                            'flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm',
+                            'flex items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm',
                             'cursor-pointer' => !$rabbitmqLocked,
                             'cursor-not-allowed opacity-75' => $rabbitmqLocked,
                         ]) data-addon="rabbitmq">
                             <input type="checkbox" name="rabbitmq_enabled" value="1" @checked(old('rabbitmq_enabled', $site->rabbitmq_enabled)) @disabled($rabbitmqLocked)
-                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                             <span class="min-w-0">
-                                <span class="block font-medium text-slate-900">RabbitMQ <span
-                                        class="ml-1 text-xs text-purple-700">{{ $rabbitmqPrice }}</span></span>
-                                <span class="block text-xs text-slate-500 mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets
+                                <span class="block font-medium text-fg">RabbitMQ <span
+                                        class="ml-1 text-xs text-accent-fg">{{ $rabbitmqPrice }}</span></span>
+                                <span class="block text-xs text-fg-muted mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets
                                     its
                                     own private broker ({{ config('lifna.rabbitmq.memory') }} memory) with <code>RABBITMQ_URL</code> and the
                                     <code>RABBITMQ_*</code> connection variables set. Use it with the
                                     <a href="{{ route('docs.setting-up-a-site') }}#use-rabbitmq"
-                                        class="font-medium text-purple-700 hover:text-purple-900">Bunny Drupal module</a>.
+                                        class="font-medium text-accent-fg hover:text-accent-fg">Bunny Drupal module</a>.
                                     Turning it off deletes any queued messages.</span>
                                 @if ($rabbitmqLocked)
-                                    <span class="block text-xs text-amber-800 mt-1">Available on paid plans. Activate a plan to turn it on.</span>
+                                    <span class="block text-xs text-warning-fg mt-1">Available on paid plans. Activate a plan to turn it on.</span>
                                 @endif
                             </span>
                         </label>
                         @error('rabbitmq_enabled')
-                            <p class="text-xs text-red-600">{{ $message }}</p>
+                            <p class="text-xs text-danger-fg">{{ $message }}</p>
                         @enderror
                         <x-button variant="primary" size="sm">Save add-ons</x-button>
                     </form>
-                    <p class="mt-3 text-xs text-slate-500">Extra storage and higher plan limits are on the <a
-                            href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-purple-700 hover:text-purple-900">Usage page</a>.
+                    <p class="mt-3 text-xs text-fg-muted">Extra storage and higher plan limits are on the <a
+                            href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-accent-fg hover:text-accent-fg">Usage page</a>.
                     </p>
                 </x-card>
             </section>
 
             <section class="space-y-4" aria-labelledby="settings-group-monitoring">
-                <h2 id="settings-group-monitoring" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Monitoring</h2>
+                <h2 id="settings-group-monitoring" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Monitoring</h2>
                 @include('sites._monitoring_cards')
             </section>
 
             <section class="space-y-4" aria-labelledby="settings-group-security">
-                <h2 id="settings-group-security" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Security and access</h2>
+                <h2 id="settings-group-security" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Security and access</h2>
 
                 <x-card id="security-updates" class="scroll-mt-6" title="Security updates"
                     subtitle="Automatically detect, prepare and test Drupal security updates.">
@@ -1104,12 +1101,12 @@
                     <form method="POST" action="{{ route('security-updates.settings', $site->slug) }}" class="space-y-4">
                         @csrf
                         <input type="hidden" name="pilot_security_updates_enabled" value="0">
-                        <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                        <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
                             <input type="checkbox" name="pilot_security_updates_enabled" value="1" @checked(old('pilot_security_updates_enabled', $site->pilot_security_updates_enabled))
-                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                             <span>
-                                <span class="block font-medium text-slate-900">Prepare security updates automatically</span>
-                                <span class="block text-xs leading-5 text-slate-500 mt-0.5">Lifna checks nightly for Composer security advisories, prepares the
+                                <span class="block font-medium text-fg">Prepare security updates automatically</span>
+                                <span class="block text-xs leading-5 text-fg-muted mt-0.5">Lifna checks nightly for Composer security advisories, prepares the
                                     fix on an isolated branch, tests it in a temporary environment and tells you when it is ready to review.</span>
                             </span>
                         </label>
@@ -1126,26 +1123,26 @@
                     <form method="POST" action="{{ route('sites.access.save', $site->slug) }}" class="space-y-4">
                         @csrf
                         <input type="hidden" name="hide_from_search_engines" value="0">
-                        <label class="flex items-start gap-3 text-sm cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <label class="flex items-start gap-3 text-sm cursor-pointer rounded-xl border border-line bg-subtle px-4 py-3">
                             <input type="checkbox" name="hide_from_search_engines" value="1" @checked(old('hide_from_search_engines', $site->hide_from_search_engines))
-                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                             <span>
-                                <span class="block font-medium text-slate-900">Hide this site from search engines</span>
-                                <span class="block text-xs text-slate-500 mt-0.5">Adds a no-index HTTP header across all environments.</span>
+                                <span class="block font-medium text-fg">Hide this site from search engines</span>
+                                <span class="block text-xs text-fg-muted mt-0.5">Adds a no-index HTTP header across all environments.</span>
                             </span>
                         </label>
 
                         <label class="block">
-                            <span class="block text-sm font-medium text-slate-900">Allowed viewer IPs</span>
-                            <span class="block text-xs text-slate-500 mt-0.5 mb-2">
+                            <span class="block text-sm font-medium text-fg">Allowed viewer IPs</span>
+                            <span class="block text-xs text-fg-muted mt-0.5 mb-2">
                                 {{ $accessRestricted ? 'Only these addresses can view the site.' : 'Anyone can view the site. Add addresses to restrict access.' }}
                             </span>
                             <textarea name="access_allowed_ips" rows="4"
-                                class="w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm font-mono">{{ $accessAllowedIpsText }}</textarea>
-                            <span class="block text-xs text-slate-500 mt-1">One per line. Supports IPv4, IPv6, and CIDR ranges, for example
+                                class="w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm font-mono">{{ $accessAllowedIpsText }}</textarea>
+                            <span class="block text-xs text-fg-muted mt-1">One per line. Supports IPv4, IPv6, and CIDR ranges, for example
                                 <code class="font-mono">203.0.113.10</code> or <code class="font-mono">198.51.100.0/24</code>.</span>
                             @error('access_allowed_ips')
-                                <span class="mt-1 block text-xs text-red-600">{{ $message }}</span>
+                                <span class="mt-1 block text-xs text-danger-fg">{{ $message }}</span>
                             @enderror
                         </label>
 
@@ -1159,7 +1156,7 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const links = document.querySelectorAll('[data-settings-nav-link]');
-            const activeClasses = ['bg-white', 'text-purple-700', 'font-semibold', 'shadow-sm'];
+            const activeClasses = ['bg-surface', 'text-accent-fg', 'font-semibold', 'shadow-sm'];
             const setActive = (id) => {
                 links.forEach((link) => {
                     const active = link.dataset.settingsNavLink === id;
@@ -1189,18 +1186,18 @@
             message="Custom domains, production limits and paid add-ons for this site. Billing starts today and ends your free trial." :confirmLabel="$needsCardToActivate ? 'Add card and activate — £25/mo' : 'Activate — £25/mo'"
             confirmTone="primary" cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
             <x-slot:extra>
-                <ul class="space-y-1.5 text-sm text-slate-700">
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                <ul class="space-y-1.5 text-sm text-fg-muted">
+                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
                         Paid add-ons such as Meilisearch and RabbitMQ</li>
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
                         Custom domain + SSL</li>
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
                         20,000 visits/month</li>
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
                         5 GB storage</li>
                 </ul>
                 @if ($needsCardToActivate)
-                    <p class="mt-3 flex items-center gap-2 text-xs text-slate-500"><iconify-icon icon="lucide:lock" class="flex-shrink-0"></iconify-icon>
+                    <p class="mt-3 flex items-center gap-2 text-xs text-fg-muted"><iconify-icon icon="lucide:lock" class="flex-shrink-0"></iconify-icon>
                         You'll enter your card details on Stripe's secure page next.</p>
                 @endif
             </x-slot:extra>

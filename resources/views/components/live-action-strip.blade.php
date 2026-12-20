@@ -29,10 +29,10 @@
     $isComplete = in_array($action->status, ['success', 'failed', 'cancelled'], true);
     // Full class names, not interpolated colours, so the Tailwind build can find them.
     $stateToneClasses = match ($action->status) {
-        'success' => 'bg-emerald-100 text-emerald-700',
-        'failed' => 'bg-red-100 text-red-700',
-        'cancelled' => 'bg-slate-100 text-slate-700',
-        default => 'bg-purple-100 text-purple-700',
+        'success' => 'bg-success-soft text-success-fg',
+        'failed' => 'bg-danger-soft text-danger-fg',
+        'cancelled' => 'bg-subtle text-fg-muted',
+        default => 'bg-accent-soft text-accent-fg',
     };
     $stateLabel = match ($action->status) {
         'pending' => 'Queued',
@@ -70,7 +70,7 @@
                 });
 @endphp
 <div data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}"
-    class="rounded-xl border border-slate-200 bg-white p-5 shadow-md shadow-slate-200/70 sm:p-6" role="status" aria-live="polite" tabindex="-1">
+    class="rounded-xl border border-line bg-surface p-5 shadow-md shadow-slate-200/70 sm:p-6" role="status" aria-live="polite" tabindex="-1">
     <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
             <div class="flex items-center gap-3">
@@ -79,11 +79,11 @@
                         class="text-xl {{ $isComplete ? '' : 'animate-spin' }}"></iconify-icon>
                 </div>
                 <div>
-                    <p data-operation-headline class="text-lg font-semibold tracking-tight text-slate-950">{{ $headline }}</p>
-                    <p class="mt-1 text-sm text-slate-600">
+                    <p data-operation-headline class="text-lg font-semibold tracking-tight text-fg">{{ $headline }}</p>
+                    <p class="mt-1 text-sm text-fg-muted">
                         <span class="tabular-nums">Elapsed <span data-elapsed>{{ $elapsedLabel }}</span></span>
                         @if (filled(($action->metadata ?? [])['branch'] ?? null))
-                            · <code class="rounded bg-slate-100 px-2 py-0.5 font-mono text-slate-700">{{ $action->metadata['branch'] }}</code>
+                            · <code class="rounded bg-subtle px-2 py-0.5 font-mono text-fg-muted">{{ $action->metadata['branch'] }}</code>
                         @endif
                         @if (filled($trigger))
                             · {{ ucfirst(str_replace('_', ' ', $trigger)) }}
@@ -95,7 +95,7 @@
                 </div>
             </div>
             @if (filled($action->metadata['commit_hash'] ?? null) || filled($action->metadata['commit_message'] ?? null))
-                <p class="mt-2 truncate text-xs text-slate-500 sm:ml-14">
+                <p class="mt-2 truncate text-xs text-fg-muted sm:ml-14">
                     @if (filled($action->metadata['commit_hash'] ?? null))
                         <code>{{ str($action->metadata['commit_hash'])->limit(8, '') }}</code>
                     @endif
@@ -109,55 +109,56 @@
             <form method="POST" action="{{ route('actions.cancel', [$site->slug, $action->id]) }}" class="shrink-0"
                 onsubmit="return confirm('Cancel this action? Running operations will be stopped.')">
                 @csrf
-                <button type="submit" class="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Cancel</button>
+                <button type="submit"
+                    class="rounded-lg border border-danger-line px-3 py-1 text-xs font-medium text-danger-fg hover:bg-danger-soft">Cancel</button>
             </form>
         @endif
         @if ($action->status === 'success' && $action->environment?->server_path)
             <a href="{{ route('environments.open', [$site->slug, $action->environment->slug]) }}" target="_blank" rel="noopener"
-                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-900">
+                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-success-fg hover:text-success-fg">
                 Open site <iconify-icon icon="lucide:external-link" class="text-sm"></iconify-icon>
             </a>
         @endif
     </div>
     <div class="mt-5 flex items-center justify-between gap-4">
-        <p data-step class="min-w-0 truncate text-sm font-semibold text-slate-900 {{ $action->message ? '' : 'hidden' }}">
+        <p data-step class="min-w-0 truncate text-sm font-semibold text-fg {{ $action->message ? '' : 'hidden' }}">
             <span data-step-text>{{ $action->message }}</span>
         </p>
-        <span data-progress-pct class="shrink-0 text-sm font-semibold tabular-nums text-slate-700">{{ $progressPct }}%</span>
+        <span data-progress-pct class="shrink-0 text-sm font-semibold tabular-nums text-fg-muted">{{ $progressPct }}%</span>
     </div>
-    <p data-queue-note class="mt-1 text-sm text-slate-600 {{ $queueNote ? '' : 'hidden' }}">{{ $queueNote }}</p>
-    <div class="relative mt-3 h-2 overflow-hidden rounded-full bg-purple-100" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
+    <p data-queue-note class="mt-1 text-sm text-fg-muted {{ $queueNote ? '' : 'hidden' }}">{{ $queueNote }}</p>
+    <div class="relative mt-3 h-2 overflow-hidden rounded-full bg-accent-soft" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
         aria-valuemax="100">
-        <div data-progress-bar class="h-full bg-purple-600 transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
+        <div data-progress-bar class="h-full bg-accent-solid transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
         {{-- Indeterminate shimmer overlay (revealed via JS when progress hasn't advanced for >3s) --}}
         <div data-shimmer class="absolute inset-0 opacity-0 transition-opacity duration-300 pointer-events-none"
             style="background: linear-gradient(90deg, transparent 0%, rgba(168,85,247,.6) 50%, transparent 100%); background-size: 30% 100%; background-repeat: no-repeat; animation: lifna-shimmer 1.6s linear infinite;">
         </div>
     </div>
     @if ($actionSteps)
-        <ol data-operation-steps class="mt-5 space-y-0 border-t border-slate-200 pt-4" aria-label="Operation steps">
+        <ol data-operation-steps class="mt-5 space-y-0 border-t border-line pt-4" aria-label="Operation steps">
             @foreach ($actionSteps as $operationStep)
                 @php
                     $stepStatus = $operationStep['status'] ?? 'pending';
                     $contentTone = match ($stepStatus) {
-                        'success' => 'text-slate-900',
-                        'failed' => 'text-red-800',
-                        'warning' => 'text-amber-800',
-                        'running' => 'rounded-md bg-purple-50 px-3 text-purple-950 font-semibold',
-                        default => 'text-slate-600',
+                        'success' => 'text-fg',
+                        'failed' => 'text-danger-fg',
+                        'warning' => 'text-warning-fg',
+                        'running' => 'rounded-md bg-accent-soft px-3 text-accent-fg font-semibold',
+                        default => 'text-fg-muted',
                     };
                     $iconTone = match ($stepStatus) {
-                        'success' => 'border-emerald-500 bg-emerald-500 text-white',
-                        'failed' => 'border-red-600 text-red-600',
-                        'warning' => 'border-amber-600 text-amber-600',
-                        'running' => 'border-purple-600 text-purple-700',
-                        default => 'border-slate-300 text-slate-400',
+                        'success' => 'border-success bg-success-solid text-success-on',
+                        'failed' => 'border-danger text-danger-fg',
+                        'warning' => 'border-warning text-warning-fg',
+                        'running' => 'border-accent text-accent-fg',
+                        default => 'border-line-control text-fg-subtle',
                     };
                 @endphp
                 <li data-operation-step data-step-key="{{ $operationStep['key'] }}" class="grid grid-cols-[32px_minmax(0,1fr)] items-stretch gap-3">
                     <div class="flex flex-col items-center" aria-hidden="true">
                         <span data-step-icon
-                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-white' }} {{ $iconTone }}">
+                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 {{ $stepStatus === 'success' ? '' : 'bg-surface' }} {{ $iconTone }}">
                             @if ($stepStatus === 'success')
                                 <iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>
                             @elseif ($stepStatus === 'failed')
@@ -171,7 +172,7 @@
                             @endif
                         </span>
                         @if (!$loop->last)
-                            <span class="w-px flex-1 bg-slate-200"></span>
+                            <span class="w-px flex-1 bg-subtle-active"></span>
                         @endif
                     </div>
                     <span data-step-content
@@ -180,12 +181,12 @@
             @endforeach
         </ol>
     @endif
-    <details class="mt-4 border-t border-slate-200 pt-4" data-operation-log>
-        <summary class="cursor-pointer text-sm font-semibold text-slate-700 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-purple-500/30">Show
+    <details class="mt-4 border-t border-line pt-4" data-operation-log>
+        <summary class="cursor-pointer text-sm font-semibold text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-accent/30">Show
             live logs</summary>
         <div class="mt-2 flex items-center justify-end gap-3">
-            <a href="{{ route('actions.show', [$site->slug, $action->id]) }}" class="text-xs font-medium text-slate-600 hover:text-slate-900">Open full log</a>
-            <button type="button" data-copy-log class="text-xs font-medium text-slate-600 hover:text-slate-900">Copy logs</button>
+            <a href="{{ route('actions.show', [$site->slug, $action->id]) }}" class="text-xs font-medium text-fg-muted hover:text-fg">Open full log</a>
+            <button type="button" data-copy-log class="text-xs font-medium text-fg-muted hover:text-fg">Copy logs</button>
         </div>
         <pre data-log-preview class="mt-2 max-h-48 overflow-auto rounded-lg bg-slate-950 p-3 text-[11px] leading-5 text-slate-100 whitespace-pre-wrap">{{ $action->log }}</pre>
     </details>

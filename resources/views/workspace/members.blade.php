@@ -13,13 +13,13 @@
 
         @if ($teams->isNotEmpty())
             <x-card title="Your teams" subtitle="Switch to a team to see and manage its members." padding="p-0">
-                <ul class="divide-y divide-slate-100">
+                <ul class="divide-y divide-line">
                     @foreach ($teams as $team)
                         <li class="flex items-center gap-3 px-5 py-3">
                             <span class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
                                 {{ strtoupper(substr($team->name, 0, 1)) }}
                             </span>
-                            <span class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{{ $team->name }}</span>
+                            <span class="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{{ $team->name }}</span>
                             <x-badge>{{ $team->membership->role->label() }}</x-badge>
                             <x-button :href="route('teams.show', $team)" variant="secondary" size="sm">Members</x-button>
                         </li>

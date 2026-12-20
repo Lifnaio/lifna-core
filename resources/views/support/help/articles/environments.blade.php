@@ -2,11 +2,11 @@
     preview environments branch from it.</p>
 
 <dl>
-    <dt>Production <span class="text-slate-500">(badge PROD)</span></dt>
+    <dt>Production <span class="text-fg-muted">(badge PROD)</span></dt>
     <dd>The live site, built from the production branch, at <code>your-site.lifna.io</code> or your own domain.</dd>
-    <dt>Development <span class="text-slate-500">(badge TEST)</span></dt>
+    <dt>Development <span class="text-fg-muted">(badge TEST)</span></dt>
     <dd>A test environment for the <code>develop</code> branch, at <code>develop.your-site.lifna.io</code>.</dd>
-    <dt>Preview <span class="text-slate-500">(badge PREVIEW)</span></dt>
+    <dt>Preview <span class="text-fg-muted">(badge PREVIEW)</span></dt>
     <dd>One per feature branch, at <code>branch-name.your-site.lifna.io</code>. Lifna removes a preview automatically when its pull request is merged.</dd>
 </dl>
 

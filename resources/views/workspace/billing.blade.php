@@ -22,8 +22,8 @@
             <x-card title="Plan" subtitle="Live plan, billed monthly per live site." data-billing-plan>
                 <div class="flex items-end justify-between gap-4">
                     <div>
-                        <p class="text-3xl font-bold tabular-nums text-slate-900">{{ $money($summary['total_pence']) }}</p>
-                        <p class="mt-1 text-sm text-slate-500">estimated this month</p>
+                        <p class="text-3xl font-bold tabular-nums text-fg">{{ $money($summary['total_pence']) }}</p>
+                        <p class="mt-1 text-sm text-fg-muted">estimated this month</p>
                     </div>
                     @if ($subscribed)
                         <x-badge tone="success" icon="lucide:check">Subscribed</x-badge>
@@ -34,19 +34,19 @@
                     @endif
                 </div>
                 <dl class="mt-5 grid grid-cols-2 gap-3 text-sm">
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                        <dt class="text-xs font-medium text-slate-500">Live sites</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">{{ $billableSites }} × {{ $money($planPrice) }}</dd>
+                    <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                        <dt class="text-xs font-medium text-fg-muted">Live sites</dt>
+                        <dd class="mt-1 font-semibold text-fg">{{ $billableSites }} × {{ $money($planPrice) }}</dd>
                         @if ($summary['discount_pence'] > 0)
-                            <dd class="mt-0.5 text-xs font-medium text-purple-700">− {{ $money($summary['discount_pence']) }} discount</dd>
+                            <dd class="mt-0.5 text-xs font-medium text-accent-fg">− {{ $money($summary['discount_pence']) }} discount</dd>
                         @endif
                     </div>
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                        <dt class="text-xs font-medium text-slate-500">Add-ons and overage</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">{{ $money($summary['addons_pence'] + $summary['overage_pence']) }}</dd>
+                    <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                        <dt class="text-xs font-medium text-fg-muted">Add-ons and overage</dt>
+                        <dd class="mt-1 font-semibold text-fg">{{ $money($summary['addons_pence'] + $summary['overage_pence']) }}</dd>
                     </div>
                 </dl>
-                <a href="{{ route('workspace.usage') }}" class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-purple-700 hover:text-purple-900">
+                <a href="{{ route('workspace.usage') }}" class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-accent-fg hover:text-accent-fg">
                     See usage and spend by site <iconify-icon icon="lucide:arrow-right"></iconify-icon>
                 </a>
             </x-card>
@@ -54,16 +54,16 @@
             <x-card title="Payment method" subtitle="The card your Live plan and add-ons are charged to." data-billing-payment-method>
                 <div class="flex items-center gap-4">
                     <div
-                        class="flex h-12 w-16 flex-shrink-0 items-center justify-center rounded-lg {{ $hasCard ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400' }}">
+                        class="flex h-12 w-16 flex-shrink-0 items-center justify-center rounded-lg {{ $hasCard ? 'bg-slate-900 text-white' : 'bg-subtle text-fg-subtle' }}">
                         <iconify-icon icon="lucide:credit-card" class="text-2xl"></iconify-icon>
                     </div>
                     <div class="min-w-0">
                         @if ($hasCard)
-                            <p class="font-semibold text-slate-900">{{ ucfirst($user->pm_type ?? 'Card') }} ending {{ $user->pm_last_four }}</p>
-                            <p class="text-sm text-slate-500">Used for every site you own.</p>
+                            <p class="font-semibold text-fg">{{ ucfirst($user->pm_type ?? 'Card') }} ending {{ $user->pm_last_four }}</p>
+                            <p class="text-sm text-fg-muted">Used for every site you own.</p>
                         @else
-                            <p class="font-semibold text-slate-900">No card on file</p>
-                            <p class="text-sm text-slate-500">Add one to take a site live or connect a custom domain.</p>
+                            <p class="font-semibold text-fg">No card on file</p>
+                            <p class="text-sm text-fg-muted">Add one to take a site live or connect a custom domain.</p>
                         @endif
                     </div>
                 </div>
@@ -74,9 +74,9 @@
                             {{ $hasCard ? 'Manage payment method' : 'Add payment method' }}
                         </x-button>
                     </form>
-                    <p class="mt-2 text-xs text-slate-500">Opens Stripe's secure billing page. You come back here when you're done.</p>
+                    <p class="mt-2 text-xs text-fg-muted">Opens Stripe's secure billing page. You come back here when you're done.</p>
                 @else
-                    <p class="mt-5 text-sm text-slate-500">Card payments are not set up on this Lifna install.</p>
+                    <p class="mt-5 text-sm text-fg-muted">Card payments are not set up on this Lifna install.</p>
                 @endif
             </x-card>
         </div>
@@ -84,17 +84,17 @@
         @if ($deals->isNotEmpty())
             <x-card title="Your deals" subtitle="Free plans and discounts Lifna has given you. Stripe shows the discount on each invoice." padding="p-0"
                 data-billing-deals>
-                <ul class="divide-y divide-slate-100">
+                <ul class="divide-y divide-line">
                     @foreach ($deals as $row)
                         @php($deal = $row['deal'])
                         <li class="flex flex-wrap items-center gap-4 px-5 py-4 text-sm" data-billing-deal>
                             <div
-                                class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg {{ $deal->isFree() ? 'bg-emerald-50 text-emerald-700' : 'bg-purple-50 text-purple-700' }}">
+                                class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg {{ $deal->isFree() ? 'bg-success-soft text-success-fg' : 'bg-accent-soft text-accent-fg' }}">
                                 <iconify-icon icon="{{ $deal->isFree() ? 'lucide:gift' : 'lucide:badge-percent' }}" class="text-xl"></iconify-icon>
                             </div>
                             <div class="min-w-0 flex-1">
-                                <p class="font-semibold text-slate-900">{{ $deal->label() }}</p>
-                                <p class="text-xs text-slate-500">
+                                <p class="font-semibold text-fg">{{ $deal->label() }}</p>
+                                <p class="text-xs text-fg-muted">
                                     @if ($deal->targetType() === 'customer')
                                         On every site you own
                                     @elseif ($deal->targetType() === 'team')
@@ -124,20 +124,20 @@
             @elseif (count($invoices) === 0)
                 <x-empty-state icon="lucide:receipt" title="No invoices yet" description="Your first invoice arrives when a site goes live on the Live plan." />
             @else
-                <ul class="divide-y divide-slate-100">
+                <ul class="divide-y divide-line">
                     @foreach ($invoices as $invoice)
                         <li class="flex items-center gap-4 px-5 py-3 text-sm">
-                            <iconify-icon icon="lucide:receipt" class="flex-shrink-0 text-lg text-slate-400"></iconify-icon>
+                            <iconify-icon icon="lucide:receipt" class="flex-shrink-0 text-lg text-fg-subtle"></iconify-icon>
                             <div class="min-w-0 flex-1">
-                                <p class="font-medium text-slate-900">{{ $invoice['number'] }}</p>
-                                <p class="text-xs text-slate-500">{{ $invoice['date']->format('j M Y') }}</p>
+                                <p class="font-medium text-fg">{{ $invoice['number'] }}</p>
+                                <p class="text-xs text-fg-muted">{{ $invoice['date']->format('j M Y') }}</p>
                             </div>
                             <x-badge :tone="$invoiceTone($invoice['status'])">{{ ucfirst($invoice['status']) }}</x-badge>
-                            <span class="w-24 text-right font-semibold tabular-nums text-slate-900">
+                            <span class="w-24 text-right font-semibold tabular-nums text-fg">
                                 {{ $invoice['currency'] === 'GBP' ? $money($invoice['total_pence']) : number_format($invoice['total_pence'] / 100, 2) . ' ' . $invoice['currency'] }}
                             </span>
                             @if ($invoice['url'])
-                                <a href="{{ $invoice['url'] }}" target="_blank" rel="noopener" class="text-purple-700 hover:text-purple-900"
+                                <a href="{{ $invoice['url'] }}" target="_blank" rel="noopener" class="text-accent-fg hover:text-accent-fg"
                                     aria-label="Open invoice {{ $invoice['number'] }}"><iconify-icon icon="lucide:external-link"></iconify-icon></a>
                             @endif
                         </li>

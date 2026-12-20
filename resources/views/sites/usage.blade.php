@@ -1,11 +1,11 @@
 <x-app-layout :title="$site->name . ' — Usage'" :currentSite="$site">
     <x-page-header title="Usage" icon="lucide:bar-chart-3" :subtitle="'Plan limits, add-ons, visitors, storage growth, and deploy activity over the last ' . $days . ' days.'" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Usage']]">
         <x-slot:actions>
-            <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5">
+            <div class="flex items-center gap-1 bg-surface border border-line rounded-lg p-0.5">
                 @foreach ([7, 30, 60, 90] as $opt)
                     @php $active = $days === $opt; @endphp
                     <a href="{{ route('sites.usage', $site->slug) . '?days=' . $opt }}"
-                        class="px-3 py-1 text-xs font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/30 {{ $active ? 'bg-purple-100 text-purple-800' : 'text-slate-600 hover:text-slate-900' }}">
+                        class="px-3 py-1 text-xs font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 {{ $active ? 'bg-accent-soft text-accent-fg' : 'text-fg-muted hover:text-fg' }}">
                         {{ $opt }}d
                     </a>
                 @endforeach
@@ -36,12 +36,12 @@
         $successTone =
             $stats['success_rate'] === null ? 'neutral' : ($stats['success_rate'] >= 95 ? 'success' : ($stats['success_rate'] >= 80 ? 'warning' : 'danger'));
         $toneRing = [
-            'purple' => 'bg-purple-100 text-purple-700',
-            'success' => 'bg-emerald-100 text-emerald-700',
-            'warning' => 'bg-amber-100 text-amber-700',
-            'danger' => 'bg-red-100 text-red-700',
-            'info' => 'bg-blue-100 text-blue-700',
-            'neutral' => 'bg-slate-100 text-slate-700',
+            'purple' => 'bg-accent-soft text-accent-fg',
+            'success' => 'bg-success-soft text-success-fg',
+            'warning' => 'bg-warning-soft text-warning-fg',
+            'danger' => 'bg-danger-soft text-danger-fg',
+            'info' => 'bg-info-soft text-info-fg',
+            'neutral' => 'bg-subtle text-fg-muted',
         ];
         $statCards = [
             [
@@ -144,7 +144,7 @@
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         @foreach ($statCards as $stat)
-            <div class="block bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+            <div class="block bg-surface rounded-xl border border-line shadow-sm p-4">
                 @include('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
             </div>
         @endforeach
@@ -153,23 +153,23 @@
     @if ($cdnEstimate['enabled'])
         <x-card class="mb-6" title="CDN billing" subtitle="Bunny bandwidth allowance and current-month overage estimate.">
             <div class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                    <p class="text-xs font-medium text-slate-500">Included bandwidth</p>
-                    <p class="mt-1 font-semibold text-slate-900">{{ number_format($cdnEstimate['included_gb']) }} GB</p>
+                <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                    <p class="text-xs font-medium text-fg-muted">Included bandwidth</p>
+                    <p class="mt-1 font-semibold text-fg">{{ number_format($cdnEstimate['included_gb']) }} GB</p>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                    <p class="text-xs font-medium text-slate-500">Used this month</p>
-                    <p class="mt-1 font-semibold text-slate-900">{{ $cdnBandwidthLabel }}</p>
+                <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                    <p class="text-xs font-medium text-fg-muted">Used this month</p>
+                    <p class="mt-1 font-semibold text-fg">{{ $cdnBandwidthLabel }}</p>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                    <p class="text-xs font-medium text-slate-500">Billable overage</p>
-                    <p class="mt-1 font-semibold text-slate-900">{{ number_format($cdnEstimate['billable_gb']) }} GB</p>
-                    <p class="mt-1 text-xs text-slate-500">{{ $cdnEstimate['exempt'] ? 'billing exempt' : $cdnPriceLabel }}</p>
+                <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                    <p class="text-xs font-medium text-fg-muted">Billable overage</p>
+                    <p class="mt-1 font-semibold text-fg">{{ number_format($cdnEstimate['billable_gb']) }} GB</p>
+                    <p class="mt-1 text-xs text-fg-muted">{{ $cdnEstimate['exempt'] ? 'billing exempt' : $cdnPriceLabel }}</p>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                    <p class="text-xs font-medium text-slate-500">Estimated charge</p>
-                    <p class="mt-1 font-semibold text-slate-900">{{ $cdnOverageLabel }}</p>
-                    <p class="mt-1 text-xs text-slate-500">current month</p>
+                <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                    <p class="text-xs font-medium text-fg-muted">Estimated charge</p>
+                    <p class="mt-1 font-semibold text-fg">{{ $cdnOverageLabel }}</p>
+                    <p class="mt-1 text-xs text-fg-muted">current month</p>
                 </div>
             </div>
         </x-card>
@@ -209,7 +209,7 @@
                 'empty' => $visitorSeries->count() < 2 ? $trendEmpty('lucide:activity', $trafficNoun) : null,
             ])
             @if ($site->hasBunnyCdn())
-                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-100">
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
                     @include('sites._usage_chart', [
                         'title' => 'Visitors',
                         'chartId' => 'lifna-unique-visitors-chart',
@@ -244,13 +244,13 @@
                 </div>
             @endif
             @slot('facts')
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                        icon="lucide:calendar" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ number_format($stats['current_visits']) }}
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon icon="lucide:calendar"
+                        class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ number_format($stats['current_visits']) }}
                     {{ $trafficNoun }} this month</span>
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                        icon="lucide:gauge" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $bandwidthLabel }} bandwidth this month</span>
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                        icon="lucide:{{ $site->hasBunnyCdn() ? 'shield-check' : 'shield-off' }}" class="text-slate-400"
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon icon="lucide:gauge"
+                        class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $bandwidthLabel }} bandwidth this month</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+                        icon="lucide:{{ $site->hasBunnyCdn() ? 'shield-check' : 'shield-off' }}" class="text-fg-subtle"
                         aria-hidden="true"></iconify-icon>{{ $site->hasBunnyCdn() ? 'CDN on' : 'CDN off' }}</span>
             @endslot
         @endcomponent
@@ -263,7 +263,7 @@
                 'tone' => 'purple',
                 'icon' => 'lucide:database',
             ])
-                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-100">
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
                     @include('sites._usage_chart', [
                         'title' => 'Database',
                         'chartId' => 'lifna-storage-db-chart',
@@ -280,12 +280,12 @@
                     ])
                 </div>
                 @slot('facts')
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                            icon="lucide:hard-drive" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $mb($stats['current_storage_mb']) }} of
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+                            icon="lucide:hard-drive" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $mb($stats['current_storage_mb']) }} of
                         {{ number_format($storage['quota_mb'] / 1024, 1) }} GB
                         used</span>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                            icon="lucide:package-plus" class="text-slate-400"
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+                            icon="lucide:package-plus" class="text-fg-subtle"
                             aria-hidden="true"></iconify-icon>{{ $storage['addon_blocks'] === 0 ? 'No add-ons' : $storage['addon_blocks'] . ' × ' . number_format($storage['block_mb'] / 1024, 0) . ' GB add-on' . ($storage['addon_blocks'] === 1 ? '' : 's') }}</span>
                 @endslot
             @endcomponent
@@ -301,7 +301,7 @@
                     'title' => 'Deploys per day',
                     'chartId' => 'lifna-deploys-chart',
                     'series' => $deploySeries,
-                    'legend' => [['label' => 'Successful', 'dot' => 'bg-emerald-500'], ['label' => 'Failed', 'dot' => 'bg-red-500']],
+                    'legend' => [['label' => 'Successful', 'dot' => 'bg-success-solid'], ['label' => 'Failed', 'dot' => 'bg-danger-solid']],
                     'empty' => $hasDeploys
                         ? null
                         : [
@@ -311,15 +311,15 @@
                         ],
                 ])
                 @slot('facts')
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                            icon="lucide:check-circle-2" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $stats['deploys_successful'] }} successful</span>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                            icon="lucide:x-circle" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $stats['deploys_failed'] }} failed</span>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                            icon="lucide:percent" class="text-slate-400"
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+                            icon="lucide:check-circle-2" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $stats['deploys_successful'] }} successful</span>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+                            icon="lucide:x-circle" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $stats['deploys_failed'] }} failed</span>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+                            icon="lucide:percent" class="text-fg-subtle"
                             aria-hidden="true"></iconify-icon>{{ $stats['success_rate'] === null ? 'No deploys' : $stats['success_rate'] . '% success' }}</span>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"><iconify-icon
-                            icon="lucide:timer" class="text-slate-400" aria-hidden="true"></iconify-icon>{{ $avgDurLabel }} average</span>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+                            icon="lucide:timer" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $avgDurLabel }} average</span>
                 @endslot
             @endcomponent
         </div>

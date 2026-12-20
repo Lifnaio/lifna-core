@@ -19,7 +19,7 @@
             ['label' => 'Variables'],
         ]">
         <x-slot:meta><span>Encrypted at rest. Drupal reads them with <code
-                    class="rounded bg-slate-100 px-1 font-mono text-xs">getenv()</code>.</span></x-slot:meta>
+                    class="rounded bg-subtle px-1 font-mono text-xs">getenv()</code>.</span></x-slot:meta>
     </x-page-header>
 
     @unless ($isProject)
@@ -27,31 +27,33 @@
     @endunless
 
     <nav aria-label="Variable scope" data-env-var-scopes
-        class="mb-6 flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-fit">
+        class="mb-6 flex max-w-full flex-wrap gap-1 rounded-xl border border-line bg-surface p-1 shadow-sm sm:w-fit">
         @foreach ($scopes as $scope)
             <a href="{{ $scope['url'] }}" @if ($scope['active']) aria-current="page" @endif data-scope="{{ $scope['key'] }}"
-                class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/30 {{ $scope['active'] ? 'bg-purple-50 text-purple-800' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 {{ $scope['active'] ? 'bg-accent-soft text-accent-fg' : 'text-fg-muted hover:bg-subtle hover:text-fg' }}">
                 <iconify-icon icon="{{ $scope['key'] === 'project' ? 'lucide:folder' : 'lucide:git-branch' }}"
-                    class="text-base {{ $scope['active'] ? 'text-purple-700' : 'text-slate-400' }}"></iconify-icon>
+                    class="text-base {{ $scope['active'] ? 'text-accent-fg' : 'text-fg-subtle' }}"></iconify-icon>
                 {{ $scope['label'] }}
                 <span
-                    class="rounded-full px-1.5 py-0.5 text-[11px] leading-none {{ $scope['active'] ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-500' }}">{{ $scope['count'] }}</span>
+                    class="rounded-full px-1.5 py-0.5 text-[11px] leading-none {{ $scope['active'] ? 'bg-accent-soft text-accent-fg' : 'bg-subtle text-fg-muted' }}">{{ $scope['count'] }}</span>
             </a>
         @endforeach
     </nav>
 
     @if ($isStaged)
-        <section class="mb-6 flex flex-col gap-4 rounded-xl border border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-start" data-env-var-banner="staged">
-            <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+        <section class="mb-6 flex flex-col gap-4 rounded-xl border border-warning-line bg-warning-soft p-5 sm:flex-row sm:items-start"
+            data-env-var-banner="staged">
+            <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning-fg">
                 <iconify-icon class="text-xl" icon="lucide:hand"></iconify-icon>
             </span>
             <div class="min-w-0 flex-1">
-                <p class="text-base font-semibold text-amber-950">
+                <p class="text-base font-semibold text-warning-fg">
                     {{ $hasPending ? 'Changes waiting to be applied' : 'Changes on ' . $env->name . ' are staged' }}</p>
-                <p class="mt-0.5 text-sm text-amber-800">{{ $env->name }} uses manual deploys, so saving stages a change. Nothing reaches the container until
+                <p class="mt-0.5 text-sm text-warning-fg">{{ $env->name }} uses manual deploys, so saving stages a change. Nothing reaches the container
+                    until
                     you apply it.</p>
                 @if ($hasPending)
-                    <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-amber-800">
+                    <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-warning-fg">
                         @foreach ($pendingDiff['added'] as $key)
                             <span>+ {{ $key }}</span>
                         @endforeach

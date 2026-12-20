@@ -91,11 +91,11 @@
             <x-badge :tone="$statusTone" :pulse="$site->status === 'provisioning'">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
             @if ($prodEnv)
                 <a href="{{ route('environments.open', [$site->slug, $prodEnv->slug]) }}" target="_blank"
-                    class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                    class="text-accent-fg hover:underline inline-flex items-center gap-1">
                     {{ $site->default_domain_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
                 </a>
             @else
-                <a href="{{ $site->default_domain_url }}" target="_blank" class="text-purple-700 hover:underline inline-flex items-center gap-1">
+                <a href="{{ $site->default_domain_url }}" target="_blank" class="text-accent-fg hover:underline inline-flex items-center gap-1">
                     {{ $site->default_domain_url }} <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
                 </a>
             @endif
@@ -113,15 +113,15 @@
 
     {{-- "What's next?" panel for first-time / unconfigured sites --}}
     @if ($deployCount === 0 && $site->status === 'active' && !$prodEnv?->drupal_installed_at)
-        <x-card padding="px-5 py-4" class="mb-5 border-purple-200 bg-purple-50">
+        <x-card padding="px-5 py-4" class="mb-5 border-accent-line bg-accent-soft">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex items-start gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-purple-700 flex items-center justify-center flex-shrink-0">
+                    <div class="w-10 h-10 rounded-xl bg-accent-solid flex items-center justify-center flex-shrink-0">
                         <iconify-icon icon="lucide:sparkles" class="text-white text-xl"></iconify-icon>
                     </div>
                     <div>
-                        <p class="font-semibold text-slate-900">Finish the Drupal installer first.</p>
-                        <p class="mt-1 text-sm text-slate-600">After the site is installed, add a test environment and configure production settings.</p>
+                        <p class="font-semibold text-fg">Finish the Drupal installer first.</p>
+                        <p class="mt-1 text-sm text-fg-muted">After the site is installed, add a test environment and configure production settings.</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -152,15 +152,15 @@
         @endphp
         <x-card :tone="$bannerCopy[1]" padding="px-5 py-4" class="mb-5">
             <div class="flex items-center gap-3">
-                <iconify-icon icon="lucide:credit-card" class="text-xl text-amber-700 flex-shrink-0"></iconify-icon>
-                <span class="flex-1 text-sm text-slate-900">{{ $bannerCopy[0] }}</span>
+                <iconify-icon icon="lucide:credit-card" class="text-xl text-warning-fg flex-shrink-0"></iconify-icon>
+                <span class="flex-1 text-sm text-fg">{{ $bannerCopy[0] }}</span>
                 <a href="{{ route('workspace.billing') }}" class="text-sm font-medium underline whitespace-nowrap">Update billing</a>
             </div>
         </x-card>
     @elseif($site->billing_status === 'billing_required')
         <x-card tone="warning" padding="px-5 py-4" class="mb-5">
             <div class="flex items-center gap-3">
-                <iconify-icon icon="lucide:alert-triangle" class="text-xl text-amber-700 flex-shrink-0"></iconify-icon>
+                <iconify-icon icon="lucide:alert-triangle" class="text-xl text-warning-fg flex-shrink-0"></iconify-icon>
                 <span class="text-sm">Payment method required to activate your custom domain. <a
                         href="{{ route('support.create', ['type' => 'billing_issue']) }}" class="underline font-medium">Contact support</a> or add a payment
                     method.</span>
@@ -173,10 +173,10 @@
         <x-card tone="danger" padding="px-5 py-4" class="mb-5">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div class="flex items-start gap-3">
-                    <iconify-icon icon="lucide:alert-triangle" class="mt-0.5 text-lg text-red-700 flex-shrink-0"></iconify-icon>
+                    <iconify-icon icon="lucide:alert-triangle" class="mt-0.5 text-lg text-danger-fg flex-shrink-0"></iconify-icon>
                     <div>
-                        <p class="text-sm font-medium text-red-950">This site has exceeded its usage limits.</p>
-                        <p class="mt-1 text-sm text-red-900">
+                        <p class="text-sm font-medium text-danger-fg">This site has exceeded its usage limits.</p>
+                        <p class="mt-1 text-sm text-danger-fg">
                             {{ $usageLimitSummary !== '' ? $usageLimitSummary . '.' : 'Open the usage page to review the current monthly usage.' }}
                         </p>
                     </div>
@@ -186,13 +186,13 @@
                         @foreach ($bannerAddons as $addon => $label)
                             <form method="POST" action="{{ route('sites.addon-blocks.add', [$site->slug, $addon]) }}">
                                 @csrf
-                                <button type="submit" class="font-medium text-red-900 underline whitespace-nowrap">{{ $label }}</button>
+                                <button type="submit" class="font-medium text-danger-fg underline whitespace-nowrap">{{ $label }}</button>
                             </form>
                         @endforeach
                     @endif
-                    <a href="{{ $usagePlanUrl }}" class="font-medium text-red-900 underline whitespace-nowrap">View usage</a>
+                    <a href="{{ $usagePlanUrl }}" class="font-medium text-danger-fg underline whitespace-nowrap">View usage</a>
                     <a href="{{ route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id]) }}"
-                        class="font-medium text-red-900 underline whitespace-nowrap">Contact support</a>
+                        class="font-medium text-danger-fg underline whitespace-nowrap">Contact support</a>
                 </div>
             </div>
         </x-card>
@@ -200,10 +200,10 @@
         <x-card tone="warning" padding="px-5 py-4" class="mb-5">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div class="flex items-start gap-3">
-                    <iconify-icon icon="lucide:alert-circle" class="mt-0.5 text-lg text-amber-700 flex-shrink-0"></iconify-icon>
+                    <iconify-icon icon="lucide:alert-circle" class="mt-0.5 text-lg text-warning-fg flex-shrink-0"></iconify-icon>
                     <div>
-                        <p class="text-sm font-medium text-amber-950">This site is approaching its usage limits.</p>
-                        <p class="mt-1 text-sm text-amber-900">
+                        <p class="text-sm font-medium text-warning-fg">This site is approaching its usage limits.</p>
+                        <p class="mt-1 text-sm text-warning-fg">
                             {{ $usageLimitSummary !== '' ? $usageLimitSummary . '.' : 'Open the usage page to review the current monthly usage.' }}
                         </p>
                     </div>
@@ -213,11 +213,11 @@
                         @foreach ($bannerAddons as $addon => $label)
                             <form method="POST" action="{{ route('sites.addon-blocks.add', [$site->slug, $addon]) }}">
                                 @csrf
-                                <button type="submit" class="font-medium text-amber-900 underline whitespace-nowrap">{{ $label }}</button>
+                                <button type="submit" class="font-medium text-warning-fg underline whitespace-nowrap">{{ $label }}</button>
                             </form>
                         @endforeach
                     @endif
-                    <a href="{{ $usagePlanUrl }}" class="font-medium text-amber-900 underline whitespace-nowrap">View usage</a>
+                    <a href="{{ $usagePlanUrl }}" class="font-medium text-warning-fg underline whitespace-nowrap">View usage</a>
                 </div>
             </div>
         </x-card>
@@ -276,7 +276,7 @@
                 @endphp
                 <x-card title="Environment tree" subtitle="Production is the root. Test and preview environments branch from their parent.">
                     <x-slot:actions>
-                        <span class="text-xs text-slate-500 tabular-nums">{{ $customerTestEnvs->count() }}/{{ $nonProdMax }} test slots</span>
+                        <span class="text-xs text-fg-muted tabular-nums">{{ $customerTestEnvs->count() }}/{{ $nonProdMax }} test slots</span>
                     </x-slot:actions>
 
                     <div class="space-y-3">
@@ -297,15 +297,15 @@
 
                         @if ($showCreateFirstTest)
                             <div class="relative pl-7">
-                                <span class="absolute left-0 top-0 h-7 w-px bg-slate-200"></span>
-                                <span class="absolute left-0 top-7 h-px w-5 bg-slate-200"></span>
+                                <span class="absolute left-0 top-0 h-7 w-px bg-subtle-active"></span>
+                                <span class="absolute left-0 top-7 h-px w-5 bg-subtle-active"></span>
                                 <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}">
                                     @csrf
-                                    <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4">
+                                    <div class="rounded-xl border border-dashed border-line-control bg-subtle px-4 py-4">
                                         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                             <div>
-                                                <p class="text-sm font-semibold text-slate-900">Create a test branch from production</p>
-                                                <p class="mt-1 text-xs text-slate-500">Use develop or previews to verify changes before promoting them back to
+                                                <p class="text-sm font-semibold text-fg">Create a test branch from production</p>
+                                                <p class="mt-1 text-xs text-fg-muted">Use develop or previews to verify changes before promoting them back to
                                                     main.</p>
                                             </div>
                                             <x-button variant="primary" size="sm" icon="lucide:plus">Create environment</x-button>
@@ -318,9 +318,9 @@
 
                     @if ($allNonProd->isNotEmpty())
                         @if ($canAddEnv)
-                            <details class="mt-4 border-t border-slate-100 pt-4 group">
+                            <details class="mt-4 border-t border-line pt-4 group">
                                 <summary
-                                    class="cursor-pointer inline-flex items-center gap-1 px-3 py-2 text-sm text-purple-700 hover:text-purple-900 font-medium rounded-lg hover:bg-purple-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                                    class="cursor-pointer inline-flex items-center gap-1 px-3 py-2 text-sm text-accent-fg hover:text-accent-fg font-medium rounded-lg hover:bg-accent-soft focus:outline-none focus:ring-2 focus:ring-accent/30">
                                     <iconify-icon icon="lucide:plus-circle"></iconify-icon>
                                     Add environment
                                 </summary>
@@ -339,7 +339,7 @@
                                                 <span class="sr-only">Branch</span>
                                                 <input type="text" name="branch" placeholder="feature/my-branch" required
                                                     list="lifna-branches-{{ $site->slug }}"
-                                                    class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
+                                                    class="rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm w-full">
                                             </label>
                                             @if (!empty($branches))
                                                 <datalist id="lifna-branches-{{ $site->slug }}">
@@ -351,7 +351,7 @@
                                             <label class="block">
                                                 <span class="sr-only">Source environment</span>
                                                 <select name="source"
-                                                    class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm w-full">
+                                                    class="rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm w-full">
                                                     @foreach ($sourceOptions as $sourceEnv)
                                                         <option value="{{ $sourceEnv->slug }}">from {{ $sourceEnv->name }}</option>
                                                     @endforeach
@@ -363,7 +363,7 @@
                                 @endif
                             </details>
                         @else
-                            <p class="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-500">
+                            <p class="mt-4 pt-4 border-t border-line text-xs text-fg-muted">
                                 <iconify-icon icon="lucide:info" class="text-sm align-text-bottom"></iconify-icon>
                                 Limit reached ({{ $nonProdMax }}). Delete an environment to free a slot.
                             </p>
@@ -379,64 +379,64 @@
         {{-- Right: plan, essentials, and low-frequency controls --}}
         <aside class="space-y-5">
             @if ($site->isFree())
-                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" data-plan-card>
+                <section class="overflow-hidden rounded-xl border border-line bg-surface shadow-sm" data-plan-card>
                     <div class="p-5">
                         <div class="flex items-center justify-between gap-3">
-                            <h3 class="text-base font-semibold text-slate-900">{{ $planCardTitle }}</h3>
+                            <h3 class="text-base font-semibold text-fg">{{ $planCardTitle }}</h3>
                             @if ($isFreeTrial)
                                 <span
-                                    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-0.5 text-xs font-semibold text-purple-700 ring-1 ring-inset ring-purple-200">
+                                    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent-fg ring-1 ring-inset ring-accent-line">
                                     <iconify-icon icon="lucide:clock" class="text-sm"></iconify-icon>
                                     {{ $trialDaysLeft }} {{ \Illuminate\Support\Str::plural('day', $trialDaysLeft) }} left
                                 </span>
                             @else
                                 <span
-                                    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+                                    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-semibold text-warning-fg ring-1 ring-inset ring-warning-line">
                                     Trial ended
                                 </span>
                             @endif
                         </div>
-                        <p class="mt-1 text-sm leading-5 text-slate-600">{{ $planCardSubtitle }}</p>
+                        <p class="mt-1 text-sm leading-5 text-fg-muted">{{ $planCardSubtitle }}</p>
 
                         @if ($isFreeTrial && $trialEndsAt)
                             <div class="mt-4">
-                                <div class="h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Trial used" aria-valuemin="0"
+                                <div class="h-1.5 overflow-hidden rounded-full bg-subtle" role="progressbar" aria-label="Trial used" aria-valuemin="0"
                                     aria-valuemax="100" aria-valuenow="{{ $trialProgress }}">
-                                    <div class="h-full rounded-full bg-purple-600" style="width: {{ $trialProgress }}%"></div>
+                                    <div class="h-full rounded-full bg-accent-solid" style="width: {{ $trialProgress }}%"></div>
                                 </div>
-                                <p class="mt-1.5 text-xs text-slate-500">Trial ends {{ $trialEndsAt->format('j M Y') }}</p>
+                                <p class="mt-1.5 text-xs text-fg-muted">Trial ends {{ $trialEndsAt->format('j M Y') }}</p>
                             </div>
                         @endif
 
                         <div class="mt-5 flex items-baseline gap-1.5">
-                            <span class="text-3xl font-extrabold tracking-tight text-slate-950">{{ $planPriceLabel }}</span>
+                            <span class="text-3xl font-extrabold tracking-tight text-fg">{{ $planPriceLabel }}</span>
                             @if ($dealDiscountPence > 0)
-                                <span class="text-sm font-medium text-slate-400 line-through">{{ $standardPriceLabel }}</span>
+                                <span class="text-sm font-medium text-fg-subtle line-through">{{ $standardPriceLabel }}</span>
                             @endif
                             @if ($planPriceQualifier)
-                                <span class="text-sm font-medium text-slate-500">{{ $planPriceQualifier }}</span>
+                                <span class="text-sm font-medium text-fg-muted">{{ $planPriceQualifier }}</span>
                             @endif
                         </div>
                         @if ($dealDiscountPence > 0)
-                            <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-purple-700" data-plan-deal>
+                            <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-accent-fg" data-plan-deal>
                                 <iconify-icon icon="lucide:badge-percent" class="text-sm"></iconify-icon>
                                 {{ $billingDeal->label() }} · {{ $billingDeal->ends_at ? 'until ' . $billingDeal->ends_at->format('j M Y') : 'no end date' }}
                             </p>
                         @endif
-                        <p class="mt-0.5 text-xs text-slate-500">Per site. Cancel anytime.</p>
+                        <p class="mt-0.5 text-xs text-fg-muted">Per site. Cancel anytime.</p>
 
-                        <ul class="mt-4 space-y-2 text-sm text-slate-700">
+                        <ul class="mt-4 space-y-2 text-sm text-fg-muted">
                             @foreach ($planFeatures as $feature)
                                 <li class="flex items-center gap-2">
-                                    <iconify-icon icon="lucide:check" class="shrink-0 text-base text-emerald-600"></iconify-icon>
+                                    <iconify-icon icon="lucide:check" class="shrink-0 text-base text-success-fg"></iconify-icon>
                                     {{ $feature }}
                                 </li>
                             @endforeach
                         </ul>
                     </div>
-                    <div class="border-t border-slate-100 bg-slate-50/60 px-5 py-4">
+                    <div class="border-t border-line bg-subtle/60 px-5 py-4">
                         <button type="button" onclick="window.openConfirmModal('plan-modal-{{ $site->slug }}')"
-                            class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-purple-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-purple-900/15 hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
+                            class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent-solid px-4 py-2.5 text-sm font-semibold text-accent-on shadow-sm shadow-purple-900/15 hover:bg-accent-solid-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                             <iconify-icon icon="lucide:sparkles" class="text-base"></iconify-icon>
                             Activate Live plan
                         </button>
@@ -446,8 +446,8 @@
                 <x-card title="Plan">
                     <div class="flex items-start justify-between gap-3" data-server-plan-card>
                         <div>
-                            <p class="text-sm font-semibold text-slate-900">Included with your server</p>
-                            <p class="mt-1 text-sm text-slate-500">
+                            <p class="text-sm font-semibold text-fg">Included with your server</p>
+                            <p class="mt-1 text-sm text-fg-muted">
                                 No per-site charge{{ $site->server ? ' on ' . $site->server->name : '' }}. Custom domains and production limits are on.
                             </p>
                         </div>
@@ -458,8 +458,8 @@
                 <x-card title="Plan" data-plan-free>
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <p class="text-sm font-semibold text-slate-900">Free plan</p>
-                            <p class="mt-1 text-sm text-slate-500">
+                            <p class="text-sm font-semibold text-fg">Free plan</p>
+                            <p class="mt-1 text-sm text-fg-muted">
                                 All Live features, courtesy of Lifna.
                                 @if ($billingDeal?->ends_at)
                                     Free until {{ $billingDeal->ends_at->format('j M Y') }}, then {{ $standardPriceLabel }}.
@@ -473,16 +473,16 @@
                 <x-card title="Plan">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <p class="text-sm font-semibold text-slate-900">Live site plan</p>
-                            <p class="mt-1 text-sm text-slate-500">
+                            <p class="text-sm font-semibold text-fg">Live site plan</p>
+                            <p class="mt-1 text-sm text-fg-muted">
                                 {{ $monthlyPriceLabel }}
                                 @if ($dealDiscountPence > 0)
-                                    <span class="text-slate-400 line-through">{{ $standardPriceLabel }}</span>
+                                    <span class="text-fg-subtle line-through">{{ $standardPriceLabel }}</span>
                                 @endif
                                 · billing active
                             </p>
                             @if ($dealDiscountPence > 0)
-                                <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-purple-700" data-plan-deal>
+                                <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-accent-fg" data-plan-deal>
                                     <iconify-icon icon="lucide:badge-percent" class="text-sm"></iconify-icon>
                                     {{ $billingDeal->label() }} ·
                                     {{ $billingDeal->ends_at ? 'until ' . $billingDeal->ends_at->format('j M Y') : 'no end date' }}
@@ -497,31 +497,31 @@
             <x-card title="Essentials">
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                     <div>
-                        <dt class="text-xs text-slate-500">PHP</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->php_version }}</dd>
+                        <dt class="text-xs text-fg-muted">PHP</dt>
+                        <dd class="mt-0.5 font-medium text-fg">{{ $site->php_version }}</dd>
                     </div>
                     <div>
-                        <dt class="text-xs text-slate-500">Database</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">MariaDB</dd>
+                        <dt class="text-xs text-fg-muted">Database</dt>
+                        <dd class="mt-0.5 font-medium text-fg">MariaDB</dd>
                     </div>
                     <div>
-                        <dt class="text-xs text-slate-500">Redis</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->redis_enabled ? 'Enabled' : 'Off' }}</dd>
+                        <dt class="text-xs text-fg-muted">Redis</dt>
+                        <dd class="mt-0.5 font-medium text-fg">{{ $site->redis_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                     <div>
-                        <dt class="text-xs text-slate-500">Meilisearch</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->meilisearch_enabled ? 'Enabled' : 'Off' }}</dd>
+                        <dt class="text-xs text-fg-muted">Meilisearch</dt>
+                        <dd class="mt-0.5 font-medium text-fg">{{ $site->meilisearch_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                     <div>
-                        <dt class="text-xs text-slate-500">RabbitMQ</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->rabbitmq_enabled ? 'Enabled' : 'Off' }}</dd>
+                        <dt class="text-xs text-fg-muted">RabbitMQ</dt>
+                        <dd class="mt-0.5 font-medium text-fg">{{ $site->rabbitmq_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                     <div>
-                        <dt class="text-xs text-slate-500">Email</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $emailStatus }}</dd>
+                        <dt class="text-xs text-fg-muted">Email</dt>
+                        <dd class="mt-0.5 font-medium text-fg">{{ $emailStatus }}</dd>
                     </div>
                     <div class="col-span-2">
-                        <dt class="text-xs text-slate-500">Custom domains</dt>
+                        <dt class="text-xs text-fg-muted">Custom domains</dt>
                         @if ($siteDomains->isNotEmpty())
                             <dd class="mt-1 space-y-1.5">
                                 @foreach ($siteDomains->take(3) as $domain)
@@ -535,7 +535,7 @@
                                             'neutral';
                                     @endphp
                                     <div class="flex flex-wrap items-center gap-1.5">
-                                        <code class="max-w-full truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{{ $domain->domain }}</code>
+                                        <code class="max-w-full truncate rounded bg-subtle px-2 py-1 text-xs text-fg-muted">{{ $domain->domain }}</code>
                                         @if ($domain->is_primary)
                                             <x-badge tone="info">Default</x-badge>
                                         @endif
@@ -544,56 +544,56 @@
                                     </div>
                                 @endforeach
                                 @if ($siteDomains->count() > 3)
-                                    <p class="text-xs text-slate-500">+{{ $siteDomains->count() - 3 }} more</p>
+                                    <p class="text-xs text-fg-muted">+{{ $siteDomains->count() - 3 }} more</p>
                                 @endif
                             </dd>
                         @else
-                            <dd class="mt-0.5 font-medium text-slate-900">{{ $site->isFree() ? 'Available on Live' : 'Not set' }}</dd>
+                            <dd class="mt-0.5 font-medium text-fg">{{ $site->isFree() ? 'Available on Live' : 'Not set' }}</dd>
                         @endif
                     </div>
                     <div class="col-span-2">
-                        <dt class="text-xs text-slate-500">Security updates</dt>
-                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->pilot_security_updates_enabled ? 'Enabled' : 'Off' }}</dd>
+                        <dt class="text-xs text-fg-muted">Security updates</dt>
+                        <dd class="mt-0.5 font-medium text-fg">{{ $site->pilot_security_updates_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                 </dl>
 
-                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+                <div class="mt-4 rounded-xl border border-line bg-subtle px-3 py-3">
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div class="min-w-0">
-                            <p class="text-xs font-semibold text-slate-700">Domains</p>
+                            <p class="text-xs font-semibold text-fg-muted">Domains</p>
                             @if ($siteDomains->isNotEmpty())
-                                <p class="mt-1 text-xs text-slate-500">
+                                <p class="mt-1 text-xs text-fg-muted">
                                     {{ $siteDomains->where('verified', true)->count() }} verified of {{ $siteDomains->count() }}
                                 </p>
                             @else
-                                <p class="mt-1 text-xs text-slate-500">{{ $site->isFree() ? 'Available on Live' : 'Not configured' }}</p>
+                                <p class="mt-1 text-xs text-fg-muted">{{ $site->isFree() ? 'Available on Live' : 'Not configured' }}</p>
                             @endif
                         </div>
                         <a href="{{ route('sites.settings', $site->slug) }}#domains"
-                            class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                            class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-semibold text-fg-muted hover:bg-accent-soft hover:text-accent-fg">
                             <iconify-icon icon="lucide:globe"></iconify-icon>
                             Manage
                         </a>
                     </div>
                     @if ($primaryDomain?->check_error)
-                        <p class="mt-2 text-xs text-red-600">{{ $primaryDomain->check_error }}</p>
+                        <p class="mt-2 text-xs text-danger-fg">{{ $primaryDomain->check_error }}</p>
                     @elseif ($primaryDomain?->last_checked_at)
-                        <p class="mt-2 text-xs text-slate-400">Last checked {{ $primaryDomain->last_checked_at->diffForHumans() }}</p>
+                        <p class="mt-2 text-xs text-fg-subtle">Last checked {{ $primaryDomain->last_checked_at->diffForHumans() }}</p>
                     @endif
                 </div>
 
-                <div class="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
+                <div class="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4">
                     <a href="{{ route('sites.settings', $site->slug) }}"
-                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-fg-muted hover:bg-accent-soft hover:text-accent-fg">
                         <iconify-icon icon="lucide:settings"></iconify-icon>
                         Settings
                     </a>
                     <a href="{{ route('sites.settings', $site->slug) . '#variables' }}"
-                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-fg-muted hover:bg-accent-soft hover:text-accent-fg">
                         <iconify-icon icon="lucide:key-round"></iconify-icon>
                         Variables
                         @if ($projectVarCount > 0)
-                            <span class="rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] text-purple-800">{{ $projectVarCount }}</span>
+                            <span class="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] text-accent-fg">{{ $projectVarCount }}</span>
                         @endif
                     </a>
                 </div>
@@ -609,7 +609,7 @@
                 <x-slot:title>Storage</x-slot:title>
                 <x-slot:actions>
                     <button type="button" data-storage-refresh title="Re-measure disk usage"
-                        class="text-xs text-purple-700 hover:text-purple-900 font-medium inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded px-1 disabled:opacity-50 disabled:cursor-not-allowed">
+                        class="text-xs text-accent-fg hover:text-accent-fg font-medium inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-accent/30 rounded px-1 disabled:opacity-50 disabled:cursor-not-allowed">
                         <iconify-icon data-storage-refresh-icon icon="lucide:refresh-cw" class="text-xs"></iconify-icon>
                         <span data-storage-refresh-label>Refresh</span>
                     </button>
@@ -618,7 +618,7 @@
                     @include('sites._storage_card_body', ['site' => $site, 'storage' => $storage])
                 </div>
                 <a href="{{ $usagePlanUrl }}"
-                    class="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
+                    class="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-fg-muted hover:bg-accent-soft hover:text-accent-fg">
                     <iconify-icon icon="lucide:gauge"></iconify-icon>
                     Plan limits &amp; storage add-ons
                 </a>
@@ -681,18 +681,18 @@
                     message="Custom domains, production limits and paid add-ons for this site. Billing starts today and ends your free trial."
                     :confirmLabel="($needsCardToActivate ? 'Add card and activate — ' : 'Activate — ') . $monthlyPriceLabel" confirmTone="primary" cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
                     <x-slot:extra>
-                        <ul class="space-y-1.5 text-sm text-slate-700">
-                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                        <ul class="space-y-1.5 text-sm text-fg-muted">
+                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
                                 Paid add-ons such as Meilisearch and RabbitMQ</li>
-                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
                                 Custom domain + SSL</li>
-                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
                                 20,000 visits/month</li>
-                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
+                            <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
                                 5 GB storage</li>
                         </ul>
                         @if ($needsCardToActivate)
-                            <p class="mt-3 flex items-center gap-2 text-xs text-slate-500"><iconify-icon icon="lucide:lock"
+                            <p class="mt-3 flex items-center gap-2 text-xs text-fg-muted"><iconify-icon icon="lucide:lock"
                                     class="flex-shrink-0"></iconify-icon>
                                 You'll enter your card details on Stripe's secure page next.</p>
                         @endif

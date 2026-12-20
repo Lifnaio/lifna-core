@@ -1,6 +1,6 @@
 @props(['title' => '', 'subtitle' => null])
 <!DOCTYPE html>
-<html data-theme="light" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
+<html data-theme="light" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-subtle">
 
 <head>
     <meta charset="utf-8">
@@ -24,18 +24,18 @@
     <div class="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8">
         <div class="sm:mx-auto sm:w-full sm:max-w-md">
             <a href="{{ route('welcome') }}" class="flex justify-center items-center gap-2 mb-6">
-                <x-application-logo markClass="w-11 h-11 rounded-lg" textClass="text-2xl font-semibold text-slate-950" />
+                <x-application-logo markClass="w-11 h-11 rounded-lg" textClass="text-2xl font-semibold text-fg" />
             </a>
-            <h2 class="text-center text-2xl font-bold tracking-tight text-slate-900">{{ $title }}</h2>
+            <h2 class="text-center text-2xl font-bold tracking-tight text-fg">{{ $title }}</h2>
             @if ($subtitle)
-                <p class="mt-2 text-center text-sm text-slate-600">{{ $subtitle }}</p>
+                <p class="mt-2 text-center text-sm text-fg-muted">{{ $subtitle }}</p>
             @endif
         </div>
 
         <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-            <div class="bg-white py-8 px-6 shadow-sm shadow-slate-200/70 rounded-2xl border border-slate-200">
+            <div class="bg-surface py-8 px-6 shadow-sm shadow-slate-200/70 rounded-2xl border border-line">
                 @if ($errors->any())
-                    <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
+                    <div class="mb-6 p-4 bg-danger-soft border border-danger-line rounded-xl text-danger-fg text-sm">
                         <ul class="list-disc list-inside space-y-1">
                             @foreach ($errors->all() as $error)
                                 <li>{{ $error }}</li>
@@ -45,13 +45,13 @@
                 @endif
 
                 @if (session('success'))
-                    <div class="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-sm">
+                    <div class="mb-6 p-4 bg-success-soft border border-success-line rounded-xl text-success-fg text-sm">
                         {{ session('success') }}
                     </div>
                 @endif
 
                 @if (session('error'))
-                    <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
+                    <div class="mb-6 p-4 bg-danger-soft border border-danger-line rounded-xl text-danger-fg text-sm">
                         {{ session('error') }}
                     </div>
                 @endif

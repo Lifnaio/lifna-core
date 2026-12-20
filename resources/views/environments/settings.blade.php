@@ -11,14 +11,14 @@
 
         $row = 'flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8';
         $rowText = 'min-w-0 max-w-xl';
-        $rowLabel = 'flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900';
-        $rowHelp = 'mt-0.5 text-sm text-slate-500';
+        $rowLabel = 'flex flex-wrap items-center gap-2 text-sm font-semibold text-fg';
+        $rowHelp = 'mt-0.5 text-sm text-fg-muted';
         $rowControl = 'flex shrink-0 flex-wrap items-center gap-2 sm:justify-end';
         $segment =
-            'inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-500 disabled:cursor-not-allowed';
-        $segmentOn = 'bg-white text-slate-950 shadow-sm ring-1 ring-slate-200';
-        $segmentOff = 'text-slate-500 hover:text-slate-900 disabled:hover:text-slate-500';
-        $select = 'block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700 sm:w-56';
+            'inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed';
+        $segmentOn = 'bg-surface text-fg shadow-sm ring-1 ring-line';
+        $segmentOff = 'text-fg-muted hover:text-fg disabled:hover:text-fg-muted';
+        $select = 'block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent sm:w-56';
     @endphp
 
     <x-page-header title="Settings" icon="lucide:sliders-horizontal" :breadcrumbs="[
@@ -27,7 +27,7 @@
         ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
         ['label' => 'Settings'],
     ]">
-        <x-slot:meta><span>How <span class="font-medium text-slate-700">{{ $env->name }}</span> deploys and runs.</span></x-slot:meta>
+        <x-slot:meta><span>How <span class="font-medium text-fg-muted">{{ $env->name }}</span> deploys and runs.</span></x-slot:meta>
     </x-page-header>
 
     @include('environments.partials.settings-open', ['current' => 'general'])
@@ -38,19 +38,19 @@
 
     <div class="max-w-4xl space-y-6 pb-12" data-environment-settings>
         <x-card id="general" class="scroll-mt-6" title="General" :subtitle="ucfirst($env->type) . ' · deploys from the ' . $env->branch . ' branch'" padding="p-0">
-            <div class="divide-y divide-slate-100 border-t border-slate-100">
+            <div class="divide-y divide-line border-t border-line">
                 <div class="{{ $row }}" data-setting="deploy-mode">
                     <div class="{{ $rowText }}">
                         <h3 class="{{ $rowLabel }}">Deploys</h3>
                         <p class="{{ $rowHelp }}">
                             {{ $isManualDeploy ? 'Pushes to' : 'Every push to' }}
-                            <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">{{ $env->branch }}</code>
+                            <code class="rounded bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-muted">{{ $env->branch }}</code>
                             {{ $isManualDeploy ? 'wait in a queue until someone deploys them.' : 'goes live straight away.' }}
                         </p>
                     </div>
                     <form method="POST" action="{{ route('deployments.deploy-mode', [$site->slug, $env->slug]) }}" class="{{ $rowControl }}">
                         @csrf
-                        <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="Deploy mode">
+                        <div class="inline-flex rounded-lg bg-subtle p-1" role="group" aria-label="Deploy mode">
                             <button type="submit" name="deploy_mode" value="auto" aria-pressed="{{ $isManualDeploy ? 'false' : 'true' }}"
                                 class="{{ $segment }} {{ $isManualDeploy ? $segmentOff : $segmentOn }}" @disabled(!$canEdit || !$isManualDeploy)>
                                 <iconify-icon icon="lucide:zap" class="text-sm"></iconify-icon>
@@ -93,7 +93,7 @@
 
         <x-card id="runtime" title="Runtime"
             subtitle="Each environment picks its own PHP, so you can try a new version on a test environment before production." padding="p-0">
-            <div class="border-t border-slate-100">
+            <div class="border-t border-line">
                 <div class="{{ $row }}" data-setting="php-version">
                     <div class="{{ $rowText }}">
                         <h3 class="{{ $rowLabel }}">
@@ -104,11 +104,11 @@
                         </h3>
                         <p class="{{ $rowHelp }}">Switching restarts {{ $env->name }}. Other environments stay on their own version.</p>
                         @error('php_version')
-                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                            <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                         @enderror
                     </div>
                     <div class="{{ $rowControl }}">
-                        <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="PHP version">
+                        <div class="inline-flex rounded-lg bg-subtle p-1" role="group" aria-label="PHP version">
                             @foreach ($phpVersions as $version)
                                 @php($isCurrentPhp = $version === $currentPhp)
                                 <button type="button" aria-pressed="{{ $isCurrentPhp ? 'true' : 'false' }}"
@@ -138,18 +138,18 @@
 
         @unless ($isProduction)
             <x-card id="custom-domain" class="scroll-mt-6" title="Domain" :subtitle="'How people reach ' . $env->name . '.'" padding="p-0">
-                <div class="divide-y divide-slate-100 border-t border-slate-100">
+                <div class="divide-y divide-line border-t border-line">
                     <div class="{{ $row }}" data-setting="custom-domain">
                         <div class="{{ $rowText }}">
                             <h3 class="{{ $rowLabel }}">Custom domain</h3>
                             @if ($hasCustomDomain && $env->domain_status !== 'verified')
                                 <p class="{{ $rowHelp }}">Point a CNAME for <code
-                                        class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">{{ $env->custom_domain }}</code> at
-                                    <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">{{ $customDomainTarget }}</code>, then
+                                        class="rounded bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-muted">{{ $env->custom_domain }}</code> at
+                                    <code class="rounded bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-muted">{{ $customDomainTarget }}</code>, then
                                     verify.
                                 </p>
                                 @if (filled($env->domain_check_error))
-                                    <p class="mt-1 text-sm text-red-600">{{ $env->domain_check_error }}</p>
+                                    <p class="mt-1 text-sm text-danger-fg">{{ $env->domain_check_error }}</p>
                                 @endif
                             @else
                                 <p class="{{ $rowHelp }}">A memorable address for testing or sharing with stakeholders.</p>
@@ -157,7 +157,7 @@
                         </div>
                         <div class="{{ $rowControl }}">
                             @if ($hasCustomDomain)
-                                <code class="max-w-[16rem] truncate font-mono text-sm text-slate-700">{{ $env->custom_domain }}</code>
+                                <code class="max-w-[16rem] truncate font-mono text-sm text-fg-muted">{{ $env->custom_domain }}</code>
                                 <x-badge :tone="$dnsTone">DNS {{ ucfirst($env->domain_status) }}</x-badge>
                                 <x-badge :tone="$sslTone">SSL {{ ucfirst($env->ssl_status) }}</x-badge>
                                 @if ($canEdit)
@@ -181,7 +181,7 @@
                                     <x-button variant="secondary" size="sm" class="shrink-0">Add</x-button>
                                 </form>
                             @else
-                                <span class="text-sm text-slate-500">None</span>
+                                <span class="text-sm text-fg-muted">None</span>
                             @endif
                         </div>
                     </div>
@@ -192,7 +192,7 @@
 
         @if (!$isProduction && $canEdit)
             <x-card id="danger-zone" class="scroll-mt-6" title="Danger zone" tone="danger" padding="p-0">
-                <div class="divide-y divide-red-100 border-t border-red-100">
+                <div class="divide-y divide-danger-line border-t border-danger-line">
                     <div class="{{ $row }}">
                         <div class="{{ $rowText }}">
                             <h3 class="{{ $rowLabel }}">Sanitize database</h3>

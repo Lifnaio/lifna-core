@@ -20,27 +20,27 @@
     $cores = $server->capacity['cpu_cores'] ?? null;
 @endphp
 {{-- Sticky and capped to the viewport so the panel stays in view when the table scrolls sideways on a phone. --}}
-<div class="sticky left-0 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-xl border border-slate-200 bg-white md:max-w-none"
+<div class="sticky left-0 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-xl border border-line bg-surface md:max-w-none"
     data-usage-panel-for="{{ $server->slug }}" data-usage-range="{{ $range }}">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
         <div class="flex items-center gap-2 text-sm">
-            <iconify-icon icon="lucide:activity" class="text-slate-400" aria-hidden="true"></iconify-icon>
-            <h3 class="font-medium text-slate-900">Resources</h3>
-            <span class="text-slate-500">last {{ \App\Services\ServerUsageService::RANGES[$range]['label'] }}</span>
+            <iconify-icon icon="lucide:activity" class="text-fg-subtle" aria-hidden="true"></iconify-icon>
+            <h3 class="font-medium text-fg">Resources</h3>
+            <span class="text-fg-muted">last {{ \App\Services\ServerUsageService::RANGES[$range]['label'] }}</span>
         </div>
-        <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium" role="group" aria-label="Range">
+        <div class="inline-flex rounded-lg bg-subtle p-0.5 text-xs font-medium" role="group" aria-label="Range">
             @foreach (\App\Services\ServerUsageService::RANGES as $key => $window)
                 <button type="button" data-usage-range-button="{{ $key }}" aria-pressed="{{ $key === $range ? 'true' : 'false' }}"
-                    class="rounded-md px-2.5 py-1 {{ $key === $range ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900' }}">{{ $key }}</button>
+                    class="rounded-md px-2.5 py-1 {{ $key === $range ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg' }}">{{ $key }}</button>
             @endforeach
         </div>
     </div>
-    <div class="grid divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
+    <div class="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
         @include('sites._usage_chart', [
             'title' => 'CPU',
             'chartId' => 'server-' . $server->id . '-cpu',
             'series' => $series,
-            'legend' => $cores ? [['label' => 'Load across ' . $cores . ' cores', 'dot' => 'bg-purple-700']] : [],
+            'legend' => $cores ? [['label' => 'Load across ' . $cores . ' cores', 'dot' => 'bg-accent-solid']] : [],
             'summary' => [['label' => 'Now', 'value' => $now('cpu')], ['label' => 'Peak', 'value' => $peak('cpu')]],
             'empty' => $empty,
             'height' => 'h-32',

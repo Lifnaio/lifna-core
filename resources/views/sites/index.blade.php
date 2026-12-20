@@ -18,20 +18,20 @@
     @elseif ($isAdmin)
         <x-card padding="p-0">
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-slate-100">
-                    <thead class="bg-slate-50">
+                <table class="min-w-full divide-y divide-line">
+                    <thead class="bg-subtle">
                         <tr>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Site</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">User</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Agency</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Envs</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Usage</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Updated</th>
-                            <th class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Actions</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Site</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">User</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Agency</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Status</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Envs</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Usage</th>
+                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Updated</th>
+                            <th class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-fg-muted">Actions</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
+                    <tbody class="divide-y divide-line">
                         @foreach ($sites as $site)
                             @php
                                 $statusTone = match ($site->status) {
@@ -50,17 +50,17 @@
                                     default => 'neutral',
                                 };
                             @endphp
-                            <tr class="hover:bg-slate-50">
+                            <tr class="hover:bg-subtle">
                                 <td class="px-5 py-3">
                                     <a href="{{ route('sites.show', $site->slug) }}"
-                                        class="text-sm font-semibold text-slate-900 hover:text-purple-700">{{ $site->name }}</a>
-                                    <p class="font-mono text-xs text-slate-500">{{ $site->custom_domain ?: $site->slug . '.' . config('lifna.domain') }}</p>
+                                        class="text-sm font-semibold text-fg hover:text-accent-fg">{{ $site->name }}</a>
+                                    <p class="font-mono text-xs text-fg-muted">{{ $site->custom_domain ?: $site->slug . '.' . config('lifna.domain') }}</p>
                                 </td>
                                 <td class="px-5 py-3">
-                                    <p class="text-sm font-medium text-slate-900">{{ $site->user->name ?? 'No owner' }}</p>
-                                    <p class="text-xs text-slate-500">{{ $site->user->email ?? '—' }}</p>
+                                    <p class="text-sm font-medium text-fg">{{ $site->user->name ?? 'No owner' }}</p>
+                                    <p class="text-xs text-fg-muted">{{ $site->user->email ?? '—' }}</p>
                                 </td>
-                                <td class="px-5 py-3 text-sm text-slate-600">
+                                <td class="px-5 py-3 text-sm text-fg-muted">
                                     {{ $site->agency->name ?? '—' }}
                                 </td>
                                 <td class="px-5 py-3">
@@ -70,8 +70,8 @@
                                             :tone="$billingTone">{{ $site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
                                     </div>
                                 </td>
-                                <td class="px-5 py-3 font-mono text-sm text-slate-700">{{ $site->environments_count }}</td>
-                                <td class="px-5 py-3 text-sm text-slate-600">
+                                <td class="px-5 py-3 font-mono text-sm text-fg-muted">{{ $site->environments_count }}</td>
+                                <td class="px-5 py-3 text-sm text-fg-muted">
                                     @if ($site->currentUsage)
                                         {{ number_format($site->currentUsage->visits) }} visits
                                         @if ($site->currentUsage->over_limit)
@@ -83,7 +83,7 @@
                                         —
                                     @endif
                                 </td>
-                                <td class="px-5 py-3 text-xs text-slate-500">{{ $site->updated_at->diffForHumans() }}</td>
+                                <td class="px-5 py-3 text-xs text-fg-muted">{{ $site->updated_at->diffForHumans() }}</td>
                                 <td class="px-5 py-3 text-right">
                                     <x-button :href="route('sites.show', $site->slug)" size="sm" variant="secondary" icon="lucide:external-link">Open</x-button>
                                 </td>

@@ -41,3 +41,12 @@ When no view uses raw palette classes, remove `data-theme="light"`, add `<x-lifn
 ## Upgrading later
 
 Bump Composer (`"lifnaio/lifna-ui": "x.y.z"`) and npm (the `refs/tags/vx.y.z` tarball URL) together to the same tag, run `composer update lifnaio/lifna-ui` and `npm install`, read the release notes, and run the suite. Never point either at `main` or a branch.
+
+## Where the redesign branch leaves this
+
+The Lifna Cloud redesign (PR 106) did stages 3 and 4 for the signed-in app in one pass:
+
+- `app.css` imports `lifna-ui.css`, and `app-layout` is built from the lifna-ui shell (`app-shell`, `app-header`, `top-nav`, `app-sidebar`, `workspace-switcher`, `command-palette`). Navigation data comes from `App\Services\AppNavigation`.
+- Raw palette classes in the app's views and scripts were mapped to tokens by script: slate to `fg`, `line`, `subtle` and `surface`; purple to `accent`; red, amber, emerald and blue to `danger`, `warning`, `success` and `info`. Dark terminal and log panels keep their fixed dark slate classes on purpose, so they look the same in both themes.
+- `app-layout` no longer pins the light theme. It loads `<x-lifna::theme-script />` and offers `<x-lifna::theme-toggle />` in the account menu.
+- Still pinned to light: sign-in and other guest pages, marketing, docs and error pages. Fonts and the logo still come from the old sources (stage 2 items not yet done).

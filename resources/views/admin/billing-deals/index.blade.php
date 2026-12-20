@@ -1,5 +1,5 @@
 @php
-    $th = 'px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500';
+    $th = 'px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted';
     $kindTone = fn(\App\Models\BillingDeal $deal): string => $deal->isFree() ? 'success' : 'purple';
     $targetIcon = fn(\App\Models\BillingDeal $deal): string => match ($deal->targetType()) {
         'site' => 'lucide:globe',
@@ -9,7 +9,7 @@
     $targetType = old('target_type', $prefill['target_type'] ?? 'customer');
     $kind = old('kind', 'free');
     $duration = old('duration', 'forever');
-    $field = 'block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700';
+    $field = 'block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent';
 @endphp
 <x-app-layout title="Billing deals (Admin)">
     <x-page-header title="Billing deals" icon="lucide:badge-percent"
@@ -20,11 +20,11 @@
             <form method="POST" action="{{ route('admin.billing-deals.store') }}" class="space-y-4" data-deal-form>
                 @csrf
                 <fieldset>
-                    <legend class="text-sm font-medium text-slate-700">Who gets it</legend>
+                    <legend class="text-sm font-medium text-fg-muted">Who gets it</legend>
                     <div class="mt-2 grid grid-cols-3 gap-2">
                         @foreach (['customer' => ['lucide:user', 'Customer'], 'team' => ['lucide:users', 'Team'], 'site' => ['lucide:globe', 'Site']] as $value => [$icon, $label])
                             <label
-                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300 has-[:checked]:border-purple-700 has-[:checked]:bg-purple-50 has-[:checked]:text-purple-800">
+                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-medium text-fg-muted hover:border-line-control has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-fg">
                                 <input type="radio" name="target_type" value="{{ $value }}" @checked($targetType === $value) data-deal-type
                                     class="sr-only">
                                 <iconify-icon icon="{{ $icon }}"></iconify-icon> {{ $label }}
@@ -59,35 +59,35 @@
                 </div>
 
                 <fieldset>
-                    <legend class="text-sm font-medium text-slate-700">Deal</legend>
+                    <legend class="text-sm font-medium text-fg-muted">Deal</legend>
                     <div class="mt-2 grid grid-cols-3 gap-2">
                         @foreach (['free' => 'Free plan', 'percent' => '% off', 'fixed' => '£ off'] as $value => $label)
                             <label
-                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300 has-[:checked]:border-purple-700 has-[:checked]:bg-purple-50 has-[:checked]:text-purple-800">
+                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-medium text-fg-muted hover:border-line-control has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-fg">
                                 <input type="radio" name="kind" value="{{ $value }}" @checked($kind === $value) data-deal-kind class="sr-only">
                                 {{ $label }}
                             </label>
                         @endforeach
                     </div>
-                    <p class="mt-2 text-xs text-slate-500" data-deal-field="free">No Live plan charge and no add-on or overage charges for the sites it covers.
+                    <p class="mt-2 text-xs text-fg-muted" data-deal-field="free">No Live plan charge and no add-on or overage charges for the sites it covers.
                     </p>
                     <div class="mt-2" data-deal-field="percent">
                         <x-label for="deal-percent">Percent off each site's Live plan</x-label>
                         <div class="relative">
                             <x-input id="deal-percent" name="percent_off" type="number" step="0.01" min="0.01" max="99.99" :value="old('percent_off')"
                                 class="pr-8" :invalid="$errors->has('percent_off')" />
-                            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-slate-400">%</span>
+                            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-fg-subtle">%</span>
                         </div>
                         <x-field-error :messages="$errors->get('percent_off')" />
                     </div>
                     <div class="mt-2" data-deal-field="fixed">
                         <x-label for="deal-amount">Amount off each site, per month</x-label>
                         <div class="relative">
-                            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-slate-400">£</span>
+                            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-fg-subtle">£</span>
                             <x-input id="deal-amount" name="amount_off" type="number" step="0.01" min="0.01" :value="old('amount_off')" class="pl-7"
                                 :invalid="$errors->has('amount_off')" />
                         </div>
-                        <p class="mt-1 text-xs text-slate-500">Never takes a site below £0.</p>
+                        <p class="mt-1 text-xs text-fg-muted">Never takes a site below £0.</p>
                         <x-field-error :messages="$errors->get('amount_off')" />
                     </div>
                 </fieldset>
@@ -114,7 +114,7 @@
                     <x-label for="deal-reason">Reason</x-label>
                     <textarea id="deal-reason" name="reason" rows="2" required maxlength="500" class="{{ $field }}"
                         placeholder="e.g. Charity, launch partner, goodwill after outage">{{ old('reason') }}</textarea>
-                    <p class="mt-1 text-xs text-slate-500">Kept in the history below. Customers don't see it.</p>
+                    <p class="mt-1 text-xs text-fg-muted">Kept in the history below. Customers don't see it.</p>
                     <x-field-error :messages="$errors->get('reason')" />
                 </div>
 
@@ -129,8 +129,8 @@
                     <x-empty-state icon="lucide:badge-percent" title="No deals yet" description="Free plans and discounts you give show here." />
                 @else
                     <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-100 text-sm">
-                            <thead class="bg-slate-50">
+                        <table class="min-w-full divide-y divide-line text-sm">
+                            <thead class="bg-subtle">
                                 <tr>
                                     <th class="{{ $th }}">For</th>
                                     <th class="{{ $th }}">Deal</th>
@@ -139,22 +139,22 @@
                                     <th class="{{ $th }}"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-100">
+                            <tbody class="divide-y divide-line">
                                 @foreach ($active as $deal)
                                     <tr class="align-top" data-deal="{{ $deal->id }}">
                                         <td class="px-5 py-3">
-                                            <p class="flex items-center gap-1.5 font-semibold text-slate-900">
-                                                <iconify-icon icon="{{ $targetIcon($deal) }}" class="text-slate-400"></iconify-icon>
+                                            <p class="flex items-center gap-1.5 font-semibold text-fg">
+                                                <iconify-icon icon="{{ $targetIcon($deal) }}" class="text-fg-subtle"></iconify-icon>
                                                 {{ $deal->targetName() }}
                                             </p>
-                                            <p class="mt-0.5 text-xs capitalize text-slate-500">{{ $deal->targetType() }}</p>
+                                            <p class="mt-0.5 text-xs capitalize text-fg-muted">{{ $deal->targetType() }}</p>
                                         </td>
                                         <td class="px-5 py-3">
                                             <x-badge :tone="$kindTone($deal)">{{ $deal->label() }}</x-badge>
-                                            <p class="mt-1 max-w-xs text-xs text-slate-500">{{ $deal->reason }}</p>
+                                            <p class="mt-1 max-w-xs text-xs text-fg-muted">{{ $deal->reason }}</p>
                                         </td>
-                                        <td class="whitespace-nowrap px-5 py-3 text-slate-700">{{ $deal->ends_at?->format('j M Y') ?? 'No end date' }}</td>
-                                        <td class="whitespace-nowrap px-5 py-3 text-xs text-slate-500">
+                                        <td class="whitespace-nowrap px-5 py-3 text-fg-muted">{{ $deal->ends_at?->format('j M Y') ?? 'No end date' }}</td>
+                                        <td class="whitespace-nowrap px-5 py-3 text-xs text-fg-muted">
                                             <p>{{ $deal->createdBy?->name ?? 'Lifna' }}</p>
                                             <p>{{ $deal->created_at->format('j M Y') }}</p>
                                         </td>
@@ -176,18 +176,18 @@
                 @if ($history->isEmpty())
                     <x-empty-state icon="lucide:history" title="Nothing has ended yet" description="Ended and expired deals stay here as a record." />
                 @else
-                    <ul class="divide-y divide-slate-100 text-sm">
+                    <ul class="divide-y divide-line text-sm">
                         @foreach ($history as $deal)
                             <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-                                <iconify-icon icon="{{ $targetIcon($deal) }}" class="text-slate-400"></iconify-icon>
-                                <span class="font-medium text-slate-900">{{ $deal->targetName() }}</span>
+                                <iconify-icon icon="{{ $targetIcon($deal) }}" class="text-fg-subtle"></iconify-icon>
+                                <span class="font-medium text-fg">{{ $deal->targetName() }}</span>
                                 <x-badge tone="neutral">{{ $deal->label() }}</x-badge>
-                                <span class="text-xs text-slate-500">
+                                <span class="text-xs text-fg-muted">
                                     {{ $deal->created_at->format('j M Y') }} to {{ ($deal->ended_at ?? $deal->ends_at)?->format('j M Y') }} ·
                                     given by {{ $deal->createdBy?->name ?? 'Lifna' }} ·
                                     {{ $deal->endedBy ? 'ended by ' . $deal->endedBy->name : 'expired' }}
                                 </span>
-                                <span class="w-full text-xs text-slate-400">{{ $deal->reason }}</span>
+                                <span class="w-full text-xs text-fg-subtle">{{ $deal->reason }}</span>
                             </li>
                         @endforeach
                     </ul>

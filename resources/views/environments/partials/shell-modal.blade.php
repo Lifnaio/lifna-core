@@ -7,14 +7,14 @@
 --}}
 <div id="shell-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="shell-title"
     aria-hidden="true">
-    <div class="absolute inset-4 md:inset-12 flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden">
-        <div class="flex items-center justify-between gap-4 px-5 py-3 border-b border-slate-200 bg-slate-50">
+    <div class="absolute inset-4 md:inset-12 flex flex-col bg-surface rounded-2xl shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between gap-4 px-5 py-3 border-b border-line bg-subtle">
             <div class="flex min-w-0 items-center gap-2">
-                <h2 id="shell-title" class="truncate text-base font-semibold text-slate-900">Console</h2>
-                <span id="shell-status" class="rounded-full bg-slate-200/70 px-2 text-[11px] leading-5 text-slate-600 empty:hidden"></span>
+                <h2 id="shell-title" class="truncate text-base font-semibold text-fg">Console</h2>
+                <span id="shell-status" class="rounded-full bg-subtle-active/70 px-2 text-[11px] leading-5 text-fg-muted empty:hidden"></span>
             </div>
             <button type="button" id="shell-close"
-                class="text-slate-500 hover:text-slate-900 text-sm flex items-center gap-1.5 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+                class="text-fg-muted hover:text-fg text-sm flex items-center gap-1.5 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-accent/30"
                 aria-label="Close console">
                 <iconify-icon icon="lucide:x" class="text-base"></iconify-icon>
                 Close
@@ -22,32 +22,32 @@
         </div>
 
         <div class="flex min-h-0 flex-1 flex-col gap-4 px-6 py-5">
-            <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-                <iconify-icon icon="lucide:eye" class="mt-0.5 shrink-0 text-base text-amber-600"></iconify-icon>
+            <div class="flex items-start gap-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-2.5 text-sm text-warning-fg">
+                <iconify-icon icon="lucide:eye" class="mt-0.5 shrink-0 text-base text-warning-fg"></iconify-icon>
                 <p><strong class="font-semibold">This session is logged.</strong> Bash history is saved to the activity feed with secrets removed. Set secrets
                     as
                     environment variables rather than typing them here.</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <span class="mr-1 text-xs font-medium text-slate-500">Quick commands:</span>
+                <span class="mr-1 text-xs font-medium text-fg-muted">Quick commands:</span>
                 <button type="button" data-shell-cmd="drush cr"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                    <iconify-icon icon="lucide:eraser" class="text-sm text-slate-400"></iconify-icon> drush cr
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-xs text-fg-muted shadow-sm hover:border-accent-line hover:text-accent-fg focus:outline-none focus:ring-2 focus:ring-accent/30">
+                    <iconify-icon icon="lucide:eraser" class="text-sm text-fg-subtle"></iconify-icon> drush cr
                 </button>
                 <button type="button" data-shell-cmd="drush status"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                    <iconify-icon icon="lucide:info" class="text-sm text-slate-400"></iconify-icon> drush status
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-xs text-fg-muted shadow-sm hover:border-accent-line hover:text-accent-fg focus:outline-none focus:ring-2 focus:ring-accent/30">
+                    <iconify-icon icon="lucide:info" class="text-sm text-fg-subtle"></iconify-icon> drush status
                 </button>
                 <button type="button" data-shell-cmd="drush updb -y"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                    <iconify-icon icon="lucide:database" class="text-sm text-slate-400"></iconify-icon> drush updb
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-xs text-fg-muted shadow-sm hover:border-accent-line hover:text-accent-fg focus:outline-none focus:ring-2 focus:ring-accent/30">
+                    <iconify-icon icon="lucide:database" class="text-sm text-fg-subtle"></iconify-icon> drush updb
                 </button>
                 <button type="button" data-shell-cmd="composer install"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                    <iconify-icon icon="lucide:package" class="text-sm text-slate-400"></iconify-icon> composer install
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-xs text-fg-muted shadow-sm hover:border-accent-line hover:text-accent-fg focus:outline-none focus:ring-2 focus:ring-accent/30">
+                    <iconify-icon icon="lucide:package" class="text-sm text-fg-subtle"></iconify-icon> composer install
                 </button>
-                <span class="ml-auto text-xs text-slate-400">Inserts at the cursor without pressing Enter</span>
+                <span class="ml-auto text-xs text-fg-subtle">Inserts at the cursor without pressing Enter</span>
             </div>
 
             {{-- Padding lives on the wrapper, not on the terminal host. xterm's
@@ -56,13 +56,13 @@
                  pushes the rendered terminal off the wheel area, killing scrollback
                  scroll. --}}
             <div
-                class="relative min-h-0 flex-1 overflow-hidden rounded-xl bg-slate-900 py-3 pl-4 pr-2 ring-1 ring-slate-800 [color-scheme:dark] focus-within:ring-2 focus-within:ring-purple-500">
+                class="relative min-h-0 flex-1 overflow-hidden rounded-xl bg-slate-900 py-3 pl-4 pr-2 ring-1 ring-slate-800 [color-scheme:dark] focus-within:ring-2 focus-within:ring-accent">
                 <div id="shell-terminal" class="w-full h-full relative"></div>
             </div>
         </div>
 
         <div id="shell-secret-pill"
-            class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 bg-amber-500 text-amber-950 text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
+            class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 bg-warning-solid text-warning-on text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
             ⚠ Looks like a secret on this line — Ctrl+U clears it.
         </div>
     </div>
@@ -70,17 +70,18 @@
 
 {{-- Hard-confirm modal shown when the user presses Enter on a high-confidence secret match --}}
 <div id="shell-secret-confirm" class="hidden fixed inset-0 z-[60] bg-black/80 flex items-center justify-center">
-    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
-        <h3 class="text-base font-semibold text-slate-900">Looks like a secret</h3>
-        <p class="text-sm text-slate-600 mt-2">
-            This command appears to contain a <span id="shell-secret-type" class="font-mono text-slate-900"></span>.
+    <div class="bg-surface rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
+        <h3 class="text-base font-semibold text-fg">Looks like a secret</h3>
+        <p class="text-sm text-fg-muted mt-2">
+            This command appears to contain a <span id="shell-secret-type" class="font-mono text-fg"></span>.
             If you submit it, the command will be redacted in the activity log but will still be sent to the container.
         </p>
         <div class="mt-5 flex justify-end gap-2">
-            <button type="button" id="shell-secret-cancel" class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">
+            <button type="button" id="shell-secret-cancel"
+                class="px-4 py-2 bg-accent-solid text-accent-on text-sm font-semibold rounded-lg hover:bg-accent-solid-hover">
                 Cancel — let me edit
             </button>
-            <button type="button" id="shell-secret-send" class="px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50">
+            <button type="button" id="shell-secret-send" class="px-4 py-2 border border-line-control text-fg-muted text-sm rounded-lg hover:bg-subtle">
                 Send anyway
             </button>
         </div>

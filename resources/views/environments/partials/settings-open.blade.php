@@ -23,7 +23,7 @@
             @foreach ($settingsPages as $key => $page)
                 <li class="shrink-0">
                     <a href="{{ $page['url'] }}" @if ($current === $key) aria-current="page" @endif data-settings-page="{{ $key }}"
-                        class="block whitespace-nowrap rounded-lg px-3 py-1.5 text-sm {{ $current === $key ? 'bg-white font-semibold text-slate-950 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white hover:text-slate-900' }}">{{ $page['label'] }}</a>
+                        class="block whitespace-nowrap rounded-lg px-3 py-1.5 text-sm {{ $current === $key ? 'bg-surface font-semibold text-fg shadow-sm ring-1 ring-line' : 'text-fg-muted hover:bg-surface hover:text-fg' }}">{{ $page['label'] }}</a>
                 </li>
             @endforeach
         </ul>

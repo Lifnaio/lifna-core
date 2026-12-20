@@ -5,10 +5,10 @@
         @if ($error)
             <x-card>
                 <div class="flex items-start gap-3">
-                    <iconify-icon icon="lucide:circle-x" class="text-2xl text-red-600"></iconify-icon>
+                    <iconify-icon icon="lucide:circle-x" class="text-2xl text-danger-fg"></iconify-icon>
                     <div>
-                        <p class="text-sm font-semibold text-slate-900">This connection request can't be used.</p>
-                        <p class="text-sm text-slate-600 mt-1">{{ $error }}</p>
+                        <p class="text-sm font-semibold text-fg">This connection request can't be used.</p>
+                        <p class="text-sm text-fg-muted mt-1">{{ $error }}</p>
                     </div>
                 </div>
             </x-card>
@@ -22,52 +22,52 @@
                 <x-card title="Allow {{ $client->name }} to access Lifna?" subtitle="Only continue if you just added Lifna to this AI app yourself.">
                     <dl class="space-y-2 text-sm mb-5">
                         <div class="flex justify-between gap-4">
-                            <dt class="text-slate-500">App</dt>
-                            <dd class="font-medium text-slate-900 text-right">{{ $client->name }}</dd>
+                            <dt class="text-fg-muted">App</dt>
+                            <dd class="font-medium text-fg text-right">{{ $client->name }}</dd>
                         </div>
                         <div class="flex justify-between gap-4">
-                            <dt class="text-slate-500">Sends you back to</dt>
-                            <dd class="font-mono text-slate-900 text-right break-all">{{ $redirectHost }}</dd>
+                            <dt class="text-fg-muted">Sends you back to</dt>
+                            <dd class="font-mono text-fg text-right break-all">{{ $redirectHost }}</dd>
                         </div>
                         <div class="flex justify-between gap-4">
-                            <dt class="text-slate-500">Signed in as</dt>
-                            <dd class="font-medium text-slate-900 text-right">{{ auth()->user()->email }}</dd>
+                            <dt class="text-fg-muted">Signed in as</dt>
+                            <dd class="font-medium text-fg text-right">{{ auth()->user()->email }}</dd>
                         </div>
                     </dl>
 
                     <fieldset class="mb-5">
-                        <legend class="text-sm font-semibold text-slate-900 mb-2">What it can do</legend>
+                        <legend class="text-sm font-semibold text-fg mb-2">What it can do</legend>
                         <div class="space-y-2 text-sm">
-                            <label class="flex items-start gap-2 text-slate-500">
-                                <input type="checkbox" checked disabled class="mt-0.5 rounded border-slate-300 text-slate-400">
+                            <label class="flex items-start gap-2 text-fg-muted">
+                                <input type="checkbox" checked disabled class="mt-0.5 rounded border-line-control text-fg-subtle">
                                 <input type="hidden" name="scopes[]" value="mcp:read">
-                                <span><span class="font-medium text-slate-900">Read</span> sites, environments, deployments, backups, logs and activity.</span>
+                                <span><span class="font-medium text-fg">Read</span> sites, environments, deployments, backups, logs and activity.</span>
                             </label>
                             <label class="flex items-start gap-2">
                                 <input type="checkbox" name="scopes[]" value="mcp:write" @checked(in_array('mcp:write', $requestedScopes))
-                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                <span><span class="font-medium text-slate-900">Deploy and maintain:</span> deploy, take backups, clear caches, purge the
+                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                                <span><span class="font-medium text-fg">Deploy and maintain:</span> deploy, take backups, clear caches, purge the
                                     CDN.</span>
                             </label>
                             <label class="flex items-start gap-2">
                                 <input type="checkbox" name="scopes[]" value="mcp:exec" @checked(in_array('mcp:exec', $requestedScopes))
-                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                <span><span class="font-medium text-slate-900">Run Drush</span> from a fixed list of safe commands.</span>
+                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                                <span><span class="font-medium text-fg">Run Drush</span> from a fixed list of safe commands.</span>
                             </label>
                         </div>
                     </fieldset>
 
                     <fieldset class="mb-5">
-                        <legend class="text-sm font-semibold text-slate-900 mb-2">Which sites</legend>
+                        <legend class="text-sm font-semibold text-fg mb-2">Which sites</legend>
                         <div class="space-y-2 text-sm">
                             <label class="flex items-center gap-2">
                                 <input type="radio" name="site_mode" value="all" @checked(old('site_mode', 'all') === 'all')
-                                    class="border-slate-300 text-purple-700 focus:ring-purple-700">
+                                    class="border-line-control text-accent-fg focus:ring-accent">
                                 <span>All my sites, including ones I add later</span>
                             </label>
                             <label class="flex items-center gap-2">
                                 <input type="radio" name="site_mode" value="selected" @checked(old('site_mode') === 'selected')
-                                    class="border-slate-300 text-purple-700 focus:ring-purple-700">
+                                    class="border-line-control text-accent-fg focus:ring-accent">
                                 <span>Only the sites ticked below</span>
                             </label>
                         </div>
@@ -75,21 +75,21 @@
                             @forelse ($sites as $site)
                                 <label class="flex items-center gap-2 text-sm">
                                     <input type="checkbox" name="site_ids[]" value="{{ $site->id }}" @checked(in_array($site->id, old('site_ids', [])))
-                                        class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-                                    <span>{{ $site->name }} <span class="text-slate-400 font-mono">{{ $site->slug }}</span></span>
+                                        class="rounded border-line-control text-accent-fg focus:ring-accent">
+                                    <span>{{ $site->name }} <span class="text-fg-subtle font-mono">{{ $site->slug }}</span></span>
                                 </label>
                             @empty
-                                <p class="text-sm text-slate-500">You don't have any sites yet.</p>
+                                <p class="text-sm text-fg-muted">You don't have any sites yet.</p>
                             @endforelse
                         </div>
                         <div class="mt-3 text-sm">
                             @if ($teams->isNotEmpty())
                                 <label class="flex items-center gap-2">
                                     <input type="radio" name="site_mode" value="team" @checked(old('site_mode') === 'team')
-                                        class="border-slate-300 text-purple-700 focus:ring-purple-700">
+                                        class="border-line-control text-accent-fg focus:ring-accent">
                                     <span>Every site in a team:</span>
                                     <select name="team_id" aria-label="Team" data-consent-team
-                                        class="rounded-lg border-slate-300 py-1 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                        class="rounded-lg border-line-control py-1 text-sm shadow-sm focus:border-accent focus:ring-accent">
                                         @foreach ($teams as $team)
                                             <option value="{{ $team->id }}" @selected((int) old('team_id') === $team->id)>{{ $team->name }}</option>
                                         @endforeach
@@ -98,24 +98,24 @@
                             @endif
                         </div>
                         @error('team_id')
-                            <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
+                            <p class="text-sm text-danger-fg mt-2">{{ $message }}</p>
                         @enderror
                         @error('site_ids')
-                            <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
+                            <p class="text-sm text-danger-fg mt-2">{{ $message }}</p>
                         @enderror
                     </fieldset>
 
                     <fieldset class="mb-5">
-                        <legend class="text-sm font-semibold text-slate-900 mb-2">Production</legend>
+                        <legend class="text-sm font-semibold text-fg mb-2">Production</legend>
                         <label class="flex items-start gap-2 text-sm">
                             <input type="checkbox" name="allow_production" value="1"
-                                class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                             <span>Allow changes on production environments. Each one still needs your confirmation in the AI app before it runs. Without this,
                                 production is read-only.</span>
                         </label>
                     </fieldset>
 
-                    <p class="text-sm text-slate-600 mb-5">
+                    <p class="text-sm text-fg-muted mb-5">
                         It never sees passwords, environment variable values, database credentials or Git tokens, and every action is shown in the site's
                         activity.
                         You can disconnect it at any time from your account settings.

@@ -1,6 +1,6 @@
 {{-- Operators only: SiteController passes $podHosting to admins and null to everyone else. --}}
 <x-card title="Hosting" subtitle="Admin only. Which server each environment runs on." data-pod-hosting>
-    <ul class="-mx-5 divide-y divide-slate-100 border-t border-slate-100">
+    <ul class="-mx-5 divide-y divide-line border-t border-line">
         @foreach ($podHosting as $row)
             @php
                 $env = $row['environment'];
@@ -10,18 +10,18 @@
             <li class="px-5 py-3" data-pod-hosting-env="{{ $env->slug }}">
                 <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
-                        <p class="text-sm font-semibold text-slate-900">{{ $env->name }}</p>
+                        <p class="text-sm font-semibold text-fg">{{ $env->name }}</p>
                         @if ($onPod)
                             <a href="{{ route('admin.servers') }}#server-{{ $server->slug }}"
-                                class="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:text-purple-900">
+                                class="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-accent-fg hover:text-accent-fg">
                                 <iconify-icon icon="lucide:server"></iconify-icon>
                                 {{ $server->name }}
                                 @if ($server->public_ipv4)
-                                    <span class="font-mono text-slate-400">{{ $server->public_ipv4 }}</span>
+                                    <span class="font-mono text-fg-subtle">{{ $server->public_ipv4 }}</span>
                                 @endif
                             </a>
                         @else
-                            <p class="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
+                            <p class="mt-0.5 inline-flex items-center gap-1 text-xs text-fg-muted">
                                 <iconify-icon icon="lucide:server"></iconify-icon>
                                 Control plane host
                             </p>
@@ -33,7 +33,7 @@
                 </div>
 
                 @if ($row['moving'])
-                    <p class="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-600">
+                    <p class="mt-2 inline-flex items-center gap-1.5 text-xs text-fg-muted">
                         <iconify-icon icon="lucide:loader-2" class="animate-spin"></iconify-icon>
                         Moving to another server…
                     </p>
@@ -48,7 +48,7 @@
                         <x-slot:form>
                             <label for="move-env-{{ $env->id }}-server" class="sr-only">Server</label>
                             <select id="move-env-{{ $env->id }}-server" name="server_id" required
-                                class="mr-2 rounded-lg border-slate-300 py-2 text-sm focus:border-purple-500 focus:ring-purple-500">
+                                class="mr-2 rounded-lg border-line-control py-2 text-sm focus:border-accent focus:ring-accent">
                                 @foreach ($row['targets'] as $target)
                                     <option value="{{ $target->id }}">{{ $target->name }} · {{ $target->roleLabel() }}</option>
                                 @endforeach
@@ -56,7 +56,7 @@
                         </x-slot:form>
                     </x-confirm-modal>
                 @elseif ($row['refusal'])
-                    <p class="mt-2 text-xs text-slate-500">Can't move: {{ $row['refusal'] }}</p>
+                    <p class="mt-2 text-xs text-fg-muted">Can't move: {{ $row['refusal'] }}</p>
                 @endif
             </li>
         @endforeach

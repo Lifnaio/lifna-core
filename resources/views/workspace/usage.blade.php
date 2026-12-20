@@ -3,10 +3,10 @@
     $workspaceName = $team?->name ?? 'Personal';
     $siteCount = $summary['rows']->count();
     $toneRing = [
-        'purple' => 'bg-purple-100 text-purple-700',
-        'success' => 'bg-emerald-100 text-emerald-700',
-        'info' => 'bg-blue-100 text-blue-700',
-        'neutral' => 'bg-slate-100 text-slate-700',
+        'purple' => 'bg-accent-soft text-accent-fg',
+        'success' => 'bg-success-soft text-success-fg',
+        'info' => 'bg-info-soft text-info-fg',
+        'neutral' => 'bg-subtle text-fg-muted',
     ];
     $statCards = [
         [
@@ -56,7 +56,7 @@
 
     <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-spend-stats>
         @foreach ($statCards as $stat)
-            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div class="rounded-xl border border-line bg-surface p-4 shadow-sm">
                 @include('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
             </div>
         @endforeach

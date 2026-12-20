@@ -22,10 +22,10 @@
     }
     $id = 'codelog-' . substr(md5($log . $filename . uniqid()), 0, 8);
 @endphp
-<div {{ $attributes->merge(['class' => 'rounded-xl border border-slate-200 bg-slate-950 overflow-hidden']) }}>
+<div {{ $attributes->merge(['class' => 'rounded-xl border border-line bg-slate-950 overflow-hidden']) }}>
     @if ($showCopy || $showDownload || $showShare)
         <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900 border-b border-slate-800">
-            <div class="flex items-center gap-2 text-xs text-slate-400 font-mono">
+            <div class="flex items-center gap-2 text-xs text-fg-subtle font-mono">
                 <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon>
                 <span>{{ $filename }}</span>
             </div>
@@ -59,11 +59,11 @@
     @endif
     <div class="{{ $maxHeight }} overflow-auto font-mono text-xs leading-relaxed text-slate-200 p-4">
         @if ($isEmpty)
-            <p class="text-slate-500 italic">{{ $emptyMessage }}</p>
+            <p class="text-fg-muted italic">{{ $emptyMessage }}</p>
         @else
             <pre id="{{ $id }}" class="whitespace-pre-wrap break-all">
 @foreach (preg_split('/\r?\n/', $log) as $i => $line)
-<span class="block @if ($errorLine !== null && $i === $errorLine) bg-red-900/40 text-red-200 -mx-4 px-4 border-l-2 border-red-500 @endif">{{ $line ?: ' ' }}</span>
+<span class="block @if ($errorLine !== null && $i === $errorLine) bg-danger-solid/40 text-red-200 -mx-4 px-4 border-l-2 border-danger @endif">{{ $line ?: ' ' }}</span>
 @endforeach
 </pre>
         @endif

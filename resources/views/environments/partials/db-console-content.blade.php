@@ -1,18 +1,18 @@
 {{-- Inner content shared by /db-console page (full) and the env-show modal. --}}
 <div class="space-y-4">
     @if ($env->isProduction())
-        <div role="alert" class="rounded-xl border-2 border-red-300 bg-red-50 p-4 shadow-sm">
+        <div role="alert" class="rounded-xl border-2 border-danger-line bg-danger-soft p-4 shadow-sm">
             <div class="flex items-start gap-3">
-                <div class="w-10 h-10 rounded-full bg-red-100 text-red-700 flex items-center justify-center flex-shrink-0">
+                <div class="w-10 h-10 rounded-full bg-danger-soft text-danger-fg flex items-center justify-center flex-shrink-0">
                     <iconify-icon icon="lucide:alert-octagon" class="text-2xl"></iconify-icon>
                 </div>
                 <div class="flex-1">
-                    <p class="font-bold text-red-900 uppercase tracking-wide text-sm">You are on the live production database</p>
-                    <p class="text-sm text-red-800 mt-1">
-                        <code class="bg-red-100 px-1 rounded font-mono">UPDATE</code> /
-                        <code class="bg-red-100 px-1 rounded font-mono">DELETE</code> /
-                        <code class="bg-red-100 px-1 rounded font-mono">DROP</code> /
-                        <code class="bg-red-100 px-1 rounded font-mono">TRUNCATE</code> here affect real users immediately. Take a backup first if in doubt.
+                    <p class="font-bold text-danger-fg uppercase tracking-wide text-sm">You are on the live production database</p>
+                    <p class="text-sm text-danger-fg mt-1">
+                        <code class="bg-danger-soft px-1 rounded font-mono">UPDATE</code> /
+                        <code class="bg-danger-soft px-1 rounded font-mono">DELETE</code> /
+                        <code class="bg-danger-soft px-1 rounded font-mono">DROP</code> /
+                        <code class="bg-danger-soft px-1 rounded font-mono">TRUNCATE</code> here affect real users immediately. Take a backup first if in doubt.
                     </p>
                 </div>
             </div>
@@ -23,8 +23,8 @@
     <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-                <label for="sql-template" class="text-xs font-medium text-slate-500">Common queries:</label>
-                <select id="sql-template" class="rounded-lg border-slate-300 py-1.5 text-xs shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                <label for="sql-template" class="text-xs font-medium text-fg-muted">Common queries:</label>
+                <select id="sql-template" class="rounded-lg border-line-control py-1.5 text-xs shadow-sm focus:border-accent focus:ring-accent">
                     <option value="">— pick a template —</option>
                     <option value="SHOW TABLES;">List tables</option>
                     <option value="SELECT COUNT(*) AS users FROM users_field_data WHERE uid > 0;">Count active users</option>
@@ -37,29 +37,29 @@
                     </option>
                 </select>
             </div>
-            <kbd class="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 shadow-sm">⌘ / Ctrl + ↵ to run</kbd>
+            <kbd class="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-muted shadow-sm">⌘ / Ctrl + ↵ to run</kbd>
         </div>
 
         <div
-            class="relative overflow-hidden rounded-xl bg-slate-900 font-mono text-sm leading-6 ring-1 ring-slate-800 focus-within:ring-2 focus-within:ring-purple-500">
+            class="relative overflow-hidden rounded-xl bg-slate-900 font-mono text-sm leading-6 ring-1 ring-slate-800 focus-within:ring-2 focus-within:ring-accent">
             <div class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-slate-800/70" aria-hidden="true"></div>
             <div class="relative flex">
                 <div id="sql-gutter" aria-hidden="true"
-                    class="pointer-events-none absolute inset-y-0 left-0 w-12 select-none overflow-hidden py-3 pr-4 text-right text-slate-500">
+                    class="pointer-events-none absolute inset-y-0 left-0 w-12 select-none overflow-hidden py-3 pr-4 text-right text-fg-muted">
                     <div>1</div>
                 </div>
                 <textarea id="sql-input" aria-label="SQL query" spellcheck="false" autocomplete="off" placeholder="SELECT * FROM users_field_data LIMIT 10;"
-                    class="block h-40 w-full resize-y border-0 bg-transparent py-3 pl-16 pr-4 font-mono text-sm leading-6 text-slate-100 caret-white selection:bg-purple-500/40 placeholder:text-slate-600 focus:outline-none focus:ring-0"></textarea>
+                    class="block h-40 w-full resize-y border-0 bg-transparent py-3 pl-16 pr-4 font-mono text-sm leading-6 text-slate-100 caret-white selection:bg-accent-solid/40 placeholder:text-fg-muted focus:outline-none focus:ring-0"></textarea>
             </div>
         </div>
 
         <div class="flex items-center justify-between gap-2">
-            <div id="sql-warning" class="hidden text-xs text-amber-700 flex items-center gap-1.5">
+            <div id="sql-warning" class="hidden text-xs text-warning-fg flex items-center gap-1.5">
                 <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
                 <span id="sql-warning-text"></span>
             </div>
             <div class="ml-auto flex items-center gap-2">
-                <span id="sql-status" class="text-xs text-slate-500 tabular-nums"></span>
+                <span id="sql-status" class="text-xs text-fg-muted tabular-nums"></span>
                 <x-button id="sql-run" variant="primary" size="sm" icon="lucide:play" type="button">Run query</x-button>
             </div>
         </div>
@@ -67,7 +67,7 @@
 
     {{-- Result --}}
     <div class="overflow-hidden rounded-xl bg-slate-900 ring-1 ring-slate-800">
-        <div class="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-slate-400">
+        <div class="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-fg-subtle">
             <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:table-2" class="text-sm"></iconify-icon>Result</span>
             <span id="sql-result-meta" class="font-mono tabular-nums"></span>
         </div>
@@ -76,13 +76,13 @@
 
     {{-- Destructive-confirm overlay (z above feature-modal) --}}
     <div id="sql-confirm" class="hidden fixed inset-0 z-[60] bg-black/70 flex items-center justify-center">
-        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
-            <h3 class="text-base font-semibold text-slate-900">This looks destructive</h3>
-            <p class="text-sm text-slate-600 mt-2" id="sql-confirm-text"></p>
+        <div class="bg-surface rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
+            <h3 class="text-base font-semibold text-fg">This looks destructive</h3>
+            <p class="text-sm text-fg-muted mt-2" id="sql-confirm-text"></p>
             <div class="mt-5 flex justify-end gap-2">
                 <button type="button" id="sql-confirm-cancel"
-                    class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">Cancel — let me edit</button>
-                <button type="button" id="sql-confirm-go" class="px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50">Run
+                    class="px-4 py-2 bg-accent-solid text-accent-on text-sm font-semibold rounded-lg hover:bg-accent-solid-hover">Cancel — let me edit</button>
+                <button type="button" id="sql-confirm-go" class="px-4 py-2 border border-line-control text-fg-muted text-sm rounded-lg hover:bg-subtle">Run
                     anyway</button>
             </div>
         </div>

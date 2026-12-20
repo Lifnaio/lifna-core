@@ -30,8 +30,8 @@
     @endif
 
     @isset($tertiary)
-        <div class="flex {{ $wrapCls }} items-center gap-2 pt-3 border-t border-slate-100">
-            <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mr-1">More</span>
+        <div class="flex {{ $wrapCls }} items-center gap-2 pt-3 border-t border-line">
+            <span class="text-[11px] uppercase tracking-wider text-fg-subtle font-semibold mr-1">More</span>
             {{ $tertiary }}
         </div>
     @endisset

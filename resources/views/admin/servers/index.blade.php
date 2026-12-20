@@ -27,34 +27,34 @@
     <div class="space-y-6">
         @if ($orders->isNotEmpty())
             <x-card tone="accent" padding="p-0">
-                <div class="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-purple-100 text-purple-700"><iconify-icon class="text-lg"
+                <div class="flex items-center gap-3 border-b border-line px-5 py-4">
+                    <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent-fg"><iconify-icon class="text-lg"
                             icon="lucide:shopping-bag"></iconify-icon></span>
                     <div>
-                        <h2 class="text-sm font-semibold text-slate-900">Dedicated server orders</h2>
-                        <p class="text-xs text-slate-500">Approving creates the server at the provider on Lifna's account. It joins Lifna by itself.</p>
+                        <h2 class="text-sm font-semibold text-fg">Dedicated server orders</h2>
+                        <p class="text-xs text-fg-muted">Approving creates the server at the provider on Lifna's account. It joins Lifna by itself.</p>
                     </div>
                 </div>
-                <ul class="divide-y divide-slate-100">
+                <ul class="divide-y divide-line">
                     @foreach ($orders as $server)
                         <li class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center" data-order="{{ $server->slug }}">
                             <div class="min-w-0 flex-1">
-                                <p class="text-sm font-semibold text-slate-900">{{ $server->name }}
-                                    <span class="font-normal text-slate-500">for {{ $server->agency?->name ?? $server->user?->name }}</span>
+                                <p class="text-sm font-semibold text-fg">{{ $server->name }}
+                                    <span class="font-normal text-fg-muted">for {{ $server->agency?->name ?? $server->user?->name }}</span>
                                 </p>
-                                <p class="text-xs text-slate-500">
+                                <p class="text-xs text-fg-muted">
                                     {{ $server->providerLabel() }} · <span class="font-mono">{{ $server->provider_server_type }}</span> ·
                                     {{ $server->provider_location }} · ordered {{ $server->ordered_at?->diffForHumans() }}
                                 </p>
                             </div>
                             @if ($server->monthly_price_pence)
-                                <p class="text-sm text-slate-700"><strong
-                                        class="font-semibold text-slate-900">£{{ number_format($server->monthly_price_pence / 100, 2) }}</strong> /
+                                <p class="text-sm text-fg-muted"><strong
+                                        class="font-semibold text-fg">£{{ number_format($server->monthly_price_pence / 100, 2) }}</strong> /
                                     month</p>
                             @endif
                             <div class="flex items-center gap-2">
                                 <button type="button" onclick="openConfirmModal('decline-order-{{ $server->id }}')"
-                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">Decline</button>
+                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-subtle hover:text-fg">Decline</button>
                                 <form method="POST" action="{{ route('admin.servers.approve', $server) }}">
                                     @csrf
                                     <x-button size="sm" icon="lucide:check">Approve and create</x-button>
@@ -71,11 +71,11 @@
 
         @foreach ([['Shared pool', 'Lifna\'s own Pods. Each new environment goes to a Pod whose role is made for its type (production, or previews and staging) before an any-environment Pod, then to the one with the fewest environments, then the one using the least memory.', $shared, true], ['Dedicated servers', 'Customers\' own servers. Each runs only its owner\'s sites.', $dedicated, false]] as [$heading, $blurb, $list, $isShared])
             <x-card padding="p-0">
-                <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
                     <div>
-                        <h2 class="text-sm font-semibold text-slate-900">{{ $heading }} <span
-                                class="ml-1 font-normal text-slate-400">{{ $list->count() }}</span></h2>
-                        <p class="text-xs text-slate-500">{{ $blurb }}</p>
+                        <h2 class="text-sm font-semibold text-fg">{{ $heading }} <span
+                                class="ml-1 font-normal text-fg-subtle">{{ $list->count() }}</span></h2>
+                        <p class="text-xs text-fg-muted">{{ $blurb }}</p>
                     </div>
                 </div>
                 @if ($list->isEmpty())
@@ -88,30 +88,30 @@
                                 </x-slot:action>
                             </x-empty-state>
                         @else
-                            <p class="text-center text-sm text-slate-500">No customer has a dedicated server yet.</p>
+                            <p class="text-center text-sm text-fg-muted">No customer has a dedicated server yet.</p>
                         @endif
                     </div>
                 @else
                     <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-100">
-                            <thead class="bg-slate-50">
+                        <table class="min-w-full divide-y divide-line">
+                            <thead class="bg-subtle">
                                 <tr>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Pod</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Pod</th>
+                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
                                         {{ $isShared ? 'Role' : 'Customer' }}</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Load</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Sites</th>
+                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Status</th>
+                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Load</th>
+                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Sites</th>
                                     <th class="px-5 py-2"></th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-100">
+                            <tbody class="divide-y divide-line">
                                 @foreach ($list as $server)
-                                    <tr id="server-{{ $server->slug }}" class="scroll-mt-24 align-top hover:bg-slate-50 target:bg-purple-50"
+                                    <tr id="server-{{ $server->slug }}" class="scroll-mt-24 align-top hover:bg-subtle target:bg-accent-soft"
                                         data-server="{{ $server->slug }}" @if ($server->status === 'pending') data-pending @endif>
                                         <td class="px-5 py-3">
-                                            <p class="text-sm font-semibold text-slate-900">{{ $server->name }}</p>
-                                            <p class="text-xs text-slate-500">
+                                            <p class="text-sm font-semibold text-fg">{{ $server->name }}</p>
+                                            <p class="text-xs text-fg-muted">
                                                 {{ $server->providerLabel() }}
                                                 @if ($server->provider_server_type)
                                                     · {{ $server->provider_server_type }}
@@ -121,24 +121,24 @@
                                                 @endif
                                             </p>
                                             @if ($server->public_ipv4)
-                                                <p class="text-xs text-slate-400 font-mono">{{ $server->public_ipv4 }}</p>
+                                                <p class="text-xs text-fg-subtle font-mono">{{ $server->public_ipv4 }}</p>
                                             @endif
                                         </td>
-                                        <td class="px-5 py-3 text-sm text-slate-700">
+                                        <td class="px-5 py-3 text-sm text-fg-muted">
                                             {{ $isShared ? $server->roleLabel() : $server->agency?->name ?? $server->user?->name }}
                                         </td>
                                         <td class="px-5 py-3">
                                             <x-badge :tone="$server->statusTone()" :pulse="$server->status === 'pending'">{{ $server->statusLabel() }}</x-badge>
-                                            <p class="mt-1 text-xs text-slate-500">
+                                            <p class="mt-1 text-xs text-fg-muted">
                                                 {{ $server->last_heartbeat_at ? 'Seen ' . $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}
                                             </p>
                                             @if ($server->pod_version)
                                                 @php($lastUpgrade = $server->agent_upgrade)
-                                                <p class="mt-1 text-xs text-slate-500" data-agent-version>
+                                                <p class="mt-1 text-xs text-fg-muted" data-agent-version>
                                                     Agent {{ str_starts_with($server->pod_version, 'v') ? '' : 'v' }}{{ $server->pod_version }}
                                                     @if ($progress->has($server->id))
                                                     @elseif ($needsReenrol->has($server->id))
-                                                        <span class="text-amber-700" title="Agents before v0.3.0 can't upgrade themselves">·
+                                                        <span class="text-warning-fg" title="Agents before v0.3.0 can't upgrade themselves">·
                                                             {{ $sshReenrol->canRun($server) ? 'Update agent' : 'Re-enrol' }} once to
                                                             update to {{ $agentTarget }}</span>
                                                     @endif
@@ -148,7 +148,7 @@
                                                         $agentTarget === ($lastUpgrade['version'] ?? null) &&
                                                         !$upgrading->has($server->id) &&
                                                         !$progress->has($server->id))
-                                                    <p class="mt-1 max-w-xs text-xs text-red-700" title="{{ $lastUpgrade['error'] ?? '' }}"
+                                                    <p class="mt-1 max-w-xs text-xs text-danger-fg" title="{{ $lastUpgrade['error'] ?? '' }}"
                                                         data-agent-upgrade-failed>
                                                         {{ ($lastUpgrade['via'] ?? null) === 'ssh' ? 'Re-enrol over SSH to' : 'Upgrade to' }}
                                                         {{ $lastUpgrade['version'] }}
@@ -162,48 +162,48 @@
                                                 @endif
                                             </div>
                                             @if ($upgradeFailures->has($server->id) && !$upgrading->has($server->id) && !$progress->has($server->id))
-                                                <p class="mt-1 max-w-xs text-xs text-red-700" data-agent-upgrade-job-failed>
+                                                <p class="mt-1 max-w-xs text-xs text-danger-fg" data-agent-upgrade-job-failed>
                                                     Upgrade to {{ $agentTarget }} failed:
                                                     {{ \Illuminate\Support\Str::limit($upgradeFailures->get($server->id), 160) }}
                                                 </p>
                                             @endif
                                             @if ($server->reboot_required)
-                                                <p class="mt-1 text-xs text-amber-700" data-reboot-pending>
+                                                <p class="mt-1 text-xs text-warning-fg" data-reboot-pending>
                                                     <iconify-icon icon="lucide:rotate-cw" class="align-[-2px]"></iconify-icon> Restarts at 04:00 for security
                                                     updates
                                                 </p>
                                             @endif
                                         </td>
-                                        <td class="px-5 py-3 text-xs text-slate-600">
+                                        <td class="px-5 py-3 text-xs text-fg-muted">
                                             @if ($server->capacity)
                                                 <p>{{ $server->capacity['cpu_cores'] ?? '?' }} cores · load {{ $server->capacity['load_1m'] ?? '?' }}</p>
                                                 @if ($server->usageSummary())
                                                     <p>{{ $server->usageSummary() }}</p>
                                                 @endif
                                             @else
-                                                <span class="text-slate-400">—</span>
+                                                <span class="text-fg-subtle">—</span>
                                             @endif
                                             @if ($server->last_heartbeat_at)
                                                 <button type="button" data-usage-toggle="{{ $server->slug }}" aria-expanded="false"
                                                     aria-controls="usage-{{ $server->slug }}" data-usage-url="{{ route('admin.servers.usage', $server) }}"
-                                                    class="mt-1.5 inline-flex items-center gap-1 font-medium text-purple-700 hover:text-purple-900">
+                                                    class="mt-1.5 inline-flex items-center gap-1 font-medium text-accent-fg hover:text-accent-fg">
                                                     <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span data-usage-toggle-label>Show
                                                         graphs</span>
                                                 </button>
                                             @endif
                                         </td>
-                                        <td class="px-5 py-3 text-sm font-mono text-slate-700">{{ $server->environments_count }}</td>
+                                        <td class="px-5 py-3 text-sm font-mono text-fg-muted">{{ $server->environments_count }}</td>
                                         <td class="px-5 py-3 text-right">
                                             @if (!$server->isLocal() && !$server->isRevoked())
                                                 @php($joined = $server->last_heartbeat_at !== null)
                                                 @if ($joined && $sshReenrol->canRun($server))
                                                     @if ($sshReenrol->running($server))
-                                                        <p class="mb-2 text-xs text-purple-700" data-reenrolling>{{ $sshReenrol->progress($server) }}</p>
+                                                        <p class="mb-2 text-xs text-accent-fg" data-reenrolling>{{ $sshReenrol->progress($server) }}</p>
                                                     @else
                                                         <form method="POST" action="{{ route('admin.servers.reenrol', $server) }}" class="mb-2"
                                                             data-reenrol>
                                                             @csrf
-                                                            <button type="submit" class="text-xs font-medium text-purple-700 hover:text-purple-900"
+                                                            <button type="submit" class="text-xs font-medium text-accent-fg hover:text-accent-fg"
                                                                 title="Lifna logs in with its own SSH key and reinstalls the agent at {{ $agentTarget ?? 'the configured release' }}. Sites keep serving.">{{ $needsReenrol->has($server->id) ? 'Update agent' : 'Re-enrol' }}</button>
                                                         </form>
                                                     @endif
@@ -212,12 +212,12 @@
                                                     data-join-command>
                                                     @csrf
                                                     <button type="submit"
-                                                        class="text-xs font-medium {{ $joined && $sshReenrol->canRun($server) ? 'text-slate-500 hover:text-slate-700' : 'text-purple-700 hover:text-purple-900' }}"
+                                                        class="text-xs font-medium {{ $joined && $sshReenrol->canRun($server) ? 'text-fg-muted hover:text-fg-muted' : 'text-accent-fg hover:text-accent-fg' }}"
                                                         title="{{ $joined ? 'A one-time command to run as root on the server yourself' : 'For when it has not checked in: run the command on the server yourself' }}">{{ $joined && $sshReenrol->canRun($server) ? 'Show command' : ($joined ? 'Re-enrol' : 'Get join command') }}</button>
                                                 </form>
                                             @endif
                                             <button type="button" onclick="openConfirmModal('remove-server-{{ $server->id }}')"
-                                                class="text-xs font-medium text-red-700 hover:text-red-900">Remove</button>
+                                                class="text-xs font-medium text-danger-fg hover:text-danger-fg">Remove</button>
                                             @php($removeMessage = $server->provider === 'manual' ? 'Its agent is disconnected from Lifna. The machine keeps running until you shut it down.' : 'The server is deleted at ' . $server->providerLabel() . ' along with everything on it.')
                                             <x-confirm-modal id="remove-server-{{ $server->id }}" title="Remove {{ $server->name }}?" :message="$removeMessage"
                                                 confirmLabel="Remove" method="DELETE" :action="route('admin.servers.destroy', $server)" />
@@ -225,9 +225,9 @@
                                     </tr>
                                     @if ($server->last_heartbeat_at)
                                         <tr id="usage-{{ $server->slug }}" data-usage-row="{{ $server->slug }}" hidden>
-                                            <td colspan="6" class="bg-slate-50 px-5 py-4">
+                                            <td colspan="6" class="bg-subtle px-5 py-4">
                                                 <div data-usage-body>
-                                                    <p class="py-10 text-center text-xs text-slate-400">Loading…</p>
+                                                    <p class="py-10 text-center text-xs text-fg-subtle">Loading…</p>
                                                 </div>
                                             </td>
                                         </tr>
@@ -251,18 +251,18 @@
             </form>
         </x-slot:actions>
         <div class="space-y-2 text-sm">
-            <p class="text-slate-500">For a critical PHP security fix: once the new runner images are published, roll out now instead of waiting for the night.
+            <p class="text-fg-muted">For a critical PHP security fix: once the new runner images are published, roll out now instead of waiting for the night.
                 Each site restarts briefly.</p>
             @if ($rollout['running'])
-                <p class="flex items-center gap-2 text-slate-700"><x-badge tone="purple" :pulse="true">Rolling out</x-badge> Sites are being moved one at
+                <p class="flex items-center gap-2 text-fg-muted"><x-badge tone="purple" :pulse="true">Rolling out</x-badge> Sites are being moved one at
                     a time.</p>
             @elseif ($rollout['requested'])
-                <p class="flex items-center gap-2 text-slate-700"><x-badge tone="purple" :pulse="true">Starting</x-badge>
+                <p class="flex items-center gap-2 text-fg-muted"><x-badge tone="purple" :pulse="true">Starting</x-badge>
                     {{ $rollout['requested']['user'] }} asked for a rollout {{ $rollout['requested']['at']->diffForHumans() }}. It starts within a minute.</p>
             @endif
             @if ($rollout['last'])
                 <details class="group">
-                    <summary class="flex cursor-pointer items-center gap-2 text-slate-700">
+                    <summary class="flex cursor-pointer items-center gap-2 text-fg-muted">
                         <x-badge :tone="$rollout['last']['ok'] ? 'success' : 'danger'">{{ $rollout['last']['ok'] ? 'Last rollout finished' : 'Last rollout stopped' }}</x-badge>
                         <span>{{ $rollout['last']['at']->diffForHumans() }}. {{ $rollout['last']['summary'] }}</span>
                     </summary>
@@ -274,29 +274,29 @@
 
     <x-card title="SSH access" subtitle="Every server Lifna creates accepts these keys, so you can log in as root if the agent can't help." class="mt-6"
         data-ssh-key>
-        <ul class="-mx-6 divide-y divide-slate-100 border-y border-slate-100">
+        <ul class="-mx-6 divide-y divide-line border-y border-line">
             <li class="flex flex-col gap-3 px-6 py-3 sm:flex-row sm:items-center">
-                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-700"><iconify-icon class="text-lg"
+                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg"><iconify-icon class="text-lg"
                         icon="lucide:key-round"></iconify-icon></span>
                 <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold text-slate-900">lifna-cloud <span class="font-normal text-slate-500">· made by Lifna</span></p>
-                    <p class="truncate font-mono text-xs text-slate-500">{{ $sshKey->fingerprint_sha256 }}</p>
+                    <p class="text-sm font-semibold text-fg">lifna-cloud <span class="font-normal text-fg-muted">· made by Lifna</span></p>
+                    <p class="truncate font-mono text-xs text-fg-muted">{{ $sshKey->fingerprint_sha256 }}</p>
                 </div>
                 <x-button :href="route('admin.servers.ssh-key')" variant="secondary" size="sm" icon="lucide:download">Download private key</x-button>
             </li>
             @foreach ($operatorKeys as $key)
                 <li class="flex flex-col gap-3 px-6 py-3 sm:flex-row sm:items-center" data-operator-key="{{ $key->name }}">
-                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><iconify-icon class="text-lg"
+                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-muted"><iconify-icon class="text-lg"
                             icon="lucide:user-round"></iconify-icon></span>
                     <div class="min-w-0 flex-1">
-                        <p class="text-sm font-semibold text-slate-900">{{ $key->name }} <span class="font-normal text-slate-500">· added by
+                        <p class="text-sm font-semibold text-fg">{{ $key->name }} <span class="font-normal text-fg-muted">· added by
                                 {{ $key->addedBy?->name ?? 'an admin' }} {{ $key->created_at?->diffForHumans() }}</span></p>
-                        <p class="truncate font-mono text-xs text-slate-500">MD5 {{ $key->fingerprint_md5 }}</p>
+                        <p class="truncate font-mono text-xs text-fg-muted">MD5 {{ $key->fingerprint_md5 }}</p>
                     </div>
                     <form method="POST" action="{{ route('admin.servers.ssh-keys.destroy', $key) }}">
                         @csrf
                         @method('DELETE')
-                        <button type="submit" class="text-sm font-medium text-red-700 hover:text-red-800">Remove</button>
+                        <button type="submit" class="text-sm font-medium text-danger-fg hover:text-danger-fg">Remove</button>
                     </form>
                 </li>
             @endforeach
@@ -308,17 +308,17 @@
                 <x-label for="key_name">Name</x-label>
                 <x-input id="key_name" name="key_name" :value="old('key_name')" placeholder="chris-macbook" maxlength="40" required class="w-full" />
                 @error('key_name')
-                    <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                    <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                 @enderror
             </div>
             <div>
                 <x-label for="public_key">Your public key</x-label>
                 <textarea id="public_key" name="public_key" rows="2" required placeholder="ssh-ed25519 AAAA… you@laptop"
-                    class="w-full rounded-lg border-slate-200 font-mono text-xs">{{ old('public_key') }}</textarea>
-                <p class="mt-1 text-xs text-slate-500">On a Mac: <span class="font-mono">cat ~/.ssh/id_ed25519.pub</span>. Applies to servers created from now
+                    class="w-full rounded-lg border-line font-mono text-xs">{{ old('public_key') }}</textarea>
+                <p class="mt-1 text-xs text-fg-muted">On a Mac: <span class="font-mono">cat ~/.ssh/id_ed25519.pub</span>. Applies to servers created from now
                     on.</p>
                 @error('public_key')
-                    <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                    <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                 @enderror
             </div>
             <div class="md:pt-6">
@@ -420,9 +420,9 @@
                         }
                     });
                     body.innerHTML = response.ok ? await response.text() :
-                        '<p class="py-10 text-center text-xs text-red-700">Could not load the graphs. Try again in a moment.</p>';
+                        '<p class="py-10 text-center text-xs text-danger-fg">Could not load the graphs. Try again in a moment.</p>';
                 } catch (e) {
-                    body.innerHTML = '<p class="py-10 text-center text-xs text-red-700">Could not load the graphs. Try again in a moment.</p>';
+                    body.innerHTML = '<p class="py-10 text-center text-xs text-danger-fg">Could not load the graphs. Try again in a moment.</p>';
                 }
                 body.style.minHeight = '';
                 body.querySelectorAll('[data-usage-range-button]').forEach((rangeButton) => {

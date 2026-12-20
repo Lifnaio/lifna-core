@@ -1,12 +1,13 @@
 @props(['title' => 'Dashboard', 'currentSite' => null, 'topChrome' => null])
 <!DOCTYPE html>
-<html data-theme="light" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
 
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title }} — Lifna</title>
+    <x-lifna::theme-script />
     <x-favicon />
     <x-session-guard />
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -94,6 +95,11 @@
                                 @endforeach
                             </x-lifna::dropdown-group>
                         @endif
+                        <x-lifna::dropdown-separator />
+                        <div class="flex items-center justify-between gap-3 px-2.5 py-1.5">
+                            <span class="text-sm text-fg">Theme</span>
+                            <x-lifna::theme-toggle />
+                        </div>
                         <x-lifna::dropdown-separator />
                         <x-lifna::dropdown-item icon="lucide:log-out" data-submit-form="sign-out">Sign out</x-lifna::dropdown-item>
                         @if (filled(config('lifna.app_version')))
@@ -196,22 +202,22 @@
                         const state = step.status || 'pending';
                         if (content) {
                             content.className = 'min-h-7 min-w-0 break-words pb-3 text-sm font-medium leading-6 ' + (
-                                state === 'success' ? 'text-slate-900' :
-                                state === 'failed' ? 'text-red-800' :
-                                state === 'warning' ? 'text-amber-800' :
-                                state === 'running' ? 'rounded-md bg-purple-50 px-3 text-purple-950 font-semibold' :
-                                'text-slate-600'
+                                state === 'success' ? 'text-fg' :
+                                state === 'failed' ? 'text-danger-fg' :
+                                state === 'warning' ? 'text-warning-fg' :
+                                state === 'running' ? 'rounded-md bg-accent-soft px-3 text-accent-fg font-semibold' :
+                                'text-fg-muted'
                             );
                         }
                         if (icon) {
                             icon.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ' +
-                                (state === 'success' ? '' : 'bg-white ') +
+                                (state === 'success' ? '' : 'bg-surface ') +
                                 (
-                                    state === 'success' ? 'border-emerald-500 bg-emerald-500 text-white' :
-                                    state === 'failed' ? 'border-red-600 text-red-600' :
-                                    state === 'warning' ? 'border-amber-600 text-amber-600' :
-                                    state === 'running' ? 'border-purple-600 text-purple-700' :
-                                    'border-slate-300 text-slate-400'
+                                    state === 'success' ? 'border-success bg-success-solid text-success-on' :
+                                    state === 'failed' ? 'border-danger text-danger-fg' :
+                                    state === 'warning' ? 'border-warning text-warning-fg' :
+                                    state === 'running' ? 'border-accent text-accent-fg' :
+                                    'border-line-control text-fg-subtle'
                                 );
                             icon.innerHTML = state === 'success' ?
                                 '<iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>' :

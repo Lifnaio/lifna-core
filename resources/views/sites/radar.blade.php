@@ -32,19 +32,19 @@
                         <a href="{{ route('sites.radar', [$site->slug, 'env' => $row['env']->slug, 'hours' => $hours]) }}"
                             data-radar-env="{{ $row['env']->slug }}" @if ($isSelected) aria-current="true" @endif @class([
                                 'inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors',
-                                'border-purple-300 bg-purple-50 text-purple-800' => $isSelected,
-                                'border-slate-200 bg-white text-slate-700 hover:border-purple-200' => !$isSelected,
+                                'border-accent-line bg-accent-soft text-accent-fg' => $isSelected,
+                                'border-line bg-surface text-fg-muted hover:border-accent-line' => !$isSelected,
                             ])>
                             <span @class([
                                 'h-2 w-2 rounded-full',
-                                'bg-emerald-500' => $checkedAt && $row['env']->health_ok,
-                                'bg-red-500' => $checkedAt && !$row['env']->health_ok,
+                                'bg-success-solid' => $checkedAt && $row['env']->health_ok,
+                                'bg-danger-solid' => $checkedAt && !$row['env']->health_ok,
                                 'bg-slate-300' => !$checkedAt,
                             ])
                                 title="{{ $checkedAt ? ($row['env']->health_ok ? 'Healthy' : 'Health check failing') : 'Not checked yet' }}"></span>
                             {{ $row['env']->name }}
                             @if ($trackErrors && $row['open_issues'] > 0)
-                                <span class="rounded-full bg-red-100 px-1.5 text-[11px] font-semibold text-red-700"
+                                <span class="rounded-full bg-danger-soft px-1.5 text-[11px] font-semibold text-danger-fg"
                                     title="{{ $row['open_issues'] }} open {{ \Illuminate\Support\Str::plural('issue', $row['open_issues']) }}">{{ $row['open_issues'] }}</span>
                             @endif
                         </a>
@@ -52,13 +52,13 @@
                 </nav>
                 <form method="GET" action="{{ route('sites.radar', $site->slug) }}" class="flex items-center gap-3" data-radar-range>
                     <input type="hidden" name="env" value="{{ $env->slug }}">
-                    <span class="hidden items-center gap-1.5 text-xs text-slate-500 sm:inline-flex">
+                    <span class="hidden items-center gap-1.5 text-xs text-fg-muted sm:inline-flex">
                         <iconify-icon icon="lucide:calendar"></iconify-icon>
                         {{ $from->timezone($tz)->format('j M, H:00') }} – {{ now()->timezone($tz)->format('j M, H:i') }}
                     </span>
                     <label class="sr-only" for="radar-hours">Time range</label>
                     <select id="radar-hours" name="hours"
-                        class="rounded-lg border-slate-300 py-1.5 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                        class="rounded-lg border-line-control py-1.5 text-sm shadow-sm focus:border-accent focus:ring-accent">
                         @foreach ($ranges as $value => $label)
                             <option value="{{ $value }}" @selected($hours === $value)>{{ $label }}</option>
                         @endforeach
@@ -77,15 +77,15 @@
                     <x-card class="lg:col-span-2" data-radar-requests>
                         <div class="flex flex-wrap items-start justify-between gap-4">
                             <div>
-                                <p class="text-sm font-medium text-slate-500">Requests</p>
-                                <p class="mt-1 text-3xl font-semibold tabular-nums text-slate-950">{{ number_format($performance['requests']) }}</p>
+                                <p class="text-sm font-medium text-fg-muted">Requests</p>
+                                <p class="mt-1 text-3xl font-semibold tabular-nums text-fg">{{ number_format($performance['requests']) }}</p>
                             </div>
                             <dl class="flex gap-5 text-sm">
-                                @foreach ([['Successful', $okTotal, 'bg-purple-300'], ['4xx', $performance['client_errors'], 'bg-amber-400'], ['5xx', $performance['server_errors'], 'bg-red-500']] as [$label, $value, $dot])
+                                @foreach ([['Successful', $okTotal, 'bg-accent'], ['4xx', $performance['client_errors'], 'bg-warning'], ['5xx', $performance['server_errors'], 'bg-danger-solid']] as [$label, $value, $dot])
                                     <div class="text-right">
-                                        <dt class="flex items-center justify-end gap-1.5 text-xs text-slate-500"><span
+                                        <dt class="flex items-center justify-end gap-1.5 text-xs text-fg-muted"><span
                                                 class="h-2 w-2 rounded-sm {{ $dot }}"></span>{{ $label }}</dt>
-                                        <dd class="font-semibold tabular-nums text-slate-900">{{ $compact(max(0, $value)) }}</dd>
+                                        <dd class="font-semibold tabular-nums text-fg">{{ $compact(max(0, $value)) }}</dd>
                                     </div>
                                 @endforeach
                             </dl>
@@ -98,9 +98,9 @@
                         @else
                             <div class="relative mt-5 h-40">
                                 <div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
-                                    <div class="border-t border-dashed border-slate-100"></div>
-                                    <div class="border-t border-dashed border-slate-100"></div>
-                                    <div class="border-t border-slate-200"></div>
+                                    <div class="border-t border-dashed border-line"></div>
+                                    <div class="border-t border-dashed border-line"></div>
+                                    <div class="border-t border-line"></div>
                                 </div>
                                 <div class="relative flex h-full items-end gap-px" role="img"
                                     aria-label="Requests per hour, peaking at {{ number_format($peakRequests) }}">
@@ -117,19 +117,19 @@
                                                 <div class="flex w-full max-w-[14px] flex-col overflow-hidden rounded-t-[3px]"
                                                     style="height: {{ $barHeight }}%">
                                                     @if ($point['server_errors'] > 0)
-                                                        <div class="w-full bg-red-500" style="height: {{ max(4, $errorsShare) }}%"></div>
+                                                        <div class="w-full bg-danger-solid" style="height: {{ max(4, $errorsShare) }}%"></div>
                                                     @endif
                                                     @if ($point['client_errors'] > 0)
-                                                        <div class="w-full bg-amber-400" style="height: {{ max(4, $clientShare) }}%"></div>
+                                                        <div class="w-full bg-warning" style="height: {{ max(4, $clientShare) }}%"></div>
                                                     @endif
-                                                    <div class="w-full flex-1 bg-purple-300 transition-colors group-hover:bg-purple-500"></div>
+                                                    <div class="w-full flex-1 bg-accent transition-colors group-hover:bg-accent-solid-hover"></div>
                                                 </div>
                                             @endif
                                         </div>
                                     @endforeach
                                 </div>
                             </div>
-                            <div class="mt-1.5 flex justify-between text-[11px] tabular-nums text-slate-400">
+                            <div class="mt-1.5 flex justify-between text-[11px] tabular-nums text-fg-subtle">
                                 <span>{{ $from->timezone($tz)->format($hours > 24 ? 'D j M' : 'H:00') }}</span>
                                 <span>Now</span>
                             </div>
@@ -137,37 +137,37 @@
                     </x-card>
 
                     <x-card data-radar-fast>
-                        <p class="text-sm font-medium text-slate-500">Fast responses</p>
+                        <p class="text-sm font-medium text-fg-muted">Fast responses</p>
                         <div class="relative mx-auto mt-4 h-44 w-44">
                             <svg viewBox="0 0 36 36" class="h-full w-full -rotate-90" aria-hidden="true">
-                                <circle cx="18" cy="18" r="15.915" fill="none" class="stroke-slate-100" stroke-width="3" />
+                                <circle cx="18" cy="18" r="15.915" fill="none" class="stroke-fg-subtle" stroke-width="3" />
                                 @if ($fastShare !== null)
                                     <circle cx="18" cy="18" r="15.915" fill="none" stroke-width="3" stroke-linecap="round"
                                         stroke-dasharray="{{ round($fastShare * 100, 1) }} 100" @class([
-                                            'stroke-emerald-500' => $fastShare >= 0.8,
-                                            'stroke-amber-400' => $fastShare >= 0.5 && $fastShare < 0.8,
-                                            'stroke-red-500' => $fastShare < 0.5,
+                                            'stroke-success' => $fastShare >= 0.8,
+                                            'stroke-warning' => $fastShare >= 0.5 && $fastShare < 0.8,
+                                            'stroke-danger' => $fastShare < 0.5,
                                         ]) />
                                 @endif
                             </svg>
                             <div class="absolute inset-0 flex flex-col items-center justify-center">
                                 <span
-                                    class="text-4xl font-semibold tabular-nums text-slate-950">{{ $fastShare === null ? '–' : round($fastShare * 100) . '%' }}</span>
-                                <span class="text-xs text-slate-500">under {{ \App\Services\PerformanceService::FAST_MS }} ms</span>
+                                    class="text-4xl font-semibold tabular-nums text-fg">{{ $fastShare === null ? '–' : round($fastShare * 100) . '%' }}</span>
+                                <span class="text-xs text-fg-muted">under {{ \App\Services\PerformanceService::FAST_MS }} ms</span>
                             </div>
                         </div>
-                        <dl class="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center text-sm">
+                        <dl class="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center text-sm">
                             <div>
-                                <dt class="text-[11px] text-slate-500">Median</dt>
-                                <dd class="font-semibold tabular-nums text-slate-900">{{ $fmt($performance['p50_ms']) }}</dd>
+                                <dt class="text-[11px] text-fg-muted">Median</dt>
+                                <dd class="font-semibold tabular-nums text-fg">{{ $fmt($performance['p50_ms']) }}</dd>
                             </div>
                             <div>
-                                <dt class="text-[11px] text-slate-500">p95</dt>
-                                <dd class="font-semibold tabular-nums text-slate-900">{{ $fmt($performance['p95_ms']) }}</dd>
+                                <dt class="text-[11px] text-fg-muted">p95</dt>
+                                <dd class="font-semibold tabular-nums text-fg">{{ $fmt($performance['p95_ms']) }}</dd>
                             </div>
                             <div>
-                                <dt class="text-[11px] text-slate-500">Memory</dt>
-                                <dd class="font-semibold tabular-nums text-slate-900">{{ $performance['max_memory_mb'] ?? '–' }} MB</dd>
+                                <dt class="text-[11px] text-fg-muted">Memory</dt>
+                                <dd class="font-semibold tabular-nums text-fg">{{ $performance['max_memory_mb'] ?? '–' }} MB</dd>
                             </div>
                         </dl>
                     </x-card>
@@ -177,19 +177,19 @@
                     <x-card data-radar-response-time>
                         <div class="mb-4 flex items-start justify-between gap-3">
                             <div>
-                                <p class="text-sm font-medium text-slate-500">Response time</p>
-                                <p class="mt-1 text-xl font-semibold tabular-nums text-slate-950">{{ $fmt($performance['p95_ms']) }} <span
-                                        class="text-xs font-normal text-slate-500">p95</span></p>
+                                <p class="text-sm font-medium text-fg-muted">Response time</p>
+                                <p class="mt-1 text-xl font-semibold tabular-nums text-fg">{{ $fmt($performance['p95_ms']) }} <span
+                                        class="text-xs font-normal text-fg-muted">p95</span></p>
                             </div>
-                            <div class="flex flex-col items-end gap-1 text-[11px] text-slate-500">
-                                <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 bg-purple-600"></span>p95</span>
-                                <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 bg-sky-400"></span>Median</span>
+                            <div class="flex flex-col items-end gap-1 text-[11px] text-fg-muted">
+                                <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 bg-accent-solid"></span>p95</span>
+                                <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 bg-info"></span>Median</span>
                             </div>
                         </div>
                         @include('sites.partials.radar-line', [
                             'lines' => [
-                                ['values' => array_column($series, 'p95_ms'), 'stroke' => 'stroke-purple-600', 'fill' => 'fill-purple-50'],
-                                ['values' => array_column($series, 'p50_ms'), 'stroke' => 'stroke-sky-400'],
+                                ['values' => array_column($series, 'p95_ms'), 'stroke' => 'stroke-accent', 'fill' => 'fill-accent'],
+                                ['values' => array_column($series, 'p50_ms'), 'stroke' => 'stroke-info'],
                             ],
                             'format' => $fmt,
                             'label' => 'Median and 95th percentile response time per hour',
@@ -199,53 +199,53 @@
                     <x-card data-radar-errors>
                         <div class="mb-4 flex items-start justify-between gap-3">
                             <div>
-                                <p class="text-sm font-medium text-slate-500">Errors</p>
-                                <p class="mt-1 text-xl font-semibold tabular-nums text-slate-950">{{ number_format(array_sum($errorSeries)) }} <span
-                                        class="text-xs font-normal text-slate-500">exceptions</span></p>
+                                <p class="text-sm font-medium text-fg-muted">Errors</p>
+                                <p class="mt-1 text-xl font-semibold tabular-nums text-fg">{{ number_format(array_sum($errorSeries)) }} <span
+                                        class="text-xs font-normal text-fg-muted">exceptions</span></p>
                             </div>
-                            <span class="text-[11px] text-slate-500">5xx rate {{ $pct($performance['error_rate']) }}</span>
+                            <span class="text-[11px] text-fg-muted">5xx rate {{ $pct($performance['error_rate']) }}</span>
                         </div>
                         @include('sites.partials.radar-line', [
-                            'lines' => [['values' => $errorSeries, 'stroke' => 'stroke-red-500', 'fill' => 'fill-red-50']],
+                            'lines' => [['values' => $errorSeries, 'stroke' => 'stroke-danger', 'fill' => 'fill-danger']],
                             'label' => 'Exceptions per hour',
                         ])
                     </x-card>
 
                     <x-card data-radar-health>
                         @php($checkedAt = $env->last_health_check_at)
-                        <p class="text-sm font-medium text-slate-500">Health</p>
+                        <p class="text-sm font-medium text-fg-muted">Health</p>
                         <div class="mt-3 flex items-center gap-3">
                             <span @class([
                                 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full',
-                                'bg-emerald-100 text-emerald-700' => $checkedAt && $env->health_ok,
-                                'bg-red-100 text-red-700' => $checkedAt && !$env->health_ok,
-                                'bg-slate-100 text-slate-500' => !$checkedAt,
+                                'bg-success-soft text-success-fg' => $checkedAt && $env->health_ok,
+                                'bg-danger-soft text-danger-fg' => $checkedAt && !$env->health_ok,
+                                'bg-subtle text-fg-muted' => !$checkedAt,
                             ])>
                                 <iconify-icon icon="{{ !$checkedAt ? 'lucide:clock' : ($env->health_ok ? 'lucide:circle-check' : 'lucide:circle-alert') }}"
                                     class="text-xl"></iconify-icon>
                             </span>
                             <div class="min-w-0">
-                                <p class="font-semibold text-slate-900">
+                                <p class="font-semibold text-fg">
                                     {{ !$checkedAt ? 'Not checked yet' : ($env->health_ok ? 'Healthy' : 'Health check failing') }}</p>
-                                <p class="text-xs text-slate-500">
+                                <p class="text-xs text-fg-muted">
                                     {{ $checkedAt ? 'Checked ' . $checkedAt->diffForHumans() : 'The first check runs within a few minutes.' }}</p>
                             </div>
                         </div>
                         @if ($checkedAt && !$env->health_ok && $env->health_message)
-                            <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{{ $env->health_message }}</p>
+                            <p class="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger-fg">{{ $env->health_message }}</p>
                         @endif
-                        <dl class="mt-4 space-y-2 border-t border-slate-100 pt-3 text-sm">
+                        <dl class="mt-4 space-y-2 border-t border-line pt-3 text-sm">
                             <div class="flex justify-between gap-2">
-                                <dt class="text-slate-500">Last deploy</dt>
-                                <dd class="text-slate-900">{{ $deployments->first()?->created_at->diffForHumans() ?? 'Never' }}</dd>
+                                <dt class="text-fg-muted">Last deploy</dt>
+                                <dd class="text-fg">{{ $deployments->first()?->created_at->diffForHumans() ?? 'Never' }}</dd>
                             </div>
                             <div class="flex justify-between gap-2">
-                                <dt class="text-slate-500">Security updates</dt>
+                                <dt class="text-fg-muted">Security updates</dt>
                                 <dd><a href="{{ route('security-updates.index', $site->slug) }}"
                                         @class([
                                             'font-medium hover:underline',
-                                            'text-amber-600' => $securityUpdates > 0,
-                                            'text-slate-900' => $securityUpdates === 0,
+                                            'text-warning-fg' => $securityUpdates > 0,
+                                            'text-fg' => $securityUpdates === 0,
                                         ])>{{ $securityUpdates > 0 ? $securityUpdates . ' pending' : 'None pending' }}</a></dd>
                             </div>
                         </dl>
@@ -260,19 +260,20 @@
                                 <x-button variant="ghost" size="sm" :href="route('environments.performance', [$site->slug, $env->slug, 'hours' => $hours])">Details</x-button>
                             </x-slot:actions>
                             @if ($rows === [])
-                                <p class="px-6 pb-6 text-sm text-slate-500">Not enough requests yet.</p>
+                                <p class="px-6 pb-6 text-sm text-fg-muted">Not enough requests yet.</p>
                             @else
-                                <div class="flex justify-between px-6 pb-1 text-xs text-slate-500"><span>Page</span><span>{{ $column }}</span></div>
+                                <div class="flex justify-between px-6 pb-1 text-xs text-fg-muted"><span>Page</span><span>{{ $column }}</span></div>
                                 <ul class="px-3 pb-4">
                                     @foreach ($rows as $route)
                                         <li class="relative flex items-center justify-between gap-4 px-3 py-2 text-sm">
-                                            <span class="absolute inset-y-0.5 left-0 rounded-md {{ $key === 'avg_ms' ? 'bg-amber-50' : 'bg-purple-50' }}"
+                                            <span
+                                                class="absolute inset-y-0.5 left-0 rounded-md {{ $key === 'avg_ms' ? 'bg-warning-soft' : 'bg-accent-soft' }}"
                                                 style="width: {{ max(4, (int) round(($route[$key] / $max) * 100)) }}%" aria-hidden="true"></span>
                                             <span class="relative min-w-0 truncate">
-                                                <span class="mr-1.5 font-mono text-[11px] text-slate-500">{{ $route['method'] }}</span>
-                                                <span class="font-mono text-slate-900">{{ $route['path'] }}</span>
+                                                <span class="mr-1.5 font-mono text-[11px] text-fg-muted">{{ $route['method'] }}</span>
+                                                <span class="font-mono text-fg">{{ $route['path'] }}</span>
                                             </span>
-                                            <span class="relative shrink-0 font-semibold tabular-nums text-slate-900">
+                                            <span class="relative shrink-0 font-semibold tabular-nums text-fg">
                                                 {{ $key === 'avg_ms' ? $fmt($route['avg_ms']) : number_format($route['requests']) }}</span>
                                         </li>
                                     @endforeach
@@ -296,28 +297,28 @@
                                 <x-empty-state icon="lucide:party-popper" title="No open issues"
                                     description="Uncaught exceptions and PHP fatal errors on {{ $env->name }} will show up here." />
                             @else
-                                <ul class="divide-y divide-slate-100">
+                                <ul class="divide-y divide-line">
                                     @foreach ($issues as $issue)
                                         <li>
                                             <a href="{{ route('environments.issues.show', [$site->slug, $env->slug, $issue->id]) }}"
-                                                class="flex flex-col gap-2 px-6 py-3 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between">
+                                                class="flex flex-col gap-2 px-6 py-3 hover:bg-subtle sm:flex-row sm:items-center sm:justify-between">
                                                 <div class="min-w-0">
                                                     <p class="flex items-center gap-2">
-                                                        <span class="truncate font-semibold text-slate-900">{{ $issue->type }}</span>
+                                                        <span class="truncate font-semibold text-fg">{{ $issue->type }}</span>
                                                         @if ($issue->first_seen_at->gt(now()->subDay()))
                                                             <x-badge tone="danger">New</x-badge>
                                                         @endif
                                                     </p>
-                                                    <p class="truncate text-sm text-slate-600">{{ $issue->message }}</p>
+                                                    <p class="truncate text-sm text-fg-muted">{{ $issue->message }}</p>
                                                 </div>
                                                 <dl class="flex shrink-0 gap-6 text-sm">
                                                     <div>
-                                                        <dt class="text-xs text-slate-500">Events</dt>
-                                                        <dd class="font-semibold text-slate-900">{{ number_format($issue->occurrences) }}</dd>
+                                                        <dt class="text-xs text-fg-muted">Events</dt>
+                                                        <dd class="font-semibold text-fg">{{ number_format($issue->occurrences) }}</dd>
                                                     </div>
                                                     <div>
-                                                        <dt class="text-xs text-slate-500">Last seen</dt>
-                                                        <dd class="text-slate-900" title="{{ $issue->last_seen_at->toIso8601String() }}">
+                                                        <dt class="text-xs text-fg-muted">Last seen</dt>
+                                                        <dd class="text-fg" title="{{ $issue->last_seen_at->toIso8601String() }}">
                                                             {{ $issue->last_seen_at->diffForHumans() }}</dd>
                                                     </div>
                                                 </dl>
@@ -336,17 +337,17 @@
                             <x-button variant="ghost" size="sm" :href="route('deployments.index', $site->slug)">All</x-button>
                         </x-slot:actions>
                         @if ($deployments->isEmpty())
-                            <p class="px-6 pb-6 text-sm text-slate-500">No deploys to {{ $env->name }} yet.</p>
+                            <p class="px-6 pb-6 text-sm text-fg-muted">No deploys to {{ $env->name }} yet.</p>
                         @else
-                            <ul class="divide-y divide-slate-100">
+                            <ul class="divide-y divide-line">
                                 @foreach ($deployments as $deployment)
                                     <li>
                                         <a href="{{ route('deployments.show', [$site->slug, $deployment->id]) }}"
-                                            class="flex items-start justify-between gap-3 px-6 py-3 hover:bg-slate-50">
+                                            class="flex items-start justify-between gap-3 px-6 py-3 hover:bg-subtle">
                                             <span class="min-w-0">
-                                                <span class="block truncate text-sm text-slate-900">
+                                                <span class="block truncate text-sm text-fg">
                                                     {{ \Illuminate\Support\Str::limit($deployment->commit_message ?: 'Deploy #' . $deployment->id, 60) }}</span>
-                                                <span class="block text-xs text-slate-500">
+                                                <span class="block text-xs text-fg-muted">
                                                     @if ($deployment->commit_hash)
                                                         <span class="font-mono">{{ substr($deployment->commit_hash, 0, 7) }}</span> ·
                                                     @endif
@@ -364,12 +365,12 @@
                     <x-card title="Logs" subtitle="Drupal's own log of warnings, errors and notices.">
                         <x-button variant="secondary" size="sm" icon="lucide:scroll-text" :href="route('environments.drupal-logs', [$site->slug, $env->slug])">Open
                             {{ $env->name }} logs</x-button>
-                        <p class="mt-3 text-xs text-slate-500">
+                        <p class="mt-3 text-xs text-fg-muted">
                             Want them in your own tools?
-                            <a href="{{ route('sites.settings', $site->slug) }}#logs" class="font-medium text-purple-700 hover:text-purple-900">Ship logs to
+                            <a href="{{ route('sites.settings', $site->slug) }}#logs" class="font-medium text-accent-fg hover:text-accent-fg">Ship logs to
                                 Logz.io</a>
                             or <a href="{{ route('sites.settings', $site->slug) }}#performance"
-                                class="font-medium text-purple-700 hover:text-purple-900">connect New Relic</a>.
+                                class="font-medium text-accent-fg hover:text-accent-fg">connect New Relic</a>.
                         </p>
                     </x-card>
                 </div>

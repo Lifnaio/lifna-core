@@ -39,44 +39,44 @@
         ];
 
         $toneClasses = [
-            'purple' => 'bg-purple-50 text-purple-800 ring-purple-100',
-            'success' => 'bg-emerald-50 text-emerald-800 ring-emerald-100',
-            'warning' => 'bg-amber-50 text-amber-800 ring-amber-100',
-            'danger' => 'bg-red-50 text-red-800 ring-red-100',
-            'info' => 'bg-blue-50 text-blue-800 ring-blue-100',
+            'purple' => 'bg-accent-soft text-accent-fg ring-accent-line',
+            'success' => 'bg-success-soft text-success-fg ring-success-line',
+            'warning' => 'bg-warning-soft text-warning-fg ring-warning-line',
+            'danger' => 'bg-danger-soft text-danger-fg ring-danger-line',
+            'info' => 'bg-info-soft text-info-fg ring-info-line',
         ];
     @endphp
 
     <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         @foreach ($statCards as $stat)
-            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div class="rounded-2xl border border-line bg-surface p-4 shadow-sm">
                 <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">{{ $stat['label'] }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-fg-muted">{{ $stat['label'] }}</p>
                     <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl ring-1 {{ $toneClasses[$stat['tone']] }}">
                         <iconify-icon icon="{{ $stat['icon'] }}" class="text-lg"></iconify-icon>
                     </span>
                 </div>
-                <p class="mt-2 text-2xl font-bold text-slate-950">{{ $stat['value'] }}</p>
+                <p class="mt-2 text-2xl font-bold text-fg">{{ $stat['value'] }}</p>
             </div>
         @endforeach
     </div>
 
     <x-card padding="p-0">
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-100">
-                <thead class="bg-slate-50">
+            <table class="min-w-full divide-y divide-line">
+                <thead class="bg-subtle">
                     <tr>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Site</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Owner</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Health</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Storage</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Traffic</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Billing</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Updated</th>
-                        <th class="px-5 py-2 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Actions</th>
+                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Site</th>
+                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Owner</th>
+                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Health</th>
+                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Storage</th>
+                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Traffic</th>
+                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Billing</th>
+                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Updated</th>
+                        <th class="px-5 py-2 text-right text-xs font-semibold uppercase tracking-wider text-fg-muted">Actions</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-line">
                     @foreach ($sites as $site)
                         @php
                             $usage = $site->currentUsage;
@@ -100,17 +100,17 @@
                                 default => 'neutral',
                             };
                         @endphp
-                        <tr class="hover:bg-slate-50">
+                        <tr class="hover:bg-subtle">
                             <td class="px-5 py-3 align-top">
                                 <div class="flex items-start gap-3">
-                                    <span class="mt-0.5 inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                                    <span class="mt-0.5 inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-subtle text-fg-muted">
                                         <iconify-icon icon="lucide:globe-2" class="text-lg"></iconify-icon>
                                     </span>
                                     <div class="min-w-0">
-                                        <a href="{{ route('sites.show', $site->slug) }}" class="text-sm font-semibold text-slate-900 hover:text-purple-700">
+                                        <a href="{{ route('sites.show', $site->slug) }}" class="text-sm font-semibold text-fg hover:text-accent-fg">
                                             {{ $site->name }}
                                         </a>
-                                        <p class="font-mono text-xs text-slate-500">{{ $site->slug }}</p>
+                                        <p class="font-mono text-xs text-fg-muted">{{ $site->slug }}</p>
                                         <div class="mt-1 flex flex-wrap gap-1.5">
                                             <x-badge :tone="$siteTone">{{ str_replace('_', ' ', $site->status) }}</x-badge>
                                             <x-badge tone="neutral">{{ $site->environments_count }} envs</x-badge>
@@ -119,10 +119,10 @@
                                 </div>
                             </td>
                             <td class="px-5 py-3 align-top">
-                                <p class="text-sm font-medium text-slate-700">{{ $site->user->name ?? 'No owner' }}</p>
-                                <p class="text-xs text-slate-500">{{ $site->user->email ?? '—' }}</p>
+                                <p class="text-sm font-medium text-fg-muted">{{ $site->user->name ?? 'No owner' }}</p>
+                                <p class="text-xs text-fg-muted">{{ $site->user->email ?? '—' }}</p>
                                 @if ($site->agency)
-                                    <p class="mt-1 text-xs text-slate-500">{{ $site->agency->name }}</p>
+                                    <p class="mt-1 text-xs text-fg-muted">{{ $site->agency->name }}</p>
                                 @endif
                             </td>
                             <td class="px-5 py-3 align-top">
@@ -130,19 +130,19 @@
                                     {{ $site->healthy_environments_count }}/{{ $site->environments_count }} healthy
                                 </x-badge>
                                 @if ($problemEnv)
-                                    <p class="mt-2 max-w-56 text-xs text-red-700">
+                                    <p class="mt-2 max-w-56 text-xs text-danger-fg">
                                         {{ $problemEnv->name }}: {{ $problemEnv->health_message ?: str_replace('_', ' ', $problemEnv->status) }}
                                     </p>
                                 @elseif ($latestHealthCheck)
-                                    <p class="mt-2 text-xs text-slate-500">Checked {{ $latestHealthCheck->diffForHumans() }}</p>
+                                    <p class="mt-2 text-xs text-fg-muted">Checked {{ $latestHealthCheck->diffForHumans() }}</p>
                                 @else
-                                    <p class="mt-2 text-xs text-slate-500">No health check yet</p>
+                                    <p class="mt-2 text-xs text-fg-muted">No health check yet</p>
                                 @endif
                             </td>
                             <td class="px-5 py-3 align-top">
-                                <p class="font-mono text-sm text-slate-700">{{ $usage ? $formatBytes($storageBytes) : 'Unknown' }}</p>
+                                <p class="font-mono text-sm text-fg-muted">{{ $usage ? $formatBytes($storageBytes) : 'Unknown' }}</p>
                                 @if ($usage)
-                                    <p class="mt-1 text-xs text-slate-500">
+                                    <p class="mt-1 text-xs text-fg-muted">
                                         DB {{ $formatBytes($usage->db_size_bytes) }} · Files {{ $formatBytes($usage->files_size_bytes) }}
                                     </p>
                                     @if ($usage->over_limit || $usage->hasAnyWarning())
@@ -151,22 +151,22 @@
                                         </x-badge>
                                     @endif
                                 @else
-                                    <p class="mt-1 text-xs text-slate-500">Awaiting usage collection</p>
+                                    <p class="mt-1 text-xs text-fg-muted">Awaiting usage collection</p>
                                 @endif
                             </td>
                             <td class="px-5 py-3 align-top">
-                                <p class="font-mono text-sm text-slate-700">{{ number_format($usage?->visits ?? 0) }} visits</p>
-                                <p class="mt-1 text-xs text-slate-500">{{ $formatBytes($usage?->bandwidth_bytes ?? 0) }} bandwidth</p>
+                                <p class="font-mono text-sm text-fg-muted">{{ number_format($usage?->visits ?? 0) }} visits</p>
+                                <p class="mt-1 text-xs text-fg-muted">{{ $formatBytes($usage?->bandwidth_bytes ?? 0) }} bandwidth</p>
                                 @if ($usage?->recorded_at)
-                                    <p class="mt-1 text-xs text-slate-400">Measured {{ $usage->recorded_at->diffForHumans() }}</p>
+                                    <p class="mt-1 text-xs text-fg-subtle">Measured {{ $usage->recorded_at->diffForHumans() }}</p>
                                 @endif
                             </td>
                             <td class="px-5 py-3 align-top">
                                 <x-badge
                                     :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : ($site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status)) }}</x-badge>
-                                <p class="mt-2 text-xs text-slate-500">{{ $site->php_version }} · MariaDB</p>
+                                <p class="mt-2 text-xs text-fg-muted">{{ $site->php_version }} · MariaDB</p>
                             </td>
-                            <td class="px-5 py-3 align-top text-xs text-slate-500">
+                            <td class="px-5 py-3 align-top text-xs text-fg-muted">
                                 <p>{{ $site->updated_at->diffForHumans() }}</p>
                                 <p class="mt-1">Created {{ $site->created_at->format('d M Y') }}</p>
                             </td>

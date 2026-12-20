@@ -29,7 +29,7 @@ test('admin sites index shows every site with owner details in a table', functio
         ->get(route('sites.index'))
         ->assertOk()
         ->assertSee('System-wide Drupal sites and account ownership.')
-        ->assertSee('<th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">User</th>', false)
+        ->assertSee('<th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">User</th>', false)
         ->assertSee('First Customer Site')
         ->assertSee('first-owner@example.com')
         ->assertSee('Second Customer Site')

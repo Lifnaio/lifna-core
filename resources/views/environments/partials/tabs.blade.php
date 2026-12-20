@@ -1,10 +1,10 @@
 @php
     $tabBase =
-        'inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500';
-    $tabActive = 'border-purple-700 text-purple-700';
-    $tabInactive = 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900';
+        'inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+    $tabActive = 'border-accent text-accent-fg';
+    $tabInactive = 'border-transparent text-fg-muted hover:border-line-control hover:text-fg';
 @endphp
-<div class="overflow-x-auto border-b border-slate-200" data-env-tabs>
+<div class="overflow-x-auto border-b border-line" data-env-tabs>
     <nav class="flex min-w-max gap-4" aria-label="Environment sections">
         <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" @if ($current === 'overview') aria-current="page" @endif
             class="{{ $tabBase }} {{ $current === 'overview' ? $tabActive : $tabInactive }}">Overview</a>

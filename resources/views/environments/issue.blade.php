@@ -32,8 +32,8 @@
                             <x-badge tone="neutral">Ignored</x-badge>
                         @endif
                     </div>
-                    <h1 class="mt-2 text-lg font-semibold text-slate-900 break-words">{{ $issue->type }}</h1>
-                    <p class="mt-1 text-sm text-slate-700 break-words whitespace-pre-line">{{ $issue->message }}</p>
+                    <h1 class="mt-2 text-lg font-semibold text-fg break-words">{{ $issue->type }}</h1>
+                    <p class="mt-1 text-sm text-fg-muted break-words whitespace-pre-line">{{ $issue->message }}</p>
                 </div>
                 <div class="flex shrink-0 gap-2">
                     @foreach ($issue->isOpen() ? ['resolved' => ['Resolve', 'lucide:check', 'primary'], 'ignored' => ['Ignore', 'lucide:eye-off', 'secondary']] : ['open' => ['Reopen', 'lucide:rotate-ccw', 'secondary']] as $value => [$label, $icon, $variant])
@@ -47,34 +47,34 @@
                 </div>
             </div>
 
-            <dl class="mt-6 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-sm sm:grid-cols-5">
+            <dl class="mt-6 grid grid-cols-2 gap-4 border-t border-line pt-4 text-sm sm:grid-cols-5">
                 <div>
-                    <dt class="text-xs text-slate-500">ID</dt>
-                    <dd class="font-mono text-slate-900">{{ $issue->id }}</dd>
+                    <dt class="text-xs text-fg-muted">ID</dt>
+                    <dd class="font-mono text-fg">{{ $issue->id }}</dd>
                 </div>
                 <div>
-                    <dt class="text-xs text-slate-500">Age</dt>
-                    <dd class="text-slate-900" title="{{ $issue->first_seen_at->toIso8601String() }}">{{ $issue->first_seen_at->diffForHumans(null, true) }}
+                    <dt class="text-xs text-fg-muted">Age</dt>
+                    <dd class="text-fg" title="{{ $issue->first_seen_at->toIso8601String() }}">{{ $issue->first_seen_at->diffForHumans(null, true) }}
                     </dd>
                 </div>
                 <div>
-                    <dt class="text-xs text-slate-500">Last seen</dt>
-                    <dd class="text-slate-900" title="{{ $issue->last_seen_at->toIso8601String() }}">{{ $issue->last_seen_at->diffForHumans() }}</dd>
+                    <dt class="text-xs text-fg-muted">Last seen</dt>
+                    <dd class="text-fg" title="{{ $issue->last_seen_at->toIso8601String() }}">{{ $issue->last_seen_at->diffForHumans() }}</dd>
                 </div>
                 <div>
-                    <dt class="text-xs text-slate-500">First seen in</dt>
-                    <dd class="font-mono text-slate-900">
+                    <dt class="text-xs text-fg-muted">First seen in</dt>
+                    <dd class="font-mono text-fg">
                         @if ($commitUrl = $site->gitCommitUrl($issue->first_seen_commit))
                             <a href="{{ $commitUrl }}" target="_blank" rel="noopener"
-                                class="text-purple-700 hover:underline">{{ $issue->shortCommit() }}</a>
+                                class="text-accent-fg hover:underline">{{ $issue->shortCommit() }}</a>
                         @else
                             {{ $issue->shortCommit() ?? '—' }}
                         @endif
                     </dd>
                 </div>
                 <div>
-                    <dt class="text-xs text-slate-500">Location</dt>
-                    <dd class="font-mono text-slate-900 truncate" title="{{ $issue->file }}:{{ $issue->line }}">
+                    <dt class="text-xs text-fg-muted">Location</dt>
+                    <dd class="font-mono text-fg truncate" title="{{ $issue->file }}:{{ $issue->line }}">
                         {{ $issue->file ? basename($issue->file) . ':' . $issue->line : '—' }}</dd>
                 </div>
             </dl>
@@ -82,28 +82,28 @@
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <x-card>
-                <p class="text-sm font-medium text-slate-500">Occurrences</p>
+                <p class="text-sm font-medium text-fg-muted">Occurrences</p>
                 <div class="mt-2 flex items-end gap-6">
                     <div>
-                        <p class="text-2xl font-semibold text-slate-900">{{ number_format($issue->occurrences) }}</p>
-                        <p class="text-xs text-slate-500">Total</p>
+                        <p class="text-2xl font-semibold text-fg">{{ number_format($issue->occurrences) }}</p>
+                        <p class="text-xs text-fg-muted">Total</p>
                     </div>
                     <div>
-                        <p class="text-2xl font-semibold text-slate-900">{{ number_format($occurrencesLastDay) }}</p>
-                        <p class="text-xs text-slate-500">Last day</p>
+                        <p class="text-2xl font-semibold text-fg">{{ number_format($occurrencesLastDay) }}</p>
+                        <p class="text-xs text-fg-muted">Last day</p>
                     </div>
                 </div>
             </x-card>
             <x-card>
-                <p class="text-sm font-medium text-slate-500">Impacted signed-in users</p>
+                <p class="text-sm font-medium text-fg-muted">Impacted signed-in users</p>
                 <div class="mt-2 flex items-end gap-6">
                     <div>
-                        <p class="text-2xl font-semibold text-slate-900">{{ number_format($impactedUsers) }}</p>
-                        <p class="text-xs text-slate-500">Total</p>
+                        <p class="text-2xl font-semibold text-fg">{{ number_format($impactedUsers) }}</p>
+                        <p class="text-xs text-fg-muted">Total</p>
                     </div>
                     <div>
-                        <p class="text-2xl font-semibold text-slate-900">{{ number_format($impactedUsersLastDay) }}</p>
-                        <p class="text-xs text-slate-500">Last day</p>
+                        <p class="text-2xl font-semibold text-fg">{{ number_format($impactedUsersLastDay) }}</p>
+                        <p class="text-xs text-fg-muted">Last day</p>
                     </div>
                 </div>
             </x-card>
@@ -111,23 +111,23 @@
 
         <x-card title="Stack trace" padding="p-0">
             @if ($frames === [])
-                <p class="px-5 py-4 text-sm text-slate-500">No stack trace was captured for this error.</p>
+                <p class="px-5 py-4 text-sm text-fg-muted">No stack trace was captured for this error.</p>
             @else
-                <ol class="divide-y divide-slate-100">
+                <ol class="divide-y divide-line">
                     @foreach ($groups as $group)
                         @if ($group['vendor'])
                             <li>
                                 <details class="group">
                                     <summary
-                                        class="flex cursor-pointer list-none items-center gap-2 px-5 py-2.5 text-xs font-medium text-slate-500 hover:bg-slate-50">
+                                        class="flex cursor-pointer list-none items-center gap-2 px-5 py-2.5 text-xs font-medium text-fg-muted hover:bg-subtle">
                                         <iconify-icon icon="lucide:chevron-right" class="transition-transform group-open:rotate-90"></iconify-icon>
                                         {{ count($group['frames']) }} vendor {{ Str::plural('frame', count($group['frames'])) }}
                                     </summary>
-                                    <ol class="bg-slate-50 px-5 pb-3 space-y-1">
+                                    <ol class="bg-subtle px-5 pb-3 space-y-1">
                                         @foreach ($group['frames'] as $frame)
-                                            <li class="font-mono text-xs text-slate-500 break-all">
+                                            <li class="font-mono text-xs text-fg-muted break-all">
                                                 {{ $frame['function'] ?? '{main}' }}
-                                                <span class="text-slate-400">{{ $frame['file'] . ($frame['line'] ? ':' . $frame['line'] : '') }}
+                                                <span class="text-fg-subtle">{{ $frame['file'] . ($frame['line'] ? ':' . $frame['line'] : '') }}
                                                 </span>
                                             </li>
                                         @endforeach
@@ -142,10 +142,10 @@
                                 @endphp
                                 <li>
                                     <details class="group" @if ($open) open @endif>
-                                        <summary class="flex cursor-pointer list-none flex-col gap-0.5 px-5 py-3 hover:bg-slate-50">
-                                            <span class="font-mono text-sm font-semibold text-slate-900 break-all">{{ $frame['function'] ?? '{main}' }}</span>
+                                        <summary class="flex cursor-pointer list-none flex-col gap-0.5 px-5 py-3 hover:bg-subtle">
+                                            <span class="font-mono text-sm font-semibold text-fg break-all">{{ $frame['function'] ?? '{main}' }}</span>
                                             <span
-                                                class="font-mono text-xs text-slate-500 break-all">{{ $frame['file'] . ($frame['line'] ? ':' . $frame['line'] : '') }}
+                                                class="font-mono text-xs text-fg-muted break-all">{{ $frame['file'] . ($frame['line'] ? ':' . $frame['line'] : '') }}
                                             </span>
                                         </summary>
                                         @if ($frame['context'] !== [])
@@ -153,15 +153,15 @@
                                                 @foreach ($frame['context'] as $number => $source)
                                                     <div @class([
                                                         'flex px-5',
-                                                        'bg-red-500/25 text-white' => $number === $frame['line'],
+                                                        'bg-danger-solid/25 text-danger-on' => $number === $frame['line'],
                                                     ])><span
-                                                            class="w-12 shrink-0 select-none pr-4 text-right text-slate-500">{{ $number }}</span><span
+                                                            class="w-12 shrink-0 select-none pr-4 text-right text-fg-muted">{{ $number }}</span><span
                                                             class="whitespace-pre">{{ $source }}</span>
                                                     </div>
                                                 @endforeach
                                             </div>
                                         @else
-                                            <p class="px-5 pb-3 text-xs text-slate-500">Source not available for this frame.</p>
+                                            <p class="px-5 pb-3 text-xs text-fg-muted">Source not available for this frame.</p>
                                         @endif
                                     </details>
                                 </li>
@@ -175,21 +175,21 @@
         @if ($recentEvents->isNotEmpty())
             <x-card title="Recent occurrences" padding="p-0">
                 <table class="w-full text-sm">
-                    <thead class="text-left text-xs text-slate-500">
+                    <thead class="text-left text-xs text-fg-muted">
                         <tr>
                             <th class="px-5 py-2 font-medium">When</th>
                             <th class="px-5 py-2 font-medium">Request</th>
                             <th class="px-5 py-2 font-medium">Commit</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
+                    <tbody class="divide-y divide-line">
                         @foreach ($recentEvents as $event)
                             <tr>
-                                <td class="px-5 py-2 text-slate-700 whitespace-nowrap" title="{{ $event->created_at->toIso8601String() }}">
+                                <td class="px-5 py-2 text-fg-muted whitespace-nowrap" title="{{ $event->created_at->toIso8601String() }}">
                                     {{ $event->created_at->diffForHumans() }}</td>
-                                <td class="px-5 py-2 font-mono text-xs text-slate-700 break-all">
+                                <td class="px-5 py-2 font-mono text-xs text-fg-muted break-all">
                                     {{ trim(($event->method ?? '') . ' ' . ($event->path ?? '')) ?: '—' }}</td>
-                                <td class="px-5 py-2 font-mono text-xs text-slate-700">{{ $event->commit ? substr($event->commit, 0, 7) : '—' }}</td>
+                                <td class="px-5 py-2 font-mono text-xs text-fg-muted">{{ $event->commit ? substr($event->commit, 0, 7) : '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

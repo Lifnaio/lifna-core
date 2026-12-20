@@ -10,13 +10,13 @@
     $addonGb = ($storage['addon_mb'] ?? 0) / 1024;
 @endphp
 <div class="mb-3 grid grid-cols-2 gap-2 text-xs">
-    <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
-        <p class="text-slate-500">Total allowance</p>
-        <p class="mt-0.5 font-semibold text-slate-900">{{ number_format($quotaGb, 1) }} GB</p>
+    <div class="rounded-xl border border-line bg-subtle px-3 py-2">
+        <p class="text-fg-muted">Total allowance</p>
+        <p class="mt-0.5 font-semibold text-fg">{{ number_format($quotaGb, 1) }} GB</p>
     </div>
-    <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
-        <p class="text-slate-500">Add-ons</p>
-        <p class="mt-0.5 font-semibold text-slate-900">{{ $storage['addon_blocks'] ?? $site->storage_addon_blocks }} × 10 GB</p>
+    <div class="rounded-xl border border-line bg-subtle px-3 py-2">
+        <p class="text-fg-muted">Add-ons</p>
+        <p class="mt-0.5 font-semibold text-fg">{{ $storage['addon_blocks'] ?? $site->storage_addon_blocks }} × 10 GB</p>
     </div>
 </div>
 <x-usage-meter label="Used" unit="MB" :used="$storage['used_mb']" :quota="$storage['quota_mb']" :segments="[
@@ -24,17 +24,17 @@
     ['label' => 'Files', 'value' => $storage['files_mb'], 'tone' => 'secondary'],
 ]" />
 @if ($storage['hard_block'])
-    <p class="text-xs text-red-600 mt-2">Over quota — deploys are blocked. Buy more storage to continue.</p>
+    <p class="text-xs text-danger-fg mt-2">Over quota — deploys are blocked. Buy more storage to continue.</p>
 @elseif($storage['soft_warn'])
-    <p class="text-xs text-amber-700 mt-2">Approaching the storage limit.</p>
+    <p class="text-xs text-warning-fg mt-2">Approaching the storage limit.</p>
 @endif
 @if ($site->storage_addon_blocks > 0)
-    <p class="text-xs text-slate-500 mt-2">{{ number_format($includedGb, 1) }} GB included + {{ number_format($addonGb, 1) }} GB add-ons
+    <p class="text-xs text-fg-muted mt-2">{{ number_format($includedGb, 1) }} GB included + {{ number_format($addonGb, 1) }} GB add-ons
         ({{ '£' . number_format(($site->storage_addon_blocks * config('lifna.storage.block_price_pence')) / 100, 2) }}/mo).</p>
 @else
-    <p class="text-xs text-slate-500 mt-2">{{ number_format($includedGb, 1) }} GB included for database and files combined.</p>
+    <p class="text-xs text-fg-muted mt-2">{{ number_format($includedGb, 1) }} GB included for database and files combined.</p>
 @endif
 
 @if ($storage['recorded_at'])
-    <p class="text-xs text-slate-400 mt-2">Measured {{ $storage['recorded_at']->diffForHumans() }}.</p>
+    <p class="text-xs text-fg-subtle mt-2">Measured {{ $storage['recorded_at']->diffForHumans() }}.</p>
 @endif

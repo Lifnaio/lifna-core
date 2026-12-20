@@ -8,19 +8,19 @@
                 @method('PATCH')
 
                 <div>
-                    <label for="name" class="block text-sm font-medium text-slate-700 mb-1">Name</label>
+                    <label for="name" class="block text-sm font-medium text-fg-muted mb-1">Name</label>
                     <input id="name" name="name" type="text" value="{{ old('name', $user->name) }}" required autocomplete="name"
-                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                 </div>
 
                 <div>
-                    <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email address</label>
+                    <label for="email" class="block text-sm font-medium text-fg-muted mb-1">Email address</label>
                     <input id="email" name="email" type="email" value="{{ old('email', $user->email) }}" required autocomplete="email"
-                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                 </div>
 
                 <div class="flex items-center justify-between gap-4 pt-1">
-                    <p class="text-xs text-slate-500">Account type: <span class="font-medium text-slate-700">{{ ucfirst($user->account_type) }}</span></p>
+                    <p class="text-xs text-fg-muted">Account type: <span class="font-medium text-fg-muted">{{ ucfirst($user->account_type) }}</span></p>
                     <x-button icon="lucide:save">Save details</x-button>
                 </div>
             </form>
@@ -32,22 +32,22 @@
                 @method('PATCH')
 
                 <div>
-                    <label for="current_password" class="block text-sm font-medium text-slate-700 mb-1">Current password</label>
+                    <label for="current_password" class="block text-sm font-medium text-fg-muted mb-1">Current password</label>
                     <input id="current_password" name="current_password" type="password" required autocomplete="current-password"
-                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                        class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                 </div>
 
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
-                        <label for="password" class="block text-sm font-medium text-slate-700 mb-1">New password</label>
+                        <label for="password" class="block text-sm font-medium text-fg-muted mb-1">New password</label>
                         <input id="password" name="password" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                         <x-password-strength for="password" />
                     </div>
                     <div>
-                        <label for="password_confirmation" class="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
+                        <label for="password_confirmation" class="block text-sm font-medium text-fg-muted mb-1">Confirm password</label>
                         <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                     </div>
                 </div>
 
@@ -64,7 +64,7 @@
                     <div class="flex flex-wrap items-center gap-3">
                         <x-badge tone="success" icon="lucide:shield-check">On</x-badge>
                         @php($recoveryCodesLeft = count($user->getTwoFactorRecoveryCodesDecrypted()))
-                        <p class="text-xs text-slate-500">
+                        <p class="text-xs text-fg-muted">
                             Turned on {{ $user->two_factor_confirmed_at->diffForHumans() }} ·
                             {{ $recoveryCodesLeft . ' recovery ' . Str::plural('code', $recoveryCodesLeft) }} left
                         </p>
@@ -73,9 +73,9 @@
                     <form method="POST" action="{{ route('account.two-factor.recovery-codes.regenerate') }}" class="space-y-3">
                         @csrf
                         <div>
-                            <label for="two_factor_current_password" class="block text-sm font-medium text-slate-700 mb-1">Current password</label>
+                            <label for="two_factor_current_password" class="block text-sm font-medium text-fg-muted mb-1">Current password</label>
                             <input id="two_factor_current_password" name="current_password" type="password" required autocomplete="current-password"
-                                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                         </div>
                         <div class="flex flex-wrap justify-end gap-2">
                             <x-button variant="secondary" icon="lucide:refresh-cw" formaction="{{ route('account.two-factor.recovery-codes.regenerate') }}">
@@ -111,8 +111,8 @@
                             <iconify-icon icon="lucide:github" class="text-white text-xl"></iconify-icon>
                         </div>
                         <div class="min-w-0">
-                            <p class="text-sm font-semibold text-slate-900 truncate">{{ '@' . $user->github_username }}</p>
-                            <p class="text-xs text-slate-500">Connected {{ $user->github_connected_at?->diffForHumans() }}</p>
+                            <p class="text-sm font-semibold text-fg truncate">{{ '@' . $user->github_username }}</p>
+                            <p class="text-xs text-fg-muted">Connected {{ $user->github_connected_at?->diffForHumans() }}</p>
                         </div>
                     </div>
                     <form method="POST" action="{{ route('github.disconnect') }}">
@@ -124,7 +124,7 @@
             @elseif (config('lifna.github.client_id') && config('lifna.github.client_secret'))
                 <x-button :href="route('github.connect')" variant="secondary" icon="lucide:github">Connect GitHub</x-button>
             @else
-                <div class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <div class="flex items-start gap-3 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning-fg">
                     <iconify-icon icon="lucide:triangle-alert" class="text-lg mt-0.5"></iconify-icon>
                     <p>GitHub OAuth credentials have not been configured for this Lifna environment.</p>
                 </div>
@@ -133,15 +133,15 @@
 
         <x-card title="Command-line access" subtitle="Computers signed in to the Lifna CLI with lifna login.">
             @if ($cliTokens->isEmpty())
-                <p class="text-sm text-slate-500">No computers are signed in. Install the CLI and run <code
-                        class="font-mono text-xs bg-slate-100 rounded px-1.5 py-0.5">lifna login</code>.</p>
+                <p class="text-sm text-fg-muted">No computers are signed in. Install the CLI and run <code
+                        class="font-mono text-xs bg-subtle rounded px-1.5 py-0.5">lifna login</code>.</p>
             @else
-                <ul class="divide-y divide-slate-100">
+                <ul class="divide-y divide-line">
                     @foreach ($cliTokens as $cliToken)
                         <li class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
                             <div class="min-w-0">
-                                <p class="text-sm font-medium text-slate-900 truncate">{{ $cliToken->name }}</p>
-                                <p class="text-xs text-slate-500">
+                                <p class="text-sm font-medium text-fg truncate">{{ $cliToken->name }}</p>
+                                <p class="text-xs text-fg-muted">
                                     Last used {{ $cliToken->last_used_at?->diffForHumans() ?? 'never' }}
                                     @if ($cliToken->expires_at)
                                         · expires {{ $cliToken->expires_at->toFormattedDateString() }}
@@ -161,16 +161,16 @@
 
         <x-card title="AI assistants" subtitle="AI apps connected to Lifna over MCP, such as Claude.">
             @if ($mcpGrants->isEmpty())
-                <p class="text-sm text-slate-500">No AI assistants are connected. Add <code
-                        class="font-mono text-xs bg-slate-100 rounded px-1.5 py-0.5">{{ route('api.mcp') }}</code> as a custom connector or MCP server in your
+                <p class="text-sm text-fg-muted">No AI assistants are connected. Add <code
+                        class="font-mono text-xs bg-subtle rounded px-1.5 py-0.5">{{ route('api.mcp') }}</code> as a custom connector or MCP server in your
                     AI app.</p>
             @else
-                <ul class="divide-y divide-slate-100">
+                <ul class="divide-y divide-line">
                     @foreach ($mcpGrants as $mcpGrant)
                         <li class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
                             <div class="min-w-0">
-                                <p class="text-sm font-medium text-slate-900 truncate">{{ $mcpGrant->client?->name ?? 'AI assistant' }}</p>
-                                <p class="text-xs text-slate-500">
+                                <p class="text-sm font-medium text-fg truncate">{{ $mcpGrant->client?->name ?? 'AI assistant' }}</p>
+                                <p class="text-xs text-fg-muted">
                                     Can {{ $mcpGrant->scopeLabel() }}
                                     ·
                                     {{ $mcpGrant->team ? 'every site in ' . $mcpGrant->team->name : (is_array($mcpGrant->site_ids) ? count($mcpGrant->site_ids) . ' ' . Str::plural('site', count($mcpGrant->site_ids)) : 'all sites') }}
@@ -193,37 +193,37 @@
             <dl class="space-y-2.5 text-sm">
                 @if ($user->company_name)
                     <div class="flex justify-between gap-4">
-                        <dt class="text-slate-500">Company</dt>
-                        <dd class="font-medium text-slate-900 text-right">{{ $user->company_name }}</dd>
+                        <dt class="text-fg-muted">Company</dt>
+                        <dd class="font-medium text-fg text-right">{{ $user->company_name }}</dd>
                     </div>
                 @endif
                 <div class="flex justify-between gap-4">
-                    <dt class="text-slate-500">Terms accepted</dt>
-                    <dd class="font-medium text-slate-900 text-right">{{ $user->terms_accepted_at?->format('d M Y H:i') ?? '—' }}</dd>
+                    <dt class="text-fg-muted">Terms accepted</dt>
+                    <dd class="font-medium text-fg text-right">{{ $user->terms_accepted_at?->format('d M Y H:i') ?? '—' }}</dd>
                 </div>
                 <div class="flex justify-between gap-4">
-                    <dt class="text-slate-500">Privacy accepted</dt>
-                    <dd class="font-medium text-slate-900 text-right">{{ $user->privacy_accepted_at?->format('d M Y H:i') ?? '—' }}</dd>
+                    <dt class="text-fg-muted">Privacy accepted</dt>
+                    <dd class="font-medium text-fg text-right">{{ $user->privacy_accepted_at?->format('d M Y H:i') ?? '—' }}</dd>
                 </div>
             </dl>
         </x-card>
 
         <x-card title="Your data rights">
-            <p class="text-sm text-slate-600 mb-3">
+            <p class="text-sm text-fg-muted mb-3">
                 Under GDPR and UK GDPR, you have the right to access, export, and erase your personal data. Your data is hosted in the EU.
             </p>
             <div class="space-y-1">
-                <a href="{{ route('support.create', ['type' => 'general']) }}" class="flex items-center gap-2 text-sm text-purple-700 hover:text-purple-900">
+                <a href="{{ route('support.create', ['type' => 'general']) }}" class="flex items-center gap-2 text-sm text-accent-fg hover:text-accent-fg">
                     <iconify-icon icon="lucide:download"></iconify-icon> Request a copy of your data (Subject Access Request)
                 </a>
-                <a href="{{ route('privacy') }}" target="_blank" class="flex items-center gap-2 text-sm text-purple-700 hover:text-purple-900">
+                <a href="{{ route('privacy') }}" target="_blank" class="flex items-center gap-2 text-sm text-accent-fg hover:text-accent-fg">
                     <iconify-icon icon="lucide:shield"></iconify-icon> View our Privacy Policy
                 </a>
             </div>
         </x-card>
 
         <x-card title="Delete account" tone="danger">
-            <p class="text-sm text-slate-600 mb-4">
+            <p class="text-sm text-fg-muted mb-4">
                 Requesting account deletion will schedule the removal of your account and all associated sites after a
                 {{ config('lifna.deletion_retention_days') }}-day retention period. This action is irreversible after the retention period.
             </p>
@@ -231,14 +231,14 @@
                 onsubmit="return confirm('Are you sure? This will schedule permanent deletion of your account and all site data.')">
                 @csrf
                 <div>
-                    <label for="confirm" class="block text-sm font-medium text-slate-700 mb-1">Type <strong>DELETE MY ACCOUNT</strong> to confirm</label>
+                    <label for="confirm" class="block text-sm font-medium text-fg-muted mb-1">Type <strong>DELETE MY ACCOUNT</strong> to confirm</label>
                     <input id="confirm" name="confirm" type="text" required
-                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-red-500 focus:ring-red-500 text-sm">
+                        class="block w-full rounded-lg border-line-control shadow-sm focus:border-danger focus:ring-danger text-sm">
                 </div>
                 <div>
-                    <label for="reason" class="block text-sm font-medium text-slate-700 mb-1">Reason (optional)</label>
+                    <label for="reason" class="block text-sm font-medium text-fg-muted mb-1">Reason (optional)</label>
                     <textarea id="reason" name="reason" rows="3"
-                        class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-red-500 focus:ring-red-500 text-sm"></textarea>
+                        class="block w-full rounded-lg border-line-control shadow-sm focus:border-danger focus:ring-danger text-sm"></textarea>
                 </div>
                 <x-button variant="danger" icon="lucide:trash-2">Request account deletion</x-button>
             </form>

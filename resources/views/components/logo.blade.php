@@ -1,8 +1,8 @@
 @props([
     'markClass' => 'w-9 h-9 rounded-lg',
-    'textClass' => 'text-xl font-semibold tracking-tight text-slate-900',
+    'textClass' => 'text-xl font-semibold tracking-tight text-fg',
     'product' => 'Cloud',
-    'productClass' => 'text-purple-700',
+    'productClass' => 'text-accent-fg',
     'showText' => true,
     'light' => false,
 ])

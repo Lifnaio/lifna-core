@@ -89,9 +89,9 @@
     };
 
     $quickButton =
-        'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
+        'inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-semibold text-fg shadow-sm transition-colors hover:border-line-control hover:bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
     $quickPrimary =
-        'inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-purple-900/15 transition-colors hover:bg-purple-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500 disabled:cursor-not-allowed disabled:opacity-50';
+        'inline-flex items-center justify-center gap-2 rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-accent-on shadow-sm shadow-purple-900/15 transition-colors hover:bg-accent-solid-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
 @endphp
 
 <x-app-layout :title="$env->name . ' environment'" :currentSite="$site" :topChrome="false">
@@ -115,22 +115,22 @@
     @include('environments.partials.feature-modal')
 
     <div class="space-y-5">
-        <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <section class="rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6">
             <div class="grid gap-5 lg:grid-cols-[1fr,auto] lg:items-end">
                 <div class="min-w-0">
-                    <nav class="mb-3 flex items-center gap-1.5 text-sm font-medium text-slate-500" aria-label="Breadcrumb">
-                        <a href="{{ route('sites.show', $site->slug) }}" class="truncate hover:text-purple-700">{{ $site->name }}</a>
-                        <iconify-icon icon="lucide:chevron-right" class="text-base text-slate-400"></iconify-icon>
+                    <nav class="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg-muted" aria-label="Breadcrumb">
+                        <a href="{{ route('sites.show', $site->slug) }}" class="truncate hover:text-accent-fg">{{ $site->name }}</a>
+                        <iconify-icon icon="lucide:chevron-right" class="text-base text-fg-subtle"></iconify-icon>
                         <span class="truncate">{{ $env->name }}</span>
                     </nav>
-                    <h1 class="text-[26px] leading-8 font-semibold tracking-tight text-slate-950">{{ ucfirst($env->type) }} environment</h1>
-                    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-slate-500">
+                    <h1 class="text-[26px] leading-8 font-semibold tracking-tight text-fg">{{ ucfirst($env->type) }} environment</h1>
+                    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-fg-muted">
                         <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
-                        <code class="rounded-lg bg-slate-100 px-2 py-1 font-mono text-sm text-slate-600">{{ $env->slug }}</code>
+                        <code class="rounded-lg bg-subtle px-2 py-1 font-mono text-sm text-fg-muted">{{ $env->slug }}</code>
                         @if ($lastCheckedAt)
                             <span>last checked {{ $lastCheckedAt->format('H:i M j, Y') }}</span>
                         @endif
-                        <span>branch <code class="rounded-lg bg-slate-100 px-2 py-1 font-mono text-sm text-slate-600">{{ $env->branch }}</code></span>
+                        <span>branch <code class="rounded-lg bg-subtle px-2 py-1 font-mono text-sm text-fg-muted">{{ $env->branch }}</code></span>
                     </div>
                 </div>
 
@@ -174,11 +174,11 @@
                     @endif
                 </div>
 
-                <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
-                    <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <section class="rounded-xl border border-line bg-surface shadow-sm">
+                    <div class="flex flex-col gap-3 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <h2 class="text-xl font-semibold tracking-tight text-slate-950">Recent activity</h2>
-                            <p class="mt-1 text-sm text-slate-500">
+                            <h2 class="text-xl font-semibold tracking-tight text-fg">Recent activity</h2>
+                            <p class="mt-1 text-sm text-fg-muted">
                                 {{ $isManualDeploy ? 'Manual production deploys wait here until approved.' : 'Deploys run automatically when changes land on this branch.' }}
                             </p>
                         </div>
@@ -191,11 +191,11 @@
 
                     <div class="space-y-1 p-5">
                         @if ($hasPendingEnv)
-                            <div class="mb-1 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4">
+                            <div class="mb-1 rounded-2xl border border-dashed border-line-control bg-subtle p-4">
                                 <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                                     <div class="min-w-0">
-                                        <p class="text-base font-bold text-slate-950">Environment variable updated</p>
-                                        <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
+                                        <p class="text-base font-bold text-fg">Environment variable updated</p>
+                                        <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
                                             @foreach ($envDiff['added'] as $key)
                                                 <span>+ {{ $key }}</span>
                                             @endforeach
@@ -232,7 +232,7 @@
                             ])
                         </div>
 
-                        <div class="divide-y divide-slate-100">
+                        <div class="divide-y divide-line">
                             @forelse ($activity as $entry)
                                 @include('environments.partials.activity-row', ['action' => $entry['action'], 'runs' => $entry['runs']])
                             @empty
@@ -240,9 +240,9 @@
                             @endforelse
                         </div>
                         @if ($activity->isNotEmpty())
-                            <div class="border-t border-slate-100 pt-4">
+                            <div class="border-t border-line pt-4">
                                 <a href="{{ route('actions.index', $site->slug) }}"
-                                    class="inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:text-purple-900">
+                                    class="inline-flex items-center gap-1 text-sm font-semibold text-accent-fg hover:text-accent-fg">
                                     View all activity
                                     <iconify-icon icon="lucide:arrow-right" class="text-sm"></iconify-icon>
                                 </a>
@@ -251,11 +251,11 @@
                     </div>
                 </section>
 
-                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                    <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <section class="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+                    <div class="flex flex-col gap-3 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <h2 class="text-xl font-semibold tracking-tight text-slate-950">Connection info</h2>
-                            <p class="mt-1 text-sm text-slate-500">Connection commands and runtime details for this environment.</p>
+                            <h2 class="text-xl font-semibold tracking-tight text-fg">Connection info</h2>
+                            <p class="mt-1 text-sm text-fg-muted">Connection commands and runtime details for this environment.</p>
                         </div>
                         <x-badge tone="neutral">Technical</x-badge>
                     </div>
@@ -278,18 +278,18 @@
                             'Email' => 'Lifna relay',
                         ];
                     @endphp
-                    <div class="divide-y divide-slate-200 bg-slate-50">
+                    <div class="divide-y divide-line bg-subtle">
                         <div class="p-5" data-connection-commands>
-                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Commands</h3>
+                            <h3 class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Commands</h3>
                             <div class="mt-3 space-y-3">
                                 @foreach ($connectionCommands as $label => $command)
                                     <div>
-                                        <span class="mb-1 block text-sm font-medium text-slate-700">{{ $label }}</span>
+                                        <span class="mb-1 block text-sm font-medium text-fg-muted">{{ $label }}</span>
                                         <div
-                                            class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm leading-6 text-slate-700">
+                                            class="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm leading-6 text-fg-muted">
                                             <code class="min-w-0 flex-1 break-all">{{ $command }}</code>
                                             <button type="button" data-copy-command="{{ $command }}"
-                                                class="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                                                class="shrink-0 rounded p-1 text-fg-muted hover:bg-subtle hover:text-fg"
                                                 aria-label="Copy {{ strtolower($label) }} command">
                                                 <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
                                             </button>
@@ -298,23 +298,23 @@
                                 @endforeach
                                 @if ($canUseCli)
                                     <div
-                                        class="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-500">
-                                        <iconify-icon icon="lucide:terminal" class="mt-0.5 shrink-0 text-base text-slate-400"></iconify-icon>
-                                        <span>Needs the Lifna CLI: <code class="font-mono text-xs text-slate-700">brew install lifnaio/tap/lifna</code>, then
-                                            <code class="font-mono text-xs text-slate-700">lifna login</code>. <a
+                                        class="flex items-start gap-2 rounded-lg border border-dashed border-line-control bg-surface px-3 py-2.5 text-sm text-fg-muted">
+                                        <iconify-icon icon="lucide:terminal" class="mt-0.5 shrink-0 text-base text-fg-subtle"></iconify-icon>
+                                        <span>Needs the Lifna CLI: <code class="font-mono text-xs text-fg-muted">brew install lifnaio/tap/lifna</code>, then
+                                            <code class="font-mono text-xs text-fg-muted">lifna login</code>. <a
                                                 href="https://github.com/Lifnaio/lifna-cli#install" target="_blank" rel="noopener"
-                                                class="font-medium text-purple-700 hover:text-purple-800">Other install options</a></span>
+                                                class="font-medium text-accent-fg hover:text-accent-fg">Other install options</a></span>
                                     </div>
                                 @endif
                             </div>
                         </div>
                         <div class="p-5">
-                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Runtime</h3>
+                            <h3 class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Runtime</h3>
                             <dl class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                                 @foreach ($runtimeDetails as $label => $value)
-                                    <div class="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                                        <dt class="text-xs text-slate-500">{{ $label }}</dt>
-                                        <dd class="mt-0.5 text-sm font-medium text-slate-900">{{ $value }}</dd>
+                                    <div class="rounded-lg border border-line bg-surface px-3 py-2">
+                                        <dt class="text-xs text-fg-muted">{{ $label }}</dt>
+                                        <dd class="mt-0.5 text-sm font-medium text-fg">{{ $value }}</dd>
                                     </div>
                                 @endforeach
                             </dl>
@@ -322,15 +322,15 @@
                     </div>
                 </section>
 
-                <section id="sync-data" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <section id="sync-data" class="rounded-xl border border-line bg-surface p-5 shadow-sm">
                     <div class="mb-5">
-                        <h2 class="text-xl font-semibold tracking-tight text-slate-950">Clone data</h2>
-                        <p class="mt-1 text-sm text-slate-500">Pull code, database, or files from another environment into this one.</p>
+                        <h2 class="text-xl font-semibold tracking-tight text-fg">Clone data</h2>
+                        <p class="mt-1 text-sm text-fg-muted">Pull code, database, or files from another environment into this one.</p>
                     </div>
                     @if (filled($syncWarning))
-                        <div class="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                        <div class="mb-4 rounded-2xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-fg">
                             <div class="flex items-start gap-2">
-                                <iconify-icon icon="lucide:alert-triangle" class="mt-0.5 flex-shrink-0 text-lg text-amber-700"></iconify-icon>
+                                <iconify-icon icon="lucide:alert-triangle" class="mt-0.5 flex-shrink-0 text-lg text-warning-fg"></iconify-icon>
                                 <div class="flex-1">{{ $syncWarning }}</div>
                             </div>
                             <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" class="mt-3">
@@ -347,23 +347,23 @@
                         @csrf
                         <div class="grid gap-4 sm:grid-cols-2">
                             <label class="block">
-                                <span class="text-sm font-semibold text-slate-700">Source environment</span>
+                                <span class="text-sm font-semibold text-fg-muted">Source environment</span>
                                 <select name="source"
-                                    class="mt-1 w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                    class="mt-1 w-full rounded-xl border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent">
                                     {!! $syncSourceOptions !!}
                                 </select>
                             </label>
                             <label class="block">
-                                <span class="text-sm font-semibold text-slate-700">Sync type</span>
+                                <span class="text-sm font-semibold text-fg-muted">Sync type</span>
                                 <select name="mode"
-                                    class="mt-1 w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-purple-700 focus:ring-purple-700">
+                                    class="mt-1 w-full rounded-xl border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent">
                                     <option value="full">Code, database &amp; files</option>
                                     <option value="data">Database &amp; files only</option>
                                     <option value="code">Code (composer) only</option>
                                 </select>
                             </label>
                         </div>
-                        <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        <div class="rounded-2xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning-fg">
                             @if ($env->isProduction())
                                 Cloning data into production can overwrite live code, database, or files. Review the source before continuing.
                             @else
@@ -381,61 +381,61 @@
             </div>
 
             <aside class="space-y-5">
-                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <section class="rounded-xl border border-line bg-surface p-5 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <h2 class="text-xl font-bold tracking-tight text-slate-950">Environment health</h2>
-                            <p class="mt-1 text-sm text-slate-500">{{ ucfirst($env->type) }} · {{ $env->branch }}</p>
+                            <h2 class="text-xl font-bold tracking-tight text-fg">Environment health</h2>
+                            <p class="mt-1 text-sm text-fg-muted">{{ ucfirst($env->type) }} · {{ $env->branch }}</p>
                         </div>
                         <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
                     </div>
 
                     <dl class="mt-5 grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
                         <div>
-                            <dt class="text-slate-500">PHP</dt>
-                            <dd class="mt-1 font-semibold text-slate-950">{{ $env->php_version ?: $site->php_version }}</dd>
+                            <dt class="text-fg-muted">PHP</dt>
+                            <dd class="mt-1 font-semibold text-fg">{{ $env->php_version ?: $site->php_version }}</dd>
                         </div>
                         <div>
-                            <dt class="text-slate-500">Database</dt>
-                            <dd class="mt-1 font-semibold text-slate-950">MariaDB</dd>
+                            <dt class="text-fg-muted">Database</dt>
+                            <dd class="mt-1 font-semibold text-fg">MariaDB</dd>
                         </div>
                         <div>
-                            <dt class="text-slate-500">Last deploy</dt>
-                            <dd class="mt-1 font-semibold text-slate-950">{{ $env->last_deploy_at ? $env->last_deploy_at->diffForHumans() : 'None yet' }}</dd>
+                            <dt class="text-fg-muted">Last deploy</dt>
+                            <dd class="mt-1 font-semibold text-fg">{{ $env->last_deploy_at ? $env->last_deploy_at->diffForHumans() : 'None yet' }}</dd>
                         </div>
                         <div>
-                            <dt class="text-slate-500">Last backup</dt>
-                            <dd class="mt-1 font-semibold text-slate-950">{{ $lastBackup ? $lastBackup->created_at->diffForHumans() : 'None yet' }}</dd>
+                            <dt class="text-fg-muted">Last backup</dt>
+                            <dd class="mt-1 font-semibold text-fg">{{ $lastBackup ? $lastBackup->created_at->diffForHumans() : 'None yet' }}</dd>
                         </div>
                     </dl>
 
-                    <ul class="mt-5 space-y-3 border-t border-slate-100 pt-5 text-sm">
+                    <ul class="mt-5 space-y-3 border-t border-line pt-5 text-sm">
                         <li class="flex items-start gap-3">
                             <x-status-dot tone="{{ $backupTone }}" />
-                            <span class="text-slate-700">{{ $backupMessage }}</span>
+                            <span class="text-fg-muted">{{ $backupMessage }}</span>
                         </li>
                         <li class="flex items-start gap-3">
                             <x-status-dot tone="{{ $failedDeployTone }}" />
-                            <span class="text-slate-700">{{ $failedDeployMessage }}</span>
+                            <span class="text-fg-muted">{{ $failedDeployMessage }}</span>
                         </li>
                         <li class="flex items-start gap-3">
                             <x-status-dot tone="{{ $securityUpdatesTone }}" />
-                            <span class="text-slate-700">{{ $securityUpdatesMessage }}</span>
+                            <span class="text-fg-muted">{{ $securityUpdatesMessage }}</span>
                         </li>
                     </ul>
 
                     @if ($showHealthMessage)
-                        <div class="mt-4 rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                            <p class="font-semibold text-slate-700">Last health check</p>
+                        <div class="mt-4 rounded-2xl bg-subtle px-4 py-3 text-sm text-fg-muted">
+                            <p class="font-semibold text-fg-muted">Last health check</p>
                             <p class="mt-1">{{ $healthMessage }}</p>
                         </div>
                     @endif
                     @if ($showCurrentError)
-                        <div class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3">
-                            <p class="text-sm font-semibold text-red-700">Current issue</p>
-                            <p class="mt-1 line-clamp-3 text-sm text-slate-700">{{ $currentErrorMessage }}</p>
+                        <div class="mt-4 rounded-2xl border border-danger-line bg-danger-soft px-4 py-3">
+                            <p class="text-sm font-semibold text-danger-fg">Current issue</p>
+                            <p class="mt-1 line-clamp-3 text-sm text-fg-muted">{{ $currentErrorMessage }}</p>
                             @if ($showLastErrorLink)
-                                <a href="{{ $lastErrorUrl }}" class="mt-2 inline-block text-sm font-semibold text-purple-700 hover:text-purple-900">
+                                <a href="{{ $lastErrorUrl }}" class="mt-2 inline-block text-sm font-semibold text-accent-fg hover:text-accent-fg">
                                     <span>View error log</span>
                                 </a>
                             @endif
@@ -444,51 +444,51 @@
                 </section>
 
                 @if ($performance !== null)
-                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" data-performance-summary>
+                    <section class="rounded-xl border border-line bg-surface p-5 shadow-sm" data-performance-summary>
                         <div class="flex items-start justify-between gap-3">
                             <div>
-                                <h2 class="text-xl font-bold tracking-tight text-slate-950">Performance</h2>
-                                <p class="mt-1 text-sm text-slate-500">Last 24 hours</p>
+                                <h2 class="text-xl font-bold tracking-tight text-fg">Performance</h2>
+                                <p class="mt-1 text-sm text-fg-muted">Last 24 hours</p>
                             </div>
                             <a href="{{ route('environments.performance', [$site->slug, $env->slug]) }}"
-                                class="text-sm font-semibold text-purple-700 hover:text-purple-900">Details</a>
+                                class="text-sm font-semibold text-accent-fg hover:text-accent-fg">Details</a>
                         </div>
                         @if ($performance['requests'] > 0)
                             <dl class="mt-4 grid grid-cols-3 gap-3 text-sm">
                                 <div>
-                                    <dt class="text-slate-500">Median</dt>
-                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">
+                                    <dt class="text-fg-muted">Median</dt>
+                                    <dd class="mt-1 font-semibold tabular-nums text-fg">
                                         {{ \App\Services\PerformanceService::formatDuration($performance['p50_ms']) }}</dd>
                                 </div>
                                 <div>
-                                    <dt class="text-slate-500">p95</dt>
-                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">
+                                    <dt class="text-fg-muted">p95</dt>
+                                    <dd class="mt-1 font-semibold tabular-nums text-fg">
                                         {{ \App\Services\PerformanceService::formatDuration($performance['p95_ms']) }}</dd>
                                 </div>
                                 <div>
-                                    <dt class="text-slate-500">Requests</dt>
-                                    <dd class="mt-1 font-semibold tabular-nums text-slate-950">{{ number_format($performance['requests']) }}</dd>
+                                    <dt class="text-fg-muted">Requests</dt>
+                                    <dd class="mt-1 font-semibold tabular-nums text-fg">{{ number_format($performance['requests']) }}</dd>
                                 </div>
                             </dl>
                             <div class="mt-4">
                                 @include('environments.partials.performance-bars', ['series' => $performance['series'], 'height' => 'h-14'])
                             </div>
                             @if (($performance['slowest'][0] ?? null) !== null)
-                                <p class="mt-3 truncate text-xs text-slate-500">Slowest page: <span
-                                        class="font-mono text-slate-700">{{ $performance['slowest'][0]['path'] }}</span>
+                                <p class="mt-3 truncate text-xs text-fg-muted">Slowest page: <span
+                                        class="font-mono text-fg-muted">{{ $performance['slowest'][0]['path'] }}</span>
                                     ({{ \App\Services\PerformanceService::formatDuration($performance['slowest'][0]['avg_ms']) }} avg)</p>
                             @endif
                         @else
-                            <p class="mt-4 text-sm text-slate-500">No requests recorded yet. Timings appear about a minute after the site serves pages.</p>
+                            <p class="mt-4 text-sm text-fg-muted">No requests recorded yet. Timings appear about a minute after the site serves pages.</p>
                         @endif
                     </section>
                 @endif
 
-                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <section class="rounded-xl border border-line bg-surface p-5 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <h2 class="text-xl font-bold tracking-tight text-slate-950">Tools</h2>
-                            <p class="mt-1 text-sm text-slate-500">Runtime utilities for this environment.</p>
+                            <h2 class="text-xl font-bold tracking-tight text-fg">Tools</h2>
+                            <p class="mt-1 text-sm text-fg-muted">Runtime utilities for this environment.</p>
                         </div>
                         @if ($envCount > 0)
                             <x-badge tone="purple">{{ $envCount }} {{ Str::plural('variable', $envCount) }}</x-badge>

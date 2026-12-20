@@ -26,9 +26,8 @@
             @foreach ($ranges as $value => $label)
                 <a href="{{ route('environments.performance', [$site->slug, $env->slug, 'hours' => $value]) }}" @class([
                     'px-3 py-1.5 rounded-lg text-sm font-medium border',
-                    'bg-purple-700 text-white border-purple-700' => $hours === $value,
-                    'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' =>
-                        $hours !== $value,
+                    'bg-accent-solid text-accent-on border-accent' => $hours === $value,
+                    'bg-surface text-fg-muted border-line hover:bg-subtle' => $hours !== $value,
                 ])
                     @if ($hours === $value) aria-current="page" @endif>{{ $label }}</a>
             @endforeach
@@ -42,20 +41,20 @@
         @else
             <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5" data-performance-stats>
                 @foreach ([['label' => 'Median', 'value' => $fmt($summary['p50_ms']), 'hint' => 'p50 response'], ['label' => '95th percentile', 'value' => $fmt($summary['p95_ms']), 'hint' => '1 in 20 is slower'], ['label' => 'Requests', 'value' => number_format($summary['requests']), 'hint' => 'served by PHP'], ['label' => 'Server errors', 'value' => number_format($errorRate * 100, $errorRate > 0 && $errorRate < 0.001 ? 2 : 1) . '%', 'hint' => '5xx responses'], ['label' => 'Peak memory', 'value' => $summary['max_memory_mb'] . ' MB', 'hint' => 'one request']] as $stat)
-                    <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-                        <dt class="text-xs text-slate-500">{{ $stat['label'] }}</dt>
-                        <dd class="mt-1 text-xl font-semibold tabular-nums text-slate-950">{{ $stat['value'] }}</dd>
-                        <dd class="text-[11px] text-slate-400">{{ $stat['hint'] }}</dd>
+                    <div class="rounded-xl border border-line bg-surface px-4 py-3 shadow-sm">
+                        <dt class="text-xs text-fg-muted">{{ $stat['label'] }}</dt>
+                        <dd class="mt-1 text-xl font-semibold tabular-nums text-fg">{{ $stat['value'] }}</dd>
+                        <dd class="text-[11px] text-fg-subtle">{{ $stat['hint'] }}</dd>
                     </div>
                 @endforeach
             </dl>
 
             <x-card title="Response time" subtitle="95th percentile per hour. Hover a bar for the hour's numbers.">
                 <x-slot:actions>
-                    <div class="flex items-center gap-3 text-xs text-slate-500">
-                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-purple-200"></span>Under 800 ms</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-purple-300"></span>800 ms to 2 s</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-purple-500"></span>Over 2 s</span>
+                    <div class="flex items-center gap-3 text-xs text-fg-muted">
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-accent-soft-active"></span>Under 800 ms</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-accent"></span>800 ms to 2 s</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-accent-solid"></span>Over 2 s</span>
                     </div>
                 </x-slot:actions>
                 @include('environments.partials.performance-bars', ['series' => $summary['series'], 'height' => 'h-40'])
@@ -64,11 +63,11 @@
             <x-card title="Slowest pages" subtitle="Average response time per page, IDs grouped together. Pages need 3 or more requests to be listed."
                 padding="p-0">
                 @if ($summary['slowest'] === [])
-                    <p class="px-5 py-4 text-sm text-slate-500">No page has had enough requests yet.</p>
+                    <p class="px-5 py-4 text-sm text-fg-muted">No page has had enough requests yet.</p>
                 @else
                     <div class="overflow-x-auto">
                         <table class="min-w-full text-sm">
-                            <thead class="bg-slate-50 text-left text-xs text-slate-500">
+                            <thead class="bg-subtle text-left text-xs text-fg-muted">
                                 <tr>
                                     <th class="px-5 py-2 font-medium">Page</th>
                                     <th class="px-3 py-2 font-medium text-right">Average</th>
@@ -77,23 +76,24 @@
                                     <th class="px-5 py-2 font-medium text-right">5xx</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-100">
+                            <tbody class="divide-y divide-line">
                                 @foreach ($summary['slowest'] as $route)
                                     <tr>
                                         <td class="max-w-md px-5 py-2.5">
                                             <span
-                                                class="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">{{ $route['method'] }}</span>
-                                            <span class="font-mono text-slate-900 break-all">{{ $route['path'] }}</span>
+                                                class="mr-1.5 rounded bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-fg-muted">{{ $route['method'] }}</span>
+                                            <span class="font-mono text-fg break-all">{{ $route['path'] }}</span>
                                         </td>
                                         <td @class([
                                             'px-3 py-2.5 text-right tabular-nums font-semibold',
-                                            'text-purple-700' => $route['avg_ms'] >= 2000,
-                                            'text-purple-600' => $route['avg_ms'] >= 800 && $route['avg_ms'] < 2000,
-                                            'text-slate-900' => $route['avg_ms'] < 800,
+                                            'text-accent-fg' => $route['avg_ms'] >= 2000,
+                                            'text-accent-fg' => $route['avg_ms'] >= 800 && $route['avg_ms'] < 2000,
+                                            'text-fg' => $route['avg_ms'] < 800,
                                         ])>{{ $fmt($route['avg_ms']) }}</td>
-                                        <td class="px-3 py-2.5 text-right tabular-nums text-slate-600">{{ $fmt($route['max_ms']) }}</td>
-                                        <td class="px-3 py-2.5 text-right tabular-nums text-slate-600">{{ number_format($route['requests']) }}</td>
-                                        <td class="px-5 py-2.5 text-right tabular-nums {{ $route['server_errors'] > 0 ? 'text-red-600' : 'text-slate-400' }}">
+                                        <td class="px-3 py-2.5 text-right tabular-nums text-fg-muted">{{ $fmt($route['max_ms']) }}</td>
+                                        <td class="px-3 py-2.5 text-right tabular-nums text-fg-muted">{{ number_format($route['requests']) }}</td>
+                                        <td
+                                            class="px-5 py-2.5 text-right tabular-nums {{ $route['server_errors'] > 0 ? 'text-danger-fg' : 'text-fg-subtle' }}">
                                             {{ number_format($route['server_errors']) }}</td>
                                     </tr>
                                 @endforeach
@@ -104,12 +104,12 @@
             </x-card>
         @endif
 
-        <p class="text-xs text-slate-500">
+        <p class="text-xs text-fg-muted">
             Measured inside PHP from the start of each request to the end, so cached pages served by the CDN aren't counted. Data is kept for
             {{ config('lifna.performance.retention_days') }} days.
             @if (!$newRelic)
                 For full request traces, <a href="{{ route('sites.settings', $site->slug) }}#performance"
-                    class="font-medium text-purple-700 hover:text-purple-900">connect
+                    class="font-medium text-accent-fg hover:text-accent-fg">connect
                     New Relic</a>.
             @endif
         </p>

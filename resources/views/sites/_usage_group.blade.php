@@ -7,12 +7,12 @@
      * @var string $tone
      */
     $toneClass = match ($tone ?? 'purple') {
-        'info' => 'bg-blue-100 text-blue-700',
-        'success' => 'bg-emerald-100 text-emerald-700',
-        default => 'bg-purple-100 text-purple-700',
+        'info' => 'bg-info-soft text-info-fg',
+        'success' => 'bg-success-soft text-success-fg',
+        default => 'bg-accent-soft text-accent-fg',
     };
 @endphp
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm shadow-slate-200/50 overflow-hidden" aria-labelledby="{{ $id }}-heading"
+<section class="bg-surface rounded-xl border border-line shadow-sm shadow-slate-200/50 overflow-hidden" aria-labelledby="{{ $id }}-heading"
     data-usage-group="{{ $id }}">
     <header class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 pt-5 pb-4">
         <div class="flex items-center gap-3 min-w-0">
@@ -20,8 +20,8 @@
                 <iconify-icon icon="{{ $icon }}" class="text-lg"></iconify-icon>
             </div>
             <div class="min-w-0">
-                <h3 id="{{ $id }}-heading" class="text-base font-semibold text-slate-900">{{ $name }}</h3>
-                <p class="text-sm text-slate-500">{{ $type }}</p>
+                <h3 id="{{ $id }}-heading" class="text-base font-semibold text-fg">{{ $name }}</h3>
+                <p class="text-sm text-fg-muted">{{ $type }}</p>
             </div>
         </div>
         @isset($facts)
@@ -30,7 +30,7 @@
             </div>
         @endisset
     </header>
-    <div class="border-t border-slate-100 divide-y divide-slate-100">
+    <div class="border-t border-line divide-y divide-line">
         {{ $slot }}
     </div>
 </section>
