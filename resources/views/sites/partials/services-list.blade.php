@@ -1,0 +1,176 @@
+@php
+    $mariadbTag = str((string) config('lifna.mariadb.image'))->afterLast(':')->value();
+    $mariadbName = is_numeric($mariadbTag) ? 'MariaDB ' . $mariadbTag : 'MariaDB';
+    $addonState = [
+        'redis_enabled' => (bool) $site->redis_enabled,
+        'meilisearch_enabled' => (bool) $site->meilisearch_enabled,
+        'rabbitmq_enabled' => (bool) $site->rabbitmq_enabled,
+    ];
+    $meilisearchPrice = '£' . number_format(config('lifna.meilisearch.price_pence') / 100, 2) . '/mo';
+    $rabbitmqPrice = '£' . number_format(config('lifna.rabbitmq.price_pence') / 100, 2) . '/mo';
+    $services = [
+        [
+            'key' => 'redis_enabled',
+            'icon' => 'lucide:zap',
+            'name' => 'Redis cache',
+            'price' => 'free',
+            'description' => 'Page and entity cache for faster Drupal responses, most noticeable for logged-in visitors.',
+            'docs' => null,
+            'vars' => null,
+            'loses' => 'Turning it off empties the cache.',
+            'locked' => false,
+        ],
+        [
+            'key' => 'meilisearch_enabled',
+            'icon' => 'lucide:search',
+            'name' => 'Meilisearch',
+            'price' => $meilisearchPrice,
+            'description' =>
+                'Fast, typo-tolerant site search. Each environment gets its own private search engine (' . config('lifna.meilisearch.memory') . ' memory).',
+            'docs' => [route('docs.setting-up-a-site') . '#use-meilisearch', 'Meilisearch Drupal module'],
+            'vars' => ['MEILISEARCH_URL', 'MEILISEARCH_API_KEY'],
+            'loses' => 'Turning it off deletes the search indexes.',
+            'locked' => $site->isFree() && !$site->meilisearch_enabled,
+        ],
+        [
+            'key' => 'rabbitmq_enabled',
+            'icon' => 'lucide:list-ordered',
+            'name' => 'RabbitMQ',
+            'price' => $rabbitmqPrice,
+            'description' =>
+                'A message broker for Drupal queues and background jobs. Each environment gets its own private broker (' .
+                config('lifna.rabbitmq.memory') .
+                ' memory).',
+            'docs' => [route('docs.setting-up-a-site') . '#use-rabbitmq', 'Bunny Drupal module'],
+            'vars' => ['RABBITMQ_URL', 'RABBITMQ_*'],
+            'loses' => 'Turning it off deletes any queued messages.',
+            'locked' => $site->isFree() && !$site->rabbitmq_enabled,
+        ],
+    ];
+    $legacyPhp = in_array($site->php_version, config('lifna.legacy_php_versions', []), true);
+@endphp
+
+<section id="add-ons" class="scroll-mt-6" aria-labelledby="services-heading" data-services-list>
+    <div class="mb-3">
+        <h2 id="services-heading" class="text-base font-semibold text-fg">Services</h2>
+        <p class="text-sm text-fg-muted">Site-wide, shared by every environment. Changes restart provisioned environments to apply.</p>
+    </div>
+    <div class="divide-y divide-line rounded-card border border-line bg-surface text-sm">
+        <div id="runtime" class="flex scroll-mt-6 flex-wrap items-center justify-between gap-3 p-4" data-service="php">
+            <div class="flex min-w-0 items-start gap-3">
+                <iconify-icon icon="lucide:code" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
+                <div class="min-w-0">
+                    <p class="font-medium text-fg">PHP {{ $site->php_version }}</p>
+                    <p class="text-fg-muted">Runs your Drupal code.</p>
+                    @if ($legacyPhp)
+                        <p class="mt-1 text-xs text-warning-fg">
+                            {{ 'PHP ' . $site->php_version . " keeps working on this site. Once you switch to a newer version you can't switch back." }}</p>
+                    @endif
+                </div>
+            </div>
+            <x-lifna::button variant="secondary" size="sm" type="button" data-lifna-open="service-runtime">Change runtime</x-lifna::button>
+        </div>
+        <div id="database" class="flex scroll-mt-6 flex-wrap items-center justify-between gap-3 p-4" data-service="database">
+            <div class="flex min-w-0 items-start gap-3">
+                <iconify-icon icon="lucide:database" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
+                <div class="min-w-0">
+                    <p class="font-medium text-fg">{{ $mariadbName }}</p>
+                    <p class="text-fg-muted">Database for every environment. Always on. Managed by Lifna, with isolated credentials per environment.</p>
+                </div>
+            </div>
+            <span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot tone="success" label="On" />On</span>
+        </div>
+        @foreach ($services as $service)
+            @php
+                $on = $addonState[$service['key']];
+                $dialogId = 'service-' . str($service['key'])->before('_enabled');
+                $target = array_merge($addonState, [$service['key'] => !$on]);
+                $action = ($on ? 'Turn off ' : 'Turn on ') . $service['name'];
+            @endphp
+            <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-addon="{{ str($service['key'])->before('_enabled') }}">
+                <div class="flex min-w-0 items-start gap-3">
+                    <iconify-icon icon="{{ $service['icon'] }}" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
+                    <div class="min-w-0">
+                        <p class="font-medium text-fg">{{ $service['name'] }} <span
+                                class="ml-1 text-xs font-normal {{ $service['price'] === 'free' ? 'text-success-fg' : 'text-fg-muted' }}">{{ $service['price'] }}</span>
+                        </p>
+                        <p class="text-fg-muted">{{ $service['description'] }}</p>
+                        @if ($service['vars'])
+                            <p class="mt-1 text-xs text-fg-muted">Sets
+                                @foreach ($service['vars'] as $var)
+                                    <code>{{ $var }}</code>{{ $loop->last ? '.' : ' and' }}
+                                @endforeach
+                                @if ($service['docs'])
+                                    <x-lifna::link :href="$service['docs'][0]">{{ 'Use it with the ' . $service['docs'][1] }}</x-lifna::link>
+                                @endif
+                            </p>
+                        @endif
+                        @if ($service['locked'])
+                            <p class="mt-1 text-xs text-warning-fg">Available on paid plans. Activate a plan to turn it on.</p>
+                        @endif
+                        @error($service['key'])
+                            <p class="mt-1 text-xs text-danger-fg">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+                <span class="flex items-center gap-3 text-fg-muted">
+                    <span class="flex items-center gap-1.5"><x-lifna::status-dot :tone="$on ? 'success' : 'neutral'" :label="$on ? 'On' : 'Off'" />{{ $on ? 'On' : 'Off' }}</span>
+                    @if ($service['locked'])
+                        <x-lifna::button variant="secondary" size="sm" :href="route('sites.settings', [$site->slug, 'tab' => 'plan'])">Activate a plan</x-lifna::button>
+                    @else
+                        <x-lifna::button variant="secondary" size="sm" type="button" data-lifna-open="{{ $dialogId }}"
+                            aria-label="{{ $action }}">{{ $on ? 'Turn off' : 'Turn on' }}</x-lifna::button>
+                    @endif
+                </span>
+            </div>
+            @unless ($service['locked'])
+                <x-lifna::dialog :id="$dialogId" :title="$action . '?'" :description="'Every provisioned environment restarts to apply it.'">
+                    <form method="POST" action="{{ route('sites.addons', $site->slug) }}" class="space-y-4">
+                        @csrf
+                        @foreach ($target as $field => $value)
+                            <input type="hidden" name="{{ $field }}" value="{{ $value ? '1' : '0' }}">
+                        @endforeach
+                        <p class="text-sm text-fg-muted">
+                            {{ $on ? $service['loses'] : ($service['price'] === 'free' ? 'It is included in every plan.' : $service['price'] . ' is added to this site\'s bill.') }}
+                        </p>
+                        <div class="flex justify-end gap-2">
+                            <x-lifna::button variant="secondary" type="button" data-lifna-close>Cancel</x-lifna::button>
+                            <x-lifna::button type="submit" :variant="$on ? 'danger' : 'primary'">{{ $on ? 'Turn off' : 'Turn on' }}</x-lifna::button>
+                        </div>
+                    </form>
+                </x-lifna::dialog>
+            @endunless
+        @endforeach
+    </div>
+    <p class="mt-3 text-xs text-fg-muted">For extra storage and higher plan limits, see the
+        <x-lifna::link :href="route('sites.usage', $site->slug) . '#plan'">Usage page</x-lifna::link>
+    </p>
+
+    <x-lifna::dialog id="service-runtime" title="Change runtime" description="Changing PHP restarts every provisioned environment on this site.">
+        <form method="POST" action="{{ route('sites.runtime', $site->slug) }}" class="space-y-4">
+            @csrf
+            <div>
+                <x-lifna::label for="service-php-version">PHP version</x-lifna::label>
+                <x-lifna::select id="service-php-version" name="php_version" :error="$errors->get('php_version')">
+                    @foreach ($phpVersions as $version)
+                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>
+                            {{ 'PHP ' . $version . (in_array($version, config('lifna.legacy_php_versions', []), true) ? ' (not offered for new sites)' : '') }}
+                        </option>
+                    @endforeach
+                </x-lifna::select>
+            </div>
+            <label class="flex cursor-pointer items-start gap-2 text-sm text-fg-muted">
+                <input type="checkbox" name="confirm_runtime_change" value="1" required
+                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                <span>Restart every provisioned environment on this site</span>
+            </label>
+            @error('confirm_runtime_change')
+                <p class="text-xs text-danger-fg">{{ $message }}</p>
+            @enderror
+            <div class="flex justify-end gap-2">
+                <x-lifna::button variant="secondary" type="button" data-lifna-close>Cancel</x-lifna::button>
+                <x-lifna::button type="submit">Save site runtime</x-lifna::button>
+            </div>
+        </form>
+    </x-lifna::dialog>
+</section>

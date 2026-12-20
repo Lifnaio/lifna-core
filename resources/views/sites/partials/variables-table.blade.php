@@ -162,7 +162,7 @@
         encrypted and only load when you choose Show.</p>
 
     <x-lifna::dialog id="variable-add" title="Add a variable" :description="'Set on ' . $scopeName . '.'">
-        <form method="POST" action="{{ $setUrl }}" class="space-y-4 p-5" data-variable-form>
+        <form method="POST" action="{{ $setUrl }}" class="space-y-4" data-variable-form>
             @csrf
             <div>
                 <x-lifna::label for="variable-key">Name</x-lifna::label>
