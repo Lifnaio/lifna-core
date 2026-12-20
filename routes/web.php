@@ -58,7 +58,8 @@ Route::get('/', function () {
 
     return view('marketing.welcome');
 })->name('welcome');
-Route::redirect('/pricing', '/#pricing')->name('pricing');
+Route::get('/pricing', fn () => view('marketing.pricing'))->name('pricing');
+Route::get('/migrate', fn () => view('marketing.migrate'))->name('migrate');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
