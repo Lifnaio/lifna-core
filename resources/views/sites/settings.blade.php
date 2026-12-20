@@ -2,9 +2,6 @@
     $accessAllowedIps = $site->accessAllowedIps();
     $accessAllowedIpsText = old('access_allowed_ips', implode("\n", $accessAllowedIps));
     $accessRestricted = count($accessAllowedIps) > 0;
-    $bunnyService = app(\App\Services\BunnyCdnService::class);
-    $bunnyConfigured = $bunnyService->configured();
-    $bunnyOrigin = $bunnyService->originUrl($site);
     $buildStepCounts = collect(\App\Models\Site::BUILD_STEP_TYPES)->map(
         fn($label, $type) => count(\App\Services\EnvironmentCommandService::lines($site->buildStepsFor($type))),
     );
@@ -16,8 +13,7 @@
             ['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null],
             ['id' => 'team', 'label' => 'Team', 'icon' => 'lucide:users', 'hint' => $site->team?->name ?? 'Personal'],
         ],
-        'CDN and email' => [
-            ['id' => 'cdn', 'label' => 'CDN', 'icon' => 'lucide:cloud', 'hint' => $site->hasBunnyCdn() ? 'Bunny' : 'Off'],
+        'Email' => [
             ['id' => 'email', 'label' => 'Outgoing email', 'icon' => 'lucide:mail', 'hint' => $emailSummary],
         ],
         'Build and runtime' => [
@@ -195,58 +191,9 @@
             </section>
 
             <section class="space-y-4" aria-labelledby="settings-group-domains">
-                <h2 id="settings-group-domains" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">CDN and email</h2>
+                <h2 id="settings-group-domains" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Email</h2>
 
 
-                <x-card id="cdn" class="scroll-mt-6" title="Bunny CDN" subtitle="Per-site pull zone and cache purge.">
-                    <x-slot:actions>
-                        <x-badge :tone="$site->hasBunnyCdn() ? 'success' : 'neutral'">{{ $site->hasBunnyCdn() ? 'Enabled' : 'Off' }}</x-badge>
-                    </x-slot:actions>
-                    <div class="space-y-4">
-                        @if ($site->hasBunnyCdn())
-                            <div class="rounded-xl border border-line bg-subtle p-4 text-sm">
-                                <div class="grid gap-3 sm:grid-cols-2">
-                                    <div>
-                                        <p class="text-xs font-medium text-fg-muted">Bunny hostname</p>
-                                        <code class="mt-1 block break-all rounded bg-surface px-2 py-1 text-xs text-fg">{{ $site->bunny_cdn_hostname }}</code>
-                                    </div>
-                                    <div>
-                                        <p class="text-xs font-medium text-fg-muted">Origin</p>
-                                        <code class="mt-1 block break-all rounded bg-surface px-2 py-1 text-xs text-fg">{{ $bunnyOrigin }}</code>
-                                    </div>
-                                </div>
-                                <p class="mt-3 text-xs text-fg-muted">Your domains reach the CDN through the CNAME shown under
-                                    <a href="{{ route('sites.domains', $site->slug) }}" class="font-medium text-accent-fg hover:text-accent-fg">Domains</a>.
-                                </p>
-                                @if ($site->bunny_last_synced_at)
-                                    <p class="mt-1 text-xs text-fg-muted">Last synced {{ $site->bunny_last_synced_at->diffForHumans() }}</p>
-                                @endif
-                            </div>
-
-                            @if ($site->bunny_last_error)
-                                <div class="rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning-fg">
-                                    {{ $site->bunny_last_error }}
-                                </div>
-                            @endif
-
-                            <form method="POST" action="{{ route('sites.cdn.purge', $site->slug) }}">
-                                @csrf
-                                <x-button variant="secondary" size="sm" icon="lucide:refresh-cw">Purge Bunny cache</x-button>
-                            </form>
-                        @else
-                            @if ($bunnyConfigured)
-                                <form method="POST" action="{{ route('sites.cdn.enable', $site->slug) }}">
-                                    @csrf
-                                    <x-button variant="primary" size="sm" icon="lucide:cloud">Enable Bunny CDN</x-button>
-                                </form>
-                            @else
-                                <div class="rounded-xl border border-line bg-subtle px-4 py-3 text-sm text-fg-muted">
-                                    Bunny CDN is not configured on this Lifna install.
-                                </div>
-                            @endif
-                        @endif
-                    </div>
-                </x-card>
                 <x-card id="email" class="scroll-mt-6" title="Outgoing email"
                     subtitle="Password resets, contact forms and any other email your Drupal site sends.">
                     <x-slot:actions>

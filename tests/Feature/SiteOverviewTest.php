@@ -315,18 +315,13 @@ test('the domains page explains dns setup before adding a custom domain', functi
     $this->actingAs($user)
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('Domains')
-        ->assertSee('Point your DNS here')
+        ->assertSee('No domain connected yet')
+        ->assertSee('data-lifna-address', false)
+        ->assertSee('Lifna address, always available')
         ->assertSee('For a subdomain, create a CNAME')
-        ->assertSee('Host')
-        ->assertSee('Type')
-        ->assertSee('Value')
-        ->assertSee('The domain you add below')
-        ->assertDontSee('your-domain.com')
-        ->assertSee('CNAME')
         ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For a root domain, use ALIAS, ANAME, or CNAME')
-        ->assertSee('flattening')
+        ->assertSee('For a root domain, use ALIAS, ANAME, or CNAME flattening')
+        ->assertDontSee('data-dns-waiting', false)
         ->assertSee('Add domain');
 });
 
@@ -348,14 +343,15 @@ test('the domains page shows pending custom domain dns target', function (): voi
     $this->actingAs($user)
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('www.customer.test')
-        ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('DNS Pending')
-        ->assertSee('SSL None')
+        ->assertSee('data-domain-row="www.customer.test"', false)
+        ->assertSee('Primary')
+        ->assertSee('Waiting for DNS')
+        ->assertSee('Issued once DNS is connected')
         ->assertSee('Could not resolve www.customer.test')
         ->assertSee('Last checked')
-        ->assertSee('Verify')
-        ->assertSee('Remove');
+        ->assertSee('Check again')
+        ->assertSee('www.customer.test   CNAME   atlas.' . config('lifna.domain'))
+        ->assertSee('Remove www.customer.test?');
 });
 
 test('site settings groups sections behind an in-page nav without a duplicate state panel', function (): void {
@@ -366,14 +362,14 @@ test('site settings groups sections behind an in-page nav without a duplicate st
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('aria-label="Settings sections"', false)
-        ->assertSee('CDN and email')
+        ->assertSee('Email')
         ->assertSee('Build and runtime')
         ->assertSee('Security and access')
         ->assertSee('Runtime and database')
         ->assertSee('Managed by Lifna')
         ->assertDontSee('Current state');
 
-    foreach (['site-details', 'cdn', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access'] as $section) {
+    foreach (['site-details', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access'] as $section) {
         expect($response->getContent())
             ->toContain('href="#' . $section . '"')
             ->toContain('id="' . $section . '"');
@@ -393,7 +389,7 @@ test('the domains page points custom domains at the pod hostname for a site on a
         ->assertDontSee('atlas.lifna.io');
 });
 
-test('the domains page asks for dns on unverified domains and collapses it once all are verified', function (): void {
+test('the domains page asks for dns on unverified domains and stops once all are verified', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
     $domain = SiteDomain::factory()->for($site)->create([
@@ -405,16 +401,67 @@ test('the domains page asks for dns on unverified domains and collapses it once 
     $this->actingAs($user)
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('1 domain needs DNS')
-        ->assertSeeInOrder(['Point your DNS here', 'Host', 'www.customer.test', 'CNAME']);
+        ->assertSee('www.customer.test is not pointing at Lifna yet')
+        ->assertSee('data-dns-waiting', false);
 
-    $domain->update(['domain_status' => 'verified', 'verified' => true]);
+    $domain->update(['domain_status' => 'verified', 'verified' => true, 'ssl_status' => 'active']);
 
     $this->actingAs($user)
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('All verified')
-        ->assertSee('All domains already point to Lifna.');
+        ->assertSee('Connected')
+        ->assertDontSee('data-dns-waiting', false)
+        ->assertDontSee('No domain connected yet');
+});
+
+test('the domains page lets a verified secondary domain become primary and explains its redirect', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+    SiteDomain::factory()->for($site)->create(['domain' => 'www.customer.test', 'is_primary' => true, 'domain_status' => 'verified', 'verified' => true]);
+    $other = SiteDomain::factory()->for($site)->create(['domain' => 'customer.test', 'is_primary' => false, 'domain_status' => 'verified', 'verified' => true]);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('Redirects to the primary domain')
+        ->assertSee('Make primary')
+        ->assertSee(route('sites.domains.primary', [$site->slug, $other->id]), false);
+});
+
+test('the cdn lives on the domains page and not in settings', function (): void {
+    config(['lifna.bunny.api_key' => null]);
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 123,
+        'bunny_cdn_hostname' => 'atlas.b-cdn.net',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('data-cdn-card', false)
+        ->assertSee('atlas.b-cdn.net')
+        ->assertSee('Clear the cache')
+        ->assertSee(route('sites.cdn.purge', $site->slug), false);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertDontSee(route('sites.cdn.purge', $site->slug), false);
+});
+
+test('a free site is asked to activate live before adding a domain', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'free', 'slug' => 'atlas']);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('Activate Live before adding production domains.')
+        ->assertDontSee('name="custom_domain"', false);
 });
 
 test('site settings shows allowed viewer ip examples as help text, not as field values', function (): void {
@@ -694,7 +741,7 @@ test('domains is a section of the site and no longer a settings card', function 
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('data-default-address', false)
-        ->assertSee('1 domain is waiting for DNS')
+        ->assertSee('www.customer.test is not pointing at Lifna yet')
         ->assertSee('Add domain');
 
     $this->actingAs($user)

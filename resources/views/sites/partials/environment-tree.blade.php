@@ -46,8 +46,8 @@
                         default => null,
                     };
                 @endphp
-                <tr data-environment-row="{{ $env->slug }}">
-                    <td data-primary class="px-4 py-3">
+                <tr class="max-sm:relative" data-environment-row="{{ $env->slug }}">
+                    <td data-primary class="px-4 py-3 max-sm:!pr-10">
                         <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" class="flex items-center gap-2 font-medium text-fg hover:underline hover:underline-offset-4">
                             <iconify-icon icon="{{ $icons[$env->type] ?? 'lucide:box' }}" class="text-fg-muted" aria-hidden="true"></iconify-icon>{{ $label }}
                         </a>
@@ -69,7 +69,7 @@
                     <td data-label="Branch" class="break-all px-4 py-3 font-mono text-xs">{{ $env->branch }}</td>
                     <td data-label="Deploys" class="px-4 py-3 text-fg-muted">{{ $env->deploy_mode === 'manual' ? 'Released by hand' : 'On every push' }}</td>
                     <td data-label="Last deploy" class="px-4 py-3 text-fg-muted">{{ $env->last_deploy_at?->diffForHumans() ?? 'Not yet' }}</td>
-                    <td data-actions class="px-4 py-3 text-right">
+                    <td data-actions class="px-4 py-3 text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                         <x-lifna::dropdown id="env-actions-{{ $env->slug }}" icon="lucide:ellipsis" ariaLabel="Actions for {{ $label }}" align="right" size="sm" variant="ghost">
                             @if ($env->status === 'active')
                                 <x-lifna::dropdown-item :href="route('environments.open', [$site->slug, $env->slug])" icon="lucide:external-link" target="_blank" rel="noopener">Visit</x-lifna::dropdown-item>

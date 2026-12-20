@@ -93,8 +93,8 @@
                                     };
                                     $taken = $when($backup->created_at);
                                 @endphp
-                                <tr data-backup-row="{{ $backup->id }}">
-                                    <td data-primary class="px-4 py-3">
+                                <tr class="max-sm:relative" data-backup-row="{{ $backup->id }}">
+                                    <td data-primary class="px-4 py-3 max-sm:!pr-10">
                                         <span class="font-medium text-fg">{{ $taken }}</span>
                                         <span class="mt-0.5 block text-xs text-fg-muted">{{ $why($backup) }}</span>
                                     </td>
@@ -102,7 +102,7 @@
                                     <td data-label="Size" class="whitespace-nowrap px-4 py-3 font-mono text-xs">{{ $backup->size_formatted }}</td>
                                     <td data-label="Check" class="px-4 py-3"><span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot :tone="$checkTone" :label="$check" />{{ $check }}</span></td>
                                     <td data-label="Kept until" class="whitespace-nowrap px-4 py-3 text-fg-muted">{{ $backup->expires_at?->format('j F Y') ?? 'Until deleted' }}</td>
-                                    <td data-actions class="px-4 py-3 sm:text-right">
+                                    <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                                         @if ($backup->status === 'complete')
                                             <x-lifna::dropdown id="backup-{{ $backup->id }}" icon="lucide:ellipsis" ariaLabel="Actions for the backup taken {{ $taken }}" align="right" size="sm" variant="ghost">
                                                 @if ($testEnv)

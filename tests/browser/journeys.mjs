@@ -255,12 +255,9 @@ await journey('Add and remove a custom domain', async () => {
     }
     const row = page.locator(`[data-domain-row="${domain}"]`);
     assert(await row.count() === 1, 'the new domain is not listed');
-    page.once('dialog', (dialog) => dialog.accept());
-    await row.locator('button:has-text("Remove")').click();
-    const confirm = page.locator('dialog[open] button:has-text("Remove"), dialog[open] button[type=submit]');
-    if (await confirm.count() > 0) {
-        await confirm.first().click();
-    }
+    await row.locator('button[aria-haspopup=menu]').click();
+    await row.locator('[role=menuitem]:has-text("Remove")').click();
+    await page.locator('dialog[open] button[type=submit]').first().click();
     await page.waitForLoadState('load');
     await go(page, `/sites/${slug}/domains`);
     assert(await page.locator(`text=${domain}`).count() === 0, 'the domain is still listed after removal');
