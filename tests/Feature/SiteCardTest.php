@@ -1,0 +1,101 @@
+<?php
+
+use App\Models\Deployment;
+use App\Models\Environment;
+use App\Models\Server;
+use App\Models\Site;
+use App\Models\User;
+use App\Services\SiteCardSummary;
+
+function siteCard(Site $site): array
+{
+    return app(SiteCardSummary::class)->for($site->fresh());
+}
+
+function cardDeployment(Site $site, Environment $environment, array $attributes): Deployment
+{
+    return Deployment::create([
+        'site_id' => $site->id,
+        'environment_id' => $environment->id,
+        'branch' => 'main',
+        'commit_hash' => 'a41c9e2f0b11',
+        'commit_message' => 'Update opening hours',
+        'trigger' => 'manual',
+        'steps' => [],
+        ...$attributes,
+    ]);
+}
+
+test('a healthy shared site has no attention panel and no server figures', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active', 'hosting' => 'shared']);
+
+    $card = siteCard($site);
+
+    expect($card['hosting'])->toBe('Shared')
+        ->and($card['health'])->toBe(['tone' => 'success', 'label' => 'Active'])
+        ->and($card['deploy']['label'])->toBe('No deployments yet')
+        ->and($card['needs'])->toBe([])
+        ->and($card['server'])->toBeNull();
+});
+
+test('health, the last deployment and what needs you are reported separately', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main']);
+    $deployment = cardDeployment($site, $production, ['status' => 'failed', 'finished_at' => now()->subHour()]);
+
+    $card = siteCard($site);
+
+    expect($card['health']['label'])->toBe('Active')
+        ->and($card['deploy']['tone'])->toBe('danger')
+        ->and($card['deploy']['label'])->toBe('Deployment failed')
+        ->and($card['needs'])->toHaveCount(1)
+        ->and($card['needs'][0]['key'])->toBe('deploy-failed')
+        ->and($card['needs'][0]['href'])->toBe(route('deployments.show', [$site->slug, $deployment->id]));
+});
+
+test('a running deployment shows as building without asking for attention', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main']);
+    cardDeployment($site, $production, ['status' => 'running', 'started_at' => now()->subMinute()]);
+
+    $card = siteCard($site);
+
+    expect($card['deploy']['label'])->toBe('Building now')->and($card['needs'])->toBe([]);
+});
+
+test('a dedicated site labels its usage as the whole server\'s figures', function (): void {
+    $user = User::factory()->create();
+    $server = Server::factory()->create([
+        'user_id' => $user->id,
+        'name' => 'northgate-01',
+        'capacity' => ['memory_bytes' => 1000, 'memory_used_bytes' => 610, 'disk_bytes' => 1000, 'disk_used_bytes' => 480],
+    ]);
+    $site = Site::factory()->for($user)->create(['name' => 'Northgate Dental', 'slug' => 'northgate-dental', 'hosting' => 'dedicated', 'server_id' => $server->id]);
+
+    expect(siteCard($site)['server'])->toBe(['name' => 'northgate-01', 'meters' => ['Memory' => 61, 'Disk' => 48]]);
+
+    $this->actingAs($user)->get(route('sites.index'))
+        ->assertOk()
+        ->assertSee('data-site-server', false)
+        ->assertSee('figures for the whole server')
+        ->assertSee('Dedicated');
+});
+
+test('a trial site says how many days are left', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['billing_status' => 'free', 'trial_ends_at' => now()->addDays(12)->addHour()]);
+
+    expect(siteCard($site)['plan'])->toBe('Trial, 13 days left');
+});
+
+test('the sites list card opens the site and keeps its actions reachable', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['name' => 'Jane', 'slug' => 'jane', 'status' => 'failed']);
+
+    $this->actingAs($user)->get(route('sites.index'))
+        ->assertOk()
+        ->assertSee('data-site-card', false)
+        ->assertSee('Jane<span', false)
+        ->assertSee('open site overview')
+        ->assertSee('data-site-setup-failed', false)
+        ->assertSee('aria-label="See what failed for Jane"', false);
+});

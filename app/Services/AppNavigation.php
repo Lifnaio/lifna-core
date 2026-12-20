@@ -90,18 +90,28 @@ class AppNavigation
     /**
      * The site switcher. Switching keeps the section you are on when that section's address needs only the site.
      *
-     * @return list<array{name: string, href: string, description: string, current: bool}>
+     * @return list<array{name: string, href: string, host: string, description: string, current: bool}>
      */
     public function sites(User $user, ?Site $current): array
     {
         $route = $this->request->route();
         $keepSection = $current && $route && $route->parameterNames() === ['slug'] && $this->request->isMethod('GET');
 
-        return $this->currentTeam->sites($user)->orderBy('name')->get(['id', 'slug', 'name', 'custom_domain'])
+        return $this->currentTeam->sites($user)->orderBy('name')
+            ->withCount(['queuedDeployments', 'openPilotTasks'])
+            ->get(['id', 'slug', 'name', 'custom_domain'])
             ->map(fn (Site $site): array => [
                 'name' => $site->name,
                 'href' => $keepSection ? route($route->getName(), $site->slug) : route('sites.show', $site->slug),
-                'description' => $site->custom_domain ?: $site->slug . '.' . config('lifna.domain'),
+                'host' => $site->custom_domain ?: $site->slug . '.' . config('lifna.domain'),
+                // What is waiting on a site shows in the switcher, so you can see where to go next.
+                'description' => implode(' · ', array_filter([
+                    $site->custom_domain ?: $site->slug . '.' . config('lifna.domain'),
+                    $site->queued_deployments_count > 0 ? 'deploy waiting' : null,
+                    $site->open_pilot_tasks_count > 0
+                        ? $site->open_pilot_tasks_count . ' security ' . str('update')->plural($site->open_pilot_tasks_count) . ' open'
+                        : null,
+                ])),
                 'current' => $current?->id === $site->id,
             ])->all();
     }

@@ -125,7 +125,7 @@ test('sites list flags sites with a deploy waiting', function (): void {
     $this->actingAs($user)
         ->get(route('sites.index'))
         ->assertOk()
-        ->assertSee('Deploy ready · 1 change waiting')
+        ->assertSee('1 change is waiting to be released.')
         ->assertSee('data-site-deploy-ready', false);
 });
 
@@ -201,8 +201,9 @@ test('site switcher marks sites with a deploy waiting or open security updates',
         ->assertSee('1 security update open')
         ->getContent();
 
-    expect(substr_count($content, 'data-switcher-deploy'))->toBe(2)
-        ->and(substr_count($content, 'data-switcher-security'))->toBe(2);
+    // The switcher is in the header and again in the bar phones use.
+    expect(substr_count($content, ' · deploy waiting'))->toBe(2)
+        ->and(substr_count($content, ' · 1 security update open'))->toBe(2);
 });
 
 test('sites list shows open security updates next to deploy ready', function (): void {

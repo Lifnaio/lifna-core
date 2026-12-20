@@ -1,106 +1,91 @@
 @props(['site'])
 @php
-    $statusTone = match ($site->status) {
-        'active' => 'success',
-        'provisioning' => 'info',
-        'failed' => 'danger',
-        'billing_required' => 'warning',
-        default => 'neutral',
-    };
-    $billingLabel = match ($site->billing_status) {
-        'active' => '£' . number_format(config('lifna.base_price_pence') / 100, 0) . '/mo',
-        'exempt' => 'No billing',
-        'server' => 'Server plan',
-        'past_due' => 'Payment failed',
-        'restricted' => 'Restricted',
-        'suspended' => 'Suspended',
-        'cancelled' => 'Cancelled',
-        'billing_required' => 'Billing required',
-        default => $site->isInTrialPeriod() ? 'Free trial' : 'Free',
-    };
-    $previewCount = $site->relationLoaded('environments') ? $site->environments->where('type', 'preview')->count() : $site->preview_env_count ?? 0;
-    $envCount = $site->environments_count ?? ($site->relationLoaded('environments') ? $site->environments->count() : null);
-    $prodEnv = $site->relationLoaded('environments') ? $site->environments->firstWhere('type', 'production') : null;
-    $queuedDeployCount = $site->queued_deployments_count ?? $site->queuedDeployments()->count();
-    $openSecurityCount = $site->open_pilot_tasks_count ?? $site->openPilotTasks()->count();
-    $usagePct = null;
-    if ($site->currentUsage && method_exists($site->currentUsage, 'visitsPercent')) {
-        $usagePct = (int) min(100, $site->currentUsage->visitsPercent());
-    }
+    $card = app(\App\Services\SiteCardSummary::class)->for($site);
+    $deployTone = ['danger' => 'text-danger-fg', 'running' => 'text-info-fg'][$card['deploy']['tone']] ?? 'text-fg-muted';
+    $needCount = count($card['needs']);
 @endphp
-<a href="{{ route('sites.show', $site->slug) }}"
-    class="group bg-surface rounded-xl border border-line hover:border-accent-line hover:shadow-md shadow-sm shadow-slate-200/50 transition-all p-5 block focus:outline-none focus:ring-2 focus:ring-accent/30"
-    aria-label="Manage {{ $site->name }}">
-    <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-            <h3 class="font-semibold text-fg text-sm truncate group-hover:text-accent-fg">{{ $site->name }}</h3>
-            <p class="text-xs text-fg-muted mt-0.5 truncate font-mono">{{ $site->custom_domain ?: $site->slug . '.' . config('lifna.domain') }}</p>
+<article aria-labelledby="site-card-{{ $site->id }}" data-site-card
+    class="relative flex min-w-0 flex-col rounded-card border border-line bg-surface shadow-surface transition-colors hover:border-line-strong focus-within:border-line-strong">
+    <div class="flex items-start gap-3 p-4">
+        <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-control bg-subtle text-xs font-semibold text-fg-muted"
+            aria-hidden="true">{{ $card['initials'] }}</span>
+        <div class="min-w-0 flex-1">
+            <h3 id="site-card-{{ $site->id }}" class="text-base font-semibold leading-snug text-fg [overflow-wrap:anywhere]">
+                {{-- The link stretches over the whole card; actions inside the card sit above it. --}}
+                <a href="{{ route('sites.show', $site->slug) }}"
+                    class="rounded-card after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent">{{ $site->name }}<span
+                        class="sr-only">, open site overview</span></a>
+            </h3>
+            <p class="mt-0.5 font-mono text-xs text-fg-muted [overflow-wrap:anywhere]">{{ $card['host'] }}</p>
+            <p class="mt-1.5 text-xs text-fg-muted"><span class="font-medium text-fg">{{ $card['hosting'] }}</span> · {{ $card['plan'] }}</p>
         </div>
-        <x-badge :tone="$statusTone" :pulse="$site->status === 'provisioning'">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
+        <iconify-icon icon="lucide:chevron-right" class="mt-1 flex-shrink-0 text-lg text-fg-subtle" aria-hidden="true"></iconify-icon>
     </div>
 
-    @if ($queuedDeployCount > 0 || $openSecurityCount > 0)
-        <div class="mt-3 flex flex-wrap gap-1.5">
-            @if ($queuedDeployCount > 0)
-                <span data-site-deploy-ready
-                    class="inline-flex items-center gap-1.5 rounded-full bg-accent-solid px-2.5 py-1 text-xs font-semibold text-accent-on">
-                    <iconify-icon icon="lucide:rocket"></iconify-icon>
-                    Deploy ready · {{ $queuedDeployCount }} {{ \Illuminate\Support\Str::plural('change', $queuedDeployCount) }} waiting
-                </span>
-            @endif
-            @if ($openSecurityCount > 0)
-                <span data-site-security-updates
-                    class="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning-fg">
-                    <iconify-icon icon="lucide:shield-alert"></iconify-icon>
-                    {{ $openSecurityCount }} security {{ \Illuminate\Support\Str::plural('update', $openSecurityCount) }}
-                </span>
-            @endif
-        </div>
-    @endif
-
-    @if ($site->currentUsage && $site->currentUsage->over_limit)
-        <div class="mt-3 text-xs text-danger-fg font-medium flex items-center gap-1.5">
-            <iconify-icon icon="lucide:alert-triangle"></iconify-icon> Over usage limit
-        </div>
-    @elseif($site->currentUsage && $site->currentUsage->hasAnyWarning())
-        <div class="mt-3 text-xs text-warning-fg font-medium flex items-center gap-1.5">
-            <iconify-icon icon="lucide:alert-circle"></iconify-icon> Approaching limit
-        </div>
-    @endif
-
-    @if ($usagePct !== null)
-        <div class="mt-3">
-            <div class="flex items-baseline justify-between text-[11px] text-fg-muted mb-1">
-                <span>Visits this period</span>
-                <span class="tabular-nums">{{ $usagePct }}%</span>
-            </div>
-            <div class="h-1.5 bg-subtle rounded-full overflow-hidden" role="progressbar" aria-valuenow="{{ $usagePct }}" aria-valuemin="0"
-                aria-valuemax="100">
-                <div class="h-full transition-all {{ $usagePct >= 100 ? 'bg-danger-solid' : ($usagePct >= 80 ? 'bg-warning-solid' : 'bg-accent-solid') }}"
-                    style="width: {{ max(2, $usagePct) }}%"></div>
-            </div>
-        </div>
-    @endif
-
-    <dl class="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-xs">
-        <div>
-            <dt class="text-fg-muted">Plan</dt>
-            <dd class="mt-0.5 text-fg-muted truncate">{{ $billingLabel }}</dd>
-        </div>
-
-        <div>
-            <dt class="text-fg-muted">Environments</dt>
-            <dd class="mt-0.5 text-fg-muted tabular-nums">
-                {{ $envCount ?? '—' }} total
-                <span class="text-fg-muted">/ {{ $previewCount }} preview</span>
+    <dl class="flex flex-wrap gap-x-5 gap-y-1.5 border-t border-line px-4 py-3 text-sm">
+        <div class="flex items-center gap-1.5">
+            <dt class="sr-only">Health</dt>
+            <dd class="flex items-center gap-1.5 text-fg">
+                <x-lifna::status-dot :tone="$card['health']['tone']" :label="$card['health']['label']" />{{ $card['health']['label'] }}
             </dd>
         </div>
-
-        <div>
-            <dt class="text-fg-muted">Last deploy</dt>
-            <dd class="mt-0.5 text-fg-muted">
-                {{ $prodEnv?->last_deploy_at ? $prodEnv->last_deploy_at->diffForHumans() : $site->last_deploy_at?->diffForHumans() ?? '—' }}
+        <div class="flex items-center gap-1.5">
+            <dt class="sr-only">Last deployment</dt>
+            <dd class="flex items-center gap-1.5 {{ $deployTone }}">
+                <iconify-icon icon="{{ $card['deploy']['icon'] }}"
+                    class="text-base {{ $card['deploy']['tone'] === 'running' ? 'motion-safe:animate-spin' : '' }}" aria-hidden="true"></iconify-icon>
+                <span>{{ $card['deploy']['label'] }}@if ($card['deploy']['when'])
+                        <span class="text-fg-muted">{{ $card['deploy']['when'] }}</span>
+                    @endif
+                </span>
             </dd>
         </div>
+        @if ($needCount > 0)
+            <div class="flex items-center gap-1.5">
+                <dt class="sr-only">Waiting for you</dt>
+                <dd><x-lifna::badge tone="warning" icon="lucide:bell">{{ $needCount }} {{ $needCount === 1 ? 'needs' : 'need' }} you</x-lifna::badge></dd>
+            </div>
+        @endif
     </dl>
-</a>
+
+    @if ($card['server'])
+        <div class="border-t border-line px-4 py-3" data-site-server>
+            <p class="mb-2 flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
+                <iconify-icon icon="lucide:server" class="text-sm" aria-hidden="true"></iconify-icon>
+                <span>Server <span class="font-mono text-fg">{{ $card['server']['name'] }}</span>, figures for the whole server</span>
+            </p>
+            <dl class="grid grid-cols-2 gap-3">
+                @foreach ($card['server']['meters'] as $meter => $percent)
+                    <div class="grid min-w-0 grid-cols-[1fr_auto] items-baseline gap-x-1 gap-y-1 text-xs">
+                        <dt class="text-fg-muted">{{ $meter }}</dt>
+                        <dd class="font-mono tabular-nums text-fg">{{ $percent }}%</dd>
+                        <dd class="col-span-2">
+                            <div class="h-1.5 overflow-hidden rounded-full bg-subtle forced-colors:border forced-colors:border-[CanvasText]" role="meter"
+                                aria-label="{{ $meter }} used on server {{ $card['server']['name'] }}" aria-valuemin="0" aria-valuemax="100"
+                                aria-valuenow="{{ $percent }}" aria-valuetext="{{ $percent }} percent">
+                                <div class="h-full rounded-full bg-fg forced-colors:bg-[CanvasText]" style="width: {{ $percent }}%"></div>
+                            </div>
+                        </dd>
+                    </div>
+                @endforeach
+            </dl>
+        </div>
+    @endif
+
+    @if ($needCount > 0)
+        <div class="mt-auto rounded-b-card border-t border-warning-line bg-warning-soft/60 px-4 py-1">
+            <ul role="list" class="divide-y divide-warning-line/60">
+                @foreach ($card['needs'] as $need)
+                    <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3" data-site-{{ $need['key'] }}>
+                        <p class="flex min-w-0 flex-1 basis-56 items-start gap-2 text-sm text-fg">
+                            <iconify-icon icon="{{ $need['icon'] }}" class="mt-0.5 flex-shrink-0 text-base text-warning-fg" aria-hidden="true"></iconify-icon>
+                            <span>{{ $need['text'] }}</span>
+                        </p>
+                        <x-lifna::button variant="secondary" :href="$need['href']" class="relative z-10 min-h-11 sm:min-h-0"
+                            aria-label="{{ $need['action'] }} for {{ $site->name }}">{{ $need['action'] }}</x-lifna::button>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+</article>

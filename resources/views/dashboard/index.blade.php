@@ -133,7 +133,7 @@
                 class="text-sm text-accent-fg hover:text-accent-fg font-medium focus:outline-none focus:ring-2 focus:ring-accent/30 rounded px-1">View all
                 →</a>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
             @foreach ($sites as $site)
                 @include('sites._site_card', ['site' => $site])
             @endforeach

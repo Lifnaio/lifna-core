@@ -45,8 +45,12 @@ class SiteController extends Controller
         $isAdmin = $user->isAdmin();
 
         $sites = ($isAdmin ? Site::query() : $currentTeam->sites($user))
-            ->with(['currentUsage', 'environments', 'user', 'agency'])
+            ->with(['currentUsage', 'environments', 'user', 'agency', 'server', 'primaryDomain'])
             ->withCount(['environments', 'queuedDeployments', 'openPilotTasks'])
+            // Customers see the sites that need them first; the admin table stays newest first.
+            ->when(! $isAdmin, fn ($query) => $query
+                ->orderByRaw("case when status = 'failed' then 0 else 1 end")
+                ->orderByRaw('case when queued_deployments_count + open_pilot_tasks_count > 0 then 0 else 1 end'))
             ->latest()
             ->paginate(12);
 

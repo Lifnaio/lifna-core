@@ -95,7 +95,7 @@
         </x-card>
         <div class="mt-4">{{ $sites->links() }}</div>
     @else
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             @foreach ($sites as $site)
                 @include('sites._site_card', ['site' => $site])
             @endforeach

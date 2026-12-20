@@ -171,7 +171,7 @@
         )
         ->merge(
             collect($siteList)->map(
-                fn($site) => ['label' => $site['name'], 'href' => $site['href'], 'group' => 'Sites', 'icon' => 'lucide:globe', 'hint' => $site['description']],
+                fn($site) => ['label' => $site['name'], 'href' => $site['href'], 'group' => 'Sites', 'icon' => 'lucide:globe', 'hint' => $site['host']],
             ),
         )
         ->all()" placeholder="Search sites and pages" />
