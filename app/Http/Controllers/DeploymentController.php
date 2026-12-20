@@ -18,12 +18,21 @@ use Illuminate\Support\Facades\DB;
 
 class DeploymentController extends Controller
 {
-    public function index(string $slug)
+    public function index(Request $request, string $slug)
     {
         $site = $this->getSiteForUser($slug);
-        $deployments = $site->deployments()->with(['environment', 'triggeredBy'])->paginate(20);
+        $environments = $site->environments()->where('type', '!=', 'update')->get()
+            ->sortBy(fn (Environment $environment): int => ['production' => 0, 'development' => 1, 'preview' => 2][$environment->type] ?? 3)
+            ->values();
+        // Deployments default to every environment; the picker narrows the list to one.
+        $env = $environments->firstWhere('slug', $request->query('env'));
+        $deployments = $site->deployments()
+            ->when($env, fn ($query) => $query->where('environment_id', $env->id))
+            ->with(['environment', 'triggeredBy'])
+            ->paginate(20)
+            ->withQueryString();
 
-        return view('deployments.index', ['site' => $site, 'deployments' => $deployments]);
+        return view('deployments.index', ['site' => $site, 'deployments' => $deployments, 'environments' => $environments, 'env' => $env]);
     }
 
     public function show(string $slug, Deployment $deployment)

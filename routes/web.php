@@ -306,6 +306,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/sites/{slug}/environments/{envSlug}/deploy-mode', [DeploymentController::class, 'setDeployMode'])->name('deployments.deploy-mode');
 
     // Backups
+    Route::get('/sites/{slug}/backups', [BackupController::class, 'site'])->name('sites.backups');
     Route::get('/sites/{slug}/environments/{envSlug}/backups', [BackupController::class, 'index'])->name('backups.index');
     Route::post('/sites/{slug}/environments/{envSlug}/backups', [BackupController::class, 'store'])->name('backups.store');
     Route::post('/sites/{slug}/backups/{backup}/restore', [BackupController::class, 'restore'])->name('backups.restore');

@@ -23,6 +23,38 @@ class BackupController extends Controller
         return view('backups.index', ['site' => $site, 'env' => $env, 'backups' => $backups]);
     }
 
+    /** Backups as a section of the site: one page, with the environment chosen on it. Production is the default. */
+    public function site(Request $request, string $slug)
+    {
+        $site = $this->getSiteForUser($slug);
+        $environments = $site->environments()->where('type', '!=', 'update')->get()
+            ->sortBy(fn (Environment $environment): int => ['production' => 0, 'development' => 1, 'preview' => 2][$environment->type] ?? 3)
+            ->values();
+        $env = $environments->firstWhere('slug', $request->query('env')) ?? $environments->first();
+
+        if (! $env instanceof Environment) {
+            return view('backups.site', ['site' => $site, 'environments' => $environments, 'env' => null, 'backups' => null, 'summary' => null]);
+        }
+
+        $restorePoints = $env->backups()->where('status', 'complete');
+        $last = (clone $restorePoints)->first();
+
+        return view('backups.site', [
+            'site' => $site,
+            'environments' => $environments,
+            'env' => $env,
+            'backups' => $env->backups()->with(['createdBy'])->paginate(20)->withQueryString(),
+            'summary' => [
+                'last' => $last,
+                'count' => (clone $restorePoints)->count(),
+                'oldest' => (clone $restorePoints)->reorder()->oldest()->first(),
+                // The nightly run is scheduled for 02:00 server time and only covers production.
+                'next' => $env->isProduction() ? (now()->hour < 2 ? now()->setTime(2, 0) : now()->addDay()->setTime(2, 0)) : null,
+                'retention' => (array) config('lifna.backup.retention'),
+            ],
+        ]);
+    }
+
     public function store(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);

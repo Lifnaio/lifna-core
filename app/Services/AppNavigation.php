@@ -54,12 +54,16 @@ class AppNavigation
             ->sortByDesc(fn ($level) => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$level] ?? 0)
             ->first();
 
+        // The environment picked on one page carries to the other pages that have a picker.
+        $env = $this->request->query('env') ? ['env' => (string) $this->request->query('env')] : [];
+
         $items = [
             $this->item('overview', 'Overview', 'lucide:layout-dashboard', route('sites.show', $site->slug), ['sites.show', 'environments.show'], $deployReady, trans_choice(
                 '{1} :count environment has a deploy ready|[2,*] :count environments have a deploy ready',
                 $deployReady,
             )),
-            $this->item('deployments', 'Deployments', 'lucide:rocket', route('deployments.index', $site->slug), ['deployments.*']),
+            $this->item('deployments', 'Deployments', 'lucide:rocket', route('deployments.index', [$site->slug, ...$env]), ['deployments.*']),
+            $this->item('backups', 'Backups', 'lucide:archive', route('sites.backups', [$site->slug, ...$env]), ['sites.backups', 'backups.*']),
         ];
 
         if ($this->radar->enabled()) {

@@ -1,6 +1,8 @@
 <x-app-layout title="Deployments" :currentSite="$site">
     <x-page-header title="Deployments" icon="lucide:rocket" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Deployments']]" />
 
+    @include('components.partials.environment-picker', ['environments' => $environments, 'env' => $env, 'all' => true])
+
     <x-card padding="p-0">
         @if ($deployments->isEmpty())
             <x-empty-state icon="lucide:rocket" title="No deployments yet"

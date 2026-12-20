@@ -68,3 +68,28 @@ test('a deployment cannot be opened or downloaded through another site', functio
     $this->actingAs($user)->get(route('deployments.show', [$site->slug, $deployment->id]))->assertNotFound();
     $this->actingAs($user)->get(route('deployments.log', [$site->slug, $deployment->id]))->assertNotFound();
 });
+
+test('the deployments list can be narrowed to one environment', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    loggedDeployment($site, ['commit_message' => 'Live change']);
+    $test = Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'name' => 'develop']);
+    Deployment::create([
+        'site_id' => $site->id,
+        'environment_id' => $test->id,
+        'branch' => 'develop',
+        'commit_hash' => 'b52d0f3a1c22',
+        'commit_message' => 'Test change',
+        'status' => 'success',
+        'trigger' => 'manual',
+    ]);
+
+    $this->actingAs($user)->get(route('deployments.index', $site->slug))
+        ->assertOk()
+        ->assertSee('All environments')
+        ->assertViewHas('deployments', fn ($deployments) => $deployments->total() === 2);
+
+    $this->actingAs($user)->get(route('deployments.index', [$site->slug, 'env' => 'develop']))
+        ->assertOk()
+        ->assertViewHas('deployments', fn ($deployments) => $deployments->total() === 1 && $deployments->first()->branch === 'develop');
+});
