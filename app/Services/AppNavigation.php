@@ -114,7 +114,7 @@ class AppNavigation
         $section = $current instanceof Site && $route instanceof Route && $route->parameterNames() === ['slug'] && $this->request->isMethod('GET') ? $route->getName() : null;
         $domain = config()->string('lifna.domain');
 
-        return $this->currentTeam->sites($user)->orderBy('name')
+        return array_values($this->currentTeam->sites($user)->orderBy('name')
             ->withCount(['queuedDeployments', 'openPilotTasks'])
             ->get(['id', 'slug', 'name', 'custom_domain'])
             ->map(fn (Site $site): array => [
@@ -130,7 +130,7 @@ class AppNavigation
                         : null,
                 ])),
                 'current' => $current?->id === $site->id,
-            ])->values()->all();
+            ])->all());
     }
 
     /**
