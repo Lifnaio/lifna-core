@@ -49,7 +49,7 @@ These are database records only. Every page opens and reads correctly, but nothi
 Real sites need a machine to run on. On Laravel Cloud that is a Pod.
 
 1. Set `LIFNA_POD_ENABLED=true`, `LIFNA_PROVISIONING_DRIVER=real`, `LIFNA_LOCAL_DOCKER=false`, `LIFNA_POD_ACME_EMAIL`, and the preview's own `LIFNA_POD_JOB_SIGNING_KEY`.
-2. Start a fresh Ubuntu 24.04 machine that is not a production Pod. Run `php artisan lifna:pod-register preview-01 --pool=shared` and follow the install line it prints on that machine. `php artisan lifna:pod-list` shows it once it checks in.
+2. Start a fresh Ubuntu 24.04 machine that is not a production Pod. Run `php artisan lifna:pod-register preview-01 --pool=shared`, which prints a one-time enrolment token, and install the lifna-pod agent on that machine with it (see the lifna-pod README). `php artisan lifna:pod-list` shows it once it checks in.
 3. Point `*.<test domain>` at the machine's public IP. A site with more than one environment also needs `*.<site>.<test domain>`.
 4. Create a site from **New site**, or follow **Move a site here** for a repository site.
 
