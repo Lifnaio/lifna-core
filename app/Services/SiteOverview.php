@@ -9,6 +9,7 @@ use App\Models\Environment;
 use App\Models\PilotTask;
 use App\Models\Site;
 use App\Models\User;
+use Carbon\CarbonInterface;
 
 /**
  * The parts of a site's overview below "Site status": the latest deployment, the last day's performance,
@@ -43,6 +44,7 @@ class SiteOverview
         $user = $deployment->triggeredBy;
         $who = $user instanceof User ? $user->name : null;
         $verb = $deployment->trigger === 'auto' ? 'pushed' : 'released';
+        $at = $deployment->finished_at ?? $deployment->started_at ?? $deployment->created_at;
 
         return [
             'status' => $status,
@@ -51,7 +53,7 @@ class SiteOverview
             'environment' => $environment instanceof Environment ? $this->environmentLabel($environment) : 'Deleted environment',
             'hash' => $deployment->commit_hash ? substr($deployment->commit_hash, 0, 7) : null,
             'by' => $who ? $verb . ' by ' . $who : ($deployment->trigger === 'auto' ? 'started by a push' : 'started by Lifna'),
-            'when' => ($deployment->finished_at ?? $deployment->started_at ?? $deployment->created_at)?->diffForHumans(),
+            'when' => $at instanceof CarbonInterface ? $at->diffForHumans() : null,
             'duration' => $deployment->duration_seconds ? $this->duration($deployment->duration_seconds) : null,
             'href' => route('deployments.show', [$site->slug, $deployment->id]),
         ];
@@ -79,7 +81,7 @@ class SiteOverview
     /**
      * Security updates that are tested and waiting for a person, most severe first.
      *
-     * @return list<array{title: string, severity: ?string, detail: string, review: string, preview: ?string}>
+     * @return array<int, array{title: string, severity: ?string, detail: string, review: string, preview: ?string}>
      */
     public function securityReviews(Site $site): array
     {
@@ -113,7 +115,7 @@ class SiteOverview
     /**
      * Recent actions as timeline entries. The timeline marks each one done, in progress, failed or needing attention.
      *
-     * @return list<array{title: string, status: string, label: ?string, time: string, detail: ?string}>
+     * @return array<int, array{title: string, status: string, label: ?string, time: string, detail: ?string}>
      */
     public function recent(Site $site, int $limit = 6): array
     {
