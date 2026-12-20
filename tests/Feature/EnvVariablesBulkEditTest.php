@@ -28,7 +28,7 @@ function bulkEnvSite(): array
 test('both scopes edit variables in one editor', function (): void {
     [$user, $site] = bulkEnvSite();
 
-    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'vars' => 'site']))
         ->assertOk()
         ->assertSee('data-env-form', false)
         ->assertSee(route('sites.preview-bulk-env-vars', $site->slug), false)
