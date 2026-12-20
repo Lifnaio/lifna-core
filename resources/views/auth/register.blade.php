@@ -2,7 +2,7 @@
     ? 'Start with GitHub or your email address'
     : 'Start with your email address'">
     @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-        <x-button :href="route('github.connect', ['return_to' => 'dashboard'])" variant="secondary" icon="lucide:github" class="w-full justify-center">
+        <x-button :href="route('github.connect', ['return_to' => 'sites.index'])" variant="secondary" icon="lucide:github" class="w-full justify-center">
             Continue with GitHub
         </x-button>
 

@@ -79,6 +79,6 @@ class RegisterController extends Controller
             $currentTeam->switch($user, $user->teams()->first());
         }
 
-        return redirect()->route('dashboard')->with('success', 'Welcome to Lifna. Your account is ready.');
+        return redirect()->route('sites.index')->with('success', 'Welcome to Lifna. Your account is ready.');
     }
 }

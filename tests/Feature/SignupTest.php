@@ -308,3 +308,13 @@ test('non-admin cannot view interest registrations', function (): void {
         ->get(route('admin.interest'))
         ->assertForbidden();
 });
+
+test('GitHub sign-in from the sign-in page returns to the sites list', function (): void {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+    config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
+
+    $this->get(route('github.connect', ['return_to' => 'sites.index']))->assertRedirect();
+
+    expect(session('github_oauth_return_to'))->toBe('sites.index');
+});

@@ -39,12 +39,12 @@ test('marketing homepage shows product screenshots and links to sign in', functi
         ->assertSee('brew install lifnaio/tap/lifna');
 });
 
-test('logged in users visiting marketing homepage are sent to dashboard', function (): void {
+test('logged in users visiting marketing homepage are sent to their sites', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->get(route('welcome'))
-        ->assertRedirect(route('dashboard'));
+        ->assertRedirect(route('sites.index'));
 });
 
 test('pricing route points to pricing section on homepage', function (): void {

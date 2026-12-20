@@ -50,10 +50,10 @@ use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
-// Marketing site — logged-in users go straight to their dashboard
+// Marketing site — signed-in people go straight to their sites
 Route::get('/', function () {
     if (auth()->check()) {
-        return redirect()->route('dashboard');
+        return redirect()->route('sites.index');
     }
 
     return view('marketing.welcome');
