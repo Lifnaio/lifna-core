@@ -139,7 +139,7 @@ class SiteCardSummary
      *
      * @return array{name: string, meters: array<string, int>}|null
      */
-    private function server(Site $site): ?array
+    public function server(Site $site): ?array
     {
         if (! $site->isDedicated() || ! $site->server) {
             return null;

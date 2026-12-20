@@ -742,3 +742,15 @@ test('the environments page is closed to people outside the site', function (): 
 
     $this->actingAs(User::factory()->create())->get(route('sites.environments', $site->slug))->assertForbidden();
 });
+
+test('the overview says how a site is hosted without server detail for shared sites', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('data-site-hosting', false)
+        ->assertSee('Lifna runs and looks after the server for you.')
+        ->assertDontSee('Figures are for the whole server');
+});

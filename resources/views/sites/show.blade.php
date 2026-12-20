@@ -400,6 +400,39 @@
                 </x-card>
             @endif
 
+            @php
+                $hostingServer = app(\App\Services\SiteCardSummary::class)->server($site);
+            @endphp
+            <x-card title="Hosting" data-site-hosting>
+                @if ($site->isDedicated())
+                    <p class="text-sm text-fg">Dedicated{{ $site->server ? ', on server ' . $site->server->name : '' }}</p>
+                    @if ($hostingServer)
+                        <p class="mt-1 text-xs text-fg-muted">Figures are for the whole server, not this site alone.</p>
+                        <dl class="mt-3 grid grid-cols-2 gap-3">
+                            @foreach ($hostingServer['meters'] as $meter => $percent)
+                                <div class="grid min-w-0 grid-cols-[1fr_auto] items-baseline gap-x-1 gap-y-1 text-xs">
+                                    <dt class="text-fg-muted">{{ $meter }}</dt>
+                                    <dd class="font-mono tabular-nums text-fg">{{ $percent }}%</dd>
+                                    <dd class="col-span-2">
+                                        <div class="h-1.5 overflow-hidden rounded-full bg-subtle forced-colors:border forced-colors:border-[CanvasText]"
+                                            role="meter" aria-label="{{ $meter }} used on server {{ $hostingServer['name'] }}" aria-valuemin="0"
+                                            aria-valuemax="100" aria-valuenow="{{ $percent }}" aria-valuetext="{{ $percent }} percent">
+                                            <div class="h-full rounded-full bg-fg forced-colors:bg-[CanvasText]" style="width: {{ $percent }}%"></div>
+                                        </div>
+                                    </dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    @endif
+                    @if (config('lifna.pod.enabled'))
+                        <a href="{{ route('servers.index') }}" class="mt-3 inline-block text-sm font-medium text-accent-fg hover:underline">View servers</a>
+                    @endif
+                @else
+                    <p class="text-sm text-fg">Shared</p>
+                    <p class="mt-1 text-xs text-fg-muted">Lifna runs and looks after the server for you.</p>
+                @endif
+            </x-card>
+
             <x-card title="Essentials">
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                     <div>
