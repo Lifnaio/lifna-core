@@ -108,7 +108,11 @@ class ServerController extends Controller
 
         return view('servers.show', [
             'server' => $server,
-            'sites' => $environments->groupBy('site_id')->sortBy(fn ($group, int|string $siteId): string => (string) $siteNames->get($siteId)),
+            'sites' => $environments->groupBy('site_id')->sortBy(function ($group, int|string $siteId) use ($siteNames): string {
+                $name = $siteNames->get($siteId);
+
+                return is_string($name) ? $name : '';
+            }),
             'meters' => array_filter([
                 'Memory' => $server->usagePercent('memory'),
                 'Disk' => $server->usagePercent('disk'),
