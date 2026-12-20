@@ -56,6 +56,12 @@ class SecurityUpdateController extends Controller
             'javascriptAudit' => $javascriptAudit,
             'javascriptRuns' => $javascriptRuns,
             'runtimes' => $runtimes,
+            'summary' => [
+                'advisories' => $site->securityFindings()->where('status', 'actionable')->count(),
+                'waiting' => $openTasks->filter(fn (PilotTask $task): bool => in_array($task->state, [PilotTaskState::ReadyForReview, PilotTaskState::NeedsReview], true))->count(),
+                'running' => $openTasks->filter(fn (PilotTask $task): bool => $task->isInProgress())->count(),
+                'audited' => $latestAudit?->completed_at,
+            ],
         ]);
     }
 

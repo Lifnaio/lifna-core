@@ -93,7 +93,7 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-[220px,minmax(0,1fr)] gap-6">
         <nav aria-label="Settings sections" data-settings-nav class="min-w-0">
-            <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
+            <div class="-mx-1 flex gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-1 lg:hidden">
                 @foreach ($sectionGroups as $sections)
                     @foreach ($sections as $section)
                         <a href="#{{ $section['id'] }}" data-settings-nav-link="{{ $section['id'] }}"

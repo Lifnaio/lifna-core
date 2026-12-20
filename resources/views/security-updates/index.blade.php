@@ -107,6 +107,17 @@
         @endif
     </section>
 
+    <dl class="mb-6 grid grid-cols-2 divide-x divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-surface lg:grid-cols-4 lg:divide-y-0"
+        data-security-summary>
+        @foreach ([['Outstanding advisories', $summary['advisories'], 'found by the last audits'], ['Fixes waiting for you', $summary['waiting'], 'update runs to review'], ['Updates in progress', $summary['running'], 'being prepared and tested'], ['Last audit', $summary['audited'] ? $summary['audited']->diffForHumans() : 'Not yet', $site->pilot_security_updates_enabled ? 'runs every night' : 'security updates are off']] as [$label, $value, $hint])
+            <div class="min-w-0 p-4">
+                <dt class="text-xs text-fg-muted">{{ $label }}</dt>
+                <dd class="mt-1 break-words text-xl font-semibold tabular-nums text-fg">{{ $value }}</dd>
+                <dd class="mt-0.5 text-xs text-fg-muted">{{ $hint }}</dd>
+            </div>
+        @endforeach
+    </dl>
+
     @if ($isFirstVisit)
         <x-card title="How Lifna keeps this site secure" :subtitle="$site->pilot_security_updates_enabled
             ? 'Nothing to review yet. Here is what happens once Lifna finds an advisory.'

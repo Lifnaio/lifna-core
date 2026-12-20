@@ -465,3 +465,13 @@ test('the Yarn 1 forget script drops only the named packages', function (): void
 
     expect(file_get_contents($file))->toBe("# yarn lockfile v1\n\n\n\"@babel/core@^7.0.0\":\n  version \"7.0.0\"\n\nminimist@^1.2.0:\n  version \"1.2.5\"\n");
 });
+
+test('the security page opens with a summary of advisories, fixes and the last audit', function (): void {
+    $user = \App\Models\User::factory()->create();
+    $site = \App\Models\Site::factory()->for($user)->create(['slug' => 'atlas', 'pilot_security_updates_enabled' => true]);
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertOk()
+        ->assertSee('data-security-summary', false)
+        ->assertSeeInOrder(['Outstanding advisories', 'Fixes waiting for you', 'Updates in progress', 'Last audit', 'Not yet', 'runs every night']);
+});
