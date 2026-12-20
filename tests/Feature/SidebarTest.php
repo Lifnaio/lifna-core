@@ -19,7 +19,9 @@ test('site navigation exposes the active page in the customer sidebar', function
 
     $html = $response->getContent();
 
-    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(2)
+    // Two in the sidebar, plus lifna-ui v0.2's breadcrumb, which marks its last crumb as the current page.
+    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(3)
+        ->and($html)->toMatch('/aria-label="Breadcrumb".*aria-current="page"\s*>Security</s')
         ->and($html)->not->toContain('Lifna Pilot')
         ->and($html)->toContain('<span class="truncate">Security</span>')
         ->and($html)->toContain('Primary navigation')

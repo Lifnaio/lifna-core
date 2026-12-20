@@ -3,7 +3,7 @@
 Customer-facing pages use the Blade components in `resources/views/components` so a change remains consistent across the portal.
 
 - `app-layout` provides the near-white canvas, the existing responsive sidebar, flash messages, focus treatment, and shared design tokens.
-- `card`, `button`, `badge`, `status-dot`, `empty-state`, `page-header`, `toast`, `confirm-modal` and `usage-meter` come from the shared [lifna-ui](https://github.com/Lifnaio/lifna-ui) package and keep their bare names (`<x-button>`). Change them in lifna-ui first, then bump the pinned commit in `composer.json` and `package.json`. `alert`, `label`, `input` and `field-error` are available as `<x-lifna::…>`.
+- `card`, `button`, `badge`, `status-dot`, `empty-state`, `page-header`, `toast`, `confirm-modal` and `usage-meter` come from the shared [lifna-ui](https://github.com/Lifnaio/lifna-ui) package and keep their bare names (`<x-button>`). Change them in lifna-ui first, release a tag, then bump both `composer.json` and `package.json` to it. `alert`, `label`, `input` and `field-error` are available as `<x-lifna::…>`.
 - `action-toolbar` and the other components in `resources/views/components` are Lifna-only.
 - Site grids use `sites/_site_card.blade.php` for dynamic domain, status, usage, plan, environment, and deployment data.
 
