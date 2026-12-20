@@ -25,6 +25,11 @@ class UpgradePodAgentsCommand extends Command
             return self::SUCCESS;
         }
 
+        $warning = $upgrades->pinWarning();
+        if ($warning !== null) {
+            $this->warn($warning);
+        }
+
         $result = $upgrades->dispatchDue((bool) $this->option('force'), $only);
         foreach ($result['dispatched'] as $slug) {
             $this->info("{$slug}: upgrade to {$result['target']} queued.");

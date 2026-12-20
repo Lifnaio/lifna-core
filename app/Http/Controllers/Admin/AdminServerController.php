@@ -45,7 +45,7 @@ class AdminServerController extends Controller
             'orders' => $servers->filter(fn (Server $server): bool => $server->isAwaitingApproval())->sortBy('ordered_at'),
             'dedicated' => $servers->filter(fn (Server $server): bool => $server->isCustomerOwned() && ! $server->isAwaitingApproval()),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
-            'setupProblems' => config('lifna.pod.enabled') ? $hosts->setupProblems() : [],
+            'setupProblems' => config('lifna.pod.enabled') ? array_values(array_filter([...$hosts->setupProblems(), $servers->isEmpty() ? null : $upgrades->pinWarning()])) : [],
             'agentTarget' => $agentTarget,
             'upgrading' => $upgrades->inFlight(),
             'progress' => $progress->forServers($servers, $agentTarget),
