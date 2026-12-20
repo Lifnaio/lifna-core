@@ -16,7 +16,8 @@
             'highlights' => ['Deploys when you push', 'Production and test branches', 'Private repositories supported'],
         ],
     ];
-    $selectedStarter = old('starter') ?: (old('type') === 'github' ? 'github' : old('drupal_package', 'drupal/cms'));
+    $selectedStarter =
+        old('starter') ?: (old('type') === 'github' || request()->query('starter') === 'github' ? 'github' : old('drupal_package', 'drupal/cms'));
     $selectedStarter = array_key_exists($selectedStarter, $choices) ? $selectedStarter : 'drupal/cms';
     $selectedGithubRepository = old('github_repository');
     $selectedPhp = old('php_version', config('lifna.default_php_version'));
@@ -34,7 +35,11 @@
 
 <x-app-layout title="Create a new site">
     <x-page-header title="Create a new site" subtitle="Pick a starting point, name it, and Lifna has it running in about a minute." icon="lucide:plus-circle"
-        :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'New site']]" />
+        :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'New site']]">
+        <x-slot:actions>
+            <x-button variant="secondary" icon="lucide:arrow-right-left" :href="route('sites.migrate')">Moving an existing site?</x-button>
+        </x-slot:actions>
+    </x-page-header>
 
     <form method="POST" action="{{ route('sites.store') }}" class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr),340px]" data-create-site-form>
         @csrf

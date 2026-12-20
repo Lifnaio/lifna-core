@@ -1,6 +1,7 @@
 <x-app-layout :title="$isAdmin ? 'All Sites' : 'Sites'">
     <x-page-header :title="$isAdmin ? 'All sites' : 'Sites'" :subtitle="$isAdmin ? 'System-wide Drupal sites and account ownership.' : 'Drupal sites you manage on Lifna.'" icon="lucide:globe">
         <x-slot:actions>
+            <x-button variant="secondary" :href="route('sites.migrate')" icon="lucide:arrow-right-left">Move a site here</x-button>
             <x-button :href="route('sites.create')" icon="lucide:plus">New site</x-button>
         </x-slot:actions>
     </x-page-header>
