@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Environment;
+use App\Models\Server;
+use App\Models\Site;
+use App\Models\User;
+use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+class SeedExampleSitesCommand extends Command
+{
+    private const array SLUGS = ['example-pinfold-pottery', 'example-northgate-dental', 'example-portfolio'];
+
+    private const string SERVER_SLUG = 'example-northgate-01';
+
+    protected $signature = 'lifna:seed-examples {email : Email address of an existing account that will own the example sites}';
+
+    protected $description = 'Add example sites and a server to a preview install, for looking around. Refuses on an install that has real sites';
+
+    public function handle(): int
+    {
+        $email = strtolower(trim((string) $this->argument('email')));
+        $user = User::where('email', $email)->first();
+
+        if (! $user instanceof User) {
+            $this->error("No account uses {$email}. Sign up with that address first, then run this again.");
+
+            return self::FAILURE;
+        }
+
+        // The records below have no containers behind them, so they must never sit next to real customer sites.
+        $realSites = Site::withTrashed()->whereNotIn('slug', self::SLUGS)->count();
+        $realServers = Server::query()->where('slug', '!=', self::SERVER_SLUG)->where('provider', '!=', 'local')->count();
+        if ($realSites > 0 || $realServers > 0) {
+            $this->error("This install already has {$realSites} site(s) and {$realServers} server(s) of its own. Example data is only for an empty preview install.");
+
+            return self::FAILURE;
+        }
+
+        if (Site::withTrashed()->whereIn('slug', self::SLUGS)->exists()) {
+            $this->info('The example sites are already here.');
+
+            return self::SUCCESS;
+        }
+
+        DB::transaction(function () use ($user): void {
+            $now = now();
+            $server = $this->server($user, $now);
+
+            $pinfold = $this->site($user, $now, [
+                'name' => 'Pinfold Pottery', 'slug' => self::SLUGS[0], 'hosting' => 'shared', 'billing_status' => 'active',
+                'billing_started_at' => $now->copy()->subDays(40), 'drupal_version' => '11.2.4', 'redis_enabled' => true,
+                'git_remote_url' => 'https://github.com/example/pinfold-pottery.git',
+                'last_deploy_at' => $now->copy()->subHours(5), 'last_backup_at' => $now->copy()->subHours(9),
+            ]);
+            $main = $this->environment($pinfold, $now, 'main', 'production', 'main');
+            $develop = $this->environment($pinfold, $now, 'develop', 'development', 'develop');
+            $preview = $this->environment($pinfold, $now, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy');
+            $this->deployment($pinfold, $main, $user, $now, 'success', 'Update opening hours block', '9f3c2a1b7d1e4f60a2b3c4d5e6f708192a3b4c5d', 300, 'manual');
+            $this->deployment($pinfold, $main, $user, $now, 'success', 'Bump drupal/core to 11.2.4', '4be81d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 2900, 'manual');
+            $this->deployment($pinfold, $develop, $user, $now, 'success', 'Add wishlist to product page', 'c7d2e9aa10aa4f60a2b3c4d5e6f708192a3b4c5d', 95, 'webhook');
+            $this->deployment($pinfold, $develop, $user, $now, 'failed', 'Wishlist view config', 'aa01b2c3d4aa4f60a2b3c4d5e6f708192a3b4c5d', 160, 'webhook');
+            $this->deployment($pinfold, $preview, $user, $now, 'success', 'Rewrite checkout help text', 'e1f2a3b4c5aa4f60a2b3c4d5e6f708192a3b4c5d', 55, 'webhook');
+            $this->domains($pinfold, $now);
+            $this->backups($pinfold, $main, $user, $now);
+            $this->usage($pinfold, $now);
+
+            $northgate = $this->site($user, $now, [
+                'name' => 'Northgate Dental', 'slug' => self::SLUGS[1], 'hosting' => 'dedicated', 'server_id' => $server->id,
+                'billing_status' => 'server', 'drupal_version' => '10.5.2',
+                'git_remote_url' => 'https://github.com/example/northgate-dental.git', 'last_deploy_at' => $now->copy()->subDay(),
+            ]);
+            $northMain = $this->environment($northgate, $now, 'main', 'production', 'main', ['server_id' => $server->id]);
+            $northDevelop = $this->environment($northgate, $now, 'develop', 'development', 'develop', ['server_id' => $server->id]);
+            $this->deployment($northgate, $northMain, $user, $now, 'success', 'Appointment form validation', '77aa1d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 1500, 'manual');
+            $this->deployment($northgate, $northDevelop, $user, $now, 'success', 'New team page layout', '88bb1d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 240, 'webhook');
+
+            $portfolio = $this->site($user, $now, [
+                'name' => 'Example Portfolio', 'slug' => self::SLUGS[2], 'hosting' => 'shared', 'billing_status' => 'free',
+                'trial_ends_at' => $now->copy()->addDays(12), 'drupal_version' => '11.2.4',
+                'git_remote_url' => 'https://github.com/example/portfolio.git',
+            ]);
+            $portfolioMain = $this->environment($portfolio, $now, 'main', 'production', 'main', ['health_ok' => false, 'health_message' => 'HTTP 500 from /']);
+            $this->deployment($portfolio, $portfolioMain, $user, $now, 'failed', 'Initial import', '1a2b3c4d5eaa4f60a2b3c4d5e6f708192a3b4c5d', 35, 'manual');
+        });
+
+        $this->info("Added three example sites and one example server for {$user->email}.");
+        $this->line('They are records only. Nothing runs behind them, so deploys, backups and restores on them will not complete.');
+
+        return self::SUCCESS;
+    }
+
+    private function server(User $user, Carbon $now): Server
+    {
+        $server = new Server;
+        $server->forceFill([
+            'name' => 'northgate-01', 'slug' => self::SERVER_SLUG, 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
+            'user_id' => $user->id, 'public_ipv4' => '203.0.113.24', 'last_heartbeat_at' => $now, 'pod_version' => 'example',
+        ])->save();
+
+        for ($i = 96; $i >= 0; $i--) {
+            DB::table('server_usage_samples')->insert([
+                'server_id' => $server->id, 'recorded_at' => $now->copy()->subMinutes($i * 15), 'cpu_cores' => 8,
+                'load_1m' => round(1.2 + sin($i / 6) * 0.8, 2), 'cpu_percent' => round(22 + sin($i / 6) * 14, 1),
+                'memory_percent' => round(61 + cos($i / 9) * 6, 1), 'disk_percent' => 43,
+            ]);
+        }
+
+        return $server;
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    private function site(User $user, Carbon $now, array $attributes): Site
+    {
+        $site = new Site;
+        $site->forceFill($attributes + [
+            'user_id' => $user->id, 'type' => 'github', 'git_provider' => 'github', 'git_default_branch' => 'main',
+            'git_develop_branch' => 'develop', 'status' => 'active', 'php_version' => config()->string('lifna.default_php_version'),
+            'auto_security_updates' => true, 'created_at' => $now->copy()->subDays(60),
+        ])->save();
+
+        return $site;
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function environment(Site $site, Carbon $now, string $slug, string $type, string $branch, array $extra = []): Environment
+    {
+        $prefix = ['production' => '', 'development' => 'develop.', 'preview' => $slug.'.'][$type] ?? '';
+        $environment = new Environment;
+        $environment->forceFill($extra + [
+            'site_id' => $site->id, 'name' => $slug, 'slug' => $slug, 'type' => $type, 'branch' => $branch, 'status' => 'active',
+            'is_primary' => $type === 'production', 'url' => 'https://'.$prefix.$site->slug.'.'.$site->siteDomain(),
+            'health_ok' => true, 'last_health_check_at' => $now->copy()->subMinutes(2), 'php_version' => $site->php_version,
+            'deploy_mode' => $type === 'production' ? 'manual' : 'auto', 'drupal_installed_at' => $now->copy()->subDays(50),
+            'last_deploy_at' => $now->copy()->subHours(5),
+        ])->save();
+
+        return $environment;
+    }
+
+    private function deployment(Site $site, Environment $environment, User $user, Carbon $now, string $status, string $message, string $hash, int $minutesAgo, string $trigger): void
+    {
+        $at = $now->copy()->subMinutes($minutesAgo);
+        $last = $status === 'failed'
+            ? 'Error: Configuration import failed: views.view.products depends on missing module commerce_wishlist'
+            : 'Health check passed';
+
+        DB::table('deployments')->insert([
+            'site_id' => $site->id, 'environment_id' => $environment->id, 'triggered_by' => $user->id, 'branch' => $environment->branch,
+            'commit_hash' => $hash, 'commit_message' => $message, 'status' => $status, 'trigger' => $trigger,
+            'log' => "Example log. Nothing ran.\ncomposer install\ndrush updb -y\ndrush cim -y\ndrush cr\n{$last}\n",
+            'started_at' => $at, 'finished_at' => $at->copy()->addSeconds(74), 'duration_seconds' => 74, 'created_at' => $at, 'updated_at' => $at,
+        ]);
+    }
+
+    private function domains(Site $site, Carbon $now): void
+    {
+        foreach ([['pinfold-pottery.example', true, 'verified', 'active'], ['www.pinfold-pottery.example', false, 'pending', 'pending']] as [$domain, $primary, $dns, $ssl]) {
+            DB::table('site_domains')->insert([
+                'site_id' => $site->id, 'domain' => $domain, 'is_primary' => $primary, 'verified' => $primary, 'domain_status' => $dns,
+                'ssl_status' => $ssl, 'last_checked_at' => $now, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+    }
+
+    private function backups(Site $site, Environment $environment, User $user, Carbon $now): void
+    {
+        foreach ([[9, 'automated'], [33, 'automated'], [48, 'pre_deploy'], [57, 'automated'], [120, 'manual']] as [$hoursAgo, $type]) {
+            $at = $now->copy()->subHours($hoursAgo);
+            DB::table('backups')->insert([
+                'site_id' => $site->id, 'environment_id' => $environment->id, 'created_by' => $user->id, 'type' => $type, 'status' => 'complete',
+                'storage_disk' => 'local', 'db_path' => 'example/db.sql.gz', 'files_path' => 'example/files.tar.gz',
+                'size_bytes' => (380 + $hoursAgo) * 1048576, 'created_at' => $at, 'updated_at' => $at, 'expires_at' => $now->copy()->addDays(30),
+            ]);
+        }
+    }
+
+    private function usage(Site $site, Carbon $now): void
+    {
+        for ($day = 29; $day >= 0; $day--) {
+            DB::table('usage_snapshots')->insert([
+                'site_id' => $site->id, 'recorded_at' => $now->copy()->subDays($day), 'db_size_bytes' => (210 + $day % 5) * 1048576,
+                'files_size_bytes' => (1320 - $day * 6) * 1048576, 'visits' => 4200 + ($day % 7) * 600, 'unique_visitors' => 2100 + ($day % 7) * 300,
+                'bandwidth_bytes' => (9 + $day % 4) * 1073741824, 'cache_hit_ratio' => 0.86, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+    }
+}

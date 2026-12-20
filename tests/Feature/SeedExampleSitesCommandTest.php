@@ -1,0 +1,46 @@
+<?php
+
+use App\Models\Server;
+use App\Models\Site;
+use App\Models\User;
+
+test('example sites are added to an empty install and can be opened', function (): void {
+    $user = User::factory()->create();
+
+    $this->artisan('lifna:seed-examples', ['email' => $user->email])->assertSuccessful();
+
+    expect(Site::query()->where('user_id', $user->id)->count())->toBe(3)
+        ->and(Site::query()->where('hosting', 'dedicated')->count())->toBe(1)
+        ->and(Server::query()->where('user_id', $user->id)->count())->toBe(1);
+
+    $this->actingAs($user)->get(route('sites.index'))->assertOk()->assertSee('Pinfold Pottery')->assertSee('Northgate Dental');
+    foreach (['sites.show', 'deployments.index', 'sites.backups', 'sites.domains', 'sites.environments'] as $route) {
+        $this->actingAs($user)->get(route($route, 'example-pinfold-pottery'))->assertOk();
+    }
+    $this->actingAs($user)->get(route('sites.show', 'example-northgate-dental'))->assertOk()->assertSee('northgate-01');
+    $this->actingAs($user)->get(route('servers.show', Server::query()->where('user_id', $user->id)->firstOrFail()))->assertOk();
+});
+
+test('running it twice adds nothing more', function (): void {
+    $user = User::factory()->create();
+
+    $this->artisan('lifna:seed-examples', ['email' => $user->email])->assertSuccessful();
+    $this->artisan('lifna:seed-examples', ['email' => $user->email])->assertSuccessful();
+
+    expect(Site::query()->count())->toBe(3);
+});
+
+test('example sites are refused on an install that has real sites', function (): void {
+    $user = User::factory()->create();
+    Site::factory()->for($user)->create();
+
+    $this->artisan('lifna:seed-examples', ['email' => $user->email])->assertFailed();
+
+    expect(Site::query()->count())->toBe(1);
+});
+
+test('example sites need an existing account', function (): void {
+    $this->artisan('lifna:seed-examples', ['email' => 'nobody@example.com'])->assertFailed();
+
+    expect(Site::query()->count())->toBe(0);
+});
