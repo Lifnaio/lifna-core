@@ -354,7 +354,7 @@ test('the domains page shows pending custom domain dns target', function (): voi
         ->assertSee('Remove www.customer.test?');
 });
 
-test('site settings groups sections behind an in-page nav without a duplicate state panel', function (): void {
+test('site settings groups sections into the mockup tabs and keeps every section anchor', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active']);
 
@@ -362,18 +362,18 @@ test('site settings groups sections behind an in-page nav without a duplicate st
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('aria-label="Settings sections"', false)
-        ->assertSee('Email')
-        ->assertSee('Build and runtime')
-        ->assertSee('Security and access')
-        ->assertSee('Runtime and database')
+        ->assertSeeInOrder(['Variables and secrets', 'Services', 'Build and deploy', 'Email', 'Access', 'Plan and details', 'Export and delete'])
         ->assertSee('Managed by Lifna')
         ->assertDontSee('Current state');
 
-    foreach (['site-details', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access'] as $section) {
-        expect($response->getContent())
-            ->toContain('href="#' . $section . '"')
-            ->toContain('id="' . $section . '"');
+    foreach (['site-details', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access', 'plan', 'export', 'delete'] as $section) {
+        expect($response->getContent())->toContain('id="' . $section . '"');
     }
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'access']))
+        ->assertOk()
+        ->assertSee('data-settings-panel="access" class="space-y-4"', false);
 });
 
 test('the domains page points custom domains at the pod hostname for a site on a pod', function (): void {

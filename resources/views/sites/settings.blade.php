@@ -7,193 +7,290 @@
     );
     $buildStepTab = collect(\App\Models\Site::BUILD_STEP_TYPES)->keys()->first(fn($type) => $errors->has("build_steps.{$type}")) ?? 'production';
     $emailSummary = !$site->email_sending_enabled ? 'Off' : ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP');
-    $sectionGroups = [
-        'Plan' => [['id' => 'plan', 'label' => 'Plan', 'icon' => 'lucide:receipt', 'hint' => app(\App\Services\SiteCardSummary::class)->for($site)['plan']]],
-        'General' => [
-            ['id' => 'site-details', 'label' => 'Site details', 'icon' => 'lucide:file-text', 'hint' => null],
-            ['id' => 'team', 'label' => 'Team', 'icon' => 'lucide:users', 'hint' => $site->team?->name ?? 'Personal'],
-        ],
-        'Email' => [
-            ['id' => 'email', 'label' => 'Outgoing email', 'icon' => 'lucide:mail', 'hint' => $emailSummary],
-        ],
-        'Build and runtime' => [
-            ['id' => 'runtime', 'label' => 'Runtime', 'icon' => 'lucide:cpu', 'hint' => 'PHP ' . $site->php_version],
-            [
-                'id' => 'variables',
-                'label' => 'Variables',
-                'icon' => 'lucide:key-round',
-                'hint' => count($projectVars['lockedLines']) === 0 ? 'None' : count($projectVars['lockedLines']),
-            ],
-            [
-                'id' => 'build-commands',
-                'label' => 'Site-wide build steps',
-                'icon' => 'lucide:hammer',
-                'hint' => $buildStepCounts->sum() === 0 ? 'None' : $buildStepCounts->sum(),
-            ],
-            [
-                'id' => 'add-ons',
-                'label' => 'Add-ons',
-                'icon' => 'lucide:puzzle',
-                'hint' =>
-                    collect(['Redis' => $site->redis_enabled, 'Meilisearch' => $site->meilisearch_enabled, 'RabbitMQ' => $site->rabbitmq_enabled])
-                        ->filter()
-                        ->keys()
-                        ->implode(', ') ?:
-                    'None',
-            ],
-        ],
-        'Monitoring' => [
-            [
-                'id' => 'logs',
-                'label' => 'Log shipping',
-                'icon' => 'lucide:scroll-text',
-                'hint' => $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::Logzio)
-                    ? 'Logz.io'
-                    : 'Off',
-            ],
-            [
-                'id' => 'performance',
-                'label' => 'Performance',
-                'icon' => 'lucide:gauge',
-                'hint' => $site->integrations->contains(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::NewRelic)
-                    ? 'New Relic'
-                    : (config('lifna.performance.enabled')
-                        ? 'Built in'
-                        : 'Off'),
-            ],
-        ],
-        'Security and access' => [
-            [
-                'id' => 'security-updates',
-                'label' => 'Security updates',
-                'icon' => 'lucide:shield-check',
-                'hint' => $site->pilot_security_updates_enabled ? 'On' : 'Off',
-            ],
-            ['id' => 'access', 'label' => 'Access', 'icon' => 'lucide:lock', 'hint' => $accessRestricted ? 'Restricted' : 'Public'],
-        ],
-        'Delete' => [['id' => 'delete', 'label' => 'Delete this site', 'icon' => 'lucide:trash-2', 'hint' => null]],
+    $settingsTabs = [
+        'variables' => 'Variables and secrets',
+        'services' => 'Services',
+        'build' => 'Build and deploy',
+        'email' => 'Email',
+        'access' => 'Access',
+        'plan' => 'Plan and details',
+        'export' => 'Export and delete',
     ];
+    // Older links point at a section by its anchor, so each anchor knows which tab holds it.
+    $sectionTabs = [
+        'variables' => 'variables',
+        'runtime' => 'services', 'add-ons' => 'services', 'logs' => 'services', 'performance' => 'services',
+        'build-commands' => 'build',
+        'email' => 'email',
+        'security-updates' => 'access', 'access' => 'access',
+        'plan' => 'plan', 'site-details' => 'plan', 'team' => 'plan',
+        'export' => 'export', 'delete' => 'export',
+    ];
+    $activeTab = array_key_exists((string) request('tab'), $settingsTabs) ? (string) request('tab') : 'variables';
 @endphp
 
 <x-app-layout :title="$site->name . ' settings'" :currentSite="$site">
-    <x-page-header :title="$site->name . ' settings'" :breadcrumbs="[
+    <x-page-header title="Settings" subtitle="How the site is built, configured and who can reach it." :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Settings'],
-    ]">
-        <x-slot:meta>
-            <span>Site-wide settings apply to every environment.</span>
-        </x-slot:meta>
-        <x-slot:actions>
-            <x-button variant="secondary" icon="lucide:arrow-left" :href="route('sites.show', $site->slug)">Back to site</x-button>
-        </x-slot:actions>
-    </x-page-header>
+    ]" />
 
-    <div class="grid grid-cols-1 lg:grid-cols-[220px,minmax(0,1fr)] gap-6">
-        <nav aria-label="Settings sections" data-settings-nav class="min-w-0">
-            <div class="-mx-1 flex gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-1 lg:hidden">
-                @foreach ($sectionGroups as $sections)
-                    @foreach ($sections as $section)
-                        <a href="#{{ $section['id'] }}" data-settings-nav-link="{{ $section['id'] }}"
-                            class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-fg-muted hover:text-fg">
-                            <iconify-icon icon="{{ $section['icon'] }}" class="text-sm"></iconify-icon>
-                            {{ $section['label'] }}
-                            @if (!empty($section['attention']))
-                                <span class="h-1.5 w-1.5 rounded-full bg-warning-solid"></span>
-                            @endif
-                        </a>
-                    @endforeach
-                @endforeach
-            </div>
+    <x-lifna::tabs label="Settings sections" class="mb-6" data-settings-nav>
+        @foreach ($settingsTabs as $tabKey => $tabLabel)
+            <x-lifna::tab :href="route('sites.settings', [$site->slug, 'tab' => $tabKey])" :active="$activeTab === $tabKey" data-settings-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
+        @endforeach
+    </x-lifna::tabs>
 
-            <div class="sticky top-4 hidden space-y-5 lg:block">
-                @foreach ($sectionGroups as $group => $sections)
-                    <div>
-                        <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">{{ $group }}</p>
-                        <ul class="mt-1.5 space-y-0.5">
-                            @foreach ($sections as $section)
-                                <li>
-                                    <a href="#{{ $section['id'] }}" data-settings-nav-link="{{ $section['id'] }}"
-                                        class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-fg-muted hover:bg-surface hover:text-fg">
-                                        <iconify-icon icon="{{ $section['icon'] }}" class="text-base text-fg-subtle"></iconify-icon>
-                                        <span class="min-w-0 flex-1 truncate">{{ $section['label'] }}</span>
-                                        @if ($section['hint'] !== null)
-                                            <span
-                                                class="shrink-0 text-xs {{ !empty($section['attention']) ? 'font-medium text-warning-fg' : 'text-fg-subtle' }}">{{ $section['hint'] }}</span>
-                                        @endif
-                                    </a>
-                                </li>
+    <div class="min-w-0">
+        <div data-settings-panel="variables" @class(['space-y-4', 'hidden' => $activeTab !== 'variables'])>
+                <div id="variables" class="scroll-mt-6 space-y-3">
+                    @include('env-vars.partials.editor', ['env' => null] + $projectVars)
+                    @if ($projectVars['environments'] !== [])
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm shadow-sm"
+                            data-env-var-overrides>
+                            <span class="flex items-center gap-2 text-fg-muted">
+                                <iconify-icon icon="lucide:git-branch" class="text-base text-fg-subtle"></iconify-icon>
+                                Override per environment:
+                            </span>
+                            @foreach ($projectVars['environments'] as $scope)
+                                <a href="{{ $scope['url'] }}"
+                                    class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-accent-fg hover:bg-accent-soft hover:text-accent-fg">
+                                    {{ $scope['label'] }}
+                                    <span class="rounded-full bg-subtle px-1.5 py-0.5 text-[11px] leading-none text-fg-muted">{{ $scope['count'] }}</span>
+                                </a>
                             @endforeach
-                        </ul>
-                    </div>
-                @endforeach
-            </div>
-        </nav>
+                        </div>
+                    @endif
+                </div>
+        </div>
+        <div data-settings-panel="services" @class(['space-y-4', 'hidden' => $activeTab !== 'services'])>
+                <x-card id="runtime" class="scroll-mt-6" title="Runtime and database"
+                    subtitle="Site-wide stack used by every environment. Changing PHP restarts provisioned environments.">
+                    <dl class="divide-y divide-line rounded-xl border border-line text-sm">
+                        <div class="flex items-center justify-between gap-4 px-4 py-3">
+                            <dt class="text-fg-muted">PHP</dt>
+                            <dd><x-badge tone="purple">PHP {{ $site->php_version }}</x-badge></dd>
+                        </div>
+                        <div id="database" class="flex items-center justify-between gap-4 px-4 py-3">
+                            <dt class="text-fg-muted">Database</dt>
+                            <dd class="text-right">
+                                <x-badge tone="success">MariaDB</x-badge>
+                                <span class="mt-1 block text-xs text-fg-muted">Managed by Lifna, with isolated credentials per environment.</span>
+                            </dd>
+                        </div>
+                    </dl>
 
-        <div class="space-y-8 min-w-0">
-            <section id="plan" class="scroll-mt-6 space-y-4" aria-labelledby="settings-group-plan">
-                <h2 id="settings-group-plan" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Plan</h2>
-                @include('sites.partials.plan', ['site' => $site, 'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site)])
-            </section>
-
-            <section class="space-y-4" aria-labelledby="settings-group-general">
-                <h2 id="settings-group-general" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">General</h2>
-
-                <x-card id="site-details" class="scroll-mt-6" title="Site details"
-                    subtitle="Change the display name shown in Lifna. The site URL stays the same.">
-                    <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
-                        @csrf
-                        @method('PATCH')
-                        <label class="block flex-1">
-                            <span class="block text-xs font-medium text-fg-muted mb-1">Site name</span>
-                            <input type="text" name="site_name" value="{{ old('site_name', $site->name) }}" required maxlength="80"
-                                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
-                            @error('site_name')
-                                <span class="mt-1 block text-xs text-danger-fg">{{ $message }}</span>
-                            @enderror
-                        </label>
-                        <x-button variant="primary" size="sm" icon="lucide:save" class="sm:mb-0.5">Save site name</x-button>
-                    </form>
-                </x-card>
-
-                @php
-                    $teamChoices = auth()->user()->teams()->orderBy('name')->get()->filter(fn($t) => $t->membership->role->canChangeSites());
-                @endphp
-                <x-card id="team" class="scroll-mt-6" title="Team"
-                    subtitle="Everyone in the team can see this site. Developers and above can deploy and change it.">
-                    @can('delete', $site)
-                        <form method="POST" action="{{ route('sites.team.update', $site->slug) }}" data-site-team-form
-                            class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <details class="mt-4 rounded-xl border border-line bg-subtle">
+                        <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-fg">Change runtime</summary>
+                        <form method="POST" action="{{ route('sites.runtime', $site->slug) }}" class="border-t border-line p-4 space-y-4">
                             @csrf
-                            @method('PATCH')
-                            <label class="block flex-1">
-                                <span class="block text-xs font-medium text-fg-muted mb-1">Owned by</span>
-                                <select name="team_id" class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
-                                    <option value="" @selected(!$site->team_id)>{{ $site->user?->name ?? 'Creator' }} (personal)</option>
-                                    @foreach ($teamChoices as $choice)
-                                        <option value="{{ $choice->id }}" @selected($site->team_id === $choice->id)>{{ $choice->name }}</option>
+                            <label class="block">
+                                <span class="block text-xs font-medium text-fg-muted mb-1">PHP version</span>
+                                <select name="php_version"
+                                    class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                                    @foreach ($phpVersions as $version)
+                                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}@if (in_array($version, config('lifna.legacy_php_versions', []), true))
+                                                (not offered for new sites)
+                                            @endif
+                                        </option>
                                     @endforeach
-                                    @if ($site->team && !$teamChoices->contains('id', $site->team_id))
-                                        <option value="{{ $site->team_id }}" selected>{{ $site->team->name }}</option>
-                                    @endif
                                 </select>
+                                @if (in_array($site->php_version, config('lifna.legacy_php_versions', []), true))
+                                    <span class="mt-1 block text-xs text-fg-muted">PHP {{ $site->php_version }} keeps working on this site. Once you switch
+                                        to a newer version you can't switch back.</span>
+                                @endif
                             </label>
-                            <x-button variant="primary" size="sm" icon="lucide:arrow-right-left" class="sm:mb-0.5">Move site</x-button>
+                            <label class="flex items-start gap-2 text-sm text-fg-muted cursor-pointer">
+                                <input type="checkbox" name="confirm_runtime_change" value="1"
+                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                                <span>Restart every provisioned environment on this site</span>
+                            </label>
+                            <x-button variant="primary" size="sm">Save site runtime</x-button>
                         </form>
-                        @if ($teamChoices->isEmpty())
-                            <p class="mt-3 text-xs text-fg-muted">You're not in a team yet. <a href="{{ route('teams.create') }}"
-                                    class="font-medium text-accent-fg hover:text-accent-fg">Create a team</a> to share this site.</p>
-                        @endif
-                    @else
-                        <p class="text-sm text-fg-muted">{{ $site->team?->name ?? 'Personal' }}</p>
-                    @endcan
+                    </details>
                 </x-card>
-            </section>
+                <x-card id="add-ons" class="scroll-mt-6" title="Add-ons"
+                    subtitle="Site-wide services are applied by restarting provisioned environments.">
+                    <form method="POST" action="{{ route('sites.addons', $site->slug) }}" class="space-y-4">
+                        @csrf
+                        <input type="hidden" name="redis_enabled" value="0">
+                        <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
+                            <input type="checkbox" name="redis_enabled" value="1" @checked(old('redis_enabled', $site->redis_enabled))
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                            <span class="min-w-0">
+                                <span class="block font-medium text-fg">Redis cache <span class="ml-1 text-xs text-success-fg">free</span></span>
+                                <span class="block text-xs text-fg-muted mt-0.5">Page and entity cache for faster Drupal responses.</span>
+                            </span>
+                        </label>
+                        @php
+                            $meilisearchLocked = $site->isFree() && !$site->meilisearch_enabled;
+                            $meilisearchPrice = '£' . number_format(config('lifna.meilisearch.price_pence') / 100, 2) . '/mo';
+                        @endphp
+                        <input type="hidden" name="meilisearch_enabled" value="0">
+                        <label @class([
+                            'flex items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm',
+                            'cursor-pointer' => !$meilisearchLocked,
+                            'cursor-not-allowed opacity-75' => $meilisearchLocked,
+                        ]) data-addon="meilisearch">
+                            <input type="checkbox" name="meilisearch_enabled" value="1" @checked(old('meilisearch_enabled', $site->meilisearch_enabled)) @disabled($meilisearchLocked)
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                            <span class="min-w-0">
+                                <span class="block font-medium text-fg">Meilisearch <span
+                                        class="ml-1 text-xs text-accent-fg">{{ $meilisearchPrice }}</span></span>
+                                <span class="block text-xs text-fg-muted mt-0.5">Fast, typo-tolerant site search. Each environment gets its own private
+                                    search engine ({{ config('lifna.meilisearch.memory') }} memory) with <code>MEILISEARCH_URL</code> and
+                                    <code>MEILISEARCH_API_KEY</code> set. Use it with the
+                                    <a href="{{ route('docs.setting-up-a-site') }}#use-meilisearch"
+                                        class="font-medium text-accent-fg hover:text-accent-fg">Meilisearch Drupal module</a>.
+                                    Turning it off deletes the search indexes.</span>
+                                @if ($meilisearchLocked)
+                                    <span class="block text-xs text-warning-fg mt-1">Available on paid plans. Activate a plan to turn it on.</span>
+                                @endif
+                            </span>
+                        </label>
+                        @error('meilisearch_enabled')
+                            <p class="text-xs text-danger-fg">{{ $message }}</p>
+                        @enderror
+                        @php
+                            $rabbitmqLocked = $site->isFree() && !$site->rabbitmq_enabled;
+                            $rabbitmqPrice = '£' . number_format(config('lifna.rabbitmq.price_pence') / 100, 2) . '/mo';
+                        @endphp
+                        <input type="hidden" name="rabbitmq_enabled" value="0">
+                        <label @class([
+                            'flex items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm',
+                            'cursor-pointer' => !$rabbitmqLocked,
+                            'cursor-not-allowed opacity-75' => $rabbitmqLocked,
+                        ]) data-addon="rabbitmq">
+                            <input type="checkbox" name="rabbitmq_enabled" value="1" @checked(old('rabbitmq_enabled', $site->rabbitmq_enabled)) @disabled($rabbitmqLocked)
+                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                            <span class="min-w-0">
+                                <span class="block font-medium text-fg">RabbitMQ <span
+                                        class="ml-1 text-xs text-accent-fg">{{ $rabbitmqPrice }}</span></span>
+                                <span class="block text-xs text-fg-muted mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets
+                                    its
+                                    own private broker ({{ config('lifna.rabbitmq.memory') }} memory) with <code>RABBITMQ_URL</code> and the
+                                    <code>RABBITMQ_*</code> connection variables set. Use it with the
+                                    <a href="{{ route('docs.setting-up-a-site') }}#use-rabbitmq"
+                                        class="font-medium text-accent-fg hover:text-accent-fg">Bunny Drupal module</a>.
+                                    Turning it off deletes any queued messages.</span>
+                                @if ($rabbitmqLocked)
+                                    <span class="block text-xs text-warning-fg mt-1">Available on paid plans. Activate a plan to turn it on.</span>
+                                @endif
+                            </span>
+                        </label>
+                        @error('rabbitmq_enabled')
+                            <p class="text-xs text-danger-fg">{{ $message }}</p>
+                        @enderror
+                        <x-button variant="primary" size="sm">Save add-ons</x-button>
+                    </form>
+                    <p class="mt-3 text-xs text-fg-muted">Extra storage and higher plan limits are on the <a
+                            href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-accent-fg hover:text-accent-fg">Usage page</a>.
+                    </p>
+                </x-card>
+                @include('sites._monitoring_cards')
+        </div>
+        <div data-settings-panel="build" @class(['space-y-4', 'hidden' => $activeTab !== 'build'])>
+                <x-card id="build-commands" class="scroll-mt-6" title="Site-wide build steps"
+                    subtitle="Build steps shared by every environment of a type, such as compiling theme assets. They run after each environment's own build commands.">
+                    <div class="space-y-4">
+                        @if ($site->productionEnvironment)
+                            <a href="{{ route('environments.commands', [$site->slug, $site->productionEnvironment->slug]) }}"
+                                class="flex items-center gap-2 rounded-lg border border-accent-line bg-accent-soft px-3 py-2 text-sm text-accent-fg hover:bg-accent-soft">
+                                <iconify-icon icon="lucide:square-code" class="text-base text-accent-fg"></iconify-icon>
+                                <span>Composer, deploy and Drush commands are set per environment. <span class="font-semibold">Edit
+                                        {{ $site->productionEnvironment->name }}'s
+                                        build and deploy commands</span></span>
+                            </a>
+                        @endif
+                        <form method="POST" action="{{ route('sites.build-steps.update', $site->slug) }}" data-command-form>
+                            @csrf
+                            @method('PUT')
+                            <div data-command-tabs class="space-y-4">
+                                <div role="tablist" aria-label="Environment type"
+                                    class="inline-flex rounded-lg border border-line bg-subtle p-0.5 text-sm font-semibold">
+                                    @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
+                                        <button type="button" role="tab" id="build-steps-tab-{{ $type }}"
+                                            aria-controls="build-steps-panel-{{ $type }}" data-command-tab="{{ $type }}"
+                                            aria-selected="{{ $type === $buildStepTab ? 'true' : 'false' }}"
+                                            class="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-accent/30 aria-selected:bg-surface aria-selected:text-accent-fg aria-selected:shadow-sm">
+                                            {{ $label }}
+                                            <span data-command-tab-count="{{ $type }}"
+                                                class="{{ $buildStepCounts[$type] === 0 ? 'hidden' : '' }} rounded-full bg-accent-soft px-1.5 text-xs font-semibold text-accent-fg">{{ $buildStepCounts[$type] }}</span>
+                                        </button>
+                                    @endforeach
+                                </div>
 
-            <section class="space-y-4" aria-labelledby="settings-group-domains">
-                <h2 id="settings-group-domains" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Email</h2>
+                                @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
+                                    <div role="tabpanel" id="build-steps-panel-{{ $type }}" aria-labelledby="build-steps-tab-{{ $type }}"
+                                        data-command-panel="{{ $type }}" @class(['hidden' => $type !== $buildStepTab])>
+                                        <span id="build_steps_{{ $type }}-label" class="sr-only">{{ $label }} build steps</span>
+                                        @php
+                                            $inheriting =
+                                                $type !== 'production' && (bool) old("build_steps_inherit.{$type}", $site->inheritsProductionBuildSteps($type));
+                                        @endphp
+                                        @if ($type !== 'production')
+                                            <input type="hidden" name="build_steps_inherit[{{ $type }}]" value="0">
+                                            <label
+                                                class="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
+                                                <input type="checkbox" name="build_steps_inherit[{{ $type }}]" value="1"
+                                                    data-command-inherit="{{ $type }}" @checked($inheriting)
+                                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                                                <span>
+                                                    <span class="block font-medium text-fg">Use the Production build steps</span>
+                                                    <span class="block text-fg-muted">{{ $label }} environments run the same site-wide steps as
+                                                        Production. Untick to give them their own.</span>
+                                                </span>
+                                            </label>
+                                            <div data-command-inherited="{{ $type }}" @class([
+                                                'flex items-center gap-2 rounded-xl border border-dashed border-line-control px-4 py-6 text-sm text-fg-muted',
+                                                'hidden' => !$inheriting,
+                                            ])>
+                                                <iconify-icon icon="lucide:link" class="text-base text-accent-fg"></iconify-icon>
+                                                <span>Following Production. Edit the steps on the
+                                                    <button type="button" data-command-tab-link="production"
+                                                        class="font-medium text-accent-fg hover:text-accent-fg">Production tab</button>.</span>
+                                            </div>
+                                        @endif
+                                        <div data-command-own="{{ $type }}" @class(['hidden' => $inheriting])>
+                                            @include('environments.partials.command-editor', [
+                                                'name' => 'build_steps_' . $type,
+                                                'field' => "build_steps[{$type}]",
+                                                'value' => old("build_steps.{$type}", $site->ownBuildStepsFor($type)),
+                                                'default' => '',
+                                                'readonly' => false,
+                                            ])
+                                            <x-field-error :messages="$errors->get('build_steps.' . $type)" class="mt-2" />
+                                            <p id="build_steps_{{ $type }}-hint" class="mt-3 flex items-start gap-2 text-xs text-fg-muted">
+                                                <iconify-icon icon="lucide:hammer" class="mt-px text-sm text-fg-subtle"></iconify-icon>
+                                                <span>Runs after the build commands of every {{ Str::lower($label) }} environment, one line at a time from the
+                                                    project root. Lines starting with <code class="rounded bg-subtle px-1 font-mono">#</code> are comments.
+                                                    Leave it empty to add nothing.</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
 
-
+                            <div data-command-unsaved role="status" aria-live="polite"
+                                class="fixed bottom-6 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-4 rounded-xl bg-slate-900 py-2.5 pl-4 pr-2.5 text-sm text-white shadow-xl shadow-slate-900/30">
+                                <span class="flex items-center gap-2">
+                                    <iconify-icon icon="lucide:circle-alert" class="text-lg text-warning"></iconify-icon>
+                                    <span data-command-unsaved-count>1 unsaved change</span>
+                                </span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" data-command-reset
+                                        class="rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 transition-colors hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                                        Reset
+                                    </button>
+                                    <x-button size="sm" class="!px-4 !text-sm">Save build steps</x-button>
+                                </span>
+                            </div>
+                        </form>
+                    </div>
+                </x-card>
+        </div>
+        <div data-settings-panel="email" @class(['space-y-4', 'hidden' => $activeTab !== 'email'])>
                 <x-card id="email" class="scroll-mt-6" title="Outgoing email"
                     subtitle="Password resets, contact forms and any other email your Drupal site sends.">
                     <x-slot:actions>
@@ -628,263 +725,8 @@
                         });
                     </script>
                 </x-card>
-            </section>
-
-            <section class="space-y-4" aria-labelledby="settings-group-runtime">
-                <h2 id="settings-group-runtime" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Build and runtime</h2>
-
-                <x-card id="runtime" class="scroll-mt-6" title="Runtime and database"
-                    subtitle="Site-wide stack used by every environment. Changing PHP restarts provisioned environments.">
-                    <dl class="divide-y divide-line rounded-xl border border-line text-sm">
-                        <div class="flex items-center justify-between gap-4 px-4 py-3">
-                            <dt class="text-fg-muted">PHP</dt>
-                            <dd><x-badge tone="purple">PHP {{ $site->php_version }}</x-badge></dd>
-                        </div>
-                        <div id="database" class="flex items-center justify-between gap-4 px-4 py-3">
-                            <dt class="text-fg-muted">Database</dt>
-                            <dd class="text-right">
-                                <x-badge tone="success">MariaDB</x-badge>
-                                <span class="mt-1 block text-xs text-fg-muted">Managed by Lifna, with isolated credentials per environment.</span>
-                            </dd>
-                        </div>
-                    </dl>
-
-                    <details class="mt-4 rounded-xl border border-line bg-subtle">
-                        <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-fg">Change runtime</summary>
-                        <form method="POST" action="{{ route('sites.runtime', $site->slug) }}" class="border-t border-line p-4 space-y-4">
-                            @csrf
-                            <label class="block">
-                                <span class="block text-xs font-medium text-fg-muted mb-1">PHP version</span>
-                                <select name="php_version"
-                                    class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
-                                    @foreach ($phpVersions as $version)
-                                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>PHP {{ $version }}@if (in_array($version, config('lifna.legacy_php_versions', []), true))
-                                                (not offered for new sites)
-                                            @endif
-                                        </option>
-                                    @endforeach
-                                </select>
-                                @if (in_array($site->php_version, config('lifna.legacy_php_versions', []), true))
-                                    <span class="mt-1 block text-xs text-fg-muted">PHP {{ $site->php_version }} keeps working on this site. Once you switch
-                                        to a newer version you can't switch back.</span>
-                                @endif
-                            </label>
-                            <label class="flex items-start gap-2 text-sm text-fg-muted cursor-pointer">
-                                <input type="checkbox" name="confirm_runtime_change" value="1"
-                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
-                                <span>Restart every provisioned environment on this site</span>
-                            </label>
-                            <x-button variant="primary" size="sm">Save site runtime</x-button>
-                        </form>
-                    </details>
-                </x-card>
-
-                <div id="variables" class="scroll-mt-6 space-y-3">
-                    @include('env-vars.partials.editor', ['env' => null] + $projectVars)
-                    @if ($projectVars['environments'] !== [])
-                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm shadow-sm"
-                            data-env-var-overrides>
-                            <span class="flex items-center gap-2 text-fg-muted">
-                                <iconify-icon icon="lucide:git-branch" class="text-base text-fg-subtle"></iconify-icon>
-                                Override per environment:
-                            </span>
-                            @foreach ($projectVars['environments'] as $scope)
-                                <a href="{{ $scope['url'] }}"
-                                    class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-accent-fg hover:bg-accent-soft hover:text-accent-fg">
-                                    {{ $scope['label'] }}
-                                    <span class="rounded-full bg-subtle px-1.5 py-0.5 text-[11px] leading-none text-fg-muted">{{ $scope['count'] }}</span>
-                                </a>
-                            @endforeach
-                        </div>
-                    @endif
-                </div>
-
-                <x-card id="build-commands" class="scroll-mt-6" title="Site-wide build steps"
-                    subtitle="Build steps shared by every environment of a type, such as compiling theme assets. They run after each environment's own build commands.">
-                    <div class="space-y-4">
-                        @if ($site->productionEnvironment)
-                            <a href="{{ route('environments.commands', [$site->slug, $site->productionEnvironment->slug]) }}"
-                                class="flex items-center gap-2 rounded-lg border border-accent-line bg-accent-soft px-3 py-2 text-sm text-accent-fg hover:bg-accent-soft">
-                                <iconify-icon icon="lucide:square-code" class="text-base text-accent-fg"></iconify-icon>
-                                <span>Composer, deploy and Drush commands are set per environment. <span class="font-semibold">Edit
-                                        {{ $site->productionEnvironment->name }}'s
-                                        build and deploy commands</span></span>
-                            </a>
-                        @endif
-                        <form method="POST" action="{{ route('sites.build-steps.update', $site->slug) }}" data-command-form>
-                            @csrf
-                            @method('PUT')
-                            <div data-command-tabs class="space-y-4">
-                                <div role="tablist" aria-label="Environment type"
-                                    class="inline-flex rounded-lg border border-line bg-subtle p-0.5 text-sm font-semibold">
-                                    @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
-                                        <button type="button" role="tab" id="build-steps-tab-{{ $type }}"
-                                            aria-controls="build-steps-panel-{{ $type }}" data-command-tab="{{ $type }}"
-                                            aria-selected="{{ $type === $buildStepTab ? 'true' : 'false' }}"
-                                            class="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-accent/30 aria-selected:bg-surface aria-selected:text-accent-fg aria-selected:shadow-sm">
-                                            {{ $label }}
-                                            <span data-command-tab-count="{{ $type }}"
-                                                class="{{ $buildStepCounts[$type] === 0 ? 'hidden' : '' }} rounded-full bg-accent-soft px-1.5 text-xs font-semibold text-accent-fg">{{ $buildStepCounts[$type] }}</span>
-                                        </button>
-                                    @endforeach
-                                </div>
-
-                                @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
-                                    <div role="tabpanel" id="build-steps-panel-{{ $type }}" aria-labelledby="build-steps-tab-{{ $type }}"
-                                        data-command-panel="{{ $type }}" @class(['hidden' => $type !== $buildStepTab])>
-                                        <span id="build_steps_{{ $type }}-label" class="sr-only">{{ $label }} build steps</span>
-                                        @php
-                                            $inheriting =
-                                                $type !== 'production' && (bool) old("build_steps_inherit.{$type}", $site->inheritsProductionBuildSteps($type));
-                                        @endphp
-                                        @if ($type !== 'production')
-                                            <input type="hidden" name="build_steps_inherit[{{ $type }}]" value="0">
-                                            <label
-                                                class="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
-                                                <input type="checkbox" name="build_steps_inherit[{{ $type }}]" value="1"
-                                                    data-command-inherit="{{ $type }}" @checked($inheriting)
-                                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
-                                                <span>
-                                                    <span class="block font-medium text-fg">Use the Production build steps</span>
-                                                    <span class="block text-fg-muted">{{ $label }} environments run the same site-wide steps as
-                                                        Production. Untick to give them their own.</span>
-                                                </span>
-                                            </label>
-                                            <div data-command-inherited="{{ $type }}" @class([
-                                                'flex items-center gap-2 rounded-xl border border-dashed border-line-control px-4 py-6 text-sm text-fg-muted',
-                                                'hidden' => !$inheriting,
-                                            ])>
-                                                <iconify-icon icon="lucide:link" class="text-base text-accent-fg"></iconify-icon>
-                                                <span>Following Production. Edit the steps on the
-                                                    <button type="button" data-command-tab-link="production"
-                                                        class="font-medium text-accent-fg hover:text-accent-fg">Production tab</button>.</span>
-                                            </div>
-                                        @endif
-                                        <div data-command-own="{{ $type }}" @class(['hidden' => $inheriting])>
-                                            @include('environments.partials.command-editor', [
-                                                'name' => 'build_steps_' . $type,
-                                                'field' => "build_steps[{$type}]",
-                                                'value' => old("build_steps.{$type}", $site->ownBuildStepsFor($type)),
-                                                'default' => '',
-                                                'readonly' => false,
-                                            ])
-                                            <x-field-error :messages="$errors->get('build_steps.' . $type)" class="mt-2" />
-                                            <p id="build_steps_{{ $type }}-hint" class="mt-3 flex items-start gap-2 text-xs text-fg-muted">
-                                                <iconify-icon icon="lucide:hammer" class="mt-px text-sm text-fg-subtle"></iconify-icon>
-                                                <span>Runs after the build commands of every {{ Str::lower($label) }} environment, one line at a time from the
-                                                    project root. Lines starting with <code class="rounded bg-subtle px-1 font-mono">#</code> are comments.
-                                                    Leave it empty to add nothing.</span>
-                                            </p>
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-
-                            <div data-command-unsaved role="status" aria-live="polite"
-                                class="fixed bottom-6 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-4 rounded-xl bg-slate-900 py-2.5 pl-4 pr-2.5 text-sm text-white shadow-xl shadow-slate-900/30">
-                                <span class="flex items-center gap-2">
-                                    <iconify-icon icon="lucide:circle-alert" class="text-lg text-warning"></iconify-icon>
-                                    <span data-command-unsaved-count>1 unsaved change</span>
-                                </span>
-                                <span class="flex items-center gap-2">
-                                    <button type="button" data-command-reset
-                                        class="rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 transition-colors hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-                                        Reset
-                                    </button>
-                                    <x-button size="sm" class="!px-4 !text-sm">Save build steps</x-button>
-                                </span>
-                            </div>
-                        </form>
-                    </div>
-                </x-card>
-                <x-card id="add-ons" class="scroll-mt-6" title="Add-ons"
-                    subtitle="Site-wide services are applied by restarting provisioned environments.">
-                    <form method="POST" action="{{ route('sites.addons', $site->slug) }}" class="space-y-4">
-                        @csrf
-                        <input type="hidden" name="redis_enabled" value="0">
-                        <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
-                            <input type="checkbox" name="redis_enabled" value="1" @checked(old('redis_enabled', $site->redis_enabled))
-                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
-                            <span class="min-w-0">
-                                <span class="block font-medium text-fg">Redis cache <span class="ml-1 text-xs text-success-fg">free</span></span>
-                                <span class="block text-xs text-fg-muted mt-0.5">Page and entity cache for faster Drupal responses.</span>
-                            </span>
-                        </label>
-                        @php
-                            $meilisearchLocked = $site->isFree() && !$site->meilisearch_enabled;
-                            $meilisearchPrice = '£' . number_format(config('lifna.meilisearch.price_pence') / 100, 2) . '/mo';
-                        @endphp
-                        <input type="hidden" name="meilisearch_enabled" value="0">
-                        <label @class([
-                            'flex items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm',
-                            'cursor-pointer' => !$meilisearchLocked,
-                            'cursor-not-allowed opacity-75' => $meilisearchLocked,
-                        ]) data-addon="meilisearch">
-                            <input type="checkbox" name="meilisearch_enabled" value="1" @checked(old('meilisearch_enabled', $site->meilisearch_enabled)) @disabled($meilisearchLocked)
-                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
-                            <span class="min-w-0">
-                                <span class="block font-medium text-fg">Meilisearch <span
-                                        class="ml-1 text-xs text-accent-fg">{{ $meilisearchPrice }}</span></span>
-                                <span class="block text-xs text-fg-muted mt-0.5">Fast, typo-tolerant site search. Each environment gets its own private
-                                    search engine ({{ config('lifna.meilisearch.memory') }} memory) with <code>MEILISEARCH_URL</code> and
-                                    <code>MEILISEARCH_API_KEY</code> set. Use it with the
-                                    <a href="{{ route('docs.setting-up-a-site') }}#use-meilisearch"
-                                        class="font-medium text-accent-fg hover:text-accent-fg">Meilisearch Drupal module</a>.
-                                    Turning it off deletes the search indexes.</span>
-                                @if ($meilisearchLocked)
-                                    <span class="block text-xs text-warning-fg mt-1">Available on paid plans. Activate a plan to turn it on.</span>
-                                @endif
-                            </span>
-                        </label>
-                        @error('meilisearch_enabled')
-                            <p class="text-xs text-danger-fg">{{ $message }}</p>
-                        @enderror
-                        @php
-                            $rabbitmqLocked = $site->isFree() && !$site->rabbitmq_enabled;
-                            $rabbitmqPrice = '£' . number_format(config('lifna.rabbitmq.price_pence') / 100, 2) . '/mo';
-                        @endphp
-                        <input type="hidden" name="rabbitmq_enabled" value="0">
-                        <label @class([
-                            'flex items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm',
-                            'cursor-pointer' => !$rabbitmqLocked,
-                            'cursor-not-allowed opacity-75' => $rabbitmqLocked,
-                        ]) data-addon="rabbitmq">
-                            <input type="checkbox" name="rabbitmq_enabled" value="1" @checked(old('rabbitmq_enabled', $site->rabbitmq_enabled)) @disabled($rabbitmqLocked)
-                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
-                            <span class="min-w-0">
-                                <span class="block font-medium text-fg">RabbitMQ <span
-                                        class="ml-1 text-xs text-accent-fg">{{ $rabbitmqPrice }}</span></span>
-                                <span class="block text-xs text-fg-muted mt-0.5">A message broker for Drupal queues and background jobs. Each environment gets
-                                    its
-                                    own private broker ({{ config('lifna.rabbitmq.memory') }} memory) with <code>RABBITMQ_URL</code> and the
-                                    <code>RABBITMQ_*</code> connection variables set. Use it with the
-                                    <a href="{{ route('docs.setting-up-a-site') }}#use-rabbitmq"
-                                        class="font-medium text-accent-fg hover:text-accent-fg">Bunny Drupal module</a>.
-                                    Turning it off deletes any queued messages.</span>
-                                @if ($rabbitmqLocked)
-                                    <span class="block text-xs text-warning-fg mt-1">Available on paid plans. Activate a plan to turn it on.</span>
-                                @endif
-                            </span>
-                        </label>
-                        @error('rabbitmq_enabled')
-                            <p class="text-xs text-danger-fg">{{ $message }}</p>
-                        @enderror
-                        <x-button variant="primary" size="sm">Save add-ons</x-button>
-                    </form>
-                    <p class="mt-3 text-xs text-fg-muted">Extra storage and higher plan limits are on the <a
-                            href="{{ route('sites.usage', $site->slug) }}#plan" class="font-medium text-accent-fg hover:text-accent-fg">Usage page</a>.
-                    </p>
-                </x-card>
-            </section>
-
-            <section class="space-y-4" aria-labelledby="settings-group-monitoring">
-                <h2 id="settings-group-monitoring" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Monitoring</h2>
-                @include('sites._monitoring_cards')
-            </section>
-
-            <section class="space-y-4" aria-labelledby="settings-group-security">
-                <h2 id="settings-group-security" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Security and access</h2>
-
+        </div>
+        <div data-settings-panel="access" @class(['space-y-4', 'hidden' => $activeTab !== 'access'])>
                 <x-card id="security-updates" class="scroll-mt-6" title="Security updates"
                     subtitle="Automatically detect, prepare and test Drupal security updates.">
                     <x-slot:actions>
@@ -905,7 +747,6 @@
                         <x-button variant="primary" size="sm" icon="lucide:save">Save security updates setting</x-button>
                     </form>
                 </x-card>
-
                 <x-card id="access" class="scroll-mt-6" title="Access and search visibility"
                     subtitle="Control crawler indexing and restrict who can view tenant sites.">
                     <x-slot:actions>
@@ -941,47 +782,87 @@
                         <x-button variant="primary" size="sm">Save access settings</x-button>
                     </form>
                 </x-card>
-            </section>
-
-            <section id="delete" class="scroll-mt-6 space-y-4" aria-labelledby="settings-group-delete">
-                <h2 id="settings-group-delete" class="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Delete</h2>
-                <x-card title="Delete this site" subtitle="Removes the site, its environments, containers and database. This cannot be undone." data-site-delete>
-                    <form method="POST" action="{{ route('sites.destroy', $site->slug) }}"
-                        onsubmit="return confirm('Delete this site? This immediately removes the container, volume, and database record. This cannot be undone.')">
-                        @csrf @method('DELETE')
-                        <x-button variant="danger" size="sm" icon="lucide:trash-2">Delete this site</x-button>
+        </div>
+        <div data-settings-panel="plan" @class(['space-y-4', 'hidden' => $activeTab !== 'plan'])>
+<section id="plan" class="scroll-mt-6" aria-label="Plan">
+                @include('sites.partials.plan', ['site' => $site, 'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site)])
+                </section>
+                <x-card id="site-details" class="scroll-mt-6" title="Site details"
+                    subtitle="Change the display name shown in Lifna. The site URL stays the same.">
+                    <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        @csrf
+                        @method('PATCH')
+                        <label class="block flex-1">
+                            <span class="block text-xs font-medium text-fg-muted mb-1">Site name</span>
+                            <input type="text" name="site_name" value="{{ old('site_name', $site->name) }}" required maxlength="80"
+                                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                            @error('site_name')
+                                <span class="mt-1 block text-xs text-danger-fg">{{ $message }}</span>
+                            @enderror
+                        </label>
+                        <x-button variant="primary" size="sm" icon="lucide:save" class="sm:mb-0.5">Save site name</x-button>
                     </form>
                 </x-card>
-            </section>
+
+                @php
+                    $teamChoices = auth()->user()->teams()->orderBy('name')->get()->filter(fn($t) => $t->membership->role->canChangeSites());
+                @endphp
+                <x-card id="team" class="scroll-mt-6" title="Team"
+                    subtitle="Everyone in the team can see this site. Developers and above can deploy and change it.">
+                    @can('delete', $site)
+                        <form method="POST" action="{{ route('sites.team.update', $site->slug) }}" data-site-team-form
+                            class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                            @csrf
+                            @method('PATCH')
+                            <label class="block flex-1">
+                                <span class="block text-xs font-medium text-fg-muted mb-1">Owned by</span>
+                                <select name="team_id" class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                                    <option value="" @selected(!$site->team_id)>{{ $site->user?->name ?? 'Creator' }} (personal)</option>
+                                    @foreach ($teamChoices as $choice)
+                                        <option value="{{ $choice->id }}" @selected($site->team_id === $choice->id)>{{ $choice->name }}</option>
+                                    @endforeach
+                                    @if ($site->team && !$teamChoices->contains('id', $site->team_id))
+                                        <option value="{{ $site->team_id }}" selected>{{ $site->team->name }}</option>
+                                    @endif
+                                </select>
+                            </label>
+                            <x-button variant="primary" size="sm" icon="lucide:arrow-right-left" class="sm:mb-0.5">Move site</x-button>
+                        </form>
+                        @if ($teamChoices->isEmpty())
+                            <p class="mt-3 text-xs text-fg-muted">You're not in a team yet. <a href="{{ route('teams.create') }}"
+                                    class="font-medium text-accent-fg hover:text-accent-fg">Create a team</a> to share this site.</p>
+                        @endif
+                    @else
+                        <p class="text-sm text-fg-muted">{{ $site->team?->name ?? 'Personal' }}</p>
+                    @endcan
+                </x-card>
+        </div>
+        <div data-settings-panel="export" @class(['space-y-4', 'hidden' => $activeTab !== 'export'])>
+                <x-lifna::card id="export" class="scroll-mt-6" title="Export a copy" :level="2" subtitle="Download the database and files, for local development or to keep your own copy.">
+                    <x-lifna::button variant="secondary" icon="lucide:download" :href="route('exports.create', $site->slug)">Export the site</x-lifna::button>
+                </x-lifna::card>
+                <x-lifna::card id="delete" class="scroll-mt-6" title="Delete this site" :level="2" tone="danger" subtitle="Removes the site, its environments, containers and database. This cannot be undone." data-site-delete>
+                    <x-lifna::button variant="danger" icon="lucide:trash-2" type="button" onclick="openConfirmModal('delete-site-{{ $site->slug }}')">Delete this site</x-lifna::button>
+                    <x-confirm-modal :id="'delete-site-' . $site->slug" :title="'Delete ' . $site->name . '?'"
+                        message="This immediately removes the containers, volumes and database. This cannot be undone." confirmLabel="Delete this site"
+                        :action="route('sites.destroy', $site->slug)" method="DELETE" />
+                </x-lifna::card>
         </div>
     </div>
 
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const links = document.querySelectorAll('[data-settings-nav-link]');
-            const activeClasses = ['bg-surface', 'text-accent-fg', 'font-semibold', 'shadow-sm'];
-            const setActive = (id) => {
-                links.forEach((link) => {
-                    const active = link.dataset.settingsNavLink === id;
-                    activeClasses.forEach((cls) => link.classList.toggle(cls, active));
-                    link.toggleAttribute('aria-current', active);
-                });
-            };
-            const sections = [...new Set([...links].map((link) => link.dataset.settingsNavLink))]
-                .map((id) => document.getElementById(id))
-                .filter(Boolean);
-            const observer = new IntersectionObserver((entries) => {
-                const visible = entries.filter((entry) => entry.isIntersecting)
-                    .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-                if (visible.length) {
-                    setActive(visible[0].target.id);
-                }
-            }, {
-                rootMargin: '0px 0px -60% 0px'
-            });
-            sections.forEach((section) => observer.observe(section));
-            setActive(location.hash.slice(1) || sections[0]?.id);
-        });
+        (() => {
+            // A link to #section on another tab opens that tab, so older bookmarks and links keep working.
+            const tabs = @json($sectionTabs);
+            const id = location.hash.slice(1);
+            const target = id ? document.getElementById(id) : null;
+            const panel = target?.closest('[data-settings-panel]');
+            if (panel && panel.classList.contains('hidden') && tabs[id]) {
+                const url = new URL(location.href);
+                url.searchParams.set('tab', tabs[id]);
+                location.replace(url.toString());
+            }
+        })();
     </script>
 
     @if ($site->isFree())
