@@ -36,7 +36,7 @@ Do not import a production database dump into a preview.
 
    It creates the account, already verified, prints a random password once, and gives it the admin role. Sign in at `/login` with that address and password, then change the password under Account. If the account already exists the command only adds the admin role and leaves the password alone. To sign up the usual way instead, use `/register` (the link arrives by email, or in the log with `MAIL_MAILER=log`) and run the command without `--create`.
 
-lifna-ui: Composer and npm both pin `v0.2.1`. The build script installs and builds it; there is nothing to do by hand.
+lifna-ui: Composer and npm both pin `v0.3.0`. The build script installs and builds it; there is nothing to do by hand.
 
 ## Two ways to test
 
