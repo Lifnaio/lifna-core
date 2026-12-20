@@ -7,7 +7,8 @@
         ],
         [
             'title' => 'Choose where it runs',
-            'body' => 'On the same form, pick shared hosting or a server of your own, and the PHP version your site needs. Ask Lifna if you need to move it later.',
+            'body' =>
+                'On the same form, pick shared hosting or a server of your own, and the PHP version your site needs. Ask Lifna if you need to move it later.',
             'action' => ['Read the setup guide', route('docs.setting-up-a-site')],
         ],
         [
@@ -18,7 +19,8 @@
         ],
         [
             'title' => 'Check it on its Lifna address',
-            'body' => 'Every site gets a Lifna address as soon as it is created. Look the site over there for as long as you need. No visitor sees it and your domain is untouched.',
+            'body' =>
+                'Every site gets a Lifna address as soon as it is created. Look the site over there for as long as you need. No visitor sees it and your domain is untouched.',
         ],
         [
             'title' => 'Connect your domain when you are ready',
@@ -27,7 +29,8 @@
     ];
 @endphp
 <x-app-layout title="Move a site to Lifna">
-    <x-page-header title="Move a site to Lifna" subtitle="Five steps, at your own pace. Your current site keeps running throughout." icon="lucide:arrow-right-left" :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'Move a site']]">
+    <x-page-header title="Move a site to Lifna" subtitle="Five steps, at your own pace. Your current site keeps running throughout." icon="lucide:arrow-right-left"
+        :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'Move a site']]">
         <x-slot:actions>
             <x-button icon="lucide:github" :href="route('sites.create', ['starter' => 'github'])">Connect a repository</x-button>
         </x-slot:actions>
@@ -46,7 +49,8 @@
                         <h2 class="text-sm font-semibold text-fg"><span class="sr-only">Step {{ $loop->iteration }}: </span>{{ $step['title'] }}</h2>
                         <p class="mt-1 text-sm text-fg-muted">{{ $step['body'] }}</p>
                         @isset($step['code'])
-                            <pre class="mt-3 overflow-x-auto rounded-control border border-line bg-subtle px-3 py-2 font-mono text-xs text-fg" tabindex="0" role="region" aria-label="Command"><code>{{ $step['code'] }}</code></pre>
+                            <pre class="mt-3 overflow-x-auto rounded-control border border-line bg-subtle px-3 py-2 font-mono text-xs text-fg" tabindex="0" role="region"
+                                aria-label="Command"><code>{{ $step['code'] }}</code></pre>
                         @endisset
                         @isset($step['action'])
                             <x-button variant="secondary" size="sm" class="mt-3" :href="$step['action'][1]">{{ $step['action'][0] }}</x-button>
