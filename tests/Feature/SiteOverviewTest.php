@@ -214,7 +214,7 @@ test('github site overview configures missing push webhook for existing sites', 
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
         ->assertSee('develop');
 
@@ -458,7 +458,7 @@ test('site overview renders environments as a parent tree', function (): void {
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
         ->assertSee('Environment tree')
         ->assertSee('Production is the root')
@@ -497,7 +497,7 @@ test('site overview shows temporary pilot update environments without consuming 
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
         ->assertSee('Environment tree')
         ->assertSee('0/5 test slots')
@@ -542,7 +542,7 @@ test('github site overview renders inactive branches from github', function (): 
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
         ->assertSeeInOrder(['PROD', 'main', 'Inactive', 'develop', 'Inactive', 'feature/search'])
         ->assertSee('develop')
@@ -591,7 +591,7 @@ test('github site overview can read branches from the connected user token', fun
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
         ->assertSee('develop')
         ->assertSee('feature/search')

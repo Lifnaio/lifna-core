@@ -268,6 +268,9 @@
                                 @else
                                     <x-badge tone="info">Test</x-badge>
                                 @endif
+                                @if ($environment->pendingDeployments->isNotEmpty())
+                                    <x-badge tone="purple" icon="lucide:rocket" data-env-deploy-ready>Deploy ready</x-badge>
+                                @endif
                                 <span class="ml-auto text-xs text-fg-muted">{{ ucfirst(str_replace('_', ' ', $environment->status)) }}</span>
                             </li>
                         @endforeach
