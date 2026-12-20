@@ -111,6 +111,8 @@
         </x-slot:actions>
     </x-page-header>
 
+    <x-lifna::health-summary class="mb-6" title="Site status" :items="app(\App\Services\SiteStatusSummary::class)->for($site)" attentionLabel=":count need attention" data-site-status />
+
     {{-- "What's next?" panel for first-time / unconfigured sites --}}
     @if ($deployCount === 0 && $site->status === 'active' && !$prodEnv?->drupal_installed_at)
         <x-card padding="px-5 py-4" class="mb-5 border-accent-line bg-accent-soft">
