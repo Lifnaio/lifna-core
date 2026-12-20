@@ -43,7 +43,7 @@ test('the old project variables address redirects to site settings', function ()
 test('site settings edit project variables and link to each environment to override them', function (): void {
     [$user, $site] = envVarsSite();
 
-    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'vars' => 'site']))
         ->assertOk()
         ->assertSee('id="variables"', false)
         ->assertSee('Project variables')
@@ -57,7 +57,7 @@ test('site settings edit project variables and link to each environment to overr
 test('project scope flags which environments override a variable', function (): void {
     [$user, $site] = envVarsSite();
 
-    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'vars' => 'site']))
         ->assertOk()
         ->assertSee('Project variables')
         ->assertSee(e(json_encode(['SHARED_KEY' => ['main']])), false)
@@ -198,4 +198,14 @@ test('the settings variables table offers apply and discard for staged productio
         ->assertSee('Added, waiting for release')
         ->assertSee(route('environments.apply-pending-env-vars', [$site->slug, 'main']), false)
         ->assertSee(route('environments.discard-pending-env-vars', [$site->slug, 'main']), false);
+});
+
+test('site settings variables open on the production environment, like the environment picker elsewhere', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create();
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'name' => 'Production']);
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables']))
+        ->assertOk()
+        ->assertSee('<option value="main" selected', false);
 });

@@ -378,7 +378,12 @@ class SiteController extends Controller
         $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
         $this->allowCardCheckoutRedirect($site);
         $varScope = request()->string('vars')->toString();
-        $varsEnv = $varScope === '' || $varScope === 'site' ? null : $site->environments->firstWhere('slug', $varScope);
+        // Production first, as everywhere else the environment picker appears; "site" is the site-wide scope.
+        $varsEnv = match ($varScope) {
+            'site' => null,
+            '' => $site->environments->firstWhere('type', 'production'),
+            default => $site->environments->firstWhere('slug', $varScope),
+        };
         $varsEnv = $varsEnv instanceof Environment ? $varsEnv : null;
 
         return view('sites.settings', [

@@ -99,7 +99,7 @@
                     @php
                         $menuId = 'var-' . md5($row['key'] . $row['set_on']);
                         $note = $row['own'] ? $pendingNote($row['key']) : null;
-                        $sourceSlug = $row['set_on'] === 'Site-wide' ? null : $varsEnvironments->firstWhere('name', $row['set_on'])?->slug;
+                        $sourceSlug = $row['set_on'] === 'Site-wide' ? 'site' : $varsEnvironments->firstWhere('name', $row['set_on'])?->slug;
                         $sourceUrl = route('sites.settings', array_filter([$site->slug, 'tab' => 'variables', 'vars' => $sourceSlug]));
                     @endphp
                     <tr class="max-sm:relative" data-variable-row="{{ $row['key'] }}">
