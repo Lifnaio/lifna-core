@@ -243,7 +243,7 @@ await journey('Add and remove a custom domain', async () => {
     await go(page, `/sites/${slug}/domains`);
     await page.fill('input[name=custom_domain]', domain);
     await submit(page, 'button:has-text("Add domain")');
-    if ((await page.locator('main').innerText()).includes('add a payment method')) {
+    if ((await page.locator('#main').innerText()).includes('add a payment method')) {
         throw new Blocked('the account has no payment method, and the app asked for one as it should');
     }
     const row = page.locator(`[data-domain-row="${domain}"]`);
@@ -268,15 +268,15 @@ await journey('Add and remove a variable', async () => {
     await area().fill(`${key}=hello\n`);
     await save();
     await go(page, `/sites/${slug}/env-vars`);
-    assert((await page.locator('main').innerText()).includes(`${key}=`), 'the variable was not saved');
-    assert(!(await page.locator('main').innerText()).includes(`${key}=hello`), 'the value is shown without being revealed');
+    assert((await page.locator('#main').innerText()).includes(`${key}=`), 'the variable was not saved');
+    assert(!(await page.locator('#main').innerText()).includes(`${key}=hello`), 'the value is shown without being revealed');
     await page.click('button:has-text("Reveal and edit")');
     await page.waitForFunction((name) => document.querySelector('textarea[name=env_text]').value.includes(`${name}=hello`), key);
     const revealed = await area().inputValue();
     await area().fill(revealed.split('\n').filter((line) => !line.startsWith(`${key}=`)).join('\n'));
     await save();
     await go(page, `/sites/${slug}/env-vars`);
-    assert(!(await page.locator('main').innerText()).includes(`${key}=`), 'the variable was not removed');
+    assert(!(await page.locator('#main').innerText()).includes(`${key}=`), 'the variable was not removed');
 }, { needsWrites: true });
 
 await journey('Take a backup of the live site', async () => {
@@ -297,6 +297,9 @@ await journey('Create a new site from a starter', async () => {
     await Promise.all([page.waitForNavigation({ timeout: 90000 }), page.click('button:has-text("Create site")')]);
     assert(/^\/sites\/journey-/.test(new URL(page.url()).pathname), `landed on ${page.url()}`);
     assert(await page.locator('h1').count() === 1, 'no page heading on the new site');
+    await page.reload();
+    const overview = await page.locator('#main').innerText();
+    assert(!/provision(ing)? failed|setup failed|did not finish/i.test(overview), 'the site was created but setting it up failed');
 }, { needsWrites: true });
 
 await journey('Dedicated site names its server and the server page lists the site', async () => {
@@ -305,7 +308,11 @@ await journey('Dedicated site names its server and the server page lists the sit
     const hosting = page.locator('[data-site-hosting]');
     assert((await hosting.textContent()).toLowerCase().includes('dedicated'), 'hosting card does not say dedicated');
     await go(page, '/servers');
-    await Promise.all([page.waitForNavigation(), page.locator(`[data-server-row] a, a[href*="/servers/"]`).filter({ hasNot: page.locator('iconify-icon[icon="lucide:plus"]') }).and(page.locator('a:not([href$="/create"]):not([href*="/size"])')).first().click()]);
+    const serverLink = page.locator('a[href*="/servers/"]').and(page.locator('a:not([href$="/create"]):not([href*="/size"])')).first();
+    if (await serverLink.count() === 0) {
+        throw new Blocked('this install lists no servers (LIFNA_POD_ENABLED is off)');
+    }
+    await Promise.all([page.waitForNavigation(), serverLink.click()]);
     for (const part of ['data-server-health', 'data-server-capacity', 'data-server-sites']) {
         assert(await page.locator(`[${part}]`).count() === 1, `server page is missing ${part}`);
     }
@@ -331,9 +338,9 @@ await journey('Search opens from the keyboard, finds a page and closes on Escape
     await page.keyboard.press('Control+k');
     const palette = page.locator('dialog[data-lifna-command][open]');
     await palette.waitFor();
-    await page.keyboard.type('Servers');
+    await page.keyboard.type('Members');
     await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
-    assert(new URL(page.url()).pathname === '/servers', `search went to ${page.url()}`);
+    assert(new URL(page.url()).pathname === '/workspace/members', `search went to ${page.url()}`);
     await page.keyboard.press('Control+k');
     await palette.waitFor();
     await page.keyboard.press('Escape');

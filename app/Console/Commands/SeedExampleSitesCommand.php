@@ -99,6 +99,7 @@ class SeedExampleSitesCommand extends Command
         $server->forceFill([
             'name' => 'northgate-01', 'slug' => self::SERVER_SLUG, 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
             'user_id' => $user->id, 'public_ipv4' => '203.0.113.24', 'last_heartbeat_at' => $now, 'pod_version' => 'example',
+            'capacity' => ['memory_bytes' => 16 * 1024 ** 3, 'memory_used_bytes' => 10 * 1024 ** 3, 'disk_bytes' => 160 * 1024 ** 3, 'disk_used_bytes' => 69 * 1024 ** 3],
         ])->save();
 
         for ($i = 96; $i >= 0; $i--) {

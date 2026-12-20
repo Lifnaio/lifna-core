@@ -53,7 +53,7 @@ Real sites need a machine to run on. On Laravel Cloud that is a Pod.
 3. Point `*.<test domain>` at the machine's public IP. A site with more than one environment also needs `*.<site>.<test domain>`.
 4. Create a site from **New site**, or follow **Move a site here** for a repository site.
 
-`LIFNA_PROVISIONING_DRIVER=mock` is the alternative when no test machine is available. Site creation, deploys and backups then report success without running anything. It is useful for walking the journeys end to end, and it must never be set on an install customers use.
+`LIFNA_PROVISIONING_DRIVER=mock` with `LIFNA_POD_ENABLED=false` is the alternative when no test machine is available. (With Pods on and none enrolled, setup fails honestly with "Environment has no provisioned container".) Site creation, deploys and backups then report success without running anything. It is useful for walking the journeys end to end, and it must never be set on an install customers use.
 
 ## Browser journeys
 

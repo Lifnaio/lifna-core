@@ -26,9 +26,9 @@
             </div>
         </div>
 
-        <main class="flex-1 overflow-y-auto px-5 py-4">
+        <div class="flex-1 overflow-y-auto px-5 py-4">
             <pre id="lifna-action-log-text" class="bg-slate-950 text-slate-100 text-xs p-4 rounded-lg whitespace-pre-wrap min-h-[200px]"></pre>
-        </main>
+        </div>
 
         <footer class="flex items-center justify-between gap-2 px-5 py-3 border-t border-line bg-subtle">
             <div id="lifna-action-log-actions" class="flex items-center gap-2"></div>
