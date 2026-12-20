@@ -106,7 +106,7 @@ test('the sites list can be searched, filtered and sorted', function (): void {
     $apple = Site::factory()->for($user)->create(['name' => 'Apple Orchard', 'slug' => 'apple', 'status' => 'failed', 'hosting' => 'shared']);
     $mango = Site::factory()->for($user)->create(['name' => 'Mango Grove', 'slug' => 'mango', 'status' => 'active', 'hosting' => 'dedicated']);
     // The header switcher lists every site, so look for the cards themselves.
-    $card = fn (Site $site): string => 'id="site-card-'.$site->id.'"';
+    $card = fn (Site $site): string => 'id="site-card-' . $site->id . '"';
 
     $this->actingAs($user)->get(route('sites.index', ['q' => 'zeb']))
         ->assertOk()

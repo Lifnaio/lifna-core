@@ -129,11 +129,11 @@ class SeedExampleSitesCommand extends Command
     /** @param  array<string, mixed>  $extra */
     private function environment(Site $site, Carbon $now, string $slug, string $type, string $branch, array $extra = []): Environment
     {
-        $prefix = ['production' => '', 'development' => 'develop.', 'preview' => $slug.'.'][$type] ?? '';
+        $prefix = ['production' => '', 'development' => 'develop.', 'preview' => $slug . '.'][$type] ?? '';
         $environment = new Environment;
         $environment->forceFill($extra + [
             'site_id' => $site->id, 'name' => $slug, 'slug' => $slug, 'type' => $type, 'branch' => $branch, 'status' => 'active',
-            'is_primary' => $type === 'production', 'url' => 'https://'.$prefix.$site->slug.'.'.$site->siteDomain(),
+            'is_primary' => $type === 'production', 'url' => 'https://' . $prefix . $site->slug . '.' . $site->siteDomain(),
             'health_ok' => true, 'last_health_check_at' => $now->copy()->subMinutes(2), 'php_version' => $site->php_version,
             'deploy_mode' => $type === 'production' ? 'manual' : 'auto', 'drupal_installed_at' => $now->copy()->subDays(50),
             'last_deploy_at' => $now->copy()->subHours(5),
