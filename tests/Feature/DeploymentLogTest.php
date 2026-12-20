@@ -87,9 +87,9 @@ test('the deployments list can be narrowed to one environment', function (): voi
     $this->actingAs($user)->get(route('deployments.index', $site->slug))
         ->assertOk()
         ->assertSee('All environments')
-        ->assertViewHas('deployments', fn ($deployments) => $deployments->total() === 2);
+        ->assertViewHas('deployments', fn ($deployments): bool => $deployments->total() === 2);
 
     $this->actingAs($user)->get(route('deployments.index', [$site->slug, 'env' => 'develop']))
         ->assertOk()
-        ->assertViewHas('deployments', fn ($deployments) => $deployments->total() === 1 && $deployments->first()->branch === 'develop');
+        ->assertViewHas('deployments', fn ($deployments): bool => $deployments->total() === 1 && $deployments->first()->branch === 'develop');
 });
