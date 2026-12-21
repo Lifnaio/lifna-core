@@ -34,6 +34,10 @@ class DemoIsolation
             'lifna.pod.enabled' => true,
             'lifna.pod.auto_upgrade' => false,
             'lifna.docker.enabled' => false,
+            // Errors and performance are stored in Lifna's own database, and the example data includes both, so
+            // Monitoring shows populated pages. Nothing is sent anywhere.
+            'lifna.error_tracking.enabled' => true,
+            'lifna.performance.enabled' => true,
             // No live Git: GitHub sign-in and repository import are hidden; starter sites are used instead.
             'lifna.github.client_id' => null,
             'lifna.github.client_secret' => null,

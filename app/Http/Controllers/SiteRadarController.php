@@ -19,8 +19,6 @@ class SiteRadarController extends Controller
 
     public function show(Request $request, string $slug): View
     {
-        abort_unless($this->radar->enabled(), 404);
-
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('view', $site);
 

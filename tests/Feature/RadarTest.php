@@ -103,13 +103,26 @@ test('radar is only visible to people who can view the site', function (): void 
         ->assertForbidden();
 });
 
-test('radar is off when neither error tracking nor performance is enabled', function (): void {
+test('monitoring still opens, with health and logs, when error tracking and performance are off', function (): void {
     config()->set('lifna.error_tracking.enabled', false);
     config()->set('lifna.performance.enabled', false);
     [$user, $site] = radarSite();
 
-    $this->actingAs($user)->get(route('sites.radar', $site->slug))->assertNotFound();
-    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertDontSee(route('sites.radar', $site->slug), false);
+    $this->actingAs($user)->get(route('sites.radar', $site->slug))
+        ->assertOk()
+        ->assertSee('data-radar-off', false)
+        ->assertSee('Error tracking and performance are off')
+        ->assertSee('Health');
+    // The site sidebar keeps Monitoring, so the environment page's "Logs and errors" link never leads to a 404.
+    $this->actingAs($user)->get(route('sites.show', $site->slug))
+        ->assertSee('<span data-sidebar-label class="min-w-0 flex-1 truncate">Monitoring</span>', false);
+});
+
+test('monitoring keeps the chosen environment in the sidebar link', function (): void {
+    [$user, $site] = radarSite();
+
+    $this->actingAs($user)->get(route('sites.radar', [$site->slug, 'env' => 'main']))
+        ->assertSee('href="' . route('sites.radar', [$site->slug, 'env' => 'main']) . '"', false);
 });
 
 test('site sidebar links to radar with a badge for issues seen in the last day', function (): void {

@@ -65,7 +65,10 @@
             'showPerformance' => $performance !== null,
         ])
 
-        @if ($view === 'errors' && $trackErrors)
+        @if (!$trackErrors && $performance === null)
+            <x-lifna::empty-state :level="2" icon="lucide:activity" title="Error tracking and performance are off" data-radar-off
+                description="This install has not switched them on, so there are no errors or response times to show. Health checks still run every few minutes{{ $canUpdate ? ', and Logs shows the Drupal log of this environment' : '' }}." />
+        @elseif ($view === 'errors' && $trackErrors)
             <section aria-labelledby="errors-h" data-radar-issues>
                 <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="errors-h" class="text-sm font-semibold text-fg">Open errors on {{ $envLabel }}</h2>

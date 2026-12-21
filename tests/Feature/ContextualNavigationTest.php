@@ -36,14 +36,16 @@ test('the servers item appears once the workspace has dedicated hosting', functi
         ->assertSee('<span data-sidebar-label class="min-w-0 flex-1 truncate">Servers</span>', false);
 });
 
-test('pages outside a team or site, like the account page, show no sidebar or drawer toggle', function (): void {
+test('pages outside a site, like the account page, keep the team sidebar with nothing marked current', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
 
     $html = (string) $this->actingAs($user)->get(route('account.show'))->assertOk()->getContent();
 
-    expect($html)->not->toContain('data-workspace-nav')
+    expect($html)->toContain('data-workspace-nav')
         ->not->toContain('data-site-nav')
-        ->not->toContain('data-lifna-nav-toggle');
+        ->not->toMatch('/data-nav-item\s+aria-current="page"/')
+        ->toContain('id="account-menu-button"')
+        ->toContain('data-theme-toggle');
 });
 
 test('the site sidebar leads back to all sites and names the hosting', function (): void {
@@ -133,4 +135,23 @@ test('routine cron runs stay out of the overview activity but failed ones show',
     $recent = app(SiteOverview::class)->recent($site);
 
     expect($recent)->toHaveCount(1)->and($recent[0]['status'])->toBe('failed');
+});
+
+test('the sites list counts and orders sites by what their cards say needs a person', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $quiet = Site::factory()->for($user)->create(['name' => 'Quiet Shop', 'slug' => 'quiet', 'status' => 'active', 'created_at' => now()]);
+    $quietProd = Environment::factory()->for($quiet)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()]);
+    Deployment::create(['site_id' => $quiet->id, 'environment_id' => $quietProd->id, 'branch' => 'main', 'commit_hash' => 'a1', 'status' => 'success', 'trigger' => 'manual', 'steps' => []]);
+    // Older, and only the installer is outstanding: the card asks for it, so the count and the order must too.
+    $setup = Site::factory()->for($user)->create(['name' => 'Setup Pending', 'slug' => 'setup', 'status' => 'active', 'created_at' => now()->subDays(3)]);
+    Environment::factory()->for($setup)->create(['type' => 'production', 'slug' => 'main']);
+
+    $this->actingAs($user)->get(route('sites.index'))
+        ->assertOk()
+        ->assertSee('1 needs you')
+        ->assertSeeInOrder(['data-site-card="setup"', 'data-site-card="quiet"'], false);
+
+    $this->actingAs($user)->get(route('sites.index', ['show' => 'attention']))
+        ->assertSee('data-site-card="setup"', false)
+        ->assertDontSee('data-site-card="quiet"', false);
 });

@@ -27,6 +27,7 @@ use App\Services\LifnaManagedCron;
 use App\Services\LocalDocker;
 use App\Services\PodPlacementService;
 use App\Services\SiteBuildStepService;
+use App\Services\SiteCardSummary;
 use App\Services\SiteProvisioningService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
@@ -34,6 +35,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use RuntimeException;
@@ -75,7 +77,6 @@ class SiteController extends Controller
         ];
         $hasSites = (clone $sites)->exists();
         $total = (clone $sites)->count();
-        $needYou = (clone $sites)->where($this->needsYou(...))->count();
         $team = $isAdmin ? null : $currentTeam->for($user);
 
         if ($filters['q'] !== '') {
@@ -83,25 +84,30 @@ class SiteController extends Controller
             $sites->where(fn ($query) => $query->where('name', 'like', $term)->orWhere('slug', 'like', $term)->orWhere('custom_domain', 'like', $term));
         }
 
-        if ($filters['show'] === 'attention') {
-            $sites->where($this->needsYou(...));
-        } elseif ($filters['show'] === 'shared') {
+        if ($filters['show'] === 'shared') {
             $sites->where(fn ($query) => $query->where('hosting', '!=', 'dedicated')->orWhereNull('hosting'));
         } elseif ($filters['show'] === 'dedicated') {
             $sites->where('hosting', 'dedicated');
         }
 
-        // Customers see the sites that need them first unless they ask for another order; the admin table stays newest first.
         if ($filters['sort'] === 'name') {
             $sites->orderBy('name');
-        } elseif ($filters['sort'] === 'attention' && ! $isAdmin) {
-            $sites->orderByRaw("case when status = 'failed' then 0 else 1 end")
-                ->orderByRaw('case when exists (' . self::FAILED_PRODUCTION_DEPLOY . ') then 0 else 1 end')
-                ->orderByRaw('case when queued_deployments_count + open_pilot_tasks_count > 0 then 0 else 1 end');
+        }
+        $sites->latest();
+
+        if ($isAdmin) {
+            // The admin table spans every workspace, so it stays a database query, newest first.
+            if ($filters['show'] === 'attention') {
+                $sites->where($this->needsYou(...));
+            }
+            $needYou = (clone $sites)->where($this->needsYou(...))->count();
+            $page = $sites->paginate(12)->withQueryString();
+        } else {
+            [$page, $needYou] = $this->customerSites($request, $sites, $filters);
         }
 
         return view('sites.index', [
-            'sites' => $sites->latest()->paginate(12)->withQueryString(),
+            'sites' => $page,
             'isAdmin' => $isAdmin,
             'filters' => $filters,
             'hasSites' => $hasSites,
@@ -109,6 +115,49 @@ class SiteController extends Controller
             'needYou' => $needYou,
             'spaceName' => $team instanceof Team ? $team->name : null,
         ]);
+    }
+
+    /**
+     * A workspace's sites, counted, filtered and ordered by what each card itself says needs a person, so the
+     * "N need you" line, the Needs you filter and the order always agree with the cards.
+     *
+     * @param  Builder<Site>  $sites
+     * @param  array{q: string, show: string, sort: string}  $filters
+     * @return array{0: LengthAwarePaginator<int, Site>, 1: int}
+     */
+    private function customerSites(Request $request, Builder $sites, array $filters): array
+    {
+        $cards = app(SiteCardSummary::class);
+        $ranked = $sites->get()->values()->map(function (Site $site, int $index) use ($cards): array {
+            $keys = collect($cards->for($site)['needs'])->pluck('key');
+            $rank = match (true) {
+                $keys->intersect(['setup-failed', 'deploy-failed'])->isNotEmpty() => 0,
+                $keys->isNotEmpty() => 1,
+                default => 2,
+            };
+
+            return ['site' => $site, 'rank' => $rank, 'index' => $index];
+        });
+        $needYou = $ranked->where('rank', '<', 2)->count();
+
+        if ($filters['show'] === 'attention') {
+            $ranked = $ranked->where('rank', '<', 2);
+        }
+        if ($filters['sort'] === 'attention') {
+            $ranked = $ranked->sortBy([['rank', 'asc'], ['index', 'asc']]);
+        }
+
+        $perPage = 12;
+        $current = max(1, $request->integer('page', 1));
+        $page = new LengthAwarePaginator(
+            $ranked->pluck('site')->slice(($current - 1) * $perPage, $perPage)->values(),
+            $ranked->count(),
+            $perPage,
+            $current,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
+
+        return [$page, $needYou];
     }
 
     public function create(Request $request)

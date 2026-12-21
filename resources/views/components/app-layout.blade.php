@@ -31,6 +31,7 @@
         $onAdmin = $adminNav !== [] && request()->routeIs('admin.*');
         $context = $navigation->context($contextSite, $workspaceNav, $onAdmin);
         $toggleLabel = ['site' => 'Open site navigation', 'admin' => 'Open Lifna admin navigation'][$context] ?? 'Open team navigation';
+        $sidebarLabel = ['site' => 'Site', 'admin' => 'Lifna admin'][$context] ?? 'Team';
         $currentTeam = collect($teams['teams'])->firstWhere('current', true);
         $teamIdentity = implode(
             ' · ',
@@ -50,34 +51,76 @@
 
     <x-lifna::app-shell>
         <x-slot:header>
-            <x-lifna::app-header>
+            {{-- Like Pilot: no top bar on wide screens; below 64em a slim bar opens the sidebar as a drawer. --}}
+            <x-lifna::app-header :mobile-only="true">
                 <x-slot:start>
-                    @if ($context !== 'none')
-                        <x-lifna::nav-toggle for="workspace-nav" :label="$toggleLabel" />
-                    @endif
+                    <x-lifna::nav-toggle for="workspace-nav" :label="$toggleLabel" />
                     <a href="{{ route('sites.index') }}" class="flex flex-shrink-0 items-center rounded-control" aria-label="Lifna Cloud, all sites">
                         <x-lifna-brand::logo product="cloud" />
                     </a>
-                    @if ($onAdmin)
-                        <span class="hidden text-line-control md:inline" aria-hidden="true">/</span>
-                        <x-lifna::badge tone="warning" icon="lucide:shield" class="hidden md:inline-flex" data-admin-badge>Lifna admin</x-lifna::badge>
-                    @elseif ($context !== 'team')
-                        {{-- Team pages show the team at the top of their sidebar; everywhere else it sits here. --}}
-                        <span class="hidden text-line-control md:inline" aria-hidden="true">/</span>
-                        @include('components.partials.team-switcher', ['id' => 'team-switcher', 'teams' => $teams, 'class' => 'hidden md:block'])
-                    @endif
                 </x-slot:start>
                 <x-slot:end>
-                    <x-lifna::command-trigger class="hidden !w-56 lg:flex" />
-                    <x-lifna::command-trigger variant="icon" class="lg:hidden" />
-                    <x-lifna::dropdown id="account-menu" align="right">
+                    <x-lifna::command-trigger variant="icon" />
+                </x-slot:end>
+            </x-lifna::app-header>
+        </x-slot:header>
+        <x-slot:sidebar>
+            <x-lifna::app-sidebar id="workspace-nav" :label="$sidebarLabel" width="lg" :collapsible="true" persist="lifna-cloud-sidebar" :data-site-nav="$context === 'site' ? true : null"
+                :data-workspace-nav="$context === 'site' ? null : true">
+                <x-slot:header>
+                    <div class="flex items-center justify-between gap-2 max-lg:hidden">
+                        <a href="{{ route('sites.index') }}" data-sidebar-hide class="flex min-w-0 items-center rounded-control px-1"
+                            aria-label="Lifna Cloud, all sites">
+                            <x-lifna-brand::logo product="cloud" />
+                        </a>
+                        <x-lifna::nav-toggle for="workspace-nav" action="collapse" />
+                    </div>
+                    @if ($context === 'site')
+                        {{-- Named so the switcher and hosting line sit in a landmark, not loose beside the navigation. --}}
+                        <section aria-label="Current site" class="flex flex-col gap-2">
+                            <x-lifna::nav-item :href="route('sites.index')" icon="lucide:arrow-left" data-all-sites>All sites</x-lifna::nav-item>
+                            <div>
+                                <x-lifna::workspace-switcher id="site-switcher" kind="site" :current="$contextSite->name" variant="field" :workspaces="$siteList"
+                                    group-label="Sites" data-site-switcher>
+                                    @include('components.partials.site-switcher-actions')
+                                </x-lifna::workspace-switcher>
+                                <p data-sidebar-hide class="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-fg-muted" data-site-hosting>
+                                    <iconify-icon icon="{{ $contextSite->isDedicated() ? 'lucide:server' : 'lucide:cloud' }}" aria-hidden="true"></iconify-icon>
+                                    <span class="truncate">{{ $hostingLabel }}</span>
+                                </p>
+                            </div>
+                        </section>
+                    @elseif ($context === 'admin')
+                        <section aria-label="Workspace">
+                            <p class="px-1 py-1"><x-lifna::badge tone="neutral" icon="lucide:shield" data-admin-badge>Lifna admin</x-lifna::badge></p>
+                        </section>
+                    @else
+                        <section aria-label="Current team">
+                            @include('components.partials.team-switcher', ['id' => 'team-switcher', 'teams' => $teams, 'variant' => 'field'])
+                            <p data-sidebar-hide class="mt-1.5 truncate px-1 text-xs text-fg-muted" data-team-identity>{{ $teamIdentity }}</p>
+                        </section>
+                    @endif
+                    <x-lifna::command-trigger class="max-lg:hidden" />
+                </x-slot:header>
+                <x-lifna::nav-section>
+                    @foreach ($context === 'site' ? $siteNav : ($context === 'admin' ? $adminNav : $workspaceNav) as $item)
+                        <x-lifna::nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :count="$item['count']"
+                            :countLabel="$item['countLabel']">{{ $item['label'] }}</x-lifna::nav-item>
+                    @endforeach
+                </x-lifna::nav-section>
+                <x-slot:footer class="justify-between">
+                    <x-lifna::dropdown id="account-menu" align="left" class="min-w-0 flex-1">
                         <x-slot:trigger>
                             <button type="button" id="account-menu-button" data-lifna-menu-button aria-haspopup="menu" aria-expanded="false"
-                                aria-controls="account-menu-menu" class="flex h-10 w-10 items-center justify-center rounded-full lg:h-8 lg:w-8">
+                                aria-controls="account-menu-menu" data-workspace-trigger
+                                class="flex min-h-9 w-full min-w-0 items-center gap-2 rounded-control px-1.5 text-left transition-colors hover:bg-subtle">
                                 <span
-                                    class="flex h-7 w-7 items-center justify-center rounded-full bg-subtle text-2xs font-semibold text-fg-muted ring-1 ring-line"
+                                    class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-subtle text-2xs font-semibold text-fg-muted ring-1 ring-line"
                                     aria-hidden="true">{{ $initials($user->name) }}</span>
-                                <span class="sr-only">{{ $user->name }}, account menu</span>
+                                <span data-sidebar-label class="min-w-0 flex-1 truncate text-sm font-medium text-fg">{{ $user->name }}</span>
+                                <iconify-icon icon="lucide:chevrons-up-down" data-sidebar-hide class="flex-shrink-0 text-sm text-fg-muted"
+                                    aria-hidden="true"></iconify-icon>
+                                <span class="sr-only">, account menu</span>
                             </button>
                         </x-slot:trigger>
                         <x-slot:header>
@@ -107,11 +150,6 @@
                             </x-lifna::dropdown-item>
                         @endif
                         <x-lifna::dropdown-separator />
-                        <div class="flex items-center justify-between gap-3 px-2.5 py-1.5">
-                            <span class="text-sm text-fg">Theme</span>
-                            <x-lifna::theme-toggle />
-                        </div>
-                        <x-lifna::dropdown-separator />
                         <x-lifna::dropdown-item icon="lucide:log-out" data-submit-form="sign-out">Sign out</x-lifna::dropdown-item>
                         @if (filled(config('lifna.app_version')))
                             <x-lifna::dropdown-separator />
@@ -119,62 +157,10 @@
                                 class="block px-2.5 py-1.5 text-xs text-fg-muted hover:text-fg">Lifna {{ config('lifna.app_version') }}, release notes</a>
                         @endif
                     </x-lifna::dropdown>
-                </x-slot:end>
-            </x-lifna::app-header>
-        </x-slot:header>
-
-        @if ($context === 'site')
-            <x-slot:sidebar>
-                <x-lifna::app-sidebar id="workspace-nav" label="Site" width="md" class="lg:bg-surface" data-site-nav>
-                    <x-slot:header>
-                        {{-- Named so the switcher and hosting line sit in a landmark, not loose beside the navigation. --}}
-                        <section aria-label="Current site" class="flex flex-col gap-3">
-                            <x-lifna::nav-item :href="route('sites.index')" icon="lucide:arrow-left" data-all-sites>All sites</x-lifna::nav-item>
-                            <div>
-                                <x-lifna::workspace-switcher id="site-switcher" kind="site" :current="$contextSite->name" :workspaces="$siteList" group-label="Sites"
-                                    data-site-switcher>
-                                    @include('components.partials.site-switcher-actions')
-                                </x-lifna::workspace-switcher>
-                                <p class="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-fg-muted" data-site-hosting>
-                                    <iconify-icon icon="{{ $contextSite->isDedicated() ? 'lucide:server' : 'lucide:cloud' }}"
-                                        aria-hidden="true"></iconify-icon>
-                                    <span class="truncate">{{ $hostingLabel }}</span>
-                                </p>
-                            </div>
-                        </section>
-                    </x-slot:header>
-                    <x-lifna::nav-section>
-                        @foreach ($siteNav as $item)
-                            <x-lifna::nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :count="$item['count']"
-                                :countLabel="$item['countLabel']">{{ $item['label'] }}</x-lifna::nav-item>
-                        @endforeach
-                    </x-lifna::nav-section>
-                </x-lifna::app-sidebar>
-            </x-slot:sidebar>
-        @elseif ($context !== 'none')
-            <x-slot:sidebar>
-                <x-lifna::app-sidebar id="workspace-nav" :label="$context === 'admin' ? 'Lifna admin' : 'Team'" width="md" class="lg:bg-surface" data-workspace-nav>
-                    <x-slot:header>
-                        @if ($context === 'admin')
-                            <section aria-label="Workspace">
-                                <p class="px-1 py-1"><x-lifna::badge tone="warning" icon="lucide:shield">Lifna admin</x-lifna::badge></p>
-                            </section>
-                        @else
-                            <section aria-label="Current team">
-                                @include('components.partials.team-switcher', ['id' => 'team-switcher', 'teams' => $teams, 'variant' => 'field'])
-                                <p class="mt-1.5 truncate px-1 text-xs text-fg-muted" data-team-identity>{{ $teamIdentity }}</p>
-                            </section>
-                        @endif
-                    </x-slot:header>
-                    <x-lifna::nav-section>
-                        @foreach ($context === 'admin' ? $adminNav : $workspaceNav as $item)
-                            <x-lifna::nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :count="$item['count']"
-                                :countLabel="$item['countLabel']">{{ $item['label'] }}</x-lifna::nav-item>
-                        @endforeach
-                    </x-lifna::nav-section>
-                </x-lifna::app-sidebar>
-            </x-slot:sidebar>
-        @endif
+                    <x-lifna::theme-toggle data-sidebar-hide class="flex-shrink-0" />
+                </x-slot:footer>
+            </x-lifna::app-sidebar>
+        </x-slot:sidebar>
 
         <div class="mx-auto min-w-0 max-w-6xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
             {{-- v0.2 toasts are floating surfaces whose icon carries the tone, so they sit in the fixed corner region, not in the page flow. --}}

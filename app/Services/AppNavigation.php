@@ -77,12 +77,11 @@ class AppNavigation
             $this->item('environments', 'Environments', 'lucide:git-branch', route('sites.environments', $site->slug), ['sites.environments', 'environments.show']),
         ];
 
-        if ($this->radar->enabled()) {
-            $issues = $this->radar->activeIssueCount($site);
-            $items[] = $this->item('monitoring', 'Monitoring', 'lucide:activity', route('sites.radar', $site->slug), [
-                'sites.radar', 'environments.issues', 'environments.issues.*', 'environments.drupal-logs',
-            ], $issues, trans_choice('{1} :count open issue seen in the last day|[2,*] :count open issues seen in the last day', $issues));
-        }
+        // Monitoring is always there: health checks and Drupal logs work even where error tracking is switched off.
+        $issues = $this->radar->enabled() ? $this->radar->activeIssueCount($site) : 0;
+        $items[] = $this->item('monitoring', 'Monitoring', 'lucide:activity', route('sites.radar', [$site->slug, ...$env]), [
+            'sites.radar', 'environments.issues', 'environments.issues.*', 'environments.drupal-logs', 'environments.performance',
+        ], $issues, trans_choice('{1} :count open issue seen in the last day|[2,*] :count open issues seen in the last day', $issues));
 
         $items[] = $this->item('backups', 'Backups', 'lucide:archive', route('sites.backups', [$site->slug, ...$env]), ['sites.backups', 'backups.*']);
 
