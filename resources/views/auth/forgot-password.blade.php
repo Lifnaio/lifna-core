@@ -1,16 +1,16 @@
-<x-guest-layout title="Reset your password" subtitle="Request a one-time reset link">
+<x-guest-layout title="Reset your password" subtitle="We email you a link that works once.">
     <form method="POST" action="{{ route('password.email') }}" class="space-y-4">
-        @csrf
         <div>
-            <label for="email" class="block text-sm font-medium text-fg-muted mb-1">Email address</label>
-            <input id="email" name="email" type="email" autocomplete="email" required value="{{ old('email') }}"
-                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::label for="email">Email address</x-lifna::label>
+            <x-lifna::input id="email" name="email" type="email" autocomplete="email" required :value="old('email')" :invalid="$errors->has('email')" />
         </div>
 
-        <x-button variant="primary" class="w-full justify-center" icon="lucide:mail">Send reset link</x-button>
+        <x-lifna::button class="w-full">Send reset link</x-lifna::button>
+        @csrf
     </form>
 
-    <p class="mt-6 text-center text-sm text-fg-muted">
-        <a href="{{ route('login') }}" class="font-semibold text-accent-fg hover:text-accent-fg">Back to sign in</a>
-    </p>
+    <x-slot:footer>
+        Remembered it?
+        <x-lifna::link :href="route('login')">Back to sign in</x-lifna::link>
+    </x-slot:footer>
 </x-guest-layout>

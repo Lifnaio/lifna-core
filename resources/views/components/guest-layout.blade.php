@@ -1,6 +1,6 @@
-@props(['title' => '', 'subtitle' => null])
+@props(['title' => '', 'subtitle' => null, 'footer' => null])
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-subtle">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
 
 <head>
     <meta charset="utf-8">
@@ -15,46 +15,52 @@
     <x-lifna::theme-script />
 </head>
 
-<body class="h-full bg-canvas text-fg antialiased">
-    <div class="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-        <div class="sm:mx-auto sm:w-full sm:max-w-md">
-            <a href="{{ route('welcome') }}" class="flex justify-center items-center gap-2 mb-6">
-                <x-application-logo markClass="w-11 h-11 rounded-lg" textClass="text-2xl font-semibold text-fg" />
-            </a>
-            <h2 class="text-center text-2xl font-bold tracking-tight text-fg">{{ $title }}</h2>
-            @if ($subtitle)
-                <p class="mt-2 text-center text-sm text-fg-muted">{{ $subtitle }}</p>
-            @endif
-        </div>
+{{-- Signed-out pages: one narrow column, the product mark, the form in a card. --}}
 
-        <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-            <div class="bg-surface py-8 px-6 shadow-sm  rounded-2xl border border-line">
+<body class="h-full bg-canvas text-sm text-fg antialiased">
+    <main class="flex min-h-full flex-col items-center px-4 py-12 sm:py-20">
+        <a href="{{ route('welcome') }}"
+            class="mb-8 rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+            <x-lifna-brand::logo product="cloud" />
+        </a>
+        <div class="w-full max-w-sm">
+            <h1 class="text-center text-xl font-semibold tracking-tight text-fg">{{ $title }}</h1>
+            @if ($subtitle)
+                <p class="mt-1 text-center text-fg-muted">{{ $subtitle }}</p>
+            @endif
+
+            <div class="mt-6 rounded-card border border-line bg-surface p-5 shadow-surface sm:p-6">
                 @if ($errors->any())
-                    <div class="mb-6 p-4 bg-danger-soft border border-danger-line rounded-xl text-danger-fg text-sm">
-                        <ul class="list-disc list-inside space-y-1">
+                    <x-lifna::alert tone="danger" class="mb-4">
+                        <ul class="list-inside list-disc space-y-1">
                             @foreach ($errors->all() as $error)
                                 <li>{{ $error }}</li>
                             @endforeach
                         </ul>
-                    </div>
+                    </x-lifna::alert>
                 @endif
 
                 @if (session('success'))
-                    <div class="mb-6 p-4 bg-success-soft border border-success-line rounded-xl text-success-fg text-sm">
-                        {{ session('success') }}
-                    </div>
+                    <x-lifna::alert tone="success" class="mb-4">{{ session('success') }}</x-lifna::alert>
                 @endif
 
                 @if (session('error'))
-                    <div class="mb-6 p-4 bg-danger-soft border border-danger-line rounded-xl text-danger-fg text-sm">
-                        {{ session('error') }}
-                    </div>
+                    <x-lifna::alert tone="danger" class="mb-4">{{ session('error') }}</x-lifna::alert>
                 @endif
 
                 {{ $slot }}
             </div>
+
+            @if ($footer)
+                <p class="mt-6 text-center text-fg-muted">{{ $footer }}</p>
+            @endif
         </div>
-    </div>
+        <p class="mt-auto pt-12 text-xs text-fg-subtle">
+            <x-lifna::link :href="route('terms')" :subtle="true">Terms</x-lifna::link>
+            ·
+            <x-lifna::link :href="route('privacy')" :subtle="true">Privacy</x-lifna::link>
+        </p>
+    </main>
 </body>
 
 </html>

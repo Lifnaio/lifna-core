@@ -1,49 +1,41 @@
-<x-guest-layout title="Create your Lifna account" :subtitle="config('lifna.github.client_id') && config('lifna.github.client_secret')
-    ? 'Start with GitHub or your email address'
-    : 'Start with your email address'">
+<x-guest-layout title="Create your account" subtitle="Free while you build. You only pay once a site goes live.">
     @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-        <x-button :href="route('github.connect', ['return_to' => 'sites.index'])" variant="secondary" icon="lucide:github" class="w-full justify-center">
+        <x-lifna::button :href="route('github.connect', ['return_to' => 'sites.index'])" variant="secondary" icon="lucide:github" class="w-full">
             Continue with GitHub
-        </x-button>
+        </x-lifna::button>
 
-        <div class="my-5 flex items-center gap-3 text-xs font-semibold uppercase text-fg-subtle">
-            <span class="h-px flex-1 bg-subtle-active"></span>
-            <span>Or with email</span>
-            <span class="h-px flex-1 bg-subtle-active"></span>
+        <div class="my-5 flex items-center gap-3 text-xs text-fg-subtle">
+            <span class="h-px flex-1 bg-line"></span>
+            <span>or with your email</span>
+            <span class="h-px flex-1 bg-line"></span>
         </div>
     @endif
 
     <form method="POST" action="{{ route('register.post') }}" class="space-y-4">
-        @csrf
         <div>
-            <label for="name" class="block text-sm font-medium text-fg-muted mb-1">Your name</label>
-            <input id="name" name="name" type="text" autocomplete="name" required value="{{ old('name') }}"
-                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::label for="name">Your name</x-lifna::label>
+            <x-lifna::input id="name" name="name" autocomplete="name" required :value="old('name')" :invalid="$errors->has('name')" />
         </div>
 
         <div>
-            <label for="email" class="block text-sm font-medium text-fg-muted mb-1">Email address</label>
-            <input id="email" name="email" type="email" autocomplete="email" required value="{{ old('email') }}"
-                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::label for="email">Email address</x-lifna::label>
+            <x-lifna::input id="email" name="email" type="email" autocomplete="email" required :value="old('email')" :invalid="$errors->has('email')"
+                hint="We send a link to confirm it. You choose a password after that." />
         </div>
 
-        <label class="flex items-start gap-2 text-sm">
+        <label class="flex items-start gap-2.5 text-sm text-fg">
             <input type="checkbox" name="terms_accepted" value="1" required @checked(old('terms_accepted'))
-                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
-            <span class="text-fg-muted">
-                I agree to the
-                <a href="{{ route('terms') }}" target="_blank" class="font-semibold text-accent-fg hover:text-accent-fg">Terms of Service</a>
-                and have read the
-                <a href="{{ route('privacy') }}" target="_blank" class="font-semibold text-accent-fg hover:text-accent-fg">Privacy Policy</a>.
-            </span>
+                class="mt-0.5 h-4 w-4 flex-shrink-0 rounded-[4px] border-line-control bg-surface text-accent focus:ring-2 focus:ring-accent/25 focus:ring-offset-0">
+            <span>I agree to the <x-lifna::link :href="route('terms')" :external="true">terms</x-lifna::link> and have read the
+                <x-lifna::link :href="route('privacy')" :external="true">privacy policy</x-lifna::link>.</span>
         </label>
 
-        <x-button variant="primary" class="w-full justify-center" iconRight="lucide:mail">Email me a sign-up link</x-button>
-        <p class="text-xs leading-5 text-fg-muted text-center">We'll send a link to confirm your email address. You choose a password after that.</p>
+        <x-lifna::button class="w-full">Email me a sign-up link</x-lifna::button>
+        @csrf
     </form>
 
-    <p class="mt-6 text-center text-sm text-fg-muted">
+    <x-slot:footer>
         Already have an account?
-        <a href="{{ route('login') }}" class="font-semibold text-accent-fg hover:text-accent-fg">Sign in</a>
-    </p>
+        <x-lifna::link :href="route('login')">Sign in</x-lifna::link>
+    </x-slot:footer>
 </x-guest-layout>

@@ -11,7 +11,7 @@
     {{-- Plain field for browsers without JavaScript; the script swaps in the boxes. --}}
     <input id="{{ $name }}" name="{{ $name }}" type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="{{ $length + 1 }}"
         autocomplete="one-time-code" required @if ($autofocus) autofocus @endif data-code-value
-        class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-lg font-mono tracking-[0.4em] text-center">
+        class="block h-10 w-full rounded-control border border-line-control bg-surface text-lg font-mono tracking-[0.4em] text-center text-fg shadow-surface focus:border-accent focus:ring-2 focus:ring-accent/25">
 
     <div data-code-boxes class="hidden gap-2 sm:gap-3 {{ $align === 'start' ? 'justify-start' : 'justify-center' }}" role="group"
         aria-label="{{ $length }}-digit code">

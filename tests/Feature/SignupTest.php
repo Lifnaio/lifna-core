@@ -15,8 +15,8 @@ beforeEach(function (): void {
 test('login remains accessible', function (): void {
     $this->get(route('login'))
         ->assertOk()
-        ->assertSee('Sign in to Lifna')
-        ->assertSee('Register interest');
+        ->assertSee('Sign in to Lifna Cloud')
+        ->assertSee('register interest');
 });
 
 test('public register route shows github signup', function (): void {
@@ -25,7 +25,7 @@ test('public register route shows github signup', function (): void {
 
     $this->get(route('register'))
         ->assertOk()
-        ->assertSee('Create your Lifna account')
+        ->assertSee('Create your account')
         ->assertSee('Continue with GitHub');
 });
 

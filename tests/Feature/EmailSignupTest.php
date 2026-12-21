@@ -67,7 +67,7 @@ test('signing up with an existing email emails the owner instead and looks the s
 test('the emailed link lets the person choose a password and creates a verified account', function (): void {
     $link = signupLink();
 
-    $this->get($link)->assertOk()->assertSee('Set up your account')->assertSee('jane@example.com');
+    $this->get($link)->assertOk()->assertSee('Choose a password')->assertSee('jane@example.com');
 
     $this->post($link, ['name' => 'Jane Dev', 'account_for' => 'individual', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
         ->assertRedirect(route('sites.index'));

@@ -1,48 +1,42 @@
 <x-guest-layout title="Register interest" subtitle="Tell us a little about what you want to host with Lifna.">
     <form method="POST" action="{{ route('interest.store') }}" class="space-y-4">
-        @csrf
 
         <div>
-            <label for="name" class="block text-sm font-medium text-fg-muted mb-1">Name</label>
-            <input id="name" name="name" type="text" autocomplete="name" required value="{{ old('name') }}"
-                class="block w-full rounded-2xl border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::label for="name">Name</x-lifna::label>
+            <x-lifna::input id="name" name="name" autocomplete="name" required :value="old('name')" :invalid="$errors->has('name')" />
         </div>
 
         <div>
-            <label for="email" class="block text-sm font-medium text-fg-muted mb-1">Email address</label>
-            <input id="email" name="email" type="email" autocomplete="email" required value="{{ old('email') }}"
-                class="block w-full rounded-2xl border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::label for="email">Email address</x-lifna::label>
+            <x-lifna::input id="email" name="email" type="email" autocomplete="email" required :value="old('email')" :invalid="$errors->has('email')" />
         </div>
 
         <div>
-            <label for="company" class="block text-sm font-medium text-fg-muted mb-1">Company <span class="text-fg-subtle font-normal">optional</span></label>
-            <input id="company" name="company" type="text" autocomplete="organization" value="{{ old('company') }}"
-                class="block w-full rounded-2xl border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::label for="company" :optional="true">Company</x-lifna::label>
+            <x-lifna::input id="company" name="company" autocomplete="organization" :value="old('company')" />
         </div>
 
         <div>
-            <label for="account_type" class="block text-sm font-medium text-fg-muted mb-1">I am interested as</label>
-            <select id="account_type" name="account_type" required
-                class="block w-full rounded-2xl border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::label for="account_type">I am interested as</x-lifna::label>
+            <x-lifna::select id="account_type" name="account_type" required :invalid="$errors->has('account_type')">
                 <option value="">Select one</option>
                 <option value="customer" @selected(old('account_type') === 'customer')>A site owner</option>
                 <option value="agency" @selected(old('account_type') === 'agency')>An agency</option>
                 <option value="not_sure" @selected(old('account_type') === 'not_sure')>Not sure yet</option>
-            </select>
+            </x-lifna::select>
         </div>
 
         <div>
-            <label for="message" class="block text-sm font-medium text-fg-muted mb-1">What are you hoping Lifna helps with? <span
-                    class="text-fg-subtle font-normal">optional</span></label>
-            <textarea id="message" name="message" rows="4"
-                class="block w-full rounded-2xl border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">{{ old('message') }}</textarea>
+            <x-lifna::label for="message" :optional="true">What are you hoping Lifna helps with?</x-lifna::label>
+            <x-lifna::textarea id="message" name="message" rows="4">{{ old('message') }}</x-lifna::textarea>
         </div>
 
-        <x-button variant="primary" class="w-full justify-center" iconRight="lucide:arrow-right">Register interest</x-button>
+        <x-lifna::button class="w-full">Register interest</x-lifna::button>
+        @csrf
     </form>
 
-    <p class="mt-6 text-center text-sm text-fg-muted">
+    <x-slot:footer>
         Already have an account?
-        <a href="{{ route('login') }}" class="font-semibold text-accent-fg hover:text-accent-fg">Sign in</a>
-    </p>
+        <x-lifna::link :href="route('login')">Sign in</x-lifna::link>
+    </x-slot:footer>
 </x-guest-layout>

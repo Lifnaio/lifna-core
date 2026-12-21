@@ -1,45 +1,40 @@
-<x-guest-layout title="Sign in to Lifna" subtitle="Welcome back">
+<x-guest-layout title="Sign in to Lifna Cloud">
     @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-        <x-button :href="route('github.connect', ['return_to' => 'sites.index'])" variant="secondary" icon="lucide:github" class="w-full justify-center">
+        <x-lifna::button :href="route('github.connect', ['return_to' => 'sites.index'])" variant="secondary" icon="lucide:github" class="w-full">
             Continue with GitHub
-        </x-button>
+        </x-lifna::button>
 
-        <div class="my-5 flex items-center gap-3 text-xs font-semibold uppercase text-fg-subtle">
-            <span class="h-px flex-1 bg-subtle-active"></span>
-            <span>Email</span>
-            <span class="h-px flex-1 bg-subtle-active"></span>
+        <div class="my-5 flex items-center gap-3 text-xs text-fg-subtle">
+            <span class="h-px flex-1 bg-line"></span>
+            <span>or with your email</span>
+            <span class="h-px flex-1 bg-line"></span>
         </div>
     @endif
 
     <form method="POST" action="{{ route('login.post') }}" class="space-y-4">
-        @csrf
         <div>
-            <label for="email" class="block text-sm font-medium text-fg-muted mb-1">Email address</label>
-            <input id="email" name="email" type="email" autocomplete="email" required value="{{ old('email') }}"
-                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::label for="email">Email address</x-lifna::label>
+            <x-lifna::input id="email" name="email" type="email" autocomplete="email" required :value="old('email')" :invalid="$errors->has('email')" />
         </div>
 
         <div>
-            <div class="mb-1 flex items-center justify-between gap-3">
-                <label for="password" class="block text-sm font-medium text-fg-muted">Password</label>
-                <a href="{{ route('password.request') }}" class="text-xs font-semibold text-accent-fg hover:text-accent-fg">Reset password</a>
+            <div class="flex items-baseline justify-between gap-3">
+                <x-lifna::label for="password">Password</x-lifna::label>
+                <x-lifna::link :href="route('password.request')" class="text-xs">Forgotten it?</x-lifna::link>
             </div>
-            <input id="password" name="password" type="password" autocomplete="current-password" required
-                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+            <x-lifna::input id="password" name="password" type="password" autocomplete="current-password" required />
         </div>
 
-        <label class="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="remember" class="rounded border-line-control text-accent-fg focus:ring-accent">
-            <span class="text-fg-muted">Remember me</span>
-        </label>
+        <x-lifna::checkbox name="remember" value="1" label="Keep me signed in on this device" />
 
-        <x-button variant="primary" class="w-full justify-center" iconRight="lucide:arrow-right">Sign in</x-button>
+        <x-lifna::button class="w-full">Sign in</x-lifna::button>
+        @csrf
     </form>
 
-    <p class="mt-6 text-center text-sm text-fg-muted">
-        Lifna is in early access.
-        <a href="{{ route('register') }}" class="font-semibold text-accent-fg hover:text-accent-fg">Create an account</a>
+    <x-slot:footer>
+        New to Lifna?
+        <x-lifna::link :href="route('register')">Create an account</x-lifna::link>
         or
-        <a href="{{ route('interest.create') }}" class="font-semibold text-accent-fg hover:text-accent-fg">Register interest</a>
-    </p>
+        <x-lifna::link :href="route('interest.create')">register interest</x-lifna::link>
+    </x-slot:footer>
 </x-guest-layout>

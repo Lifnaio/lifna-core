@@ -12,10 +12,10 @@
         <span data-password-strength-label class="min-w-16 text-right font-semibold text-fg-muted">Required</span>
     </div>
 
-    <ul class="grid gap-1 text-fg-muted sm:grid-cols-2">
+    <ul class="grid grid-cols-2 gap-x-3 gap-y-1 text-fg-muted">
         <li data-password-strength-rule="length" class="flex items-center gap-1.5">
             <iconify-icon icon="lucide:circle" class="text-[10px]"></iconify-icon>
-            <span>12+ characters</span>
+            <span>12 or more characters</span>
         </li>
         <li data-password-strength-rule="case" class="flex items-center gap-1.5">
             <iconify-icon icon="lucide:circle" class="text-[10px]"></iconify-icon>
@@ -23,11 +23,11 @@
         </li>
         <li data-password-strength-rule="number" class="flex items-center gap-1.5">
             <iconify-icon icon="lucide:circle" class="text-[10px]"></iconify-icon>
-            <span>Number</span>
+            <span>A number</span>
         </li>
         <li data-password-strength-rule="symbol" class="flex items-center gap-1.5">
             <iconify-icon icon="lucide:circle" class="text-[10px]"></iconify-icon>
-            <span>Symbol</span>
+            <span>A symbol</span>
         </li>
     </ul>
 </div>
