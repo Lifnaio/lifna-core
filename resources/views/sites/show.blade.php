@@ -53,14 +53,17 @@
                     :label="$card['health']['label']" />{{ $card['health']['label'] }}</span>
             <x-lifna::link :href="$openUrl" :external="true" class="font-mono text-xs">{{ $card['host'] }}</x-lifna::link>
             <span class="font-mono text-xs">PHP {{ $prodEnv?->phpVersion() ?? $site->php_version }}</span>
-            <span>{{ $site->isDedicated() ? 'Your server' : 'Lifna-managed server' }} · {{ $card['plan'] }}</span>
+            <span>{{ $card['hosting'] === 'Your server' ? 'Your server' : 'Lifna-managed server' }} · {{ $card['plan'] }}</span>
             @if ($site->git_repository_url)
                 <x-lifna::link :href="$site->git_repository_url" :external="true" :subtle="true">Repository</x-lifna::link>
             @endif
         </x-slot:meta>
         <x-slot:actions>
             @if ($site->status === 'active' && $prodEnv)
-                <x-button variant="secondary" icon="lucide:external-link" :href="$openUrl" target="_blank" rel="noopener">Visit site</x-button>
+                {{-- Nothing is served before a first successful deploy, so there is no site to visit yet. --}}
+                @unless ($notLive)
+                    <x-button variant="secondary" icon="lucide:external-link" :href="$openUrl" target="_blank" rel="noopener">Visit site</x-button>
+                @endunless
                 @if ($canDeploy)
                     <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $prodEnv->slug]) }}" data-deploy-form>
                         @csrf
@@ -337,8 +340,14 @@
                         </div>
                     @endif
                 @else
-                    <p class="text-fg">Lifna-managed server</p>
-                    <p class="mt-1 text-fg-muted">This site runs on a server Lifna runs and watches. There is nothing here to manage.</p>
+                    @if ($site->ownServer())
+                        <p class="text-fg"><span class="font-mono">{{ $site->ownServer()->name }}</span> <span class="text-fg-muted">Your server</span></p>
+                        <p class="mt-1 text-fg-muted">Lifna's pooled server, now in your account. The sites already on it stay there.</p>
+                        <x-button class="mt-3" variant="secondary" size="sm" :href="route('servers.show', $site->ownServer())">Open the server</x-button>
+                    @else
+                        <p class="text-fg">Lifna-managed server</p>
+                        <p class="mt-1 text-fg-muted">This site runs on a server Lifna runs and watches. There is nothing here to manage.</p>
+                    @endif
                 @endif
             </x-lifna::card>
 

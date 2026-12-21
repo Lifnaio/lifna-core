@@ -178,7 +178,7 @@ class Site extends Model
     {
         // A site on its owner's own server is limited by that server's disk, which its capacity checks watch,
         // not by a per-site allowance.
-        if ($this->isDedicated()) {
+        if ($this->isDedicated() || $this->runsOnOwnServer()) {
             return false;
         }
 
@@ -220,6 +220,22 @@ class Site extends Model
     public function isDedicated(): bool
     {
         return $this->hosting === 'dedicated';
+    }
+
+    /**
+     * The server the site's owner can call theirs: the one picked for a dedicated site, or a pooled server
+     * that was handed to the owner with the site's Production on it. Null for a site on Lifna's own servers.
+     */
+    public function ownServer(): ?Server
+    {
+        $server = $this->isDedicated() ? $this->server : $this->productionEnvironment?->server;
+
+        return $server instanceof Server && $server->user_id === $this->user_id ? $server : null;
+    }
+
+    public function runsOnOwnServer(): bool
+    {
+        return $this->ownServer() instanceof Server;
     }
 
     /** @return BelongsTo<Team, $this> */

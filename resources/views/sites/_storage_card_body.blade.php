@@ -8,7 +8,7 @@
     $quotaGb = $storage['quota_mb'] / 1024;
     $includedGb = ($storage['included_mb'] ?? config('lifna.storage.included_mb')) / 1024;
 @endphp
-@if ($site->isDedicated())
+@if ($site->isDedicated() || $site->runsOnOwnServer())
     @php
         $gb = fn(float $mb): string => $mb >= 1024 ? number_format($mb / 1024, 1) . ' GB' : number_format($mb, 0) . ' MB';
     @endphp
@@ -26,7 +26,7 @@
             <dd class="font-mono text-fg">{{ $gb($storage['used_mb']) }}</dd>
         </div>
     </dl>
-    <p class="text-xs text-fg-muted mt-2">Stored on {{ $site->server?->name ?? 'your server' }}. Its disk is the limit, shown under Hosting.</p>
+    <p class="text-xs text-fg-muted mt-2">Stored on {{ $site->ownServer()?->name ?? 'your server' }}. Its disk is the limit, shown under Hosting.</p>
 @else
     <x-usage-meter label="Database and files" unit="GB" :used="$storage['used_mb'] / 1024" :quota="$storage['quota_mb'] / 1024" :segments="[
         ['label' => 'Database', 'value' => $storage['db_mb'] / 1024, 'tone' => 'primary'],

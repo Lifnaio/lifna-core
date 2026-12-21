@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\SecurityAudit;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use DateTimeInterface;
@@ -36,7 +37,7 @@ class SiteStatusSummary
             $items[] = $this->backups($site, $production->id, route('environments.show', [$site->slug, $production->slug]) . '#backups', $everDeployed);
         }
 
-        $items[] = $this->security($site);
+        $items[] = $this->security($site, $everDeployed);
 
         $items[] = $this->domains($site);
         // Serving the site's own pages: deployed, or set up some other way (a copy) with Drupal installed.
@@ -135,19 +136,32 @@ class SiteStatusSummary
     }
 
     /** @return array<string, mixed> */
-    private function security(Site $site): array
+    private function security(Site $site, bool $everDeployed): array
     {
         $open = $site->openPilotTasks()->count();
         $item = ['name' => 'Security', 'icon' => 'lucide:shield-check'];
+        if ($open === 0) {
+            // Green only when a scan actually ran and passed: no scan, a running one or a failed one is not "secure".
+            $audit = $site->securityAudits()->whereNotNull('completed_at')->latest('completed_at')->first();
 
-        return $open === 0
-            ? $item + ['status' => 'success', 'state' => 'No updates waiting']
-            : $item + [
-                'status' => 'warning',
-                'state' => $open . ' ' . str('update')->plural($open) . ' to review',
-                'note' => $open . ' security ' . str('update')->plural($open) . ' ' . ($open === 1 ? 'is' : 'are') . ' waiting for review.',
-                'href' => route('security-updates.index', $site->slug),
-            ];
+            return match (true) {
+                ! $audit instanceof SecurityAudit => $item + ($everDeployed
+                    ? ['status' => 'neutral', 'state' => 'Not scanned yet']
+                    : ['status' => 'neutral', 'state' => 'After the first deploy']),
+                $audit->status === 'failed' => $item + ['status' => 'warning', 'state' => 'Last scan failed',
+                    'note' => 'The last security scan did not finish, so Lifna cannot say whether updates are needed.',
+                    'href' => route('security-updates.index', $site->slug)],
+                default => $item + ['status' => 'success', 'state' => 'No updates waiting',
+                    'detail' => 'Scanned ' . $audit->completed_at?->diffForHumans()],
+            };
+        }
+
+        return $item + [
+            'status' => 'warning',
+            'state' => $open . ' ' . str('update')->plural($open) . ' to review',
+            'note' => $open . ' security ' . str('update')->plural($open) . ' ' . ($open === 1 ? 'is' : 'are') . ' waiting for review.',
+            'href' => route('security-updates.index', $site->slug),
+        ];
     }
 
     /** @return array<string, mixed> */

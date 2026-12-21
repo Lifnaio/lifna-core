@@ -39,8 +39,12 @@
             ' · ',
             array_filter([$currentTeam['description'] ?? null, trans_choice('{0} No sites|{1} 1 site|[2,*] :count sites', count($siteList))]),
         );
-        $siteServer = $contextSite?->isDedicated() ? $contextSite->server()->value('name') : null;
-        $hostingLabel = $contextSite ? ($contextSite->isDedicated() ? 'Your server' . ($siteServer ? ' · ' . $siteServer : '') : 'Lifna-managed server') : null;
+        $siteServer = $contextSite?->ownServer()?->name;
+        $hostingLabel = $contextSite
+            ? ($contextSite->isDedicated() || $siteServer
+                ? 'Your server' . ($siteServer ? ' · ' . $siteServer : '')
+                : 'Lifna-managed server')
+            : null;
         $initials = fn(string $name): string => strtoupper(
             collect(preg_split('/\s+/', trim($name)))->filter()->take(2)->map(fn($word) => mb_substr($word, 0, 1))->join(''),
         );

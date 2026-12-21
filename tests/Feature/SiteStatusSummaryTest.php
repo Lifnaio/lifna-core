@@ -23,7 +23,7 @@ test('a new site reports what has not happened yet without calling it a problem'
     expect($status['Site'])->toMatchArray(['status' => 'warning', 'state' => 'Setup not finished'])
         ->and($status['Last deployment']['state'])->toBe('None yet')
         ->and($status['Backups'])->toMatchArray(['status' => 'neutral', 'state' => 'After the first deploy'])
-        ->and($status['Security']['status'])->toBe('success')
+        ->and($status['Security'])->toMatchArray(['status' => 'neutral', 'state' => 'After the first deploy'])
         ->and($status['Domains']['state'])->toBe('Lifna address only')
         ->and($status['Monitoring']['status'])->not->toBe('danger');
 });
@@ -96,4 +96,24 @@ test('the site overview shows the site status list', function (): void {
         ->assertOk()
         ->assertSee('data-site-status', false)
         ->assertSee('Site status');
+});
+
+test('security is green only after a scan ran and passed', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()]);
+    Deployment::create([
+        'site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'b1',
+        'commit_message' => 'First', 'status' => 'success', 'trigger' => 'manual', 'steps' => [],
+    ]);
+
+    expect(siteStatus($site)['Security'])->toMatchArray(['status' => 'neutral', 'state' => 'Not scanned yet']);
+
+    App\Models\SecurityAudit::create(['site_id' => $site->id, 'status' => 'running', 'started_at' => now()]);
+    expect(siteStatus($site)['Security']['state'])->toBe('Not scanned yet');
+
+    App\Models\SecurityAudit::create(['site_id' => $site->id, 'status' => 'failed', 'failure' => 'timeout', 'started_at' => now(), 'completed_at' => now()]);
+    expect(siteStatus($site)['Security'])->toMatchArray(['status' => 'warning', 'state' => 'Last scan failed']);
+
+    App\Models\SecurityAudit::create(['site_id' => $site->id, 'status' => 'secure', 'started_at' => now(), 'completed_at' => now()->addMinute()]);
+    expect(siteStatus($site)['Security'])->toMatchArray(['status' => 'success', 'state' => 'No updates waiting']);
 });

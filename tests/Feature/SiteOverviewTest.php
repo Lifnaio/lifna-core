@@ -795,3 +795,27 @@ test('the overview says how a site is hosted without server detail for shared si
         ->assertSee('This site runs on a server Lifna runs and watches. There is nothing here to manage.')
         ->assertDontSee('Figures are for the whole server');
 });
+
+test('a site that was never deployed offers no Visit site button', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()]);
+    App\Models\Deployment::create(['site_id' => $site->id, 'environment_id' => $site->productionEnvironment->id, 'branch' => 'main', 'status' => 'failed', 'trigger' => 'manual']);
+
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
+        ->assertSee('Not live yet')
+        ->assertDontSee('Visit site');
+});
+
+test('a site on a pooled server handed to its owner is shown as on their server', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $server = Server::factory()->create(['name' => 'pool-7', 'user_id' => $user->id, 'status' => 'active', 'pool' => 'shared']);
+    $site = Site::factory()->for($user)->create(['hosting' => 'shared']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'server_id' => $server->id]);
+
+    expect($site->fresh()->ownServer()?->id)->toBe($server->id)
+        ->and($site->fresh()->storageHardBlocked())->toBeFalse();
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
+        ->assertSee('Your server · pool-7')
+        ->assertSee('now in your account');
+});

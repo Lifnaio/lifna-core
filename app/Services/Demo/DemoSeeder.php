@@ -205,6 +205,7 @@ class DemoSeeder
         $this->domains($bramble, [['brambleandloaf.example', true, true]]);
         $this->backups($bramble, $wrenMain, $owner);
         $this->usage($bramble, 6940, 1.2);
+        $this->scan($bramble, 'secure', 5);
         $this->monitoring($wrenMain, false);
         $deal = new BillingDeal(['kind' => BillingDeal::KIND_PERCENT, 'percent_off' => 20, 'reason' => 'Launch partner discount', 'ends_at' => $this->now->copy()->addMonths(4)]);
         $deal->dealable()->associate($bramble);
@@ -231,6 +232,7 @@ class DemoSeeder
         $this->backups($fernhill, $northMain, $owner);
         // The daily count missed two days while the server was being resized; those days stay empty.
         $this->usage($fernhill, 1390, 2.1, [12, 13]);
+        $this->scan($fernhill, 'failed', 4);
 
         // Just created on the server: nothing deployed or backed up yet, so its pages show their empty states.
         $saltmarsh = $this->site($base + [
@@ -483,6 +485,18 @@ class DemoSeeder
         ]);
     }
 
+    // Nightly scans for the other live sites: one clean, one that failed, so Security shows each state truthfully.
+    private function scan(Site $site, string $status, int $hoursAgo): void
+    {
+        $at = $this->now->copy()->subHours($hoursAgo);
+        DB::table('security_audits')->insert([
+            'site_id' => $site->id, 'commit_sha' => substr(hash('sha1', $site->slug), 0, 40), 'status' => $status,
+            'result' => $status === 'secure' ? json_encode(['advisories' => []]) : null,
+            'failure' => $status === 'failed' ? 'composer audit could not reach packages.drupal.org (timed out after 120 seconds).' : null,
+            'started_at' => $at, 'completed_at' => $at->copy()->addMinutes(2), 'created_at' => $at, 'updated_at' => $at,
+        ]);
+    }
+
     private function security(Site $site): void
     {
         $auditAt = $this->now->copy()->subHours(6);
@@ -607,6 +621,7 @@ class DemoSeeder
         $this->deployment($site, $main, $owner, 'success', 'Trail map embeds', 60 * 30);
         $this->backups($site, $main, $owner);
         $this->usage($site, 2300, 0.7);
+        $this->scan($site, 'secure', 7);
     }
 
     private function support(User $owner, User $support): void
