@@ -136,10 +136,10 @@ test('admin user creation form shows a strength indicator', function (): void {
         ->get(route('admin.users'))
         ->assertOk()
         ->assertSee('data-password-strength', false)
-        ->assertSee('12+ characters')
+        ->assertSee('12 or more characters')
         ->assertSee('Upper and lower case')
-        ->assertSee('Number')
-        ->assertSee('Symbol');
+        ->assertSee('A number')
+        ->assertSee('A symbol');
 });
 
 test('admin supplied user password must be strong', function (): void {
