@@ -82,13 +82,19 @@
         ],
         ['title' => 'Errors and slow pages', 'text' => 'PHP errors grouped by cause, response times by page, and Drupal’s own logs.', 'status' => 'available'],
         ['title' => 'Workers and scheduled jobs', 'text' => 'Queue workers and cron, with nothing to install in Drupal.', 'status' => 'available'],
-        ['title' => 'Redis, Meilisearch and RabbitMQ', 'text' => 'Switch them on for the sites that need them.', 'status' => 'available'],
+        [
+            'logos' => ['redis', 'meilisearch', 'rabbitmq'],
+            'title' => 'Redis, Meilisearch and RabbitMQ',
+            'text' => 'Switch them on for the sites that need them.',
+            'status' => 'available',
+        ],
         ['title' => 'CLI and MCP server', 'text' => 'Work from your terminal or an AI assistant: brew install lifnaio/tap/lifna', 'status' => 'available'],
     ];
 
     // New Relic is switched off until per-account setup ships; both stay labelled Planned until then.
     $roadmap = [
         [
+            'logos' => ['newrelic'],
             'title' => 'New Relic',
             'text' =>
                 'Connect your own New Relic account and the PHP agent turns on for every environment, with Drupal transaction traces, slow queries and hooks.',
@@ -103,10 +109,12 @@
 
     $running = [
         [
+            'logos' => ['hetzner', 'digitalocean'],
             'cells' => ['A server Lifna creates for you', 'At Hetzner Cloud or DigitalOcean, in the region you choose, for your sites only'],
             'status' => $offer->status('lifna_created_server'),
         ],
         [
+            'logos' => ['hetzner', 'digitalocean'],
             'cells' => ['Your own provider account', 'Lifna creates servers in your Hetzner or DigitalOcean account, and the provider bills you'],
             'status' => $offer->status('own_provider_account'),
         ],
@@ -117,7 +125,7 @@
             ],
             'status' => $offer->status('own_server'),
         ],
-        ['cells' => ['AWS and Google Cloud', 'Servers in your own account'], 'status' => $offer->status('aws')],
+        ['logos' => ['aws', 'googlecloud'], 'cells' => ['AWS and Google Cloud', 'Servers in your own account'], 'status' => $offer->status('aws')],
         ['cells' => ['Lifna itself on your infrastructure', 'Run the whole platform without us'], 'status' => $offer->status('self_hosted_core')],
     ];
 

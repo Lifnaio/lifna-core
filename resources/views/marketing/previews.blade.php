@@ -87,14 +87,19 @@
     <x-marketing.section :n="4" id="status" title="What is ready" alt>
         <x-marketing.features :items="[
             ['title' => 'Preview any branch', 'text' => 'With its own address, database, files and deploy history.', 'status' => 'available'],
-            ['title' => 'Link on the pull request', 'text' => 'Reviewers can open the preview from GitHub.', 'status' => 'available'],
+            ['logos' => ['github'], 'title' => 'Link on the pull request', 'text' => 'Reviewers can open the preview from GitHub.', 'status' => 'available'],
             ['title' => 'Production waits for you', 'text' => 'Production deploys are manual unless you change that.', 'status' => 'available'],
             [
                 'title' => 'Production secrets kept out',
                 'text' => 'Previews start without production’s own variables unless you share them.',
                 'status' => $offer->status('previews_without_production_secrets'),
             ],
-            ['title' => 'GitLab and Bitbucket', 'text' => 'Today, sites connect to GitHub.', 'status' => $offer->status('other_git_hosts')],
+            [
+                'logos' => ['gitlab', 'bitbucket'],
+                'title' => 'GitLab and Bitbucket',
+                'text' => 'Today, sites connect to GitHub.',
+                'status' => $offer->status('other_git_hosts'),
+            ],
         ]" />
     </x-marketing.section>
 

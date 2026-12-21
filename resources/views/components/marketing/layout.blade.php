@@ -78,7 +78,8 @@
         <nav aria-label="Main" class="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
             <a href="{{ url('/') }}" class="flex items-center gap-2.5 text-[17px]" aria-label="Lifna {{ $product }} home">
                 <x-marketing.product-tile :product="$product" />
-                <span><span class="font-semibold tracking-tight">lifna</span> <span class="text-fg-muted">{{ $product }}</span></span>
+                <span class="whitespace-nowrap"><span class="font-semibold tracking-tight">lifna</span> <span
+                        class="text-fg-muted">{{ $product }}</span></span>
             </a>
             <ul class="hidden flex-1 items-center gap-6 text-sm text-fg-muted lg:flex">
                 @foreach ($nav as [$label, $href, $current])

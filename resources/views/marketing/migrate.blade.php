@@ -113,10 +113,20 @@
 
     <x-marketing.section :n="3" id="status" title="What you can use to move">
         <x-marketing.features :items="[
-            ['title' => 'Import from GitHub', 'text' => 'Lifna clones the repository and runs composer install.', 'status' => 'available'],
+            [
+                'logos' => ['github'],
+                'title' => 'Import from GitHub',
+                'text' => 'Lifna clones the repository and runs composer install.',
+                'status' => 'available',
+            ],
             ['title' => 'Data from DDEV', 'text' => 'One command sends the database and public files.', 'status' => 'available'],
             ['title' => 'Upload in the browser', 'text' => 'For teams that don’t use DDEV.', 'status' => $offer->status('browser_import')],
-            ['title' => 'GitLab and Bitbucket', 'text' => 'Import from other Git hosts.', 'status' => $offer->status('other_git_hosts')],
+            [
+                'logos' => ['gitlab', 'bitbucket'],
+                'title' => 'GitLab and Bitbucket',
+                'text' => 'Import from other Git hosts.',
+                'status' => $offer->status('other_git_hosts'),
+            ],
         ]" />
         <x-marketing.prose class="mt-8" :paragraphs="['Moving several client sites? Decide the order first, and start with a small one.']" :link="['Moving an agency’s portfolio', route('marketing.agencies') . '#moving']" />
     </x-marketing.section>

@@ -33,6 +33,7 @@
     $bills = [
         ['cells' => ['Lifna subscription', 'Lifna', 'The software that builds, deploys, backs up and updates your sites', 'Number of production sites']],
         [
+            'logos' => ['hetzner', 'digitalocean'],
             'cells' => [
                 'Server',
                 'The cloud provider. If Lifna creates the server, you pay Lifna for it, with a management fee',

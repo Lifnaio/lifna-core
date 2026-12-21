@@ -89,11 +89,13 @@
         ]" :link="['Compare the provider options', route('marketing.providers')]" />
         <x-marketing.features :columns="3" :items="[
             [
+                'logos' => ['hetzner', 'digitalocean'],
                 'title' => 'Server created by Lifna',
                 'text' => 'At Hetzner Cloud or DigitalOcean, for your sites only.',
                 'status' => $offer->status('lifna_created_server'),
             ],
             [
+                'logos' => ['hetzner', 'digitalocean'],
                 'title' => 'Your own provider account',
                 'text' => 'Lifna creates servers in your account, and the provider bills you.',
                 'status' => $offer->status('own_provider_account'),

@@ -2,9 +2,18 @@
     $offer = app(\App\Services\MarketingOffer::class);
 
     $support = [
-        ['cells' => ['Hetzner Cloud', 'Lifna creates the server and it joins your workspace by itself'], 'status' => $offer->status('lifna_created_server')],
-        ['cells' => ['DigitalOcean', 'Lifna creates the Droplet and it joins your workspace by itself'], 'status' => $offer->status('lifna_created_server')],
         [
+            'logos' => ['hetzner'],
+            'cells' => ['Hetzner Cloud', 'Lifna creates the server and it joins your workspace by itself'],
+            'status' => $offer->status('lifna_created_server'),
+        ],
+        [
+            'logos' => ['digitalocean'],
+            'cells' => ['DigitalOcean', 'Lifna creates the Droplet and it joins your workspace by itself'],
+            'status' => $offer->status('lifna_created_server'),
+        ],
+        [
+            'logos' => ['hetzner', 'digitalocean'],
             'cells' => ['Your own Hetzner or DigitalOcean account', 'Lifna creates servers in your account, and the provider bills you'],
             'status' => $offer->status('own_provider_account'),
         ],
@@ -15,8 +24,8 @@
             ],
             'status' => $offer->status('own_server'),
         ],
-        ['cells' => ['Amazon Web Services', 'Create servers in your AWS account'], 'status' => $offer->status('aws')],
-        ['cells' => ['Google Cloud', 'Create servers in your Google Cloud account'], 'status' => $offer->status('google_cloud')],
+        ['logos' => ['aws'], 'cells' => ['Amazon Web Services', 'Create servers in your AWS account'], 'status' => $offer->status('aws')],
+        ['logos' => ['googlecloud'], 'cells' => ['Google Cloud', 'Create servers in your Google Cloud account'], 'status' => $offer->status('google_cloud')],
     ];
 
     $compare = [
@@ -81,7 +90,7 @@
 
     <x-marketing.section :n="2" id="compare" title="Hetzner or DigitalOcean?" alt
         intro="Both run Lifna in exactly the same way. The order form always shows the regions and sizes available at that moment.">
-        <x-marketing.compare-table :cols="['', 'Hetzner Cloud', 'DigitalOcean']" :rows="$compare" :sources="$sources" />
+        <x-marketing.compare-table :cols="['', 'Hetzner Cloud', 'DigitalOcean']" :logos="[1 => 'hetzner', 2 => 'digitalocean']" :rows="$compare" :sources="$sources" />
     </x-marketing.section>
 
     <x-marketing.section :n="3" id="size" title="Choosing a size">
