@@ -206,22 +206,22 @@
     'icon' => 'lucide:database',
 ])
 <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
-        @include('sites._usage_chart', [
-            'title' => 'Database',
-            'chartId' => 'lifna-storage-db-chart',
-            'series' => $storageSeries,
-            'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['db_mb']) : '—']],
-            'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
-        ])
-        @include('sites._usage_chart', [
-            'title' => 'Files',
-            'chartId' => 'lifna-storage-files-chart',
-            'series' => $storageSeries,
-            'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['files_mb']) : '—']],
-            'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
-        ])
-    </div>
-    @slot('facts')
+@include('sites._usage_chart', [
+    'title' => 'Database',
+    'chartId' => 'lifna-storage-db-chart',
+    'series' => $storageSeries,
+    'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['db_mb']) : '—']],
+    'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
+])
+@include('sites._usage_chart', [
+    'title' => 'Files',
+    'chartId' => 'lifna-storage-files-chart',
+    'series' => $storageSeries,
+    'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['files_mb']) : '—']],
+    'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
+])
+</div>
+@slot('facts')
 <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
                             icon="lucide:hard-drive" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $mb($stats['current_storage_mb']) }} of
                         {{ number_format($storage['quota_mb'] / 1024, 1) }} GB
@@ -252,7 +252,7 @@
             'description' => 'Push a commit or click Deploy now on an environment.',
         ],
 ])
-    @slot('facts')
+@slot('facts')
 <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
                             icon="lucide:check-circle-2" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $stats['deploys_successful'] }} successful</span>
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
