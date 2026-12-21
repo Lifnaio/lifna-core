@@ -706,7 +706,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
         $refusal = match (true) {
             $digest === null => "No trusted digest for {$image}; a security update needs a digest-pinned runner.",
-            ! $server->hasCapabilities([self::REFRESH_RUNNER]) => "Pod {$server->name} needs an agent update that offers " . self::REFRESH_RUNNER . ' before its runners can be replaced safely.',
+            ! $server->hasCapabilities([self::REFRESH_RUNNER]) => "Pod {$server->name} runs agent v" . ltrim((string) $server->pod_version, 'v') . ' and needs an agent update that offers ' . self::REFRESH_RUNNER . ' before its runners can be replaced safely. Run lifna:upgrade-pod-agents --server=' . $server->slug . ' to see why it has not updated.',
             default => $this->backupRefusal($env),
         };
         if ($refusal !== null) {

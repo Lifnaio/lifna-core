@@ -1,6 +1,6 @@
 {{-- Pre-rendered by `php artisan down --render` and served before the framework boots, so it must stay self-contained: no CDN assets, no session, no auth. The logo is inlined as a data URI for the same reason. --}}
 <!DOCTYPE html>
-<html lang="en">
+<html data-theme="light" lang="en">
 
 <head>
     <meta charset="utf-8">

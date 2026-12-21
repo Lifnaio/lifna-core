@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html data-theme="light" lang="en" class="scroll-smooth">
 
 <head>
     <meta charset="utf-8">
@@ -316,6 +316,31 @@
                         class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-purple-700 hover:text-purple-900">
                         <iconify-icon icon="lucide:github"></iconify-icon> lifnaio/lifna-core
                     </a>
+                </div>
+            </div>
+        </section>
+
+        <section id="roadmap" class="scroll-mt-16 border-t border-slate-200 bg-white px-5 pb-24 pt-20 sm:px-6 lg:px-8">
+            <div class="mx-auto max-w-6xl">
+                <div class="mb-10 max-w-2xl">
+                    <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Roadmap</p>
+                    <h2 class="mt-3 text-4xl font-bold tracking-tight text-slate-950">Coming next for performance.</h2>
+                    <p class="mt-4 text-base leading-7 text-slate-600">Every site already gets response times, the slowest pages and PHP errors built in.
+                        Next, bring the profiling tools your team already uses.</p>
+                </div>
+                <div class="grid gap-6 md:grid-cols-2">
+                    @foreach ([['lucide:activity', 'New Relic', 'Connect your own New Relic account and the PHP agent turns on for every environment, with Drupal transaction traces, slow queries and hooks.'], ['lucide:flame', 'Blackfire', 'Profile a slow page from your browser or the Lifna CLI and see exactly which function, query or service call is costing the time.']] as [$icon, $title, $copy])
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-8">
+                            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-100 text-purple-700">
+                                <iconify-icon icon="{{ $icon }}" class="text-xl"></iconify-icon>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <h3 class="text-2xl font-bold tracking-tight text-slate-950">{{ $title }}</h3>
+                                <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">On the roadmap</span>
+                            </div>
+                            <p class="mt-3 text-sm leading-6 text-slate-600">{{ $copy }}</p>
+                        </div>
+                    @endforeach
                 </div>
             </div>
         </section>

@@ -24,6 +24,7 @@ function integrationSite(): array
 }
 
 test('site settings show the log shipping and performance cards', function (): void {
+    config(['lifna.integrations.new_relic' => true]);
     [$user, $site] = integrationSite();
 
     $this->actingAs($user)->get(route('sites.settings', $site->slug))
@@ -67,6 +68,7 @@ test('a blank token keeps the saved one when settings change', function (): void
 });
 
 test('a new integration needs a well-formed credential', function (): void {
+    config(['lifna.integrations.new_relic' => true]);
     [$user, $site] = integrationSite();
 
     $this->actingAs($user)->put(route('sites.integrations.update', [$site->slug, 'logzio']), ['secret' => '', 'region' => 'us', 'min_level' => 'warning'])
@@ -114,6 +116,7 @@ test('lifna.settings.php ships Drupal logs to Logz.io only while connected and e
 });
 
 test('New Relic reaches the container as env vars, one app per environment', function (): void {
+    config(['lifna.integrations.new_relic' => true]);
     [, $site, $env] = integrationSite();
 
     expect((new RealSiteProvisioningService)->runtimeSpec($site, $env)['env'])->not->toHaveKey('LIFNA_NEW_RELIC_LICENSE_KEY');
@@ -123,6 +126,31 @@ test('New Relic reaches the container as env vars, one app per environment', fun
 
     expect($vars['LIFNA_NEW_RELIC_LICENSE_KEY'])->toBe(NEW_RELIC_KEY)
         ->and($vars['LIFNA_NEW_RELIC_APP_NAME'])->toBe('Canoe (main)');
+});
+
+test('New Relic is hidden and cannot be connected while it is switched off', function (): void {
+    config(['lifna.integrations.new_relic' => false]);
+    [$user, $site] = integrationSite();
+
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('Connect Logz.io')
+        ->assertDontSee('Connect New Relic');
+
+    $this->actingAs($user)->put(route('sites.integrations.update', [$site->slug, 'newrelic']), ['secret' => NEW_RELIC_KEY])
+        ->assertNotFound();
+
+    expect(IntegrationProvider::NewRelic->isAvailable())->toBeFalse()
+        ->and(IntegrationProvider::Logzio->isAvailable())->toBeTrue()
+        ->and(SiteIntegration::count())->toBe(0);
+});
+
+test('a saved New Relic key stays out of containers while New Relic is switched off', function (): void {
+    config(['lifna.integrations.new_relic' => false]);
+    [, $site, $env] = integrationSite();
+    SiteIntegration::create(['site_id' => $site->id, 'provider' => 'newrelic', 'secret' => NEW_RELIC_KEY]);
+
+    expect((new RealSiteProvisioningService)->runtimeSpec($site->fresh(), $env)['env'])->not->toHaveKey('LIFNA_NEW_RELIC_LICENSE_KEY');
 });
 
 test('sending a test log reports what Logz.io answered', function (): void {

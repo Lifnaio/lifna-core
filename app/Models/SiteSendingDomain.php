@@ -61,6 +61,18 @@ class SiteSendingDomain extends Model
         return in_array($this->status, ['failed', 'partially_failed'], true);
     }
 
+    // Resend refuses a domain another Resend account already holds, which is what happens
+    // when a site moves here from a platform that registered it first.
+    public function registeredElsewhere(): bool
+    {
+        return str_contains(strtolower((string) $this->check_error), 'has been registered already');
+    }
+
+    public function suggestedAlternative(): ?string
+    {
+        return str_starts_with($this->domain, 'notifications.') ? null : 'notifications.' . $this->domain;
+    }
+
     public function statusLabel(): string
     {
         return self::labelFor($this->status);

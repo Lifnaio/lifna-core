@@ -56,4 +56,20 @@ class CreateBackupJob implements ShouldQueue
 
         $backupService->createAutomatedBackup($this->site, $this->environment);
     }
+
+    public function failed(?\Throwable $e): void
+    {
+        if (! $this->backup instanceof Backup) {
+            return;
+        }
+        $backup = $this->backup->fresh();
+        if (! $backup instanceof Backup) {
+            return;
+        }
+        $reason = 'The backup stopped before it finished. Try again, and contact support if it keeps failing.';
+        app(BackupService::class)->markAbandoned($backup, $reason);
+        if ($this->actionId && ($action = Action::find($this->actionId)) && in_array($action->status, ['pending', 'running'], true)) {
+            $action->fail('Backup failed: ' . $reason);
+        }
+    }
 }

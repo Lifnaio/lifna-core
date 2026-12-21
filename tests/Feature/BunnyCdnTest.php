@@ -316,6 +316,34 @@ test('bunny cdn sync keeps cookies and bypasses drupal dynamic paths', function 
         ]);
 });
 
+test('bunny cdn sync passes the visitor hostname to the origin', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'demo.b-cdn.net',
+    ]);
+
+    Http::fake(fn ($request) => $request->method() === 'GET'
+        ? Http::response(['DisableCookies' => false, 'EdgeRules' => []])
+        : Http::response([], 204));
+
+    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
+        && $request['Description'] === 'Lifna forwarded host'
+        && $request['ActionType'] === 6
+        && $request['ActionParameter1'] === 'X-Lifna-Host'
+        && $request['ActionParameter2'] === '%{Url.Hostname}'
+        && $request['Triggers'][0]['PatternMatches'] === ['*://*/*']);
+});
+
 test('bunny cdn sync bypasses the cache for any drupal session cookie', function (): void {
     config([
         'lifna.bunny.enabled' => true,
