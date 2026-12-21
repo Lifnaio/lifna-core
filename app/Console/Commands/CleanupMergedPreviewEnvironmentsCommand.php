@@ -33,7 +33,10 @@ class CleanupMergedPreviewEnvironmentsCommand extends Command
             if (! $site instanceof Site) {
                 continue;
             }
-            if (! $site->preview_cleanup_on_close || $cleanup->isLongLivedBranch($site, (string) $env->branch)) {
+            if (! $site->preview_cleanup_on_close) {
+                continue;
+            }
+            if ($cleanup->isLongLivedBranch($site, (string) $env->branch)) {
                 continue;
             }
 
