@@ -189,7 +189,10 @@ class SiteUsageReport
         $byDay = array_fill_keys($dates, ['success' => 0, 'failed' => 0]);
         foreach ($deployments as $deployment) {
             $date = $deployment->created_at?->format('Y-m-d');
-            if ($date === null || ! isset($byDay[$date])) {
+            if ($date === null) {
+                continue;
+            }
+            if (! isset($byDay[$date])) {
                 continue;
             }
             if ($deployment->status === 'success') {

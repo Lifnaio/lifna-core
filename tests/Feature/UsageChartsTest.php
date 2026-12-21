@@ -60,14 +60,14 @@ test('usage page follows the mockup: one stats panel, then traffic, bandwidth, s
 
     $html = $this->actingAs($user)->get(route('sites.usage', $site->slug))->assertOk()->getContent();
 
-    $positions = array_map(fn (string $needle): int|false => strpos($html, $needle), [
+    $positions = array_map(fn (string $needle): int|false => strpos((string) $html, $needle), [
         'data-usage-stats', 'data-usage-chart="visitors"', 'data-usage-chart="bandwidth"', 'data-usage-chart="storage"', 'data-usage-chart="deployments"', 'data-usage-capacity',
     ]);
     expect($positions)->not->toContain(false);
     $sorted = $positions;
     sort($sorted);
     expect($positions)->toBe($sorted)
-        ->and(substr_count($html, ' data-stats>'))->toBe(1);
+        ->and(substr_count((string) $html, ' data-stats>'))->toBe(1);
 });
 
 test('range totals and this month add up from the same daily counts', function (): void {
