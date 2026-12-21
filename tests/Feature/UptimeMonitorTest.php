@@ -125,9 +125,9 @@ test('when many sites fail together and Lifna is online, every one is a real out
 test('when Lifna itself is offline nothing is recorded and the time is unknown', function (): void {
     $this->freezeTime();
     [$owner, , $production] = uptimeSite(env: ['uptime_status' => 'up', 'uptime_monitored_since' => now()->subDay(), 'uptime_checked_at' => now()]);
-    $offline = true;
-    Http::fake(function () use (&$offline) {
-        if ($offline) {
+    $network = (object) ['offline' => true];
+    Http::fake(function () use ($network) {
+        if ($network->offline) {
             throw new ConnectException('cURL error 6: Could not resolve host', new Psr7Request('GET', '/'));
         }
 
@@ -145,7 +145,7 @@ test('when Lifna itself is offline nothing is recorded and the time is unknown',
         ->and(UptimeMonitorGap::query()->sole()->ended_at)->toBeNull()
         ->and($uptime->currentStatus($production->fresh()))->toBe('unknown');
 
-    $offline = false;
+    $network->offline = false;
     $uptime->checkAll();
     $availability = $uptime->availability($production->fresh(), 24);
 
