@@ -1,7 +1,7 @@
 <x-app-layout title="Support queue">
     <x-page-header title="Support queue" subtitle="Conversations with customers. Waiting for Lifna shows the oldest first." />
 
-    <x-lifna::tabs label="Queue filters" class="mb-6" data-support-queues>
+    <x-lifna::tabs label="Queue filters" :select="true" class="mb-6" data-support-queues>
         @foreach (['lifna' => 'Waiting for Lifna', 'customer' => 'Waiting for customer', 'closed' => 'Closed', 'all' => 'All'] as $key => $label)
             <x-lifna::tab :href="route('admin.support.index', ['queue' => $key])" :active="$queue === $key">
                 {{ $label }}

@@ -12,7 +12,7 @@
         ],
     ];
 @endphp
-<x-lifna::tabs :label="$group === 'accounts' ? 'Account sections' : 'Billing sections'" class="mb-6" data-admin-tabs="{{ $group }}">
+<x-lifna::tabs :label="$group === 'accounts' ? 'Account sections' : 'Billing sections'" :select="true" class="mb-6" data-admin-tabs="{{ $group }}">
     @foreach ($groups[$group] as [$label, $href, $match])
         <x-lifna::tab :href="$href" :active="request()->routeIs($match)">{{ $label }}</x-lifna::tab>
     @endforeach

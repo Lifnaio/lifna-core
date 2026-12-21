@@ -78,7 +78,8 @@
 
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
                 <x-lifna::button variant="ghost" icon="lucide:arrow-left" :href="route('sites.index')">Back</x-lifna::button>
-                <x-lifna::button :href="route('sites.create', ['starter' => 'github'])"><x-lifna::brand-logo brand="github" size="sm" :mono="true" class="-ml-0.5" />Connect a repository</x-lifna::button>
+                <x-lifna::button :href="route('sites.create', ['starter' => 'github'])"><x-lifna::brand-logo brand="github" size="sm" :mono="true" class="-ml-0.5" />Connect a
+                    repository</x-lifna::button>
             </div>
         </div>
     </div>
