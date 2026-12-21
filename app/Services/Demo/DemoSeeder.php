@@ -35,12 +35,16 @@ class DemoSeeder
 {
     public const string OWNER = 'owner';
 
-    private const array CAPABILITIES = [
+    public const array CAPABILITIES = [
         PodSiteProvisioningService::ENSURE, PodSiteProvisioningService::GIT_FETCH, PodSiteProvisioningService::DATABASE,
         PodSiteProvisioningService::EXEC, PodSiteProvisioningService::GIT_PUSH, PodSiteProvisioningService::REFRESH_RUNNER,
     ];
 
     private Carbon $now;
+
+    // The server the owner's older sites already run on. Lifna's pooled hosting was given to the account
+    // that owns those sites, so it is theirs now and new sites go on a server of their own.
+    private ?Server $pooled = null;
 
     /** @var list<DemoAccount> */
     private array $accounts = [];
@@ -121,13 +125,14 @@ class DemoSeeder
 
     private function server(User $owner): Server
     {
-        // Lifna's own shared server, so shared hosting can take new sites. Customers never see it listed.
         $shared = new Server;
         $shared->forceFill([
-            'name' => 'shared-1', 'slug' => 'shared-1', 'pool' => 'shared', 'provider' => 'manual', 'status' => 'active',
+            'name' => 'meridian-01', 'slug' => 'meridian-01', 'pool' => 'shared', 'provider' => 'hetzner', 'status' => 'active',
+            'user_id' => $owner->id, 'provider_server_type' => 'cx33', 'provider_location' => 'fsn1', 'monthly_price_pence' => 3279,
             'public_ipv4' => '203.0.113.10', 'last_heartbeat_at' => $this->now, 'pod_version' => 'demo', 'capabilities' => self::CAPABILITIES,
             'capacity' => ['cpu_cores' => 16, 'memory_bytes' => 64 * 1024 ** 3, 'memory_used_bytes' => 22 * 1024 ** 3, 'disk_bytes' => 640 * 1024 ** 3, 'disk_used_bytes' => 210 * 1024 ** 3],
         ])->save();
+        $this->pooled = $shared;
 
         $server = new Server;
         $server->forceFill([
@@ -262,6 +267,9 @@ class DemoSeeder
     {
         $prefix = ['production' => '', 'development' => 'develop.'][$type] ?? $slug . '.';
         $environment = new Environment;
+        if (! array_key_exists('server_id', $extra) && ! $site->isDedicated() && $this->pooled?->user_id === $site->user_id) {
+            $extra['server_id'] = $this->pooled->id;
+        }
         $environment->forceFill($extra + [
             'site_id' => $site->id, 'name' => $slug, 'slug' => $slug, 'type' => $type, 'branch' => $branch, 'status' => 'active',
             'is_primary' => $type === 'production', 'url' => 'https://' . $prefix . $site->slug . '.' . $site->siteDomain(),

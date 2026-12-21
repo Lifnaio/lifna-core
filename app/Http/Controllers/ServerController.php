@@ -11,10 +11,13 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\Billing\FeeTerms;
 use App\Services\Billing\ServerFeeCalculator;
+use App\Services\Demo\DemoMode;
+use App\Services\Demo\DemoSeeder;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
+use App\Services\PodEnrolmentService;
 use App\Services\ServerUsageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -106,6 +109,18 @@ class ServerController extends Controller
         $agencyId = ($data['owner'] ?? 'me') === 'agency' ? $user->ownedAgency?->id : null;
         if (($data['owner'] ?? 'me') === 'agency' && $agencyId === null) {
             return back()->withErrors(['owner' => 'Only an agency owner can add a server for the agency.']);
+        }
+
+        if (DemoMode::enabled()) {
+            // No enrolment token in a demo: a real machine must never join it. The agent's arrival is simulated.
+            $server = app(PodEnrolmentService::class)->register($data['name'], $data['pool'] ?? 'shared', $agencyId);
+            $server->forceFill([
+                'user_id' => $agencyId === null ? $user->id : null, 'status' => 'active', 'pod_version' => 'demo', 'last_heartbeat_at' => now(),
+                'public_ipv4' => '203.0.113.' . random_int(30, 250), 'capabilities' => DemoSeeder::CAPABILITIES,
+                'capacity' => ['cpu_cores' => 2, 'memory_bytes' => 4 * 1024 ** 3, 'memory_used_bytes' => 1024 ** 3, 'disk_bytes' => 80 * 1024 ** 3, 'disk_used_bytes' => 9 * 1024 ** 3],
+            ])->save();
+
+            return $redirect->with('success', "Added {$server->name}. In this demo it connects straight away; on a real install you run a one-line command on the server first.");
         }
 
         try {

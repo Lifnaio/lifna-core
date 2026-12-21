@@ -167,7 +167,7 @@ test('customers pick a provider, region and size on the add a server page', func
         ->assertSee('Falkenstein')
         ->assertSeeInOrder(['CX33', 'CX43'])
         ->assertSee('"fsn1":3279', false)
-        ->assertDontSee('data-provider-option="manual"', false)
+        ->assertSee('data-provider-option="manual"', false)
         ->assertSee('name="return_to" value="sites.create"', false);
 });
 
@@ -298,4 +298,23 @@ test('the server form says who does what and shows AWS and Google Cloud as plann
         ->toContain('Planned')
         ->not->toContain('value="aws"')
         ->not->toContain('value="gcp"');
+});
+
+test('customers can choose to connect a server they already have', function (): void {
+    $this->actingAs($this->user)->get(route('servers.create'))->assertOk()
+        ->assertSee('data-provider-option="manual"', false)
+        ->assertSee('Your own server')
+        ->assertSee('How connecting works');
+});
+
+test('in a demo, connecting a server is simulated and never issues an enrolment token', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.pod.enabled' => true]);
+
+    $this->actingAs($this->user)->post(route('servers.store'), ['provider' => 'manual'])->assertRedirect(route('servers.index'))
+        ->assertSessionMissing('install_command');
+
+    $server = Server::where('user_id', $this->user->id)->latest('id')->firstOrFail();
+    expect($server->status)->toBe('active')
+        ->and($server->canHostNewSites())->toBeTrue()
+        ->and(App\Models\PodEnrolmentToken::count())->toBe(0);
 });

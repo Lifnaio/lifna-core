@@ -31,11 +31,11 @@ beforeEach(function (): void {
     app()->bind(SiteProvisioningService::class, fn (): SiteProvisioningService => RoutingSiteProvisioningService::wrap(new RealSiteProvisioningService));
 });
 
-test('a starter site created on a Core without Docker is provisioned on a Pod', function (): void {
-    Server::factory()->create(['slug' => 'pod-1', 'pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
+test('a starter site created on a Core without Docker is provisioned on the owner\'s own Pod', function (): void {
     $user = User::factory()->create();
+    $pod = Server::factory()->create(['slug' => 'pod-1', 'pool' => 'shared', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
 
-    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
+    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $pod->id])
         ->assertRedirect();
 
     $site = Site::where('slug', 'acme')->firstOrFail();
@@ -52,36 +52,35 @@ test('a starter site created on a Core without Docker is provisioned on a Pod', 
     $this->actingAs($user)->get(route('sites.show', 'acme'))->assertOk();
 });
 
-test('a Core without Docker refuses new sites until a Pod can take them', function (): void {
+test('on a Core without Docker a new site needs a server of its owner\'s; Lifna\'s pooled servers take no new sites', function (): void {
     $user = User::factory()->create();
+    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
 
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
-        ->assertSessionHasErrors(['hosting' => 'Shared hosting has no server ready for new sites yet. Choose a dedicated server, or ask an administrator to add a Pod on the Servers page.']);
+        ->assertSessionHasErrors(['hosting' => 'New sites run on a server of your own. Pick one of your servers, or add one first.']);
 
-    Server::factory()->create(['pool' => 'shared', 'status' => 'pending', 'capabilities' => ['environment.ensure@1']]);
-    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1'], 'user_id' => $user->id]);
-    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
-        ->assertSessionHasErrors('hosting');
+    $pending = Server::factory()->create(['pool' => 'shared', 'status' => 'pending', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1']]);
+    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $pending->id])
+        ->assertSessionHasErrors('server_id');
 
-    config(['lifna.pod.enabled' => false]);
-    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
-    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
-        ->assertSessionHasErrors('hosting');
+    $someoneElses = Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
+    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $someoneElses->id])
+        ->assertSessionHasErrors('server_id');
 
     expect(Site::count())->toBe(0);
 });
 
 test('a Core without Docker refuses git-based sites until a Pod can fetch git and run MariaDB', function (): void {
-    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
     $user = User::factory()->create();
+    $pod = Server::factory()->create(['name' => 'pod-1', 'pool' => 'shared', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1']]);
 
-    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'github', 'name' => 'Acme', 'slug' => 'acme', 'github_repository' => 'acme/site'])
-        ->assertSessionHasErrors(['hosting' => "Shared hosting can't take sites from a git repository yet. Choose a dedicated server instead."]);
+    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'github', 'name' => 'Acme', 'slug' => 'acme', 'github_repository' => 'acme/site', 'hosting' => 'dedicated', 'server_id' => $pod->id])
+        ->assertSessionHasErrors(['server_id' => 'pod-1 needs an agent update to host this site. Re-run the Pod installer on it, then try again.']);
 });
 
 test('a GitHub site created on a Core without Docker is cloned onto a Pod with MariaDB', function (): void {
-    Server::factory()->create(['slug' => 'pod-1', 'pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1']]);
     $user = User::factory()->create(['github_connected_at' => now(), 'github_token' => 'gho_user']);
+    $pod = Server::factory()->create(['slug' => 'pod-1', 'pool' => 'shared', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1', 'git.fetch@1', 'database.ensure@1']]);
     $github = Mockery::mock(GitHubService::class);
     $github->shouldReceive('repository')->andReturn(['clone_url' => 'https://github.com/acme/site.git', 'full_name' => 'acme/site', 'default_branch' => 'main', 'private' => true]);
     $github->shouldReceive('userToken')->andReturn(null);
@@ -90,7 +89,7 @@ test('a GitHub site created on a Core without Docker is cloned onto a Pod with M
     $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');
     app()->instance(GitHubService::class, $github);
 
-    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'github', 'name' => 'Acme', 'slug' => 'acme', 'github_repository' => 'acme/site'])
+    $this->actingAs($user)->post(route('sites.store'), ['starter' => 'github', 'name' => 'Acme', 'slug' => 'acme', 'github_repository' => 'acme/site', 'hosting' => 'dedicated', 'server_id' => $pod->id])
         ->assertSessionHasNoErrors()
         ->assertRedirect();
 
@@ -102,7 +101,7 @@ test('a GitHub site created on a Core without Docker is cloned onto a Pod with M
         ->and($this->runner->calls)->toBe(['database.ensure', 'git.fetch', 'environment.ensure']);
 });
 
-test('Import from GitHub stays selectable and the hosting step says where it can run', function (): void {
+test('without pooled hosting the new site page asks where it runs, offers only the owner\'s servers and shows costs', function (): void {
     Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
     $user = User::factory()->create();
     $old = Server::factory()->create(['name' => 'Old agent', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1']]);
@@ -114,8 +113,11 @@ test('Import from GitHub stays selectable and the hosting step says where it can
     expect($html)->not->toMatch('/value="github"[^>]*disabled/')
         ->and($html)->toMatch('/value="' . $old->id . '"[^>]*data-github-ready="0"/')
         ->and($html)->toMatch('/value="' . $new->id . '"[^>]*data-github-ready="1"/')
-        ->and($html)->toContain('take sites from a git repository yet');
-    $page->assertSee('Needs a Pod agent update before it can host sites from GitHub.');
+        ->and($html)->toContain('data-where-it-runs')
+        ->and($html)->not->toMatch('/<input[^>]*value="shared"/');
+    $page->assertSee('Needs a Pod agent update before it can host sites from GitHub.')
+        ->assertSee('Review and costs')
+        ->assertSee('Price to be confirmed');
 });
 
 test('a GitHub site can be created on a dedicated server whose agent can host it', function (): void {
@@ -162,4 +164,19 @@ test('the servers page says a Core without Docker cannot host sites while Pods a
         ->assertOk()
         ->assertSee("This host can't run sites", false)
         ->assertDontSee('Until then every site runs on this host');
+});
+
+test('a first site with no server yet is pointed at adding one, and the least busy ready server is picked for you', function (): void {
+    $user = User::factory()->create();
+    $this->actingAs($user)->get(route('sites.create'))->assertOk()
+        ->assertSee('data-no-servers', false)
+        ->assertSee(route('servers.create', ['return_to' => 'sites.create']), false);
+
+    $busy = Server::factory()->create(['name' => 'busy', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
+    Environment::factory()->count(2)->create(['server_id' => $busy->id]);
+    $quiet = Server::factory()->create(['name' => 'quiet', 'status' => 'active', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
+
+    $html = (string) $this->actingAs($user)->get(route('sites.create'))->getContent();
+    expect($html)->toMatch('/value="' . $quiet->id . '"[^>]*checked/')
+        ->not->toMatch('/value="' . $busy->id . '"[^>]*checked/');
 });

@@ -196,6 +196,7 @@ class SiteController extends Controller
                 'github' => $this->placement->newSiteRefusal('github'),
             ],
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'pooledOffered' => LocalDocker::enabled(),
             'dedicatedServers' => $dedicatedServers,
             'githubReadyServerIds' => $dedicatedServers
                 ->filter(fn (Server $server): bool => $this->placement->serverCanHost($server, 'github'))
