@@ -678,7 +678,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
      * Fetches the site's repository into the environment's mirror volume on its Pod.
      *
      * @param  array<string, mixed>  $spec
-     * @return array{git: array{mirror_volume: string, url: string, branch: string}|null, error: string, run: array<string, mixed>|null}
+     * @return array{git: array{mirror_volume: string, url: string, branch: string}|null, error: string, run: array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob}|null}
      */
     private function fetchIntoMirror(Site $site, Environment $env, array $spec): array
     {
