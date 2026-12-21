@@ -28,6 +28,8 @@
         $siteList = $navigation->sites($user, $contextSite);
         $teams = $navigation->teams($user);
         $adminNav = $navigation->admin($user);
+        $onAdmin = $adminNav !== [] && request()->routeIs('admin.*');
+        $headerNav = $onAdmin ? $adminNav : $workspaceNav;
         $currentSection = collect($siteNav)->firstWhere('active', true)['label'] ?? 'Sections';
         $initials = fn(string $name): string => strtoupper(
             collect(preg_split('/\s+/', trim($name)))->filter()->take(2)->map(fn($word) => mb_substr($word, 0, 1))->join(''),
@@ -48,7 +50,11 @@
                         <x-lifna-brand::logo product="cloud" />
                     </a>
                     <span class="hidden text-line-control md:inline" aria-hidden="true">/</span>
-                    @include('components.partials.team-switcher', ['id' => 'team-switcher', 'teams' => $teams, 'class' => 'hidden md:block'])
+                    @if ($onAdmin)
+                        <x-lifna::badge tone="warning" icon="lucide:shield" class="hidden md:inline-flex" data-admin-badge>Lifna admin</x-lifna::badge>
+                    @else
+                        @include('components.partials.team-switcher', ['id' => 'team-switcher', 'teams' => $teams, 'class' => 'hidden md:block'])
+                    @endif
                     @if ($contextSite)
                         {{-- Organisation / Site: only present inside a site. Below lg it moves to the bar under the header. --}}
                         <span class="hidden text-line-control lg:inline" aria-hidden="true">/</span>
@@ -58,14 +64,20 @@
                         </x-lifna::workspace-switcher>
                     @endif
                 </x-slot:start>
-                <x-lifna::top-nav id="workspace-nav" label="Primary navigation" data-workspace-nav :class="$contextSite ? 'xl:ml-2' : 'lg:ml-4'">
-                    @foreach ($workspaceNav as $item)
+                <x-lifna::top-nav id="workspace-nav" :label="$onAdmin ? 'Lifna admin navigation' : 'Primary navigation'" data-workspace-nav :class="$contextSite ? 'xl:ml-2' : 'lg:ml-4'">
+                    @foreach ($headerNav as $item)
                         <x-lifna::nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :count="$item['count']"
                             :countLabel="$item['countLabel']">{{ $item['label'] }}</x-lifna::nav-item>
                     @endforeach
-                    <x-slot:drawerFooter>
-                        @include('components.partials.team-switcher', ['id' => 'team-switcher-drawer', 'teams' => $teams, 'variant' => 'field'])
-                    </x-slot:drawerFooter>
+                    @unless ($onAdmin)
+                        <x-slot:drawerFooter>
+                            @include('components.partials.team-switcher', [
+                                'id' => 'team-switcher-drawer',
+                                'teams' => $teams,
+                                'variant' => 'field',
+                            ])
+                        </x-slot:drawerFooter>
+                    @endunless
                 </x-lifna::top-nav>
                 <x-slot:end>
                     <x-lifna::command-trigger :class="$contextSite ? 'hidden !w-56 2xl:flex' : 'hidden !w-56 xl:flex'" />
@@ -88,21 +100,23 @@
                         <x-lifna::dropdown-item :href="route('account.show', ['tab' => 'connected'])" icon="lucide:plug">Integrations</x-lifna::dropdown-item>
                         <x-lifna::dropdown-item :href="route('workspace.billing')" icon="lucide:credit-card">Billing</x-lifna::dropdown-item>
                         <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Help and support</x-lifna::dropdown-item>
-                        @if ($adminNav !== [])
+                        @if ($onAdmin)
                             <x-lifna::dropdown-separator />
-                            <x-lifna::dropdown-group label="Lifna admin" id="account-menu-admin">
-                                @foreach ($adminNav as $item)
-                                    <x-lifna::dropdown-item :href="$item['href']" :icon="$item['icon']">
-                                        {{ $item['label'] }}
-                                        @if ($item['count'])
-                                            <x-lifna::badge tone="warning" class="ml-2" data-nav-count>
-                                                <span aria-hidden="true">{{ $item['count'] }}</span>
-                                                <span class="sr-only">{{ $item['countLabel'] }}</span>
-                                            </x-lifna::badge>
-                                        @endif
-                                    </x-lifna::dropdown-item>
-                                @endforeach
-                            </x-lifna::dropdown-group>
+                            <x-lifna::dropdown-item :href="route('sites.index')" icon="lucide:arrow-left">Back to {{ $teams['current'] }}</x-lifna::dropdown-item>
+                        @elseif ($adminNav !== [])
+                            @php
+                                $adminCount = collect($adminNav)->sum(fn($item) => (int) $item['count']);
+                            @endphp
+                            <x-lifna::dropdown-separator />
+                            <x-lifna::dropdown-item :href="route('admin.dashboard')" icon="lucide:shield" data-admin-link>
+                                Lifna admin
+                                @if ($adminCount > 0)
+                                    <x-lifna::badge tone="warning" class="ml-2" data-nav-count>
+                                        <span aria-hidden="true">{{ $adminCount }}</span>
+                                        <span class="sr-only">{{ collect($adminNav)->pluck('countLabel')->filter()->join(', ') }}</span>
+                                    </x-lifna::badge>
+                                @endif
+                            </x-lifna::dropdown-item>
                         @endif
                         <x-lifna::dropdown-separator />
                         <div class="flex items-center justify-between gap-3 px-2.5 py-1.5">

@@ -1,5 +1,6 @@
 <x-app-layout title="Agencies (Admin)">
     <x-page-header title="Agencies" subtitle="Agency accounts managing client sites." />
+    @include('admin.partials.tabs', ['group' => 'accounts'])
 
     <x-card padding="p-0">
         <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">

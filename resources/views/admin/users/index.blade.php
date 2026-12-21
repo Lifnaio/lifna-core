@@ -1,277 +1,215 @@
-<x-app-layout title="Users (Admin)">
-    @php($createFields = ['name', 'email', 'company_name', 'account_type', 'password'])
-    @php($openAddUser = collect($createFields)->contains(fn($field) => $errors->has($field)))
+<x-app-layout title="Accounts">
+    @php
+        $createFields = ['name', 'email', 'company_name', 'account_type', 'password'];
+        $openAddUser = request()->boolean('add') || collect($createFields)->contains(fn($field) => $errors->has($field));
+    @endphp
 
-    <x-page-header title="Users" subtitle="Create accounts, block access, and reset temporary passwords.">
+    <x-page-header title="Accounts" subtitle="Everyone who can sign in to Lifna.">
         <x-slot:actions>
-            <x-button type="button" icon="lucide:user-plus" data-add-user-open>Add user</x-button>
+            <x-button type="button" icon="lucide:user-plus" data-add-user-open>Add account</x-button>
         </x-slot:actions>
     </x-page-header>
+    @include('admin.partials.tabs', ['group' => 'accounts'])
 
     @if (session('temporary_password'))
-        <x-card class="mb-5" tone="warning" title="Temporary password generated"
-            subtitle="Share this with the user through a trusted channel. It is only shown once.">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <p class="text-sm font-medium text-fg">{{ session('temporary_password_email') }}</p>
-                    <code class="mt-2 inline-flex rounded-lg bg-slate-950 px-3 py-2 text-sm font-semibold text-white">{{ session('temporary_password') }}</code>
-                </div>
-                <x-badge tone="warning" icon="lucide:key-round">One-time display</x-badge>
-            </div>
-        </x-card>
+        <x-lifna::alert tone="warning" title="Temporary password for {{ session('temporary_password_email') }}" class="mb-5" data-temporary-password>
+            Share it through a trusted channel. It is only shown once.
+            <code class="mt-2 block w-fit rounded-control bg-subtle px-3 py-2 font-mono text-sm font-semibold text-fg">{{ session('temporary_password') }}</code>
+        </x-lifna::alert>
     @endif
 
-    <x-card padding="p-0">
-        <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-            <p class="text-sm text-fg-muted">
-                <span class="font-semibold text-fg">{{ number_format($users->total()) }}</span>
-                {{ Str::plural('account', $users->total()) }}
-            </p>
-            <p class="hidden text-xs text-fg-subtle sm:block">Public signup is disabled. New accounts are created here.</p>
-        </div>
-        <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
-            <table class="min-w-full divide-y divide-line">
-                <thead class="bg-subtle">
-                    <tr>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">User</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Status</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Type</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Agency</th>
-                        <th class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-fg-muted">Sites</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Joined</th>
-                        <th class="px-5 py-3"><span class="sr-only">Actions</span></th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-line">
-                    @foreach ($users as $user)
-                        @php($isSelf = $user->is(auth()->user()))
-                        @php($agency = $user->ownedAgency ?? $user->agencies->first())
-                        <tr class="hover:bg-subtle/70" data-user-row="{{ $user->email }}">
-                            <td class="px-5 py-3">
-                                <div class="flex items-center gap-3">
-                                    <span
-                                        class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent-fg">
-                                        {{ strtoupper(substr($user->name, 0, 1)) }}
-                                    </span>
-                                    <div class="min-w-0">
-                                        <p class="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-fg">
-                                            {{ $user->name }}
-                                            @if ($isSelf)
-                                                <span class="text-xs font-normal text-fg-subtle">(you)</span>
-                                            @endif
-                                        </p>
-                                        <a href="mailto:{{ $user->email }}"
-                                            class="block truncate text-xs text-fg-muted hover:text-accent-fg">{{ $user->email }}</a>
-                                        @if ($user->company_name)
-                                            <p class="truncate text-xs text-fg-subtle">{{ $user->company_name }}</p>
-                                        @endif
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="whitespace-nowrap px-5 py-3">
+    <div class="space-y-4">
+        <form method="GET" action="{{ route('admin.users') }}" role="search" class="flex flex-wrap items-center gap-2">
+            <div class="min-w-0 basis-full sm:max-w-xs sm:flex-1 sm:basis-auto">
+                <x-lifna::search-input id="user-search" name="q" :value="$search" label="Name or email" />
+            </div>
+            <label for="user-status" class="sr-only">Status</label>
+            <x-lifna::select id="user-status" name="status" class="!w-auto">
+                @foreach (['' => 'All statuses', 'active' => 'Active', 'blocked' => 'Blocked', 'no-2fa' => 'No two-factor'] as $value => $label)
+                    <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
+                @endforeach
+            </x-lifna::select>
+            <x-button variant="secondary" type="submit">Filter</x-button>
+            <span class="text-xs text-fg-muted sm:ml-auto">{{ number_format($users->total()) }} {{ Str::plural('account', $users->total()) }}</span>
+        </form>
+
+        <x-lifna::table caption="Accounts" data-admin-users>
+            <thead class="border-b border-line text-left text-xs text-fg-muted">
+                <tr>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Account</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Type</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Agency</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Sites</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Joined</th>
+                    <th scope="col" class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+                @forelse ($users as $user)
+                    @php
+                        $isSelf = $user->is(auth()->user());
+                        $agency = $user->ownedAgency ?? $user->agencies->first();
+                        $typeLabel = match ($user->account_type) {
+                            'admin' => 'Lifna admin',
+                            default => ucfirst((string) $user->account_type),
+                        };
+                    @endphp
+                    <tr class="relative" data-user-row="{{ $user->email }}">
+                        <td data-primary class="px-4 py-3 max-sm:!pr-10">
+                            <span class="font-medium text-fg">{{ $user->name }}@if ($isSelf)
+                                    <span class="font-normal text-fg-muted"> (you)</span>
+                                @endif
+                            </span>
+                            <span class="mt-0.5 block text-xs text-fg-muted">{{ $user->email }}</span>
+                            @if ($user->company_name)
+                                <span class="block text-xs text-fg-muted">{{ $user->company_name }}</span>
+                            @endif
+                        </td>
+                        <td data-label="Status" class="px-4 py-3">
+                            <span class="flex flex-wrap gap-1">
                                 @if ($user->isBlocked())
-                                    <x-badge tone="danger" icon="lucide:ban">Blocked</x-badge>
+                                    <x-badge tone="danger">Blocked</x-badge>
                                 @else
-                                    <x-badge tone="success" icon="lucide:check">Active</x-badge>
+                                    <x-badge tone="success">Active</x-badge>
                                 @endif
                                 @unless ($user->hasTwoFactorEnabled())
-                                    <x-badge tone="warning" icon="lucide:shield-alert" class="ml-1">No 2FA</x-badge>
+                                    <x-badge tone="warning">No 2FA</x-badge>
                                 @endunless
-                            </td>
-                            <td class="whitespace-nowrap px-5 py-3">
-                                <x-badge :tone="$user->account_type === 'agency' ? 'purple' : ($user->account_type === 'admin' ? 'warning' : 'neutral')">
-                                    {{ ucfirst($user->account_type) }}
-                                </x-badge>
-                            </td>
-                            <td class="px-5 py-3 text-sm">
+                            </span>
+                        </td>
+                        <td data-label="Type" class="px-4 py-3">{{ $typeLabel }}</td>
+                        <td data-label="Agency" class="px-4 py-3">
+                            <div class="min-w-0">
                                 @if ($agency)
-                                    <p class="whitespace-nowrap font-medium text-fg-muted">{{ $agency->name }}</p>
-                                    <p class="text-xs text-fg-subtle">
-                                        {{ $user->ownedAgency ? 'Owner' : ucfirst($agency->pivot->role ?? 'member') }}
-                                    </p>
+                                    {{ $agency->name }}
+                                    <span
+                                        class="block text-xs text-fg-muted">{{ $user->ownedAgency ? 'Owner' : ucfirst($agency->pivot->role ?? 'member') }}</span>
                                 @else
-                                    <span class="text-slate-300">—</span>
+                                    <span class="text-fg-muted">None</span>
                                 @endif
-                            </td>
-                            <td class="px-5 py-3 text-right font-mono text-sm text-fg-muted">{{ $user->sites_count }}</td>
-                            <td class="whitespace-nowrap px-5 py-3 text-xs text-fg-muted">{{ $user->created_at->format('j M Y') }}</td>
-                            <td class="px-5 py-3 text-right">
-                                <details data-user-actions class="inline-block text-left">
-                                    <summary aria-label="Actions for {{ $user->email }}"
-                                        class="inline-flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-subtle hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
-                                        <iconify-icon icon="lucide:ellipsis" class="text-lg"></iconify-icon>
-                                    </summary>
-                                    <div data-user-actions-menu
-                                        class="fixed z-50 w-60 rounded-xl border border-line bg-surface p-1.5 text-sm shadow-lg shadow-slate-200/80">
-                                        <form method="POST" action="{{ route('admin.users.password-reset-link', $user) }}">
-                                            @csrf
-                                            <button type="submit"
-                                                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-fg-muted hover:bg-subtle">
-                                                <iconify-icon icon="lucide:mail" class="text-base text-fg-muted"></iconify-icon>
-                                                Email password reset link
-                                            </button>
-                                        </form>
-                                        <form method="POST" action="{{ route('admin.users.reset-password', $user) }}">
-                                            @csrf
-                                            <button type="submit"
-                                                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-fg-muted hover:bg-subtle">
-                                                <iconify-icon icon="lucide:key-round" class="text-base text-fg-muted"></iconify-icon>
-                                                Set temporary password
-                                            </button>
-                                        </form>
-                                        @if ($user->hasTwoFactorEnabled())
-                                            <form method="POST" action="{{ route('admin.users.reset-two-factor', $user) }}"
-                                                onsubmit="return confirm('Remove two-factor authentication from this user? They will set it up again next time they sign in.')">
-                                                @csrf
-                                                <button type="submit"
-                                                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-fg-muted hover:bg-subtle">
-                                                    <iconify-icon icon="lucide:shield-off" class="text-base text-fg-muted"></iconify-icon>
-                                                    Reset two-factor
-                                                </button>
-                                            </form>
-                                        @endif
-                                        @if (!$isSelf)
-                                            <div class="my-1 border-t border-line"></div>
-                                            @if ($user->isBlocked())
-                                                <form method="POST" action="{{ route('admin.users.unblock', $user) }}">
-                                                    @csrf
-                                                    <button type="submit"
-                                                        class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-fg-muted hover:bg-subtle">
-                                                        <iconify-icon icon="lucide:lock-open" class="text-base text-fg-muted"></iconify-icon>
-                                                        Unblock
-                                                    </button>
-                                                </form>
-                                            @else
-                                                <form method="POST" action="{{ route('admin.users.block', $user) }}">
-                                                    @csrf
-                                                    <button type="submit"
-                                                        class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-danger-fg hover:bg-danger-soft">
-                                                        <iconify-icon icon="lucide:ban" class="text-base"></iconify-icon>
-                                                        Block access
-                                                    </button>
-                                                </form>
-                                            @endif
-                                            <a href="{{ route('admin.users.confirm-delete', $user) }}"
-                                                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-danger-fg hover:bg-danger-soft">
-                                                <iconify-icon icon="lucide:trash-2" class="text-base"></iconify-icon>
-                                                Delete user…
-                                            </a>
-                                        @endif
-                                    </div>
-                                </details>
-                            </td>
+                            </div>
+
+                        </td>
+                        <td data-label="Sites" class="px-4 py-3 font-mono text-xs">{{ $user->sites_count }}</td>
+                        <td data-label="Joined" class="px-4 py-3 text-fg-muted">{{ $user->created_at->format('j M Y') }}</td>
+                        <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
+                            <x-lifna::dropdown :id="'user-menu-' . $user->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $user->email" align="right" size="sm" variant="ghost"
+                                data-user-actions>
+                                <x-lifna::dropdown-item icon="lucide:mail" data-submit-form="user-reset-link-{{ $user->id }}">Email password reset
+                                    link</x-lifna::dropdown-item>
+                                <x-lifna::dropdown-item icon="lucide:key-round" data-submit-form="user-reset-password-{{ $user->id }}">Set temporary
+                                    password</x-lifna::dropdown-item>
+                                @if ($user->hasTwoFactorEnabled())
+                                    <x-lifna::dropdown-item icon="lucide:shield-off" onclick="openConfirmModal('user-reset-2fa-{{ $user->id }}')">Reset
+                                        two-factor…</x-lifna::dropdown-item>
+                                @endif
+                                @unless ($isSelf)
+                                    <x-lifna::dropdown-separator />
+                                    @if ($user->isBlocked())
+                                        <x-lifna::dropdown-item icon="lucide:lock-open"
+                                            data-submit-form="user-unblock-{{ $user->id }}">Unblock</x-lifna::dropdown-item>
+                                    @else
+                                        <x-lifna::dropdown-item icon="lucide:ban" onclick="openConfirmModal('user-block-{{ $user->id }}')">Block
+                                            access…</x-lifna::dropdown-item>
+                                    @endif
+                                    <x-lifna::dropdown-item :href="route('admin.users.confirm-delete', $user)" icon="lucide:trash-2" :danger="true">Delete account…</x-lifna::dropdown-item>
+                                @endunless
+                            </x-lifna::dropdown>
+                            <form id="user-reset-link-{{ $user->id }}" method="POST" action="{{ route('admin.users.password-reset-link', $user) }}"
+                                class="hidden">@csrf</form>
+                            <form id="user-reset-password-{{ $user->id }}" method="POST" action="{{ route('admin.users.reset-password', $user) }}"
+                                class="hidden">@csrf</form>
+                            @if ($user->hasTwoFactorEnabled())
+                                <x-confirm-modal id="user-reset-2fa-{{ $user->id }}" title="Reset two-factor for {{ $user->email }}?"
+                                    message="They set up an authenticator app again the next time they sign in." confirmLabel="Reset two-factor"
+                                    confirmTone="warning" :action="route('admin.users.reset-two-factor', $user)" />
+                            @endif
+                            @unless ($isSelf)
+                                @if ($user->isBlocked())
+                                    <form id="user-unblock-{{ $user->id }}" method="POST" action="{{ route('admin.users.unblock', $user) }}"
+                                        class="hidden">
+                                        @csrf</form>
+                                @else
+                                    <x-confirm-modal id="user-block-{{ $user->id }}" title="Block {{ $user->email }}?"
+                                        message="They can't sign in or use Lifna until you unblock them. Their sites keep running." confirmLabel="Block access"
+                                        :action="route('admin.users.block', $user)" />
+                                @endif
+                            @endunless
+                        </td>
+                    </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7" class="px-4 py-8 text-center text-fg-muted">No accounts match.</td>
                         </tr>
-                    @endforeach
+                    @endforelse
                 </tbody>
-            </table>
+            </x-lifna::table>
+            <div>{{ $users->links() }}</div>
         </div>
-    </x-card>
-    <div class="mt-4">{{ $users->links() }}</div>
 
-    <dialog id="add-user-dialog" data-add-user-dialog data-open-on-load="{{ $openAddUser ? 'true' : 'false' }}" aria-labelledby="add-user-title"
-        class="m-0 ml-auto h-full max-h-none w-full max-w-md bg-transparent p-0 backdrop:bg-slate-900/40 backdrop:backdrop-blur-sm">
-        <form method="POST" action="{{ route('admin.users.store') }}" class="flex h-full flex-col bg-surface shadow-2xl">
-            @csrf
-            <div class="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
-                <div>
-                    <h2 id="add-user-title" class="text-base font-semibold text-fg">Add user</h2>
-                    <p class="mt-0.5 text-sm text-fg-muted">Public signup is disabled, so accounts are created here.</p>
+        <dialog id="add-user-dialog" data-add-user-dialog data-open-on-load="{{ $openAddUser ? 'true' : 'false' }}" aria-labelledby="add-user-title"
+            class="m-0 ml-auto h-full max-h-none w-full max-w-md bg-transparent p-0 backdrop:bg-black/40">
+            <form method="POST" action="{{ route('admin.users.store') }}" class="flex h-full flex-col border-l border-line bg-surface shadow-overlay">
+                @csrf
+                <div class="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
+                    <div>
+                        <h2 id="add-user-title" class="text-base font-semibold text-fg">Add account</h2>
+                        <p class="mt-0.5 text-sm text-fg-muted">They get the password you set here, or one Lifna makes up and shows you once.</p>
+                    </div>
+                    <button type="button" data-add-user-close aria-label="Close" class="rounded-control p-1 text-fg-muted hover:bg-subtle hover:text-fg">
+                        <iconify-icon icon="lucide:x" class="text-xl"></iconify-icon>
+                    </button>
                 </div>
-                <button type="button" data-add-user-close aria-label="Close" class="rounded-lg p-1 text-fg-subtle hover:bg-subtle hover:text-fg-muted">
-                    <iconify-icon icon="lucide:x" class="text-xl"></iconify-icon>
-                </button>
-            </div>
 
-            <div class="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-                <div>
-                    <label for="name" class="text-sm font-medium text-fg-muted">Name</label>
-                    <input id="name" name="name" type="text" value="{{ old('name') }}" required autocomplete="off"
-                        class="mt-1 w-full rounded-lg border-line text-sm shadow-sm focus:border-accent focus:ring-accent">
-                    @error('name')
-                        <p class="mt-1 text-xs text-danger-fg">{{ $message }}</p>
-                    @enderror
+                <div class="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+                    <div>
+                        <x-lifna::label for="name">Name</x-lifna::label>
+                        <x-lifna::input id="name" name="name" :value="old('name')" required autocomplete="off" :error="$errors->get('name')" />
+                    </div>
+                    <div>
+                        <x-lifna::label for="email">Email</x-lifna::label>
+                        <x-lifna::input id="email" name="email" type="email" :value="old('email')" required autocomplete="off" :error="$errors->get('email')" />
+                    </div>
+                    <div>
+                        <x-lifna::label for="company_name" :optional="true">Company</x-lifna::label>
+                        <x-lifna::input id="company_name" name="company_name" :value="old('company_name')" :error="$errors->get('company_name')" />
+                    </div>
+                    <div>
+                        <x-lifna::label for="account_type">Account type</x-lifna::label>
+                        <x-lifna::select id="account_type" name="account_type" required :error="$errors->get('account_type')">
+                            @foreach (['customer' => 'Customer', 'agency' => 'Agency', 'admin' => 'Lifna admin'] as $value => $label)
+                                <option value="{{ $value }}" @selected(old('account_type', 'customer') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </x-lifna::select>
+                    </div>
+                    <div>
+                        <x-lifna::label for="password" :optional="true">Password</x-lifna::label>
+                        <x-lifna::input id="password" name="password" :value="old('password')" placeholder="Leave blank to make one up" autocomplete="off"
+                            :error="$errors->get('password')" />
+                        <x-password-strength for="password" />
+                    </div>
                 </div>
-                <div>
-                    <label for="email" class="text-sm font-medium text-fg-muted">Email</label>
-                    <input id="email" name="email" type="email" value="{{ old('email') }}" required autocomplete="off"
-                        class="mt-1 w-full rounded-lg border-line text-sm shadow-sm focus:border-accent focus:ring-accent">
-                    @error('email')
-                        <p class="mt-1 text-xs text-danger-fg">{{ $message }}</p>
-                    @enderror
-                </div>
-                <div>
-                    <label for="company_name" class="text-sm font-medium text-fg-muted">Company <span
-                            class="font-normal text-fg-subtle">(optional)</span></label>
-                    <input id="company_name" name="company_name" type="text" value="{{ old('company_name') }}"
-                        class="mt-1 w-full rounded-lg border-line text-sm shadow-sm focus:border-accent focus:ring-accent">
-                </div>
-                <div>
-                    <label for="account_type" class="text-sm font-medium text-fg-muted">Account type</label>
-                    <select id="account_type" name="account_type" required
-                        class="mt-1 w-full rounded-lg border-line text-sm shadow-sm focus:border-accent focus:ring-accent">
-                        @foreach (['customer' => 'Customer', 'agency' => 'Agency', 'admin' => 'Admin'] as $value => $label)
-                            <option value="{{ $value }}" @selected(old('account_type', 'customer') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label for="password" class="text-sm font-medium text-fg-muted">Password <span
-                            class="font-normal text-fg-subtle">(optional)</span></label>
-                    <input id="password" name="password" type="text" value="{{ old('password') }}" placeholder="Leave blank to auto-generate"
-                        autocomplete="off" class="mt-1 w-full rounded-lg border-line text-sm shadow-sm focus:border-accent focus:ring-accent">
-                    @error('password')
-                        <p class="mt-1 text-xs text-danger-fg">{{ $message }}</p>
-                    @enderror
-                    <x-password-strength for="password" />
-                </div>
-            </div>
 
-            <div class="flex justify-end gap-2 border-t border-line bg-subtle px-6 py-4">
-                <x-button type="button" variant="ghost" data-add-user-close>Cancel</x-button>
-                <x-button icon="lucide:user-plus">Create user</x-button>
-            </div>
-        </form>
-    </dialog>
+                <div class="flex justify-end gap-2 border-t border-line px-6 py-4">
+                    <x-button type="button" variant="ghost" data-add-user-close>Cancel</x-button>
+                    <x-button type="submit" icon="lucide:user-plus">Create account</x-button>
+                </div>
+            </form>
+        </dialog>
 
-    <script>
-        (() => {
-            const dialog = document.querySelector('[data-add-user-dialog]');
-            document.querySelectorAll('[data-add-user-open]').forEach(button => button.addEventListener('click', () => {
-                dialog.showModal();
-                dialog.querySelector('#name')?.focus();
-            }));
-            dialog.querySelectorAll('[data-add-user-close]').forEach(button => button.addEventListener('click', () => dialog.close()));
-            dialog.addEventListener('click', event => {
-                if (event.target === dialog) dialog.close();
-            });
-            if (dialog.dataset.openOnLoad === 'true') dialog.showModal();
-
-            // Menus are position:fixed so the table's horizontal scroll container can't clip them.
-            const menus = Array.from(document.querySelectorAll('[data-user-actions]'));
-            const closeAll = except => menus.forEach(menu => {
-                if (menu !== except) menu.open = false;
-            });
-            const place = menu => {
-                const panel = menu.querySelector('[data-user-actions-menu]');
-                const anchor = menu.querySelector('summary').getBoundingClientRect();
-                const height = panel.offsetHeight;
-                const below = anchor.bottom + 6 + height <= window.innerHeight;
-                panel.style.top = `${below ? anchor.bottom + 6 : Math.max(8, anchor.top - height - 6)}px`;
-                panel.style.left = `${Math.max(8, anchor.right - panel.offsetWidth)}px`;
-            };
-            menus.forEach(menu => menu.addEventListener('toggle', () => {
-                if (!menu.open) return;
-                closeAll(menu);
-                place(menu);
-            }));
-            document.addEventListener('click', event => {
-                if (!menus.some(menu => menu.contains(event.target))) closeAll();
-            });
-            document.addEventListener('keydown', event => {
-                if (event.key === 'Escape') closeAll();
-            });
-            window.addEventListener('scroll', () => closeAll(), true);
-            window.addEventListener('resize', () => closeAll());
-        })();
-    </script>
-</x-app-layout>
+        <script>
+            (() => {
+                const dialog = document.querySelector('[data-add-user-dialog]');
+                document.querySelectorAll('[data-add-user-open]').forEach(button => button.addEventListener('click', () => {
+                    dialog.showModal();
+                    dialog.querySelector('#name')?.focus();
+                }));
+                dialog.querySelectorAll('[data-add-user-close]').forEach(button => button.addEventListener('click', () => dialog.close()));
+                dialog.addEventListener('click', event => {
+                    if (event.target === dialog) dialog.close();
+                });
+                if (dialog.dataset.openOnLoad === 'true') dialog.showModal();
+            })();
+        </script>
+    </x-app-layout>

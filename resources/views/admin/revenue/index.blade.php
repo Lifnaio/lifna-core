@@ -15,6 +15,7 @@
             @endif
         </x-slot:actions>
     </x-page-header>
+    @include('admin.partials.tabs', ['group' => 'billing'])
 
     <div class="mb-5 grid gap-4 sm:grid-cols-3" data-revenue-totals>
         @foreach ([['Management fees', $totals['management_fee_pence']], ['24/7 cover', $totals['cover_pence']], ['Lifna revenue', $totals['management_fee_pence'] + $totals['cover_pence']]] as [$label, $pence])

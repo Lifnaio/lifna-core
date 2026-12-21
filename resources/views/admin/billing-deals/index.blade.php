@@ -14,6 +14,7 @@
 <x-app-layout title="Billing deals (Admin)">
     <x-page-header title="Billing deals"
         subtitle="Give a customer, a team or a single site a free plan or a discount on the Live plan. The most specific deal wins: a site's own deal beats its team's, which beats its owner's." />
+    @include('admin.partials.tabs', ['group' => 'billing'])
 
     <div class="grid gap-5 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <x-card title="Give a deal" subtitle="Replaces any deal the same customer, team or site already has.">

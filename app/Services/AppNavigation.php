@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Server;
 use App\Models\Site;
+use App\Models\SupportTicket;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
@@ -180,14 +181,15 @@ class AppNavigation
         }
 
         $serverOrders = Server::awaitingApproval()->count();
+        $waiting = SupportTicket::whereIn('status', SupportTicket::QUEUES['lifna'])->count();
 
         return [
-            $this->item('admin', 'Admin dashboard', 'lucide:gauge', route('admin.dashboard'), ['admin.dashboard']),
-            $this->item('admin-users', 'Users', 'lucide:users', route('admin.users'), ['admin.users*']),
+            $this->item('admin', 'Overview', 'lucide:layout-dashboard', route('admin.dashboard'), ['admin.dashboard']),
+            $this->item('admin-users', 'Accounts', 'lucide:users', route('admin.users'), ['admin.users*', 'admin.agencies', 'admin.interest*']),
+            $this->item('admin-sites', 'Sites', 'lucide:globe', route('admin.sites'), ['admin.sites*']),
             $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*'], $serverOrders, $serverOrders . ' server ' . str('order')->plural($serverOrders) . ' to approve'),
-            $this->item('admin-revenue', 'Revenue', 'lucide:banknote', route('admin.revenue'), ['admin.revenue*']),
-            $this->item('admin-deals', 'Billing deals', 'lucide:tag', route('admin.billing-deals'), ['admin.billing-deals*']),
-            $this->item('admin-interest', 'Interest', 'lucide:mail', route('admin.interest'), ['admin.interest']),
+            $this->item('admin-support', 'Support', 'lucide:life-buoy', route('admin.support.index'), ['admin.support.*'], $waiting, $waiting . ' ' . str('conversation')->plural($waiting) . ' waiting for Lifna'),
+            $this->item('admin-billing', 'Billing', 'lucide:banknote', route('admin.revenue'), ['admin.revenue*', 'admin.billing-deals*', 'admin.discount-applications*']),
         ];
     }
 
