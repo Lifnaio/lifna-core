@@ -160,7 +160,7 @@
             <div class="divide-y divide-line rounded-card border border-line bg-surface shadow-surface" id="integrations">
                 <div class="{{ $row }}" data-connected-github>
                     <div class="flex min-w-0 items-start gap-3">
-                        <iconify-icon icon="lucide:github" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
+                        <x-lifna::brand-logo brand="github" size="md" class="mt-0.5" />
                         <div class="min-w-0">
                             <p class="font-medium text-fg">GitHub</p>
                             @if ($user->hasGithubConnection())

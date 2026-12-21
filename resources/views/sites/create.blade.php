@@ -163,7 +163,8 @@
                                 <p class="mt-0.5 text-xs">You will come back here before entering the site name.</p>
                             </div>
                             @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-                                <x-lifna::button :href="route('github.connect', ['return_to' => 'sites.create'])" variant="secondary" icon="lucide:github">Connect GitHub</x-lifna::button>
+                                <x-lifna::button :href="route('github.connect', ['return_to' => 'sites.create'])" variant="secondary"><x-lifna::brand-logo brand="github" size="sm"
+                                        class="-ml-0.5" />Connect GitHub</x-lifna::button>
                             @else
                                 <span class="text-xs font-medium text-warning-fg">GitHub is not configured.</span>
                             @endif

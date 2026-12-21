@@ -20,7 +20,7 @@
         @method('PUT')
         <div class="flex items-center gap-3 rounded-xl border border-line bg-subtle px-4 py-3">
             <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface ring-1 ring-line">
-                <iconify-icon icon="lucide:scroll-text" class="text-lg text-accent-fg"></iconify-icon>
+                <x-lifna::brand-logo brand="logzio" size="lg" />
             </span>
             <span class="min-w-0 text-sm">
                 <span class="block font-medium text-fg">Logz.io</span>
@@ -127,8 +127,8 @@
             <form method="POST" action="{{ route('sites.integrations.update', [$site->slug, 'newrelic']) }}"
                 class="space-y-4 rounded-xl border border-line px-4 py-4" data-integration="newrelic">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle ring-1 ring-line">
-                        <iconify-icon icon="lucide:activity" class="text-lg text-fg-muted"></iconify-icon>
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface ring-1 ring-line">
+                        <x-lifna::brand-logo brand="newrelic" size="lg" />
                     </span>
                     <span class="min-w-0 text-sm">
                         <span class="block font-medium text-fg">New Relic <span class="ml-1 text-xs text-fg-muted">optional, billed by New

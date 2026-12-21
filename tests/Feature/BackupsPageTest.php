@@ -67,3 +67,27 @@ test('a successful newest backup shows no failure note', function (): void {
         ->assertOk()
         ->assertDontSee('data-backup-latest-failed', false);
 });
+
+test('the backups page names the object storage that holds off-server copies', function (): void {
+    config([
+        'lifna.backup_offsite.disk' => 'offsite-test',
+        'filesystems.disks.offsite-test' => ['driver' => 's3', 'endpoint' => 'https://fsn1.your-objectstorage.com', 'bucket' => 'b'],
+    ]);
+    [$user, $site, $env] = backupsPageSite();
+
+    $this->actingAs($user)
+        ->get(route('sites.backups', [$site->slug, 'env' => $env->slug]))
+        ->assertOk()
+        ->assertSee('data-backup-storage="hetzner"', false)
+        ->assertSee('Hetzner Object Storage');
+});
+
+test('the backups page names no storage provider when none is configured', function (): void {
+    config(['lifna.backup_offsite.disk' => null]);
+    [$user, $site, $env] = backupsPageSite();
+
+    $this->actingAs($user)
+        ->get(route('sites.backups', [$site->slug, 'env' => $env->slug]))
+        ->assertOk()
+        ->assertDontSee('data-backup-storage', false);
+});

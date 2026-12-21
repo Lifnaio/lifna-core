@@ -85,7 +85,12 @@
                             <td data-primary class="px-4 py-3 max-sm:!pr-10">
                                 <a href="{{ route('servers.show', $server) }}"
                                     class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
-                                <span class="mt-0.5 block text-xs text-fg-muted">{{ $spec }}</span>
+                                <span class="mt-0.5 flex items-center gap-1.5 text-xs text-fg-muted" data-server-provider="{{ $server->provider }}">
+                                    @if ($server->provider !== 'manual')
+                                        <x-lifna::brand-logo :brand="$server->provider" size="xs" />
+                                    @endif
+                                    {{ $spec }}
+                                </span>
                                 @if ($server->isResizing())
                                     <span class="block text-xs text-fg-muted">Moving to <span class="font-mono">{{ $server->resizing_to }}</span></span>
                                 @elseif ($server->autoscale_enabled)

@@ -86,7 +86,13 @@
                 {{ $summary['last'] ? 'The newest restore point is from ' . $when($summary['last']->created_at) . '.' : 'There is no restore point yet.' }}
             </x-lifna::alert>
         @endif
-        <x-lifna::stats class="mb-6" data-backup-summary :items="$backupStats" />
+        <x-lifna::stats class="{{ $summary['storage'] ?? null ? 'mb-2' : 'mb-6' }}" data-backup-summary :items="$backupStats" />
+        @if ($summary['storage'] ?? null)
+            <p class="mb-6 flex items-center gap-1.5 text-xs text-fg-muted" data-backup-storage="{{ $summary['storage']['brand'] }}">
+                Off-server copies are kept in
+                <x-lifna::brand-logo :brand="$summary['storage']['brand']" size="xs" />{{ $summary['storage']['label'] }}.
+            </p>
+        @endif
 
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div class="min-w-0">

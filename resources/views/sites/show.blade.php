@@ -55,7 +55,8 @@
             <span class="font-mono text-xs">PHP {{ $prodEnv?->phpVersion() ?? $site->php_version }}</span>
             <span>{{ $card['hosting'] === 'Your server' ? 'Your server' : 'Lifna-managed server' }} · {{ $card['plan'] }}</span>
             @if ($site->git_repository_url)
-                <x-lifna::link :href="$site->git_repository_url" :external="true" :subtle="true">Repository</x-lifna::link>
+                <span class="flex items-center gap-1.5"><x-lifna::brand-logo brand="github" size="sm" /><x-lifna::link :href="$site->git_repository_url" :external="true"
+                        :subtle="true">Repository</x-lifna::link></span>
             @endif
         </x-slot:meta>
         <x-slot:actions>

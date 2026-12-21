@@ -153,6 +153,10 @@
                                     <span class="block font-medium text-fg">Lifna <span class="text-xs font-normal text-fg-muted">(recommended)</span></span>
                                     <span class="block text-xs text-fg-muted mt-0.5">Nothing to set up.
                                         {{ number_format(config('lifna.platform_smtp.monthly_quota')) }} emails a month included.</span>
+                                    @if (str_contains((string) config('lifna.platform_smtp.host'), 'resend.com'))
+                                        <span class="mt-1 flex items-center gap-1.5 text-xs text-fg-muted" data-email-provider="resend">Delivered by
+                                            <x-lifna::brand-logo brand="resend" size="xs" />Resend</span>
+                                    @endif
                                 </span>
                             </label>
                             <label

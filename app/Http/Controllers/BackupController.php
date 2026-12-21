@@ -7,6 +7,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\BackupService;
+use App\Services\BackupStorageProvider;
 use App\Services\Demo\DemoMode;
 use App\Services\LocalDocker;
 use App\Services\PodBackupService;
@@ -52,6 +53,7 @@ class BackupController extends Controller
                 'latest' => $env->backups()->reorder()->latest('created_at')->first(),
                 'next' => $this->nextNightlyBackup($env),
                 'timezone' => (string) config('app.timezone'),
+                'storage' => app(BackupStorageProvider::class)->describe(),
                 'retention' => (array) config('lifna.backup.retention'),
             ],
         ]);

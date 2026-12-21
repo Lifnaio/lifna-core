@@ -5,10 +5,13 @@
             @foreach ($lookCloser as $link)
                 <li><a href="{{ $link['url'] }}"
                         @if ($link['external'] ?? false) target="_blank" rel="noopener" aria-label="{{ $link['label'] }} (opens in a new tab)" @endif
-                        class="flex min-h-9 items-center gap-2 rounded-md px-2 text-fg hover:bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><iconify-icon
-                            icon="{{ $link['icon'] }}" class="text-fg-muted" aria-hidden="true"></iconify-icon>{{ $link['label'] }}@if ($link['external'] ?? false)
-                            <iconify-icon icon="lucide:external-link" class="ml-auto text-xs text-fg-subtle" aria-hidden="true"></iconify-icon>
-                        @endif
+                        class="flex min-h-9 items-center gap-2 rounded-md px-2 text-fg hover:bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+                        @if ($link['brand'] ?? null)
+                        <x-lifna::brand-logo :brand="$link['brand']" size="sm" />@else<iconify-icon icon="{{ $link['icon'] }}" class="text-fg-muted"
+                                aria-hidden="true"></iconify-icon>
+                            @endif{{ $link['label'] }}@if ($link['external'] ?? false)
+                                <iconify-icon icon="lucide:external-link" class="ml-auto text-xs text-fg-subtle" aria-hidden="true"></iconify-icon>
+                            @endif
                     </a></li>
             @endforeach
         </ul>

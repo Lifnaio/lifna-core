@@ -134,7 +134,7 @@
             $canEdit ? ['url' => $settingsLink('workers'), 'icon' => 'lucide:cog', 'label' => 'Workers and jobs'] : null,
             $canEdit ? ['url' => $settingsLink('build'), 'icon' => 'lucide:hammer', 'label' => 'Build and deploy'] : null,
             $site->git_repository_url
-                ? ['url' => $site->git_repository_url, 'icon' => 'lucide:github', 'label' => 'Repository on GitHub', 'external' => true]
+                ? ['url' => $site->git_repository_url, 'icon' => 'lucide:github', 'brand' => 'github', 'label' => 'Repository on GitHub', 'external' => true]
                 : null,
         ]);
         $pickerLabels = ['production' => 'Production', 'development' => 'Test', 'preview' => 'Preview'];

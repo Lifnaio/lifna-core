@@ -1,6 +1,6 @@
 <x-guest-layout title="Sign in to Lifna Cloud">
     @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-        <x-lifna::button :href="route('github.connect', ['return_to' => 'sites.index'])" variant="secondary" icon="lucide:github" class="w-full">
+        <x-lifna::button :href="route('github.connect', ['return_to' => 'sites.index'])" variant="secondary" class="w-full"><x-lifna::brand-logo brand="github" size="sm" class="-ml-0.5" />
             Continue with GitHub
         </x-lifna::button>
 

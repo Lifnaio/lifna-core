@@ -5,7 +5,7 @@
     @if ($portalAvailable)
         <x-slot:actions>
             <form method="POST" action="{{ route('workspace.billing.portal') }}">
-                <x-lifna::button variant="secondary" icon="lucide:external-link">Manage billing in Stripe</x-lifna::button>
+                <x-lifna::button variant="secondary"><x-lifna::brand-logo brand="stripe" size="sm" class="-ml-0.5" />Manage billing in Stripe</x-lifna::button>
                 @csrf
             </form>
         </x-slot:actions>

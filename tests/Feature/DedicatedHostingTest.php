@@ -300,6 +300,16 @@ test('the server form says who does what and shows AWS and Google Cloud as plann
         ->not->toContain('value="gcp"');
 });
 
+test('provider choices carry the providers\' own marks from lifna-ui, with the name written beside them', function (): void {
+    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()->getContent();
+
+    expect($html)->toMatch('/data-provider-option="hetzner".*?data-brand-logo="hetzner"/s')
+        ->toMatch('/data-provider-option="digitalocean".*?data-brand-logo="digitalocean"/s')
+        ->toMatch('/data-provider-planned.*?data-brand-logo="aws"/s')
+        ->toContain('data-brand-logo="googlecloud"')
+        ->not->toContain('lucide:cloud-cog');
+});
+
 test('customers can choose to connect a server they already have', function (): void {
     $this->actingAs($this->user)->get(route('servers.create'))->assertOk()
         ->assertSee('data-provider-option="manual"', false)

@@ -160,7 +160,12 @@
         <x-slot:meta>
             <span class="flex items-center gap-1.5"><x-lifna::status-dot :tone="$groupStatus === 'pending' ? 'neutral' : $groupStatus" :label="$groupState" />{{ $groupState }}</span>
             @if ($placeLabel !== '')
-                <span>{{ $placeLabel }}</span>
+                <span class="flex items-center gap-1.5" data-server-provider="{{ $server->provider }}">
+                    @if ($server->provider !== 'manual')
+                        <x-lifna::brand-logo :brand="$server->provider" size="sm" />
+                    @endif
+                    {{ $placeLabel }}
+                </span>
             @endif
             @if ($specLabel !== '')
                 <span class="font-mono text-xs">{{ $specLabel }}</span>

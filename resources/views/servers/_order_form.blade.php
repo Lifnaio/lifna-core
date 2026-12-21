@@ -48,8 +48,8 @@
                             <input type="radio" name="provider" value="{{ $key }}" class="peer sr-only" @checked($selectedProvider === $key)
                                 @disabled(!$orderable)>
                             <span class="{{ $tile }}">
-                                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg">
-                                    <iconify-icon class="text-lg" icon="{{ $provider['icon'] }}"></iconify-icon>
+                                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line bg-surface">
+                                    <x-lifna::brand-logo :brand="$key" size="lg" />
                                 </span>
                                 <span class="min-w-0 flex-1 pr-5">
                                     <span class="flex flex-wrap items-center gap-2">
@@ -83,11 +83,11 @@
                         </label>
                     @endif
                     @unless ($forAdmin)
-                        @foreach (['Amazon Web Services' => 'lucide:cloud-cog', 'Google Cloud' => 'lucide:cloud-sun'] as $plannedName => $plannedIcon)
+                        @foreach (['Amazon Web Services' => 'aws', 'Google Cloud' => 'googlecloud'] as $plannedName => $plannedBrand)
                             <div class="relative block cursor-not-allowed opacity-60" data-provider-planned>
                                 <span class="{{ $tile }}">
-                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-muted">
-                                        <iconify-icon class="text-lg" icon="{{ $plannedIcon }}" aria-hidden="true"></iconify-icon>
+                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line bg-surface">
+                                        <x-lifna::brand-logo :brand="$plannedBrand" size="lg" />
                                     </span>
                                     <span class="min-w-0 flex-1 pr-5">
                                         <span class="flex flex-wrap items-center gap-2">

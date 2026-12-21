@@ -219,6 +219,8 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="flex items-center gap-1.5 text-fg">
                     <x-lifna::status-dot tone="success" label="On" />On
+                    <span class="flex items-center gap-1.5 text-fg-muted" data-cdn-provider="bunny">· <x-lifna::brand-logo brand="bunny"
+                            size="sm" />Bunny CDN</span>
                     @if ($site->bunny_last_synced_at)
                         <span class="text-fg-muted">· settings synced {{ $site->bunny_last_synced_at->diffForHumans() }}</span>
                     @endif

@@ -32,7 +32,12 @@
                                                     <span class="min-w-0 flex-1">
                                                         <span
                                                             class="block font-mono text-xs font-medium {{ $ready ? 'text-fg' : 'text-fg-muted' }}">{{ $server->name }}</span>
-                                                        <span class="block text-xs text-fg-muted">{{ $serverDetail }}</span>
+                                                        <span class="flex items-center gap-1.5 text-xs text-fg-muted">
+                                                            @if ($server->provider !== 'manual')
+                                                                <x-lifna::brand-logo :brand="$server->provider" size="xs" />
+                                                            @endif
+                                                            {{ $serverDetail }}
+                                                        </span>
                                                         @unless ($ready)
                                                             <span class="block text-xs font-medium text-warning-fg"
                                                                 data-server-blocker>{{ $server->newSiteBlocker() }}</span>
