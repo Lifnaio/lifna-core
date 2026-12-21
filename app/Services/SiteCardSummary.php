@@ -24,6 +24,9 @@ class SiteCardSummary
         $deployment = $production instanceof Environment
             ? Deployment::query()->where('site_id', $site->id)->where('environment_id', $production->id)->latest()->first()
             : null;
+        $everDeployed = $production instanceof Environment
+            && Deployment::query()->where('environment_id', $production->id)->where('status', 'success')->exists();
+        $needsInstaller = $site->status === 'active' && $production instanceof Environment && $production->drupal_installed_at === null && $deployment === null;
         $queued = (int) ($site->queued_deployments_count ?? $site->queuedDeployments()->count());
         $security = (int) ($site->open_pilot_tasks_count ?? $site->openPilotTasks()->count());
 
@@ -32,9 +35,9 @@ class SiteCardSummary
             'initials' => $this->initials($site->name),
             'hosting' => $site->isDedicated() ? 'Dedicated' : 'Shared',
             'plan' => $this->plan($site),
-            'health' => $this->health($site, $production),
-            'deploy' => $this->deploy($deployment),
-            'needs' => $this->needs($site, $deployment, $queued, $security),
+            'health' => $this->health($site, $production, $everDeployed, $needsInstaller),
+            'deploy' => $this->deploy($deployment, $everDeployed),
+            'needs' => $this->needs($site, $production, $deployment, $everDeployed, $needsInstaller, $queued, $security),
             'server' => $this->server($site),
         ];
     }
@@ -68,8 +71,15 @@ class SiteCardSummary
     }
 
     /** @return array{tone: string, label: string} */
-    private function health(Site $site, mixed $production): array
+    private function health(Site $site, mixed $production, bool $everDeployed, bool $needsInstaller): array
     {
+        if ($needsInstaller) {
+            return ['tone' => 'warning', 'label' => 'Setup not finished'];
+        }
+        if ($site->status === 'active' && $production instanceof Environment && ! $everDeployed && $production->last_health_check_at === null) {
+            return ['tone' => 'neutral', 'label' => 'Not live yet'];
+        }
+
         // A live site's word comes from its last health check, so "Working" means it answered, not just that it exists.
         if ($site->status === 'active' && $production instanceof Environment && $production->last_health_check_at !== null) {
             return $production->health_ok ? ['tone' => 'success', 'label' => 'Working'] : ['tone' => 'danger', 'label' => 'Not responding'];
@@ -85,7 +95,7 @@ class SiteCardSummary
     }
 
     /** @return array{tone: string, icon: string, label: string, when: ?string} */
-    private function deploy(?Deployment $deployment): array
+    private function deploy(?Deployment $deployment, bool $everDeployed = true): array
     {
         if (! $deployment instanceof Deployment) {
             return ['tone' => 'neutral', 'icon' => 'lucide:circle-dashed', 'label' => 'No deployments yet', 'when' => null];
@@ -95,7 +105,7 @@ class SiteCardSummary
 
         return match ($deployment->status) {
             'running' => ['tone' => 'running', 'icon' => 'lucide:loader', 'label' => 'Building now', 'when' => $deployment->started_at ? 'started ' . $this->ago($deployment->started_at) : null],
-            'failed' => ['tone' => 'danger', 'icon' => 'lucide:circle-x', 'label' => 'Deployment failed', 'when' => $when],
+            'failed' => ['tone' => 'danger', 'icon' => 'lucide:circle-x', 'label' => $everDeployed ? 'Deployment failed' : 'First deployment failed', 'when' => $when],
             'success' => ['tone' => 'success', 'icon' => 'lucide:circle-check', 'label' => 'Deployed', 'when' => $when],
             'queued' => ['tone' => 'neutral', 'icon' => 'lucide:clock', 'label' => 'Waiting for release', 'when' => $when],
             'pending' => ['tone' => 'running', 'icon' => 'lucide:clock', 'label' => 'Starting', 'when' => $when],
@@ -109,14 +119,20 @@ class SiteCardSummary
     }
 
     /** @return list<array{key: string, icon: string, text: string, action: string, href: string}> */
-    private function needs(Site $site, ?Deployment $deployment, int $queued, int $security): array
+    private function needs(Site $site, mixed $production, ?Deployment $deployment, bool $everDeployed, bool $needsInstaller, int $queued, int $security): array
     {
         $needs = [];
 
         if ($site->status === 'failed') {
             $needs[] = ['key' => 'setup-failed', 'icon' => 'lucide:circle-x', 'text' => 'Setting up this site did not finish.', 'action' => 'See what failed', 'href' => route('sites.show', $site->slug)];
         } elseif ($deployment?->status === 'failed') {
-            $needs[] = ['key' => 'deploy-failed', 'icon' => 'lucide:circle-x', 'text' => 'The last deployment to Production failed.', 'action' => 'View log', 'href' => route('deployments.show', [$site->slug, $deployment->id])];
+            $needs[] = $everDeployed
+                ? ['key' => 'deploy-failed', 'icon' => 'lucide:circle-x', 'text' => 'The last deployment to Production failed. The previous version is still live.', 'action' => 'View log', 'href' => route('deployments.show', [$site->slug, $deployment->id])]
+                : ['key' => 'deploy-failed', 'icon' => 'lucide:circle-x', 'text' => 'The first deployment did not finish, so the site is not live yet.', 'action' => 'See what failed', 'href' => route('deployments.show', [$site->slug, $deployment->id])];
+        }
+
+        if ($needsInstaller && $production instanceof Environment) {
+            $needs[] = ['key' => 'installer', 'icon' => 'lucide:wrench', 'text' => 'The Drupal installer has not been completed, so visitors see the setup page.', 'action' => 'Open installer', 'href' => route('environments.open', [$site->slug, $production->slug])];
         }
 
         if ($security > 0) {

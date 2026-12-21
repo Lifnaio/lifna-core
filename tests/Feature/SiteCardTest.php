@@ -40,7 +40,8 @@ test('a healthy shared site has no attention panel and no server figures', funct
 
 test('health, the last deployment and what needs you are reported separately', function (): void {
     $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
-    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()->subWeek()]);
+    cardDeployment($site, $production, ['status' => 'success', 'finished_at' => now()->subDay()])->forceFill(['created_at' => now()->subDay()])->save();
     $deployment = cardDeployment($site, $production, ['status' => 'failed', 'finished_at' => now()->subHour()]);
 
     $card = siteCard($site);
@@ -156,7 +157,7 @@ test('a short sites list shows a count line and no search, as designed', functio
 
 test('a live site says Working only after its health check answered, and Not responding when it did not', function (): void {
     $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
-    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'health_ok' => true, 'last_health_check_at' => now()]);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'health_ok' => true, 'last_health_check_at' => now(), 'drupal_installed_at' => now()->subWeek()]);
 
     expect(siteCard($site)['health'])->toBe(['tone' => 'success', 'label' => 'Working']);
 
@@ -164,4 +165,23 @@ test('a live site says Working only after its health check answered, and Not res
     expect(siteCard($site)['health'])->toBe(['tone' => 'danger', 'label' => 'Not responding']);
 
     $this->actingAs($site->user)->get(route('sites.show', $site->slug))->assertOk()->assertSee('Not responding')->assertSee('Timed out after 10 seconds');
+});
+
+test('a site that never went live says so, names a failed first deployment and offers the installer', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'last_health_check_at' => null, 'drupal_installed_at' => null]);
+
+    $card = siteCard($site);
+    expect($card['health'])->toBe(['tone' => 'warning', 'label' => 'Setup not finished'])
+        ->and(collect($card['needs'])->pluck('key')->all())->toContain('installer');
+
+    cardDeployment($site, $production, ['status' => 'failed', 'finished_at' => now()->subMinutes(35)]);
+    $card = siteCard($site);
+    expect($card['health'])->toBe(['tone' => 'neutral', 'label' => 'Not live yet'])
+        ->and($card['deploy']['label'])->toBe('First deployment failed')
+        ->and($card['needs'][0]['action'])->toBe('See what failed');
+
+    cardDeployment($site, $production, ['status' => 'success', 'finished_at' => now()->subMinutes(20)])->forceFill(['created_at' => now()->subMinutes(21)])->save();
+    cardDeployment($site, $production, ['status' => 'failed', 'finished_at' => now()->subMinutes(5)])->forceFill(['created_at' => now()->addSecond()])->save();
+    expect(siteCard($site)['deploy']['label'])->toBe('Deployment failed');
 });
