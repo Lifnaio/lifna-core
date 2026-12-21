@@ -817,7 +817,7 @@ class EnvironmentController extends Controller
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $result = app(\App\Services\DomainVerifier::class)->verifyEnvironment($env);
-        if ($env->fresh()->custom_domain_verified) {
+        if ($env->fresh()?->custom_domain_verified) {
             app(\App\Services\TraefikRouter::class)->regenerate();
             \App\Jobs\EnsureTenantCertificatesJob::dispatch($env->id)->onQueue('default');
         }
