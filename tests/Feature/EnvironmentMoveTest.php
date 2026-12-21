@@ -88,7 +88,7 @@ beforeEach(function (): void {
 
         public string $gitStatus = '';
 
-        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
+        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
             $this->calls[] = ['server' => $server->slug, 'operation' => $operation, 'params' => $params];
             $job = new PodJob(['job_id' => 'test', 'operation' => $operation]);

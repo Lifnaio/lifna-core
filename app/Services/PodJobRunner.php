@@ -26,9 +26,9 @@ class PodJobRunner
      * @param  array<string, mixed>  $params
      * @return array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob}
      */
-    public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
+    public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
     {
-        $job = $this->jobs->dispatch($server, $operation, $params, $environment, $timeoutSeconds, idempotent: $idempotent);
+        $job = $this->jobs->dispatch($server, $operation, $params, $environment, $timeoutSeconds, idempotent: $idempotent, operationVersion: $operationVersion);
 
         return $this->await($job, $timeoutSeconds + self::PICKUP_GRACE_SECONDS);
     }
