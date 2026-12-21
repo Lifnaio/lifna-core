@@ -11,6 +11,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Crypt;
 
+/**
+ * @property \Illuminate\Support\Carbon|null $uptime_status_changed_at
+ * @property \Illuminate\Support\Carbon|null $uptime_checked_at
+ * @property \Illuminate\Support\Carbon|null $uptime_monitored_since
+ */
 class Environment extends Model
 {
     use HasFactory, SoftDeletes;

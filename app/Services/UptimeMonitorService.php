@@ -106,10 +106,16 @@ class UptimeMonitorService
         if ($urls === []) {
             return true;
         }
-        $responses = Http::pool(fn (Pool $pool): array => array_map(
-            fn (string $url) => $pool->timeout(5)->withUserAgent('Lifna uptime check')->get($url),
-            $urls,
-        ));
+        $responses = Http::pool(function (Pool $pool) use ($urls): array {
+            $requests = [];
+            foreach ($urls as $url) {
+                if (is_string($url)) {
+                    $requests[] = $pool->timeout(5)->withUserAgent('Lifna uptime check')->get($url);
+                }
+            }
+
+            return $requests;
+        });
         foreach ($responses as $response) {
             if ($response instanceof Response && $response->status() < 500) {
                 return true;
