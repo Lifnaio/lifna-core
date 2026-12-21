@@ -359,9 +359,23 @@ class SiteController extends Controller
 
         $validated = $request->validate([
             'preview_auto_stop_minutes' => ['required', 'integer', Rule::in(array_keys(Site::PREVIEW_AUTO_STOP_OPTIONS))],
+            'preview_auto_start' => ['sometimes', 'boolean'],
+            'preview_auto_deploy' => ['sometimes', 'boolean'],
+            'preview_cleanup_on_close' => ['sometimes', 'boolean'],
         ]);
 
         $site->update(['preview_auto_stop_minutes' => (int) $validated['preview_auto_stop_minutes']]);
+        // Unticked boxes are not sent, so the switches are only read from the form that shows them.
+        if ($request->has('preview_automation')) {
+            $site->update([
+                'preview_auto_start' => $request->boolean('preview_auto_start'),
+                'preview_auto_deploy' => $request->boolean('preview_auto_deploy'),
+                'preview_cleanup_on_close' => $request->boolean('preview_cleanup_on_close'),
+            ]);
+            // Existing previews follow the setting too, so it means the same thing for every preview on the site.
+            Environment::query()->where('site_id', $site->id)->where('type', 'preview')
+                ->update(['deploy_mode' => $site->preview_auto_deploy ? 'auto' : 'manual']);
+        }
 
         return back()->with('success', 'Previews now ' . ($site->preview_auto_stop_minutes > 0 ? 'stop after ' . $site->previewAutoStopLabel() . '.' : 'keep running until you stop or remove them.'));
     }

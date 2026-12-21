@@ -227,3 +227,38 @@ test('catching up after a start respects a preview set to manual deploys', funct
 
     expect($deployment->status)->toBe('queued');
 });
+
+test('a new preview waits for someone to deploy its pushes unless the site deploys them automatically', function (bool $autoDeploy, string $mode): void {
+    Queue::fake();
+    $site = Site::factory()->create(['preview_auto_deploy' => $autoDeploy]);
+    Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production']);
+
+    $env = app(App\Services\EnvironmentService::class)->createPreviewEnvironment($site, 'feature/search');
+
+    expect($env->deploy_mode)->toBe($mode);
+})->with([
+    'manual by default' => [false, 'manual'],
+    'automatic when chosen' => [true, 'auto'],
+]);
+
+test('preview automation is saved and applied to the previews that already exist', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $preview = Environment::factory()->for($site)->create(['slug' => 'feature-a', 'type' => 'preview', 'deploy_mode' => 'manual']);
+
+    $this->actingAs($user)->post(route('sites.previews.save', $site->slug), [
+        'preview_auto_stop_minutes' => 60,
+        'preview_automation' => 1,
+        'preview_auto_start' => 1,
+        'preview_auto_deploy' => 1,
+    ])->assertRedirect();
+
+    expect($site->refresh()->preview_auto_start)->toBeTrue()
+        ->and($site->preview_auto_deploy)->toBeTrue()
+        ->and($site->preview_cleanup_on_close)->toBeFalse()
+        ->and($preview->refresh()->deploy_mode)->toBe('auto');
+
+    // The older form without the switches only changes the stop time.
+    $this->actingAs($user)->post(route('sites.previews.save', $site->slug), ['preview_auto_stop_minutes' => 120])->assertRedirect();
+    expect($site->refresh()->preview_auto_start)->toBeTrue();
+});

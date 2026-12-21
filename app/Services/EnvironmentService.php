@@ -109,6 +109,8 @@ class EnvironmentService
             'slug' => $slug,
             'type' => 'preview',
             'inherit_commands' => true,
+            // Pushes to a preview's branch wait for someone to deploy them unless the site opted in.
+            'deploy_mode' => $site->preview_auto_deploy ? 'auto' : 'manual',
             'branch' => $branch,
             'url' => $url,
             'status' => 'provisioning',

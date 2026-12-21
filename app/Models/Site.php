@@ -28,7 +28,7 @@ class Site extends Model
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
         'billing_status', 'stripe_subscription_id', 'payment_failed_at',
         'billing_started_at', 'trial_ends_at', 'auto_security_updates', 'pilot_security_updates_enabled', 'update_policy',
-        'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count', 'preview_auto_stop_minutes',
+        'auto_deploy_updates', 'php_version', 'drupal_version', 'drupal_package', 'preview_env_count', 'preview_auto_stop_minutes', 'preview_auto_start', 'preview_auto_deploy', 'preview_cleanup_on_close',
         'last_deploy_at', 'last_backup_at', 'provision_log', 'agency_markup',
         'env_vars', 'sanitize_overrides', 'storage_addon_blocks', 'visitor_addon_blocks', 'storage_alert_level',
         'redis_enabled', 'meilisearch_enabled', 'rabbitmq_enabled', 'build_steps',
@@ -48,6 +48,9 @@ class Site extends Model
     {
         return [
             'preview_auto_stop_minutes' => 'integer',
+            'preview_auto_start' => 'boolean',
+            'preview_auto_deploy' => 'boolean',
+            'preview_cleanup_on_close' => 'boolean',
             'billing_started_at' => 'datetime',
             'trial_ends_at' => 'datetime',
             'last_deploy_at' => 'datetime',

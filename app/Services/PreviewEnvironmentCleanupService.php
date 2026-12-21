@@ -45,6 +45,9 @@ class PreviewEnvironmentCleanupService
     public function queueForClosedPullRequest(Site $site, string $branch, int $number, ?Carbon $closedAt = null, bool $merged = true): int
     {
         $queued = 0;
+        if (! $site->preview_cleanup_on_close) {
+            return 0;
+        }
         $environments = $this->environmentsForClosedBranch($site, $branch);
         if (! $merged) {
             // Closing without merging only ends the preview Lifna built for that pull request. Previews people

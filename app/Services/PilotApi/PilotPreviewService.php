@@ -65,6 +65,12 @@ class PilotPreviewService
         if ($branch === '' || $this->cleanup->isLongLivedBranch($site, $branch)) {
             return null;
         }
+        // Pilot can still ask for this preview through the API; a pull request alone does not start one.
+        if (! $site->preview_auto_start) {
+            Log::info('Pilot pull request not previewed: the site starts previews by hand', ['site' => $site->slug, 'pull_request' => $number]);
+
+            return null;
+        }
 
         $grant = $this->connectionFor($site);
         if (! $grant instanceof McpGrant || ! $grant->user instanceof User) {

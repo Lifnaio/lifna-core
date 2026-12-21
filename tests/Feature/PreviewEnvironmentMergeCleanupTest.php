@@ -358,3 +358,19 @@ test('an existing push-only repository webhook gains pull request events', funct
         && $request->url() === 'https://api.github.com/repos/acme/settle-railway/hooks/55'
         && $request['add_events'] === ['pull_request']);
 });
+
+test('a site that keeps previews after their pull request closes is left alone by the webhook and the sweep', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $site->update(['preview_cleanup_on_close' => false]);
+    previewEnvironment($site);
+    $payload = mergedPullRequestPayload();
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ok' => true, 'queued' => 0]);
+    app()->instance(GitHubService::class, githubPulls());
+    $this->artisan('lifna:cleanup-merged-previews')->assertSuccessful();
+
+    Queue::assertNotPushed(DeletePreviewEnvironmentJob::class);
+});

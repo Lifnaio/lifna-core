@@ -55,6 +55,8 @@ function pilotSite(User $user, array $attributes = []): Site
         'type' => 'github',
         'git_provider' => 'github',
         'git_remote_url' => 'https://github.com/acme/site.git',
+        // Most tests here follow a pull request into a preview, which a site has to opt in to.
+        'preview_auto_start' => true,
     ], $attributes));
     Environment::factory()->for($site)->create(['slug' => 'main', 'name' => 'Production', 'type' => 'production', 'branch' => 'main', 'deploy_mode' => 'manual']);
 
@@ -138,6 +140,25 @@ test('security update runs include why a run stopped for review', function (): v
     $this->withToken($this->read)->getJson(route('api.pilot.security-findings.index', 'acme'))
         ->assertOk()
         ->assertJsonPath('findings.0.severity', 'critical');
+});
+
+test('a pull request Pilot opens waits for a person when the site starts previews by hand', function (): void {
+    Queue::fake();
+    $this->site->update(['preview_auto_start' => false]);
+
+    pilotPullRequest($this)->assertOk()->assertJson(['previewed' => 0]);
+
+    expect(Environment::where('site_id', $this->site->id)->where('type', 'preview')->exists())->toBeFalse()
+        ->and(PreviewRequest::count())->toBe(0);
+    Queue::assertNotPushed(CreateEnvironmentJob::class);
+});
+
+test('previews start by hand and wait for a deploy unless the site opts in', function (): void {
+    $site = Site::factory()->create();
+
+    expect($site->refresh()->preview_auto_start)->toBeFalse()
+        ->and($site->preview_auto_deploy)->toBeFalse()
+        ->and($site->preview_cleanup_on_close)->toBeTrue();
 });
 
 test('a pull request Pilot opens builds a preview on a site connected to Pilot', function (): void {

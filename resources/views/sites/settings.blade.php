@@ -1103,12 +1103,37 @@
                             </select>
                             <span class="block text-xs leading-5 text-slate-500 mt-1">Counted from when a preview starts. A stopped preview keeps its data, and
                                 you
-                                can start it again from its environment page. Previews are removed when their pull request is merged or closed.</span>
+                                can start it again from its environment page.</span>
                         </label>
                         @error('preview_auto_stop_minutes')
                             <p class="text-sm text-red-600">{{ $message }}</p>
                         @enderror
-                        <x-button variant="primary" size="sm" icon="lucide:save">Save preview setting</x-button>
+                        <input type="hidden" name="preview_automation" value="1">
+                        <fieldset class="space-y-3" data-preview-automation>
+                            <legend class="text-sm font-medium text-slate-900">Automation</legend>
+                            <label class="flex items-start gap-3 text-sm">
+                                <input type="checkbox" name="preview_auto_start" value="1" @checked($site->preview_auto_start)
+                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <span><span class="block font-medium text-slate-900">Start a preview for each Lifna Pilot pull request</span>
+                                    <span class="block text-xs leading-5 text-slate-500">Off: Pilot's pull requests wait until someone starts a
+                                        preview.</span></span>
+                            </label>
+                            <label class="flex items-start gap-3 text-sm">
+                                <input type="checkbox" name="preview_auto_deploy" value="1" @checked($site->preview_auto_deploy)
+                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <span><span class="block font-medium text-slate-900">Deploy pushes to running previews straight away</span>
+                                    <span class="block text-xs leading-5 text-slate-500">Off: new commits wait on the preview until someone deploys
+                                        them.</span></span>
+                            </label>
+                            <label class="flex items-start gap-3 text-sm">
+                                <input type="checkbox" name="preview_cleanup_on_close" value="1" @checked($site->preview_cleanup_on_close)
+                                    class="mt-0.5 rounded border-slate-300 text-purple-700 focus:ring-purple-700">
+                                <span><span class="block font-medium text-slate-900">Remove previews when their pull request is merged or closed</span>
+                                    <span class="block text-xs leading-5 text-slate-500">Only previews made for that pull request are removed when it closes
+                                        without merging.</span></span>
+                            </label>
+                        </fieldset>
+                        <x-button variant="primary" size="sm" icon="lucide:save">Save preview settings</x-button>
                     </form>
                 </x-card>
             </section>
