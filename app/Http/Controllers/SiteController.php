@@ -129,7 +129,8 @@ class SiteController extends Controller
     {
         $cards = app(SiteCardSummary::class);
         $ranked = $sites->get()->values()->map(function (Site $site, int $index) use ($cards): array {
-            $keys = collect($cards->for($site)['needs'])->pluck('key');
+            $needs = $cards->for($site)['needs'] ?? [];
+            $keys = collect(is_array($needs) ? $needs : [])->pluck('key');
             $rank = match (true) {
                 $keys->intersect(['setup-failed', 'deploy-failed'])->isNotEmpty() => 0,
                 $keys->isNotEmpty() => 1,
@@ -149,8 +150,11 @@ class SiteController extends Controller
 
         $perPage = 12;
         $current = max(1, $request->integer('page', 1));
+        /** @var \Illuminate\Support\Collection<int, Site> $items */
+        $items = $ranked->pluck('site')->slice(($current - 1) * $perPage, $perPage)->values();
+        /** @var LengthAwarePaginator<int, Site> $page */
         $page = new LengthAwarePaginator(
-            $ranked->pluck('site')->slice(($current - 1) * $perPage, $perPage)->values(),
+            $items,
             $ranked->count(),
             $perPage,
             $current,
