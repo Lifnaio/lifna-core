@@ -143,6 +143,21 @@
         ],
     ];
 
+    // New Relic is switched off until per-account setup ships; both stay labelled Planned until then.
+    $roadmap = [
+        [
+            'title' => 'New Relic',
+            'text' =>
+                'Connect your own New Relic account and the PHP agent turns on for every environment, with Drupal transaction traces, slow queries and hooks.',
+            'status' => 'planned',
+        ],
+        [
+            'title' => 'Blackfire',
+            'text' => 'Profile a slow page from your browser or the Lifna CLI and see which function, query or service call costs the time.',
+            'status' => 'planned',
+        ],
+    ];
+
     $hosting = [
         ['cells' => ['Managed: Shared', 'Most sites, on Lifna’s EU servers. We run everything.', "{$price} / site / month"], 'status' => 'available'],
         [
@@ -253,6 +268,11 @@
         <x-marketing.table :cols="['Option', 'Who runs what', 'Price', 'Status']" :rows="$hosting" :mono="[2]" />
         <p class="mt-6 text-sm"><a href="https://lifna.io/managed-or-self-hosted/"
                 class="underline decoration-line-strong underline-offset-4 hover:decoration-fg">Compare managed and self-hosted Lifna</a></p>
+    </x-marketing.section>
+
+    <x-marketing.section :n="4" id="roadmap" title="Coming next for performance" alt
+        intro="Every site already gets response times, the slowest pages and PHP errors. Next, bring the profiling tools your team already uses.">
+        <x-marketing.features :items="$roadmap" :columns="2" />
     </x-marketing.section>
 
     <section class="border-t border-line bg-canvas">

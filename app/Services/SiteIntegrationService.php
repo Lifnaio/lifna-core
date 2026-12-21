@@ -86,6 +86,10 @@ class SiteIntegrationService
      */
     public function containerEnv(Site $site, Environment $env): array
     {
+        if (! IntegrationProvider::NewRelic->isAvailable()) {
+            return [];
+        }
+
         $newRelic = $site->activeIntegration(IntegrationProvider::NewRelic);
         if (! $newRelic instanceof SiteIntegration) {
             return [];

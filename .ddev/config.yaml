@@ -124,6 +124,7 @@ web_environment:
   - LIFNA_ERROR_TRACKING_RETENTION_DAYS=30
   - LIFNA_PERFORMANCE_ENABLED=false
   - LIFNA_PERFORMANCE_RETENTION_DAYS=30
+  - LIFNA_NEW_RELIC_ENABLED=false
   - LIFNA_GITHUB_WEBHOOK_SECRET=ddev-github-webhook-secret-change-in-prod
   - LIFNA_GITHUB_APP_ID=
   - LIFNA_GITHUB_APP_SLUG=
@@ -248,6 +249,7 @@ web_environment:
   - LIFNA_RUNNER_REFRESH_BACKUP_HOURS=24
   - LIFNA_MARIADB_IMAGE=mariadb:11
   - LIFNA_NPM_AUDIT_URL=https://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+  - LIFNA_NPM_REGISTRY_URL=https://registry.npmjs.org
   - LIFNA_EOL_API_URL=https://endoflife.date/api/v1
   - LIFNA_EOL_WARNING_DAYS=180
   - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1

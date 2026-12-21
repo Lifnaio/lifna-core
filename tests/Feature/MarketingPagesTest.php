@@ -24,6 +24,14 @@ test('marketing homepage renders Lifna positioning and interest CTA', function (
         ->assertSee('£25 a site a month', false);
 });
 
+test('marketing homepage lists New Relic and Blackfire as planned', function (): void {
+    $this->get(route('welcome'))
+        ->assertOk()
+        ->assertSee('id="roadmap"', false)
+        ->assertSee('data-status="planned"', false)
+        ->assertSeeInOrder(['Coming next for performance', 'New Relic', 'Blackfire']);
+});
+
 test('marketing homepage links to sign in, the migration guide and the rest of Lifna', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
