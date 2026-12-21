@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Deployment;
+use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
@@ -83,4 +85,16 @@ test('a customer with sites does not see the first visit welcome', function (): 
         ->get(route('sites.index'))
         ->assertOk()
         ->assertDontSee('data-first-visit', false);
+});
+
+test('a site whose newest production deployment failed counts as needing you and is listed first', function (): void {
+    $user = User::factory()->create();
+    $healthy = Site::factory()->for($user)->create(['status' => 'active', 'name' => 'Healthy site']);
+    $broken = Site::factory()->for($user)->create(['status' => 'active', 'name' => 'Broken site']);
+    $production = Environment::factory()->for($broken)->create(['type' => 'production', 'slug' => 'main']);
+    Deployment::create(['site_id' => $broken->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'abc1234', 'trigger' => 'manual', 'steps' => [], 'status' => 'failed']);
+
+    $this->actingAs($user)->get(route('sites.index'))->assertOk()
+        ->assertSee('1 needs you')
+        ->assertSeeInOrder(['data-site-card="' . $broken->slug . '"', 'data-site-card="' . $healthy->slug . '"'], false);
 });

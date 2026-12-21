@@ -25,6 +25,7 @@ use App\Services\SiteBuildStepService;
 use App\Services\SiteProvisioningService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,18 @@ use RuntimeException;
 
 class SiteController extends Controller
 {
+    // The newest Production deployment of the site failed: the card asks for attention, so the count and order agree.
+    private const string FAILED_PRODUCTION_DEPLOY = "select 1 from deployments d join environments e on e.id = d.environment_id where d.site_id = sites.id and e.type = 'production' and d.status = 'failed' and d.id = (select max(d2.id) from deployments d2 where d2.environment_id = d.environment_id)";
+
+    /** @param Builder<Site> $query */
+    private static function needsYou(Builder $query): void
+    {
+        $query->where('status', 'failed')
+            ->orWhereRaw('exists (' . self::FAILED_PRODUCTION_DEPLOY . ')')
+            ->orWhereHas('queuedDeployments')
+            ->orWhereHas('openPilotTasks');
+    }
+
     public function __construct(
         private readonly BillingService $billingService,
         private readonly GitHubService $github,
@@ -57,7 +70,7 @@ class SiteController extends Controller
         ];
         $hasSites = (clone $sites)->exists();
         $total = (clone $sites)->count();
-        $needYou = (clone $sites)->where(fn ($query) => $query->where('status', 'failed')->orWhereHas('queuedDeployments')->orWhereHas('openPilotTasks'))->count();
+        $needYou = (clone $sites)->where(self::needsYou(...))->count();
         $team = $isAdmin ? null : $currentTeam->for($user);
 
         if ($filters['q'] !== '') {
@@ -66,7 +79,7 @@ class SiteController extends Controller
         }
 
         if ($filters['show'] === 'attention') {
-            $sites->where(fn ($query) => $query->where('status', 'failed')->orWhereHas('queuedDeployments')->orWhereHas('openPilotTasks'));
+            $sites->where(self::needsYou(...));
         } elseif ($filters['show'] === 'shared') {
             $sites->where(fn ($query) => $query->where('hosting', '!=', 'dedicated')->orWhereNull('hosting'));
         } elseif ($filters['show'] === 'dedicated') {
@@ -78,6 +91,7 @@ class SiteController extends Controller
             $sites->orderBy('name');
         } elseif ($filters['sort'] === 'attention' && ! $isAdmin) {
             $sites->orderByRaw("case when status = 'failed' then 0 else 1 end")
+                ->orderByRaw('case when exists (' . self::FAILED_PRODUCTION_DEPLOY . ') then 0 else 1 end')
                 ->orderByRaw('case when queued_deployments_count + open_pilot_tasks_count > 0 then 0 else 1 end');
         }
 
