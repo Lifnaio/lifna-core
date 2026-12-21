@@ -136,6 +136,7 @@ web_environment:
   - LIFNA_DEMO_PASSWORD=
   - LIFNA_DEMO_EMAIL_DOMAIN=demo.lifna.test
   - LIFNA_DEMO_REGISTRATION=false
+  - LIFNA_DEMO_TWO_FACTOR=false
   - ADMIN_EMAIL=admin@lifna.io
   - ADMIN_PASSWORD=Local-admin-password1!
   - LIFNA_ICO_REGISTRATION=Local development

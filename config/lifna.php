@@ -476,5 +476,7 @@ return [
         'email_domain' => env('LIFNA_DEMO_EMAIL_DOMAIN', 'demo.lifna.test'),
         // Public sign-up stays closed on a demo install unless this is on, for testing the sign-up journey itself.
         'registration' => (bool) env('LIFNA_DEMO_REGISTRATION', false),
+        // Testers switch between accounts all day, so the authenticator requirement is off on a demo install unless this is on.
+        'two_factor' => (bool) env('LIFNA_DEMO_TWO_FACTOR', false),
     ],
 ];

@@ -7,6 +7,7 @@ use App\Services\Demo\DemoIsolation;
 use App\Services\Demo\DemoMode;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use App\Services\TwoFactorAuthentication;
 use Illuminate\Support\Facades\Hash;
 
 function asProduction(): void
@@ -177,4 +178,17 @@ test('the sign-in page offers no sign-up links while sign-up is closed', functio
 
     config(['lifna.demo.registration' => true]);
     $this->get(route('login'))->assertOk()->assertSee('Create an account');
+});
+
+test('a demo install does not force testers to set up an authenticator unless asked to', function (): void {
+    $twoFactor = app(TwoFactorAuthentication::class);
+    config(['lifna.two_factor.required' => true, 'lifna.demo.enabled' => true, 'lifna.demo.two_factor' => false]);
+    expect($twoFactor->isRequired())->toBeFalse();
+
+    config(['lifna.demo.two_factor' => true]);
+    expect($twoFactor->isRequired())->toBeTrue();
+
+    config(['lifna.demo.two_factor' => false]);
+    asProduction();
+    expect($twoFactor->isRequired())->toBeTrue();
 });

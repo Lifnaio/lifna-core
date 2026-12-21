@@ -71,7 +71,7 @@ Database: Laravel MySQL Flex with scale to zero on, idle timeout 5 minutes. With
 | `LIFNA_DEMO_PASSWORD` | A secret of 16+ characters, shared by every test account. Leave unset to give each account its own random password, printed once in the deploy log |
 | `LIFNA_DEMO_REGISTRATION` | `false` (`true` only while testing sign-up) |
 | `LIFNA_DEMO_EMAIL_DOMAIN` | `demo.lifna.test` |
-| `LIFNA_TWO_FACTOR_REQUIRED` | `false`, so testers can switch between accounts. Set `true` to test the two-factor journey |
+| `LIFNA_DEMO_TWO_FACTOR` | `false` (the default). Demo mode skips the authenticator requirement so testers can switch between accounts, whatever `LIFNA_TWO_FACTOR_REQUIRED` says. Set `true` to test the two-factor journey |
 | `LIFNA_POD_ENABLED` | `true` (servers and dedicated hosting are simulated) |
 | `LIFNA_LOCAL_DOCKER` | `false` |
 | `CACHE_STORE` | `database` |
