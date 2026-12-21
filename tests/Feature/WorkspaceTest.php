@@ -106,16 +106,16 @@ test('usage and spend covers the selected team sites and adds up their monthly c
 
 test('usage adds the monthly price of dedicated servers that run the workspace sites', function (): void {
     $user = User::factory()->create();
-    $server = App\Models\Server::factory()->create(['name' => 'northgate-01', 'slug' => 'northgate-01', 'pool' => 'dedicated', 'user_id' => $user->id, 'monthly_price_pence' => 5900]);
+    $server = App\Models\Server::factory()->create(['name' => 'fernhill-01', 'slug' => 'fernhill-01', 'pool' => 'dedicated', 'user_id' => $user->id, 'monthly_price_pence' => 5900]);
     App\Models\Server::factory()->create(['name' => 'idle-02', 'slug' => 'idle-02', 'pool' => 'dedicated', 'user_id' => $user->id, 'monthly_price_pence' => 9900]);
-    Site::factory()->for($user)->create(['name' => 'Northgate Dental', 'slug' => 'northgate-dental', 'billing_status' => 'server', 'hosting' => 'dedicated', 'server_id' => $server->id]);
+    Site::factory()->for($user)->create(['name' => 'Fernhill Dental', 'slug' => 'fernhill-dental', 'billing_status' => 'server', 'hosting' => 'dedicated', 'server_id' => $server->id]);
 
     $this->actingAs($user)
         ->get(route('workspace.usage'))
         ->assertOk()
-        ->assertSee('data-spend-server="northgate-01"', false)
-        ->assertSee('northgate-01, dedicated server')
-        ->assertSee('On northgate-01')
+        ->assertSee('data-spend-server="fernhill-01"', false)
+        ->assertSee('fernhill-01, dedicated server')
+        ->assertSee('On fernhill-01')
         ->assertSee('£59.00')
         ->assertDontSee('idle-02');
 });

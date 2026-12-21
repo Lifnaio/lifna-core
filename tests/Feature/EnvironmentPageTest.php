@@ -259,7 +259,7 @@ test('active deployment uses a compact chronological step timeline', function ()
 
 test('first provisioning is headed as setting up the site, not a deploy', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
-    $site = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold', 'status' => 'provisioning']);
+    $site = Site::factory()->for($user)->create(['name' => 'Kestrel Ceramics', 'slug' => 'kestrel', 'status' => 'provisioning']);
     Action::create([
         'site_id' => $site->id,
         'user_id' => $user->id,
@@ -276,7 +276,7 @@ test('first provisioning is headed as setting up the site, not a deploy', functi
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('Setting up Pinfold Pottery')
+        ->assertSee('Setting up Kestrel Ceramics')
         ->assertDontSee('Deploying to this environment');
 });
 

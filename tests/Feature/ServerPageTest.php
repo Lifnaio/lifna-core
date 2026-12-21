@@ -9,12 +9,12 @@ test('a server page shows health, capacity for the whole server, then the sites 
     config(['lifna.pod.enabled' => true]);
     $user = User::factory()->create();
     $server = Server::factory()->create([
-        'name' => 'northgate-01',
+        'name' => 'fernhill-01',
         'user_id' => $user->id,
         'status' => 'active',
         'capacity' => ['memory_bytes' => 100, 'memory_used_bytes' => 40, 'disk_bytes' => 200, 'disk_used_bytes' => 50],
     ]);
-    $site = Site::factory()->for($user)->create(['name' => 'Northgate Dental', 'slug' => 'northgate']);
+    $site = Site::factory()->for($user)->create(['name' => 'Fernhill Dental', 'slug' => 'fernhill']);
     Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'name' => 'main', 'server_id' => $server->id]);
 
     $this->actingAs($user)
@@ -26,8 +26,8 @@ test('a server page shows health, capacity for the whole server, then the sites 
         ->assertSee('40%')
         ->assertSee('25%')
         ->assertSee('What runs here')
-        ->assertSee('Northgate Dental')
-        ->assertSee(route('environments.show', ['northgate', 'main']), false);
+        ->assertSee('Fernhill Dental')
+        ->assertSee(route('environments.show', ['fernhill', 'main']), false);
 
     $this->actingAs($user)->get(route('servers.index'))->assertOk()->assertSee(route('servers.show', $server), false);
 });
@@ -36,14 +36,14 @@ test('the servers list shows each server with its sites, use and cost, and count
     config(['lifna.pod.enabled' => true]);
     $user = User::factory()->create();
     $server = Server::factory()->create([
-        'name' => 'northgate-01',
+        'name' => 'fernhill-01',
         'user_id' => $user->id,
         'status' => 'active',
         'reboot_required' => true,
         'monthly_price_pence' => 5900,
         'capacity' => ['memory_bytes' => 100, 'memory_used_bytes' => 61, 'disk_bytes' => 100, 'disk_used_bytes' => 43],
     ]);
-    $site = Site::factory()->for($user)->create(['name' => 'Northgate Dental', 'hosting' => 'dedicated', 'server_id' => $server->id]);
+    $site = Site::factory()->for($user)->create(['name' => 'Fernhill Dental', 'hosting' => 'dedicated', 'server_id' => $server->id]);
     Environment::factory()->for($site)->create(['type' => 'production', 'server_id' => $server->id]);
     Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'name' => 'develop', 'server_id' => $server->id]);
     Site::factory()->for($user)->create(['hosting' => 'shared']);
@@ -62,8 +62,8 @@ test('the servers list shows each server with its sites, use and cost, and count
 test('a server page offers a new site on that server, and the new site form picks it', function (): void {
     config(['lifna.pod.enabled' => true]);
     $user = User::factory()->create();
-    $server = Server::factory()->create(['name' => 'northgate-01', 'user_id' => $user->id, 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
-    Server::factory()->create(['name' => 'northgate-02', 'user_id' => $user->id, 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
+    $server = Server::factory()->create(['name' => 'fernhill-01', 'user_id' => $user->id, 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
+    Server::factory()->create(['name' => 'fernhill-02', 'user_id' => $user->id, 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
 
     $this->actingAs($user)
         ->get(route('servers.show', $server))

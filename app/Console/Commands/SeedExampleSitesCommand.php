@@ -18,9 +18,9 @@ use Illuminate\Support\Str;
 
 class SeedExampleSitesCommand extends Command
 {
-    private const array SLUGS = ['example-pinfold-pottery', 'example-northgate-dental', 'example-portfolio'];
+    private const array SLUGS = ['example-kestrel-ceramics', 'example-fernhill-dental', 'example-portfolio'];
 
-    private const string SERVER_SLUG = 'example-northgate-01';
+    private const string SERVER_SLUG = 'example-fernhill-01';
 
     protected $signature = 'lifna:seed-examples {email : Email address of the account that will own the example sites}
         {--create : Create a customer account with that address first, if none exists, and print a one-time password}';
@@ -71,35 +71,35 @@ class SeedExampleSitesCommand extends Command
             $now = now();
             $server = $this->server($user, $now);
 
-            $pinfold = $this->site($user, $now, [
-                'name' => 'Pinfold Pottery', 'slug' => self::SLUGS[0], 'hosting' => 'shared', 'billing_status' => 'active',
+            $kestrel = $this->site($user, $now, [
+                'name' => 'Kestrel Ceramics', 'slug' => self::SLUGS[0], 'hosting' => 'shared', 'billing_status' => 'active',
                 'billing_started_at' => $now->copy()->subDays(40), 'drupal_version' => '11.2.4', 'redis_enabled' => true, 'pilot_security_updates_enabled' => true,
-                'git_remote_url' => 'https://github.com/example/pinfold-pottery.git',
+                'git_remote_url' => 'https://github.com/example/kestrel-ceramics.git',
                 'last_deploy_at' => $now->copy()->subHours(5), 'last_backup_at' => $now->copy()->subHours(9),
             ]);
-            $main = $this->environment($pinfold, $now, 'main', 'production', 'main');
-            $develop = $this->environment($pinfold, $now, 'develop', 'development', 'develop');
-            $preview = $this->environment($pinfold, $now, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy');
-            $this->deployment($pinfold, $main, $user, $now, 'success', 'Update opening hours block', '9f3c2a1b7d1e4f60a2b3c4d5e6f708192a3b4c5d', 300, 'manual');
-            $this->deployment($pinfold, $main, $user, $now, 'success', 'Bump drupal/core to 11.2.4', '4be81d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 2900, 'manual');
-            $this->deployment($pinfold, $develop, $user, $now, 'success', 'Add wishlist to product page', 'c7d2e9aa10aa4f60a2b3c4d5e6f708192a3b4c5d', 95, 'webhook');
-            $this->deployment($pinfold, $develop, $user, $now, 'failed', 'Wishlist view config', 'aa01b2c3d4aa4f60a2b3c4d5e6f708192a3b4c5d', 160, 'webhook');
-            $this->deployment($pinfold, $preview, $user, $now, 'success', 'Rewrite checkout help text', 'e1f2a3b4c5aa4f60a2b3c4d5e6f708192a3b4c5d', 55, 'webhook');
-            $this->domains($pinfold, $now);
-            $this->backups($pinfold, $main, $user, $now);
-            $this->usage($pinfold, $now);
-            $this->security($pinfold, $now);
+            $main = $this->environment($kestrel, $now, 'main', 'production', 'main');
+            $develop = $this->environment($kestrel, $now, 'develop', 'development', 'develop');
+            $preview = $this->environment($kestrel, $now, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy');
+            $this->deployment($kestrel, $main, $user, $now, 'success', 'Update opening hours block', '9f3c2a1b7d1e4f60a2b3c4d5e6f708192a3b4c5d', 300, 'manual');
+            $this->deployment($kestrel, $main, $user, $now, 'success', 'Bump drupal/core to 11.2.4', '4be81d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 2900, 'manual');
+            $this->deployment($kestrel, $develop, $user, $now, 'success', 'Add wishlist to product page', 'c7d2e9aa10aa4f60a2b3c4d5e6f708192a3b4c5d', 95, 'webhook');
+            $this->deployment($kestrel, $develop, $user, $now, 'failed', 'Wishlist view config', 'aa01b2c3d4aa4f60a2b3c4d5e6f708192a3b4c5d', 160, 'webhook');
+            $this->deployment($kestrel, $preview, $user, $now, 'success', 'Rewrite checkout help text', 'e1f2a3b4c5aa4f60a2b3c4d5e6f708192a3b4c5d', 55, 'webhook');
+            $this->domains($kestrel, $now);
+            $this->backups($kestrel, $main, $user, $now);
+            $this->usage($kestrel, $now);
+            $this->security($kestrel, $now);
             $this->monitoring($main, $now);
 
-            $northgate = $this->site($user, $now, [
-                'name' => 'Northgate Dental', 'slug' => self::SLUGS[1], 'hosting' => 'dedicated', 'server_id' => $server->id,
+            $fernhill = $this->site($user, $now, [
+                'name' => 'Fernhill Dental', 'slug' => self::SLUGS[1], 'hosting' => 'dedicated', 'server_id' => $server->id,
                 'billing_status' => 'server', 'drupal_version' => '10.5.2',
-                'git_remote_url' => 'https://github.com/example/northgate-dental.git', 'last_deploy_at' => $now->copy()->subDay(),
+                'git_remote_url' => 'https://github.com/example/fernhill-dental.git', 'last_deploy_at' => $now->copy()->subDay(),
             ]);
-            $northMain = $this->environment($northgate, $now, 'main', 'production', 'main', ['server_id' => $server->id]);
-            $northDevelop = $this->environment($northgate, $now, 'develop', 'development', 'develop', ['server_id' => $server->id]);
-            $this->deployment($northgate, $northMain, $user, $now, 'success', 'Appointment form validation', '77aa1d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 1500, 'manual');
-            $this->deployment($northgate, $northDevelop, $user, $now, 'success', 'New team page layout', '88bb1d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 240, 'webhook');
+            $northMain = $this->environment($fernhill, $now, 'main', 'production', 'main', ['server_id' => $server->id]);
+            $northDevelop = $this->environment($fernhill, $now, 'develop', 'development', 'develop', ['server_id' => $server->id]);
+            $this->deployment($fernhill, $northMain, $user, $now, 'success', 'Appointment form validation', '77aa1d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 1500, 'manual');
+            $this->deployment($fernhill, $northDevelop, $user, $now, 'success', 'New team page layout', '88bb1d07c0aa4f60a2b3c4d5e6f708192a3b4c5d', 240, 'webhook');
 
             $portfolio = $this->site($user, $now, [
                 'name' => 'Example Portfolio', 'slug' => self::SLUGS[2], 'hosting' => 'shared', 'billing_status' => 'free',
@@ -120,7 +120,7 @@ class SeedExampleSitesCommand extends Command
     {
         $server = new Server;
         $server->forceFill([
-            'name' => 'northgate-01', 'slug' => self::SERVER_SLUG, 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
+            'name' => 'fernhill-01', 'slug' => self::SERVER_SLUG, 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
             'user_id' => $user->id, 'public_ipv4' => '203.0.113.24', 'last_heartbeat_at' => $now, 'pod_version' => 'example',
             'reboot_required' => true,
             'capacity' => ['cpu_cores' => 8, 'memory_bytes' => 16 * 1024 ** 3, 'memory_used_bytes' => 10 * 1024 ** 3, 'disk_bytes' => 160 * 1024 ** 3, 'disk_used_bytes' => 69 * 1024 ** 3],
@@ -183,7 +183,7 @@ class SeedExampleSitesCommand extends Command
 
     private function domains(Site $site, Carbon $now): void
     {
-        foreach ([['pinfold-pottery.example', true, 'verified', 'active'], ['www.pinfold-pottery.example', false, 'pending', 'pending']] as [$domain, $primary, $dns, $ssl]) {
+        foreach ([['kestrel-ceramics.example', true, 'verified', 'active'], ['www.kestrel-ceramics.example', false, 'pending', 'pending']] as [$domain, $primary, $dns, $ssl]) {
             DB::table('site_domains')->insert([
                 'site_id' => $site->id, 'domain' => $domain, 'is_primary' => $primary, 'verified' => $primary, 'domain_status' => $dns,
                 'ssl_status' => $ssl, 'last_checked_at' => $now, 'created_at' => $now, 'updated_at' => $now,
@@ -222,12 +222,12 @@ class SeedExampleSitesCommand extends Command
         $update = $this->environment($site, $now, 'update-webform-632', 'update', 'lifna/security-webform-632');
         $review = $this->pilotTask($site, $now, $auditId, $webform, 'ready_for_review', 6, [
             'branch' => 'lifna/security-webform-632', 'environment_id' => $update->id, 'pull_request_number' => 43,
-            'pull_request_url' => 'https://github.com/example/pinfold-pottery/pull/43', 'ci_status' => 'success',
+            'pull_request_url' => 'https://github.com/example/kestrel-ceramics/pull/43', 'ci_status' => 'success',
         ]);
         $running = $this->pilotTask($site, $now, $auditId, $core, 'update_applied', 0, ['branch' => 'lifna/security-core-1125']);
         $oldFinding = $finding('drupal/metatag', 'Information disclosure', 'medium', '2.1.0', '2.1.1', 'SA-CONTRIB-2026-090');
         DB::table('security_findings')->where('id', $oldFinding)->update(['status' => 'resolved']);
-        $merged = $this->pilotTask($site, $now, $auditId, $oldFinding, 'resolved', 24 * 9, ['branch' => 'lifna/security-metatag-211', 'pull_request_number' => 39, 'pull_request_url' => 'https://github.com/example/pinfold-pottery/pull/39']);
+        $merged = $this->pilotTask($site, $now, $auditId, $oldFinding, 'resolved', 24 * 9, ['branch' => 'lifna/security-metatag-211', 'pull_request_number' => 39, 'pull_request_url' => 'https://github.com/example/kestrel-ceramics/pull/39']);
 
         $event = fn (?int $taskId, string $type, ?string $status, string $message, int $minutesAgo): bool => DB::table('pilot_events')->insert([
             'site_id' => $site->id, 'pilot_task_id' => $taskId, 'type' => $type, 'status' => $status, 'message' => $message,
@@ -248,7 +248,7 @@ class SeedExampleSitesCommand extends Command
     {
         $id = DB::table('pilot_tasks')->insertGetId($extra + [
             'site_id' => $site->id, 'type' => 'security_update', 'security_finding_id' => $findingId, 'state' => $state, 'provider' => 'github',
-            'repository' => 'example/pinfold-pottery', 'security_audit_id' => $auditId, 'repair_attempts' => 0,
+            'repository' => 'example/kestrel-ceramics', 'security_audit_id' => $auditId, 'repair_attempts' => 0,
             'created_at' => $now->copy()->subHours($hoursAgo), 'updated_at' => $now->copy()->subHours($hoursAgo),
         ]);
         DB::table('pilot_task_findings')->insert(['pilot_task_id' => $id, 'security_finding_id' => $findingId]);

@@ -16,16 +16,16 @@ test('example sites are added to an empty install and can be opened', function (
         ->and(Site::query()->where('hosting', 'dedicated')->count())->toBe(1)
         ->and(Server::query()->where('user_id', $user->id)->count())->toBe(1);
 
-    $this->actingAs($user)->get(route('sites.index'))->assertOk()->assertSee('Pinfold Pottery')->assertSee('Northgate Dental');
+    $this->actingAs($user)->get(route('sites.index'))->assertOk()->assertSee('Kestrel Ceramics')->assertSee('Fernhill Dental');
     foreach (['sites.show', 'deployments.index', 'sites.backups', 'sites.domains', 'sites.environments', 'sites.radar'] as $route) {
-        $this->actingAs($user)->get(route($route, 'example-pinfold-pottery'))->assertOk();
+        $this->actingAs($user)->get(route($route, 'example-kestrel-ceramics'))->assertOk();
     }
-    $this->actingAs($user)->get(route('sites.radar', 'example-pinfold-pottery'))->assertSee('Call to a member function label() on null');
-    $this->actingAs($user)->get(route('security-updates.index', 'example-pinfold-pottery'))->assertOk()
+    $this->actingAs($user)->get(route('sites.radar', 'example-kestrel-ceramics'))->assertSee('Call to a member function label() on null');
+    $this->actingAs($user)->get(route('security-updates.index', 'example-kestrel-ceramics'))->assertOk()
         ->assertSee('drupal/webform')
         ->assertSee('Review pull request')
         ->assertSee('Fix being prepared');
-    $this->actingAs($user)->get(route('sites.show', 'example-northgate-dental'))->assertOk()->assertSee('northgate-01');
+    $this->actingAs($user)->get(route('sites.show', 'example-fernhill-dental'))->assertOk()->assertSee('fernhill-01');
     $this->actingAs($user)->get(route('servers.show', Server::query()->where('user_id', $user->id)->firstOrFail()))->assertOk();
 });
 

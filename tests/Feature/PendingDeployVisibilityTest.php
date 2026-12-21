@@ -188,7 +188,7 @@ test('site switcher marks sites with a deploy waiting or open security updates',
     $user = User::factory()->create(['account_type' => 'customer']);
     [$site, $prod] = pendingDeploySite($user);
     queueDeploy($site, $prod, '913bb512dd00', 'Security: update drupal/webform');
-    $pottery = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold-pottery']);
+    $pottery = Site::factory()->for($user)->create(['name' => 'Kestrel Ceramics', 'slug' => 'kestrel-ceramics']);
     openSecurityTask($pottery);
     $quiet = Site::factory()->for($user)->create(['name' => 'Settle Railway', 'slug' => 'settle-railway']);
     openSecurityTask($quiet, PilotTaskState::Resolved);
@@ -207,7 +207,7 @@ test('site switcher marks sites with a deploy waiting or open security updates',
 
 test('sites list shows open security updates next to deploy ready', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
-    $site = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold-pottery']);
+    $site = Site::factory()->for($user)->create(['name' => 'Kestrel Ceramics', 'slug' => 'kestrel-ceramics']);
     openSecurityTask($site);
     openSecurityTask($site, PilotTaskState::Testing);
     openSecurityTask($site, PilotTaskState::Failed);

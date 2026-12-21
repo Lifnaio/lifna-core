@@ -93,13 +93,13 @@ Leave everything else unset: no GitHub App, Bunny, Hetzner, DigitalOcean, Resend
 
 | Role | Email | What they see |
 | --- | --- | --- |
-| Owner | `owner@demo.lifna.test` | Archer Studio team: six sites (shared, dedicated, new, trial, building), a dedicated server, billing with a card on file, members, invitations |
+| Owner | `owner@demo.lifna.test` | Meridian Studio team: six sites (shared, dedicated, new, trial, building), a dedicated server, billing with a card on file, members, invitations |
 | Team admin | `admin@demo.lifna.test` | Same team, admin role |
 | Developer | `developer@demo.lifna.test` | Same team, can deploy but not manage billing or members |
 | Viewer | `viewer@demo.lifna.test` | Same team, read only |
 | New customer | `new@demo.lifna.test` | No sites: the first-visit welcome |
-| Agency | `agency@demo.lifna.test` | Harbourside Digital agency and a client |
-| Agency client | `client@demo.lifna.test` | Moorland Walks, managed by the agency |
+| Agency | `agency@demo.lifna.test` | Lantern Digital agency and a client |
+| Agency client | `client@demo.lifna.test` | Upland Rambles, managed by the agency |
 | Lifna support | `support@demo.lifna.test` | Lifna admin screens and the support ticket |
 
 With `LIFNA_DEMO_PASSWORD` set, every account uses it. The example sites cover the approved designs: healthy and failing deployments, a deployment waiting for release, preview and test environments, inherited and overridden variables, domains (verified and pending), backups with restore points, security findings and Pilot tasks, monitoring with errors, a site with no data yet, a trial and a site still being set up.

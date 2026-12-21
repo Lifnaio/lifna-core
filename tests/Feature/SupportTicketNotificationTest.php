@@ -11,7 +11,7 @@ test('creating a support ticket emails the configured admin inbox', function ():
     config()->set('lifna.support.notification_email', 'admin@lifna.io');
 
     $user = User::factory()->create([
-        'name' => 'Chris Archer',
+        'name' => 'Alex Morgan',
         'email' => 'chris@example.com',
     ]);
     $site = Site::factory()->for($user)->create(['name' => 'Calm Drupal']);

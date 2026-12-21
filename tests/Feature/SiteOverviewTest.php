@@ -275,8 +275,8 @@ test('site overview shows configured default domain while dns is pending', funct
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
-        'slug' => 'james-pittam',
-        'custom_domain' => 'www.james-pittam.co.uk',
+        'slug' => 'juniper-lane',
+        'custom_domain' => 'www.juniper-lane.example',
         'custom_domain_verified' => false,
         'domain_status' => 'pending',
     ]);
@@ -285,11 +285,11 @@ test('site overview shows configured default domain while dns is pending', funct
         'slug' => 'main',
         'type' => 'production',
         'branch' => 'master',
-        'url' => 'https://james-pittam.lifna.site',
-        'server_path' => 'james-pittam-main-data',
+        'url' => 'https://juniper-lane.lifna.site',
+        'server_path' => 'juniper-lane-main-data',
     ]);
     SiteDomain::factory()->for($site)->create([
-        'domain' => 'www.james-pittam.co.uk',
+        'domain' => 'www.juniper-lane.example',
         'is_primary' => true,
         'verified' => false,
         'domain_status' => 'pending',
@@ -299,8 +299,8 @@ test('site overview shows configured default domain while dns is pending', funct
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('www.james-pittam.co.uk')
-        ->assertDontSee('https://james-pittam.lifna.site');
+        ->assertSee('www.juniper-lane.example')
+        ->assertDontSee('https://juniper-lane.lifna.site');
 });
 
 test('the domains page explains dns setup before adding a custom domain', function (): void {
@@ -309,7 +309,7 @@ test('the domains page explains dns setup before adding a custom domain', functi
         'billing_status' => 'active',
         'slug' => 'atlas',
         'email_use_platform_relay' => true,
-        'relay_from_address' => 'info@jamespittam.com',
+        'relay_from_address' => 'info@juniperlane.example',
     ]);
 
     $this->actingAs($user)

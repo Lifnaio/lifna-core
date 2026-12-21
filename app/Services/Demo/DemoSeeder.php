@@ -64,13 +64,13 @@ class DemoSeeder
                 Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
             }
 
-            $owner = $this->account('Team owner, owns every example site', self::OWNER, 'Ava Archer', 'customer', ['pm_type' => 'visa', 'pm_last_four' => '4242', 'company_name' => 'Archer Studio']);
+            $owner = $this->account('Team owner, owns every example site', self::OWNER, 'Ava Morgan', 'customer', ['pm_type' => 'visa', 'pm_last_four' => '4242', 'company_name' => 'Meridian Studio']);
             $admin = $this->account('Team admin', 'admin', 'Priya Shah', 'customer');
             $developer = $this->account('Team developer', 'developer', 'Tom Reed', 'customer');
-            $viewer = $this->account('Team viewer, read only', 'viewer', 'Northgate Dental office', 'customer');
+            $viewer = $this->account('Team viewer, read only', 'viewer', 'Fernhill Dental office', 'customer');
             $this->account('New customer with no sites (first visit)', 'new', 'Jo Newman', 'customer');
-            $agencyOwner = $this->account('Agency owner', 'agency', 'Harbourside Digital', 'agency');
-            $client = $this->account('Agency client', 'client', 'Moorland Walks', 'customer');
+            $agencyOwner = $this->account('Agency owner', 'agency', 'Lantern Digital', 'agency');
+            $client = $this->account('Agency client', 'client', 'Upland Rambles', 'customer');
             $support = $this->account('Lifna platform admin (support)', 'support', 'Lifna Support', 'admin');
             $support->assignRole('admin');
 
@@ -106,7 +106,7 @@ class DemoSeeder
 
     private function team(User $owner, User $admin, User $developer, User $viewer): Team
     {
-        $team = $this->teams->create($owner, 'Archer Studio');
+        $team = $this->teams->create($owner, 'Meridian Studio');
         foreach ([[$admin, TeamRole::Admin, 250], [$developer, TeamRole::Developer, 110], [$viewer, TeamRole::Viewer, 30]] as [$member, $role, $daysAgo]) {
             $team->members()->attach($member->id, ['role' => $role, 'created_at' => $this->now->copy()->subDays($daysAgo), 'updated_at' => $this->now]);
         }
@@ -130,7 +130,7 @@ class DemoSeeder
 
         $server = new Server;
         $server->forceFill([
-            'name' => 'northgate-01', 'slug' => 'northgate-01', 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
+            'name' => 'fernhill-01', 'slug' => 'fernhill-01', 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
             'user_id' => $owner->id, 'public_ipv4' => '203.0.113.24', 'last_heartbeat_at' => $this->now, 'pod_version' => 'demo',
             'reboot_required' => true, 'monthly_price_pence' => 5900, 'capabilities' => self::CAPABILITIES,
             'capacity' => ['cpu_cores' => 8, 'memory_bytes' => 16 * 1024 ** 3, 'memory_used_bytes' => 10 * 1024 ** 3, 'disk_bytes' => 160 * 1024 ** 3, 'disk_used_bytes' => 69 * 1024 ** 3],
@@ -153,80 +153,80 @@ class DemoSeeder
     {
         $base = ['user_id' => $owner->id, 'team_id' => $team->id];
 
-        $pinfold = $this->site($base + [
-            'name' => 'Pinfold Pottery', 'slug' => 'pinfold-pottery', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(200),
+        $kestrel = $this->site($base + [
+            'name' => 'Kestrel Ceramics', 'slug' => 'kestrel-ceramics', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(200),
             'redis_enabled' => true, 'pilot_security_updates_enabled' => true, 'last_backup_at' => $this->now->copy()->subHours(9),
         ]);
-        $main = $this->environment($pinfold, 'main', 'production', 'main');
-        $develop = $this->environment($pinfold, 'develop', 'development', 'develop', ['source_environment_id' => $main->id]);
-        $preview = $this->environment($pinfold, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy', ['source_environment_id' => $develop->id]);
-        $this->deployment($pinfold, $main, $owner, 'success', 'Update opening hours block', 300);
-        $this->deployment($pinfold, $main, $owner, 'success', 'Bump drupal/core to 11.2.4', 2900);
-        $this->deployment($pinfold, $main, $developer, 'success', 'Add gift card product type', 9000);
-        $this->deployment($pinfold, $develop, $developer, 'success', 'Add wishlist to product page', 95, 'webhook');
-        $this->deployment($pinfold, $develop, $developer, 'failed', 'Wishlist view config', 160, 'webhook');
-        $this->deployment($pinfold, $preview, $developer, 'success', 'Rewrite checkout help text', 55, 'webhook');
+        $main = $this->environment($kestrel, 'main', 'production', 'main');
+        $develop = $this->environment($kestrel, 'develop', 'development', 'develop', ['source_environment_id' => $main->id]);
+        $preview = $this->environment($kestrel, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy', ['source_environment_id' => $develop->id]);
+        $this->deployment($kestrel, $main, $owner, 'success', 'Update opening hours block', 300);
+        $this->deployment($kestrel, $main, $owner, 'success', 'Bump drupal/core to 11.2.4', 2900);
+        $this->deployment($kestrel, $main, $developer, 'success', 'Add gift card product type', 9000);
+        $this->deployment($kestrel, $develop, $developer, 'success', 'Add wishlist to product page', 95, 'webhook');
+        $this->deployment($kestrel, $develop, $developer, 'failed', 'Wishlist view config', 160, 'webhook');
+        $this->deployment($kestrel, $preview, $developer, 'success', 'Rewrite checkout help text', 55, 'webhook');
         // A change waiting for someone to release it to the manually deployed Production.
-        $this->deployment($pinfold, $main, $developer, 'queued', 'Seasonal banner and shipping note', 40, 'webhook');
-        $this->domains($pinfold, [['pinfoldpottery.co.uk', true, true], ['www.pinfoldpottery.co.uk', false, false]]);
-        $this->backups($pinfold, $main, $owner);
-        $this->usage($pinfold, 8210, 1.9);
-        $this->variables($pinfold, $main, $develop);
+        $this->deployment($kestrel, $main, $developer, 'queued', 'Seasonal banner and shipping note', 40, 'webhook');
+        $this->domains($kestrel, [['kestrelceramics.example', true, true], ['www.kestrelceramics.example', false, false]]);
+        $this->backups($kestrel, $main, $owner);
+        $this->usage($kestrel, 8210, 1.9);
+        $this->variables($kestrel, $main, $develop);
         $this->workers($main);
-        $this->security($pinfold);
+        $this->security($kestrel);
         $this->monitoring($main, true);
-        $this->activity($pinfold, $main, $owner, $developer);
+        $this->activity($kestrel, $main, $owner, $developer);
 
-        $wren = $this->site($base + [
-            'name' => 'Wren and Co Bakery', 'slug' => 'wren-and-co-bakery', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(120),
+        $bramble = $this->site($base + [
+            'name' => 'Bramble and Loaf Bakery', 'slug' => 'bramble-and-loaf', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(120),
             'last_backup_at' => $this->now->copy()->subHours(9),
         ]);
-        $wrenMain = $this->environment($wren, 'main', 'production', 'main');
-        $this->environment($wren, 'develop', 'development', 'develop', ['source_environment_id' => $wrenMain->id]);
-        $this->deployment($wren, $wrenMain, $owner, 'success', 'New autumn menu page', 60 * 26);
-        $this->domains($wren, [['wrenandcobakery.co.uk', true, true]]);
-        $this->backups($wren, $wrenMain, $owner);
-        $this->usage($wren, 6940, 1.2);
+        $wrenMain = $this->environment($bramble, 'main', 'production', 'main');
+        $this->environment($bramble, 'develop', 'development', 'develop', ['source_environment_id' => $wrenMain->id]);
+        $this->deployment($bramble, $wrenMain, $owner, 'success', 'New autumn menu page', 60 * 26);
+        $this->domains($bramble, [['brambleandloaf.example', true, true]]);
+        $this->backups($bramble, $wrenMain, $owner);
+        $this->usage($bramble, 6940, 1.2);
         $this->monitoring($wrenMain, false);
         $deal = new BillingDeal(['kind' => BillingDeal::KIND_PERCENT, 'percent_off' => 20, 'reason' => 'Launch partner discount', 'ends_at' => $this->now->copy()->addMonths(4)]);
-        $deal->dealable()->associate($wren);
+        $deal->dealable()->associate($bramble);
         $deal->save();
 
-        $pittam = $this->site($base + [
-            'name' => 'James Pittam Portfolio', 'slug' => 'james-pittam', 'billing_status' => 'free', 'trial_ends_at' => $this->now->copy()->addDays(12),
+        $juniper = $this->site($base + [
+            'name' => 'Juniper Lane Portfolio', 'slug' => 'juniper-lane', 'billing_status' => 'free', 'trial_ends_at' => $this->now->copy()->addDays(12),
         ]);
         // A trial whose first deployment failed: never live, so no health check has run yet.
-        $pittamMain = $this->environment($pittam, 'main', 'production', 'main', ['health_ok' => false, 'last_health_check_at' => null, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
-        $this->deployment($pittam, $pittamMain, $owner, 'failed', 'First deployment', 35);
-        $this->usage($pittam, 1880, 0.4);
+        $juniperMain = $this->environment($juniper, 'main', 'production', 'main', ['health_ok' => false, 'last_health_check_at' => null, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
+        $this->deployment($juniper, $juniperMain, $owner, 'failed', 'First deployment', 35);
+        $this->usage($juniper, 1880, 0.4);
 
-        $northgate = $this->site($base + [
-            'name' => 'Northgate Dental', 'slug' => 'northgate-dental', 'hosting' => 'dedicated', 'server_id' => $server->id, 'billing_status' => 'server',
+        $fernhill = $this->site($base + [
+            'name' => 'Fernhill Dental', 'slug' => 'fernhill-dental', 'hosting' => 'dedicated', 'server_id' => $server->id, 'billing_status' => 'server',
             'drupal_version' => '10.5.2',
         ]);
-        $northMain = $this->environment($northgate, 'main', 'production', 'main', ['server_id' => $server->id]);
-        $northDevelop = $this->environment($northgate, 'develop', 'development', 'develop', ['server_id' => $server->id, 'source_environment_id' => $northMain->id]);
-        $this->deployment($northgate, $northMain, $owner, 'success', 'Appointment form validation', 1500);
-        $this->deployment($northgate, $northDevelop, $developer, 'success', 'New team page layout', 240, 'webhook');
-        $this->domains($northgate, [['northgatedental.co.uk', true, true]]);
-        $this->backups($northgate, $northMain, $owner);
-        $this->usage($northgate, 1390, 2.1);
+        $northMain = $this->environment($fernhill, 'main', 'production', 'main', ['server_id' => $server->id]);
+        $northDevelop = $this->environment($fernhill, 'develop', 'development', 'develop', ['server_id' => $server->id, 'source_environment_id' => $northMain->id]);
+        $this->deployment($fernhill, $northMain, $owner, 'success', 'Appointment form validation', 1500);
+        $this->deployment($fernhill, $northDevelop, $developer, 'success', 'New team page layout', 240, 'webhook');
+        $this->domains($fernhill, [['fernhilldental.example', true, true]]);
+        $this->backups($fernhill, $northMain, $owner);
+        $this->usage($fernhill, 1390, 2.1);
 
         // Just created on the server: nothing deployed or backed up yet, so its pages show their empty states.
-        $harbour = $this->site($base + [
-            'name' => 'Harbour Arts Festival', 'slug' => 'harbour-arts', 'hosting' => 'dedicated', 'server_id' => $server->id, 'billing_status' => 'server',
+        $saltmarsh = $this->site($base + [
+            'name' => 'Saltmarsh Arts Festival', 'slug' => 'saltmarsh-arts', 'hosting' => 'dedicated', 'server_id' => $server->id, 'billing_status' => 'server',
             'created_at' => $this->now->copy()->subHours(3),
         ]);
-        $this->environment($harbour, 'main', 'production', 'main', ['server_id' => $server->id, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
+        $this->environment($saltmarsh, 'main', 'production', 'main', ['server_id' => $server->id, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
 
         // A trial site still building, with a long name.
-        $tideline = $this->site($base + [
-            'name' => 'Tideline Surf School and Coastal Adventures', 'slug' => 'tideline-surf-school', 'billing_status' => 'free', 'status' => 'provisioning',
+        $driftwood = $this->site($base + [
+            'name' => 'Driftwood Surf School and Coastal Adventures', 'slug' => 'driftwood-surf-school', 'billing_status' => 'free', 'status' => 'provisioning',
             'trial_ends_at' => $this->now->copy()->addDays(41), 'type' => 'new', 'drupal_package' => 'drupal/cms', 'git_remote_url' => null,
             'created_at' => $this->now->copy()->subMinutes(4),
         ]);
-        $this->environment($tideline, 'main', 'production', 'main', ['status' => 'provisioning', 'health_ok' => false, 'last_health_check_at' => null, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
-        $this->usage($tideline, 0, 0.4);
+        $this->environment($driftwood, 'main', 'production', 'main', ['status' => 'provisioning', 'health_ok' => false, 'last_health_check_at' => null, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
+        $this->usage($driftwood, 0, 0.4);
     }
 
     /** @param  array<string, mixed>  $attributes */
@@ -235,7 +235,7 @@ class DemoSeeder
         $site = new Site;
         $site->forceFill($attributes + [
             'hosting' => 'shared', 'type' => 'github', 'git_provider' => 'github', 'git_default_branch' => 'main', 'git_develop_branch' => 'develop',
-            'git_remote_url' => 'https://github.com/archer-studio/' . (is_string($attributes['slug'] ?? null) ? $attributes['slug'] : 'site') . '.git', 'status' => 'active',
+            'git_remote_url' => 'https://github.com/meridian-studio/' . (is_string($attributes['slug'] ?? null) ? $attributes['slug'] : 'site') . '.git', 'status' => 'active',
             'php_version' => config()->string('lifna.default_php_version'), 'drupal_version' => '11.2.4', 'auto_security_updates' => true,
             'last_deploy_at' => $this->now->copy()->subHours(5), 'created_at' => $this->now->copy()->subDays(220),
         ])->save();
@@ -330,11 +330,11 @@ class DemoSeeder
 
     private function variables(Site $site, Environment $production, Environment $develop): void
     {
-        $site->setEnvVarsAttribute(['SITE_NAME' => 'Pinfold Pottery', 'STRIPE_PUBLISHABLE_KEY' => 'pk_test_demo_not_real', 'MAILCHIMP_API_KEY' => 'demo-not-a-real-key-us21']);
+        $site->setEnvVarsAttribute(['SITE_NAME' => 'Kestrel Ceramics', 'STRIPE_PUBLISHABLE_KEY' => 'pk_test_demo_not_real', 'MAILCHIMP_API_KEY' => 'demo-not-a-real-key-us21']);
         $site->save();
         $production->setEnvVarsAttribute(['STRIPE_SECRET_KEY' => 'sk_test_demo_not_real', 'ANALYTICS_ID' => 'G-DEMO0001']);
         // Production is released by hand, so these two edits wait for the next release, as the Settings design shows.
-        $production->setPendingEnvVarsAttribute(['STRIPE_SECRET_KEY' => 'sk_test_demo_rotated', 'ANALYTICS_ID' => 'G-DEMO0001', 'DRUSH_OPTIONS_URI' => 'https://pinfoldpottery.co.uk']);
+        $production->setPendingEnvVarsAttribute(['STRIPE_SECRET_KEY' => 'sk_test_demo_rotated', 'ANALYTICS_ID' => 'G-DEMO0001', 'DRUSH_OPTIONS_URI' => 'https://kestrelceramics.example']);
         $production->save();
         $develop->setEnvVarsAttribute(['ANALYTICS_ID' => '', 'DRUPAL_DEBUG' => 'true']);
         $develop->save();
@@ -349,7 +349,7 @@ class DemoSeeder
                 'created_at' => $this->now, 'updated_at' => $this->now,
             ],
             [
-                'environment_id' => $environment->id, 'name' => 'Stock sync', 'type' => 'schedule', 'queues' => null, 'command' => 'drush pinfold:stock-sync', 'schedule' => '0 * * * *',
+                'environment_id' => $environment->id, 'name' => 'Stock sync', 'type' => 'schedule', 'queues' => null, 'command' => 'drush kestrel:stock-sync', 'schedule' => '0 * * * *',
                 'time_limit' => 600, 'sleep' => 10, 'processes' => 1, 'enabled' => true, 'last_run_at' => $this->now->copy()->subMinutes(37), 'last_run_ok' => true,
                 'last_run_output' => 'Demo: simulated run. 14 products updated.', 'created_at' => $this->now, 'updated_at' => $this->now,
             ],
@@ -376,7 +376,7 @@ class DemoSeeder
         $update = $this->environment($site, 'update-webform-632', 'update', 'lifna/security-webform-632');
         $review = $this->pilotTask($site, $auditId, $webform, 'ready_for_review', 6, [
             'branch' => 'lifna/security-webform-632', 'environment_id' => $update->id, 'pull_request_number' => 43,
-            'pull_request_url' => 'https://github.com/archer-studio/pinfold-pottery/pull/43', 'ci_status' => 'success',
+            'pull_request_url' => 'https://github.com/meridian-studio/kestrel-ceramics/pull/43', 'ci_status' => 'success',
         ]);
         $running = $this->pilotTask($site, $auditId, $core, 'update_applied', 0, ['branch' => 'lifna/security-core-1125']);
         $merged = $this->pilotTask($site, $auditId, $metatag, 'resolved', 24 * 9, ['branch' => 'lifna/security-metatag-211', 'pull_request_number' => 39]);
@@ -400,7 +400,7 @@ class DemoSeeder
     {
         $id = DB::table('pilot_tasks')->insertGetId($extra + [
             'site_id' => $site->id, 'type' => 'security_update', 'security_finding_id' => $findingId, 'state' => $state, 'provider' => 'github',
-            'repository' => 'archer-studio/' . $site->slug, 'security_audit_id' => $auditId, 'repair_attempts' => 0,
+            'repository' => 'meridian-studio/' . $site->slug, 'security_audit_id' => $auditId, 'repair_attempts' => 0,
             'created_at' => $this->now->copy()->subHours($hoursAgo), 'updated_at' => $this->now->copy()->subHours($hoursAgo),
         ]);
         DB::table('pilot_task_findings')->insert(['pilot_task_id' => $id, 'security_finding_id' => $findingId]);
@@ -468,14 +468,14 @@ class DemoSeeder
     private function agency(User $owner, User $client): void
     {
         $agency = Agency::create([
-            'owner_id' => $owner->id, 'name' => 'Harbourside Digital', 'slug' => 'harbourside-digital', 'email' => $owner->email, 'country' => 'GB',
+            'owner_id' => $owner->id, 'name' => 'Lantern Digital', 'slug' => 'lantern-digital', 'email' => $owner->email, 'country' => 'GB',
             'payout_balance' => 0, 'discount_status' => 'none', 'discount_percent' => 0, 'active' => true,
         ]);
         DB::table('agency_memberships')->insert(['agency_id' => $agency->id, 'user_id' => $owner->id, 'role' => 'owner', 'joined_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now]);
 
         $site = $this->site([
-            'user_id' => $client->id, 'agency_id' => $agency->id, 'name' => 'Moorland Walks', 'slug' => 'moorland-walks', 'billing_status' => 'active',
-            'billing_started_at' => $this->now->copy()->subDays(60), 'git_remote_url' => 'https://github.com/harbourside-digital/moorland-walks.git',
+            'user_id' => $client->id, 'agency_id' => $agency->id, 'name' => 'Upland Rambles', 'slug' => 'upland-rambles', 'billing_status' => 'active',
+            'billing_started_at' => $this->now->copy()->subDays(60), 'git_remote_url' => 'https://github.com/lantern-digital/upland-rambles.git',
         ]);
         $main = $this->environment($site, 'main', 'production', 'main');
         $this->deployment($site, $main, $owner, 'success', 'Trail map embeds', 60 * 30);
@@ -487,7 +487,7 @@ class DemoSeeder
     {
         $at = $this->now->copy()->subDays(2);
         $ticketId = DB::table('support_tickets')->insertGetId([
-            'user_id' => $owner->id, 'site_id' => Site::where('slug', 'pinfold-pottery')->value('id'), 'reference' => 'LIF-DEMO-1001',
+            'user_id' => $owner->id, 'site_id' => Site::where('slug', 'kestrel-ceramics')->value('id'), 'reference' => 'LIF-DEMO-1001',
             'subject' => 'Wishlist deploy fails on develop', 'message' => 'The develop deploy fails at config import. Can you take a look?',
             'type' => 'deploy_issue', 'status' => 'open', 'priority' => 'normal', 'assigned_to' => $support->id, 'created_at' => $at, 'updated_at' => $at,
         ]);

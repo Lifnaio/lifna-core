@@ -68,12 +68,12 @@ test('a dedicated site labels its usage as the whole server\'s figures', functio
     $user = User::factory()->create();
     $server = Server::factory()->create([
         'user_id' => $user->id,
-        'name' => 'northgate-01',
+        'name' => 'fernhill-01',
         'capacity' => ['memory_bytes' => 1000, 'memory_used_bytes' => 610, 'disk_bytes' => 1000, 'disk_used_bytes' => 480],
     ]);
-    $site = Site::factory()->for($user)->create(['name' => 'Northgate Dental', 'slug' => 'northgate-dental', 'hosting' => 'dedicated', 'server_id' => $server->id]);
+    $site = Site::factory()->for($user)->create(['name' => 'Fernhill Dental', 'slug' => 'fernhill-dental', 'hosting' => 'dedicated', 'server_id' => $server->id]);
 
-    expect(siteCard($site)['server'])->toBe(['name' => 'northgate-01', 'meters' => ['Memory' => 61, 'Disk' => 48]]);
+    expect(siteCard($site)['server'])->toBe(['name' => 'fernhill-01', 'meters' => ['Memory' => 61, 'Disk' => 48]]);
 
     $this->actingAs($user)->get(route('sites.index'))
         ->assertOk()
@@ -137,7 +137,7 @@ test('the sites list can be searched, filtered and sorted', function (): void {
 
 test('a percent sign in the site search is matched literally', function (): void {
     $user = User::factory()->create();
-    Site::factory()->for($user)->create(['name' => 'Harbour Arts', 'slug' => 'harbour']);
+    Site::factory()->for($user)->create(['name' => 'Saltmarsh Arts', 'slug' => 'saltmarsh']);
 
     $this->actingAs($user)->get(route('sites.index', ['q' => '%']))->assertOk()->assertSee('No sites match');
 });

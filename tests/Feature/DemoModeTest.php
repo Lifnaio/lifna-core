@@ -62,16 +62,16 @@ test('the first deploy seeds every role and the example sites, and later deploys
     expect(Hash::check('a-shared-demo-password-for-tests', $owner->password))->toBeTrue()
         ->and(User::query()->where('email', DemoMode::email('admin'))->exists())->toBeTrue()
         ->and(User::query()->where('email', DemoMode::email('support'))->firstOrFail()->hasRole('admin'))->toBeTrue()
-        ->and(Site::query()->pluck('slug')->all())->toContain('pinfold-pottery', 'northgate-dental', 'harbour-arts', 'tideline-surf-school', 'moorland-walks')
+        ->and(Site::query()->pluck('slug')->all())->toContain('kestrel-ceramics', 'fernhill-dental', 'saltmarsh-arts', 'driftwood-surf-school', 'upland-rambles')
         ->and(Server::query()->where('pool', 'shared')->exists())->toBeTrue();
 
-    Site::query()->where('slug', 'wren-and-co-bakery')->update(['name' => 'Renamed by a tester']);
+    Site::query()->where('slug', 'bramble-and-loaf')->update(['name' => 'Renamed by a tester']);
 
     $this->artisan('lifna:demo:seed', ['--if-enabled' => true])
         ->expectsOutputToContain('already here')
         ->assertSuccessful();
 
-    expect(Site::query()->where('slug', 'wren-and-co-bakery')->value('name'))->toBe('Renamed by a tester')
+    expect(Site::query()->where('slug', 'bramble-and-loaf')->value('name'))->toBe('Renamed by a tester')
         ->and(User::query()->where('email', DemoMode::email('owner'))->count())->toBe(1);
 });
 
@@ -102,7 +102,7 @@ test('the demo owner sees the team sites after signing in', function (): void {
 
     $this->post(route('login.post'), ['email' => DemoMode::email('owner'), 'password' => 'a-shared-demo-password-for-tests'])->assertRedirect(route('sites.index'));
 
-    $this->get(route('sites.index'))->assertOk()->assertSee('Pinfold Pottery')->assertSee('Northgate Dental');
+    $this->get(route('sites.index'))->assertOk()->assertSee('Kestrel Ceramics')->assertSee('Fernhill Dental');
 });
 
 test('reset refuses in production and when demo mode is off', function (): void {
