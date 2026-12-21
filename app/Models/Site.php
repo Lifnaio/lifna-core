@@ -228,7 +228,8 @@ class Site extends Model
      */
     public function ownServer(): ?Server
     {
-        $server = $this->isDedicated() ? $this->server : $this->productionEnvironment?->server;
+        $production = $this->productionEnvironment;
+        $server = $this->isDedicated() ? $this->server : ($production instanceof Environment ? $production->server : null);
 
         return $server instanceof Server && $server->user_id === $this->user_id ? $server : null;
     }

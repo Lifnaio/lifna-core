@@ -52,7 +52,7 @@ class BackupController extends Controller
                 'oldest' => (clone $restorePoints)->reorder()->oldest()->first(),
                 'latest' => $env->backups()->reorder()->latest('created_at')->first(),
                 'next' => $this->nextNightlyBackup($env),
-                'timezone' => (string) config('app.timezone'),
+                'timezone' => config()->string('app.timezone'),
                 'storage' => app(BackupStorageProvider::class)->describe(),
                 'retention' => (array) config('lifna.backup.retention'),
             ],

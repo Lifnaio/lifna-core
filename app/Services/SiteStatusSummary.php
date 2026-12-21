@@ -62,9 +62,10 @@ class SiteStatusSummary
 
         if ($site->status === 'active' && $production instanceof Environment && $production->last_health_check_at !== null) {
             // Checks run every few minutes; an hour-old result says nothing about now. Demo data is simulated.
-            if ($production->last_health_check_at->lt(now()->subHour()) && ! DemoMode::enabled()) {
+            $checkedAt = Carbon::parse($production->last_health_check_at);
+            if ($checkedAt->lt(now()->subHour()) && ! DemoMode::enabled()) {
                 return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'No recent check',
-                    'detail' => 'Last checked ' . $production->last_health_check_at->diffForHumans(), 'href' => route('sites.radar', $site->slug)];
+                    'detail' => 'Last checked ' . $checkedAt->diffForHumans(), 'href' => route('sites.radar', $site->slug)];
             }
 
             return $production->health_ok
@@ -159,7 +160,7 @@ class SiteStatusSummary
                     'note' => 'The last security scan did not finish, so Lifna cannot say whether updates are needed.',
                     'href' => route('security-updates.index', $site->slug)],
                 default => $item + ['status' => 'success', 'state' => 'No updates waiting',
-                    'detail' => 'Scanned ' . $audit->completed_at?->diffForHumans()],
+                    'detail' => $audit->completed_at ? 'Scanned ' . Carbon::parse($audit->completed_at)->diffForHumans() : null],
             };
         }
 
