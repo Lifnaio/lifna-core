@@ -68,6 +68,15 @@
             <h2 class="text-sm font-semibold text-fg">Work on it locally</h2>
             <div class="mt-3 space-y-3">
                 @foreach ($connectionCommands as $label => $command)
+                    @if ($loop->index === 1)
+                        {{-- One command up front, like the mockup; the rest stay a click away. --}}
+                        <details class="group space-y-3" data-more-commands>
+                            <summary class="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-fg-muted hover:text-fg">
+                                <iconify-icon icon="lucide:chevron-right" class="text-xs transition-transform group-open:rotate-90"
+                                    aria-hidden="true"></iconify-icon>
+                                {{ count($connectionCommands) - 1 }} more {{ count($connectionCommands) === 2 ? 'command' : 'commands' }}
+                            </summary>
+                    @endif
                     <div>
                         <p class="mb-1 text-xs text-fg-muted">{{ $label }}</p>
                         <div class="flex items-center gap-2 rounded-md border border-line bg-subtle px-2 py-1.5 font-mono text-xs text-fg">
@@ -77,6 +86,9 @@
                                 aria-label="Copy the {{ Str::lower($label) }} command"><iconify-icon icon="lucide:copy"></iconify-icon></button>
                         </div>
                     </div>
+                    @if ($loop->last && $loop->count > 1)
+                        </details>
+                    @endif
                 @endforeach
                 @if ($canEdit)
                     <p class="text-xs text-fg-muted">Needs the Lifna CLI: <code class="font-mono">brew install lifnaio/tap/lifna</code>, then <code

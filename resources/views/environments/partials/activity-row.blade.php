@@ -18,14 +18,25 @@
         'superseded' => ['Superseded', 'neutral'],
         default => [null, null],
     };
+    // The mockup's row: what happened, one line of detail, then a status word and when, so the list scans like a log.
+    [$statusLabel, $statusTone] = $deployLabel
+        ? [null, null]
+        : match ($action->status) {
+            'success' => [$action->type === 'deploy' ? 'Succeeded' : 'Done', 'success'],
+            'failed' => ['Failed', 'danger'],
+            'cancelled' => ['Cancelled', 'neutral'],
+            'pending' => ['Waiting', 'neutral'],
+            'running' => ['In progress', 'info'],
+            default => [null, null],
+        };
     $canRetry = $tone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true);
     $linkCls = 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent/30';
 @endphp
-<div class="flex gap-4 py-4" data-activity-row data-activity-type="{{ $action->type }}">
-    <x-activity-icon :action="$action" size="h-10 w-10 text-lg" />
+<div class="flex gap-3 py-3" data-activity-row data-activity-type="{{ $action->type }}">
+    <x-activity-icon :action="$action" size="h-8 w-8 text-base" />
     <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p class="font-semibold {{ $tone === 'failed' ? 'text-danger-fg' : 'text-fg' }}">{{ $action->activity_title }}</p>
+            <p class="text-sm font-semibold {{ $tone === 'failed' ? 'text-danger-fg' : 'text-fg' }}">{{ $action->activity_title }}</p>
             @if ($runCount > 1)
                 <x-badge tone="neutral">{{ $runCount }} runs</x-badge>
             @endif
@@ -35,7 +46,7 @@
         </div>
 
         @if ($commitSubject || $commitHash)
-            <p class="mt-1 flex min-w-0 items-center gap-2 text-sm text-fg-muted">
+            <p class="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-fg-muted">
                 @if ($commitHash)
                     @if ($commitUrl)
                         <a href="{{ $commitUrl }}" target="_blank" rel="noopener"
@@ -52,16 +63,14 @@
         @endif
 
         @if ($detail)
-            <p class="mt-1 line-clamp-2 text-sm {{ $tone === 'failed' ? 'text-danger-fg' : 'text-fg-muted' }}">{{ $detail }}</p>
+            <p class="mt-0.5 line-clamp-2 text-xs {{ $tone === 'failed' ? 'text-danger-fg' : 'text-fg-muted' }}">{{ $detail }}</p>
         @endif
 
-        <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
+        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-subtle">
             @if ($runCount > 1)
                 <span title="{{ $runs->last()->created_at->toDayDateTimeString() }} – {{ $action->created_at->toDayDateTimeString() }}">
-                    Latest {{ $action->created_at->diffForHumans() }} · since {{ $runs->last()->created_at->diffForHumans() }}
+                    Since {{ $runs->last()->created_at->diffForHumans() }}
                 </span>
-            @else
-                <span title="{{ $action->created_at->toDayDateTimeString() }}">{{ $action->created_at->diffForHumans() }}</span>
             @endif
             @if ($branch)
                 <span class="inline-flex items-center gap-1"><iconify-icon icon="lucide:git-branch" class="text-xs"></iconify-icon>{{ $branch }}</span>
@@ -96,26 +105,35 @@
             </details>
         @endif
     </div>
-    <div class="flex flex-shrink-0 items-start gap-1">
-        @if ($commitUrl && $action->type === 'code_push')
-            <a href="{{ $commitUrl }}" target="_blank" rel="noopener" class="{{ $linkCls }} text-fg-muted hover:bg-subtle hover:text-fg">
-                <iconify-icon icon="lucide:file-diff" class="text-sm"></iconify-icon>
-                Diff
+    <div class="flex flex-shrink-0 flex-col items-end gap-1">
+        <div class="flex items-center gap-2">
+            @if ($statusLabel)
+                <x-badge :tone="$statusTone">{{ $statusLabel }}</x-badge>
+            @endif
+            <span class="whitespace-nowrap text-xs text-fg-muted"
+                title="{{ $action->created_at->toDayDateTimeString() }}">{{ $action->created_at->diffForHumans() }}</span>
+        </div>
+        <div class="flex items-center gap-1">
+            @if ($commitUrl && $action->type === 'code_push')
+                <a href="{{ $commitUrl }}" target="_blank" rel="noopener" class="{{ $linkCls }} text-fg-muted hover:bg-subtle hover:text-fg">
+                    <iconify-icon icon="lucide:file-diff" class="text-sm"></iconify-icon>
+                    Diff
+                </a>
+            @endif
+            <a href="{{ route('actions.show', [$site->slug, $action->id]) }}"
+                class="{{ $linkCls }} {{ $tone === 'failed' ? 'text-danger-fg hover:bg-danger-soft hover:text-danger-fg' : 'text-fg-muted hover:bg-subtle hover:text-fg' }}">
+                <iconify-icon icon="lucide:file-text" class="text-sm"></iconify-icon>
+                {{ $tone === 'failed' ? 'View technical log' : 'Logs' }}
             </a>
-        @endif
-        <a href="{{ route('actions.show', [$site->slug, $action->id]) }}"
-            class="{{ $linkCls }} {{ $tone === 'failed' ? 'text-danger-fg hover:bg-danger-soft hover:text-danger-fg' : 'text-fg-muted hover:bg-subtle hover:text-fg' }}">
-            <iconify-icon icon="lucide:file-text" class="text-sm"></iconify-icon>
-            {{ $tone === 'failed' ? 'View technical log' : 'Logs' }}
-        </a>
-        @if ($canRetry)
-            <form method="POST" action="{{ route('actions.retry', [$site->slug, $action->id]) }}">
-                @csrf
-                <button type="submit" class="{{ $linkCls }} text-accent-fg hover:bg-accent-soft hover:text-accent-fg">
-                    <iconify-icon icon="lucide:rotate-cw" class="text-sm"></iconify-icon>
-                    Retry
-                </button>
-            </form>
-        @endif
+            @if ($canRetry)
+                <form method="POST" action="{{ route('actions.retry', [$site->slug, $action->id]) }}">
+                    @csrf
+                    <button type="submit" class="{{ $linkCls }} text-accent-fg hover:bg-accent-soft hover:text-accent-fg">
+                        <iconify-icon icon="lucide:rotate-cw" class="text-sm"></iconify-icon>
+                        Retry
+                    </button>
+                </form>
+            @endif
+        </div>
     </div>
 </div>
