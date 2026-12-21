@@ -36,6 +36,10 @@
                         $site = $row['site'];
                         $onServer = $row['plan'] === 'server';
                         $planLabel = $onServer && $site->server ? 'On ' . $site->server->name : $row['plan_label'];
+                        if ($row['plan'] === 'trial' && $site->trial_ends_at && $site->trial_ends_at->isFuture()) {
+                            $daysLeft = (int) ceil(now()->diffInDays($site->trial_ends_at));
+                            $planLabel = 'Trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left';
+                        }
                         $visitorPct = $row['visitor_allowance'] > 0 ? min(100, ($row['unique_visitors'] / $row['visitor_allowance']) * 100) : 0;
                         $storagePct = $row['storage_quota_mb'] > 0 ? min(100, ($row['storage_mb'] / $row['storage_quota_mb']) * 100) : 0;
                         $barTone = fn(float $pct): string => $pct >= 100 ? 'bg-danger-solid' : ($pct >= 80 ? 'bg-warning-solid' : 'bg-fg');

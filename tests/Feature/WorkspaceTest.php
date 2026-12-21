@@ -340,3 +340,12 @@ test('the billing portal tells the person when Stripe refuses', function (string
         'Stripe could not open the billing portal: Invalid email address.',
     ],
 ]);
+
+test('usage shows how many trial days a site has left', function (): void {
+    $user = User::factory()->create();
+    Site::factory()->for($user)->create(['name' => 'Trial site', 'slug' => 'trial-site', 'trial_ends_at' => now()->addDays(41)->subHour()]);
+
+    $this->actingAs($user)->get(route('workspace.usage'))
+        ->assertOk()
+        ->assertSee('Trial, 41 days left');
+});
