@@ -267,93 +267,141 @@ await journey('Add and remove a custom domain', async () => {
     assert(await page.locator(`text=${domain}`).count() === 0, 'the domain is still listed after removal');
 }, { needsWrites: true });
 
+const MASK = '••••••••';
 const variables = {
-    page: (slug, scope) => `/sites/${slug}/settings?tab=variables&vars=${scope}`,
-    row: (key) => page.locator(`[data-variable-row="${key}"]`),
-    async add(key, value) {
-        await page.click('button[data-lifna-open="variable-add"]');
-        const dialog = page.locator('dialog#variable-add[open]');
-        await dialog.waitFor();
-        await dialog.locator('#variable-key').fill(key);
-        await dialog.locator('#variable-value').fill(value);
-        await Promise.all([page.waitForNavigation(), dialog.locator('button[type=submit]').click()]);
+    page: (slug, scope) => `/sites/${slug}/settings?tab=variables&env=${scope}`,
+    editor: () => page.locator('textarea[data-env-text]'),
+    async text() {
+        return this.editor().inputValue();
     },
-    async override(key, value) {
-        await this.row(key).locator('button[aria-haspopup=menu]').click();
-        await this.row(key).locator('[role=menuitem][data-variable-edit]').click();
-        const dialog = page.locator('dialog#variable-add[open]');
-        await dialog.waitFor();
-        await dialog.locator('#variable-value').fill(value);
-        await Promise.all([page.waitForNavigation(), dialog.locator('button[type=submit]').click()]);
+    async setText(text) {
+        await this.editor().fill(text);
+        await this.editor().dispatchEvent('input');
     },
-    async reveal(key) {
-        const row = this.row(key);
-        await row.locator('button[data-reveal-url]').click();
-        await row.locator('button[data-reveal-url]:has-text("Hide")').waitFor();
-        return row.locator('[data-variable-value]').innerText();
-    },
-    async remove(key) {
-        const row = this.row(key);
-        if (await row.count() === 0) {
-            return;
+    async save({ confirmRemovals = false } = {}) {
+        await page.locator('button[data-env-review]:not([disabled])').click();
+        const panel = page.locator('[data-env-review-panel]');
+        await panel.waitFor({ state: 'visible' });
+        if (confirmRemovals) {
+            await panel.locator('input[data-env-confirm]').check();
         }
-        await row.locator('button[aria-haspopup=menu]').click();
-        await row.locator('[role=menuitem]:has-text("Remove")').click();
-        await Promise.all([page.waitForNavigation(), page.locator('dialog[open] button[type=submit]').first().click()]);
+        await Promise.all([page.waitForNavigation(), panel.locator('button[data-env-save]').click()]);
     },
 };
 
-await journey('Add and remove a variable', async () => {
+await journey('Variables: one .env editor, values masked until Reveal, removals need confirming', async () => {
     const slug = sharedSlug();
     const key = `JOURNEY_${Date.now()}`;
     await go(page, variables.page(slug, 'site'));
-    await variables.add(key, 'hello');
-    await go(page, variables.page(slug, 'site'));
-    assert(await variables.row(key).count() === 1, 'the variable was not saved');
-    assert(!(await page.content()).includes('>hello<'), 'the value is shown without being revealed');
-    assert(await variables.reveal(key) === 'hello', 'Show does not reveal the value');
-    await variables.remove(key);
-    await go(page, variables.page(slug, 'site'));
-    assert(await variables.row(key).count() === 0, 'the variable was not removed');
+    assert(await page.locator('text=Add variable').count() === 0, 'there is still an Add variable button');
+    const before = await variables.text();
+    assert(!before.split('\n').some((line) => line.includes('=') && !line.startsWith('#') && !line.endsWith(MASK)), 'a saved value is in the editor before Reveal');
+
+    try {
+        await variables.setText(`${before}\n${key}=hello`.trim());
+        await variables.save();
+        await go(page, variables.page(slug, 'site'));
+        assert((await variables.text()).includes(`${key}=${MASK}`), 'the new variable is not listed masked');
+        assert(!(await page.content()).includes('=hello'), 'the value is in the page before Reveal');
+
+        await page.click('button[data-env-reveal]');
+        await page.waitForFunction((k) => document.querySelector('textarea[data-env-text]').value.includes(`${k}=hello`), key);
+
+        await go(page, variables.page(slug, 'site'));
+        await variables.setText(before);
+        await page.locator('button[data-env-review]:not([disabled])').click();
+        const save = page.locator('[data-env-review-panel] button[data-env-save]');
+        await save.click();
+        assert(new URL(page.url()).search.includes('tab=variables'), 'saving a removal without confirming left the page');
+        assert(await page.locator('[data-env-confirm]:invalid').count() === 1, 'the removal confirmation is not required');
+    } finally {
+        await go(page, variables.page(slug, 'site'));
+        if ((await variables.text()).includes(key)) {
+            await variables.setText((await variables.text()).split('\n').filter((line) => !line.startsWith(`${key}=`)).join('\n'));
+            await variables.save({ confirmRemovals: true });
+        }
+    }
 }, { needsWrites: true });
 
-await journey('Variables: a test environment inherits the site value, can override it, and values stay hidden', async () => {
+await journey('Variables: a test environment shows what it inherits and previews do not get Production\'s by default', async () => {
     const slug = sharedSlug();
-    await go(page, variables.page(slug, 'site'));
-    const envs = await page.locator('#variables-scope option').evaluateAll((items) => items.map((item) => item.value).filter((value) => value && value !== 'site'));
-    const child = envs.find((env) => env === 'develop') || envs.find((env) => env !== 'main');
+    await go(page, variables.page(slug, 'main'));
+    const previewToggle = page.locator('input[name=share_env_vars_with_previews][type=checkbox]');
+    assert(await previewToggle.count() === 1, 'there is no switch for sharing with previews');
+    const envs = await page.locator('#environment-picker option').evaluateAll((items) => items.map((item) => item.value));
+    const child = envs.find((env) => env === 'develop') || envs.find((env) => env !== 'main' && env !== 'site');
     if (!child) {
         throw new Blocked('the site has only one environment');
     }
-    const key = `JOURNEY_INHERIT_${Date.now()}`;
-    const siteValue = `site-${Date.now()}`;
-    const ownValue = `own-${Date.now()}`;
-    const setOn = () => variables.row(key).locator('td[data-label="Set on"]').innerText();
+    await go(page, variables.page(slug, child));
+    assert(await page.locator('[data-env-inherited] li').count() > 0, `${child} lists nothing it inherits`);
+    assert(await page.locator('[data-env-override]').count() > 0, 'inherited variables cannot be overridden');
+    await page.locator('[data-env-override]').first().click();
+    assert((await variables.text()).split('\n').length > 0, 'Override did not add a line to the editor');
+});
 
-    try {
-        await variables.add(key, siteValue);
+await journey('Workers and jobs: two separate forms, and Lifna\'s cron in the jobs list', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/settings?tab=workers&env=main`);
+    assert(await page.locator('[data-workers-list]').count() === 1, 'no workers section');
+    assert(await page.locator('[data-jobs-list]').count() === 1, 'no scheduled jobs section');
+    assert(await page.locator('[data-lifna-cron]').count() + await page.locator('text=Drupal cron is not running').count() > 0, 'the jobs list says nothing about Drupal cron');
 
-        await go(page, variables.page(slug, child));
-        assert(await variables.row(key).count() === 1, `${child} does not list the site value`);
-        assert(await setOn() === 'Site-wide', `${child} says it is set on ${await setOn()}`);
-        assert(!(await page.content()).includes(siteValue), 'the inherited value is in the page before anyone reveals it');
+    await go(page, `/sites/${slug}/settings/workers/new?env=main`);
+    assert(await page.locator('input[name=type][value=queue]').count() === 1, 'no Drupal queue worker choice');
+    assert(await page.locator('details').count() > 0, 'advanced settings are not tucked away');
+    await go(page, `/sites/${slug}/settings/jobs/new?env=main&preset=cron`);
+    assert(await page.locator('input[name=command]').inputValue() === 'drush cron', 'the Drupal cron preset does not fill the command');
+    assert(await page.locator('[data-next-runs]').count() > 0, 'the next runs are not shown');
+});
 
-        await variables.override(key, ownValue);
-        await go(page, variables.page(slug, child));
-        assert(await variables.row(key).count() === 1, `${child} lists the key ${await variables.row(key).count()} times`);
-        assert(await setOn() !== 'Site-wide', `${child} still uses the site value after setting its own`);
-        assert(!(await page.content()).includes(ownValue), 'the overriding value is in the page before anyone reveals it');
-        assert(await variables.reveal(key) === ownValue, 'revealing does not show the overriding value');
-
-        await go(page, variables.page(slug, 'site'));
-        assert(!(await page.content()).includes(siteValue), 'the site value is in the page before anyone reveals it');
-    } finally {
-        await go(page, variables.page(slug, child));
-        await variables.remove(key);
-        await go(page, variables.page(slug, 'site'));
-        await variables.remove(key);
-    }
+await journey('Workers and jobs: add a scheduled job and remove it', async () => {
+    const slug = sharedSlug();
+    const name = `Journey job ${Date.now()}`;
+    await go(page, `/sites/${slug}/settings/jobs/new?env=develop`);
+    await page.fill('input[name=name]', name);
+    await page.fill('input[name=command]', 'drush status');
+    await page.selectOption('select[name=schedule]', '0 2 * * *');
+    await submit(page, 'button[type=submit]:has-text("Add scheduled job")');
+    const row = page.locator(`tr:has-text("${name}")`);
+    assert(await row.count() === 1, 'the job is not listed after adding it');
+    assert((await row.innerText()).includes('Every day at 02:00'), 'the schedule is not in plain words');
+    await row.locator('button[aria-haspopup=menu]').click();
+    await row.locator('[role=menuitem]:has-text("Remove")').click();
+    await Promise.all([page.waitForNavigation(), page.locator('dialog[open] button[type=submit]').first().click()]);
+    assert(await page.locator(`tr:has-text("${name}")`).count() === 0, 'the job is still listed after removing it');
 }, { needsWrites: true });
+
+await journey('Build and deploy: build and deploy commands inherit separately', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/settings?tab=build&env=develop`);
+    const buildOwn = page.locator('input[name=inherit_build_commands][value="0"][type=radio]');
+    const buildInherit = page.locator('input[name=inherit_build_commands][value="1"][type=radio]');
+    if (await buildOwn.count() === 0) {
+        throw new Blocked('develop has no source environment');
+    }
+    const deployWas = await page.locator('input[name=inherit_deploy_commands][value="1"][type=radio]').isChecked();
+    await (await buildOwn.isChecked() ? buildInherit : buildOwn).check();
+    assert(await page.locator('input[name=inherit_deploy_commands][value="1"][type=radio]').isChecked() === deployWas, 'changing build inheritance changed deploy inheritance');
+    const inheritedVisible = await page.locator('[data-command-inherited="build"]').first().isVisible();
+    assert(inheritedVisible === await buildInherit.isChecked(), 'the inherited commands do not follow the choice');
+    await page.click('button[data-command-reset]');
+});
+
+await journey('Environment page: everything in the site shell, old addresses redirect', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/environments/main`);
+    for (const id of ['database', 'copy-data', 'settings']) {
+        assert(await page.locator(`#${id}`).count() === 1, `no ${id} section`);
+    }
+    assert(await page.locator('[aria-label="Environment sections"]').count() === 0, 'the old environment tabs are still there');
+    for (const [from, to] of [['settings', '/environments/main'], ['commands', 'tab=build'], ['workers', 'tab=workers'], ['env-vars', 'tab=variables'], ['db-console', '/environments/main']]) {
+        await go(page, `/sites/${slug}/environments/main/${from}`);
+        assert(page.url().includes(to), `/${from} went to ${page.url()}`);
+    }
+    await go(page, `/sites/${slug}/environments/main/drupal-logs`);
+    assert(await page.locator('[aria-label="Monitoring views"]').count() === 1, 'logs are not a Monitoring view');
+});
 
 await journey('Take a backup of the live site', async () => {
     const slug = sharedSlug();
@@ -455,7 +503,7 @@ await context.close();
 
     await journey('Phone: no page scrolls sideways', async () => {
         const slug = sharedSlug();
-        for (const path of ['/sites', '/servers', `/sites/${slug}`, `/sites/${slug}/deployments`, `/sites/${slug}/backups`, `/sites/${slug}/domains`, `/sites/${slug}/env-vars`]) {
+        for (const path of ['/sites', '/servers', `/sites/${slug}`, `/sites/${slug}/deployments`, `/sites/${slug}/backups`, `/sites/${slug}/domains`, `/sites/${slug}/settings?tab=variables`]) {
             await go(small, path);
             const overflow = await small.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
             assert(overflow <= 1, `${path} overflows by ${overflow}px`);

@@ -11,7 +11,7 @@
     $pendingCount = count($pendingKeys);
     $previewsExist = $settingsEnvironments->contains(fn($e) => $e->type === 'preview');
 @endphp
-<x-partials.environment-picker :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'variables']" :siteWide="true" label="Variables for" />
+<x-partials.environment-picker :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'variables']" :siteWide="true" label="Variables for" :note="$staged ? 'Released by hand, so saved changes wait for the next release.' : null" />
 
 @if ($env && $pendingCount > 0)
     <x-lifna::alert tone="warning" :title="$pendingCount . ' ' . Str::plural('change', $pendingCount) . ' waiting for the next release'" :live="false" class="mb-5" data-env-pending>

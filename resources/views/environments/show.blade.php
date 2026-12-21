@@ -226,7 +226,7 @@
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div class="min-w-0 space-y-8">
-            <div data-live-action-slot @class(['hidden' => !$hasActiveAction])>
+            <div data-live-action-slot @if (!$hasActiveAction) hidden @endif>
                 @if ($hasActiveAction)
                     <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
                 @endif
@@ -372,7 +372,7 @@
                     if (!response.ok) throw new Error(payload.message || 'Could not queue the deployment.');
 
                     actionSlot.innerHTML = payload.status_html;
-                    actionSlot.classList.remove('hidden');
+                    actionSlot.hidden = false;
                     const panel = actionSlot.querySelector('[data-live-action]');
                     showDeployInProgress();
                     panel?.scrollIntoView({

@@ -29,18 +29,17 @@
     </div>
     <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
     <p class="flex min-h-9 flex-1 flex-wrap items-center gap-2 text-fg-muted">
-        @if ($note)
-            {{ $note }}
-        @elseif (!$env && $siteWide)
-            <x-lifna::badge icon="lucide:layers">Site-wide</x-lifna::badge> Every environment gets these unless it sets its own.
+        @if (!$env && $siteWide)
+            <x-lifna::badge icon="lucide:layers">Site-wide</x-lifna::badge> {{ $note ?? 'Every environment gets these unless it sets its own.' }}
         @elseif (!$env)
-            Showing every environment.
+            {{ $note ?? 'Showing every environment.' }}
         @elseif ($env->isProduction())
-            <x-lifna::badge tone="warning" icon="lucide:globe">Live site</x-lifna::badge> Changes here reach your visitors.
+            <x-lifna::badge tone="warning" icon="lucide:globe">Live site</x-lifna::badge> {{ $note ?? 'Changes here reach your visitors.' }}
         @elseif ($env->type === 'preview')
-            <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge> Safe to change. A temporary copy for one branch.
+            <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge>
+            {{ $note ?? 'Safe to change. A temporary copy for one branch.' }}
         @else
-            <x-lifna::badge icon="lucide:flask-conical">Test</x-lifna::badge> Safe to change. Follows the {{ $env->branch }} branch.
+            <x-lifna::badge icon="lucide:flask-conical">Test</x-lifna::badge> {{ $note ?? 'Safe to change. Follows the ' . $env->branch . ' branch.' }}
         @endif
     </p>
 </form>

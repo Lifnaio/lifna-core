@@ -67,7 +67,7 @@
 
     {{-- Result --}}
     <div class="overflow-hidden rounded-xl bg-slate-900 ring-1 ring-slate-800">
-        <div class="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-fg-subtle">
+        <div class="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-slate-400">
             <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:table-2" class="text-sm"></iconify-icon>Result</span>
             <span id="sql-result-meta" class="font-mono tabular-nums"></span>
         </div>

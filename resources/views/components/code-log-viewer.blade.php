@@ -25,7 +25,7 @@
 <div {{ $attributes->merge(['class' => 'rounded-xl border border-line bg-slate-950 overflow-hidden']) }}>
     @if ($showCopy || $showDownload || $showShare)
         <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900 border-b border-slate-800">
-            <div class="flex items-center gap-2 text-xs text-fg-subtle font-mono">
+            <div class="flex items-center gap-2 text-xs text-slate-400 font-mono">
                 <iconify-icon icon="lucide:terminal" class="text-base"></iconify-icon>
                 <span>{{ $filename }}</span>
             </div>
