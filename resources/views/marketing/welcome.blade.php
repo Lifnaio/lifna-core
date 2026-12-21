@@ -128,7 +128,7 @@
             'text' => 'Approval by a person becomes the default; automatic merging is a setting you choose.',
             'status' => 'development',
         ],
-        ['title' => 'Verified backups', 'text' => 'Nightly and before every deploy, off-site in the EU, one-click restore.', 'status' => 'available'],
+        ['title' => 'Verified backups', 'text' => 'Nightly and before every deploy, kept off-site, one-click restore.', 'status' => 'available'],
         [
             'title' => 'Errors and response times',
             'text' => 'Radar groups PHP errors by cause, next to response times and Drupal logs.',
@@ -159,7 +159,7 @@
     ];
 
     $hosting = [
-        ['cells' => ['Managed: Shared', 'Most sites, on Lifna’s EU servers. We run everything.', "{$price} / site / month"], 'status' => 'available'],
+        ['cells' => ['Managed: Shared', 'Most sites, on servers Lifna runs. We run everything.', "{$price} / site / month"], 'status' => 'available'],
         [
             'cells' => [
                 'Managed: Dedicated',
@@ -208,7 +208,7 @@
         'provider' => ['@type' => 'Organization', 'name' => 'Lifna', 'url' => 'https://lifna.io'],
         'url' => app(\App\Services\MarketingPages::class)->canonical('/'),
     ]">
-    <x-marketing.hero eyebrow="Built only for Drupal · EU hosting as standard" title="Managed Drupal hosting that keeps itself up to date."
+    <x-marketing.hero eyebrow="Built only for Drupal" title="Managed Drupal hosting that keeps itself up to date."
         lead="A preview for every branch, deploys that wait for your approval, nightly security updates and backups that are checked. Move an existing site or start a new one."
         note="{{ $price }} a site a month, with a {{ $trialDays }}-day free trial.">
         <x-slot:actions>
