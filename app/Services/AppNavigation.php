@@ -183,8 +183,11 @@ class AppNavigation
     /** Whether the signed-in workspace owns a dedicated server or runs any of its sites on one. */
     public function hasDedicatedHosting(User $user): bool
     {
-        return Server::ownedBy($user)->where('status', '!=', 'revoked')->exists()
-            || $this->currentTeam->sites($user)->where('hosting', 'dedicated')->exists();
+        if (Server::ownedBy($user)->where('status', '!=', 'revoked')->exists()) {
+            return true;
+        }
+
+        return $this->currentTeam->sites($user)->where('hosting', 'dedicated')->exists();
     }
 
     /**
