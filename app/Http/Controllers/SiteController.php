@@ -39,7 +39,7 @@ class SiteController extends Controller
     private const string FAILED_PRODUCTION_DEPLOY = "select 1 from deployments d join environments e on e.id = d.environment_id where d.site_id = sites.id and e.type = 'production' and d.status = 'failed' and d.id = (select max(d2.id) from deployments d2 where d2.environment_id = d.environment_id)";
 
     /** @param Builder<Site> $query */
-    private static function needsYou(Builder $query): void
+    private function needsYou(Builder $query): void
     {
         $query->where('status', 'failed')
             ->orWhereRaw('exists (' . self::FAILED_PRODUCTION_DEPLOY . ')')
@@ -70,7 +70,7 @@ class SiteController extends Controller
         ];
         $hasSites = (clone $sites)->exists();
         $total = (clone $sites)->count();
-        $needYou = (clone $sites)->where(self::needsYou(...))->count();
+        $needYou = (clone $sites)->where($this->needsYou(...))->count();
         $team = $isAdmin ? null : $currentTeam->for($user);
 
         if ($filters['q'] !== '') {
@@ -79,7 +79,7 @@ class SiteController extends Controller
         }
 
         if ($filters['show'] === 'attention') {
-            $sites->where(self::needsYou(...));
+            $sites->where($this->needsYou(...));
         } elseif ($filters['show'] === 'shared') {
             $sites->where(fn ($query) => $query->where('hosting', '!=', 'dedicated')->orWhereNull('hosting'));
         } elseif ($filters['show'] === 'dedicated') {
