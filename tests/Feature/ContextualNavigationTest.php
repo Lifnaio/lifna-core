@@ -104,3 +104,22 @@ test('a failed first deployment does not claim an earlier version is still runni
         ->assertSee('so nothing is live there yet')
         ->assertDontSee('previous version is still running');
 });
+
+test('people who may only look at a site get no Settings or Domains link', function (): void {
+    $owner = User::factory()->create(['account_type' => 'customer']);
+    $viewer = User::factory()->create(['account_type' => 'customer']);
+    $team = app(TeamService::class)->create($owner, 'Meridian Studio');
+    $team->members()->attach($viewer->id, ['role' => App\Enums\TeamRole::Viewer]);
+    $site = Site::factory()->for($owner)->create(['team_id' => $team->id, 'slug' => 'kestrel']);
+
+    $html = (string) $this->actingAs($viewer)->withSession(['current_team_id' => $team->id])
+        ->get(route('sites.show', $site->slug))->assertOk()->getContent();
+
+    expect($html)->not->toMatch('/href="' . preg_quote(route('sites.settings', $site->slug), '/') . '"\s+data-nav-item/')
+        ->not->toMatch('/href="' . preg_quote(route('sites.domains', $site->slug), '/') . '"\s+data-nav-item/');
+
+    $ownerHtml = (string) $this->actingAs($owner)->withSession(['current_team_id' => $team->id])
+        ->get(route('sites.show', $site->slug))->assertOk()->getContent();
+
+    expect($ownerHtml)->toMatch('/href="' . preg_quote(route('sites.settings', $site->slug), '/') . '"\s+data-nav-item/');
+});

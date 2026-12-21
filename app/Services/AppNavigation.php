@@ -103,8 +103,12 @@ class AppNavigation
         }
 
         $items[] = $this->item('usage', 'Usage', 'lucide:chart-column', route('sites.usage', $site->slug), ['sites.usage']);
-        // Export and delete live in Settings, so the export pages keep Settings marked.
-        $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
+
+        // Settings needs the update permission, so people who may only look (viewers, clients) do not get a link that refuses them.
+        if ($this->request->user()?->can('update', $site)) {
+            // Export and delete live in Settings, so the export pages keep Settings marked.
+            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
+        }
 
         return $items;
     }

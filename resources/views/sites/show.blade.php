@@ -269,7 +269,9 @@
                                     </p>
                                     <p class="mt-0.5 text-fg-muted">Activate the Live plan to keep the site, connect your domain and lift the trial limits.</p>
                                 </div>
-                                <x-button variant="secondary" :href="route('sites.settings', $site->slug) . '#plan'">See the plan</x-button>
+                                @can('update', $site)
+                                    <x-button variant="secondary" :href="route('sites.settings', $site->slug) . '#plan'">See the plan</x-button>
+                                @endcan
                             </div>
                         @endif
                     </div>

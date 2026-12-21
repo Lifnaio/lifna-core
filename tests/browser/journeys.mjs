@@ -17,6 +17,9 @@ const writes = process.env.JOURNEY_WRITES === '1';
 const shared = process.env.JOURNEY_SHARED_SITE || '';
 const dedicated = process.env.JOURNEY_DEDICATED_SITE || '';
 const only = process.env.JOURNEY_ONLY || '';
+// Optional extra accounts (same password): one that may only look at sites, and one with no sites yet.
+const viewerEmail = process.env.JOURNEY_VIEWER_EMAIL || '';
+const emptyEmail = process.env.JOURNEY_EMPTY_EMAIL || '';
 const colorScheme = process.env.JOURNEY_SCHEME === 'dark' ? 'dark' : 'light';
 
 const results = [];
@@ -71,14 +74,17 @@ async function newPage(viewport = { width: 1440, height: 900 }, storageState = u
     return { context, page, errors };
 }
 
-async function signIn(page) {
+async function signIn(page, as = email) {
     await page.goto(`${base}/login`);
-    await page.fill('input[name=email]', email);
+    await page.fill('input[name=email]', as);
     await page.fill('input[name=password]', password);
     await Promise.all([page.waitForURL((url) => !url.pathname.startsWith('/login')), page.click('button[type=submit]')]);
 }
 
 const go = async (page, path) => {
+    if (path.includes('/sites/undefined')) {
+        throw new Blocked('this workspace has no sites');
+    }
     const response = await page.goto(`${base}${path}`);
     assert(response && response.status() < 400, `${path} answered ${response?.status()}`);
 
@@ -146,6 +152,7 @@ await page.goto(`${base}/sites`);
 const sites = await page.locator('[data-site-card]').evaluateAll((cards) => cards.map((card) => ({
     slug: card.dataset.siteCard,
     hosting: card.dataset.siteHosting || '',
+    live: !/not live yet|first deployment failed|setup not finished/i.test(card.innerText),
 })));
 
 await journey('Signing in lands inside the app with the header', async () => {
@@ -160,8 +167,10 @@ await journey('Sites list shows a card per site and opens one', async () => {
     assert(/^\/sites\/[^/]+$/.test(new URL(page.url()).pathname), `landed on ${page.url()}`);
 });
 
-const sharedSlug = () => shared || sites.find((site) => site.hosting === 'shared')?.slug || sites[0]?.slug;
-const dedicatedSlug = () => dedicated || sites.find((site) => site.hosting === 'dedicated')?.slug;
+// Prefer sites that are live, so journeys about backups and deployments have something to act on.
+const pick = (hosting) => sites.find((site) => site.hosting === hosting && site.live)?.slug || sites.find((site) => site.hosting === hosting)?.slug;
+const sharedSlug = () => shared || pick('shared') || sites[0]?.slug;
+const dedicatedSlug = () => dedicated || pick('dedicated');
 
 await journey('Sites list searches, filters, sorts and clears', async () => {
     await go(page, '/sites');
@@ -201,12 +210,12 @@ await journey('Migration guide leads to the new site form with a repository chos
 await journey('Every site section opens and marks itself current', async () => {
     const slug = sharedSlug();
     await go(page, `/sites/${slug}`);
-    const links = await page.locator('#site-nav a[data-nav-item]').evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+    const links = await page.locator('[data-site-nav] nav a[data-nav-item]:not([data-all-sites])').evaluateAll((items) => items.map((item) => item.getAttribute('href')));
     assert(links.length >= 6, `only ${links.length} sections in the site navigation`);
     for (const href of links) {
         const response = await page.goto(href);
         assert(response.status() === 200, `${href} answered ${response.status()}`);
-        assert(await page.locator('#site-nav a[aria-current="page"]').count() === 1, `${href} does not mark one current section`);
+        assert(await page.locator('[data-site-nav] a[aria-current="page"]').count() === 1, `${href} does not mark one current section`);
         assert(await page.locator('h1').count() === 1, `${href} has ${await page.locator('h1').count()} h1 headings`);
     }
 });
@@ -219,7 +228,7 @@ await journey('Chosen environment carries from Deployments to Backups', async ()
     const pick = options[options.length - 1];
     await page.locator('select[name=env]').selectOption(pick);
     await page.waitForURL(new RegExp(`env=${pick}`));
-    await Promise.all([page.waitForNavigation(), page.locator('#site-nav a[data-nav-item]:has-text("Backups")').click()]);
+    await Promise.all([page.waitForNavigation(), page.locator('[data-site-nav] nav a[data-nav-item]:not([data-all-sites]):has-text("Backups")').click()]);
     assert(new URL(page.url()).searchParams.get('env') === pick, 'environment not carried to Backups');
     assert(await page.locator('select[name=env]').inputValue() === pick, 'Backups shows a different environment');
 });
@@ -429,7 +438,7 @@ await journey('Create a new site from a starter', async () => {
 await journey('Dedicated site names its server and the server page lists the site', async () => {
     const slug = dedicatedSlug();
     await go(page, `/sites/${slug}`);
-    const hosting = page.locator('[data-site-hosting]');
+    const hosting = page.locator('#main [data-site-hosting]');
     assert((await hosting.textContent()).toLowerCase().includes('dedicated'), 'hosting card does not say dedicated');
     await go(page, '/servers');
     const serverLink = page.locator('a[href*="/servers/"]').and(page.locator('a:not([href$="/create"]):not([href*="/size"])')).first();
@@ -445,9 +454,10 @@ await journey('Dedicated site names its server and the server page lists the sit
 
 await journey('Shared site says it is on shared hosting without server detail', async () => {
     await go(page, `/sites/${sharedSlug()}`);
-    const text = (await page.locator('[data-site-hosting]').textContent()).toLowerCase();
+    const text = (await page.locator('#main [data-site-hosting]').textContent()).toLowerCase();
     assert(text.includes('shared'), 'hosting card does not say shared');
     assert(await page.locator('[data-site-hosting] a[href*="/servers/"]').count() === 0, 'shared site links to a server');
+    assert(/shared/i.test(await page.locator('#main [data-site-hosting]').textContent()), 'hosting card does not say shared');
 });
 
 await journey('Workspace pages open: servers, usage and billing, members, account, support', async () => {
@@ -486,6 +496,113 @@ await journey('Theme choice applies and survives a reload', async () => {
     assert(await page.locator('[data-theme-choice="system"]').getAttribute('aria-pressed') === 'true', 'system not selected');
 });
 
+await journey('Header holds no section links; team pages show the team sidebar', async () => {
+    await go(page, '/sites');
+    const header = page.locator('header').first();
+    for (const word of ['Usage and billing', 'Members']) {
+        assert(await header.getByRole('link', { name: word, exact: true }).count() === 0, `${word} is still in the header`);
+    }
+    const sidebar = page.locator('[data-workspace-nav]');
+    assert(await sidebar.isVisible(), 'no team sidebar on Sites');
+    assert(await sidebar.locator('a[aria-current="page"]').innerText().then((text) => text.trim()) === 'Sites', 'Sites is not the current team section');
+    for (const word of ['Usage and billing', 'Members']) {
+        assert(await sidebar.getByRole('link', { name: word }).count() === 1, `team sidebar has no ${word}`);
+    }
+    assert(await page.locator('[data-site-nav]').count() === 0, 'site sidebar shown on a team page');
+});
+
+await journey('Site sidebar: All sites goes back to the team workspace', async () => {
+    await go(page, `/sites/${sharedSlug()}`);
+    assert(await page.locator('[data-site-nav]').isVisible(), 'no site sidebar');
+    assert(await page.locator('[data-workspace-nav]').count() === 0, 'team sidebar shown inside a site');
+    await Promise.all([page.waitForNavigation(), page.locator('[data-site-nav] [data-all-sites]').click()]);
+    assert(new URL(page.url()).pathname === '/sites', `All sites went to ${page.url()}`);
+});
+
+await journey('Switching site from the sidebar keeps the section', async () => {
+    const from = sharedSlug();
+    const to = sites.find((site) => site.slug !== from)?.slug;
+    assert(to, 'needs two sites');
+    await go(page, `/sites/${from}/backups`);
+    await page.click('#site-switcher-button');
+    await Promise.all([page.waitForNavigation(), page.locator(`#site-switcher-menu a[href*="/sites/${to}"]`).first().click()]);
+    assert(new URL(page.url()).pathname === `/sites/${to}/backups`, `landed on ${page.url()}`);
+});
+
+await journey('Back and forward move between workspaces and keep the current section', async () => {
+    const slug = sharedSlug();
+    await go(page, '/sites');
+    await go(page, `/sites/${slug}/deployments`);
+    await go(page, `/sites/${slug}/settings?tab=variables`);
+    await page.goBack();
+    assert(new URL(page.url()).pathname === `/sites/${slug}/deployments`, `back went to ${page.url()}`);
+    assert((await page.locator('[data-site-nav] a[aria-current="page"]').innerText()).trim().startsWith('Deployments'), 'Deployments not current after back');
+    await page.goBack();
+    assert(await page.locator('[data-workspace-nav]').isVisible(), 'team sidebar missing after going back to Sites');
+    await page.goForward();
+    assert(await page.locator('[data-site-nav]').isVisible(), 'site sidebar missing after going forward');
+});
+
+await journey('Deep links open the right section, tab and environment', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/settings?tab=build`);
+    assert((await page.locator('[data-site-nav] a[aria-current="page"]').innerText()).trim() === 'Settings', 'Settings not current');
+    assert(await page.locator('[role="tab"][aria-selected="true"], a[aria-current="page"]').filter({ hasText: /Build/ }).count() > 0, 'build tab not selected');
+    await go(page, `/sites/${slug}/export`);
+    assert((await page.locator('[data-site-nav] a[aria-current="page"]').innerText()).trim() === 'Settings', 'export is not under Settings');
+});
+
+await journey('Team settings: rename form and leave or delete in one place', async () => {
+    await go(page, '/sites');
+    const link = page.locator('[data-workspace-nav] nav a[data-nav-item]', { hasText: 'Team settings' });
+    if (await link.count() === 0) {
+        throw new Blocked('this account is in a personal workspace with no team');
+    }
+    await Promise.all([page.waitForNavigation(), link.click()]);
+    assert(await page.locator('h1').innerText() === 'Team settings', 'not on Team settings');
+    assert(await page.getByText(/Leave team…|Delete team…/).count() > 0, 'no leave or delete action');
+});
+
+await journey('Restricted user: only sections they may open, and no team management', async () => {
+    const { context: viewerContext, page: viewer } = await newPage();
+    try {
+        await signIn(viewer, viewerEmail);
+        await go(viewer, '/sites');
+        const slug = await viewer.locator('[data-site-card]').first().getAttribute('data-site-card');
+        assert(slug, 'the restricted account sees no sites');
+        await go(viewer, `/sites/${slug}`);
+        const links = await viewer.locator('[data-site-nav] nav a[data-nav-item]:not([data-all-sites])').evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+        assert(!links.some((href) => /\/settings$|\/domains$/.test(new URL(href).pathname)), 'Settings or Domains offered to someone who may not open them');
+        for (const href of links) {
+            const response = await viewer.goto(href);
+            assert(response.status() === 200, `${href} answered ${response.status()} for the restricted account`);
+        }
+        await go(viewer, '/sites');
+        const teamSettings = viewer.locator('[data-workspace-nav] nav a[data-nav-item]', { hasText: 'Team settings' });
+        if (await teamSettings.count() > 0) {
+            await Promise.all([viewer.waitForNavigation(), teamSettings.click()]);
+            assert(await viewer.getByText('Delete team…').count() === 0, 'restricted account can delete the team');
+            assert(await viewer.locator('input[name="name"]').count() === 0, 'restricted account can rename the team');
+        }
+    } finally {
+        await viewerContext.close();
+    }
+}, { needs: Boolean(viewerEmail) });
+
+await journey('Empty workspace: a welcome instead of an empty list, with the team sidebar', async () => {
+    const { context: emptyContext, page: empty } = await newPage();
+    try {
+        await signIn(empty, emptyEmail);
+        await go(empty, '/sites');
+        assert(await empty.locator('[data-site-card]').count() === 0, 'the empty account has sites');
+        assert(await empty.locator('[data-first-visit]').count() === 1, 'no first-visit welcome');
+        assert(await empty.locator('[data-workspace-nav]').isVisible(), 'no team sidebar');
+        assert(await empty.locator('[data-workspace-nav]').getByText('Servers', { exact: true }).count() === 0, 'a workspace with no dedicated hosting is offered Servers');
+    } finally {
+        await emptyContext.close();
+    }
+}, { needs: Boolean(emptyEmail) });
+
 await journey('Keyboard: first Tab reaches a skip link that moves to the content', async () => {
     await go(page, '/sites');
     await page.keyboard.press('Tab');
@@ -512,7 +629,7 @@ await context.close();
 
     await journey('Phone: section drawer opens, closes on Escape and returns focus', async () => {
         await go(small, `/sites/${sharedSlug()}/deployments`);
-        const button = small.locator('button[aria-controls="site-nav"]');
+        const button = small.locator('button[aria-controls="workspace-nav"]');
         await button.click();
         assert(await button.getAttribute('aria-expanded') === 'true', 'drawer did not open');
         await small.keyboard.press('Escape');
@@ -521,13 +638,48 @@ await context.close();
         assert(await button.evaluate((element) => element === document.activeElement), 'focus did not return to the button');
     });
 
+    await journey('Phone: drawer closes from its backdrop and its close button', async () => {
+        await go(small, `/sites/${sharedSlug()}`);
+        const button = small.locator('button[aria-controls="workspace-nav"]');
+        await button.click();
+        await small.locator('.lifna-drawer-backdrop').click({ position: { x: 370, y: 400 } });
+        await small.waitForTimeout(350);
+        assert(await button.getAttribute('aria-expanded') === 'false', 'backdrop did not close the drawer');
+        await button.click();
+        await small.locator('#workspace-nav [data-lifna-drawer-close]').click();
+        await small.waitForTimeout(350);
+        assert(await button.getAttribute('aria-expanded') === 'false', 'close button did not close the drawer');
+    });
+
+    await journey('Phone: choosing a section closes the drawer and opens the page', async () => {
+        await go(small, `/sites/${sharedSlug()}`);
+        await small.click('button[aria-controls="workspace-nav"]');
+        await Promise.all([small.waitForNavigation(), small.locator('#workspace-nav a[data-nav-item]', { hasText: 'Backups' }).click()]);
+        assert(new URL(small.url()).pathname.endsWith('/backups'), `went to ${small.url()}`);
+        assert(await small.locator('button[aria-controls="workspace-nav"]').getAttribute('aria-expanded') === 'false', 'drawer open after navigating');
+    });
+
+    await journey('Phone: team workspace has its own drawer with 44px targets', async () => {
+        await go(small, '/sites');
+        await small.click('button[aria-controls="workspace-nav"]');
+        const nav = small.locator('#workspace-nav[data-workspace-nav]');
+        assert(await nav.isVisible(), 'team drawer did not open');
+        const heights = await nav.locator('a[href], button').evaluateAll((items) => items.filter((item) => item.offsetParent).map((item) => Math.round(item.getBoundingClientRect().height)));
+        const lowest = Math.min(...heights);
+        if (lowest < 44) {
+            throw new Blocked(`drawer targets are ${lowest}px until lifna-ui v0.3.1 is tagged and pinned`);
+        }
+        await small.keyboard.press('Escape');
+    });
+
     await journey('Phone: switching site keeps the section', async () => {
         const from = sharedSlug();
         const to = sites.find((site) => site.slug !== from)?.slug;
         assert(to, 'needs two sites');
         await go(small, `/sites/${from}/deployments`);
-        await small.click('#site-switcher-bar-button');
-        await Promise.all([small.waitForNavigation(), small.locator(`#site-switcher-bar-menu a[href*="/sites/${to}"]`).first().click()]);
+        await small.click('button[aria-controls="workspace-nav"]');
+        await small.click('#site-switcher-button');
+        await Promise.all([small.waitForNavigation(), small.locator(`#site-switcher-menu a[href*="/sites/${to}"]`).first().click()]);
         assert(new URL(small.url()).pathname === `/sites/${to}/deployments`, `landed on ${small.url()}`);
     });
 

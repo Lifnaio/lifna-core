@@ -130,22 +130,24 @@
                         <dd class="font-medium text-fg">{{ $money($rabbitmqPricePence) }}/mo</dd>
                     </div>
                 @endif
-                <div class="flex justify-between border-t border-accent-line pt-2">
+                <div class="flex justify-between border-t border-line pt-2">
                     <dt class="text-fg-muted">Add-on cost</dt>
                     <dd class="font-semibold text-fg">{{ $money($addonTotalPence) }}/mo</dd>
                 </div>
             </dl>
 
-            <div class="mt-4 border-t border-accent-line pt-3 text-xs text-fg-muted">
+            <div class="mt-4 border-t border-line pt-3 text-xs text-fg-muted">
                 <div class="flex items-center justify-between">
                     <span>Redis cache <span class="text-success-fg">free</span></span>
                     <span class="font-medium text-fg">{{ $site->redis_enabled ? 'On' : 'Off' }}</span>
                 </div>
                 <p class="mt-1 text-fg-muted">Faster page loads, no extra cost.</p>
-                <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
-                    class="mt-1 inline-block font-medium text-accent-fg hover:text-accent-fg">{{ $site->redis_enabled ? 'Manage Redis cache' : 'Turn on Redis cache' }}</a>
+                @can('update', $site)
+                    <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
+                        class="mt-1 inline-block font-medium text-accent-fg hover:text-accent-fg">{{ $site->redis_enabled ? 'Manage Redis cache' : 'Turn on Redis cache' }}</a>
+                @endcan
             </div>
-            <div class="mt-3 border-t border-accent-line pt-3 text-xs text-fg-muted" data-addon="meilisearch">
+            <div class="mt-3 border-t border-line pt-3 text-xs text-fg-muted" data-addon="meilisearch">
                 <div class="flex items-center justify-between">
                     <span>Meilisearch <span class="text-accent-fg">{{ $money($meilisearchPricePence) }}/mo</span></span>
                     <span class="font-medium text-fg">{{ $site->meilisearch_enabled ? 'On' : 'Off' }}</span>
@@ -156,10 +158,12 @@
                         Search indexes use {{ number_format($site->currentUsage->search_size_bytes / 1024 / 1024, 1) }} MB.
                     @endif
                 </p>
-                <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
-                    class="mt-1 inline-block font-medium text-accent-fg hover:text-accent-fg">{{ $site->meilisearch_enabled ? 'Manage Meilisearch' : 'Turn on Meilisearch' }}</a>
+                @can('update', $site)
+                    <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
+                        class="mt-1 inline-block font-medium text-accent-fg hover:text-accent-fg">{{ $site->meilisearch_enabled ? 'Manage Meilisearch' : 'Turn on Meilisearch' }}</a>
+                @endcan
             </div>
-            <div class="mt-3 border-t border-accent-line pt-3 text-xs text-fg-muted" data-addon="rabbitmq">
+            <div class="mt-3 border-t border-line pt-3 text-xs text-fg-muted" data-addon="rabbitmq">
                 <div class="flex items-center justify-between">
                     <span>RabbitMQ <span class="text-accent-fg">{{ $money($rabbitmqPricePence) }}/mo</span></span>
                     <span class="font-medium text-fg">{{ $site->rabbitmq_enabled ? 'On' : 'Off' }}</span>
@@ -168,8 +172,10 @@
                     A message broker for Drupal queues with its own instance in each environment, {{ config('lifna.rabbitmq.memory') }} memory each. Paid plans
                     only.
                 </p>
-                <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
-                    class="mt-1 inline-block font-medium text-accent-fg hover:text-accent-fg">{{ $site->rabbitmq_enabled ? 'Manage RabbitMQ' : 'Turn on RabbitMQ' }}</a>
+                @can('update', $site)
+                    <a href="{{ route('sites.settings', $site->slug) }}#add-ons"
+                        class="mt-1 inline-block font-medium text-accent-fg hover:text-accent-fg">{{ $site->rabbitmq_enabled ? 'Manage RabbitMQ' : 'Turn on RabbitMQ' }}</a>
+                @endcan
             </div>
         </div>
     </div>
