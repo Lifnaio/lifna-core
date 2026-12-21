@@ -338,3 +338,46 @@ test('the Performance and Drupal logs pages offer Analyse with Pilot', function 
     $link = app(App\Services\PilotApi\PilotLinks::class)->analyseLogs($this->site->environments()->where('slug', 'main')->first());
     expect($link)->toContain('intent=analyse_logs')->toContain('site=acme')->toContain('environment=main');
 });
+
+test('the whole Pilot preview journey: opened, built, stopped, started, pushed, closed and removed', function (): void {
+    Queue::fake();
+    $github = Mockery::mock(App\Services\GitHubService::class)->makePartial();
+    $github->shouldReceive('pullRequestsForBranch')->andReturn([['number' => 12, 'state' => 'closed', 'merged_at' => null, 'closed_at' => now()->toIso8601String()]]);
+    app()->instance(App\Services\GitHubService::class, $github);
+
+    // 1. Pilot opens a pull request: Lifna builds its preview.
+    pilotPullRequest($this)->assertOk()->assertJson(['previewed' => 1]);
+    $preview = PreviewRequest::firstOrFail();
+    $env = $preview->environment;
+    $env->update(['status' => 'active', 'health_ok' => true, 'started_at' => now()->subHours(2)]);
+    $this->withToken($this->read)->getJson(route('api.pilot.previews.show', $preview->public_id))->assertJsonPath('preview.status', 'ready');
+
+    // 2. The site's "Stop previews after" setting stops it.
+    $this->artisan('lifna:stop-expired-previews')->assertSuccessful();
+    expect($env->refresh()->status)->toBe('paused');
+    $this->withToken($this->read)->getJson(route('api.pilot.previews.show', $preview->public_id))->assertJsonPath('preview.status', 'stopped');
+
+    // 3. A push while stopped is not deployed; Pilot starts it, which catches up with the branch.
+    $push = ['ref' => 'refs/heads/pilot/12-fix-search', 'after' => str_repeat('c', 40), 'repository' => ['full_name' => 'acme/site'], 'head_commit' => ['message' => 'Tidy']];
+    $this->postJson(route('api.github.webhook'), $push, ['X-GitHub-Event' => 'push', 'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($push), 'test-github-secret')])->assertOk();
+    expect(Deployment::where('environment_id', $env->id)->exists())->toBeFalse();
+    $this->withToken($this->previews)->postJson(route('api.pilot.previews.start', $preview->public_id))->assertStatus(202);
+    $action = App\Models\Action::where('environment_id', $env->id)->where('type', 'restart')->latest('id')->firstOrFail();
+    (new StartPreviewEnvironmentJob($env->id, $action->id))->handle(app(App\Services\SiteProvisioningService::class), app(App\Services\TraefikRouter::class));
+    expect($env->refresh()->status)->toBe('active');
+    Queue::assertPushed(App\Jobs\DeployEnvironmentJob::class);
+
+    // 4. Pilot's pull request is closed without merging: its preview is removed and reported as removed.
+    $closed = ['action' => 'closed', 'number' => 12, 'repository' => ['full_name' => 'acme/site'], 'pull_request' => [
+        'merged' => false, 'merged_at' => null, 'closed_at' => now()->toIso8601String(),
+        'head' => ['ref' => 'pilot/12-fix-search', 'repo' => ['full_name' => 'acme/site']],
+    ]];
+    $this->postJson(route('api.github.webhook'), $closed, ['X-GitHub-Event' => 'pull_request', 'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($closed), 'test-github-secret')])
+        ->assertJson(['queued' => 1]);
+    (new App\Jobs\DeletePreviewEnvironmentJob($env->id, 12, false))->handle(app(App\Services\PreviewEnvironmentCleanupService::class), $github);
+
+    expect($env->refresh()->trashed())->toBeTrue()
+        ->and($preview->refresh()->removed_at)->not->toBeNull();
+    $this->withToken($this->read)->getJson(route('api.pilot.previews.show', $preview->public_id))->assertJsonPath('preview.status', 'removed');
+    $this->withToken($this->previews)->postJson(route('api.pilot.previews.start', $preview->public_id))->assertStatus(409);
+});

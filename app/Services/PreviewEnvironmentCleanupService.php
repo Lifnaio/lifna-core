@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Jobs\DeletePreviewEnvironmentJob;
 use App\Models\Environment;
+use App\Models\PreviewRequest;
 use App\Models\Site;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Removes a branch's test environment once the pull request for that branch
@@ -43,7 +45,15 @@ class PreviewEnvironmentCleanupService
     public function queueForClosedPullRequest(Site $site, string $branch, int $number, ?Carbon $closedAt = null, bool $merged = true): int
     {
         $queued = 0;
-        foreach ($this->environmentsForClosedBranch($site, $branch) as $env) {
+        $environments = $this->environmentsForClosedBranch($site, $branch);
+        if (! $merged) {
+            // Closing without merging only ends the preview Lifna built for that pull request. Previews people
+            // made themselves, or that another pull request on the branch uses, are theirs to remove.
+            $owned = PreviewRequest::live()->where('site_id', $site->id)->where('pull_request_number', $number)
+                ->where('created_environment', true)->pluck('environment_id')->all();
+            $environments = $environments->filter(fn (Environment $env): bool => in_array($env->id, $owned, true));
+        }
+        foreach ($environments as $env) {
             // A test site created after the pull request closed belongs to new work on a reused branch name.
             if ($closedAt instanceof Carbon && $env->created_at !== null && $env->created_at->gt($closedAt)) {
                 continue;
@@ -86,6 +96,25 @@ class PreviewEnvironmentCleanupService
         return in_array($branch, $this->longLivedBranches($site), true);
     }
 
+    /**
+     * Whether any pull request for the environment's branch is still open, per GitHub. Null when GitHub
+     * can't be asked, in which case nothing is removed.
+     */
+    public function branchStillInReview(Environment $env, GitHubService $github): ?bool
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return null;
+        }
+        try {
+            $pulls = $github->pullRequestsForBranch($site, (string) $env->branch);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return collect($pulls)->contains(fn (array $pull): bool => $pull['state'] === 'open');
+    }
+
     /** Returns false while the environment is busy, so the caller can retry later. */
     public function remove(Environment $env, int $pullRequestNumber, bool $merged = true): bool
     {
@@ -93,9 +122,27 @@ class PreviewEnvironmentCleanupService
         if (! $env->isPreview() || $env->trashed() || ! $site instanceof Site) {
             return true;
         }
-        if (in_array($env->status, ['provisioning', 'deploying'], true)) {
+
+        // Claimed under a row lock so a start, stop or deploy that begins now sees "deleting" and backs off.
+        $claimed = DB::transaction(function () use ($env): ?bool {
+            $locked = Environment::query()->whereKey($env->id)->lockForUpdate()->first();
+            if (! $locked instanceof Environment) {
+                return null;
+            }
+            if (in_array($locked->status, ['provisioning', 'deploying', 'pausing'], true)) {
+                return false;
+            }
+            $locked->update(['status' => 'deleting']);
+
+            return true;
+        });
+        if ($claimed === null) {
+            return true;
+        }
+        if ($claimed === false) {
             return false;
         }
+        $env->refresh();
 
         $outcome = $merged ? 'merged' : 'closed';
         $action = $this->recorder->start(
@@ -110,11 +157,14 @@ class PreviewEnvironmentCleanupService
         try {
             $this->environments->deleteEnvironment($env);
         } catch (\Throwable $e) {
+            // Not left "deleting" forever: the job retries, and a person can still see and remove it.
+            $env->update(['status' => 'failed', 'health_message' => 'Removing this preview failed: ' . mb_substr($e->getMessage(), 0, 200)]);
             $action->fail('Could not delete the test environment: ' . $e->getMessage());
 
             throw $e;
         }
 
+        PreviewRequest::live()->where('environment_id', $env->id)->update(['removed_at' => now()]);
         $action->succeed("Test environment {$env->name} deleted after pull request #{$pullRequestNumber} was {$outcome}.");
 
         return true;

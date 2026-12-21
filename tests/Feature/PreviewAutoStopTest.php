@@ -6,6 +6,8 @@ use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\DeploymentService;
+use App\Services\PreviewLifecycleService;
 use App\Services\SiteProvisioningService;
 use App\Services\TraefikRouter;
 use Illuminate\Support\Facades\Queue;
@@ -162,4 +164,66 @@ test('a push to a stopped preview is not deployed', function (): void {
     ])->assertOk()->assertJson(['matched' => 0]);
 
     Queue::assertNotPushed(DeployEnvironmentJob::class);
+});
+
+test('a preview that is not running is not stopped again', function (): void {
+    $site = autoStopSite();
+    $env = runningPreview($site, 'feature-a', ['status' => 'deploying', 'created_at' => now()->subDay()]);
+
+    expect(app(PreviewLifecycleService::class)->stop($env, null, 'test'))->toBeFalse()
+        ->and($env->refresh()->status)->toBe('deploying')
+        ->and(Action::where('environment_id', $env->id)->exists())->toBeFalse();
+});
+
+test('a start that was queued twice only starts the preview once', function (): void {
+    Queue::fake();
+    $site = autoStopSite();
+    $env = runningPreview($site, 'feature-a', ['status' => 'paused']);
+    $lifecycle = app(PreviewLifecycleService::class);
+
+    expect($lifecycle->queueStart($env, null))->not->toBeNull()
+        ->and($lifecycle->queueStart($env, null))->toBeNull();
+    Queue::assertPushed(StartPreviewEnvironmentJob::class, 1);
+});
+
+test('a start job for a preview removed while it waited does nothing', function (): void {
+    Queue::fake();
+    $site = autoStopSite();
+    $env = runningPreview($site, 'feature-a', ['status' => 'paused']);
+    $action = app(PreviewLifecycleService::class)->queueStart($env, null);
+    $env->update(['status' => 'deleting']);
+
+    (new StartPreviewEnvironmentJob($env->id, $action->id))->handle(app(SiteProvisioningService::class), app(TraefikRouter::class));
+
+    expect($env->refresh()->status)->toBe('deleting')
+        ->and($action->refresh()->status)->toBe('cancelled');
+    Queue::assertNotPushed(DeployEnvironmentJob::class);
+});
+
+test('previews a crashed worker left stopping or starting are recovered', function (): void {
+    $site = autoStopSite();
+    $stopping = runningPreview($site, 'feature-a', ['status' => 'pausing']);
+    $starting = runningPreview($site, 'feature-b', ['status' => 'provisioning', 'started_at' => now()->subDay()]);
+    $firstBuild = runningPreview($site, 'feature-c', ['status' => 'provisioning', 'started_at' => null]);
+    $recent = runningPreview($site, 'feature-d', ['status' => 'pausing']);
+    Environment::query()->whereIn('id', [$stopping->id, $starting->id, $firstBuild->id])->update(['updated_at' => now()->subHour()]);
+    Action::create(['site_id' => $site->id, 'environment_id' => $starting->id, 'type' => 'restart', 'status' => 'running', 'started_at' => now()->subHour()]);
+
+    expect(app(PreviewLifecycleService::class)->recoverStuck())->toBe(2);
+
+    expect($stopping->refresh()->status)->toBe('paused')
+        ->and($starting->refresh()->status)->toBe('failed')
+        ->and($starting->health_message)->toContain('Start it again')
+        ->and($firstBuild->refresh()->status)->toBe('provisioning')
+        ->and($recent->refresh()->status)->toBe('pausing')
+        ->and(Action::where('environment_id', $starting->id)->value('status'))->toBe('failed');
+});
+
+test('catching up after a start respects a preview set to manual deploys', function (): void {
+    $site = autoStopSite();
+    $env = runningPreview($site, 'feature-a', ['status' => 'active', 'deploy_mode' => 'manual']);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $env, 'feature-a', null, 'auto');
+
+    expect($deployment->status)->toBe('queued');
 });

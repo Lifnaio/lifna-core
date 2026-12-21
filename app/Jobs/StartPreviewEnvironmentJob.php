@@ -33,6 +33,12 @@ class StartPreviewEnvironmentJob implements ShouldQueue
             if (! $env instanceof Environment || ! $env->site instanceof Site || ! $env->isPreview()) {
                 throw new RuntimeException('This preview is no longer available to start.');
             }
+            // Removed, or recovered as failed, while this job waited in the queue.
+            if ($env->status !== 'provisioning') {
+                $action->update(['status' => 'cancelled', 'finished_at' => now(), 'message' => "Not started: the preview is {$env->status} now."]);
+
+                return;
+            }
 
             $result = $provisioner->resumeEnvironment($env->site, $env);
             if (! ($result['success'] ?? false)) {
@@ -43,10 +49,11 @@ class StartPreviewEnvironmentJob implements ShouldQueue
             $router->regenerate();
             $action->succeed('Preview is running.');
 
-            // Pushes made while it was stopped were not deployed, so catch up with the branch.
+            // Pushes made while it was stopped were not deployed, so catch up with the branch. As an automatic
+            // deploy it follows the preview's deploy setting: with manual deploys it waits for someone to approve it.
             DeployEnvironmentJob::dispatch($env->site, $env, (string) $env->branch, null, 'auto')->onQueue('deployments');
         } catch (\Throwable $e) {
-            if ($env instanceof Environment) {
+            if ($env instanceof Environment && $env->fresh()?->status === 'provisioning') {
                 $env->update(['status' => 'failed', 'health_ok' => false, 'health_message' => $e->getMessage()]);
             }
             $action->fail($e->getMessage());

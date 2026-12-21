@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\EnvironmentService;
 use App\Services\PreviewEnvironmentCleanupService;
 use App\Services\PreviewLifecycleService;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -70,15 +71,14 @@ class PilotPreviewService
             return null;
         }
 
-        $lock = Cache::lock("pilot-preview:{$site->id}:" . sha1($branch), 30);
-        if (! $lock->get()) {
-            return null;
-        }
-
+        // One site-wide lock, so two pull requests opened together can't both take the last preview slot or
+        // build the same branch twice. A webhook waits for it rather than being dropped.
         try {
-            return $this->startLocked($grant, $grant->user, $site, $branch, $number, $headSha);
-        } finally {
-            $lock->release();
+            return Cache::lock("pilot-preview:{$site->id}", 120)->block(30, fn (): ?PreviewRequest => $this->startLocked($grant, $grant->user, $site, $branch, $number, $headSha));
+        } catch (LockTimeoutException $e) {
+            Log::warning('Pilot pull request not previewed: another preview change on the site took too long', ['site' => $site->slug, 'pull_request' => $number]);
+
+            throw $e;
         }
     }
 
