@@ -25,6 +25,14 @@ test('marketing homepage renders Lifna positioning and interest CTA', function (
         ->assertSee('£25');
 });
 
+test('marketing homepage lists New Relic and Blackfire on the roadmap', function (): void {
+    $this->get(route('welcome'))
+        ->assertOk()
+        ->assertSee('id="roadmap"', false)
+        ->assertSee('On the roadmap')
+        ->assertSeeInOrder(['Coming next for performance.', 'New Relic', 'Blackfire']);
+});
+
 test('marketing homepage shows product screenshots and links to sign in', function (): void {
     $response = $this->get(route('welcome'))->assertOk();
 

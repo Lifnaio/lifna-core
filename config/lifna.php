@@ -88,6 +88,11 @@ return [
         'enabled' => (bool) env('LIFNA_PERFORMANCE_ENABLED', false),
         'retention_days' => (int) env('LIFNA_PERFORMANCE_RETENTION_DAYS', 30),
     ],
+    // Off while New Relic is on the roadmap: hides it from site settings and stops
+    // passing saved license keys to containers, so connected sites stop reporting.
+    'integrations' => [
+        'new_relic' => (bool) env('LIFNA_NEW_RELIC_ENABLED', false),
+    ],
     // Everyone must set up an authenticator app before they can use Lifna.
     'two_factor' => [
         'required' => (bool) env('LIFNA_TWO_FACTOR_REQUIRED', true),

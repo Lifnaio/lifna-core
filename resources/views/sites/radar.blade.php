@@ -339,7 +339,9 @@
         @if ($canUpdate)
             <p class="mt-6 text-fg-muted">
                 <x-lifna::link :href="route('sites.settings', $site->slug) . '#logs'">Ship logs to Logz.io</x-lifna::link>
-                or <x-lifna::link :href="route('sites.settings', $site->slug) . '#performance'">connect New Relic</x-lifna::link>
+                @if (\App\Enums\IntegrationProvider::NewRelic->isAvailable())
+                    or <x-lifna::link :href="route('sites.settings', $site->slug) . '#performance'">connect New Relic</x-lifna::link>
+                @endif
                 to see all of this in your own tools.
             </p>
         @endif

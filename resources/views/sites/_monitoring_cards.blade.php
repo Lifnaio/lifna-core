@@ -1,5 +1,6 @@
 @php
     $logzio = $site->integrations->first(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::Logzio);
+    $newRelicAvailable = \App\Enums\IntegrationProvider::NewRelic->isAvailable();
     $newRelic = $site->integrations->first(fn($integration) => $integration->provider === \App\Enums\IntegrationProvider::NewRelic);
     $firstEnv = $site->environments->sortBy(fn($env) => $env->type === 'production' ? 0 : 1)->first();
 @endphp
@@ -92,10 +93,11 @@
     </form>
 </x-card>
 
-<x-card id="performance" class="scroll-mt-6" title="Performance monitoring"
-    subtitle="Response times and slowest pages are built in. Connect New Relic too if you want full request traces.">
+<x-card id="performance" class="scroll-mt-6" title="Performance monitoring" :subtitle="$newRelicAvailable
+    ? 'Response times and slowest pages are built in. Connect New Relic too if you want full request traces.'
+    : 'Response times and slowest pages are built in.'">
     <x-slot:actions>
-        @if ($newRelic)
+        @if ($newRelic && $newRelicAvailable)
             <x-badge :tone="$newRelic->enabled ? 'success' : 'neutral'" icon="lucide:activity">{{ $newRelic->enabled ? 'New Relic' : 'Paused' }}</x-badge>
         @elseif (config('lifna.performance.enabled'))
             <x-badge tone="success" icon="lucide:gauge">Built in</x-badge>
@@ -121,51 +123,54 @@
             </div>
         @endif
 
-        <form method="POST" action="{{ route('sites.integrations.update', [$site->slug, 'newrelic']) }}"
-            class="space-y-4 rounded-xl border border-line px-4 py-4" data-integration="newrelic">
-            <div class="flex items-center gap-3">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle ring-1 ring-line">
-                    <iconify-icon icon="lucide:activity" class="text-lg text-fg-muted"></iconify-icon>
-                </span>
-                <span class="min-w-0 text-sm">
-                    <span class="block font-medium text-fg">New Relic <span class="ml-1 text-xs text-fg-muted">optional, billed by New
-                            Relic</span></span>
-                    <span class="block text-xs text-fg-muted">Turns on the New Relic PHP agent for Drupal transaction traces, slow queries and hooks. Each
-                        environment
-                        reports as its own app, for example “{{ $site->name }} ({{ $firstEnv?->name ?? 'main' }})”.</span>
-                </span>
-            </div>
-            <label class="block">
-                <span class="block text-xs font-medium text-fg-muted mb-1">License key</span>
-                <input type="password" name="secret" autocomplete="off" spellcheck="false"
-                    placeholder="{{ $newRelic ? 'Saved ' . $newRelic->maskedSecret() . ' · leave blank to keep' : 'Paste your 40-character ingest license key' }}"
-                    class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono focus:border-accent focus:ring-accent">
-                <span class="block text-xs text-fg-muted mt-1">
-                    <a href="{{ \App\Enums\IntegrationProvider::NewRelic->docsUrl() }}" target="_blank" rel="noopener"
-                        class="inline-block py-1 font-medium text-accent-fg hover:underline">Where to find it</a></span>
-            </label>
-            @if ($errors->has('secret') && !old('region'))
-                <p class="text-xs text-danger-fg">{{ $errors->first('secret') }}</p>
-            @endif
-            @if ($newRelic)
-                <input type="hidden" name="enabled" value="0">
-                <label class="flex items-center gap-2 text-sm text-fg-muted">
-                    <input type="checkbox" name="enabled" value="1" @checked($newRelic->enabled)
-                        class="rounded border-line-control text-accent-fg focus:ring-accent">
-                    Report to New Relic now
+        @if ($newRelicAvailable)
+            <form method="POST" action="{{ route('sites.integrations.update', [$site->slug, 'newrelic']) }}"
+                class="space-y-4 rounded-xl border border-line px-4 py-4" data-integration="newrelic">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle ring-1 ring-line">
+                        <iconify-icon icon="lucide:activity" class="text-lg text-fg-muted"></iconify-icon>
+                    </span>
+                    <span class="min-w-0 text-sm">
+                        <span class="block font-medium text-fg">New Relic <span class="ml-1 text-xs text-fg-muted">optional, billed by New
+                                Relic</span></span>
+                        <span class="block text-xs text-fg-muted">Turns on the New Relic PHP agent for Drupal transaction traces, slow queries and hooks. Each
+                            environment
+                            reports as its own app, for example “{{ $site->name }} ({{ $firstEnv?->name ?? 'main' }})”.</span>
+                    </span>
+                </div>
+                <label class="block">
+                    <span class="block text-xs font-medium text-fg-muted mb-1">License key</span>
+                    <input type="password" name="secret" autocomplete="off" spellcheck="false"
+                        placeholder="{{ $newRelic ? 'Saved ' . $newRelic->maskedSecret() . ' · leave blank to keep' : 'Paste your 40-character ingest license key' }}"
+                        class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono focus:border-accent focus:ring-accent">
+                    <span class="block text-xs text-fg-muted mt-1">
+                        <a href="{{ \App\Enums\IntegrationProvider::NewRelic->docsUrl() }}" target="_blank" rel="noopener"
+                            class="inline-block py-1 font-medium text-accent-fg hover:underline">Where to find it</a></span>
                 </label>
-            @endif
-            <div class="flex flex-wrap items-center gap-2">
-                <x-button variant="primary" size="sm">{{ $newRelic ? 'Save New Relic settings' : 'Connect New Relic' }}</x-button>
-                @if ($newRelic)
-                    <x-button variant="ghost" size="sm" type="submit"
-                        formaction="{{ route('sites.integrations.destroy', [$site->slug, 'newrelic']) }}" name="_method"
-                        value="DELETE">Disconnect</x-button>
+                @if ($errors->has('secret') && !old('region'))
+                    <p class="text-xs text-danger-fg">{{ $errors->first('secret') }}</p>
                 @endif
-            </div>
-            <p class="text-xs text-fg-muted">Saving restarts this site's environments. Data shows up in New Relic a few minutes after the next page view.</p>
-            @csrf
-            @method('PUT')
-        </form>
+                @if ($newRelic)
+                    <input type="hidden" name="enabled" value="0">
+                    <label class="flex items-center gap-2 text-sm text-fg-muted">
+                        <input type="checkbox" name="enabled" value="1" @checked($newRelic->enabled)
+                            class="rounded border-line-control text-accent-fg focus:ring-accent">
+                        Report to New Relic now
+                    </label>
+                @endif
+                <div class="flex flex-wrap items-center gap-2">
+                    <x-button variant="primary" size="sm">{{ $newRelic ? 'Save New Relic settings' : 'Connect New Relic' }}</x-button>
+                    @if ($newRelic)
+                        <x-button variant="ghost" size="sm" type="submit"
+                            formaction="{{ route('sites.integrations.destroy', [$site->slug, 'newrelic']) }}" name="_method"
+                            value="DELETE">Disconnect</x-button>
+                    @endif
+                </div>
+                <p class="text-xs text-fg-muted">Saving restarts this site's environments. Data shows up in New Relic a few minutes after the next page view.
+                </p>
+                @csrf
+                @method('PUT')
+            </form>
+        @endif
     </div>
 </x-card>
