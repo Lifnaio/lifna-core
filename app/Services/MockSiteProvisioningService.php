@@ -379,6 +379,13 @@ class MockSiteProvisioningService extends SiteProvisioningService
         return ['success' => true, 'output' => '[MOCK] connected', 'branches' => []];
     }
 
+    public function finishRepositoryConnection(Environment $env, bool $rollBack): array
+    {
+        Log::info('[MOCK] ' . ($rollBack ? 'Rolled back' : 'Kept') . " the repository connection of {$env->slug}");
+
+        return ['success' => true, 'output' => $rollBack ? '[MOCK] rolled back' : '[MOCK] kept'];
+    }
+
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
         Log::info("[MOCK] Checking runner image for {$env->slug}");

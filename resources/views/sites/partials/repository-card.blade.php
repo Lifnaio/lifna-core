@@ -82,15 +82,20 @@
 
                     <ul class="space-y-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
                         <li class="flex gap-2">
+                            <iconify-icon icon="lucide:archive" class="mt-0.5 flex-shrink-0 text-slate-400"></iconify-icon>
+                            <span><strong class="font-semibold text-slate-800">First:</strong> every environment is backed up and the backup verified.
+                                If any backup fails, or anything later goes wrong, the site is left exactly as it was. Deploys wait until it is done.</span>
+                        </li>
+                        <li class="flex gap-2">
                             <iconify-icon icon="lucide:upload" class="mt-0.5 flex-shrink-0 text-slate-400"></iconify-icon>
                             <span><strong class="font-semibold text-slate-800">Empty repository:</strong> Lifna pushes this site's current code to it,
-                                so nothing on the site changes. Dependencies, uploaded files, the database and settings files are left out.</span>
+                                so nothing on the site changes. Dependencies, uploaded files, the database and settings files are left out, and nothing is
+                                pushed if the code or its history holds anything that looks like a key, token or password.</span>
                         </li>
                         <li class="flex gap-2">
                             <iconify-icon icon="lucide:git-pull-request-arrow" class="mt-0.5 flex-shrink-0 text-slate-400"></iconify-icon>
                             <span><strong class="font-semibold text-slate-800">Repository with code:</strong> the next deploy of each environment
-                                replaces the site's code with the repository's. Lifna backs up production first. Uploaded files and the database
-                                stay as they are.</span>
+                                replaces the site's code with the repository's. Uploaded files and the database stay as they are.</span>
                         </li>
                     </ul>
 

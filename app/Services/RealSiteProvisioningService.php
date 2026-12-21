@@ -1602,6 +1602,17 @@ SH;
         ];
     }
 
+    public function finishRepositoryConnection(Environment $env, bool $rollBack): array
+    {
+        $site = $env->site;
+        if (! $site instanceof Site) {
+            return ['success' => false, 'output' => "Environment {$env->id} has no site."];
+        }
+        $result = app(TenantGitMirror::class)->finish($env, $this->volumeName($site, $env), $this->runnerImageFor($env), $rollBack);
+
+        return ['success' => $result['success'], 'output' => $this->sanitiseLogOutput($result['output'])];
+    }
+
     public function refreshRunnerContainer(Environment $env, bool $recreate = false): array
     {
         $site = $env->site;

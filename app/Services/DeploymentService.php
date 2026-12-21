@@ -148,6 +148,29 @@ class DeploymentService
         ?string $commitHash = null,
         ?string $commitMessage = null,
     ): Deployment {
+        // A repository connection rewrites the checkout and the site's git settings; a deploy in the
+        // middle of it would reset code that has not been committed yet.
+        if (RepositoryConnectionService::connectionInProgress($site)) {
+            $deployment = $site->deployments()->create([
+                'environment_id' => $env->id,
+                'triggered_by' => $triggeredBy?->id,
+                'branch' => $branch,
+                'commit_hash' => $commitHash,
+                'status' => 'failed',
+                'trigger' => $trigger,
+                'started_at' => now(),
+                'finished_at' => now(),
+                'steps' => [],
+            ]);
+            $reason = 'A repository is being connected to this site. Deploy again once that has finished.';
+            $deployment->appendLog($reason);
+            if ($actionId !== null) {
+                Action::find($actionId)?->fail($reason);
+            }
+
+            return $deployment->refresh();
+        }
+
         // Manual-deploy envs (production by default) don't run auto-triggered deploys.
         // We record a 'queued' Deployment so the env page surfaces "N changes ready"
         // and the user clicks Deploy to actually run it. User-initiated deploys

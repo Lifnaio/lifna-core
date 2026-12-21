@@ -236,6 +236,14 @@ abstract class SiteProvisioningService
     abstract public function connectRepository(Environment $env): array;
 
     /**
+     * After connectRepository(): keeps the connection, or with $rollBack puts the checkout's
+     * .git and .gitignore back exactly as they were before it.
+     *
+     * @return array{success: bool, output: string}
+     */
+    abstract public function finishRepositoryConnection(Environment $env, bool $rollBack): array;
+
+    /**
      * Compare an env's running container with the current runner image tag. A
      * rebuilt image only reaches a tenant once its container is recreated.
      *

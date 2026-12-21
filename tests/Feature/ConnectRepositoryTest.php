@@ -6,6 +6,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\BackupService;
+use App\Services\DeploymentService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Support\Facades\Http;
@@ -32,6 +33,28 @@ function starterSite(User $user): array
     return [$site, $main, $develop];
 }
 
+/** Every backup completes and verifies unless told otherwise; records which environments were backed up. */
+function verifiedBackups(string $outcome = 'verified'): ArrayObject
+{
+    $backedUp = new ArrayObject;
+    $fake = Mockery::mock(BackupService::class);
+    $fake->shouldReceive('createManualBackup')->andReturnUsing(function (Site $site, Environment $env) use ($backedUp, $outcome): Backup {
+        $backedUp[] = $env->slug;
+        if ($outcome === 'throws') {
+            throw new RuntimeException('Database dump failed: disk full');
+        }
+
+        return (new Backup)->forceFill([
+            'id' => 40 + count($backedUp),
+            'status' => $outcome === 'failed' ? 'failed' : 'complete',
+            'verified_at' => $outcome === 'verified' ? now() : null,
+        ]);
+    });
+    app()->instance(BackupService::class, $fake);
+
+    return $backedUp;
+}
+
 function fakeGitHubRepository(string $defaultBranch = 'main'): void
 {
     Http::fake([
@@ -49,28 +72,44 @@ function fakeGitHubRepository(string $defaultBranch = 'main'): void
 }
 
 /** A provisioner whose remote already has $branches, recording every connect and push. */
-function connectingProvisioner(array $branches = [], bool $succeeds = true): MockSiteProvisioningService
+function connectingProvisioner(array $branches = [], bool $succeeds = true, string $failOutput = 'fatal: could not read from remote repository', bool $pushSucceeds = true): MockSiteProvisioningService
 {
-    $provisioner = new class($branches, $succeeds) extends MockSiteProvisioningService
+    $provisioner = new class($branches, $succeeds, $failOutput, $pushSucceeds) extends MockSiteProvisioningService
     {
         public array $connected = [];
 
         public array $pushed = [];
 
-        public function __construct(private readonly array $branches, private readonly bool $succeeds) {}
+        public array $finished = [];
+
+        public array $order = [];
+
+        public function __construct(private readonly array $branches, private readonly bool $succeeds, private readonly string $failOutput, private readonly bool $pushSucceeds) {}
 
         public function connectRepository(Environment $env): array
         {
             $this->connected[] = [$env->slug, $env->site->git_remote_url];
+            $this->order[] = "connect {$env->slug}";
 
             return $this->succeeds
                 ? ['success' => true, 'output' => '', 'branches' => $this->branches]
-                : ['success' => false, 'output' => 'fatal: could not read from remote repository', 'branches' => []];
+                : ['success' => false, 'output' => $this->failOutput, 'branches' => []];
+        }
+
+        public function finishRepositoryConnection(Environment $env, bool $rollBack): array
+        {
+            $this->finished[] = [$env->slug, $rollBack ? 'rollback' : 'keep'];
+
+            return ['success' => true, 'output' => ''];
         }
 
         public function runGitCommand(Environment $env, array $args): array
         {
             if (($args[0] ?? null) === 'push') {
+                $this->order[] = "push {$env->slug}";
+                if (! $this->pushSucceeds) {
+                    return ['success' => false, 'output' => 'remote: Permission denied', 'exit_code' => 1];
+                }
                 $this->pushed[] = [$env->slug, end($args)];
             }
 
@@ -81,6 +120,10 @@ function connectingProvisioner(array $branches = [], bool $succeeds = true): Moc
 
     return $provisioner;
 }
+
+beforeEach(function (): void {
+    $this->backedUp = verifiedBackups();
+});
 
 test('connecting an empty GitHub repository pushes each environment and links the site', function (): void {
     fakeGitHubRepository();
@@ -101,6 +144,10 @@ test('connecting an empty GitHub repository pushes each environment and links th
         ->and($site->getGitTokenDecrypted())->toBe('gho_connected_token')
         ->and($provisioner->connected)->toBe([['main', 'https://github.com/acme/pottery.git'], ['develop', 'https://github.com/acme/pottery.git']])
         ->and($provisioner->pushed)->toBe([['main', 'main'], ['develop', 'develop']])
+        ->and($provisioner->order)->toBe(['connect main', 'connect develop', 'push main', 'push develop'])
+        ->and($provisioner->finished)->toBe([['main', 'keep'], ['develop', 'keep']])
+        ->and($this->backedUp->getArrayCopy())->toBe(['main', 'develop'])
+        ->and($action->metadata['backups'])->toBe(['1' => 41, '2' => 42])
         ->and($action->status)->toBe('success')
         ->and($action->message)->toContain('pushed this site\'s code')
         ->and($action->type_label)->toBe('Connect repository')
@@ -110,10 +157,6 @@ test('connecting an empty GitHub repository pushes each environment and links th
 test('connecting a repository with code backs up production and moves it to the default branch', function (): void {
     fakeGitHubRepository(defaultBranch: 'trunk');
     $provisioner = connectingProvisioner(branches: ['trunk']);
-    $this->mock(BackupService::class)
-        ->shouldReceive('createManualBackup')
-        ->once()
-        ->andReturn((new Backup)->forceFill(['id' => 42, 'status' => 'complete']));
     $user = repositoryConnectUser();
     [$site, $main, $develop] = starterSite($user);
 
@@ -128,13 +171,13 @@ test('connecting a repository with code backs up production and moves it to the 
         ->and($site->refresh()->git_default_branch)->toBe('trunk')
         ->and($action->status)->toBe('success')
         ->and($action->message)->toContain('next deploy of each environment will replace its code')
-        ->and($action->message)->toContain('backup #42')
+        ->and($action->message)->toContain('Every environment was backed up first')
         ->and($action->message)->toContain('develop (develop)');
 });
 
 test('a failed connection leaves the site without a repository and says why in settings', function (): void {
     fakeGitHubRepository();
-    connectingProvisioner(succeeds: false);
+    $provisioner = connectingProvisioner(succeeds: false);
     $user = repositoryConnectUser();
     [$site] = starterSite($user);
 
@@ -146,7 +189,8 @@ test('a failed connection leaves the site without a repository and says why in s
         ->and($site->git_remote_url)->toBeNull()
         ->and($site->git_provider)->toBeNull()
         ->and($site->getGitTokenDecrypted())->toBeNull()
-        ->and(Action::where('site_id', $site->id)->where('type', 'connect_repository')->sole()->status)->toBe('failed');
+        ->and(Action::where('site_id', $site->id)->where('type', 'connect_repository')->sole()->status)->toBe('failed')
+        ->and($provisioner->finished)->toBe([['main', 'rollback']]);
 
     $this->actingAs($user)->get(route('sites.settings', $site->slug))
         ->assertOk()
@@ -168,16 +212,105 @@ test('a site that already deploys from a repository cannot connect another', fun
         ->and($provisioner->connected)->toBe([]);
 });
 
-test('sites on the customer\'s own server cannot connect a repository yet', function (): void {
+test('sites on the customer\'s own server connect through their Pod like shared sites', function (): void {
     fakeGitHubRepository();
-    connectingProvisioner();
+    $provisioner = connectingProvisioner();
     $user = repositoryConnectUser();
     [$site] = starterSite($user);
     $site->update(['hosting' => 'dedicated']);
 
     $this->actingAs($user)
         ->post(route('sites.repository.connect', $site->slug), ['github_repository' => 'acme/pottery'])
-        ->assertSessionHasErrors(['github_repository' => 'Connecting a repository is not available yet for sites on your own server.']);
+        ->assertSessionHasNoErrors();
+
+    expect($provisioner->connected)->toHaveCount(2)
+        ->and($site->refresh()->git_remote_url)->toBe('https://github.com/acme/pottery.git');
+});
+
+test('nothing changes when an environment cannot be backed up and verified', function (string $outcome, string $why): void {
+    fakeGitHubRepository();
+    $this->backedUp = verifiedBackups($outcome);
+    $provisioner = connectingProvisioner();
+    $user = repositoryConnectUser();
+    [$site, $main] = starterSite($user);
+
+    $this->actingAs($user)
+        ->post(route('sites.repository.connect', $site->slug), ['github_repository' => 'acme/pottery']);
+
+    $action = Action::where('site_id', $site->id)->where('type', 'connect_repository')->sole();
+    expect($action->status)->toBe('failed')
+        ->and($action->message)->toStartWith('Nothing was changed')
+        ->and($action->message)->toContain($why)
+        ->and($provisioner->connected)->toBe([])
+        ->and($provisioner->finished)->toBe([])
+        ->and($site->refresh()->git_remote_url)->toBeNull()
+        ->and($main->refresh()->branch)->toBe('main');
+})->with([
+    'failed' => ['failed', 'did not complete'],
+    'unverified' => ['unverified', 'could not be verified'],
+    'error' => ['throws', 'disk full'],
+]);
+
+test('a push that fails rolls back settings, branches and every checkout', function (): void {
+    fakeGitHubRepository(defaultBranch: 'trunk');
+    $provisioner = connectingProvisioner(pushSucceeds: false);
+    $user = repositoryConnectUser();
+    [$site, $main, $develop] = starterSite($user);
+
+    $this->actingAs($user)
+        ->post(route('sites.repository.connect', $site->slug), ['github_repository' => 'acme/pottery']);
+
+    $action = Action::where('site_id', $site->id)->where('type', 'connect_repository')->sole();
+    expect($action->status)->toBe('failed')
+        ->and($action->message)->toContain('Permission denied')
+        ->and($action->message)->toContain('put back as it was')
+        ->and($provisioner->finished)->toBe([['main', 'rollback'], ['develop', 'rollback']])
+        ->and($site->refresh()->git_remote_url)->toBeNull()
+        ->and($site->type)->toBe('new')
+        ->and($main->refresh()->branch)->toBe('main')
+        ->and($develop->refresh()->branch)->toBe('develop');
+});
+
+test('files that look like credentials stop the connection before anything is pushed', function (): void {
+    fakeGitHubRepository();
+    $provisioner = connectingProvisioner(succeeds: false, failOutput: "LIFNA_SENSITIVE:.env\nLIFNA_SENSITIVE:web/modules/custom/shop/keys.pem\n");
+    $user = repositoryConnectUser();
+    [$site] = starterSite($user);
+
+    $this->actingAs($user)
+        ->post(route('sites.repository.connect', $site->slug), ['github_repository' => 'acme/pottery']);
+
+    $action = Action::where('site_id', $site->id)->where('type', 'connect_repository')->sole();
+    expect($action->message)->toContain('Nothing was pushed')
+        ->and($action->message)->toContain('.env, web/modules/custom/shop/keys.pem')
+        ->and($provisioner->pushed)->toBe([])
+        ->and($provisioner->finished)->toBe([['main', 'rollback']]);
+});
+
+test('a repository cannot be connected while a deploy is running', function (): void {
+    fakeGitHubRepository();
+    $provisioner = connectingProvisioner();
+    $user = repositoryConnectUser();
+    [$site, $main] = starterSite($user);
+    $main->update(['status' => 'deploying']);
+
+    $this->actingAs($user)
+        ->post(route('sites.repository.connect', $site->slug), ['github_repository' => 'acme/pottery'])
+        ->assertSessionHasErrors(['github_repository' => 'A deploy is running on this site. Connect the repository once it has finished.']);
+
+    expect($provisioner->connected)->toBe([]);
+});
+
+test('deploys refuse to start while a repository is being connected', function (): void {
+    $user = repositoryConnectUser();
+    [$site, $main] = starterSite($user);
+    Action::create(['site_id' => $site->id, 'user_id' => $user->id, 'type' => 'connect_repository', 'status' => 'running', 'started_at' => now()]);
+
+    $deployment = app(DeploymentService::class)->deploy($site, $main, 'main', $user);
+
+    expect($deployment->status)->toBe('failed')
+        ->and($deployment->log)->toContain('A repository is being connected to this site')
+        ->and($main->refresh()->status)->not->toBe('deploying');
 });
 
 test('people who cannot change the site cannot connect a repository', function (): void {

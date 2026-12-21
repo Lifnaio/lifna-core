@@ -648,7 +648,38 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function connectRepository(Environment $env): array
     {
-        return ['success' => false, 'output' => 'Connecting a repository is not available yet for sites on your own server.', 'branches' => []];
+        $site = $this->siteOf($env);
+        $attach = $this->exec($env, ['sh', '-c', TenantGitMirror::attachScript()], [
+            'LIFNA_BRANCH' => (string) ($env->branch ?: $site->git_default_branch),
+            'LIFNA_ORIGIN' => TenantGitMirror::remoteUrl($site),
+        ], timeout: 600);
+        if (! $attach['success']) {
+            return [...$attach, 'branches' => []];
+        }
+
+        // Fetches the remote into the environment's mirror and recreates the container with the mirror
+        // mounted, which later deploys need to sync from. The code on the volume is kept; the site is
+        // unavailable for the few seconds the container takes to come back.
+        if (! $this->createEnvironment($site, $env)) {
+            return ['success' => false, 'output' => (string) ($env->fresh()?->health_message ?: 'Could not restart the environment with the repository mirror.'), 'exit_code' => 1, 'branches' => []];
+        }
+        $sync = $this->syncCheckoutFromMirror($env, prune: true);
+        if (! $sync['success']) {
+            return [...$sync, 'branches' => []];
+        }
+        $heads = $this->exec($env, ['git', 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin/'], timeout: 60);
+        $branches = $heads['success']
+            ? array_values(array_filter(array_map(trim(...), explode("\n", $heads['output'])), fn (string $b): bool => $b !== '' && $b !== 'HEAD'))
+            : [];
+
+        return ['success' => $heads['success'], 'output' => trim($attach['output'] . "\n" . $heads['output']), 'exit_code' => $heads['exit_code'], 'branches' => $branches];
+    }
+
+    public function finishRepositoryConnection(Environment $env, bool $rollBack): array
+    {
+        $result = $this->exec($env, ['sh', '-c', TenantGitMirror::finishScript($rollBack)], timeout: 120);
+
+        return ['success' => $result['success'], 'output' => $result['output']];
     }
 
     public function scrubGitCredentials(Environment $env, bool $recreate = false): array
