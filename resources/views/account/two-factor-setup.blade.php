@@ -21,7 +21,7 @@
                         @csrf
                         <div>
                             <label for="code" class="block text-sm font-medium text-fg-muted mb-1">Enter the 6-digit code from the app</label>
-                            <x-two-factor-code-input autofocus align="start" />
+                            <x-lifna::code-input autofocus required class="sm:max-w-56" :invalid="$errors->has('code')" />
                             @error('code')
                                 <p class="mt-1 text-xs font-medium text-danger-fg">{{ $message }}</p>
                             @enderror

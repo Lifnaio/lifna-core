@@ -52,6 +52,8 @@ class ServerController extends Controller
         $sharedSites = Site::query()
             ->where(fn ($q) => $q->where('user_id', $user->id)->when($agencyId !== null, fn ($inner) => $inner->orWhere('agency_id', $agencyId)))
             ->where('hosting', '!=', 'dedicated')
+            // Pooled sites whose server now belongs to this account are already counted in the table above.
+            ->whereDoesntHave('environments', fn ($q) => $q->whereIn('server_id', $servers->pluck('id')))
             ->count();
 
         return view('servers.index', [

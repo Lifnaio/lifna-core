@@ -2,7 +2,7 @@
     <form method="POST" action="{{ route('two-factor.challenge.store') }}" class="space-y-4" data-two-factor-code>
         <div>
             <x-lifna::label for="code">Authentication code</x-lifna::label>
-            <x-two-factor-code-input autofocus />
+            <x-lifna::code-input autofocus required :invalid="$errors->has('code')" />
         </div>
 
         <x-lifna::button class="w-full">Continue</x-lifna::button>
