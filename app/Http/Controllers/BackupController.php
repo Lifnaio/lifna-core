@@ -7,9 +7,12 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\BackupService;
+use App\Services\Demo\DemoMode;
+use App\Services\LocalDocker;
 use App\Services\PodBackupService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class BackupController extends Controller
 {
@@ -46,11 +49,28 @@ class BackupController extends Controller
                 'last' => $last,
                 'count' => (clone $restorePoints)->count(),
                 'oldest' => (clone $restorePoints)->reorder()->oldest()->first(),
-                // The nightly run is scheduled for 02:00 server time and only covers production.
-                'next' => $env->isProduction() ? (now()->hour < 2 ? now()->setTime(2, 0) : now()->addDay()->setTime(2, 0)) : null,
+                'latest' => $env->backups()->reorder()->latest('created_at')->first(),
+                'next' => $this->nextNightlyBackup($env),
+                'timezone' => (string) config('app.timezone'),
                 'retention' => (array) config('lifna.backup.retention'),
             ],
         ]);
+    }
+
+    /**
+     * The nightly run (routes/console.php, 02:00 app time) only covers production, and only
+     * runs where there is something to back up: local Docker or Pods. Demo mode simulates it.
+     */
+    private function nextNightlyBackup(Environment $env): ?Carbon
+    {
+        $scheduled = LocalDocker::enabled() || (bool) config('lifna.pod.enabled') || DemoMode::enabled();
+        if (! $env->isProduction() || ! $scheduled || app(PodBackupService::class)->blockerFor($env) !== null) {
+            return null;
+        }
+
+        $tonight = now()->setTime(2, 0);
+
+        return now()->lt($tonight) ? $tonight : $tonight->addDay();
     }
 
     public function store(Request $request, string $slug, string $envSlug)

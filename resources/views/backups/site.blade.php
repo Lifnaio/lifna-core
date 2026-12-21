@@ -46,6 +46,7 @@
         @endif
 
         @php
+            $latestFailed = ($summary['latest'] ?? null)?->status === 'failed';
             $backupStats = [
                 [
                     'label' => 'Last successful backup',
@@ -56,8 +57,16 @@
                 ],
                 [
                     'label' => 'Next scheduled backup',
-                    'value' => $summary['next'] ? ($summary['next']->isToday() ? 'Tonight, ' : 'Tomorrow, ') . $summary['next']->format('H:i') : 'On demand',
-                    'hint' => $summary['next'] ? 'and before every deploy' : 'only Production is backed up every night',
+                    'value' => $summary['next']
+                        ? ($summary['next']->isToday() ? 'Tonight, ' : 'Tomorrow, ') . $summary['next']->format('H:i') . ' ' . $summary['timezone']
+                        : ($blocker && $env->isProduction()
+                            ? 'Paused'
+                            : 'On demand'),
+                    'hint' => $summary['next']
+                        ? 'and before every deploy'
+                        : ($blocker && $env->isProduction()
+                            ? 'see the note above'
+                            : 'only Production is backed up every night'),
                 ],
                 [
                     'label' => 'Restore points',
@@ -71,6 +80,12 @@
                 ],
             ];
         @endphp
+        @if ($latestFailed)
+            <x-lifna::alert tone="danger" title="The last backup failed" class="mb-6" data-backup-latest-failed>
+                {{ $why($summary['latest']) }} backup, {{ $when($summary['latest']->created_at) }}.
+                {{ $summary['last'] ? 'The newest restore point is from ' . $when($summary['last']->created_at) . '.' : 'There is no restore point yet.' }}
+            </x-lifna::alert>
+        @endif
         <x-lifna::stats class="mb-6" data-backup-summary :items="$backupStats" />
 
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">

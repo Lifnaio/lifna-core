@@ -30,6 +30,28 @@
         'failed' => 'Could not be issued. Check again once DNS is connected.',
     ];
     $canAdd = !$site->isFree();
+    // DNS and certificates only say the address points here; whether Production answers is a separate fact.
+    $production = $site->productionEnvironment;
+    $deployedOnce = $production && \App\Models\Deployment::query()->where('environment_id', $production->id)->where('status', 'success')->exists();
+    $reach = match (true) {
+        !$production => null,
+        !$deployedOnce && $production->drupal_installed_at === null => [
+            'neutral',
+            'Production is not live yet',
+            'Domains can be connected now. Visitors see an error page until the first deployment succeeds.',
+        ],
+        $production->last_health_check_at === null => [
+            'neutral',
+            'Production has not been checked yet',
+            'Lifna shows whether the site answers once the first health check runs.',
+        ],
+        !$production->health_ok => [
+            'danger',
+            'Production is not responding',
+            ($production->health_message ?: 'The site did not answer its last health check.') . ' DNS can still show as connected.',
+        ],
+        default => null,
+    };
 @endphp
 <x-app-layout :title="$site->name . ' domains'" :currentSite="$site">
     <x-page-header title="Domains" subtitle="The addresses people use to reach Production, and whether each one is working." :breadcrumbs="[
@@ -47,6 +69,14 @@
     @if ($siteDomains->isEmpty())
         <x-lifna::empty-state :level="2" icon="lucide:link" title="No domain connected yet"
             description="The site is reachable at {{ $lifnaHost }}. Connect your own domain when you are ready to go live." />
+    @endif
+
+    @if ($reach)
+        <x-lifna::alert :tone="$reach[0]" :live="false" :title="$reach[1]" class="mb-5" data-domains-reachability>{{ $reach[2] }}
+            @if ($reach[0] === 'danger')
+                <x-lifna::link :href="route('sites.radar', $site->slug)">Open monitoring</x-lifna::link>
+            @endif
+        </x-lifna::alert>
     @endif
 
     <x-lifna::table caption="Domains for Production" data-domain-table>

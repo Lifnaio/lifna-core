@@ -5,6 +5,15 @@
     $releaseEnv = $env ?? $production;
     $waiting = $releaseEnv ? $releaseEnv->pendingDeployments()->get() : collect();
     $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
+    // The newest attempt and the version actually running are different facts once a deploy fails.
+    $lastAttempt = $releaseEnv
+        ? $releaseEnv
+            ->deployments()
+            ->whereNotIn('status', ['queued'])
+            ->latest()
+            ->first()
+        : null;
+    $running = $lastAttempt?->status === 'failed' ? $releaseEnv->deployments()->where('status', 'success')->latest()->first() : null;
 @endphp
 <x-app-layout title="Deployments" :currentSite="$site">
     <x-page-header title="Deployments" subtitle="Every deploy of this site, newest first, with its log." :breadcrumbs="[
@@ -33,6 +42,21 @@
                     </form>
                 </x-slot:actions>
             @endif
+        </x-lifna::alert>
+    @endif
+
+    @if ($lastAttempt?->status === 'failed')
+        <x-lifna::alert :tone="$running ? 'warning' : 'danger'" :live="false" class="mb-6" data-deploy-last-failed
+            title="The last deploy to {{ $overview->environmentLabel($releaseEnv) }} failed">
+            @if ($running)
+                Still running
+                {{ \Illuminate\Support\Str::limit(strtok((string) ($running->commit_message ?: $running->branch), "\n"), 60) }}
+                (<span class="font-mono text-xs">{{ substr($running->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>), deployed
+                {{ $running->created_at->diffForHumans() }}.
+            @else
+                Nothing has deployed successfully yet, so this environment is not live.
+            @endif
+            <x-lifna::link :href="route('deployments.show', [$site->slug, $lastAttempt->id])">See where it stopped</x-lifna::link>
         </x-lifna::alert>
     @endif
 

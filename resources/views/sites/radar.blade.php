@@ -23,12 +23,18 @@
     @else
         @php
             $checkedAt = $env->last_health_check_at;
+            // Checks run every few minutes, so an old result is not evidence the site is up now. Demo data is simulated.
+            $stale = $checkedAt && $checkedAt->lt(now()->subHour()) && !\App\Services\Demo\DemoMode::enabled();
             $envLabel = $labels->environmentLabel($env);
             $openIssues = collect($overview)->firstWhere('env.id', $env->id)['open_issues'] ?? 0;
             $stats = [
                 [
                     'label' => 'Health',
-                    'value' => !$checkedAt ? 'Not checked yet' : ($env->health_ok ? 'Healthy' : 'Health check failing'),
+                    'value' => match (true) {
+                        !$checkedAt => 'Not checked yet',
+                        $stale => 'No recent check',
+                        default => $env->health_ok ? 'Healthy' : 'Health check failing',
+                    },
                     'hint' => $checkedAt ? 'checked ' . $checkedAt->diffForHumans() : 'the first check runs within a few minutes',
                 ],
             ];

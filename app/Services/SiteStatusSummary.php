@@ -8,6 +8,7 @@ use App\Models\Environment;
 use App\Models\SecurityAudit;
 use App\Models\Site;
 use App\Models\SiteDomain;
+use App\Services\Demo\DemoMode;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 
@@ -34,14 +35,14 @@ class SiteStatusSummary
 
         if ($production instanceof Environment) {
             $items[] = $this->deployment($site, $latest, $everDeployed);
-            $items[] = $this->backups($site, $production->id, route('environments.show', [$site->slug, $production->slug]) . '#backups', $everDeployed);
+            $items[] = $this->backups($site, $production->id, route('sites.backups', [$site->slug, 'env' => $production->slug]), $everDeployed);
         }
 
         $items[] = $this->security($site, $everDeployed);
 
-        $items[] = $this->domains($site);
         // Serving the site's own pages: deployed, or set up some other way (a copy) with Drupal installed.
         $serving = $everDeployed || ($site->status === 'active' && ! $needsInstaller && ! $latest instanceof Deployment);
+        $items[] = $this->domains($site, $serving);
         $items[] = $this->monitoring($site, $serving, $needsInstaller);
 
         return $items;
@@ -60,6 +61,12 @@ class SiteStatusSummary
         }
 
         if ($site->status === 'active' && $production instanceof Environment && $production->last_health_check_at !== null) {
+            // Checks run every few minutes; an hour-old result says nothing about now. Demo data is simulated.
+            if ($production->last_health_check_at->lt(now()->subHour()) && ! DemoMode::enabled()) {
+                return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'No recent check',
+                    'detail' => 'Last checked ' . $production->last_health_check_at->diffForHumans(), 'href' => route('sites.radar', $site->slug)];
+            }
+
             return $production->health_ok
                 ? ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'success', 'state' => 'Working']
                 : ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'danger', 'state' => 'Not responding',
@@ -165,7 +172,7 @@ class SiteStatusSummary
     }
 
     /** @return array<string, mixed> */
-    private function domains(Site $site): array
+    private function domains(Site $site, bool $serving = true): array
     {
         $domains = $site->domains()->get();
         if ($domains->isEmpty()) {
@@ -175,8 +182,9 @@ class SiteStatusSummary
         $verified = $domains->where('verified', true)->count();
         $item = ['name' => 'Domains', 'icon' => 'lucide:link', 'state' => $verified . ' of ' . $domains->count() . ' connected'];
 
+        // A domain pointing at Lifna is not the same as the site answering on it.
         if ($verified === $domains->count()) {
-            return $item + ['status' => 'success'];
+            return $item + ($serving ? ['status' => 'success'] : ['status' => 'neutral', 'detail' => 'Site not live yet']);
         }
 
         $waiting = $domains->firstWhere('verified', false);

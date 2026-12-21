@@ -1040,3 +1040,36 @@ test('git deployment rolls back to last successful commit when current head is a
         ->and($deployment->log)->toContain('HEAD is now at known-good-sha Previous deploy')
         ->and($provisioner->gitCommands)->toContain(['reset', '--hard', 'known-good-sha']);
 });
+
+test('deployments page separates a failed newest attempt from the version still running', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'still-running']);
+    $env = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'name' => 'Production']);
+    $base = ['environment_id' => $env->id, 'branch' => 'main', 'trigger' => 'manual', 'steps' => []];
+    $site->deployments()->create($base + ['status' => 'success', 'commit_hash' => 'abc1234def', 'commit_message' => 'Opening hours'])
+        ->forceFill(['created_at' => now()->subDay()])->save();
+    $failed = $site->deployments()->create($base + ['status' => 'failed', 'commit_hash' => 'bad9999', 'commit_message' => 'Broken change']);
+
+    $this->actingAs($user)
+        ->get(route('deployments.index', $site->slug))
+        ->assertOk()
+        ->assertSee('data-deploy-last-failed', false)
+        ->assertSee('The last deploy to Production failed')
+        ->assertSee('Still running')
+        ->assertSee('Opening hours')
+        ->assertSee('abc1234')
+        ->assertSee(route('deployments.show', [$site->slug, $failed->id]));
+});
+
+test('deployments page says nothing is live when the only attempt failed', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'never-live']);
+    $env = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'name' => 'Production']);
+    $site->deployments()->create(['environment_id' => $env->id, 'branch' => 'main', 'trigger' => 'manual', 'steps' => [], 'status' => 'failed', 'commit_hash' => 'bad9999']);
+
+    $this->actingAs($user)
+        ->get(route('deployments.index', $site->slug))
+        ->assertOk()
+        ->assertSee('Nothing has deployed successfully yet')
+        ->assertDontSee('Still running');
+});

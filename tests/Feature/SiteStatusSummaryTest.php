@@ -117,3 +117,38 @@ test('security is green only after a scan ran and passed', function (): void {
     App\Models\SecurityAudit::create(['site_id' => $site->id, 'status' => 'secure', 'started_at' => now(), 'completed_at' => now()->addMinute()]);
     expect(siteStatus($site)['Security'])->toMatchArray(['status' => 'success', 'state' => 'No updates waiting']);
 });
+
+test('connected domains are not called healthy while nothing is live behind them', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()]);
+    SiteDomain::factory()->for($site)->create(['domain' => 'example.com', 'verified' => true, 'is_primary' => true]);
+    Deployment::create([
+        'site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'f1',
+        'commit_message' => 'First', 'status' => 'failed', 'trigger' => 'manual', 'steps' => [],
+    ]);
+
+    expect(siteStatus($site)['Domains'])->toMatchArray(['status' => 'neutral', 'state' => '1 of 1 connected', 'detail' => 'Site not live yet']);
+});
+
+test('the backups fact links to the site backups page for production', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['slug' => 'jane']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main']);
+    Backup::create(['site_id' => $site->id, 'environment_id' => $production->id, 'type' => 'automated', 'status' => 'failed', 'storage_disk' => 'local']);
+
+    expect(siteStatus($site)['Backups']['href'])->toBe(route('sites.backups', ['jane', 'env' => 'main']));
+});
+
+test('an old health check is not reported as working', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now(), 'health_ok' => true, 'last_health_check_at' => now()->subHours(3)]);
+    Deployment::create([
+        'site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'ok1',
+        'commit_message' => 'Live', 'status' => 'success', 'trigger' => 'manual', 'steps' => [],
+    ]);
+
+    expect(siteStatus($site)['Site'])->toMatchArray(['status' => 'warning', 'state' => 'No recent check']);
+
+    $production->forceFill(['last_health_check_at' => now()->subMinutes(4)])->save();
+
+    expect(siteStatus($site)['Site'])->toMatchArray(['status' => 'success', 'state' => 'Working']);
+});
