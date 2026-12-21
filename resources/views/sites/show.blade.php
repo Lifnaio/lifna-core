@@ -92,26 +92,10 @@
     @endif
 
     @if ($currentUsage?->over_limit || $currentUsage?->hasAnyWarning())
-        @php
-            $limitLabels = collect($currentUsage->activeLimitDetails())->pluck('label');
-            $bannerAddons = collect([
-                'storage' => $limitLabels->contains('Storage') ? 'Add ' . number_format(config()->integer('lifna.storage.block_mb') / 1024) . ' GB' : null,
-                'visitors' => $limitLabels->contains('Visitors') ? 'Add ' . number_format(config()->integer('lifna.visitors.block_size')) . ' visitors' : null,
-            ])->filter();
-            $canBuyAddons = auth()->user()?->can('update', $site) ?? false;
-        @endphp
         <x-lifna::alert :tone="$currentUsage->over_limit ? 'danger' : 'warning'" :title="$currentUsage->over_limit ? 'This site has exceeded its usage limits.' : 'This site is approaching its usage limits.'" class="mb-6" data-site-usage-alert>
             {{ $usageLimitSummary !== '' ? $usageLimitSummary . '.' : 'Open the usage page to review the current monthly usage.' }}
             <x-slot:actions>
-                @if ($canBuyAddons)
-                    @foreach ($bannerAddons as $addon => $label)
-                        <form method="POST" action="{{ route('sites.addon-blocks.add', [$site->slug, $addon]) }}">
-                            @csrf
-                            <x-lifna::button type="submit" variant="secondary" size="sm">{{ $label }}</x-lifna::button>
-                        </form>
-                    @endforeach
-                @endif
-                <x-lifna::button variant="ghost" size="sm" :href="$usagePlanUrl">View usage</x-lifna::button>
+                <x-lifna::button variant="secondary" size="sm" :href="$usagePlanUrl">View usage</x-lifna::button>
                 @if ($currentUsage->over_limit)
                     <x-lifna::button variant="ghost" size="sm" :href="route('support.create', ['type' => 'billing_issue', 'site_id' => $site->id])">Contact support</x-lifna::button>
                 @endif

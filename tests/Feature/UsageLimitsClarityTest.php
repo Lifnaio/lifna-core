@@ -74,7 +74,7 @@ test('site overview no longer reports a separate database cap', function (): voi
         ->assertSee('Storage over time');
 });
 
-test('site overview storage banner names the shared allowance and links to add storage', function (): void {
+test('site overview storage banner names the shared allowance and offers support, not an add-on', function (): void {
     config()->set('lifna.storage.included_mb', 1024);
     config()->set('lifna.storage.block_mb', 10240);
     $user = User::factory()->create(['account_type' => 'customer']);
@@ -86,8 +86,9 @@ test('site overview storage banner names the shared allowance and links to add s
         ->assertOk()
         ->assertSee('This site has exceeded its usage limits.')
         ->assertSee('Storage 125% (1.3 GB / 1.0 GB)')
-        ->assertSee('Add 10 GB')
-        ->assertSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false);
+        ->assertSee('Contact support')
+        ->assertDontSee('Add 10 GB')
+        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false);
 });
 
 test('usage page lists add-ons from the earlier plan with a way to remove them and sells no more', function (): void {

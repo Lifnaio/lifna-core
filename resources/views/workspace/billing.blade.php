@@ -23,7 +23,7 @@
                 <div class="flex min-w-0 items-start gap-3">
                     <iconify-icon icon="lucide:layers" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
                     <div>
-                        <p class="font-medium text-fg">Live sites <span class="ml-1 font-mono text-xs font-normal">{{ $planLine }}</span></p>
+                        <p class="font-medium text-fg">Current plan: Live, per site <span class="ml-1 font-mono text-xs font-normal">{{ $planLine }}</span></p>
                         <p class="text-sm text-fg-muted">{{ $planHint }}</p>
                         @if ($summary['discount_pence'] > 0)
                             <p class="text-sm text-fg-muted">− {{ $money($summary['discount_pence']) }} discount</p>
@@ -78,6 +78,38 @@
                 </div>
             @endif
         </div>
+
+        <section aria-labelledby="plans-h" data-workspace-plans>
+            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="plans-h" class="text-sm font-semibold text-fg">Workspace plans</h2>
+                <span class="text-xs text-fg-muted">One monthly Lifna fee by number of production sites. Servers are paid separately, at the provider's
+                    price.</span>
+            </div>
+            <ul class="grid gap-4 md:grid-cols-3">
+                @foreach ($plans as $plan)
+                    @php
+                        $recommended = $recommendedPlan !== null && $recommendedPlan['key'] === $plan['key'];
+                    @endphp
+                    <li class="flex flex-col rounded-card border border-line bg-surface p-4 shadow-surface" data-workspace-plan="{{ $plan['key'] }}">
+                        <div class="flex items-start justify-between gap-2">
+                            <h3 class="font-medium text-fg">{{ $plan['label'] }}</h3>
+                            @if ($recommended)
+                                <x-lifna::badge tone="info">Fits your {{ $billableSites }} live {{ str('site')->plural($billableSites) }}</x-lifna::badge>
+                            @endif
+                        </div>
+                        <p class="mt-1 text-sm text-fg-muted">Up to {{ $plan['production_sites'] }} production
+                            {{ str('site')->plural($plan['production_sites']) }}, with test and preview environments.</p>
+                        <p class="mt-3 font-mono text-sm text-fg">{{ $plan['price_label'] }}</p>
+                        <div class="mt-auto pt-4">
+                            <x-lifna::button variant="secondary" size="sm"
+                                :disabled="true">{{ $plan['purchasable'] ? 'Switching opens soon' : 'Available soon' }}</x-lifna::button>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="mt-2 text-xs text-fg-muted">Nothing changes on your current subscription until you choose a new plan. Visitors, bandwidth and storage are
+                not sold as extras on these plans.</p>
+        </section>
 
         @if ($deals->isNotEmpty())
             <div data-billing-deals>
@@ -153,7 +185,8 @@
                             <tr class="max-sm:relative">
                                 <td data-primary class="px-4 py-3 font-mono text-xs max-sm:!pr-16">{{ $invoice['number'] }}</td>
                                 <td data-label="Date" class="px-4 py-3 text-fg-muted">{{ $invoice['date']->format('j M Y') }}</td>
-                                <td data-label="Status" class="px-4 py-3"><x-lifna::badge :tone="$invoiceTone($invoice['status'])">{{ ucfirst($invoice['status']) }}</x-lifna::badge>
+                                <td data-label="Status" class="px-4 py-3"><x-lifna::badge
+                                        :tone="$invoiceTone($invoice['status'])">{{ ucfirst($invoice['status']) }}</x-lifna::badge>
                                 </td>
                                 <td data-label="Amount" class="px-4 py-3 font-mono text-xs sm:text-right">{{ $amount }}</td>
                                 <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">

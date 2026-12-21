@@ -8,6 +8,7 @@ use App\Services\BillingDealResolver;
 use App\Services\CurrentTeam;
 use App\Services\LivePlanSubscriptionService;
 use App\Services\WorkspaceBillingService;
+use App\Services\WorkspacePlans;
 use App\Services\WorkspaceSpendService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -56,7 +57,7 @@ class WorkspaceController extends Controller
         ]);
     }
 
-    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals): View
+    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals, WorkspacePlans $plans): View
     {
         $user = $this->signedInUser($request);
         // Cashier bills the person who owns each site, so this page is about their own subscription, across every team.
@@ -73,6 +74,8 @@ class WorkspaceController extends Controller
             'invoices' => $billing->invoices($user),
             'subscribed' => $user->subscribed('default'),
             'billableSites' => $livePlan->billableSiteCount($user),
+            'plans' => $plans->tiers(),
+            'recommendedPlan' => $plans->recommendedFor($livePlan->billableSiteCount($user)),
             'deals' => $deals->summaryFor($user),
             'portalAvailable' => filled(config('cashier.secret')),
         ]);

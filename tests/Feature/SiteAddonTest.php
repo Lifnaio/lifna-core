@@ -131,7 +131,7 @@ test('unknown add-on types are rejected', function (): void {
         ->assertNotFound();
 });
 
-test('visitor warning banner offers a one-click visitor add-on', function (): void {
+test('visitor warning banner links to usage and no longer sells a visitor add-on', function (): void {
     $owner = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($owner)->create();
     UsageRecord::create([
@@ -150,6 +150,7 @@ test('visitor warning banner offers a one-click visitor add-on', function (): vo
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('This site is approaching its usage limits.')
-        ->assertSee('Add 10,000 visitors')
-        ->assertSee(route('sites.addon-blocks.add', [$site->slug, 'visitors']), false);
+        ->assertSee(route('sites.usage', $site->slug), false)
+        ->assertDontSee('Add 10,000 visitors')
+        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'visitors']), false);
 });
