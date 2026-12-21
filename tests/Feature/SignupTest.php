@@ -15,8 +15,8 @@ beforeEach(function (): void {
 test('login remains accessible', function (): void {
     $this->get(route('login'))
         ->assertOk()
-        ->assertSee('Sign in to Lifna')
-        ->assertSee('Register interest');
+        ->assertSee('Sign in to Lifna Cloud')
+        ->assertSee('register interest');
 });
 
 test('public register route shows github signup', function (): void {
@@ -25,7 +25,7 @@ test('public register route shows github signup', function (): void {
 
     $this->get(route('register'))
         ->assertOk()
-        ->assertSee('Create your Lifna account')
+        ->assertSee('Create your account')
         ->assertSee('Continue with GitHub');
 });
 
@@ -307,4 +307,14 @@ test('non-admin cannot view interest registrations', function (): void {
     $this->actingAs($user)
         ->get(route('admin.interest'))
         ->assertForbidden();
+});
+
+test('GitHub sign-in from the sign-in page returns to the sites list', function (): void {
+    config()->set('lifna.github.client_id', 'client-id');
+    config()->set('lifna.github.client_secret', 'client-secret');
+    config()->set('lifna.github.redirect_url', 'https://lifna.ddev.site/github/callback');
+
+    $this->get(route('github.connect', ['return_to' => 'sites.index']))->assertRedirect();
+
+    expect(session('github_oauth_return_to'))->toBe('sites.index');
 });

@@ -18,7 +18,7 @@
 
 <h2>Invite people</h2>
 <ol>
-    <li>Open <strong>Team settings and members</strong> from the switcher.</li>
+    <li>Open <strong>Members</strong> in the team sidebar to invite people, or <strong>Team settings</strong> to rename, leave or delete the team.</li>
     <li>Under <strong>Invite people</strong>, enter their email address, choose a role and choose <strong>Send invite</strong>.</li>
     <li>They sign in to Lifna with that email address and choose <strong>Accept and join</strong>. Invitations last 7 days, and you can <strong>Resend</strong>
         or <strong>Cancel</strong> them.</li>

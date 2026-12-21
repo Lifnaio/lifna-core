@@ -5,7 +5,7 @@
     $steps = [
         ['Create an account', 'Sign up, or accept an invitation to a team that already uses Lifna. You set up two-factor sign-in with an authenticator app.'],
         ['Choose what to build', 'Start with Drupal CMS, Commerce Kickstart or plain Drupal, or import a Composer-based Drupal project from GitHub.'],
-        ['Choose the server', 'Pick a provider, region and size, or put the site on a server you already use with Lifna. One server can run several sites.'],
+        ['Choose the server', 'Pick a provider, region and size for Lifna to create, or connect a fresh Ubuntu server of your own. One server can run several sites.'],
         ['Check the cost', 'If Lifna is creating the server, you see its monthly cost before you order. We confirm the order, then create it.'],
         ['Create the site', 'Lifna builds the environment and shows each step as it runs. If a step fails, you see which one and its log.'],
         ['Open Drupal', 'A new site opens in the Drupal installer. An imported site deploys your code, ready for its database and files.'],
@@ -84,8 +84,8 @@
 
     <x-marketing.section :n="3" id="owning-the-server" title="Whose account is the server in?">
         <x-marketing.prose :paragraphs="[
-            'Today Lifna creates the server at Hetzner Cloud or DigitalOcean. It is in Lifna’s provider account, for your sites only, and you pay for it through Lifna with a management fee.',
-            'Two more options are in development: connecting a server you create yourself, and having Lifna create servers in your own provider account. With either, the provider bills you directly.',
+            'You can create the server yourself, at any provider, and connect it with one command. The account is yours, and the provider bills you.',
+            'Or Lifna can create it at Hetzner Cloud or DigitalOcean. That server is in Lifna’s provider account, for your sites only, and you pay for it through Lifna with a management fee. Having Lifna create servers in your own account is in development.',
         ]" :link="['Compare the provider options', route('marketing.providers')]" />
         <x-marketing.features :columns="3" :items="[
             [

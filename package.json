@@ -13,7 +13,7 @@
     "devDependencies": {
         "@eslint/js": "^10.0.1",
         "@iconify-json/lucide": "^1.2.168",
-        "@lifnaio/ui": "https://codeload.github.com/Lifnaio/lifna-ui/tar.gz/refs/tags/v0.2.0",
+        "@lifnaio/ui": "https://codeload.github.com/Lifnaio/lifna-ui/tar.gz/b175a5b74f31a73d38cd47fbc2dc9d1bb273147a",
         "@tailwindcss/forms": "^0.5.7",
         "@tailwindcss/typography": "^0.5.10",
         "autoprefixer": "^10.4.19",

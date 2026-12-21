@@ -126,3 +126,12 @@ test('creating a new environment places it on the chosen pod; an existing one st
     expect($existing->fresh()->server_id)->toBeNull()
         ->and($runner->operations)->toHaveCount(1);
 });
+
+test('a pooled server handed to the owner of the sites on it keeps taking their new environments, and nobody else\'s', function (): void {
+    $env = placeableEnvironment('preview');
+    $adopted = placementPod(['pool' => 'shared', 'user_id' => $env->site->user_id]);
+    $placement = app(PodPlacementService::class);
+
+    expect($placement->choose($env)?->id)->toBe($adopted->id)
+        ->and($placement->choose(placeableEnvironment('preview')))->toBeNull();
+});

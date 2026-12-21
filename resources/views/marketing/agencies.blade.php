@@ -17,7 +17,7 @@
     $faq = [
         [
             'Who pays the cloud provider?',
-            'Today you pay for servers through Lifna. Connecting a server from an agency’s or a client’s own account is in development. With that, whoever holds the account pays the provider.',
+            'Whoever holds the account. You or the client can create the server and connect it to Lifna, and the provider bills that account. If Lifna creates the server, you pay for it through Lifna.',
         ],
         ['Can clients sign in?', 'Yes. Invite them as viewers. A viewer sees every site in the team, so put that client’s sites in a team of their own first.'],
         [

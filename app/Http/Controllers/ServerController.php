@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\Environment;
 use App\Models\Server;
+use App\Models\ServerUsageSample;
+use App\Models\Site;
 use App\Models\User;
 use App\Services\Billing\FeeTerms;
 use App\Services\Billing\ServerFeeCalculator;
+use App\Services\Demo\DemoMode;
+use App\Services\Demo\DemoSeeder;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
+use App\Services\PodEnrolmentService;
 use App\Services\ServerUsageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,9 +30,35 @@ class ServerController extends Controller
     public function index(Request $request): View
     {
         $user = $this->user($request);
+        $servers = Server::ownedBy($user)->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get();
+        $serverIds = $servers->pluck('id');
+
+        $siteCounts = Environment::query()
+            ->whereIn('server_id', $serverIds)
+            ->where('type', '!=', 'update')
+            ->selectRaw('server_id, count(distinct site_id) as sites')
+            ->groupBy('server_id')
+            ->pluck('sites', 'server_id');
+
+        $latestCpu = ServerUsageSample::query()
+            ->whereIn('server_id', $serverIds)
+            ->where('recorded_at', '>=', now()->subHour())
+            ->orderBy('recorded_at')
+            ->get()
+            ->keyBy('server_id')
+            ->map(fn (ServerUsageSample $sample): int => $sample->cpu_percent);
+
+        $agencyId = $user->ownedAgency?->id;
+        $sharedSites = Site::query()
+            ->where(fn ($q) => $q->where('user_id', $user->id)->when($agencyId !== null, fn ($inner) => $inner->orWhere('agency_id', $agencyId)))
+            ->where('hosting', '!=', 'dedicated')
+            ->count();
 
         return view('servers.index', [
-            'servers' => Server::ownedBy($user)->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get(),
+            'servers' => $servers,
+            'siteCounts' => $siteCounts,
+            'latestCpu' => $latestCpu,
+            'sharedSites' => $sharedSites,
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
         ]);
     }
@@ -79,6 +111,18 @@ class ServerController extends Controller
             return back()->withErrors(['owner' => 'Only an agency owner can add a server for the agency.']);
         }
 
+        if (DemoMode::enabled()) {
+            // No enrolment token in a demo: a real machine must never join it. The agent's arrival is simulated.
+            $server = app(PodEnrolmentService::class)->register($data['name'], $data['pool'] ?? 'shared', $agencyId);
+            $server->forceFill([
+                'user_id' => $agencyId === null ? $user->id : null, 'status' => 'active', 'pod_version' => 'demo', 'last_heartbeat_at' => now(),
+                'public_ipv4' => '203.0.113.' . random_int(30, 250), 'capabilities' => DemoSeeder::CAPABILITIES,
+                'capacity' => ['cpu_cores' => 2, 'memory_bytes' => 4 * 1024 ** 3, 'memory_used_bytes' => 1024 ** 3, 'disk_bytes' => 80 * 1024 ** 3, 'disk_used_bytes' => 9 * 1024 ** 3],
+            ])->save();
+
+            return $redirect->with('success', "Added {$server->name}. In this demo it connects straight away; on a real install you run a one-line command on the server first.");
+        }
+
         try {
             $connected = $hosts->connect($data['name'], $data['pool'] ?? 'shared', $agencyId, $agencyId === null ? $user->id : null);
         } catch (ServerProviderException $e) {
@@ -88,6 +132,36 @@ class ServerController extends Controller
         return $redirect
             ->with('success', "Added {$connected['server']->name}. Run the command below as root on the server within " . config()->integer('lifna.pod.enrolment_token_ttl_minutes') . ' minutes.')
             ->with('install_command', $connected['command']);
+    }
+
+    /** One server: how it is doing, how full it is, then the sites and environments it runs. */
+    public function show(Request $request, Server $server, ServerUsageService $usage): View
+    {
+        abort_unless($server->isOwnedBy($this->user($request)) && ! $server->isRevoked(), 404);
+
+        $environments = Environment::query()
+            ->where('server_id', $server->id)
+            ->where('type', '!=', 'update')
+            ->with('site')
+            ->orderBy('name')
+            ->get();
+
+        $siteNames = Site::query()->whereIn('id', $environments->pluck('site_id')->unique())->pluck('name', 'id');
+
+        return view('servers.show', [
+            'server' => $server,
+            'sites' => $environments->groupBy('site_id')->sortBy(function ($group, int|string $siteId) use ($siteNames): string {
+                $name = $siteNames->get($siteId);
+
+                return is_string($name) ? $name : '';
+            }),
+            'meters' => array_filter([
+                'Memory' => $server->usagePercent('memory'),
+                'Disk' => $server->usagePercent('disk'),
+            ], fn (?int $percent): bool => $percent !== null),
+            'usage' => $usage->summary($server),
+            'pressure' => $usage->pressure($server),
+        ]);
     }
 
     public function size(Request $request, Server $server, ServerResizeService $resizes, ServerUsageService $usage, ServerFeeCalculator $fees): View

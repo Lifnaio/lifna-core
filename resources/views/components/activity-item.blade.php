@@ -2,18 +2,18 @@
 @php
     $tone = $action->tone;
     $border = match ($tone) {
-        'success' => 'border-l-emerald-500',
-        'failed' => 'border-l-red-500',
-        'running' => 'border-l-purple-600',
-        'warning' => 'border-l-amber-500',
-        default => 'border-l-slate-200',
+        'success' => 'border-l-success',
+        'failed' => 'border-l-danger',
+        'running' => 'border-l-accent',
+        'warning' => 'border-l-warning',
+        default => 'border-l-line',
     };
     $bg = match ($tone) {
-        'failed' => 'bg-red-50/60',
-        'running' => 'bg-purple-50/40',
-        default => 'bg-white',
+        'failed' => 'bg-danger-soft/60',
+        'running' => 'bg-accent-soft/40',
+        default => 'bg-surface',
     };
-    $titleCls = $tone === 'failed' ? 'text-red-900' : 'text-slate-900';
+    $titleCls = $tone === 'failed' ? 'text-danger-fg' : 'text-fg';
     $stepText = $tone === 'running' && $action->message ? $action->message : null;
     $bodyText = !$stepText && $action->message && $action->message !== $action->activity_title ? $action->message : null;
     $metadata = $action->metadata ?? [];
@@ -46,21 +46,20 @@
             @endif
         </div>
         @if ($stepText)
-            <p class="text-xs text-purple-800 mt-1 font-medium flex items-center gap-1">
+            <p class="text-xs text-accent-fg mt-1 font-medium flex items-center gap-1">
                 <iconify-icon icon="lucide:chevron-right" class="text-xs"></iconify-icon>
                 {{ $stepText }}
             </p>
         @elseif($bodyText)
-            <p class="text-xs text-slate-600 mt-0.5 line-clamp-2">{{ $bodyText }}</p>
+            <p class="text-xs text-fg-muted mt-0.5 line-clamp-2">{{ $bodyText }}</p>
         @endif
         {{-- Progress bar deliberately omitted: live progress is shown in the
              prominent live-action-strip at the top of the page. Re-rendering
              a per-row bar here would either duplicate or, without per-row
              AJAX polling, drift out of sync. --}}
-        <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+        <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fg-muted">
             @if ($commitHash && $commitUrl)
-                <a href="{{ $commitUrl }}" target="_blank" rel="noopener"
-                    class="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900">
+                <a href="{{ $commitUrl }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-medium text-fg-muted hover:text-fg">
                     <iconify-icon icon="lucide:github" class="text-xs"></iconify-icon>{{ substr($commitHash, 0, 7) }}
                 </a>
             @endif
@@ -80,14 +79,14 @@
     </div>
     <div class="flex items-center gap-1 flex-shrink-0">
         <a href="{{ route('actions.show', [$action->site->slug, $action->id]) }}"
-            class="text-xs font-medium {{ $tone === 'failed' ? 'text-red-700 hover:text-red-800 border border-red-200 hover:border-red-300 px-2.5 py-1 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500/30' : 'text-slate-600 hover:text-slate-900 px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded-md' }}">
+            class="text-xs font-medium {{ $tone === 'failed' ? 'text-danger-fg hover:text-danger-fg border border-danger-line hover:border-danger-line px-2.5 py-1 rounded-md focus:outline-none focus:ring-2 focus:ring-danger/30' : 'text-fg-muted hover:text-fg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-accent/30 rounded-md' }}">
             View logs
         </a>
         @if ($tone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true))
             <form method="POST" action="{{ route('actions.retry', [$action->site->slug, $action->id]) }}">
                 @csrf
                 <button type="submit"
-                    class="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:text-purple-900 px-2.5 py-1 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+                    class="inline-flex items-center gap-1 text-xs font-medium text-accent-fg hover:text-accent-fg px-2.5 py-1 rounded-md focus:outline-none focus:ring-2 focus:ring-accent/30">
                     <iconify-icon icon="lucide:rotate-cw" class="text-xs"></iconify-icon> Retry
                 </button>
             </form>

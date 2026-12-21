@@ -1068,7 +1068,7 @@ test('long activity messages are truncated with expandable details and a run lin
     $feed = substr((string) $html, strpos((string) $html, 'data-pilot-event="task_state_changed"'));
 
     expect(substr_count($feed, 'END-OF-OUTPUT'))->toBe(1)
-        ->and($feed)->toContain('<pre')
+        ->and($feed)->toContain('data-lifna-log')
         ->and($feed)->toContain(route('security-updates.show', [$site->slug, $task->id]));
 });
 

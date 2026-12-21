@@ -7,6 +7,9 @@ use App\Models\Site;
 
 class EnvVariableBulkEditor
 {
+    /** What the editor shows instead of a saved value; a line left like this keeps the value it has. */
+    public const string MASK = '••••••••';
+
     public function __construct(
         private readonly EnvFileParser $parser,
         private readonly EnvVariableOverview $overview,
@@ -41,6 +44,14 @@ class EnvVariableBulkEditor
         ];
 
         foreach ($parsed['vars'] as $key => $value) {
+            if ($value === self::MASK) {
+                if (! array_key_exists($key, $current)) {
+                    $plan['errors'][] = ['line' => $this->lineOf($text, $key), 'message' => "{$key} has no saved value yet, so type its value."];
+
+                    continue;
+                }
+                $value = $current[$key];
+            }
             $bucket = match (true) {
                 ! array_key_exists($key, $current) => 'added',
                 $current[$key] !== $value => 'changed',
@@ -61,6 +72,27 @@ class EnvVariableBulkEditor
         }
 
         return $plan;
+    }
+
+    /**
+     * The editor's starting text: every saved key with its value hidden.
+     *
+     * @param  array<string, string>  $vars
+     */
+    public function maskedText(array $vars): string
+    {
+        return implode("\n", array_map(fn (string $key): string => $key . '=' . self::MASK, array_keys($vars)));
+    }
+
+    private function lineOf(string $text, string $key): int
+    {
+        foreach (preg_split('/\R/', $text) ?: [] as $i => $line) {
+            if (preg_match('/^\s*(export\s+)?' . preg_quote($key, '/') . '\s*=/', $line) === 1) {
+                return $i + 1;
+            }
+        }
+
+        return 0;
     }
 
     /** @param  array{added: list<mixed>, changed: list<mixed>, removed: list<mixed>}  $plan */
@@ -92,7 +124,7 @@ class EnvVariableBulkEditor
         $from = array_fill_keys(array_keys($site->getEnvVarsDecrypted()), 'project');
         foreach ($env->inheritableAncestors() as $ancestor) {
             foreach (array_keys($ancestor->getEnvVarsDecrypted()) as $key) {
-                $from[$key] = $ancestor->name;
+                $from[$key] = $ancestor->label();
             }
         }
 

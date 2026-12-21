@@ -24,7 +24,7 @@ test('resolvedEnvVars merges site → ancestors → self with later layers winni
 
     $preview = Environment::factory()->create([
         'site_id' => $site->id,
-        'type' => 'preview',
+        'type' => 'development',
         'slug' => 'feature',
         'source_environment_id' => $main->id,
     ]);
@@ -38,6 +38,33 @@ test('resolvedEnvVars merges site → ancestors → self with later layers winni
         'MAIN_ONLY' => 'from-main',           // inherited from parent env
         'SITE_ONLY' => 'from-site',           // inherited from site
     ]);
+});
+
+test('a preview gets only site-wide and its own variables until its source shares with previews', function (): void {
+    $site = Site::factory()->create();
+    $site->env_vars = ['SITE_ONLY' => 'from-site'];
+    $site->save();
+
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main']);
+    $main->env_vars = ['STRIPE_SECRET_KEY' => 'sk_live_x'];
+    $main->save();
+
+    $preview = Environment::factory()->create([
+        'site_id' => $site->id,
+        'type' => 'preview',
+        'slug' => 'pr-1',
+        'source_environment_id' => $main->id,
+    ]);
+    $preview->env_vars = ['OWN' => 'yes'];
+    $preview->save();
+
+    expect($main->fresh()->share_env_vars_with_previews)->toBeFalse()
+        ->and($preview->fresh()->load('site', 'source')->resolvedEnvVars())->toBe(['SITE_ONLY' => 'from-site', 'OWN' => 'yes']);
+
+    $main->update(['share_env_vars_with_previews' => true]);
+
+    expect($preview->fresh()->load('site', 'source')->resolvedEnvVars())
+        ->toMatchArray(['SITE_ONLY' => 'from-site', 'STRIPE_SECRET_KEY' => 'sk_live_x', 'OWN' => 'yes']);
 });
 
 test('resolvedEnvVarsWithSource tags each key with its origin layer', function (): void {

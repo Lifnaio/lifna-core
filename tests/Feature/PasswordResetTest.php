@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Notification;
 test('login form shows a reset password link', function (): void {
     $this->get(route('login'))
         ->assertOk()
-        ->assertSee('Reset password')
+        ->assertSee('Forgotten it?')
         ->assertSee(route('password.request'), false);
 });
 

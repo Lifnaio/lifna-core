@@ -99,7 +99,7 @@ test('provider options that do not exist yet are labelled', function (): void {
     $offer = app(MarketingOffer::class);
 
     expect($offer->status('lifna_created_server'))->toBe('available')
-        ->and($offer->status('own_server'))->toBe('development')
+        ->and($offer->status('own_server'))->toBe('available')
         ->and($offer->status('own_provider_account'))->toBe('development')
         ->and($offer->status('aws'))->toBe('planned')
         ->and($offer->status('google_cloud'))->toBe('planned')

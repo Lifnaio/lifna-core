@@ -34,7 +34,7 @@
         ],
         [
             'Where should I start if I just want to own the server?',
-            'That is what connecting your own server to Lifna Cloud will do, and it is in development. Until then, Lifna can create a server that runs only your sites.',
+            'Create the server with your provider and connect it to Lifna Cloud. You own the server without running the software that manages it.',
         ],
     ];
 @endphp
@@ -42,7 +42,7 @@
     title="Self-Hosted Drupal: Manage Your Own Servers | Lifna Cloud"
     description="The regular jobs that come with hosting Drupal yourself, which ones Lifna can take on, and how far along running the Lifna platform on your own servers is.">
     <x-marketing.hero eyebrow="Self-hosted Drupal management" title="Host Drupal yourself, and hand over the chores."
-        lead="Installing Drupal on a server takes an afternoon. Looking after it goes on for years. We are building two ways to share that work: connect your own server to Lifna Cloud, or run Lifna itself on your own infrastructure.">
+        lead="Installing Drupal on a server takes an afternoon. Looking after it goes on for years. Connect your own server to Lifna Cloud and hand over the routine work or, in time, run Lifna itself on your own infrastructure.">
         <x-slot:actions>
             <x-lifna::button size="lg" href="#jobs">See the jobs</x-lifna::button>
             <x-lifna::button size="lg" variant="secondary" href="https://lifna.io/open-source/">Read about the code</x-lifna::button>

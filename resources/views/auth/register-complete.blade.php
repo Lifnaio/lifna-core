@@ -1,58 +1,49 @@
-<x-guest-layout title="Set up your account" subtitle="Last step to create your Lifna account">
+<x-guest-layout title="Choose a password" subtitle="Last step. Then you can create your first site.">
     <form method="POST" action="{{ $action }}" class="space-y-4">
-        @csrf
         <div>
-            <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email address</label>
-            <input id="email" type="email" value="{{ $email }}" disabled
-                class="block w-full rounded-lg border-slate-200 bg-slate-50 text-slate-500 shadow-sm text-sm">
+            <x-lifna::label for="email">Email address</x-lifna::label>
+            <x-lifna::input id="email" type="email" :value="$email" disabled />
         </div>
 
         <div>
-            <label for="name" class="block text-sm font-medium text-slate-700 mb-1">Your name</label>
-            <input id="name" name="name" type="text" autocomplete="name" required value="{{ old('name', $name) }}"
-                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+            <x-lifna::label for="name">Your name</x-lifna::label>
+            <x-lifna::input id="name" name="name" autocomplete="name" required :value="old('name', $name)" :invalid="$errors->has('name')" />
         </div>
 
         <fieldset data-account-for>
-            <legend class="block text-sm font-medium text-slate-700 mb-2">Who is this account for?</legend>
+            <legend class="mb-1.5 text-sm font-medium text-fg">Who is this account for?</legend>
             <div class="grid grid-cols-2 gap-2">
-                <label
-                    class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm has-[:checked]:border-purple-700 has-[:checked]:bg-purple-50">
+                <label class="flex cursor-pointer items-start gap-2.5 rounded-control border border-line p-3 has-[:checked]:border-fg">
                     <input type="radio" name="account_for" value="individual" @checked(old('account_for', 'individual') === 'individual')
-                        class="mt-0.5 border-slate-300 text-purple-700 focus:ring-purple-700">
-                    <span><span class="block font-semibold text-slate-900">Just me</span><span class="text-xs text-slate-500">An individual
-                            account</span></span>
+                        class="mt-0.5 h-4 w-4 flex-shrink-0 border-line-control bg-surface text-accent focus:ring-2 focus:ring-accent/25 focus:ring-offset-0">
+                    <span><span class="block font-medium text-fg">Just me</span><span class="text-xs text-fg-muted">An individual account</span></span>
                 </label>
-                <label
-                    class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm has-[:checked]:border-purple-700 has-[:checked]:bg-purple-50">
+                <label class="flex cursor-pointer items-start gap-2.5 rounded-control border border-line p-3 has-[:checked]:border-fg">
                     <input type="radio" name="account_for" value="business" @checked(old('account_for') === 'business')
-                        class="mt-0.5 border-slate-300 text-purple-700 focus:ring-purple-700">
-                    <span><span class="block font-semibold text-slate-900">A business</span><span class="text-xs text-slate-500">Sites shared with a
-                            team</span></span>
+                        class="mt-0.5 h-4 w-4 flex-shrink-0 border-line-control bg-surface text-accent focus:ring-2 focus:ring-accent/25 focus:ring-offset-0">
+                    <span><span class="block font-medium text-fg">A business</span><span class="text-xs text-fg-muted">Sites shared with a team</span></span>
                 </label>
             </div>
             <div data-business-fields class="mt-3 {{ old('account_for') === 'business' ? '' : 'hidden' }}">
-                <label for="business_name" class="block text-sm font-medium text-slate-700 mb-1">Business or team name</label>
-                <input id="business_name" name="business_name" type="text" autocomplete="organization" value="{{ old('business_name') }}"
-                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                <p class="mt-1 text-xs text-slate-500">We'll create a team with this name. You can invite people once you're in.</p>
+                <x-lifna::label for="business_name">Business or team name</x-lifna::label>
+                <x-lifna::input id="business_name" name="business_name" autocomplete="organization" :value="old('business_name')"
+                    hint="We create a team with this name. You can invite people once you are in." />
             </div>
         </fieldset>
 
         <div>
-            <label for="password" class="block text-sm font-medium text-slate-700 mb-1">Password</label>
-            <input id="password" name="password" type="password" autocomplete="new-password" required
-                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+            <x-lifna::label for="password">Password</x-lifna::label>
+            <x-lifna::input id="password" name="password" type="password" autocomplete="new-password" required :invalid="$errors->has('password')" />
             <x-password-strength for="password" />
         </div>
 
         <div>
-            <label for="password_confirmation" class="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
-            <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required
-                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+            <x-lifna::label for="password_confirmation">Type it again</x-lifna::label>
+            <x-lifna::input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required />
         </div>
 
-        <x-button variant="primary" class="w-full justify-center" iconRight="lucide:arrow-right">Create account</x-button>
+        <x-lifna::button class="w-full">Create account</x-lifna::button>
+        @csrf
     </form>
 
     <script>

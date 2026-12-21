@@ -7,8 +7,13 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\BackupService;
+use App\Services\BackupStorageProvider;
+use App\Services\Demo\DemoMode;
+use App\Services\LocalDocker;
 use App\Services\PodBackupService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class BackupController extends Controller
 {
@@ -17,10 +22,57 @@ class BackupController extends Controller
     public function index(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
-        $backups = $env->backups()->with(['createdBy'])->paginate(20);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
-        return view('backups.index', ['site' => $site, 'env' => $env, 'backups' => $backups]);
+        return redirect()->route('sites.backups', [$site->slug, 'env' => $env->slug]);
+    }
+
+    /** Backups as a section of the site: one page, with the environment chosen on it. Production is the default. */
+    public function site(Request $request, string $slug): View
+    {
+        $site = $this->getSiteForUser($slug);
+        $environments = $site->selectableEnvironments();
+        $env = $environments->firstWhere('slug', $request->query('env')) ?? $environments->first();
+
+        if (! $env instanceof Environment) {
+            return view('backups.site', ['site' => $site, 'environments' => $environments, 'env' => null, 'backups' => null, 'summary' => null]);
+        }
+
+        $restorePoints = $env->backups()->where('status', 'complete');
+        $last = (clone $restorePoints)->first();
+
+        return view('backups.site', [
+            'site' => $site,
+            'environments' => $environments,
+            'env' => $env,
+            'backups' => $env->backups()->with(['createdBy'])->paginate(20)->withQueryString(),
+            'summary' => [
+                'last' => $last,
+                'count' => (clone $restorePoints)->count(),
+                'oldest' => (clone $restorePoints)->reorder()->oldest()->first(),
+                'latest' => $env->backups()->reorder()->latest('created_at')->first(),
+                'next' => $this->nextNightlyBackup($env),
+                'timezone' => (string) config('app.timezone'),
+                'storage' => app(BackupStorageProvider::class)->describe(),
+                'retention' => (array) config('lifna.backup.retention'),
+            ],
+        ]);
+    }
+
+    /**
+     * The nightly run (routes/console.php, 02:00 app time) only covers production, and only
+     * runs where there is something to back up: local Docker or Pods. Demo mode simulates it.
+     */
+    private function nextNightlyBackup(Environment $env): ?Carbon
+    {
+        $scheduled = LocalDocker::enabled() || (bool) config('lifna.pod.enabled') || DemoMode::enabled();
+        if (! $env->isProduction() || ! $scheduled || app(PodBackupService::class)->blockerFor($env) !== null) {
+            return null;
+        }
+
+        $tonight = now()->setTime(2, 0);
+
+        return now()->lt($tonight) ? $tonight : $tonight->addDay();
     }
 
     public function store(Request $request, string $slug, string $envSlug)

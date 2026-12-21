@@ -157,7 +157,7 @@
     ]">
     <x-marketing.hero eyebrow="Drupal hosting on your terms" title="Drupal on your own cloud server, without the server work."
         lead="Choose a server and put your Drupal sites on it. Lifna deploys them from Git, backs them up and prepares their security updates. You decide what goes live."
-        note="Today Lifna creates the server for you at Hetzner or DigitalOcean. Connecting one you create yourself is in development.">
+        note="Connect a server you create yourself, or let Lifna create one at Hetzner or DigitalOcean.">
         <x-slot:actions>
             <x-lifna::button size="lg" :href="route('register')">Create an account</x-lifna::button>
             <x-lifna::button size="lg" variant="secondary" :href="route('marketing.how-it-works')">See how it works</x-lifna::button>
@@ -195,7 +195,7 @@
     </x-marketing.section>
 
     <x-marketing.section :n="2" id="hosting" title="Where your sites run" alt
-        intro="Lifna is moving towards servers that you hold directly. This is how far each option has got.">
+        intro="Two ways work today. The others are labelled with how far they have got.">
         <x-marketing.table :cols="['Option', 'What it means', 'Status']" :rows="$running" />
         <x-marketing.prose :paragraphs="[]" :link="['Compare Hetzner and DigitalOcean', route('marketing.providers')]" />
     </x-marketing.section>

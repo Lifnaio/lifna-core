@@ -7,34 +7,46 @@
 @php
     $quotaGb = $storage['quota_mb'] / 1024;
     $includedGb = ($storage['included_mb'] ?? config('lifna.storage.included_mb')) / 1024;
-    $addonGb = ($storage['addon_mb'] ?? 0) / 1024;
 @endphp
-<div class="mb-3 grid grid-cols-2 gap-2 text-xs">
-    <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
-        <p class="text-slate-500">Total allowance</p>
-        <p class="mt-0.5 font-semibold text-slate-900">{{ number_format($quotaGb, 1) }} GB</p>
-    </div>
-    <div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
-        <p class="text-slate-500">Add-ons</p>
-        <p class="mt-0.5 font-semibold text-slate-900">{{ $storage['addon_blocks'] ?? $site->storage_addon_blocks }} × 10 GB</p>
-    </div>
-</div>
-<x-usage-meter label="Used" unit="MB" :used="$storage['used_mb']" :quota="$storage['quota_mb']" :segments="[
-    ['label' => 'Database', 'value' => $storage['db_mb'], 'tone' => 'primary'],
-    ['label' => 'Files', 'value' => $storage['files_mb'], 'tone' => 'secondary'],
-]" />
-@if ($storage['hard_block'])
-    <p class="text-xs text-red-600 mt-2">Over quota — deploys are blocked. Buy more storage to continue.</p>
-@elseif($storage['soft_warn'])
-    <p class="text-xs text-amber-700 mt-2">Approaching the storage limit.</p>
-@endif
-@if ($site->storage_addon_blocks > 0)
-    <p class="text-xs text-slate-500 mt-2">{{ number_format($includedGb, 1) }} GB included + {{ number_format($addonGb, 1) }} GB add-ons
-        ({{ '£' . number_format(($site->storage_addon_blocks * config('lifna.storage.block_price_pence')) / 100, 2) }}/mo).</p>
+@if ($site->isDedicated() || $site->runsOnOwnServer())
+    @php
+        $gb = fn(float $mb): string => $mb >= 1024 ? number_format($mb / 1024, 1) . ' GB' : number_format($mb, 0) . ' MB';
+    @endphp
+    <dl class="grid grid-cols-3 gap-3 text-sm" data-storage-own-server>
+        <div>
+            <dt class="text-xs text-fg-muted">Database</dt>
+            <dd class="font-mono text-fg">{{ $gb($storage['db_mb']) }}</dd>
+        </div>
+        <div>
+            <dt class="text-xs text-fg-muted">Files</dt>
+            <dd class="font-mono text-fg">{{ $gb($storage['files_mb']) }}</dd>
+        </div>
+        <div>
+            <dt class="text-xs text-fg-muted">Total</dt>
+            <dd class="font-mono text-fg">{{ $gb($storage['used_mb']) }}</dd>
+        </div>
+    </dl>
+    <p class="text-xs text-fg-muted mt-2">Stored on {{ $site->ownServer()?->name ?? 'your server' }}. Its disk is the limit, shown under Hosting.</p>
 @else
-    <p class="text-xs text-slate-500 mt-2">{{ number_format($includedGb, 1) }} GB included for database and files combined.</p>
+    <x-usage-meter label="Database and files" unit="GB" :used="$storage['used_mb'] / 1024" :quota="$storage['quota_mb'] / 1024" :segments="[
+        ['label' => 'Database', 'value' => $storage['db_mb'] / 1024, 'tone' => 'primary'],
+        ['label' => 'Files', 'value' => $storage['files_mb'] / 1024, 'tone' => 'secondary'],
+    ]" />
+    @if ($storage['hard_block'])
+        <p class="text-xs text-danger-fg mt-2">Over the storage allowance, so deploys are paused. Free up space, or contact support.</p>
+    @elseif($storage['soft_warn'])
+        <p class="text-xs text-warning-fg mt-2">Approaching the storage limit.</p>
+    @endif
+    @if ($site->storage_addon_blocks > 0)
+        <p class="text-xs text-fg-muted mt-2">Total allowance {{ number_format($quotaGb, 1) }} GB: {{ number_format($includedGb, 1) }} GB included +
+            {{ $storage['addon_blocks'] ?? $site->storage_addon_blocks }} × 10 GB add-ons
+            ({{ '£' . number_format(($site->storage_addon_blocks * config('lifna.storage.block_price_pence')) / 100, 2) }}/mo).</p>
+    @else
+        <p class="text-xs text-fg-muted mt-2">{{ number_format($includedGb, 1) }} GB included for database and files combined.</p>
+    @endif
+
 @endif
 
 @if ($storage['recorded_at'])
-    <p class="text-xs text-slate-400 mt-2">Measured {{ $storage['recorded_at']->diffForHumans() }}.</p>
+    <p class="text-xs text-fg-subtle mt-2">Measured {{ $storage['recorded_at']->diffForHumans() }}.</p>
 @endif

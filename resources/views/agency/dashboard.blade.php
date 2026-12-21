@@ -11,7 +11,7 @@
         ];
     @endphp
 
-    <x-page-header :title="$agency->name" subtitle="Agency dashboard." icon="lucide:building-2">
+    <x-page-header :title="$agency->name" subtitle="Agency dashboard.">
         <x-slot:actions>
             <x-button :href="route('sites.create')" icon="lucide:plus">New client site</x-button>
         </x-slot:actions>
@@ -22,7 +22,7 @@
             subtitle="Share this with the team member through a trusted channel. It is only shown once.">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <p class="text-sm font-medium text-slate-900">{{ session('temporary_password_email') }}</p>
+                    <p class="text-sm font-medium text-fg">{{ session('temporary_password_email') }}</p>
                     <code class="mt-2 inline-flex rounded-lg bg-slate-950 px-3 py-2 text-sm font-semibold text-white">{{ session('temporary_password') }}</code>
                 </div>
                 <x-badge tone="warning" icon="lucide:key-round">One-time display</x-badge>
@@ -32,23 +32,23 @@
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-5">
         @foreach ($statCards as [$label, $value, $icon])
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon>
-                <p class="text-2xl font-bold text-slate-900 mt-3">{{ $value }}</p>
-                <p class="text-xs text-slate-500 mt-0.5">{{ $label }}</p>
+            <div class="bg-surface rounded-2xl border border-line shadow-sm p-5">
+                <iconify-icon icon="{{ $icon }}" class="text-accent-fg text-xl"></iconify-icon>
+                <p class="text-2xl font-bold text-fg mt-3">{{ $value }}</p>
+                <p class="text-xs text-fg-muted mt-0.5">{{ $label }}</p>
             </div>
         @endforeach
     </div>
 
     @if ($agency->discount_status === 'none' && $agency->isEligibleForDiscount())
-        <x-card padding="px-6 py-5" class="mb-5 bg-purple-50 border-purple-200">
+        <x-card padding="px-6 py-5" class="mb-5 bg-accent-soft border-accent-line">
             <div class="flex items-start gap-3">
-                <div class="w-10 h-10 rounded-full bg-purple-700 flex items-center justify-center flex-shrink-0">
+                <div class="w-10 h-10 rounded-full bg-accent-solid flex items-center justify-center flex-shrink-0">
                     <iconify-icon icon="lucide:percent" class="text-white text-xl"></iconify-icon>
                 </div>
                 <div class="flex-1">
-                    <p class="text-sm font-semibold text-slate-900">You're eligible for a 10% volume discount</p>
-                    <p class="text-sm text-slate-700 mt-0.5">You have {{ $stats['active_sites'] }} active paying sites. Apply now to reduce your base costs by
+                    <p class="text-sm font-semibold text-fg">You're eligible for a 10% volume discount</p>
+                    <p class="text-sm text-fg-muted mt-0.5">You have {{ $stats['active_sites'] }} active paying sites. Apply now to reduce your base costs by
                         10%.</p>
                 </div>
                 <form method="POST" action="{{ route('agency.discount.apply') }}">
@@ -60,14 +60,14 @@
     @elseif($agency->discount_status === 'approved')
         <x-card tone="success" padding="px-5 py-3" class="mb-5">
             <p class="text-sm flex items-center gap-2">
-                <iconify-icon icon="lucide:badge-check" class="text-emerald-600 text-lg"></iconify-icon>
-                Volume discount approved: <strong class="text-slate-900">{{ $agency->discount_percent }}% off</strong> your base costs.
+                <iconify-icon icon="lucide:badge-check" class="text-success-fg text-lg"></iconify-icon>
+                Volume discount approved: <strong class="text-fg">{{ $agency->discount_percent }}% off</strong> your base costs.
             </p>
         </x-card>
     @elseif($agency->discount_status === 'applied')
         <x-card tone="warning" padding="px-5 py-3" class="mb-5">
             <p class="text-sm flex items-center gap-2">
-                <iconify-icon icon="lucide:clock" class="text-amber-600 text-lg"></iconify-icon>
+                <iconify-icon icon="lucide:clock" class="text-warning-fg text-lg"></iconify-icon>
                 Your discount application is under review.
             </p>
         </x-card>
@@ -76,9 +76,9 @@
     <x-card title="AI client tasks" subtitle="Generate a task list for your client sites, or copy the prompt into GPT." class="mb-5">
         <div class="space-y-3">
             <textarea id="client-task-prompt" rows="11" readonly
-                class="block w-full resize-y rounded-lg border-slate-200 bg-slate-50 font-mono text-xs leading-5 text-slate-700 shadow-sm focus:border-purple-500 focus:ring-purple-500">{{ $clientTaskPrompt }}</textarea>
+                class="block w-full resize-y rounded-lg border-line bg-subtle font-mono text-xs leading-5 text-fg-muted shadow-sm focus:border-accent focus:ring-accent">{{ $clientTaskPrompt }}</textarea>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-xs text-slate-500">
+                <p class="text-xs text-fg-muted">
                     @if ($clientTaskAiConfigured)
                         Generated tasks are not saved. Review before sharing if site names or URLs are client-sensitive.
                     @else
@@ -95,16 +95,16 @@
                     </x-button>
                 </div>
             </div>
-            <div id="client-task-output" class="hidden rounded-lg border border-slate-200 bg-white">
-                <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-                    <p class="text-sm font-semibold text-slate-900">Generated client tasks</p>
+            <div id="client-task-output" class="hidden rounded-lg border border-line bg-surface">
+                <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                    <p class="text-sm font-semibold text-fg">Generated client tasks</p>
                     <x-button type="button" variant="ghost" size="sm" icon="lucide:copy" data-copy-target="client-task-result">
                         <span data-copy-label>Copy result</span>
                     </x-button>
                 </div>
-                <pre id="client-task-result" class="max-h-96 overflow-auto whitespace-pre-wrap px-4 py-3 text-sm leading-6 text-slate-700"></pre>
+                <pre id="client-task-result" class="max-h-96 overflow-auto whitespace-pre-wrap px-4 py-3 text-sm leading-6 text-fg-muted"></pre>
             </div>
-            <div id="client-task-error" class="hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"></div>
+            <div id="client-task-error" class="hidden rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-fg"></div>
         </div>
     </x-card>
 
@@ -114,14 +114,14 @@
                 <form method="POST" action="{{ route('agency.team.store') }}" class="mb-5 grid gap-3 sm:grid-cols-5">
                     @csrf
                     <div class="sm:col-span-2">
-                        <label for="team_name" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Name</label>
+                        <label for="team_name" class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Name</label>
                         <input id="team_name" name="name" type="text" value="{{ old('name') }}" required
-                            class="mt-1 w-full rounded-xl border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
+                            class="mt-1 w-full rounded-xl border-line text-sm shadow-sm focus:border-accent focus:ring-accent">
                     </div>
                     <div class="sm:col-span-2">
-                        <label for="team_email" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Email</label>
+                        <label for="team_email" class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Email</label>
                         <input id="team_email" name="email" type="email" value="{{ old('email') }}" required
-                            class="mt-1 w-full rounded-xl border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
+                            class="mt-1 w-full rounded-xl border-line text-sm shadow-sm focus:border-accent focus:ring-accent">
                     </div>
                     <div class="flex items-end">
                         <x-button size="sm" icon="lucide:user-plus" class="w-full">Add</x-button>
@@ -129,19 +129,19 @@
                 </form>
             @endif
 
-            <div class="divide-y divide-slate-100">
+            <div class="divide-y divide-line">
                 <div class="flex items-center justify-between gap-3 py-3">
                     <div class="min-w-0">
-                        <p class="text-sm font-semibold text-slate-900 truncate">{{ $agency->owner->name }}</p>
-                        <p class="text-xs text-slate-500 truncate">{{ $agency->owner->email }}</p>
+                        <p class="text-sm font-semibold text-fg truncate">{{ $agency->owner->name }}</p>
+                        <p class="text-xs text-fg-muted truncate">{{ $agency->owner->email }}</p>
                     </div>
                     <x-badge tone="purple" icon="lucide:crown">Owner</x-badge>
                 </div>
                 @foreach ($teamMemberships as $membership)
                     <div class="flex items-center justify-between gap-3 py-3">
                         <div class="min-w-0">
-                            <p class="text-sm font-semibold text-slate-900 truncate">{{ $membership->user->name }}</p>
-                            <p class="text-xs text-slate-500 truncate">{{ $membership->user->email }}</p>
+                            <p class="text-sm font-semibold text-fg truncate">{{ $membership->user->name }}</p>
+                            <p class="text-xs text-fg-muted truncate">{{ $membership->user->email }}</p>
                         </div>
                         <div class="flex flex-shrink-0 items-center gap-2">
                             <x-badge tone="info" icon="lucide:settings">Site manager</x-badge>
@@ -163,20 +163,20 @@
             @if ($agency->sites->isEmpty())
                 <x-empty-state icon="lucide:globe" title="No client sites yet" description="Create the first one and apply your markup." />
             @else
-                <div class="divide-y divide-slate-100">
+                <div class="divide-y divide-line">
                     @foreach ($agency->sites as $site)
-                        <a href="{{ route('sites.show', $site->slug) }}" class="flex items-center justify-between px-5 py-3 hover:bg-slate-50">
+                        <a href="{{ route('sites.show', $site->slug) }}" class="flex items-center justify-between px-5 py-3 hover:bg-subtle">
                             <div class="min-w-0 flex-1">
-                                <p class="text-sm font-semibold text-slate-900 truncate">{{ $site->name }}</p>
-                                <p class="text-xs text-slate-500 truncate font-mono">{{ $site->slug }}.{{ config('lifna.domain') }}</p>
+                                <p class="text-sm font-semibold text-fg truncate">{{ $site->name }}</p>
+                                <p class="text-xs text-fg-muted truncate font-mono">{{ $site->slug }}.{{ config('lifna.domain') }}</p>
                             </div>
                             @if ($site->agency_markup)
-                                <p class="text-xs text-slate-500 mr-3 hidden sm:block">
+                                <p class="text-xs text-fg-muted mr-3 hidden sm:block">
                                     Client £{{ number_format(($site->agency_markup['price_pence'] ?? 2500) / 100, 2) }} · Markup
                                     £{{ number_format(($site->agency_markup['markup_pence'] ?? 0) / 100, 2) }}
                                 </p>
                             @endif
-                            <iconify-icon icon="lucide:chevron-right" class="text-slate-400 flex-shrink-0"></iconify-icon>
+                            <iconify-icon icon="lucide:chevron-right" class="text-fg-subtle flex-shrink-0"></iconify-icon>
                         </a>
                     @endforeach
                 </div>
@@ -187,14 +187,14 @@
             @if ($agency->payoutLedger->isEmpty())
                 <x-empty-state icon="lucide:banknote" title="No ledger entries yet" />
             @else
-                <ul class="divide-y divide-slate-100">
+                <ul class="divide-y divide-line">
                     @foreach ($agency->payoutLedger->take(10) as $entry)
                         <li class="flex items-center justify-between px-5 py-3 text-sm">
                             <div class="min-w-0">
-                                <p class="text-slate-900 truncate">{{ $entry->description ?? ucfirst($entry->type) }}</p>
-                                <p class="text-xs text-slate-400">{{ $entry->period }} · {{ $entry->created_at->format('d M Y') }}</p>
+                                <p class="text-fg truncate">{{ $entry->description ?? ucfirst($entry->type) }}</p>
+                                <p class="text-xs text-fg-subtle">{{ $entry->period }} · {{ $entry->created_at->format('d M Y') }}</p>
                             </div>
-                            <span class="font-semibold {{ $entry->amount > 0 ? 'text-emerald-700' : 'text-red-600' }}">
+                            <span class="font-semibold {{ $entry->amount > 0 ? 'text-success-fg' : 'text-danger-fg' }}">
                                 {{ $entry->amount > 0 ? '+' : '' }}£{{ number_format(abs($entry->amount), 2) }}
                             </span>
                         </li>

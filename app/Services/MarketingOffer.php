@@ -16,8 +16,7 @@ class MarketingOffer
     private const array STATUS = [
         'lifna_created_server' => 'available',
         'own_provider_account' => 'development',
-        // The backend accepts one, but servers/create doesn't offer it to customers (allowConnect is never passed).
-        'own_server' => 'development',
+        'own_server' => 'available',
         'aws' => 'planned',
         'google_cloud' => 'planned',
         // Today a passing security update merges on GitHub by itself (PreparePilotSecurityUpdateJob::ready).

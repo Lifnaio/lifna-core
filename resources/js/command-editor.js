@@ -4,7 +4,7 @@ const escapeHtml = text => text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': 
 
 export function highlightLine(line) {
     if (line.trimStart().startsWith('#')) {
-        return `<span class="italic text-slate-500">${escapeHtml(line)}</span>`;
+        return `<span class="italic text-fg-muted">${escapeHtml(line)}</span>`;
     }
 
     let html = '';
@@ -51,8 +51,8 @@ function setUpEditor(root, onChange) {
         rows.innerHTML = lines
             .map((line, i) => {
                 const active = i === caretLine;
-                return `<div class="flex ${active ? 'bg-white/5' : ''}">`
-                    + `<span class="w-12 shrink-0 select-none pr-4 text-right ${active ? 'text-slate-200' : 'text-slate-500'}">${i + 1}</span>`
+                return `<div class="flex ${active ? 'bg-surface/5' : ''}">`
+                    + `<span class="w-12 shrink-0 select-none pr-4 text-right ${active ? 'text-slate-200' : 'text-fg-muted'}">${i + 1}</span>`
                     + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-all px-4">${highlightLine(line) || '&#8203;'}</span>`
                     + '</div>';
             })
@@ -62,10 +62,10 @@ function setUpEditor(root, onChange) {
         restore?.classList.toggle('hidden', isDefault || textarea.readOnly);
         if (badge) {
             badge.textContent = isDefault ? 'Lifna default' : 'Custom';
-            badge.classList.toggle('bg-slate-100', isDefault);
-            badge.classList.toggle('text-slate-700', isDefault);
-            badge.classList.toggle('bg-purple-100', !isDefault);
-            badge.classList.toggle('text-purple-800', !isDefault);
+            badge.classList.toggle('bg-subtle', isDefault);
+            badge.classList.toggle('text-fg-muted', isDefault);
+            badge.classList.toggle('bg-accent-soft', !isDefault);
+            badge.classList.toggle('text-accent-fg', !isDefault);
         }
     };
 
@@ -139,7 +139,18 @@ export function setUpCommandEditors(form) {
         const textarea = form.querySelector(`[data-command-panel="${type}"] textarea`);
         return textarea ? textarea.value.split('\n').filter(line => line.trim() !== '' && !line.trim().startsWith('#')).length : 0;
     };
+    const choices = [...new Set(Array.from(form.querySelectorAll('[data-command-choice]')).map(radio => radio.dataset.commandChoice))];
+    const inheritsNow = key => form.querySelector(`[data-command-choice="${key}"][value="1"]`)?.checked ?? false;
     const update = () => {
+        choices.forEach(key => {
+            const inheriting = inheritsNow(key);
+            form.querySelectorAll(`[data-command-inherited="${key}"]`).forEach(el => el.classList.toggle('hidden', !inheriting));
+            form.querySelector(`[data-command-own="${key}"]`)?.classList.toggle('hidden', inheriting);
+            form.querySelector(`[data-command-use-inherited="${key}"]`)?.classList.toggle('hidden', inheriting);
+            form.querySelectorAll(`[data-command-choice-badge="${key}"] [data-when]`).forEach(badge => {
+                badge.classList.toggle('hidden', (badge.dataset.when === 'inherit') !== inheriting);
+            });
+        });
         form.querySelectorAll('[data-command-inherit]').forEach(box => {
             form.querySelector(`[data-command-inherited="${box.dataset.commandInherit}"]`)?.classList.toggle('hidden', !box.checked);
             form.querySelector(`[data-command-own="${box.dataset.commandInherit}"]`)?.classList.toggle('hidden', box.checked);
@@ -155,7 +166,7 @@ export function setUpCommandEditors(form) {
         bar?.classList.toggle('hidden', dirty === 0);
         bar?.classList.toggle('flex', dirty > 0);
         if (count) {
-            count.textContent = `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}`;
+            count.textContent = bar || dirty > 0 ? `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}` : 'Saved commands apply from the next release.';
         }
     };
 
@@ -167,6 +178,23 @@ export function setUpCommandEditors(form) {
             dirty: () => box.checked !== initial,
             reset: () => {
                 box.checked = initial;
+            },
+        });
+    });
+    choices.forEach(key => {
+        const initial = inheritsNow(key);
+        form.querySelectorAll(`[data-command-choice="${key}"]`).forEach(radio => radio.addEventListener('change', update));
+        form.querySelector(`[data-command-use-inherited="${key}"]`)?.addEventListener('click', () => {
+            const radio = form.querySelector(`[data-command-choice="${key}"][value="1"]`);
+            radio.checked = true;
+            update();
+            radio.focus();
+        });
+        editors.push({
+            dirty: () => inheritsNow(key) !== initial,
+            reset: () => {
+                const radio = form.querySelector(`[data-command-choice="${key}"][value="${initial ? 1 : 0}"]`);
+                if (radio) radio.checked = true;
             },
         });
     });

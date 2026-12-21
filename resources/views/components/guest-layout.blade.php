@@ -1,6 +1,6 @@
-@props(['title' => '', 'subtitle' => null])
+@props(['title' => '', 'subtitle' => null, 'footer' => null])
 <!DOCTYPE html>
-<html data-theme="light" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
 
 <head>
     <meta charset="utf-8">
@@ -12,54 +12,55 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     @vite('resources/css/app.css')
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background: #F8FAFC;
-        }
-    </style>
+    <x-lifna::theme-script />
 </head>
 
-<body class="h-full">
-    <div class="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-        <div class="sm:mx-auto sm:w-full sm:max-w-md">
-            <a href="{{ route('welcome') }}" class="flex justify-center items-center gap-2 mb-6">
-                <x-application-logo markClass="w-11 h-11 rounded-lg" textClass="text-2xl font-semibold text-slate-950" />
-            </a>
-            <h2 class="text-center text-2xl font-bold tracking-tight text-slate-900">{{ $title }}</h2>
-            @if ($subtitle)
-                <p class="mt-2 text-center text-sm text-slate-600">{{ $subtitle }}</p>
-            @endif
-        </div>
+{{-- Signed-out pages: one narrow column, the product mark, the form in a card. --}}
 
-        <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-            <div class="bg-white py-8 px-6 shadow-sm shadow-slate-200/70 rounded-2xl border border-slate-200">
+<body class="h-full bg-canvas text-sm text-fg antialiased">
+    <main class="flex min-h-full flex-col items-center px-4 py-12 sm:py-20">
+        <a href="{{ route('welcome') }}"
+            class="mb-8 rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+            <x-lifna-brand::logo product="cloud" />
+        </a>
+        <div class="w-full max-w-sm">
+            <h1 class="text-center text-xl font-semibold tracking-tight text-fg">{{ $title }}</h1>
+            @if ($subtitle)
+                <p class="mt-1 text-center text-fg-muted">{{ $subtitle }}</p>
+            @endif
+
+            <div class="mt-6 rounded-card border border-line bg-surface p-5 shadow-surface sm:p-6">
                 @if ($errors->any())
-                    <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
-                        <ul class="list-disc list-inside space-y-1">
+                    <x-lifna::alert tone="danger" class="mb-4">
+                        <ul class="list-inside list-disc space-y-1">
                             @foreach ($errors->all() as $error)
                                 <li>{{ $error }}</li>
                             @endforeach
                         </ul>
-                    </div>
+                    </x-lifna::alert>
                 @endif
 
                 @if (session('success'))
-                    <div class="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-sm">
-                        {{ session('success') }}
-                    </div>
+                    <x-lifna::alert tone="success" class="mb-4">{{ session('success') }}</x-lifna::alert>
                 @endif
 
                 @if (session('error'))
-                    <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
-                        {{ session('error') }}
-                    </div>
+                    <x-lifna::alert tone="danger" class="mb-4">{{ session('error') }}</x-lifna::alert>
                 @endif
 
                 {{ $slot }}
             </div>
+
+            @if ($footer)
+                <p class="mt-6 text-center text-fg-muted">{{ $footer }}</p>
+            @endif
         </div>
-    </div>
+        <p class="mt-auto pt-12 text-xs text-fg-subtle">
+            <x-lifna::link :href="route('terms')" :subtle="true">Terms</x-lifna::link>
+            ·
+            <x-lifna::link :href="route('privacy')" :subtle="true">Privacy</x-lifna::link>
+        </p>
+    </main>
 </body>
 
 </html>

@@ -49,7 +49,7 @@ function fakeWorkspaceStripe(array $invoices = []): ArrayObject
     return $calls;
 }
 
-test('the sidebar workspace section links to members, usage and spend, billing, integrations and help', function (): void {
+test('the header and account menu link to members, usage and billing, integrations and help', function (): void {
     $user = User::factory()->create();
 
     $html = (string) $this->actingAs($user)->get(route('workspace.usage'))->assertOk()->getContent();
@@ -59,10 +59,10 @@ test('the sidebar workspace section links to members, usage and spend, billing, 
         ->toContain('href="' . route('workspace.members') . '"')
         ->toContain('href="' . route('workspace.usage') . '"')
         ->toContain('href="' . route('workspace.billing') . '"')
-        ->toContain('href="' . route('account.show') . '#integrations"')
-        ->toContain('<span class="truncate">Usage and spend</span>')
-        ->toContain('<span class="truncate">Help and support</span>');
-    expect(preg_match_all('/href="' . preg_quote(route('workspace.usage'), '/') . '"\s+aria-current="page"/', $html))->toBe(2);
+        ->toContain('href="' . route('account.show', ['tab' => 'connected']) . '"')
+        ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Usage and billing</span>')
+        ->toContain('Help and support');
+    expect(preg_match_all('/href="' . preg_quote(route('workspace.usage'), '/') . '"\s+data-nav-item\s+aria-current="page"/', $html))->toBe(1);
 });
 
 test('members in the personal space offers to create a team', function (): void {
@@ -102,6 +102,38 @@ test('usage and spend covers the selected team sites and adds up their monthly c
         ->assertSee('Acme shop')
         ->assertDontSee('Personal blog')
         ->assertSee('£40.00');
+});
+
+test('usage adds the monthly price of dedicated servers that run the workspace sites', function (): void {
+    $user = User::factory()->create();
+    $server = App\Models\Server::factory()->create(['name' => 'fernhill-01', 'slug' => 'fernhill-01', 'pool' => 'dedicated', 'user_id' => $user->id, 'monthly_price_pence' => 5900]);
+    App\Models\Server::factory()->create(['name' => 'idle-02', 'slug' => 'idle-02', 'pool' => 'dedicated', 'user_id' => $user->id, 'monthly_price_pence' => 9900]);
+    Site::factory()->for($user)->create(['name' => 'Fernhill Dental', 'slug' => 'fernhill-dental', 'billing_status' => 'server', 'hosting' => 'dedicated', 'server_id' => $server->id]);
+
+    $this->actingAs($user)
+        ->get(route('workspace.usage'))
+        ->assertOk()
+        ->assertSee('data-spend-server="fernhill-01"', false)
+        ->assertSee('fernhill-01, dedicated server')
+        ->assertSee('On fernhill-01')
+        ->assertSee('£59.00')
+        ->assertDontSee('idle-02');
+});
+
+test('usage and billing share one header with tabs and the Stripe portal button', function (): void {
+    config()->set('cashier.secret', 'sk_test_123');
+    fakeWorkspaceStripe();
+    $user = User::factory()->create();
+
+    foreach (['workspace.usage', 'workspace.billing'] as $route) {
+        $this->actingAs($user)->get(route($route))
+            ->assertOk()
+            ->assertSee('Usage and billing')
+            ->assertSee('This month')
+            ->assertSee('Invoices and payment')
+            ->assertSee('Manage billing in Stripe')
+            ->assertSee(route('workspace.billing.portal'), false);
+    }
 });
 
 test('spend rows price live, trial and exempt sites differently', function (): void {
@@ -237,7 +269,7 @@ test('the billing page lets its portal form redirect to Stripe', function (): vo
 });
 
 test('other pages keep form-action to Lifna only', function (): void {
-    $csp = $this->actingAs(User::factory()->create())->get(route('workspace.usage'))
+    $csp = $this->actingAs(User::factory()->create())->get(route('workspace.members'))
         ->headers->get('Content-Security-Policy');
 
     expect($csp)->toContain("form-action 'self'")->not->toContain('billing.stripe.com');
@@ -308,3 +340,12 @@ test('the billing portal tells the person when Stripe refuses', function (string
         'Stripe could not open the billing portal: Invalid email address.',
     ],
 ]);
+
+test('usage shows how many trial days a site has left', function (): void {
+    $user = User::factory()->create();
+    Site::factory()->for($user)->create(['name' => 'Trial site', 'slug' => 'trial-site', 'trial_ends_at' => now()->addDays(41)->subHour()]);
+
+    $this->actingAs($user)->get(route('workspace.usage'))
+        ->assertOk()
+        ->assertSee('Trial, 41 days left');
+});

@@ -167,7 +167,7 @@ test('customers pick a provider, region and size on the add a server page', func
         ->assertSee('Falkenstein')
         ->assertSeeInOrder(['CX33', 'CX43'])
         ->assertSee('"fsn1":3279', false)
-        ->assertDontSee('data-provider-option="manual"', false)
+        ->assertSee('data-provider-option="manual"', false)
         ->assertSee('name="return_to" value="sites.create"', false);
 });
 
@@ -287,4 +287,44 @@ test('lifna names a customer\'s server after their own, and ignores a typed name
         'name' => 'Big Box', 'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1',
     ])->assertRedirect(route('servers.index'));
     expect(Server::where('user_id', $this->user->id)->pluck('name')->sort()->values()->all())->toBe(['Server 1', 'server-2']);
+});
+
+test('the server form says who does what and shows AWS and Google Cloud as planned, not selectable', function (): void {
+    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()->getContent();
+
+    expect($html)->toContain('data-server-responsibilities')
+        ->toContain('Amazon Web Services')
+        ->toContain('Google Cloud')
+        ->toContain('Planned')
+        ->not->toContain('value="aws"')
+        ->not->toContain('value="gcp"');
+});
+
+test('provider choices carry the providers\' own marks from lifna-ui, with the name written beside them', function (): void {
+    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()->getContent();
+
+    expect($html)->toMatch('/data-provider-option="hetzner".*?data-brand-logo="hetzner"/s')
+        ->toMatch('/data-provider-option="digitalocean".*?data-brand-logo="digitalocean"/s')
+        ->toMatch('/data-provider-planned.*?data-brand-logo="aws"/s')
+        ->toContain('data-brand-logo="googlecloud"')
+        ->not->toContain('lucide:cloud-cog');
+});
+
+test('customers can choose to connect a server they already have', function (): void {
+    $this->actingAs($this->user)->get(route('servers.create'))->assertOk()
+        ->assertSee('data-provider-option="manual"', false)
+        ->assertSee('Your own server')
+        ->assertSee('How connecting works');
+});
+
+test('in a demo, connecting a server is simulated and never issues an enrolment token', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.pod.enabled' => true]);
+
+    $this->actingAs($this->user)->post(route('servers.store'), ['provider' => 'manual'])->assertRedirect(route('servers.index'))
+        ->assertSessionMissing('install_command');
+
+    $server = Server::where('user_id', $this->user->id)->latest('id')->firstOrFail();
+    expect($server->status)->toBe('active')
+        ->and($server->canHostNewSites())->toBeTrue()
+        ->and(App\Models\PodEnrolmentToken::count())->toBe(0);
 });

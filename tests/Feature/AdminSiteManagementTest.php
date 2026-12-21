@@ -56,7 +56,7 @@ test('admin sites screen shows system health and usage', function (): void {
     $this->actingAs($admin)
         ->get(route('admin.sites'))
         ->assertOk()
-        ->assertSee('System-wide site inventory, health, and usage.')
+        ->assertSee('Every site on Lifna, whoever owns it.')
         ->assertSee('Ops Drupal')
         ->assertSee('ops@example.com')
         ->assertSee('1/2 healthy')

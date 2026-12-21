@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\IntegrationProvider;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -175,6 +176,12 @@ class Site extends Model
      */
     public function storageHardBlocked(): bool
     {
+        // A site on its owner's own server is limited by that server's disk, which its capacity checks watch,
+        // not by a per-site allowance.
+        if ($this->isDedicated() || $this->runsOnOwnServer()) {
+            return false;
+        }
+
         if (! property_exists($this, 'cachedStorageHardBlocked') || $this->cachedStorageHardBlocked === null) {
             $this->cachedStorageHardBlocked = app(\App\Services\UsageService::class)
                 ->storageStatus($this)['hard_block'];
@@ -215,10 +222,41 @@ class Site extends Model
         return $this->hosting === 'dedicated';
     }
 
+    /**
+     * The server the site's owner can call theirs: the one picked for a dedicated site, or a pooled server
+     * that was handed to the owner with the site's Production on it. Null for a site on Lifna's own servers.
+     */
+    public function ownServer(): ?Server
+    {
+        $server = $this->isDedicated() ? $this->server : $this->productionEnvironment?->server;
+
+        return $server instanceof Server && $server->user_id === $this->user_id ? $server : null;
+    }
+
+    public function runsOnOwnServer(): bool
+    {
+        return $this->ownServer() instanceof Server;
+    }
+
     /** @return BelongsTo<Team, $this> */
     public function team(): BelongsTo
     {
         return $this->belongsTo(Team::class);
+    }
+
+    /**
+     * The environments a person can choose between on a site page, live site first. Pilot's update copies are left out.
+     *
+     * @return Collection<int, Environment>
+     */
+    public function selectableEnvironments(): Collection
+    {
+        return Environment::query()
+            ->where('site_id', $this->id)
+            ->where('type', '!=', 'update')
+            ->get()
+            ->sortBy(fn (Environment $environment): int => ['production' => 0, 'development' => 1, 'preview' => 2][$environment->type] ?? 3)
+            ->values();
     }
 
     public function environments(): HasMany

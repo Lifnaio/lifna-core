@@ -47,8 +47,10 @@ test('a new environment starts on the PHP version of the environment it branches
     $preview = $service->createPreviewEnvironment($site, 'feature/site-runtime', $source->slug);
 
     expect($preview->php_version)->toBe('8.3')
-        ->and($preview->fresh()->inherit_commands)->toBeTrue()
-        ->and($preview->fresh()->inheritsCommands())->toBeTrue();
+        ->and($preview->fresh()->inherit_build_commands)->toBeTrue()
+        ->and($preview->fresh()->inherit_deploy_commands)->toBeTrue()
+        ->and($preview->fresh()->inheritsCommands('build'))->toBeTrue()
+        ->and($preview->fresh()->inheritsCommands('deploy'))->toBeTrue();
 });
 
 test('site runtime changes require confirmation and apply to every environment', function (): void {
@@ -176,11 +178,11 @@ test('site settings page exposes runtime email and access controls', function ()
         ->assertSee(route('sites.name.update', $site->slug), false)
         ->assertSee('Change runtime')
         ->assertSee('Database')
-        ->assertSee('Add-ons')
+        ->assertSee('data-services-list', false)
         ->assertSee('Redis cache')
         ->assertSee('Outgoing email')
         ->assertSee('Lifna relay')
-        ->assertSee('data-email-custom-details class="rounded-lg border border-slate-200 p-4 space-y-4 hidden"', false)
+        ->assertSee('data-email-custom-details class="rounded-lg border border-line p-4 space-y-4 hidden"', false)
         ->assertSee('Hide this site from search engines')
         ->assertSee('Allowed viewer IPs')
         ->assertDontSee('Solr');
@@ -218,7 +220,7 @@ test('site settings page shows custom smtp details when custom smtp is selected'
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee('data-email-custom-details class="rounded-lg border border-slate-200 p-4 space-y-4 "', false)
+        ->assertSee('data-email-custom-details class="rounded-lg border border-line p-4 space-y-4 "', false)
         ->assertSee('Custom SMTP details');
 });
 

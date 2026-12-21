@@ -1,7 +1,7 @@
 (() => {
-    const neutral = ['border-slate-300', 'bg-white', 'focus:border-purple-700'];
-    const complete = ['border-emerald-500', 'bg-emerald-50', 'text-emerald-900', 'focus:border-emerald-600'];
-    const invalid = ['border-red-400', 'bg-red-50'];
+    const neutral = ['border-line-control', 'bg-surface', 'focus:border-accent'];
+    const complete = ['border-success', 'bg-success-soft', 'text-success-fg', 'focus:border-success'];
+    const invalid = ['border-danger', 'bg-danger-soft'];
 
     const initCodeInputs = () => {
         document.querySelectorAll('[data-code-input]:not([data-code-ready])').forEach(wrapper => {

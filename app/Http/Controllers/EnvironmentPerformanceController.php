@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\PerformanceService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -14,7 +15,7 @@ class EnvironmentPerformanceController extends Controller
 
     public function __construct(private readonly PerformanceService $performance) {}
 
-    public function show(Request $request, string $slug, string $envSlug): View
+    public function show(Request $request, string $slug, string $envSlug): RedirectResponse
     {
         abort_unless($this->performance->enabled(), 404);
 
@@ -26,15 +27,13 @@ class EnvironmentPerformanceController extends Controller
         }
 
         $hours = $request->integer('hours', 24);
-        $hours = array_key_exists($hours, self::RANGES) ? $hours : 24;
 
-        return view('environments.performance', [
-            'site' => $site,
-            'env' => $env,
-            'hours' => $hours,
-            'ranges' => self::RANGES,
-            'summary' => $this->performance->summary($env, $hours),
-            'newRelic' => \App\Enums\IntegrationProvider::NewRelic->isAvailable() ? $site->activeIntegration(\App\Enums\IntegrationProvider::NewRelic) : null,
-        ]);
+        // Performance is a view of the site's Monitoring page now.
+        return redirect()->route('sites.radar', array_filter([
+            $site->slug,
+            'env' => $env->slug,
+            'view' => 'performance',
+            'hours' => array_key_exists($hours, self::RANGES) && $hours !== 24 ? $hours : null,
+        ]));
     }
 }

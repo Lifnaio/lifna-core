@@ -69,7 +69,7 @@
         ],
         [
             'When will AWS and Google Cloud be ready?',
-            'Creating servers there from Lifna is planned, without a date. If you need one of them, register your interest so we know which to build first.',
+            'Creating servers there from Lifna is planned, without a date. Until then, you can create an x86 Ubuntu server there yourself and connect it. If you need one of them, register your interest so we know which to build first.',
         ],
     ];
 @endphp

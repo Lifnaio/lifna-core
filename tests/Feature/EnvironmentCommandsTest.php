@@ -75,11 +75,11 @@ function recordingProvisioner(array $failOn = [], bool $configSync = true): Mock
     };
 }
 
-test('the commands page shows Lifna\'s Drupal defaults for a new environment', function (): void {
+test('the build settings show Lifna\'s Drupal defaults for a new environment', function (): void {
     [$user, $site, $env] = commandsSite();
 
     $this->actingAs($user)
-        ->get(route('environments.commands', [$site->slug, $env->slug]))
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]))
         ->assertOk()
         ->assertSee('Build commands')
         ->assertSee('Deploy commands')
@@ -90,14 +90,17 @@ test('the commands page shows Lifna\'s Drupal defaults for a new environment', f
         ->assertDontSee('readonly', false);
 });
 
-test('environment settings link to its build and deploy commands', function (): void {
+test('the old commands page redirects to build settings and the environment page links there', function (): void {
     [$user, $site, $env] = commandsSite();
 
     $this->actingAs($user)
-        ->get(route('environments.settings', [$site->slug, $env->slug]))
+        ->get(route('environments.commands', [$site->slug, $env->slug]))
+        ->assertRedirect(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]));
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee(route('environments.commands', [$site->slug, $env->slug]))
-        ->assertSee('data-settings-page="deployments"', false);
+        ->assertSee(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]));
 });
 
 test('saving custom commands stores them and records who changed what', function (): void {
@@ -108,7 +111,7 @@ test('saving custom commands stores them and records who changed what', function
             'build_commands' => "composer install --no-dev\r\nnpm ci && npm run build  \r\n",
             'deploy_commands' => "drush deploy -y\n",
         ])
-        ->assertRedirect(route('environments.commands', [$site->slug, $env->slug]))
+        ->assertRedirect(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]))
         ->assertSessionHas('success');
 
     $env->refresh();
@@ -171,7 +174,7 @@ test('commands must be printable text and a reasonable length', function (): voi
     expect($env->fresh()->build_commands)->toBeNull();
 });
 
-test('agency members who cannot manage the site see the commands read-only and cannot change them', function (): void {
+test('agency members who cannot manage the site cannot open or change the commands', function (): void {
     $owner = User::factory()->create();
     $member = User::factory()->create(['account_type' => 'agency']);
     $agency = Agency::factory()->create(['owner_id' => $owner->id]);
@@ -180,11 +183,8 @@ test('agency members who cannot manage the site see the commands read-only and c
     $env = Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production']);
 
     $this->actingAs($member)
-        ->get(route('environments.commands', [$site->slug, $env->slug]))
-        ->assertOk()
-        ->assertSee('Only the site owner and agency admins can change these commands.')
-        ->assertSee('readonly', false)
-        ->assertDontSee('data-command-unsaved', false);
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]))
+        ->assertForbidden();
 
     $this->actingAs($member)
         ->put(route('environments.update-commands', [$site->slug, $env->slug]), [
@@ -200,6 +200,7 @@ test('people outside the site cannot see or change its commands', function (): v
     [, $site, $env] = commandsSite();
     $stranger = User::factory()->create();
 
+    $this->actingAs($stranger)->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]))->assertForbidden();
     $this->actingAs($stranger)->get(route('environments.commands', [$site->slug, $env->slug]))->assertForbidden();
     $this->actingAs($stranger)
         ->put(route('environments.update-commands', [$site->slug, $env->slug]), ['build_commands' => 'id', 'deploy_commands' => 'id'])
@@ -325,7 +326,8 @@ function inheritingPreview(Site $site, Environment $source, bool $inherit = true
         'branch' => 'feature-x',
         'status' => 'active',
         'source_environment_id' => $source->id,
-        'inherit_commands' => $inherit,
+        'inherit_build_commands' => $inherit,
+        'inherit_deploy_commands' => $inherit,
     ]);
 }
 
@@ -340,10 +342,37 @@ test('a preview that inherits runs its source environment\'s commands and keeps 
         ->and($preview->fresh()->hasCustomDeployCommands())->toBeTrue()
         ->and($preview->fresh()->build_commands)->toBe('composer install --dev');
 
-    $preview->update(['inherit_commands' => false]);
+    $preview->update(['inherit_build_commands' => false]);
 
     expect($preview->fresh()->effectiveBuildCommands())->toBe('composer install --dev')
-        ->and($preview->fresh()->effectiveDeployCommands())->toBe(Environment::DEFAULT_DEPLOY_COMMANDS);
+        ->and($preview->fresh()->effectiveDeployCommands())->toBe('drush deploy');
+
+    $preview->update(['inherit_deploy_commands' => false]);
+
+    expect($preview->fresh()->effectiveDeployCommands())->toBe(Environment::DEFAULT_DEPLOY_COMMANDS);
+});
+
+test('build and deploy inheritance are chosen independently', function (): void {
+    [$user, $site, $env] = commandsSite();
+    $env->update(['build_commands' => 'composer install', 'deploy_commands' => 'drush deploy']);
+    $preview = inheritingPreview($site, $env);
+
+    $this->actingAs($user)->put(route('sites.build-settings.update', $site->slug), [
+        'env' => $preview->slug,
+        'build_commands' => 'composer install --dev',
+        'deploy_commands' => Environment::DEFAULT_DEPLOY_COMMANDS,
+        'inherit_build_commands' => '0',
+        'inherit_deploy_commands' => '1',
+    ])->assertRedirect(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $preview->slug]));
+
+    $preview->refresh();
+    $log = Action::query()->where('environment_id', $preview->id)->where('type', 'commands_change')->sole()->log;
+
+    expect($preview->inherit_build_commands)->toBeFalse()
+        ->and($preview->inherit_deploy_commands)->toBeTrue()
+        ->and($preview->effectiveBuildCommands())->toBe('composer install --dev')
+        ->and($preview->effectiveDeployCommands())->toBe('drush deploy')
+        ->and($log)->toContain('Now runs its own build commands.');
 });
 
 test('inheriting follows the chain of source environments and stops at a cycle', function (): void {
@@ -351,35 +380,38 @@ test('inheriting follows the chain of source environments and stops at a cycle',
     $env->update(['deploy_commands' => 'drush deploy']);
     $develop = inheritingPreview($site, $env);
     $develop->update(['slug' => 'develop', 'name' => 'develop']);
-    $preview = Environment::factory()->for($site)->create(['slug' => 'feature-y', 'type' => 'preview', 'source_environment_id' => $develop->id, 'inherit_commands' => true]);
+    $preview = Environment::factory()->for($site)->create(['slug' => 'feature-y', 'type' => 'preview', 'source_environment_id' => $develop->id, 'inherit_deploy_commands' => true]);
 
     expect($preview->effectiveDeployCommands())->toBe('drush deploy');
 
-    $env->update(['source_environment_id' => $preview->id, 'inherit_commands' => true]);
+    $env->update(['source_environment_id' => $preview->id, 'inherit_deploy_commands' => true]);
 
-    expect($preview->fresh()->commandSource()->id)->toBeIn([$env->id, $develop->id, $preview->id]);
+    expect($preview->fresh()->commandSource('deploy')->id)->toBeIn([$env->id, $develop->id, $preview->id]);
 });
 
 test('an environment without a source cannot inherit', function (): void {
     [, , $env] = commandsSite();
-    $env->update(['inherit_commands' => true, 'deploy_commands' => 'drush deploy']);
+    $env->update(['inherit_build_commands' => true, 'inherit_deploy_commands' => true, 'deploy_commands' => 'drush deploy']);
 
-    expect($env->fresh()->inheritsCommands())->toBeFalse()
+    expect($env->fresh()->inheritsCommands('build'))->toBeFalse()
+        ->and($env->fresh()->inheritsCommands('deploy'))->toBeFalse()
         ->and($env->fresh()->effectiveDeployCommands())->toBe('drush deploy');
 });
 
-test('the commands page offers the inherit tickbox for environments with a source and saves it', function (): void {
+test('build settings offer a choice per command list only for environments with a source, and save it', function (): void {
     [$user, $site, $env] = commandsSite();
     $env->update(['deploy_commands' => 'drush deploy']);
     $preview = inheritingPreview($site, $env, inherit: false);
 
-    $this->actingAs($user)->get(route('environments.commands', [$site->slug, $env->slug]))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]))
         ->assertOk()
-        ->assertDontSee('data-command-inherit', false);
+        ->assertDontSee('name="inherit_build_commands"', false);
 
-    $this->actingAs($user)->get(route('environments.commands', [$site->slug, $preview->slug]))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $preview->slug]))
         ->assertOk()
-        ->assertSeeText("Use main's build and deploy commands", false);
+        ->assertSee('name="inherit_build_commands"', false)
+        ->assertSee('name="inherit_deploy_commands"', false)
+        ->assertSeeText("Use Production's");
 
     $this->actingAs($user)->put(route('environments.update-commands', [$site->slug, $preview->slug]), [
         'build_commands' => Environment::DEFAULT_BUILD_COMMANDS,
@@ -389,13 +421,14 @@ test('the commands page offers the inherit tickbox for environments with a sourc
 
     $action = Action::query()->where('environment_id', $preview->id)->where('type', 'commands_change')->sole();
 
-    expect($preview->fresh()->inherit_commands)->toBeTrue()
+    expect($preview->fresh()->inherit_build_commands)->toBeTrue()
+        ->and($preview->fresh()->inherit_deploy_commands)->toBeTrue()
         ->and($preview->fresh()->effectiveDeployCommands())->toBe('drush deploy')
-        ->and($action->log)->toContain("Now runs main's build and deploy commands.");
+        ->and($action->log)->toContain("Now runs main's deploy commands.");
 
-    $this->actingAs($user)->get(route('environments.commands', [$site->slug, $preview->slug]))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $preview->slug]))
         ->assertOk()
-        ->assertSee('data-command-inherit="commands" checked', false)
+        ->assertSee('data-command-inherited', false)
         ->assertSee('drush deploy');
 });
 
@@ -420,4 +453,20 @@ test('a deploy of an inheriting preview runs the source environment\'s deploy co
 
     expect($deployment->status)->toBe('success')
         ->and($provisioner->deployCommands)->toBe(['drush deploy']);
+});
+
+test('the migration splits the old inherit switch into build and deploy switches and back', function (): void {
+    [, $site, $env] = commandsSite();
+    $preview = inheritingPreview($site, $env);
+    $migration = require database_path('migrations/2026_12_21_150000_split_command_inheritance_on_environments.php');
+
+    $migration->down();
+    expect(Illuminate\Support\Facades\DB::table('environments')->where('id', $preview->id)->value('inherit_commands'))->toBeTruthy();
+
+    $migration->up();
+    $row = Illuminate\Support\Facades\DB::table('environments')->where('id', $preview->id)->first();
+
+    expect((bool) $row->inherit_build_commands)->toBeTrue()
+        ->and((bool) $row->inherit_deploy_commands)->toBeTrue()
+        ->and((bool) Illuminate\Support\Facades\DB::table('environments')->where('id', $env->id)->value('inherit_build_commands'))->toBeFalse();
 });

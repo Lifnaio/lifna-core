@@ -1,10 +1,5 @@
-<x-app-layout title="All Sites (Admin)">
-    <x-page-header title="All sites" subtitle="System-wide site inventory, health, and usage." icon="lucide:server-cog">
-        <x-slot:actions>
-            <x-button :href="route('admin.users')" variant="ghost" size="sm" icon="lucide:users">Users</x-button>
-            <x-button :href="route('admin.agencies')" variant="ghost" size="sm" icon="lucide:building-2">Agencies</x-button>
-        </x-slot:actions>
-    </x-page-header>
+<x-app-layout title="All sites">
+    <x-page-header title="All sites" subtitle="Every site on Lifna, whoever owns it." />
 
     @php
         $formatBytes = function (int|float|null $bytes): string {
@@ -20,178 +15,154 @@
             return round($bytes, $unit === 0 ? 0 : 1) . ' ' . $units[$unit];
         };
 
-        $statCards = [
-            ['label' => 'Total sites', 'value' => $stats['total_sites'], 'icon' => 'lucide:globe', 'tone' => 'purple'],
-            ['label' => 'Active sites', 'value' => $stats['active_sites'], 'icon' => 'lucide:check-circle-2', 'tone' => 'success'],
-            [
-                'label' => 'Unhealthy envs',
-                'value' => $stats['unhealthy_environments'],
-                'icon' => 'lucide:activity',
-                'tone' => $stats['unhealthy_environments'] > 0 ? 'danger' : 'success',
-            ],
-            [
-                'label' => 'Over limit',
-                'value' => $stats['over_limit_sites'],
-                'icon' => 'lucide:gauge',
-                'tone' => $stats['over_limit_sites'] > 0 ? 'warning' : 'success',
-            ],
-            ['label' => 'Storage tracked', 'value' => $formatBytes($stats['storage_bytes']), 'icon' => 'lucide:hard-drive', 'tone' => 'info'],
-        ];
-
-        $toneClasses = [
-            'purple' => 'bg-purple-50 text-purple-800 ring-purple-100',
-            'success' => 'bg-emerald-50 text-emerald-800 ring-emerald-100',
-            'warning' => 'bg-amber-50 text-amber-800 ring-amber-100',
-            'danger' => 'bg-red-50 text-red-800 ring-red-100',
-            'info' => 'bg-blue-50 text-blue-800 ring-blue-100',
-        ];
     @endphp
 
-    <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        @foreach ($statCards as $stat)
-            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">{{ $stat['label'] }}</p>
-                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl ring-1 {{ $toneClasses[$stat['tone']] }}">
-                        <iconify-icon icon="{{ $stat['icon'] }}" class="text-lg"></iconify-icon>
-                    </span>
-                </div>
-                <p class="mt-2 text-2xl font-bold text-slate-950">{{ $stat['value'] }}</p>
-            </div>
-        @endforeach
-    </div>
+    <div class="space-y-4">
+        <x-lifna::stats :items="[
+            ['label' => 'Sites', 'value' => number_format($stats['total_sites']), 'hint' => $stats['active_sites'] . ' active'],
+            ['label' => 'Unhealthy environments', 'value' => number_format($stats['unhealthy_environments']), 'hint' => 'failed or not answering'],
+            ['label' => 'Over their limit', 'value' => number_format($stats['over_limit_sites']), 'hint' => 'this month'],
+            ['label' => 'Storage tracked', 'value' => $formatBytes($stats['storage_bytes']), 'hint' => 'databases and files'],
+        ]" />
 
-    <x-card padding="p-0">
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-100">
-                <thead class="bg-slate-50">
-                    <tr>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Site</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Owner</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Health</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Storage</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Traffic</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Billing</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Updated</th>
-                        <th class="px-5 py-2 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @foreach ($sites as $site)
-                        @php
-                            $usage = $site->currentUsage;
-                            $storageBytes = (int) (($usage?->db_size_bytes ?? 0) + ($usage?->files_size_bytes ?? 0));
-                            $latestHealthCheck = $site->environments->pluck('last_health_check_at')->filter()->sortDesc()->first();
-                            $problemEnv = $site->environments->first(fn($env) => $env->status === 'failed' || $env->health_ok === false);
-                            $siteTone = match ($site->status) {
-                                'active' => 'success',
-                                'provisioning' => 'info',
-                                'failed', 'deleting' => 'danger',
-                                'billing_required' => 'warning',
-                                default => 'neutral',
-                            };
-                            $healthTone = $site->unhealthy_environments_count > 0 ? 'danger' : ($site->healthy_environments_count > 0 ? 'success' : 'neutral');
-                            $billingTone = match ($site->billing_status) {
-                                'active' => 'success',
-                                'exempt' => 'success',
-                                'server' => 'neutral',
-                                'past_due', 'grace_period' => 'warning',
-                                'restricted', 'suspended', 'cancelled' => 'danger',
-                                default => 'neutral',
-                            };
-                        @endphp
-                        <tr class="hover:bg-slate-50">
-                            <td class="px-5 py-3 align-top">
-                                <div class="flex items-start gap-3">
-                                    <span class="mt-0.5 inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-                                        <iconify-icon icon="lucide:globe-2" class="text-lg"></iconify-icon>
-                                    </span>
-                                    <div class="min-w-0">
-                                        <a href="{{ route('sites.show', $site->slug) }}" class="text-sm font-semibold text-slate-900 hover:text-purple-700">
-                                            {{ $site->name }}
-                                        </a>
-                                        <p class="font-mono text-xs text-slate-500">{{ $site->slug }}</p>
-                                        <div class="mt-1 flex flex-wrap gap-1.5">
-                                            <x-badge :tone="$siteTone">{{ str_replace('_', ' ', $site->status) }}</x-badge>
-                                            <x-badge tone="neutral">{{ $site->environments_count }} envs</x-badge>
-                                        </div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="px-5 py-3 align-top">
-                                <p class="text-sm font-medium text-slate-700">{{ $site->user->name ?? 'No owner' }}</p>
-                                <p class="text-xs text-slate-500">{{ $site->user->email ?? '—' }}</p>
+        <form method="GET" action="{{ route('admin.sites') }}" role="search" class="flex flex-wrap items-center gap-2">
+            <div class="min-w-0 basis-full sm:max-w-xs sm:flex-1 sm:basis-auto">
+                <x-lifna::search-input id="site-search" name="q" :value="$search" label="Site, address or owner email" />
+            </div>
+            <label for="site-health" class="sr-only">Health</label>
+            <x-lifna::select id="site-health" name="health" class="!w-auto">
+                @foreach (['' => 'Any health', 'problem' => 'Has a problem', 'healthy' => 'No problems'] as $value => $label)
+                    <option value="{{ $value }}" @selected($health === $value)>{{ $label }}</option>
+                @endforeach
+            </x-lifna::select>
+            <x-button variant="secondary" type="submit">Filter</x-button>
+        </form>
+
+        <x-lifna::table caption="All sites" data-admin-sites>
+            <thead class="border-b border-line text-left text-xs text-fg-muted">
+                <tr>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Site</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Owner</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Health</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Storage</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Traffic</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Billing</th>
+                    <th scope="col" class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+                @forelse ($sites as $site)
+                    @php
+                        $usage = $site->currentUsage;
+                        $storageBytes = (int) (($usage?->db_size_bytes ?? 0) + ($usage?->files_size_bytes ?? 0));
+                        $latestHealthCheck = $site->environments->pluck('last_health_check_at')->filter()->sortDesc()->first();
+                        $problemEnv = $site->environments->first(fn($env) => $env->status === 'failed' || $env->health_ok === false);
+                        $siteTone = match ($site->status) {
+                            'active' => 'success',
+                            'provisioning' => 'info',
+                            'failed', 'deleting' => 'danger',
+                            'billing_required' => 'warning',
+                            default => 'neutral',
+                        };
+                        $healthTone = $site->unhealthy_environments_count > 0 ? 'danger' : ($site->healthy_environments_count > 0 ? 'success' : 'neutral');
+                        $billingTone = match ($site->billing_status) {
+                            'active' => 'success',
+                            'exempt' => 'success',
+                            'server' => 'neutral',
+                            'past_due', 'grace_period' => 'warning',
+                            'restricted', 'suspended', 'cancelled' => 'danger',
+                            default => 'neutral',
+                        };
+                    @endphp
+                    <tr class="relative align-top" data-admin-site="{{ $site->slug }}">
+                        <td data-primary class="px-4 py-3 max-sm:!pr-10">
+                            <a href="{{ route('sites.show', $site->slug) }}"
+                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->name }}</a>
+                            <span class="mt-0.5 block font-mono text-xs text-fg-muted">{{ $site->slug }}</span>
+                            <span class="mt-1 flex flex-wrap gap-1">
+                                @if ($site->status !== 'active')
+                                    <x-badge :tone="$siteTone">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
+                                @endif
+                                <span class="text-xs text-fg-muted">{{ $site->environments_count }} {{ Str::plural('environment', $site->environments_count) }}
+                                    · PHP {{ $site->php_version }}</span>
+                            </span>
+                        </td>
+                        <td data-label="Owner" class="px-4 py-3">
+                            <div class="min-w-0">
+                                {{ $site->user->name ?? 'No owner' }}
+                                <span class="block text-xs text-fg-muted">{{ $site->user->email ?? 'None' }}</span>
                                 @if ($site->agency)
-                                    <p class="mt-1 text-xs text-slate-500">{{ $site->agency->name }}</p>
+                                    <span class="block text-xs text-fg-muted">{{ $site->agency->name }}</span>
                                 @endif
-                            </td>
-                            <td class="px-5 py-3 align-top">
-                                <x-badge :tone="$healthTone" icon="{{ $site->unhealthy_environments_count > 0 ? 'lucide:circle-alert' : 'lucide:activity' }}">
-                                    {{ $site->healthy_environments_count }}/{{ $site->environments_count }} healthy
-                                </x-badge>
+                            </div>
+                        </td>
+                        <td data-label="Health" class="px-4 py-3">
+                            <div class="min-w-0">
+                                <x-badge :tone="$healthTone">{{ $site->healthy_environments_count }}/{{ $site->environments_count }} healthy</x-badge>
                                 @if ($problemEnv)
-                                    <p class="mt-2 max-w-56 text-xs text-red-700">
-                                        {{ $problemEnv->name }}: {{ $problemEnv->health_message ?: str_replace('_', ' ', $problemEnv->status) }}
-                                    </p>
+                                    <span class="mt-1 block max-w-56 text-xs text-danger-fg">{{ $problemEnv->name }}:
+                                        {{ $problemEnv->health_message ?: str_replace('_', ' ', $problemEnv->status) }}</span>
                                 @elseif ($latestHealthCheck)
-                                    <p class="mt-2 text-xs text-slate-500">Checked {{ $latestHealthCheck->diffForHumans() }}</p>
+                                    <span class="mt-1 block text-xs text-fg-muted">Checked {{ $latestHealthCheck->diffForHumans() }}</span>
                                 @else
-                                    <p class="mt-2 text-xs text-slate-500">No health check yet</p>
+                                    <span class="mt-1 block text-xs text-fg-muted">No health check yet</span>
                                 @endif
-                            </td>
-                            <td class="px-5 py-3 align-top">
-                                <p class="font-mono text-sm text-slate-700">{{ $usage ? $formatBytes($storageBytes) : 'Unknown' }}</p>
+                            </div>
+                        </td>
+                        <td data-label="Storage" class="px-4 py-3">
+                            <div class="min-w-0">
+                                <span class="font-mono text-xs">{{ $usage ? $formatBytes($storageBytes) : 'Unknown' }}</span>
                                 @if ($usage)
-                                    <p class="mt-1 text-xs text-slate-500">
-                                        DB {{ $formatBytes($usage->db_size_bytes) }} · Files {{ $formatBytes($usage->files_size_bytes) }}
-                                    </p>
+                                    <span class="block text-xs text-fg-muted">DB {{ $formatBytes($usage->db_size_bytes) }} · files
+                                        {{ $formatBytes($usage->files_size_bytes) }}</span>
                                     @if ($usage->over_limit || $usage->hasAnyWarning())
-                                        <x-badge class="mt-2" :tone="$usage->over_limit ? 'danger' : 'warning'">
-                                            {{ $usage->over_limit ? 'Over limit' : 'Warning' }}
-                                        </x-badge>
+                                        <x-badge class="mt-1" :tone="$usage->over_limit ? 'danger' : 'warning'">{{ $usage->over_limit ? 'Over limit' : 'Warning' }}</x-badge>
                                     @endif
                                 @else
-                                    <p class="mt-1 text-xs text-slate-500">Awaiting usage collection</p>
+                                    <span class="block text-xs text-fg-muted">Awaiting usage collection</span>
                                 @endif
-                            </td>
-                            <td class="px-5 py-3 align-top">
-                                <p class="font-mono text-sm text-slate-700">{{ number_format($usage?->visits ?? 0) }} visits</p>
-                                <p class="mt-1 text-xs text-slate-500">{{ $formatBytes($usage?->bandwidth_bytes ?? 0) }} bandwidth</p>
-                                @if ($usage?->recorded_at)
-                                    <p class="mt-1 text-xs text-slate-400">Measured {{ $usage->recorded_at->diffForHumans() }}</p>
-                                @endif
-                            </td>
-                            <td class="px-5 py-3 align-top">
-                                <x-badge
-                                    :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : ($site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status)) }}</x-badge>
-                                <p class="mt-2 text-xs text-slate-500">{{ $site->php_version }} · MariaDB</p>
-                            </td>
-                            <td class="px-5 py-3 align-top text-xs text-slate-500">
-                                <p>{{ $site->updated_at->diffForHumans() }}</p>
-                                <p class="mt-1">Created {{ $site->created_at->format('d M Y') }}</p>
-                            </td>
-                            <td class="px-5 py-3 align-top">
-                                <div class="flex flex-wrap justify-end gap-2">
-                                    <x-button :href="route('sites.show', $site->slug)" size="sm" variant="secondary" icon="lucide:external-link">View</x-button>
-                                    <form method="POST" action="{{ route('admin.sites.billing-exemption', $site) }}">
-                                        @csrf
-                                        @method('PATCH')
-                                        <input type="hidden" name="billing_exempt" value="{{ $site->isBillingExempt() ? '0' : '1' }}">
-                                        @if ($site->isBillingExempt())
-                                            <x-button size="sm" variant="secondary" icon="lucide:credit-card">Charge normally</x-button>
-                                        @else
-                                            <x-button size="sm" variant="secondary" icon="lucide:badge-pound-sterling">Make free</x-button>
-                                        @endif
-                                    </form>
-                                    <x-button :href="route('admin.sites.confirm-delete', $site)" size="sm" variant="danger" icon="lucide:trash-2">Delete</x-button>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    </x-card>
+                            </div>
 
-    <div class="mt-4">{{ $sites->links() }}</div>
+                        </td>
+                        <td data-label="Traffic" class="px-4 py-3">
+                            <div class="min-w-0">
+                                <span class="font-mono text-xs">{{ number_format($usage?->visits ?? 0) }} visits</span>
+                                <span class="block text-xs text-fg-muted">{{ $formatBytes($usage?->bandwidth_bytes ?? 0) }} bandwidth</span>
+                                <span class="block text-xs text-fg-muted">Updated {{ $site->updated_at->diffForHumans() }}</span>
+                            </div>
+
+                        </td>
+                        <td data-label="Billing" class="px-4 py-3">
+                            <div class="min-w-0">
+                                <x-badge
+                                    :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : ($site->isServerBilled() ? 'Server plan' : ucfirst(str_replace('_', ' ', $site->billing_status))) }}</x-badge>
+                                <span class="block text-xs text-fg-muted">Created {{ $site->created_at->format('j M Y') }}</span>
+                            </div>
+
+                        </td>
+                        <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
+                            <x-lifna::dropdown :id="'site-menu-' . $site->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $site->name" align="right" size="sm" variant="ghost">
+                                <x-lifna::dropdown-item :href="route('sites.show', $site->slug)" icon="lucide:eye">Open site</x-lifna::dropdown-item>
+                                <x-lifna::dropdown-item :icon="$site->isBillingExempt() ? 'lucide:credit-card' : 'lucide:badge-pound-sterling'"
+                                    data-submit-form="site-billing-{{ $site->id }}">{{ $site->isBillingExempt() ? 'Charge normally' : 'Make free' }}</x-lifna::dropdown-item>
+                                <x-lifna::dropdown-separator />
+                                <x-lifna::dropdown-item :href="route('admin.sites.confirm-delete', $site)" icon="lucide:trash-2" :danger="true">Delete site…</x-lifna::dropdown-item>
+                            </x-lifna::dropdown>
+                            <form id="site-billing-{{ $site->id }}" method="POST" action="{{ route('admin.sites.billing-exemption', $site) }}"
+                                class="hidden">
+                                @csrf
+                                @method('PATCH')
+                                <input type="hidden" name="billing_exempt" value="{{ $site->isBillingExempt() ? '0' : '1' }}">
+                            </form>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="7" class="px-4 py-8 text-center text-fg-muted">No sites match.</td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </x-lifna::table>
+        <div>{{ $sites->links() }}</div>
+    </div>
 </x-app-layout>

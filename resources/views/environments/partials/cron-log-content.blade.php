@@ -1,22 +1,22 @@
 <div class="space-y-4">
-    <p class="text-xs text-slate-500">{{ \App\Services\EnvironmentLogService::SOURCES['cron']['description'] }}</p>
+    <p class="text-xs text-fg-muted">{{ \App\Services\EnvironmentLogService::SOURCES['cron']['description'] }}</p>
 
     @if ($schedules->isEmpty())
         <x-empty-state icon="lucide:clock" title="No scheduled jobs"
-            description="Add a schedule on the Workers page to run a command on a timetable, such as drush cron.">
+            description="Add a scheduled job under Settings, Workers and jobs, to run a command on a timetable, such as drush cron.">
             <x-slot:action>
-                <x-button variant="secondary" size="sm" :href="route('environments.workers', [$site->slug, $env->slug])">Open workers</x-button>
+                <x-button variant="secondary" size="sm" :href="route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug])">Open workers and jobs</x-button>
             </x-slot:action>
         </x-empty-state>
     @else
-        <ul class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+        <ul class="divide-y divide-line rounded-xl border border-line">
             @foreach ($schedules as $schedule)
                 <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                     <div class="min-w-0">
-                        <p class="font-medium text-slate-900">{{ $schedule->name }}</p>
-                        <p class="font-mono text-xs text-slate-500">{{ $schedule->schedule }} · {{ $schedule->commandLine() }}</p>
+                        <p class="font-medium text-fg">{{ $schedule->name }}</p>
+                        <p class="font-mono text-xs text-fg-muted">{{ $schedule->schedule }} · {{ $schedule->commandLine() }}</p>
                     </div>
-                    <div class="flex items-center gap-2 text-xs text-slate-500">
+                    <div class="flex items-center gap-2 text-xs text-fg-muted">
                         @if ($schedule->last_run_at)
                             <span title="{{ $schedule->last_run_at->toDateTimeString() }}">{{ $schedule->last_run_at->diffForHumans() }}</span>
                             <x-badge :tone="$schedule->last_run_ok ? 'success' : 'danger'">{{ $schedule->last_run_ok ? 'OK' : 'Failed' }}</x-badge>
@@ -29,7 +29,7 @@
         </ul>
 
         @if (trim($cronLog) !== '')
-            <x-code-log-viewer :log="$cronLog" filename="cron-{{ $env->slug }}.log" maxHeight="max-h-[60vh]" :highlightFirstError="false" />
+            <x-lifna::log-viewer :log="$cronLog" source="cron-{{ $env->slug }}.log" maxHeight="max-h-[60vh]" highlight="none" />
         @endif
     @endif
 </div>

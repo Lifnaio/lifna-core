@@ -1,5 +1,5 @@
 <x-app-layout title="Change password">
-    <x-page-header title="Change your password" subtitle="Your current password needs to be replaced before you can continue." icon="lucide:shield-alert" />
+    <x-page-header title="Change your password" subtitle="Your current password needs to be replaced before you can continue." />
 
     <div class="max-w-2xl space-y-4">
         <x-card title="Choose a new password" subtitle="The password you just used appears in a known data breach. Use a new, unique password for Lifna."
@@ -8,33 +8,28 @@
                 @csrf
                 @method('PATCH')
 
-                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-                    <div class="flex gap-3">
-                        <iconify-icon icon="lucide:triangle-alert" class="mt-0.5 text-lg text-amber-700"></iconify-icon>
-                        <p>
-                            Your account stays paused until this password is replaced with one that has not appeared in known breach lists.
-                        </p>
-                    </div>
-                </div>
+                <x-alert tone="warning" :live="false">
+                    Your account stays paused until this password is replaced with one that has not appeared in known breach lists.
+                </x-alert>
 
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
-                        <label for="password" class="block text-sm font-medium text-slate-700 mb-1">New password</label>
+                        <label for="password" class="block text-sm font-medium text-fg-muted mb-1">New password</label>
                         <input id="password" name="password" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                         <x-password-strength for="password" />
                         @error('password')
-                            <p class="mt-1 text-xs font-medium text-red-700">{{ $message }}</p>
+                            <p class="mt-1 text-xs font-medium text-danger-fg">{{ $message }}</p>
                         @enderror
                     </div>
                     <div>
-                        <label for="password_confirmation" class="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
+                        <label for="password_confirmation" class="block text-sm font-medium text-fg-muted mb-1">Confirm password</label>
                         <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+                            class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
                     </div>
                 </div>
 
-                <p class="text-xs text-slate-500">
+                <p class="text-xs text-fg-muted">
                     Use at least 10 characters. Reused passwords from breach lists are rejected.
                 </p>
 

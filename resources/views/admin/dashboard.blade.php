@@ -1,214 +1,221 @@
-<x-app-layout title="Admin Dashboard">
-    <x-page-header title="Admin dashboard" subtitle="Platform-wide stats and operational shortcuts." icon="lucide:shield" />
+<x-app-layout title="Admin overview">
+    <x-page-header title="Admin overview" subtitle="Everything across Lifna that needs a person today.">
+        <x-slot:actions>
+            <x-button variant="secondary" icon="lucide:user-plus" :href="route('admin.users', ['add' => 1])">Add account</x-button>
+        </x-slot:actions>
+    </x-page-header>
 
     @php
-        $serverOrders = \App\Models\Server::awaitingApproval()->count();
+        $failedCount = $failedDeploys->count();
+        $needs = [];
+        if ($waitingTickets->isNotEmpty()) {
+            $oldest = $waitingTickets->first();
+            $needs[] = [
+                'lucide:life-buoy',
+                $waitingTickets->count() . ' support ' . Str::plural('conversation', $waitingTickets->count()) . ' waiting for Lifna',
+                'Oldest: ' . $oldest->subject . ', ' . $oldest->created_at->diffForHumans(),
+                'Open queue',
+                route('admin.support.index'),
+            ];
+        }
+        if ($failedCount > 0) {
+            $needs[] = [
+                'lucide:rocket',
+                $failedCount . ' ' . Str::plural('deploy', $failedCount) . ' failed in the last 24 hours',
+                $failedDeploys->map(fn($a) => trim(($a->site?->name ?? 'Deleted site') . ' ' . ($a->environment?->name ?? '')))->unique()->take(3)->join(', '),
+                'View',
+                '#failed-deploys',
+            ];
+        }
+        if ($serverOrders->isNotEmpty()) {
+            $order = $serverOrders->first();
+            $needs[] = [
+                'lucide:server',
+                $serverOrders->count() . ' dedicated server ' . Str::plural('order', $serverOrders->count()) . ' waiting for approval',
+                'Oldest: ' . $order->name . ', ordered ' . $order->created_at->diffForHumans(),
+                'Open servers',
+                route('admin.servers'),
+            ];
+        }
+        if ($pendingDiscounts->isNotEmpty()) {
+            $needs[] = [
+                'lucide:badge-percent',
+                $pendingDiscounts->count() . ' discount ' . Str::plural('application', $pendingDiscounts->count()) . ' to review',
+                $pendingDiscounts->map(fn($a) => $a->agency?->name)->filter()->take(3)->join(', '),
+                'Review',
+                route('admin.discount-applications'),
+            ];
+        }
+        if ($stats['failed_backups_24h'] > 0 || $stats['control_plane_backup_failed']) {
+            $needs[] = [
+                'lucide:archive-x',
+                $stats['control_plane_backup_failed']
+                    ? "Lifna's own database backup failed"
+                    : $stats['failed_backups_24h'] . ' site ' . Str::plural('backup', $stats['failed_backups_24h']) . ' failed in the last 24 hours',
+                'See the backups below',
+                'View',
+                '#backups',
+            ];
+        }
+        $newThisWeek = $recentSites
+            ->filter(fn($s) => $s->created_at->gte(now()->subWeek()))
+            ->map(fn($s) => ['name' => $s->name, 'kind' => 'site', 'at' => $s->created_at])
+            ->concat(
+                $recentUsers
+                    ->filter(fn($u) => $u->created_at->gte(now()->subWeek()))
+                    ->map(fn($u) => ['name' => $u->email, 'kind' => 'account', 'at' => $u->created_at]),
+            )
+            ->sortByDesc('at')
+            ->take(6);
+        $deploysHint = $failedCount === 0 ? 'none failed' : $failedCount . ' failed';
     @endphp
-    @if ($serverOrders > 0)
-        <x-alert tone="info" title="{{ $serverOrders }} dedicated server {{ \Illuminate\Support\Str::plural('order', $serverOrders) }} waiting for approval"
-            class="mb-4" data-server-orders-alert>
-            Customers can't use a server until you approve it. <a href="{{ route('admin.servers') }}" class="font-semibold underline">Review orders</a>
-        </x-alert>
-    @endif
 
-    @php
-        $cards = [
+    <div class="space-y-6">
+        <x-lifna::stats :items="[
             [
-                'label' => 'Total users',
-                'value' => $stats['total_users'],
-                'sub' => 'all-time signups',
-                'icon' => 'lucide:users',
-                'tone' => 'purple',
-                'href' => route('admin.users'),
+                'label' => 'Accounts',
+                'value' => number_format($stats['total_users']),
+                'hint' => $stats['total_agencies'] . ' ' . Str::plural('agency', $stats['total_agencies']),
             ],
+            ['label' => 'Sites', 'value' => number_format($stats['total_sites']), 'hint' => $stats['active_sites'] . ' paying'],
+            ['label' => 'Deploys, last 24 hours', 'value' => number_format($stats['recent_deploys']), 'hint' => $deploysHint],
             [
-                'label' => 'Total sites',
-                'value' => $stats['total_sites'],
-                'sub' => $stats['active_sites'] . ' paying',
-                'icon' => 'lucide:globe',
-                'tone' => 'purple',
-                'href' => route('admin.sites'),
-            ],
-            ['label' => 'Agencies', 'value' => $stats['total_agencies'], 'sub' => 'partner accounts', 'icon' => 'lucide:building-2', 'tone' => 'info'],
-            [
-                'label' => 'Open tickets',
-                'value' => $stats['open_tickets'],
-                'sub' => $stats['open_tickets'] === 0 ? 'all clear' : 'awaiting reply',
-                'icon' => 'lucide:life-buoy',
-                'tone' => $stats['open_tickets'] > 0 ? 'info' : 'success',
-                'href' => route('admin.support.index'),
-            ],
-            [
-                'label' => 'Failed deploys 24h',
-                'value' => $stats['failed_deploys_24h'],
-                'sub' => $stats['failed_deploys_24h'] === 0 ? 'all green' : 'needs attention',
-                'icon' => 'lucide:rocket',
-                'tone' => $stats['failed_deploys_24h'] > 0 ? 'danger' : 'success',
-            ],
-            [
-                'label' => 'Backup failures 24h',
-                'value' => $stats['failed_backups_24h'],
-                'sub' => $stats['unverified_backups'] . ' awaiting verification',
-                'icon' => 'lucide:archive-x',
-                'tone' => $stats['failed_backups_24h'] > 0 ? 'danger' : 'success',
-            ],
-            [
-                'label' => 'Projected MRR',
+                'label' => 'Projected monthly',
                 'value' => '£' . number_format($stats['projected_mrr_pence'] / 100, 0),
-                'sub' => $stats['active_sites'] . ' × £' . number_format(config('lifna.base_price_pence') / 100, 0),
-                'icon' => 'lucide:trending-up',
-                'tone' => 'purple',
+                'hint' => $stats['active_sites'] . ' × £' . number_format(config('lifna.base_price_pence') / 100, 0),
             ],
-        ];
-        $toneRing = [
-            'purple' => 'bg-purple-100 text-purple-700',
-            'success' => 'bg-emerald-100 text-emerald-700',
-            'warning' => 'bg-amber-100 text-amber-700',
-            'danger' => 'bg-red-100 text-red-700',
-            'info' => 'bg-blue-100 text-blue-700',
-            'neutral' => 'bg-slate-100 text-slate-700',
-        ];
-    @endphp
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
-        @foreach ($cards as $stat)
-            @php $cardCls = 'block bg-white rounded-2xl border border-slate-200 hover:border-slate-300 shadow-sm p-4 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/30'; @endphp
-            @if (!empty($stat['href']))
-                <a href="{{ $stat['href'] }}" class="{{ $cardCls }} hover:shadow">@include('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])</a>
-            @else
-                <div class="{{ $cardCls }}">@include('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])</div>
-            @endif
-        @endforeach
-    </div>
+        ]" />
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
-        <x-card title="Recent sites" padding="p-0">
-            <x-slot:actions><a href="{{ route('admin.sites') }}"
-                    class="text-xs text-purple-700 hover:text-purple-900 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded px-1">View
-                    all →</a></x-slot:actions>
-            @if ($recentSites->isEmpty())
-                <x-empty-state icon="lucide:globe" title="No sites yet" />
+        <section aria-labelledby="needs-heading" data-admin-needs>
+            <h2 id="needs-heading" class="mb-3 text-sm font-semibold text-fg">Needs you</h2>
+            @if ($needs === [])
+                <x-card>
+                    <p class="flex items-center gap-2 text-sm text-fg-muted"><iconify-icon icon="lucide:circle-check" class="text-success-fg"
+                            aria-hidden="true"></iconify-icon>Nothing needs a
+                        person right now.</p>
+                </x-card>
             @else
-                <ul class="divide-y divide-slate-100">
-                    @foreach ($recentSites as $site)
-                        <li class="flex items-center justify-between px-5 py-2.5 text-sm gap-3">
-                            <div class="min-w-0">
-                                <p class="font-medium text-slate-900 truncate">{{ $site->name }}</p>
-                                <p class="text-xs text-slate-500 truncate">{{ $site->user->email ?? '—' }}</p>
-                            </div>
-                            @php
-                                $bt = match ($site->billing_status) {
-                                    'active' => 'success',
-                                    'exempt' => 'success',
-                                    'server' => 'neutral',
-                                    'past_due' => 'warning',
-                                    'restricted', 'suspended' => 'danger',
-                                    default => 'neutral',
-                                };
-                            @endphp
-                            <x-badge :tone="$bt">{{ $site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
-                        </li>
-                    @endforeach
-                </ul>
-            @endif
-        </x-card>
-
-        <x-card title="Open tickets" padding="p-0">
-            <x-slot:actions><a href="{{ route('admin.support.index') }}"
-                    class="text-xs text-purple-700 hover:text-purple-900 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded px-1">View
-                    all →</a></x-slot:actions>
-            @if ($openTickets->isEmpty())
-                <x-empty-state icon="lucide:life-buoy" title="No open tickets" description="All customer queries have been resolved." />
-            @else
-                <ul class="divide-y divide-slate-100">
-                    @foreach ($openTickets as $ticket)
-                        <a href="{{ route('admin.support.show', $ticket->id) }}"
-                            class="flex items-center justify-between px-5 py-2.5 text-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-purple-500/30 gap-3">
+                <ul class="divide-y divide-line rounded-card border border-line bg-surface text-sm">
+                    @foreach ($needs as [$icon, $title, $detail, $action, $href])
+                        <li class="flex flex-wrap items-center gap-3 px-4 py-3">
+                            <span class="grid size-8 shrink-0 place-items-center rounded-md bg-subtle text-fg-muted" aria-hidden="true"><iconify-icon
+                                    icon="{{ $icon }}"></iconify-icon></span>
                             <div class="min-w-0 flex-1">
-                                <p class="font-medium text-slate-900 truncate">{{ $ticket->subject }}</p>
-                                <p class="text-xs text-slate-500 truncate">{{ $ticket->user->email ?? '—' }} · {{ $ticket->reference }}</p>
+                                <p class="font-medium text-fg">{{ $title }}</p>
+                                @if ($detail !== '')
+                                    <p class="text-xs text-fg-muted">{{ $detail }}</p>
+                                @endif
                             </div>
-                            <x-badge tone="info">{{ str_replace('_', ' ', $ticket->status) }}</x-badge>
-                        </a>
+                            <x-button variant="secondary" size="sm" :href="$href">{{ $action }}</x-button>
+                        </li>
                     @endforeach
                 </ul>
             @endif
-        </x-card>
+        </section>
 
-        <x-card title="Failed deploys (24h)" padding="p-0">
-            <x-slot:actions>
-                @if ($failedDeploys->isNotEmpty())
-                    <x-badge tone="danger">{{ $failedDeploys->count() }}</x-badge>
-                @endif
-            </x-slot:actions>
+        <div class="grid gap-6 lg:grid-cols-2">
+            <section id="backups" aria-labelledby="backups-heading" class="min-w-0 scroll-mt-6">
+                <h2 id="backups-heading" class="mb-3 text-sm font-semibold text-fg">Backups</h2>
+                <x-card>
+                    <dl class="space-y-2 text-sm">
+                        <div class="flex flex-wrap justify-between gap-2">
+                            <dt class="text-fg-muted">Lifna's own database</dt>
+                            <dd>
+                                @if ($controlPlaneBackup)
+                                    <x-badge
+                                        :tone="$controlPlaneBackup->status === 'complete' ? 'success' : 'danger'">{{ $controlPlaneBackup->status === 'complete' ? ($controlPlaneBackup->verified_at ? 'Complete, verified' : 'Complete, not verified') : ucfirst($controlPlaneBackup->status) }}</x-badge>
+                                    <span class="text-xs text-fg-muted">{{ $controlPlaneBackup->created_at->diffForHumans() }}</span>
+                                @else
+                                    <x-badge tone="warning">No snapshot yet</x-badge>
+                                @endif
+                            </dd>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <dt class="text-fg-muted">Failed site backups, 24 hours</dt>
+                            <dd class="font-mono text-xs">{{ $stats['failed_backups_24h'] }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <dt class="text-fg-muted">Complete but not verified</dt>
+                            <dd class="font-mono text-xs">{{ $stats['unverified_backups'] }}</dd>
+                        </div>
+                    </dl>
+                    @if ($recentBackups->isNotEmpty())
+                        <details class="mt-4 border-t border-line pt-3 text-sm">
+                            <summary class="cursor-pointer text-fg-muted hover:text-fg">Latest {{ $recentBackups->count() }} site backups</summary>
+                            <ul class="mt-2 space-y-2">
+                                @foreach ($recentBackups as $backup)
+                                    <li class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="min-w-0">
+                                            <span class="text-fg">{{ $backup->site?->name }} / {{ $backup->environment?->name }}</span>
+                                            <span class="block text-xs text-fg-muted">{{ ucfirst($backup->retention_tier) }} ·
+                                                {{ $backup->verified_at ? 'integrity verified' : 'not verified' }} ·
+                                                {{ $backup->created_at->diffForHumans() }}</span>
+                                        </span>
+                                        <x-badge :tone="$backup->status === 'complete' && $backup->offsite_status === 'complete' ? 'success' : 'danger'">{{ $backup->status === 'complete' ? $backup->offsite_status : $backup->status }}</x-badge>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </details>
+                    @endif
+                </x-card>
+            </section>
+
+            <section aria-labelledby="new-heading" class="min-w-0">
+                <h2 id="new-heading" class="mb-3 text-sm font-semibold text-fg">New this week</h2>
+                <x-card>
+                    @if ($newThisWeek->isEmpty())
+                        <p class="text-sm text-fg-muted">No new sites or accounts this week.</p>
+                    @else
+                        <ul class="space-y-2 text-sm">
+                            @foreach ($newThisWeek as $new)
+                                <li class="flex justify-between gap-2">
+                                    <span class="min-w-0 truncate"><span class="font-medium text-fg">{{ $new['name'] }}</span> <span
+                                            class="text-fg-muted">{{ $new['kind'] }}</span></span>
+                                    <span class="shrink-0 text-xs text-fg-muted">{{ $new['at']->diffForHumans() }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </x-card>
+            </section>
+        </div>
+
+        <section id="failed-deploys" aria-labelledby="failed-heading" class="scroll-mt-6">
+            <h2 id="failed-heading" class="mb-3 text-sm font-semibold text-fg">Failed deploys, last 24 hours</h2>
             @if ($failedDeploys->isEmpty())
-                <x-empty-state icon="lucide:check-circle-2" title="All deploys healthy" description="No failed deployments in the last 24 hours." />
+                <x-card>
+                    <p class="text-sm text-fg-muted">No failed deploys in the last 24 hours.</p>
+                </x-card>
             @else
-                <ul class="divide-y divide-slate-100">
-                    @foreach ($failedDeploys as $action)
-                        <li class="px-5 py-2.5 text-sm">
-                            <div class="flex items-center gap-2">
-                                <iconify-icon icon="lucide:x-circle" class="text-red-600 text-base flex-shrink-0"></iconify-icon>
-                                <a href="{{ route('actions.show', [$action->site->slug, $action->id]) }}"
-                                    class="font-medium text-slate-900 truncate hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded">
-                                    {{ $action->site?->name ?? '—' }} / {{ $action->environment?->name ?? '—' }}
-                                </a>
-                            </div>
-                            @if ($action->message)
-                                <p class="text-xs text-slate-600 mt-1 ml-6 line-clamp-2">{{ $action->message }}</p>
-                            @endif
-                            <p class="text-xs text-slate-500 mt-1 ml-6">{{ $action->created_at->diffForHumans() }}</p>
-                        </li>
-                    @endforeach
-                </ul>
+                <x-lifna::table caption="Failed deploys in the last 24 hours">
+                    <thead class="border-b border-line text-left text-xs text-fg-muted">
+                        <tr>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Site</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Environment</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">What happened</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">When</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach ($failedDeploys as $action)
+                            <tr @class(['relative', 'hover:bg-subtle' => $action->site])>
+                                <td data-primary class="px-4 py-3">
+                                    @if ($action->site)
+                                        <a href="{{ route('actions.show', [$action->site->slug, $action->id]) }}"
+                                            class="font-medium text-fg after:absolute after:inset-0">{{ $action->site->name }}</a>
+                                    @else
+                                        <span class="font-medium text-fg">Deleted site</span>
+                                    @endif
+                                </td>
+                                <td data-label="Environment" class="px-4 py-3">{{ $action->environment?->name ?? 'None' }}</td>
+                                <td data-label="What happened" class="px-4 py-3"><span class="line-clamp-2">{{ $action->message ?: 'Deploy failed' }}</span>
+                                </td>
+                                <td data-label="When" class="px-4 py-3 text-fg-muted">{{ $action->created_at->diffForHumans() }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </x-lifna::table>
             @endif
-        </x-card>
-
-        <x-card title="Discount applications" padding="p-0">
-            <x-slot:actions><a href="{{ route('admin.discount-applications') }}"
-                    class="text-xs text-purple-700 hover:text-purple-900 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/30 rounded px-1">Review
-                    →</a></x-slot:actions>
-            <x-empty-state icon="lucide:percent" title="Discount queue" description="Review pending agency discount requests." />
-        </x-card>
-
-        <x-card title="Backup status" padding="p-0">
-            <div class="px-5 py-3 border-b border-slate-100 text-xs text-slate-600">
-                Control plane:
-                @if ($controlPlaneBackup)
-                    <span
-                        class="font-medium {{ $controlPlaneBackup->status === 'complete' ? 'text-emerald-700' : 'text-red-700' }}">{{ $controlPlaneBackup->status }}</span>
-                    · {{ $controlPlaneBackup->verified_at ? 'integrity verified' : 'not verified' }}
-                    · {{ $controlPlaneBackup->created_at->diffForHumans() }}
-                @else
-                    <span class="font-medium text-amber-700">no snapshot yet</span>
-                @endif
-            </div>
-            @if ($recentBackups->isEmpty())
-                <x-empty-state icon="lucide:archive" title="No backup history" />
-            @else
-                <ul class="divide-y divide-slate-100">
-                    @foreach ($recentBackups as $backup)
-                        <li class="px-5 py-2.5 text-sm flex items-center justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="font-medium text-slate-900 truncate">{{ $backup->site?->name }} / {{ $backup->environment?->name }}</p>
-                                <p class="text-xs text-slate-500">{{ ucfirst($backup->retention_tier) }} ·
-                                    {{ $backup->verified_at ? 'integrity verified' : 'not verified' }} · {{ $backup->created_at->diffForHumans() }}</p>
-                            </div>
-                            <x-badge :tone="$backup->status === 'complete' && $backup->offsite_status === 'complete' ? 'success' : 'danger'">{{ $backup->status === 'complete' ? $backup->offsite_status : $backup->status }}</x-badge>
-                        </li>
-                    @endforeach
-                </ul>
-            @endif
-        </x-card>
-    </div>
-
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        @foreach ([[route('admin.sites'), 'lucide:globe', 'All sites', 'Manage all hosted sites'], [route('admin.users'), 'lucide:users', 'Users', 'View and manage users'], [route('admin.servers'), 'lucide:server', 'Servers', 'Add and manage Pods'], [route('admin.interest'), 'lucide:mail-plus', 'Interest', 'Review early access leads'], [route('admin.discount-applications'), 'lucide:percent', 'Discount applications', 'Review agency discount requests']] as [$href, $icon, $title, $desc])
-            <a href="{{ $href }}"
-                class="group bg-white rounded-2xl border border-slate-200 hover:border-purple-300 hover:shadow-md shadow-sm transition-all p-5 block focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                <iconify-icon icon="{{ $icon }}" class="text-purple-700 text-xl"></iconify-icon>
-                <h3 class="font-semibold text-slate-900 text-sm mt-3 group-hover:text-purple-800">{{ $title }}</h3>
-                <p class="text-xs text-slate-500 mt-1">{{ $desc }}</p>
-            </a>
-        @endforeach
+        </section>
     </div>
 </x-app-layout>
