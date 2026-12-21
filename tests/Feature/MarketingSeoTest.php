@@ -28,8 +28,10 @@ test('the sitemap lists the marketing pages on the canonical host', function ():
         ->assertOk()
         ->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
 
-    $xml = simplexml_load_string((string) $response->getContent());
-    $locs = collect($xml->url)->map(fn ($url): string => (string) $url->loc)->all();
+    $body = (string) $response->getContent();
+    expect($body)->toStartWith('<?xml version="1.0" encoding="UTF-8"?>');
+    preg_match_all('#<loc>([^<]+)</loc>#', $body, $matches);
+    $locs = $matches[1];
 
     expect($locs)->toContain('https://cloud.lifna.io/')
         ->toContain('https://cloud.lifna.io/pricing')
@@ -92,7 +94,7 @@ test('the byline names the author and the date the page was checked', function (
 
 test('the facts row shows each fact with its note', function (): void {
     $html = Blade::render('<x-marketing.facts :items="$items" />', [
-        'items' => [['Price', '£25 / month', 'per site'], ['Previews', 'up to 5']],
+        'items' => [['Price', '£25 / month', 'per site'], ['Previews', 'up to 5'], ['PHP', '8.4 · 8.5'], ['Region', 'EU']],
     ]);
 
     expect($html)->toContain('£25 / month')

@@ -88,9 +88,12 @@ Route::get('/robots.txt', function (MarketingPages $pages) {
 
     return response(implode("\n", $lines) . "\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
 })->name('robots');
-Route::get('/sitemap.xml', fn (MarketingPages $pages) => response()
-    ->view('marketing.sitemap', ['urls' => $pages->sitemapUrls()])
-    ->header('Content-Type', 'application/xml; charset=UTF-8'))->name('sitemap');
+// Trimmed because an XML declaration after any whitespace makes the whole sitemap invalid.
+Route::get('/sitemap.xml', fn (MarketingPages $pages) => response(
+    trim(view('marketing.sitemap', ['urls' => $pages->sitemapUrls()])->render()),
+    200,
+    ['Content-Type' => 'application/xml; charset=UTF-8'],
+))->name('sitemap');
 Route::get('/interest', [InterestRegistrationController::class, 'create'])->name('interest.create');
 Route::post('/interest', [InterestRegistrationController::class, 'store'])->middleware('throttle:10,1')->name('interest.store');
 Route::get('/interest/thanks', [InterestRegistrationController::class, 'thanks'])->name('interest.thanks');
