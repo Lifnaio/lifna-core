@@ -42,7 +42,7 @@
         ['label' => 'Settings'],
     ]" />
 
-    <x-lifna::tabs label="Settings sections" class="mb-6" data-settings-nav>
+    <x-lifna::tabs label="Settings sections" :select="true" class="mb-6" data-settings-nav>
         @foreach ($settingsTabs as $tabKey => $tabLabel)
             <x-lifna::tab :href="route(
                 'sites.settings',
