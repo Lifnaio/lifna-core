@@ -176,7 +176,7 @@ PHP;
 // --- Canonical domain redirects (managed by Lifna) ---
 \$lifnaCanonicalHost = {$encodedCanonicalHost};
 \$lifnaRedirectHosts = {$encodedRedirectHosts};
-\$lifnaForwardedHost = \$_SERVER['HTTP_X_FORWARDED_HOST'] ?? \$_SERVER['HTTP_HOST'] ?? '';
+\$lifnaForwardedHost = \$_SERVER['HTTP_X_LIFNA_HOST'] ?? \$_SERVER['HTTP_X_FORWARDED_HOST'] ?? \$_SERVER['HTTP_HOST'] ?? '';
 if (PHP_SAPI !== 'cli' && is_string(\$lifnaForwardedHost) && \$lifnaForwardedHost !== '') {
     \$lifnaRequestHost = trim(explode(',', \$lifnaForwardedHost)[0]);
     \$lifnaRequestHost = strtolower(preg_replace('/:\\d+$/', '', \$lifnaRequestHost) ?: \$lifnaRequestHost);

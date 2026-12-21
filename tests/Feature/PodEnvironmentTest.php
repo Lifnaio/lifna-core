@@ -720,6 +720,8 @@ test('an older pod agent is never sent the unsafe recreate', function (): void {
     expect($result['outcome'])->toBe('preflight_failed')
         ->and($result['success'])->toBeFalse()
         ->and($result['output'])->toContain('environment.refresh-runner@1')
+        ->and($result['output'])->toContain('runs agent v')
+        ->and($result['output'])->toContain('lifna:upgrade-pod-agents --server=')
         ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health'])
         ->and($env->fresh()->status)->toBe('active');
 });

@@ -253,6 +253,12 @@ ACCESS_CONF="/etc/apache2/conf-available/lifna-site-controls.conf"
     echo "RemoteIPTrustedProxy 10.0.0.0/8"
     echo "RemoteIPTrustedProxy 172.16.0.0/12"
     echo "RemoteIPTrustedProxy 192.168.0.0/16"
+    # Bunny reaches a Pod on the environment's own hostname (the only one it has a route
+    # and certificate for) and sends the visitor's hostname in X-Lifna-Host. Drupal reads
+    # X-Forwarded-Host, which Traefik overwrites, so restore it here; trusted_host_patterns
+    # still limits it to this site's hosts.
+    echo 'SetEnvIf X-Lifna-Host "^([A-Za-z0-9.-]+)$" LIFNA_PUBLIC_HOST=$1'
+    echo 'RequestHeader set X-Forwarded-Host "%{LIFNA_PUBLIC_HOST}e" env=LIFNA_PUBLIC_HOST'
 
     if [ "${LIFNA_HIDE_FROM_SEARCH_ENGINES:-0}" = "1" ]; then
         echo 'Header always set X-Robots-Tag "noindex, nofollow, noarchive"'

@@ -15,6 +15,14 @@
 <h2>Logs</h2>
 <p>The <strong>Logs</strong> tab shows Drupal's latest log entries, grouped so repeated errors show once with a count. Start here when a page shows an error.
 </p>
+<p>Switch logs at the top of the tab:</p>
+<ul>
+    <li><strong>Access</strong> lists every request the web server answered, from <code>/var/log/lifna/access.log</code>.</li>
+    <li><strong>Error</strong> holds web server and PHP errors, including fatals Drupal never got to log, from <code>/var/log/lifna/error.log</code>.</li>
+    <li><strong>Cron</strong> shows the last run of each scheduled job, with its output.</li>
+    <li><strong>Deploy</strong> shows the log of the latest deploy.</li>
+</ul>
+<p>The access and error logs are also in the container, so you can <code>tail -f</code> them from the console.</p>
 
 <h2>Other tools</h2>
 <ul>

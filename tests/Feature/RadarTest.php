@@ -147,6 +147,8 @@ test('radar shows the picked environment health and failing check message', func
 });
 
 test('radar splits requests by status and charts exceptions per hour', function (): void {
+    // Mid-hour, so events a few minutes old land in the current hourly bucket.
+    $this->travelTo(now()->startOfHour()->addMinutes(30));
     [$user, $site, $main] = radarSite();
     $rows = [];
     foreach ([200, 200, 200, 404, 503] as $i => $status) {

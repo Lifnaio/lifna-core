@@ -96,6 +96,11 @@ return [
         'scheduler_heartbeat_url' => env('LIFNA_SCHEDULER_HEARTBEAT_URL'),
         'queue_heartbeat_url' => env('LIFNA_QUEUE_HEARTBEAT_URL'),
     ],
+    // Off while New Relic is on the roadmap: hides it from site settings and stops
+    // passing saved license keys to containers, so connected sites stop reporting.
+    'integrations' => [
+        'new_relic' => (bool) env('LIFNA_NEW_RELIC_ENABLED', false),
+    ],
     // Everyone must set up an authenticator app before they can use Lifna.
     'two_factor' => [
         'required' => (bool) env('LIFNA_TWO_FACTOR_REQUIRED', true),
@@ -208,6 +213,7 @@ return [
     // Security page checks beyond composer audit: npm/Yarn advisories and runtime end-of-life dates.
     'dependency_checks' => [
         'npm_audit_url' => env('LIFNA_NPM_AUDIT_URL', 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk'),
+        'npm_registry_url' => env('LIFNA_NPM_REGISTRY_URL', 'https://registry.npmjs.org'),
         'eol_api_url' => env('LIFNA_EOL_API_URL', 'https://endoflife.date/api/v1'),
         'eol_warning_days' => (int) env('LIFNA_EOL_WARNING_DAYS', 180),
     ],
@@ -310,8 +316,11 @@ return [
         'offline_after_missed' => 10,
         // URL new Pods enrol with; defaults to APP_URL. Must be https outside localhost.
         'core_url' => env('LIFNA_POD_CORE_URL', env('APP_URL')),
-        // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows main.
+        // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows the newest published release.
         'agent_version' => env('LIFNA_POD_AGENT_VERSION', 'latest'),
+        // Oldest agent this Core works with: v0.3.3 added environment.refresh-runner@1, which runner rollouts need.
+        // A LIFNA_POD_AGENT_VERSION pinned below it is raised to it, so a stale pin can't strand Pods.
+        'agent_minimum_version' => 'v0.3.3',
         // Upgrade running Pods to agent_version by themselves (they roll back if the new agent can't check in).
         'auto_upgrade' => (bool) env('LIFNA_POD_AUTO_UPGRADE', true),
         // Where new Pods download the agent from; Lifna checks the version is published there before creating one.

@@ -195,6 +195,27 @@ test('a pod backup fails when storage does not hold what the pod says it uploade
     expect($backup->status)->toBe('failed')->and($backup->notes)->toContain('not the size');
 });
 
+test('a failed pod backup records why, so the backups page can show it', function (): void {
+    $this->pod->failWith = 'db archive: exit 1: drush: command not found';
+    $env = podSiteEnvironment();
+
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+
+    expect($backup->status)->toBe('failed')
+        ->and($backup->failure_reason)->toBe('The Pod could not take the backup: db archive: exit 1: drush: command not found');
+});
+
+test('a long pod error still marks the backup failed', function (): void {
+    $this->pod->failWith = 'db archive: exit 1: ' . str_repeat('x', 2000);
+    $env = podSiteEnvironment();
+
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+
+    expect($backup->status)->toBe('failed')
+        ->and(strlen((string) $backup->notes))->toBeLessThanOrEqual(255)
+        ->and($backup->failure_reason)->toStartWith('The Pod could not take the backup: db archive: exit 1:');
+});
+
 test('restoring a pod backup sends the pod its checksums and key, then rebuilds caches', function (): void {
     $env = podSiteEnvironment();
     $user = User::factory()->create();

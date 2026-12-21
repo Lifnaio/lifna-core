@@ -173,6 +173,14 @@ RUN test -x /usr/bin/rotatelogs \
  && cp /usr/local/share/lifna/traffic/lifna-traffic.conf /etc/apache2/conf-available/lifna-traffic.conf \
  && sed -ri -e 's!</VirtualHost>!\tInclude conf-available/lifna-traffic.conf\n</VirtualHost>!' /etc/apache2/sites-available/000-default.conf \
  && grep -q lifna-traffic /etc/apache2/sites-available/000-default.conf
+COPY logs/lifna-logs.conf /etc/apache2/conf-available/lifna-logs.conf
+RUN mkdir -p /var/log/lifna/web \
+ && sed -ri \
+      -e 's!^\s*ErrorLog \$\{APACHE_LOG_DIR\}/error\.log!\tInclude conf-available/lifna-logs.conf!' \
+      -e '/^\s*CustomLog \$\{APACHE_LOG_DIR\}\/access\.log combined/d' \
+      /etc/apache2/sites-available/000-default.conf \
+ && grep -q lifna-logs /etc/apache2/sites-available/000-default.conf \
+ && ! grep -q 'APACHE_LOG_DIR}/access.log' /etc/apache2/sites-available/000-default.conf
 RUN chmod +x /usr/local/bin/lifna-entrypoint /usr/local/bin/lifna-heal \
  && touch /var/log/lifna-heal.log && chown www-data:www-data /var/log/lifna-heal.log
 

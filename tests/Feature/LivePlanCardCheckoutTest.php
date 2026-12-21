@@ -84,6 +84,7 @@ test('activating a plan without a card sends the person to Stripe Checkout to ad
             'payment_method_types' => ['card'],
             'success_url' => route('sites.billing.card-added', $site->slug) . '?session_id={CHECKOUT_SESSION_ID}',
             'cancel_url' => route('sites.show', $site->slug),
+            'managed_payments' => ['enabled' => false],
         ]])
         ->and($site->fresh()->billing_status)->toBe('free');
 });

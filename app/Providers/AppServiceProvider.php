@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Lifnaio\LifnaUi\LifnaUiServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -44,7 +45,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Shared components also answer to their bare names (<x-button>), so the
         // pages written before lifna-ui existed keep working unchanged.
-        Blade::anonymousComponentPath(base_path('vendor/lifnaio/lifna-ui/resources/views/components'));
+        foreach (LifnaUiServiceProvider::componentPaths() as $path) {
+            Blade::anonymousComponentPath($path);
+        }
 
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);

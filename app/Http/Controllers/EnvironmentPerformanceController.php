@@ -34,7 +34,7 @@ class EnvironmentPerformanceController extends Controller
             'hours' => $hours,
             'ranges' => self::RANGES,
             'summary' => $this->performance->summary($env, $hours),
-            'newRelic' => $site->activeIntegration(\App\Enums\IntegrationProvider::NewRelic),
+            'newRelic' => \App\Enums\IntegrationProvider::NewRelic->isAvailable() ? $site->activeIntegration(\App\Enums\IntegrationProvider::NewRelic) : null,
         ]);
     }
 }
