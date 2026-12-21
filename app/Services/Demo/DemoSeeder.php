@@ -97,7 +97,7 @@ class DemoSeeder
             'email_verified_at' => $this->now, 'terms_accepted_at' => $this->now->copy()->subMonths(9), 'privacy_accepted_at' => $this->now->copy()->subMonths(9),
             'created_at' => $this->now->copy()->subMonths(9),
         ])->save();
-        $user->assignRole($type === 'admin' ? 'admin' : $type);
+        $user->assignRole($type);
 
         $this->accounts[] = ['role' => $role, 'name' => $name, 'email' => $user->email, 'password' => $password];
 

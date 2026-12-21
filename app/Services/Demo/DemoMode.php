@@ -31,7 +31,11 @@ class DemoMode
 
     public static function registrationOpen(): bool
     {
-        return ! self::enabled() || (bool) config('lifna.demo.registration');
+        if (! self::enabled()) {
+            return true;
+        }
+
+        return (bool) config('lifna.demo.registration');
     }
 
     public static function email(string $localPart): string
