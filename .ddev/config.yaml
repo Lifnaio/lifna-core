@@ -78,6 +78,7 @@ web_environment:
   - SESSION_DRIVER=database
   - SESSION_ENCRYPT=true
   - SESSION_SECURE_COOKIE=true
+  - LIFNA_PLAN_PRICES_CONFIRMED=false
   - SESSION_SAME_SITE=lax
   - QUEUE_CONNECTION=database
   - REDIS_CLIENT=phpredis

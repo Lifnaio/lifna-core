@@ -11,6 +11,33 @@ return [
     'live_plan_stripe_price_id' => env('LIFNA_LIVE_PLAN_STRIPE_PRICE_ID'),
     'agency_seat_price_pence' => (int) env('LIFNA_AGENCY_SEAT_PRICE_PENCE', 500),
     'agency_seat_stripe_price_id' => env('LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID'),
+    // Workspace plans: a flat monthly Lifna fee by number of production sites. Servers are paid
+    // separately, at the provider's price. Prices are not final: while prices_confirmed is false,
+    // every screen shows them as "to be confirmed" and nothing can be bought on these plans.
+    'plans' => [
+        'prices_confirmed' => (bool) env('LIFNA_PLAN_PRICES_CONFIRMED', false),
+        'currency' => 'GBP',
+        'tiers' => [
+            'starter' => [
+                'label' => 'Starter',
+                'production_sites' => 1,
+                'price_pence' => (int) env('LIFNA_PLAN_STARTER_PRICE_PENCE', 900),
+                'stripe_price_id' => env('LIFNA_PLAN_STARTER_STRIPE_PRICE_ID'),
+            ],
+            'team' => [
+                'label' => 'Team',
+                'production_sites' => 5,
+                'price_pence' => (int) env('LIFNA_PLAN_TEAM_PRICE_PENCE', 1900),
+                'stripe_price_id' => env('LIFNA_PLAN_TEAM_STRIPE_PRICE_ID'),
+            ],
+            'agency' => [
+                'label' => 'Agency',
+                'production_sites' => 20,
+                'price_pence' => (int) env('LIFNA_PLAN_AGENCY_PRICE_PENCE', 4900),
+                'stripe_price_id' => env('LIFNA_PLAN_AGENCY_STRIPE_PRICE_ID'),
+            ],
+        ],
+    ],
     'free_trial_days' => (int) env('LIFNA_FREE_TRIAL_DAYS', 60),
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
     'default_php_version' => env('LIFNA_DEFAULT_PHP_VERSION', '8.4'),
