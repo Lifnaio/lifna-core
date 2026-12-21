@@ -25,7 +25,7 @@
             'status' => $offer->status('own_server'),
         ],
         ['logos' => ['aws'], 'cells' => ['Amazon Web Services', 'Create servers in your AWS account'], 'status' => $offer->status('aws')],
-        ['logos' => ['googlecloud'], 'cells' => ['Google Cloud', 'Create servers in your Google Cloud account'], 'status' => $offer->status('google_cloud')],
+        ['logos' => ['google-cloud'], 'cells' => ['Google Cloud', 'Create servers in your Google Cloud account'], 'status' => $offer->status('google_cloud')],
     ];
 
     $compare = [

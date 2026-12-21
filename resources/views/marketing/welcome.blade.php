@@ -125,7 +125,7 @@
             ],
             'status' => $offer->status('own_server'),
         ],
-        ['logos' => ['aws', 'googlecloud'], 'cells' => ['AWS and Google Cloud', 'Servers in your own account'], 'status' => $offer->status('aws')],
+        ['logos' => ['aws', 'google-cloud'], 'cells' => ['AWS and Google Cloud', 'Servers in your own account'], 'status' => $offer->status('aws')],
         ['cells' => ['Lifna itself on your infrastructure', 'Run the whole platform without us'], 'status' => $offer->status('self_hosted_core')],
     ];
 

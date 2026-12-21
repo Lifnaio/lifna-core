@@ -83,7 +83,7 @@
                         </label>
                     @endif
                     @unless ($forAdmin)
-                        @foreach (['Amazon Web Services' => 'aws', 'Google Cloud' => 'googlecloud'] as $plannedName => $plannedBrand)
+                        @foreach (['Amazon Web Services' => 'aws', 'Google Cloud' => 'google-cloud'] as $plannedName => $plannedBrand)
                             <div class="relative block cursor-not-allowed opacity-60" data-provider-planned>
                                 <span class="{{ $tile }}">
                                     <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line bg-surface">

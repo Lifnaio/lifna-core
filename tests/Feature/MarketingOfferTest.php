@@ -133,7 +133,7 @@ test('named providers show their shared lifna-ui logo as decoration', function (
     $this->get(route('marketing.providers'))->assertOk()
         ->assertSee('data-brand-logo="hetzner"', false)
         ->assertSee('data-brand-logo="digitalocean"', false)
-        ->assertSee('data-brand-logo="googlecloud"', false)
+        ->assertSee('data-brand-logo="google-cloud"', false)
         // The provider's name is always written beside its mark, so a label would be read out twice.
         ->assertDontSee('role="img" aria-label="Hetzner', false);
 });
