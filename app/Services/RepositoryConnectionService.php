@@ -297,7 +297,7 @@ class RepositoryConnectionService
     }
 
     /**
-     * @param  array<string, int>  $backups
+     * @param  array<int|string, int>  $backups
      */
     private function verifiedBackup(Site $site, Environment $env, Action $action, array &$backups): ?string
     {

@@ -151,7 +151,8 @@ class DeploymentService
         // A repository connection rewrites the checkout and the site's git settings; a deploy in the
         // middle of it would reset code that has not been committed yet.
         if (RepositoryConnectionService::connectionInProgress($site)) {
-            $deployment = $site->deployments()->create([
+            $deployment = Deployment::query()->create([
+                'site_id' => $site->id,
                 'environment_id' => $env->id,
                 'triggered_by' => $triggeredBy?->id,
                 'branch' => $branch,
