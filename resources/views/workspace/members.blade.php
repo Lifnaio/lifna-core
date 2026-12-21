@@ -1,31 +1,40 @@
 <x-app-layout title="Members">
-    <x-page-header title="Members" subtitle="Your personal space is just you. Create a team to work on sites with other people." />
+    <x-lifna::page-header title="Members" subtitle="Your personal space is just you. Create a team to work on sites with other people.">
+        <x-slot:actions>
+            <x-lifna::button :href="route('teams.create')" icon="lucide:plus">Create team</x-lifna::button>
+        </x-slot:actions>
+    </x-lifna::page-header>
 
-    <div class="max-w-3xl space-y-5">
-        <x-card>
-            <x-empty-state icon="lucide:users" title="Invite people with a team"
-                description="Teams share sites. Each member gets a role, from viewer to owner, and you can switch between teams from the top of the sidebar.">
-                <x-slot:action>
-                    <x-button :href="route('teams.create')" icon="lucide:plus">Create team</x-button>
-                </x-slot:action>
-            </x-empty-state>
-        </x-card>
+    <div class="space-y-6">
+        <div class="rounded-card border border-line bg-surface shadow-surface">
+            <x-lifna::empty-state icon="lucide:users" title="Invite people with a team"
+                description="Teams share sites. Each member gets a role, from viewer to owner, and you can switch between teams from the header." />
+        </div>
 
         @if ($teams->isNotEmpty())
-            <x-card title="Your teams" subtitle="Switch to a team to see and manage its members." padding="p-0">
-                <ul class="divide-y divide-line">
-                    @foreach ($teams as $team)
-                        <li class="flex items-center gap-3 px-5 py-3">
-                            <span class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
-                                {{ strtoupper(substr($team->name, 0, 1)) }}
-                            </span>
-                            <span class="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{{ $team->name }}</span>
-                            <x-badge>{{ $team->membership->role->label() }}</x-badge>
-                            <x-button :href="route('teams.show', $team)" variant="secondary" size="sm">Members</x-button>
-                        </li>
-                    @endforeach
-                </ul>
-            </x-card>
+            <section aria-labelledby="teams-h">
+                <h2 id="teams-h" class="mb-3 text-sm font-semibold text-fg">Your teams</h2>
+                <x-lifna::table caption="Your teams">
+                    <thead class="border-b border-line text-left text-xs text-fg-muted">
+                        <tr>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Team</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Your role</th>
+                            <th scope="col" class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach ($teams as $team)
+                            <tr>
+                                <td data-primary class="px-4 py-3 font-medium text-fg">{{ $team->name }}</td>
+                                <td data-label="Your role" class="px-4 py-3">{{ $team->membership->role->label() }}</td>
+                                <td data-label="Members" class="px-4 py-3 sm:text-right">
+                                    <x-lifna::link :href="route('teams.show', $team)">Members<span class="sr-only"> of {{ $team->name }}</span></x-lifna::link>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </x-lifna::table>
+            </section>
         @endif
     </div>
 </x-app-layout>
