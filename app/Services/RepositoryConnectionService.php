@@ -53,8 +53,11 @@ class RepositoryConnectionService
     /** True while any environment of the site is deploying or has a deploy waiting to start. */
     public function deployInProgress(Site $site): bool
     {
-        return Action::query()->where('site_id', $site->id)->where('type', 'deploy')->whereIn('status', ['pending', 'running'])->exists()
-            || Environment::query()->where('site_id', $site->id)->where('status', 'deploying')->exists();
+        if (Action::query()->where('site_id', $site->id)->where('type', 'deploy')->whereIn('status', ['pending', 'running'])->exists()) {
+            return true;
+        }
+
+        return Environment::query()->where('site_id', $site->id)->where('status', 'deploying')->exists();
     }
 
     /** Deploys refuse to start while this is true, so nothing resets a checkout mid-connection. */
