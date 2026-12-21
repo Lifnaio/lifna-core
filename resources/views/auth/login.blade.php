@@ -31,10 +31,16 @@
         @csrf
     </form>
 
-    <x-slot:footer>
-        New to Lifna?
-        <x-lifna::link :href="route('register')">Create an account</x-lifna::link>
-        or
-        <x-lifna::link :href="route('interest.create')">register interest</x-lifna::link>
-    </x-slot:footer>
+    @if (\App\Services\Demo\DemoMode::registrationOpen())
+        <x-slot:footer>
+            New to Lifna?
+            <x-lifna::link :href="route('register')">Create an account</x-lifna::link>
+            or
+            <x-lifna::link :href="route('interest.create')">register interest</x-lifna::link>
+        </x-slot:footer>
+    @else
+        <x-slot:footer>
+            {{ 'This is a preview. Sign in with one of the test accounts listed in its deploy log.' }}
+        </x-slot:footer>
+    @endif
 </x-guest-layout>

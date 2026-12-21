@@ -169,3 +169,12 @@ test('demo isolation never sends mail, never charges a live card and queues work
         ->and(config('queue.default'))->toBe('database')
         ->and(config('lifna.docker.enabled'))->toBeFalse();
 });
+
+test('the sign-in page offers no sign-up links while sign-up is closed', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.demo.registration' => false]);
+
+    $this->get(route('login'))->assertOk()->assertDontSee('Create an account')->assertDontSee('register interest')->assertSee('test accounts');
+
+    config(['lifna.demo.registration' => true]);
+    $this->get(route('login'))->assertOk()->assertSee('Create an account');
+});
