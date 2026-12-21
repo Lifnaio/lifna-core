@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Server;
 use App\Models\Team;
 use App\Services\BillingDealResolver;
 use App\Services\CurrentTeam;
@@ -35,11 +36,23 @@ class WorkspaceController extends Controller
     public function usage(Request $request): View
     {
         $user = $this->signedInUser($request);
-        $sites = $this->currentTeam->sites($user)->orderBy('name')->get();
+        $sites = $this->currentTeam->sites($user)->with(['server', 'primaryDomain'])->orderBy('name')->get();
+
+        // Dedicated servers that run this workspace's sites carry their own monthly price, so they belong in the estimate.
+        $servers = Server::ownedBy($user)
+            ->where('status', '!=', 'revoked')
+            ->whereNotNull('monthly_price_pence')
+            ->whereIn('id', $sites->pluck('server_id')->filter()->unique())
+            ->orderBy('name')
+            ->get();
+
+        $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
 
         return view('workspace.usage', [
             'team' => $this->currentTeam->for($user),
             'summary' => $this->spend->summarise($sites),
+            'servers' => $servers,
+            'portalAvailable' => filled(config('cashier.secret')),
         ]);
     }
 
@@ -47,13 +60,14 @@ class WorkspaceController extends Controller
     {
         $user = $this->signedInUser($request);
         // Cashier bills the person who owns each site, so this page is about their own subscription, across every team.
-        $sites = $user->sites()->orderBy('name')->get();
+        $sites = $user->sites()->with(['server', 'primaryDomain'])->orderBy('name')->get();
 
         // The portal form posts to us and we redirect to Stripe; form-action covers that redirect,
         // and without this the browser drops it silently.
         $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
 
         return view('workspace.billing', [
+            'team' => $this->currentTeam->for($user),
             'user' => $user,
             'summary' => $this->spend->summarise($sites),
             'invoices' => $billing->invoices($user),

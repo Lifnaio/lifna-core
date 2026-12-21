@@ -104,6 +104,38 @@ test('usage and spend covers the selected team sites and adds up their monthly c
         ->assertSee('£40.00');
 });
 
+test('usage adds the monthly price of dedicated servers that run the workspace sites', function (): void {
+    $user = User::factory()->create();
+    $server = App\Models\Server::factory()->create(['name' => 'northgate-01', 'slug' => 'northgate-01', 'pool' => 'dedicated', 'user_id' => $user->id, 'monthly_price_pence' => 5900]);
+    App\Models\Server::factory()->create(['name' => 'idle-02', 'slug' => 'idle-02', 'pool' => 'dedicated', 'user_id' => $user->id, 'monthly_price_pence' => 9900]);
+    Site::factory()->for($user)->create(['name' => 'Northgate Dental', 'slug' => 'northgate-dental', 'billing_status' => 'server', 'hosting' => 'dedicated', 'server_id' => $server->id]);
+
+    $this->actingAs($user)
+        ->get(route('workspace.usage'))
+        ->assertOk()
+        ->assertSee('data-spend-server="northgate-01"', false)
+        ->assertSee('northgate-01, dedicated server')
+        ->assertSee('On northgate-01')
+        ->assertSee('£59.00')
+        ->assertDontSee('idle-02');
+});
+
+test('usage and billing share one header with tabs and the Stripe portal button', function (): void {
+    config()->set('cashier.secret', 'sk_test_123');
+    fakeWorkspaceStripe();
+    $user = User::factory()->create();
+
+    foreach (['workspace.usage', 'workspace.billing'] as $route) {
+        $this->actingAs($user)->get(route($route))
+            ->assertOk()
+            ->assertSee('Usage and billing')
+            ->assertSee('This month')
+            ->assertSee('Invoices and payment')
+            ->assertSee('Manage billing in Stripe')
+            ->assertSee(route('workspace.billing.portal'), false);
+    }
+});
+
 test('spend rows price live, trial and exempt sites differently', function (): void {
     $user = User::factory()->create();
     $spend = app(WorkspaceSpendService::class);
@@ -237,7 +269,7 @@ test('the billing page lets its portal form redirect to Stripe', function (): vo
 });
 
 test('other pages keep form-action to Lifna only', function (): void {
-    $csp = $this->actingAs(User::factory()->create())->get(route('workspace.usage'))
+    $csp = $this->actingAs(User::factory()->create())->get(route('workspace.members'))
         ->headers->get('Content-Security-Policy');
 
     expect($csp)->toContain("form-action 'self'")->not->toContain('billing.stripe.com');
