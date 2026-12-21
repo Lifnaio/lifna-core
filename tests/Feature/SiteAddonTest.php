@@ -91,9 +91,9 @@ test('usage page disables remove and explains why when usage is too high', funct
     $this->actingAs($owner)
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('Add-ons: 1 × 10,000 visitors · £5.00/mo')
-        ->assertSee('20,000 included + 10,000 from add-ons = 30,000')
-        ->assertSee('more than the 20,000 it would have left');
+        ->assertSee('1 × 10,000 visitors a month')
+        ->assertSee('more than the 20,000 it would have left')
+        ->assertSee('disabled', false);
 });
 
 test('visitor limit uses the allowance including add-ons', function (): void {

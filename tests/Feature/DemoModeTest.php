@@ -222,3 +222,22 @@ test('opening a demo site that is still waiting for its installer leaves it wait
 
     Illuminate\Support\Facades\Queue::assertNotPushed(App\Jobs\RefreshDrupalInstallStateJob::class);
 });
+
+test('demo usage adds up: the month record matches the daily counts, and a never-live site has no traffic', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.demo.password' => 'a-shared-demo-password-for-tests']);
+    $this->artisan('lifna:demo:seed', ['--if-enabled' => true])->assertSuccessful();
+
+    $kestrel = Site::where('slug', 'kestrel-ceramics')->firstOrFail();
+    $monthDays = App\Models\SiteVisitorDay::where('site_id', $kestrel->id)->whereDate('date', '>=', now()->startOfMonth()->toDateString());
+    $record = $kestrel->usageRecords()->where('period', now()->format('Y-m'))->firstOrFail();
+
+    expect((int) $record->unique_visitors)->toBe((int) $monthDays->clone()->sum('unique_visitors'))
+        ->and((int) $record->visits)->toBe((int) $monthDays->clone()->sum('page_views'));
+
+    $juniper = Site::where('slug', 'juniper-lane')->firstOrFail();
+    $report = app(App\Services\SiteUsageReport::class)->build($juniper, 30);
+
+    expect($report['traffic']['visitors'])->toBeNull()
+        ->and($report['deployments']['failed'])->toBe(1)
+        ->and($report['storage']['total_bytes'])->toBeGreaterThan(0);
+});

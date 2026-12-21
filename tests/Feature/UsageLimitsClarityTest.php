@@ -70,8 +70,8 @@ test('site overview no longer reports a separate database cap', function (): voi
         ->assertOk()
         ->assertDontSee('This site has exceeded its usage limits.')
         ->assertDontSee('Database 392%')
-        ->assertSee(route('sites.usage', $site->slug) . '#plan', false)
-        ->assertSee('Plan limits and storage add-ons');
+        ->assertSee(route('sites.usage', $site->slug), false)
+        ->assertSee('Storage over time');
 });
 
 test('site overview storage banner names the shared allowance and links to add storage', function (): void {
@@ -90,34 +90,43 @@ test('site overview storage banner names the shared allowance and links to add s
         ->assertSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false);
 });
 
-test('usage page shows plan limits and storage add-ons together', function (): void {
-    config()->set('lifna.storage.included_mb', 11264);
+test('usage page lists add-ons from the earlier plan with a way to remove them and sells no more', function (): void {
     config()->set('lifna.storage.block_mb', 10240);
     config()->set('lifna.storage.block_price_pence', 500);
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create(['storage_addon_blocks' => 2]);
-    usageLimitRecord($site, 4017);
+    usageLimitRecord($site, 100);
 
     $this->actingAs($user)
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('Plan limits &amp; add-ons', false)
-        ->assertSee('Storage (database + files)')
-        ->assertSee('11.0 GB included')
-        ->assertSee('2 × 10 GB')
-        ->assertSee('31.0 GB')
-        ->assertSee('£10.00/mo')
-        ->assertSee('Add 10 GB (£5.00/mo)')
-        ->assertSee('Remove 10 GB')
-        ->assertSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false)
+        ->assertSee('Add-ons from the earlier plan')
+        ->assertSee('2 × 10 GB of storage')
+        ->assertSee('£10.00 a month')
         ->assertSee(route('sites.addon-blocks.remove', [$site->slug, 'storage']), false)
-        ->assertSee(route('sites.settings', $site->slug) . '#add-ons', false);
+        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false)
+        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'visitors']), false);
 });
 
-test('usage page hides add-on purchase controls from users who cannot update the site', function (): void {
+test('usage page offers no visitor, bandwidth or storage upsells', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create();
+    usageLimitRecord($site, 100, 0, ['unique_visitors' => 700]);
+
+    $this->actingAs($user)
+        ->get(route('sites.usage', $site->slug))
+        ->assertOk()
+        ->assertDontSee('data-usage-legacy-addons', false)
+        ->assertDontSee('Plan limits')
+        ->assertDontSee('Add 10,000 visitors')
+        ->assertDontSee('Add 10 GB')
+        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'visitors']), false);
+});
+
+test('usage page hides add-on removal from users who cannot update the site', function (): void {
     $owner = User::factory()->create();
     $viewer = User::factory()->create();
-    $site = Site::factory()->for($owner)->create();
+    $site = Site::factory()->for($owner)->create(['storage_addon_blocks' => 1]);
     usageLimitRecord($site, 100);
 
     Gate::before(fn (User $user, string $ability): ?bool => $user->is($viewer) ? $ability === 'view' : null);
@@ -125,26 +134,8 @@ test('usage page hides add-on purchase controls from users who cannot update the
     $this->actingAs($viewer)
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('Storage add-ons')
-        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'storage']), false)
-        ->assertDontSee(route('sites.addon-blocks.add', [$site->slug, 'visitors']), false);
-});
-
-test('usage page shows how to raise each plan limit', function (): void {
-    $user = User::factory()->create();
-    $site = Site::factory()->for($user)->create(['name' => 'Last Editions']);
-    usageLimitRecord($site, 100, 0, ['unique_visitors' => 700]);
-
-    $this->actingAs($user)
-        ->get(route('sites.usage', $site->slug))
-        ->assertOk()
-        ->assertSee('data-addon-stepper="storage"', false)
-        ->assertSee('data-addon-stepper="visitors"', false)
-        ->assertSee('data-raise="bandwidth"', false)
-        ->assertSee('Add 10,000 visitors (£5.00/mo)')
-        ->assertSee(route('sites.addon-blocks.add', [$site->slug, 'visitors']), false)
-        ->assertDontSee('Raise visitor limit')
-        ->assertSee('Turn on Redis cache');
+        ->assertSee('Add-ons from the earlier plan')
+        ->assertDontSee(route('sites.addon-blocks.remove', [$site->slug, 'storage']), false);
 });
 
 test('usage page explains bandwidth overage is billed automatically on cdn sites', function (): void {
@@ -160,7 +151,8 @@ test('usage page explains bandwidth overage is billed automatically on cdn sites
     $this->actingAs($user)
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('Extra bandwidth is billed automatically at')
+        ->assertSee('billed automatically:')
+        ->assertSee('£0.05/GB')
         ->assertDontSee('Raise bandwidth limit');
 });
 

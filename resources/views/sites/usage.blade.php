@@ -1,324 +1,216 @@
 <x-app-layout :title="$site->name . ' — Usage'" :currentSite="$site">
     @php
-        $usageCrumbs = [
+        $days = $report['days'];
+        $traffic = $report['traffic'];
+        $storage = $report['storage'];
+        $deploys = $report['deployments'];
+        $server = $report['server'];
+        // One unit rule for every size on the page: KB under a megabyte, MB under a gigabyte, then GB.
+        $size = function (int|float|null $bytes): string {
+            if ($bytes === null) {
+                return '—';
+            }
+            $bytes = (float) $bytes;
+            if ($bytes >= 1024 ** 3) {
+                return number_format($bytes / 1024 ** 3, 1) . ' GB';
+            }
+            if ($bytes >= 1024 ** 2) {
+                return number_format($bytes / 1024 ** 2, $bytes >= 100 * 1024 ** 2 ? 0 : 1) . ' MB';
+            }
+
+            return $bytes > 0 ? number_format($bytes / 1024, 0) . ' KB' : '0 MB';
+        };
+        $count = fn(?int $value): string => $value === null ? '—' : number_format($value);
+        $rangeLabel = 'last ' . $days . ' days';
+        $labels = array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $traffic['series']);
+        $counted = $traffic['measured_days'] > 0;
+        $coverage = $traffic['measured_days'] < $days ? 'counted on ' . $traffic['measured_days'] . ' of ' . $days . ' days' : null;
+        $duration = function (?int $seconds): ?string {
+            if ($seconds === null) {
+                return null;
+            }
+
+            return $seconds < 60 ? $seconds . 's' : intdiv($seconds, 60) . 'm ' . $seconds % 60 . 's';
+        };
+
+        $usageStats = [
+            [
+                'label' => 'Visitors',
+                'value' => $counted ? $count($traffic['visitors']) : 'Not counted',
+                'hint' => $counted
+                    ? collect([$count($traffic['page_views']) . ' page views', $coverage ?? $rangeLabel])->implode(' · ')
+                    : 'no traffic counted yet',
+            ],
+            [
+                'label' => 'Bandwidth',
+                'value' => $size($traffic['bandwidth_bytes']),
+                'hint' => $traffic['bandwidth_bytes'] === null ? 'not measured yet' : $rangeLabel,
+            ],
+            [
+                'label' => 'Storage',
+                'value' => $size($storage['total_bytes']),
+                'hint' =>
+                    $storage['total_bytes'] === null
+                        ? 'not measured yet'
+                        : 'database ' . $size($storage['db_bytes']) . ' · files ' . $size($storage['files_bytes']),
+            ],
+            [
+                'label' => 'Deployments',
+                'value' => number_format($deploys['total']),
+                'hint' =>
+                    $deploys['total'] === 0
+                        ? 'none in the ' . $rangeLabel
+                        : collect([$deploys['failed'] . ' failed', $deploys['success_rate'] === null ? null : $deploys['success_rate'] . '% succeeded'])
+                            ->filter()
+                            ->implode(' · '),
+            ],
+        ];
+        $bandwidthStats = [['label' => 'Total', 'value' => $size($traffic['bandwidth_bytes'])]];
+        if ($cdnEstimate && $cdnEstimate['enabled']) {
+            $bandwidthStats[] = [
+                'label' => 'CDN overage this month',
+                'value' => $cdnEstimate['exempt'] ? 'not billed' : '£' . number_format($cdnEstimate['overage_pence'] / 100, 2),
+            ];
+        }
+        $usageSubtitle = 'What ' . $site->name . ' used from ' . $report['from']->format('j M') . ' to ' . $report['to']->format('j M Y') . '.';
+        $crumbs = [
             ['label' => 'Sites', 'url' => route('sites.index')],
             ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
             ['label' => 'Usage'],
         ];
-        $usageSubtitle = 'What ' . $site->name . ' used over the last ' . $days . ' days, against what its plan includes.';
     @endphp
-    <x-lifna::page-header title="Usage" :subtitle="$usageSubtitle" :breadcrumbs="$usageCrumbs" />
+
+    <x-lifna::page-header title="Usage" :subtitle="$usageSubtitle" :breadcrumbs="$crumbs" />
     <x-lifna::tabs label="Date range" class="mb-6" data-usage-range>
-        @foreach ([7, 30, 60, 90] as $opt)
+        @foreach (\App\Services\SiteUsageReport::RANGES as $opt)
             <x-lifna::tab :href="route('sites.usage', $site->slug) . '?days=' . $opt" :active="$days === $opt">{{ $opt }} days</x-lifna::tab>
 @endforeach
     </x-lifna::tabs>
 
-    @php
-        $mbLabel = fn(float $value): string => $value >= 1024 ? number_format($value / 1024, 1) . ' GB' : number_format($value, 1) . ' MB';
-        $avgDur = $stats['avg_deploy_duration_seconds'];
-        $avgDurLabel = $avgDur > 0 ? ($avgDur < 60 ? $avgDur . 's' : intdiv($avgDur, 60) . 'm ' . $avgDur % 60 . 's') : '—';
-        $bandwidthMb = $stats['current_bandwidth_mb'];
-        $bandwidthLabel = $bandwidthMb >= 1024 ? number_format($bandwidthMb / 1024, 1) . ' GB' : number_format($bandwidthMb, 1) . ' MB';
-        $cdnEstimate = $cdnBillingEstimate;
-        $cdnBandwidthLabel =
-            $cdnEstimate['bandwidth_gb'] >= 1
-                ? number_format($cdnEstimate['bandwidth_gb'], 2) . ' GB'
-                : number_format($cdnEstimate['bandwidth_bytes'] / 1024 / 1024, 1) . ' MB';
-        $cdnPriceLabel = '£' . number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) . '/GB';
-        $cdnOverageLabel = '£' . number_format($cdnEstimate['overage_pence'] / 100, 2);
-        $peakVisitorDay = $stats['peak_visitor_day'] ?? null;
-        $peakUniqueVisitorDay = $stats['peak_unique_visitor_day'] ?? null;
-        $trafficNoun = $site->hasBunnyCdn() ? 'requests' : 'visits';
-        $trafficNounTitle = $site->hasBunnyCdn() ? 'Requests' : 'Visits';
-        $trafficSourceLabel = $site->hasBunnyCdn() ? 'from Bunny CDN' : 'tracked usage';
-        $cacheHitRatio = $stats['latest_cache_hit_ratio'];
-        $cacheHitRatioLabel = $cacheHitRatio === null ? '—' : number_format($cacheHitRatio, 1) . '%';
-        $hasTraffic = $site->currentUsage || $visitorSeries->isNotEmpty();
-        $requestsThisMonth = $hasTraffic ? number_format($stats['current_visits']) . ' ' . $trafficNoun . ' this month' : null;
-        $firstStat = $site->hasBunnyCdn()
-            ? [
-                'label' => 'Visitors this month',
-                'value' => $stats['current_unique_visitors'] === null ? '—' : number_format($stats['current_unique_visitors']),
-                'hint' => collect([
-                    $stats['current_unique_visitors'] === null
-                        ? 'first daily count from CDN logs pending'
-                        : ($stats['visitor_allowance'] > 0
-                            ? number_format(($stats['current_unique_visitors'] / $stats['visitor_allowance']) * 100, 0) .
-                                '% of ' .
-                                number_format($stats['visitor_allowance']) .
-                                ' in plan'
-                            : 'unique visitors'),
-                    $requestsThisMonth,
-                ])
-                    ->filter()
-                    ->implode(' · '),
-            ]
-            : [
-                'label' => $trafficNounTitle . ' this month',
-                'value' => $hasTraffic ? number_format($stats['current_visits']) : '—',
-                'hint' => $hasTraffic ? $trafficSourceLabel : 'not available yet',
-            ];
-    @endphp
+    <div class="space-y-6">
+        <x-lifna::stats :items="$usageStats" data-usage-stats />
 
+        <div class="grid gap-4 lg:grid-cols-2">
+            @if ($counted)
+<x-lifna::chart type="bar" title="Visitors per day" :level="2" height="h-32" missing="Not counted" data-usage-chart="visitors" :labels="$labels"
+                    :series="[['label' => 'Visitors', 'values' => array_column($traffic['series'], 'visitors'), 'tone' => 'accent']]" :stats="array_values(
+                array_filter([
+                    $traffic['peak']
+                        ? [
+                            'label' => 'Peak',
+                            'value' => number_format($traffic['peak']['visitors']) . ' · ' . \Carbon\Carbon::parse($traffic['peak']['date'])->format('j M'),
+                        ]
+                        : null,
+                    $traffic['month_visitors'] !== null ? ['label' => 'This month', 'value' => number_format($traffic['month_visitors'])] : null,
+                ]),
+            )"
+                description="Unique visitors each day. Someone who comes back on another day counts again. Days with no count are left empty." />
+            <x-lifna::chart type="bar" title="Bandwidth per day" :level="2" height="h-32" missing="Not measured" data-usage-chart="bandwidth"
+                :labels="$labels" :format="$size" :series="[['label' => 'Bandwidth', 'values' => array_column($traffic['series'], 'bandwidth_bytes'), 'tone' => 'grey']]" :stats="$bandwidthStats" description="Data sent to visitors each day." />
+        @else
+            <section aria-labelledby="usage-traffic-h" class="rounded-card border border-line bg-surface p-4 lg:col-span-2" data-usage-traffic-empty>
+                <h2 id="usage-traffic-h" class="text-sm font-semibold text-fg">Traffic</h2>
+                <p class="mt-1 text-sm text-fg-muted">
+                    {{ $site->productionEnvironment?->last_deploy_at ? 'No traffic has been counted in the ' . $rangeLabel . '. Counts arrive once a day from the production web server.' : 'Traffic is counted once Production is live. Nothing has been released to Production yet.' }}
+                </p>
+            </section>
+        @endif
 
-    @php
-        // One strip of the four figures people look for; the rest (range totals, peaks, cache ratio, deploy duration) sit with their charts below.
-        $deployTotalAll = $stats['deploys_successful'] + $stats['deploys_failed'];
-        $usageStats = [
-            $firstStat,
-            ['label' => 'Bandwidth', 'value' => $bandwidthLabel, 'hint' => 'this month'],
-            [
-                'label' => 'Storage',
-                'value' => $storageSeries->isNotEmpty() ? $mbLabel($stats['current_storage_mb']) : '—',
-                'hint' => 'of ' . number_format($storage['quota_mb'] / 1024, 1) . ' GB, database and files',
-            ],
-            [
-                'label' => 'Deploys',
-                'value' => (string) $deployTotalAll,
-                'hint' =>
-                    $deployTotalAll === 0
-                        ? 'none in the last ' . $days . ' days'
-                        : $stats['deploys_failed'] . ' failed · ' . $stats['success_rate'] . '% succeeded · ' . $avgDurLabel . ' average',
-            ],
-        ];
-    @endphp
-    <x-lifna::stats class="mb-6" :items="$usageStats" data-usage-stats />
+        @if ($storage['series'] !== [])
+            <x-lifna::chart type="bar" title="Storage" :level="2" height="h-32" data-usage-chart="storage" :format="$size" :totals="false"
+                :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $storage['series'])" :series="[
+                    ['label' => 'Database', 'values' => array_column($storage['series'], 'db_bytes'), 'tone' => 'accent'],
+                    ['label' => 'Files', 'values' => array_column($storage['series'], 'files_bytes'), 'tone' => 'faint'],
+                ]" :stats="[['label' => 'Now', 'value' => $size($storage['total_bytes'])]]" description="Database and files of every environment, measured once a day." />
+        @else
+            <section aria-labelledby="usage-storage-h" class="rounded-card border border-line bg-surface p-4" data-usage-storage-empty>
+                <h2 id="usage-storage-h" class="text-sm font-semibold text-fg">Storage</h2>
+                <p class="mt-1 text-sm text-fg-muted">Not measured in the {{ $rangeLabel }}. The first measurement lands within a day of the site being
+                    created.</p>
+            </section>
+        @endif
 
-    @include('sites._usage_plan_card')
+        <x-lifna::chart type="bar" title="Deployments per day" :level="2" height="h-32" data-usage-chart="deployments" :totals="true"
+            :format="fn($v) => number_format((float) $v)" :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $deploys['series'])" :series="[
+                ['label' => 'Succeeded', 'values' => array_column($deploys['series'], 'success'), 'tone' => 'success'],
+                ['label' => 'Failed', 'values' => array_column($deploys['series'], 'failed'), 'tone' => 'danger'],
+            ]" :stats="array_values(
+                array_filter([
+                    $duration($deploys['average_seconds']) ? ['label' => 'Average', 'value' => $duration($deploys['average_seconds'])] : null,
+                    $deploys['other'] > 0 ? ['label' => 'Waiting or cancelled', 'value' => (string) $deploys['other']] : null,
+                ]),
+            )"
+            description="Every deployment attempt on every environment, including failed ones." />
+        </div>
 
-    @if ($cdnEstimate['enabled'])
-<x-card class="mb-6" title="CDN billing" subtitle="Bunny bandwidth allowance and current-month overage estimate.">
-            <div class="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                    <p class="text-xs font-medium text-fg-muted">Included bandwidth</p>
-                    <p class="mt-1 font-semibold text-fg">{{ number_format($cdnEstimate['included_gb']) }} GB</p>
+        @if ($cdnEstimate && $cdnEstimate['enabled'])
+            <p class="text-xs text-fg-muted" data-usage-cdn>
+                @php
+                    $cdnNote =
+                        'Bunny CDN includes ' .
+                        number_format($cdnEstimate['included_gb']) .
+                        ' GB a month. This month: ' .
+                        $size($cdnEstimate['bandwidth_bytes']) .
+                        ' used, ' .
+                        number_format($cdnEstimate['billable_gb']) .
+                        ' GB over at £' .
+                        number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) .
+                        '/GB, billed automatically' .
+                        ($cdnEstimate['exempt'] ? ' (this site is exempt).' : ': £' . number_format($cdnEstimate['overage_pence'] / 100, 2) . ' so far.');
+                @endphp
+                {{ $cdnNote }}
+            </p>
+        @endif
+
+        <section aria-labelledby="usage-capacity-h" class="rounded-card border border-line bg-surface p-4" data-usage-capacity>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <h2 id="usage-capacity-h" class="text-sm font-semibold text-fg">Server capacity</h2>
+                    <p class="mt-1 text-sm text-fg-muted">
+                        @if ($capacityServer)
+                            {{ $site->name }} runs on {{ $capacityServer->name }}. CPU, memory and disk belong to the whole server, so they are on its page,
+                            not here.
+                        @elseif ($server || !$site->isDedicated())
+                            {{ $site->name }} runs on a server Lifna manages, and Lifna looks after its capacity.
+                        @else
+                            {{ $site->name }} is not on a server yet.
+                        @endif
+                    </p>
                 </div>
-                <div>
-                    <p class="text-xs font-medium text-fg-muted">Used this month</p>
-                    <p class="mt-1 font-semibold text-fg">{{ $cdnBandwidthLabel }}</p>
-                </div>
-                <div>
-                    <p class="text-xs font-medium text-fg-muted">Billable overage</p>
-                    <p class="mt-1 font-semibold text-fg">{{ number_format($cdnEstimate['billable_gb']) }} GB</p>
-                    <p class="mt-1 text-xs text-fg-muted">{{ $cdnEstimate['exempt'] ? 'billing exempt' : $cdnPriceLabel }}</p>
-                </div>
-                <div>
-                    <p class="text-xs font-medium text-fg-muted">Estimated charge</p>
-                    <p class="mt-1 font-semibold text-fg">{{ $cdnOverageLabel }}</p>
-                    <p class="mt-1 text-xs text-fg-muted">current month</p>
-                </div>
+                @if ($capacityServer)
+                    <x-lifna::button variant="secondary" size="sm" :href="route('servers.show', $capacityServer)">View server capacity</x-lifna::button>
+                @endif
             </div>
-        </x-card>
-@endif
+        </section>
 
-    @php
-        $mb = fn(float $value): string => $value >= 1024 ? number_format($value / 1024, 1) . ' GB' : number_format($value, 1) . ' MB';
-        $latestStorage = $storageSeries->last();
-        $periodVisitors = $stats['period_unique_visitors'];
-        $deployTotal = $stats['deploys_successful'] + $stats['deploys_failed'];
-        $hasDeploys = collect($deploySeries)->sum(fn($d) => $d['success'] + $d['failed']) > 0;
-        $trendEmpty = fn(string $icon, string $noun) => $visitorSeries->isEmpty()
-            ? ['icon' => $icon, 'title' => 'No ' . $noun . ' data yet', 'description' => 'Data will appear after the next usage collection.']
-            : ['icon' => $icon, 'title' => 'One snapshot recorded', 'description' => 'A trend will appear after another usage collection.'];
-        $storageEmpty = $storageSeries->isEmpty()
-            ? ['icon' => 'lucide:hard-drive', 'title' => 'No snapshots yet', 'description' => 'The first daily snapshot lands within an hour.']
-            : ['icon' => 'lucide:hard-drive', 'title' => 'One snapshot recorded', 'description' => 'A trend will appear after another usage collection.'];
-    @endphp
+        @if ($legacyAddons !== [])
+            <section aria-labelledby="usage-addons-h" class="rounded-card border border-line bg-surface p-4" data-usage-legacy-addons>
+                <h2 id="usage-addons-h" class="text-sm font-semibold text-fg">Add-ons from the earlier plan</h2>
+                <p class="mt-1 text-sm text-fg-muted">These keep billing as before until you remove them. New add-ons are no longer sold.</p>
+                <ul class="mt-3 divide-y divide-line">
+                    @foreach ($legacyAddons as $addon => $legacy)
+                        <li class="flex flex-wrap items-center justify-between gap-3 py-2" data-legacy-addon="{{ $addon }}">
+                            <div class="min-w-0 text-sm">
+                                <p class="text-fg">{{ $legacy['blocks'] }} × {{ $legacy['label'] }}</p>
+                                <p class="text-xs text-fg-muted">£{{ number_format($legacy['price_pence'] / 100, 2) }} a month</p>
+                                @if ($legacy['removal_blocked'])
+                                    <p class="mt-1 text-xs text-fg-muted">{{ $legacy['removal_blocked'] }}</p>
+                                @endif
+                            </div>
+                            @can('update', $site)
+                                <form method="POST" action="{{ route('sites.addon-blocks.remove', [$site->slug, $addon]) }}">
+                                    @csrf
+                                    <x-lifna::button type="submit" variant="secondary" size="sm" :disabled="(bool) $legacy['removal_blocked']">Remove one</x-lifna::button>
+                                </form>
+                            @endcan
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
 
-    <div class="space-y-5">
-        @component('sites._usage_group', [
-            'id' => 'usage-traffic',
-            'name' => 'Traffic',
-            'type' => $site->hasBunnyCdn() ? 'Edge requests, visitors and cache health from Bunny CDN.' : 'Daily visits from usage snapshots.',
-            'tone' => 'info',
-            'icon' => 'lucide:globe',
-        ])
-@include('sites._usage_chart', [
-    'title' => $trafficNounTitle,
-    'chartId' => 'lifna-visitors-chart',
-    'series' => $visitorSeries,
-    'height' => 'h-44',
-    'summary' => [
-        ['label' => 'In range', 'value' => number_format($stats['period_visits'])],
-        ['label' => 'Peak day', 'value' => $peakVisitorDay ? number_format($peakVisitorDay['visits']) . ' on ' . $peakVisitorDay['date'] : 'none yet'],
-    ],
-    'empty' => $visitorSeries->count() < 2 ? $trendEmpty('lucide:activity', $trafficNoun) : null,
-])
-            @if ($site->hasBunnyCdn())
-<div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
-                    @include('sites._usage_chart', [
-                        'title' => 'Visitors',
-                        'chartId' => 'lifna-unique-visitors-chart',
-                        'series' => $visitorSeries,
-                        'summary' => [
-                            ['label' => 'In range', 'value' => $periodVisitors === null ? '—' : number_format($periodVisitors)],
-                            [
-                                'label' => 'Peak day',
-                                'value' => $peakUniqueVisitorDay
-                                    ? number_format($peakUniqueVisitorDay['unique_visitors']) . ' on ' . $peakUniqueVisitorDay['date']
-                                    : '—',
-                            ],
-                        ],
-                        'empty' =>
-                            $visitorSeries->count() < 2 || $periodVisitors === null
-                                ? [
-                                    'icon' => 'lucide:users-round',
-                                    'title' => 'No visitor counts yet',
-                                    'description' => 'Visitors are counted daily from CDN logs.',
-                                ]
-                                : null,
-                    ])
-                    @include('sites._usage_chart', [
-                        'title' => 'Cache hit ratio',
-                        'chartId' => 'lifna-cache-hit-chart',
-                        'series' => $cacheHitSeries,
-                        'summary' => [['label' => 'Latest', 'value' => $cacheHitRatioLabel]],
-                        'empty' =>
-                            count($cacheHitSeries) < 2
-                                ? [
-                                    'icon' => 'lucide:zap',
-                                    'title' => 'No cache ratio trend yet',
-                                    'description' => 'Cache hit data will appear after the next Bunny snapshots.',
-                                ]
-                                : null,
-                    ])
-                </div>
-@endif
-            @slot('facts')
-<span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon icon="lucide:calendar"
-                        class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ number_format($stats['current_visits']) }}
-                    {{ $trafficNoun }} this month</span>
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon icon="lucide:gauge"
-                        class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $bandwidthLabel }} bandwidth this month</span>
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
-                        icon="lucide:{{ $site->hasBunnyCdn() ? 'shield-check' : 'shield-off' }}" class="text-fg-subtle"
-                        aria-hidden="true"></iconify-icon>{{ $site->hasBunnyCdn() ? 'CDN on' : 'CDN off' }}</span>
-@endslot
-@endcomponent
-
-<div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-@component('sites._usage_group', [
-    'id' => 'usage-storage',
-    'name' => 'Storage',
-    'type' => 'Database and files, daily snapshots.',
-    'tone' => 'purple',
-    'icon' => 'lucide:database',
-])
-<div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
-@include('sites._usage_chart', [
-    'title' => 'Database',
-    'chartId' => 'lifna-storage-db-chart',
-    'series' => $storageSeries,
-    'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['db_mb']) : '—']],
-    'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
-])
-@include('sites._usage_chart', [
-    'title' => 'Files',
-    'chartId' => 'lifna-storage-files-chart',
-    'series' => $storageSeries,
-    'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['files_mb']) : '—']],
-    'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
-])
-</div>
-@slot('facts')
-<span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
-                            icon="lucide:hard-drive" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $mb($stats['current_storage_mb']) }} of
-                        {{ number_format($storage['quota_mb'] / 1024, 1) }} GB
-                        used</span>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
-                            icon="lucide:package-plus" class="text-fg-subtle"
-                            aria-hidden="true"></iconify-icon>{{ $storage['addon_blocks'] === 0 ? 'No add-ons' : $storage['addon_blocks'] . ' × ' . number_format($storage['block_mb'] / 1024, 0) . ' GB add-on' . ($storage['addon_blocks'] === 1 ? '' : 's') }}</span>
-@endslot
-@endcomponent
-
-@component('sites._usage_group', [
-    'id' => 'usage-deploys',
-    'name' => 'Deploys',
-    'type' => 'Deploys across all environments.',
-    'tone' => 'success',
-    'icon' => 'lucide:rocket',
-])
-@include('sites._usage_chart', [
-    'title' => 'Deploys per day',
-    'chartId' => 'lifna-deploys-chart',
-    'series' => $deploySeries,
-    'legend' => [['label' => 'Successful', 'dot' => 'bg-success-solid'], ['label' => 'Failed', 'dot' => 'bg-danger-solid']],
-    'empty' => $hasDeploys
-        ? null
-        : [
-            'icon' => 'lucide:rocket',
-            'title' => 'No deploys yet',
-            'description' => 'Push a commit or click Deploy now on an environment.',
-        ],
-])
-@slot('facts')
-<span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
-                            icon="lucide:check-circle-2" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $stats['deploys_successful'] }} successful</span>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
-                            icon="lucide:x-circle" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $stats['deploys_failed'] }} failed</span>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
-                            icon="lucide:percent" class="text-fg-subtle"
-                            aria-hidden="true"></iconify-icon>{{ $stats['success_rate'] === null ? 'No deploys' : $stats['success_rate'] . '% success' }}</span>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
-                            icon="lucide:timer" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $avgDurLabel }} average</span>
-@endslot
-@endcomponent
-</div>
-</div>
-
-@include('partials.line-chart-script')
-<script>
-    (function() {
-        const {
-            colours,
-            compact,
-            lineChart
-        } = window.lifnaCharts;
-
-        window.lifnaCharts.ready(function() {
-            lineChart('lifna-visitors-chart', [{
-                label: document.getElementById('lifna-visitors-chart')?.dataset.label ?? 'Visits',
-                colour: colours.purple,
-                value: (s) => s.visits,
-            }]);
-            lineChart('lifna-unique-visitors-chart', [{
-                label: 'Visitors',
-                colour: colours.blue,
-                value: (s) => s.unique_visitors,
-            }]);
-            lineChart('lifna-cache-hit-chart', [{
-                label: 'Cache hit ratio',
-                colour: colours.emerald,
-                value: (s) => s.ratio,
-            }], {
-                max: 100,
-                format: (v) => (Math.round(v * 10) / 10) + '%',
-            });
-            lineChart('lifna-storage-db-chart', [{
-                label: 'Database',
-                colour: colours.purple,
-                value: (s) => s.db_mb,
-            }], {
-                format: (v) => compact(Math.round(v * 10) / 10, 'MB'),
-            });
-            lineChart('lifna-storage-files-chart', [{
-                label: 'Files',
-                colour: colours.fuchsia,
-                value: (s) => s.files_mb,
-            }], {
-                format: (v) => compact(Math.round(v * 10) / 10, 'MB'),
-            });
-            lineChart('lifna-deploys-chart', [{
-                label: 'Successful',
-                colour: colours.emerald,
-                value: (s) => s.success,
-            }, {
-                label: 'Failed',
-                colour: colours.red,
-                value: (s) => s.failed,
-            }]);
-        });
-    })();
-</script>
+        <p class="text-xs text-fg-muted">{{ $traffic['source'] }} Services such as Redis and search are in
+            <x-lifna::link :href="route('sites.settings', [$site->slug, 'tab' => 'services'])">Settings</x-lifna::link>
+        </p>
+        </div>
 </x-app-layout>

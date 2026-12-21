@@ -224,7 +224,8 @@ class DemoSeeder
         $this->deployment($fernhill, $northDevelop, $developer, 'success', 'New team page layout', 240, 'webhook');
         $this->domains($fernhill, [['fernhilldental.example', true, true]]);
         $this->backups($fernhill, $northMain, $owner);
-        $this->usage($fernhill, 1390, 2.1);
+        // The daily count missed two days while the server was being resized; those days stay empty.
+        $this->usage($fernhill, 1390, 2.1, [12, 13]);
 
         // Just created on the server: nothing deployed or backed up yet, so its pages show their empty states.
         $saltmarsh = $this->site($base + [
@@ -364,26 +365,58 @@ class DemoSeeder
         DB::table('backups')->insert($rows);
     }
 
-    private function usage(Site $site, int $visitors, float $storageGb): void
+    /**
+     * Ninety days of daily traffic counts and storage measurements. The month's usage record and the
+     * snapshots' running totals are added up from the same daily rows, so every page that shows
+     * traffic agrees. A site that was never live gets storage only: no day of traffic is invented.
+     *
+     * @param  list<int>  $missedDays  days ago on which the daily count did not run
+     */
+    private function usage(Site $site, int $monthlyVisitors, float $storageGb, array $missedDays = []): void
     {
+        $live = $monthlyVisitors > 0;
         $db = (int) ($storageGb * 0.2 * 1024 ** 3);
         $files = (int) ($storageGb * 0.8 * 1024 ** 3);
+        $base = intdiv($monthlyVisitors, 30);
+        $monthStart = $this->now->copy()->startOfMonth()->startOfDay();
+
+        $visitorRows = [];
+        $snapshotRows = [];
+        $month = ['visitors' => 0, 'page_views' => 0, 'bandwidth' => 0];
+        for ($ago = 89; $ago >= 0; $ago--) {
+            $date = $this->now->copy()->subDays($ago)->startOfDay();
+            if ($date->isSameDay($date->copy()->startOfMonth())) {
+                $month = ['visitors' => 0, 'page_views' => 0, 'bandwidth' => 0];
+            }
+            if ($live && ! in_array($ago, $missedDays, true)) {
+                // Weekdays busier than weekends, with a gentle rise towards today.
+                $visitors = (int) round($base * ($date->isWeekend() ? 0.7 : 1.1) * (0.85 + (89 - $ago) / 89 * 0.3) + ($ago * 7) % 13);
+                $pageViews = (int) round($visitors * 2.6);
+                $bandwidth = $pageViews * 1468006;
+                $visitorRows[] = [
+                    'site_id' => $site->id, 'date' => $date->toDateString(), 'unique_visitors' => $visitors, 'page_views' => $pageViews,
+                    'requests' => $pageViews * 18, 'bandwidth_bytes' => $bandwidth, 'synced_at' => $date->copy()->addDay()->addHour(),
+                    'created_at' => $this->now, 'updated_at' => $this->now,
+                ];
+                $month['visitors'] += $visitors;
+                $month['page_views'] += $pageViews;
+                $month['bandwidth'] += $bandwidth;
+            }
+            $snapshotRows[] = [
+                'site_id' => $site->id, 'recorded_at' => $date->copy()->addHours(3), 'db_size_bytes' => max(0, $db - $ago * 262144),
+                'files_size_bytes' => max(0, $files - $ago * 3 * 1048576), 'visits' => $month['page_views'], 'unique_visitors' => $live ? $month['visitors'] : null,
+                'bandwidth_bytes' => $month['bandwidth'], 'cache_hit_ratio' => null, 'created_at' => $this->now, 'updated_at' => $this->now,
+            ];
+        }
+        DB::table('site_visitor_days')->insert($visitorRows);
+        DB::table('usage_snapshots')->insert($snapshotRows);
+
         DB::table('usage_records')->insert([
-            'site_id' => $site->id, 'period' => $this->now->format('Y-m'), 'visits' => $visitors * 2, 'unique_visitors' => $visitors,
-            'db_size_bytes' => $db, 'files_size_bytes' => $files, 'bandwidth_bytes' => $visitors * 4 * 1048576, 'search_size_bytes' => 0,
+            'site_id' => $site->id, 'period' => $monthStart->format('Y-m'), 'visits' => $month['page_views'], 'unique_visitors' => $month['visitors'],
+            'db_size_bytes' => $db, 'files_size_bytes' => $files, 'bandwidth_bytes' => $month['bandwidth'], 'search_size_bytes' => 0,
             'visits_warning' => false, 'db_warning' => false, 'files_warning' => false, 'bandwidth_warning' => false, 'storage_warning' => false, 'over_limit' => false,
             'recorded_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now,
         ]);
-
-        $rows = [];
-        for ($day = 29; $day >= 0; $day--) {
-            $rows[] = [
-                'site_id' => $site->id, 'recorded_at' => $this->now->copy()->subDays($day), 'db_size_bytes' => $db, 'files_size_bytes' => max(0, $files - $day * 4 * 1048576),
-                'visits' => $visitors === 0 ? 0 : (int) ($visitors / 15) + ($day % 7) * 20, 'unique_visitors' => $visitors === 0 ? 0 : (int) ($visitors / 30) + ($day % 7) * 10,
-                'bandwidth_bytes' => (int) ($visitors / 30) * 4 * 1048576, 'cache_hit_ratio' => 0.86, 'created_at' => $this->now, 'updated_at' => $this->now,
-            ];
-        }
-        DB::table('usage_snapshots')->insert($rows);
     }
 
     private function variables(Site $site, Environment $production, Environment $develop, Environment $preview): void

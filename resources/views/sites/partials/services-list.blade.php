@@ -142,8 +142,8 @@
             @endunless
         @endforeach
     </div>
-    <p class="mt-3 text-xs text-fg-muted">For extra storage and higher plan limits, see the
-        <x-lifna::link :href="route('sites.usage', $site->slug) . '#plan'">Usage page</x-lifna::link>
+    <p class="mt-3 text-xs text-fg-muted">What the site uses over time is on its
+        <x-lifna::link :href="route('sites.usage', $site->slug)">Usage page</x-lifna::link>.
     </p>
 
     <x-lifna::dialog id="service-runtime" title="Change runtime" description="Changing PHP restarts every provisioned environment on this site.">

@@ -31,7 +31,7 @@
     $usageLimitSummary = collect($currentUsage?->activeLimitDetails() ?? [])
         ->pluck('summary')
         ->join(', ', ' and ');
-    $usagePlanUrl = route('sites.usage', $site->slug) . '#plan';
+    $usagePlanUrl = route('sites.usage', $site->slug);
     $openUrl = $prodEnv ? route('environments.open', [$site->slug, $prodEnv->slug]) : $site->default_domain_url;
     $hasNextSteps = $needsInstaller || ($prodEnv && $prodPendingDeploys->isNotEmpty()) || $securityReviews !== [] || $trialNeedsYou;
     $environmentRows = collect([$prodEnv, $devEnv])
@@ -374,7 +374,7 @@
                 <div data-storage-body>
                     @include('sites._storage_card_body', ['site' => $site, 'storage' => $storage])
                 </div>
-                <x-lifna::link :href="$usagePlanUrl" :subtle="true" class="mt-3 inline-block text-xs">Plan limits and storage add-ons</x-lifna::link>
+                <x-lifna::link :href="$usagePlanUrl" :subtle="true" class="mt-3 inline-block text-xs">Storage over time</x-lifna::link>
             </x-lifna::card>
             @once
                 <script>

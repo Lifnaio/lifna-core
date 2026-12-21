@@ -12,7 +12,7 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.9",
         "league/flysystem-aws-s3-v3": "^3.0",
-        "lifnaio/lifna-ui": "dev-claude/project-thread-wxa55w#dbffd5be53cb1b717756af82ede3270c37b52933 as 0.3.1",
+        "lifnaio/lifna-ui": "dev-claude/project-thread-wxa55w#a527575a5a410cabda713a96deaaa92214174619 as 0.3.1",
         "phpseclib/phpseclib": "^3.0",
         "pragmarx/google2fa": "^8.0",
         "predis/predis": "^2.2",
