@@ -71,7 +71,7 @@ class MarketingPages
 
     public function canonical(string $path): string
     {
-        return rtrim(config()->string('app.url'), '/') . '/' . ltrim($path, '/');
+        return rtrim(config()->string('lifna.canonical_url'), '/') . '/' . ltrim($path, '/');
     }
 
     /**
@@ -79,6 +79,6 @@ class MarketingPages
      */
     public function isCanonicalHost(string $host): bool
     {
-        return strcasecmp($host, (string) parse_url(config()->string('app.url'), PHP_URL_HOST)) === 0;
+        return strcasecmp($host, (string) parse_url(config()->string('lifna.canonical_url'), PHP_URL_HOST)) === 0;
     }
 }

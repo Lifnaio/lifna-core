@@ -17,6 +17,9 @@
         ['Cloud', 'https://cloud.lifna.io', $product === 'Cloud'],
         ['Pilot', 'https://pilot.lifna.io', $product === 'Pilot'],
     ];
+    $marketingPages = app(\App\Services\MarketingPages::class);
+    $canonicalHost = $marketingPages->isCanonicalHost(request()->getHost());
+    $canonicalUrl = $marketingPages->canonical(request()->getPathInfo());
 @endphp
 <!DOCTYPE html>
 <html lang="en-GB">
@@ -27,12 +30,15 @@
     <x-lifna::theme-script />
     <title>{{ $title }}</title>
     <meta name="description" content="{{ $description }}">
-    <link rel="canonical" href="{{ url()->current() }}">
+    @unless ($canonicalHost)
+        <meta name="robots" content="noindex, nofollow">
+    @endunless
+    <link rel="canonical" href="{{ $canonicalUrl }}">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Lifna {{ $product }}">
     <meta property="og:title" content="{{ $title }}">
     <meta property="og:description" content="{{ $description }}">
-    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:url" content="{{ $canonicalUrl }}">
     <x-favicon />
     {{-- Each app passes the entry points it builds; head holds anything else it needs, such as its icon loader. --}}
     @vite($assets)

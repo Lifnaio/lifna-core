@@ -39,7 +39,7 @@
             'per' => "on the server’s cost, at least {$managementMinimum} a month",
             'cta' => ['Create an account', route('register')],
             'list' => [
-                'A server at Hetzner or DigitalOcean for your sites only',
+                'A server at Hetzner or DigitalOcean, in the region you choose, for your sites only',
                 'Lifna runs the platform on it',
                 'Everything in Shared, for every site on it',
             ],

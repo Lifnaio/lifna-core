@@ -163,7 +163,7 @@
         [
             'cells' => [
                 'Managed: Dedicated',
-                'A server at Hetzner or DigitalOcean for your sites only. We run everything.',
+                'A server at Hetzner or DigitalOcean, in the region you choose, for your sites only. We run everything.',
                 "cost + {$managementPercent}%, min {$managementMinimum}",
             ],
             'status' => 'available',
@@ -204,11 +204,11 @@
         '@type' => 'Service',
         'name' => 'Lifna Cloud',
         'serviceType' => 'Managed Drupal hosting',
-        'areaServed' => 'EU',
+        'areaServed' => ['United Kingdom', 'European Union'],
         'provider' => ['@type' => 'Organization', 'name' => 'Lifna', 'url' => 'https://lifna.io'],
-        'url' => route('welcome'),
+        'url' => app(\App\Services\MarketingPages::class)->canonical('/'),
     ]">
-    <x-marketing.hero eyebrow="Built only for Drupal · Hosted in the EU" title="Managed Drupal hosting that keeps itself up to date."
+    <x-marketing.hero eyebrow="Built only for Drupal · EU hosting as standard" title="Managed Drupal hosting that keeps itself up to date."
         lead="A preview for every branch, deploys that wait for your approval, nightly security updates and backups that are checked. Move an existing site or start a new one."
         note="{{ $price }} a site a month, with a {{ $trialDays }}-day free trial.">
         <x-slot:actions>

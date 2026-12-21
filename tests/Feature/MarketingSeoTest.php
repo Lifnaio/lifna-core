@@ -4,7 +4,34 @@ use App\Services\MarketingPages;
 use Illuminate\Support\Facades\Blade;
 
 beforeEach(function (): void {
-    config()->set('app.url', 'https://cloud.lifna.io');
+    // A preview copies production's APP_URL shape, so the canonical origin must not come from it.
+    config()->set('app.url', 'https://preview.example.test');
+    config()->set('lifna.canonical_url', 'https://cloud.lifna.io');
+});
+
+test('marketing pages name the canonical origin whichever host serves them', function (): void {
+    $this->get('https://preview.example.test/pricing?utm_source=test')
+        ->assertOk()
+        ->assertSee('<link rel="canonical" href="https://cloud.lifna.io/pricing">', false)
+        ->assertSee('<meta property="og:url" content="https://cloud.lifna.io/pricing">', false);
+});
+
+test('preview hosts are kept out of search results', function (): void {
+    $this->get('https://preview.example.test/')
+        ->assertOk()
+        ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+        ->assertSee('<meta name="robots" content="noindex, nofollow">', false);
+
+    $this->get('https://preview.example.test/login')
+        ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+});
+
+test('the canonical host can be indexed', function (): void {
+    $this->get('https://cloud.lifna.io/')
+        ->assertOk()
+        ->assertHeaderMissing('X-Robots-Tag')
+        ->assertDontSee('<meta name="robots"', false)
+        ->assertSee('<link rel="canonical" href="https://cloud.lifna.io/">', false);
 });
 
 test('robots.txt points crawlers at the sitemap on the canonical host', function (): void {
