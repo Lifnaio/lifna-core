@@ -306,7 +306,7 @@ test('provider choices carry the providers\' own marks from lifna-ui, with the n
     expect($html)->toMatch('/data-provider-option="hetzner".*?data-brand-logo="hetzner"/s')
         ->toMatch('/data-provider-option="digitalocean".*?data-brand-logo="digitalocean"/s')
         ->toMatch('/data-provider-planned.*?data-brand-logo="aws"/s')
-        ->toContain('data-brand-logo="googlecloud"')
+        ->toContain('data-brand-logo="google-cloud"')
         ->not->toContain('lucide:cloud-cog');
 });
 
