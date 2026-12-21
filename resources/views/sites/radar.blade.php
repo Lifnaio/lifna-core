@@ -122,6 +122,12 @@
                             </div>
                         </dl>
                     </div>
+                    @if ($uptimeServerIssue && $uptimeStatus !== 'down')
+                        <p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" data-radar-uptime-server>
+                            Your site is answering visitors, but its server {{ $uptimeServerIssue->name }} has stopped checking in with Lifna,
+                            so deploys, backups and other changes wait until it is back. This isn't counted as downtime.
+                        </p>
+                    @endif
                     @if ($known && $unknownSeconds > 0)
                         <p class="mt-3 text-xs text-slate-500" data-radar-uptime-coverage>
                             Worked out over the
@@ -135,7 +141,12 @@
                         <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100 text-sm" data-radar-incidents>
                             @foreach ($uptimeIncidents as $incident)
                                 <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
-                                    <span class="min-w-0 truncate text-slate-700">{{ $incident->reason }}</span>
+                                    <span class="min-w-0 truncate text-slate-700">
+                                        @if ($incident->cause === 'server')
+                                            <span class="font-medium" data-radar-incident-cause="server">Server outage:</span>
+                                        @endif
+                                        {{ $incident->reason }}
+                                    </span>
                                     <span class="shrink-0 tabular-nums text-slate-500">
                                         {{ $incident->started_at->timezone($tz)->format('j M, H:i') }}
                                         ·

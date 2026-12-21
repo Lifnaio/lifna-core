@@ -352,3 +352,47 @@ test('radar says availability is unknown rather than showing 100% when the site 
         ->assertSee('data-radar-uptime-coverage', false)
         ->assertDontSee('>100%<', false);
 });
+
+test('an outage on a server that has also stopped checking in is recorded as a server outage', function (): void {
+    $pod = App\Models\Server::factory()->create(['name' => 'Pod Falkenstein 1', 'status' => 'offline']);
+    [$owner, , $production] = uptimeSite(env: ['server_id' => $pod->id]);
+    Http::fake(fn (Request $request) => Http::response('', str_contains($request->url(), 'reference.example') ? 204 : 502));
+    $uptime = app(UptimeMonitorService::class);
+
+    $uptime->checkAll();
+    $this->travel(1)->minutes();
+    $uptime->checkAll();
+
+    $incident = UptimeIncident::query()->sole();
+    expect($incident->cause)->toBe(UptimeIncident::CAUSE_SERVER)
+        ->and($incident->reason)->toStartWith('The server Pod Falkenstein 1 has stopped checking in with Lifna as well.');
+    Notification::assertSentTo($owner, SiteDownNotification::class, fn (SiteDownNotification $n): bool => str_contains((string) $n->reason, 'Pod Falkenstein 1'));
+});
+
+test('a site that answers while its server is out of touch with Lifna is up, with a note instead of downtime', function (): void {
+    $pod = App\Models\Server::factory()->create(['name' => 'Pod Falkenstein 1', 'status' => 'offline']);
+    [$owner, $site, $production] = uptimeSite(env: ['server_id' => $pod->id]);
+    Http::fake(fn () => Http::response('', 200));
+
+    app(UptimeMonitorService::class)->checkAll();
+
+    expect($production->fresh()->uptime_status)->toBe('up')
+        ->and(UptimeIncident::query()->count())->toBe(0);
+    $this->actingAs($owner)->get(route('sites.radar', $site->slug))
+        ->assertOk()
+        ->assertSee('data-radar-uptime-server', false)
+        ->assertSee("isn't counted as downtime", false);
+});
+
+test('a plain site outage keeps the site as its cause', function (): void {
+    $pod = App\Models\Server::factory()->create(['status' => 'active']);
+    [, , $production] = uptimeSite(env: ['server_id' => $pod->id]);
+    Http::fake(fn (Request $request) => Http::response('', str_contains($request->url(), 'reference.example') ? 204 : 500));
+    $uptime = app(UptimeMonitorService::class);
+
+    $uptime->checkAll();
+    $this->travel(1)->minutes();
+    $uptime->checkAll();
+
+    expect(UptimeIncident::query()->sole()->cause)->toBe(UptimeIncident::CAUSE_SITE);
+});

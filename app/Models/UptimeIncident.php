@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property \Illuminate\Support\Carbon $started_at
  * @property \Illuminate\Support\Carbon|null $resolved_at
  * @property string $reason
+ * @property string $cause
  */
 class UptimeIncident extends Model
 {
@@ -24,7 +25,11 @@ class UptimeIncident extends Model
 
     public const int RETENTION_DAYS = 90;
 
-    protected $fillable = ['environment_id', 'started_at', 'resolved_at', 'reason'];
+    public const string CAUSE_SITE = 'site';
+
+    public const string CAUSE_SERVER = 'server';
+
+    protected $fillable = ['environment_id', 'started_at', 'resolved_at', 'reason', 'cause'];
 
     #[\Override]
     protected function casts(): array

@@ -15,6 +15,15 @@ A check from inside Lifna can't tell you when Lifna is down, which is why the pl
 - When any site fails, Lifna also requests its reference addresses (`LIFNA_UPTIME_REFERENCE_URLS`, by default gstatic's `generate_204` and Cloudflare's trace page). If none of them answer, Lifna's own network is down: nothing is recorded for any site, no one is emailed, and the time is stored as a monitoring gap. If they answer, every failure is recorded, however many sites fail together; a run where most sites fail is also logged as an error so it gets noticed as a possible platform or Pod outage.
 - Sites suspended or cancelled for billing aren't checked.
 
+Lifna tells three situations apart:
+
+| What happened | How it is recorded |
+| --- | --- |
+| **Site outage.** The site fails two checks in a row, the reference addresses answer, and its Pod is checking in. | Downtime. The incident's cause is `site`, and the owner is emailed. |
+| **Server outage.** The same, but the site's Pod has also stopped checking in (status `offline` or `degraded`). | Downtime, since visitors can't reach the site either. The cause is `server`, the reason names the server, and Radar labels it a server outage. |
+| **Pod connectivity issue.** The site answers, but its Pod has stopped checking in with Lifna. | Not downtime. Radar shows a note that deploys and backups wait until the server is back. The Pod alert (`lifna:check-pod-alerts`) tells operators. |
+| **Monitoring failure.** Sites fail and none of the reference addresses answer. | Nothing is recorded for any site. The time is a monitoring gap and counts as unknown. |
+
 `LIFNA_UPTIME_ENABLED=false` turns the site checks off.
 
 ## Unknown is not up

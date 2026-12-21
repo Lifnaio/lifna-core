@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Environment;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\UptimeIncident;
 use App\Models\UptimeMonitorGap;
@@ -191,10 +192,34 @@ class UptimeMonitorService
 
         // The site really went down at the first failed check, a minute or so before it was confirmed.
         $startedAt = now()->subMinutes(self::FAILURES_BEFORE_DOWN - 1);
+        // Visitors can't reach the site either way, so it is downtime; but when its Pod has also stopped
+        // checking in, the server is the thing to fix, not the site.
+        $server = $this->unreachableServer($env);
+        if ($server instanceof Server) {
+            $error = "The server {$server->name} has stopped checking in with Lifna as well. " . $error;
+        }
         $env->forceFill(['uptime_status' => self::DOWN, 'uptime_status_changed_at' => $startedAt])->save();
-        $env->uptimeIncidents()->create(['started_at' => $startedAt, 'reason' => mb_substr($error, 0, 255)]);
+        $env->uptimeIncidents()->create([
+            'started_at' => $startedAt,
+            'reason' => mb_substr($error, 0, 255),
+            'cause' => $server instanceof Server ? UptimeIncident::CAUSE_SERVER : UptimeIncident::CAUSE_SITE,
+        ]);
 
         return $this->notify($env, new SiteDownNotification($env, reason: $error));
+    }
+
+    /**
+     * The Pod hosting $env when it has missed its heartbeats. With the site still answering, that is a
+     * problem between Lifna and the server, not downtime.
+     */
+    public function unreachableServer(Environment $env): ?Server
+    {
+        if ($env->server_id === null) {
+            return null;
+        }
+        $server = Server::query()->find($env->server_id);
+
+        return $server instanceof Server && in_array($server->status, ['offline', 'degraded'], true) ? $server : null;
     }
 
     /** up, down, or unknown when Lifna has not checked the site recently enough to say. */
