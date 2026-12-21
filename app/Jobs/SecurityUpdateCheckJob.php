@@ -111,7 +111,7 @@ class SecurityUpdateCheckJob implements ShouldBeUnique, ShouldQueue
             $lock = $github->composerLockAtCommit($site, $github->defaultBranchCommit($site));
 
             return app(PilotLockAuditor::class)->audit($lock);
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             Log::warning('Pilot could not audit the default branch; using the production audit alone', [
                 'site_id' => $site->id,
                 'error' => $exception->getMessage(),
