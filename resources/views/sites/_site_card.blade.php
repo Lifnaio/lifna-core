@@ -6,8 +6,8 @@
     $description = new \Illuminate\Support\HtmlString('<span class="font-medium text-fg">' . e($card['hosting']) . '</span> · ' . e($card['plan']));
 @endphp
 {{-- The card itself is lifna-ui's generic entity card. Everything about sites and hosting is filled in here. --}}
-<x-lifna::entity-card :title="$site->name" :href="route('sites.show', $site->slug)" :id="'site-card-' . $site->id" :meta="$card['host']" :description="$description" :initials="$card['initials']" link-hint="open site overview"
-    data-site-card="{{ $site->slug }}" data-site-hosting="{{ strtolower($card['hosting']) }}">
+<x-lifna::entity-card :level="$level ?? 3" :title="$site->name" :href="route('sites.show', $site->slug)" :id="'site-card-' . $site->id" :meta="$card['host']" :description="$description" :initials="$card['initials']"
+    link-hint="open site overview" data-site-card="{{ $site->slug }}" data-site-hosting="{{ strtolower($card['hosting']) }}">
     <x-slot:facts>
         <div class="flex items-center gap-1.5">
             <dt class="sr-only">Health</dt>

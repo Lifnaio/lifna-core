@@ -182,7 +182,7 @@
     @else
         <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             @foreach ($sites as $site)
-                @include('sites._site_card', ['site' => $site])
+                @include('sites._site_card', ['site' => $site, 'level' => 2])
             @endforeach
         </div>
         <div class="mt-4">{{ $sites->links() }}</div>

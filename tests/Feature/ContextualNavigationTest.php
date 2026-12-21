@@ -123,3 +123,14 @@ test('people who may only look at a site get no Settings or Domains link', funct
 
     expect($ownerHtml)->toMatch('/href="' . preg_quote(route('sites.settings', $site->slug), '/') . '"\s+data-nav-item/');
 });
+
+test('routine cron runs stay out of the overview activity but failed ones show', function (): void {
+    $site = Site::factory()->for(User::factory())->create();
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main']);
+    Action::create(['site_id' => $site->id, 'environment_id' => $production->id, 'type' => 'cron', 'status' => 'success']);
+    Action::create(['site_id' => $site->id, 'environment_id' => $production->id, 'type' => 'cron', 'status' => 'failed']);
+
+    $recent = app(SiteOverview::class)->recent($site);
+
+    expect($recent)->toHaveCount(1)->and($recent[0]['status'])->toBe('failed');
+});

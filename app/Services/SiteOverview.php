@@ -10,6 +10,7 @@ use App\Models\PilotTask;
 use App\Models\Site;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The parts of a site's overview below "Site status": the latest deployment, the last day's performance,
@@ -123,6 +124,8 @@ class SiteOverview
         $actions = Action::query()
             ->where('site_id', $site->id)
             ->where('type', '!=', 'deploy')
+            // Scheduled cron runs every few minutes; only a failed one is news here (All activity lists the rest).
+            ->where(fn (Builder $query): Builder => $query->where('type', '!=', 'cron')->orWhere('status', '!=', 'success'))
             ->with('environment')
             ->latest('id')
             ->take($limit)

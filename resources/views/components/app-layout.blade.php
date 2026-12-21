@@ -126,18 +126,22 @@
         @if ($context === 'site')
             <x-slot:sidebar>
                 <x-lifna::app-sidebar id="workspace-nav" label="Site" width="md" class="lg:bg-surface" data-site-nav>
-                    <x-slot:header class="!gap-3">
-                        <x-lifna::nav-item :href="route('sites.index')" icon="lucide:arrow-left" data-all-sites>All sites</x-lifna::nav-item>
-                        <div>
-                            <x-lifna::workspace-switcher id="site-switcher" kind="site" :current="$contextSite->name" :workspaces="$siteList" group-label="Sites"
-                                data-site-switcher>
-                                @include('components.partials.site-switcher-actions')
-                            </x-lifna::workspace-switcher>
-                            <p class="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-fg-muted" data-site-hosting>
-                                <iconify-icon icon="{{ $contextSite->isDedicated() ? 'lucide:server' : 'lucide:cloud' }}" aria-hidden="true"></iconify-icon>
-                                <span class="truncate">{{ $hostingLabel }}</span>
-                            </p>
-                        </div>
+                    <x-slot:header>
+                        {{-- Named so the switcher and hosting line sit in a landmark, not loose beside the navigation. --}}
+                        <section aria-label="Current site" class="flex flex-col gap-3">
+                            <x-lifna::nav-item :href="route('sites.index')" icon="lucide:arrow-left" data-all-sites>All sites</x-lifna::nav-item>
+                            <div>
+                                <x-lifna::workspace-switcher id="site-switcher" kind="site" :current="$contextSite->name" :workspaces="$siteList" group-label="Sites"
+                                    data-site-switcher>
+                                    @include('components.partials.site-switcher-actions')
+                                </x-lifna::workspace-switcher>
+                                <p class="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-fg-muted" data-site-hosting>
+                                    <iconify-icon icon="{{ $contextSite->isDedicated() ? 'lucide:server' : 'lucide:cloud' }}"
+                                        aria-hidden="true"></iconify-icon>
+                                    <span class="truncate">{{ $hostingLabel }}</span>
+                                </p>
+                            </div>
+                        </section>
                     </x-slot:header>
                     <x-lifna::nav-section>
                         @foreach ($siteNav as $item)
@@ -152,12 +156,14 @@
                 <x-lifna::app-sidebar id="workspace-nav" :label="$context === 'admin' ? 'Lifna admin' : 'Team'" width="md" class="lg:bg-surface" data-workspace-nav>
                     <x-slot:header>
                         @if ($context === 'admin')
-                            <p class="px-1 py-1"><x-lifna::badge tone="warning" icon="lucide:shield">Lifna admin</x-lifna::badge></p>
+                            <section aria-label="Workspace">
+                                <p class="px-1 py-1"><x-lifna::badge tone="warning" icon="lucide:shield">Lifna admin</x-lifna::badge></p>
+                            </section>
                         @else
-                            <div>
+                            <section aria-label="Current team">
                                 @include('components.partials.team-switcher', ['id' => 'team-switcher', 'teams' => $teams, 'variant' => 'field'])
                                 <p class="mt-1.5 truncate px-1 text-xs text-fg-muted" data-team-identity>{{ $teamIdentity }}</p>
-                            </div>
+                            </section>
                         @endif
                     </x-slot:header>
                     <x-lifna::nav-section>

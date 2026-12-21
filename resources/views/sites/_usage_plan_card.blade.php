@@ -44,7 +44,7 @@
             : 'Higher bandwidth limits are set up by our team.',
     ];
 @endphp
-<x-card id="plan" class="mb-6 scroll-mt-6" title="Plan limits & add-ons"
+<x-card :level="2" id="plan" class="mb-6 scroll-mt-6" title="Plan limits & add-ons"
     subtitle="What this site's plan includes, how much is used this month, and how to get more of each.">
     <div class="grid gap-6 lg:grid-cols-3">
         <div class="space-y-5 lg:col-span-2">
