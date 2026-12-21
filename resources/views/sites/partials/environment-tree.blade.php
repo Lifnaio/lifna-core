@@ -1,6 +1,7 @@
 {{-- The environments table: Production first, then test and preview copies, then Pilot's temporary security copies. --}}
 @php
     $overview = app(\App\Services\SiteOverview::class);
+    $notLiveEnvs = $overview->notLiveEnvironments($site);
     $customerTestEnvs = collect([$devEnv])
         ->filter()
         ->merge($previews);
@@ -42,7 +43,7 @@
                 @php
                     $label = $overview->environmentLabel($env);
                     [$tone, $state] = match ($env->status) {
-                        'active' => ['success', 'Live'],
+                        'active' => $notLiveEnvs[$env->id] ?? ['success', 'Live'],
                         'provisioning' => ['info', 'Being created'],
                         'deploying' => ['info', 'Deploying'],
                         'failed' => ['danger', 'Failed'],

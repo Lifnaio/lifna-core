@@ -12,33 +12,50 @@ use Illuminate\Support\Carbon;
 
 /**
  * The "Site status" list on a site's overview: one line each for the site, its last production deployment,
- * backups, security updates and domains. Items that need a person carry a note and a link to the right page.
+ * backups, security updates, domains and monitoring. Items that need a person carry a note and a link to the right page.
+ * A site whose Production has never deployed successfully is "Not live yet", and nothing claims an older version runs.
  */
 class SiteStatusSummary
 {
+    public function __construct(private readonly RadarService $radar) {}
+
     /** @return list<array<string, mixed>> */
     public function for(Site $site): array
     {
         $production = $site->productionEnvironment;
-        $items = [$this->site($site, $production)];
+        $latest = $production instanceof Environment
+            ? Deployment::query()->where('site_id', $site->id)->where('environment_id', $production->id)->latest()->first()
+            : null;
+        $everDeployed = $production instanceof Environment
+            && Deployment::query()->where('environment_id', $production->id)->where('status', 'success')->exists();
+        $needsInstaller = $site->status === 'active' && $production instanceof Environment && $production->drupal_installed_at === null && ! $latest instanceof Deployment;
+        $items = [$this->site($site, $production, $latest, $everDeployed, $needsInstaller)];
 
         if ($production instanceof Environment) {
-            $items[] = $this->deployment($site, $production->id);
-            $items[] = $this->backups($site, $production->id, route('environments.show', [$site->slug, $production->slug]) . '#backups');
+            $items[] = $this->deployment($site, $latest, $everDeployed);
+            $items[] = $this->backups($site, $production->id, route('environments.show', [$site->slug, $production->slug]) . '#backups', $everDeployed);
         }
 
         $items[] = $this->security($site);
 
-        if ($domains = $this->domains($site)) {
-            $items[] = $domains;
-        }
+        $items[] = $this->domains($site);
+        $items[] = $this->monitoring($site, $everDeployed || ! $latest instanceof Deployment);
 
         return $items;
     }
 
     /** @return array<string, mixed> */
-    private function site(Site $site, mixed $production): array
+    private function site(Site $site, mixed $production, ?Deployment $latest, bool $everDeployed, bool $needsInstaller): array
     {
+        if ($needsInstaller) {
+            return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'Setup not finished', 'detail' => 'Visitors see the Drupal installer'];
+        }
+
+        // Deployments have started but none has succeeded, so whatever answers health checks is not the site yet.
+        if ($site->status === 'active' && $production instanceof Environment && ! $everDeployed && ($latest instanceof Deployment || $production->last_health_check_at === null)) {
+            return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'neutral', 'state' => 'Not live yet', 'detail' => 'No version has been deployed'];
+        }
+
         if ($site->status === 'active' && $production instanceof Environment && $production->last_health_check_at !== null) {
             return $production->health_ok
                 ? ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'success', 'state' => 'Working']
@@ -62,10 +79,9 @@ class SiteStatusSummary
     }
 
     /** @return array<string, mixed> */
-    private function deployment(Site $site, int $environmentId): array
+    private function deployment(Site $site, ?Deployment $deployment, bool $everDeployed): array
     {
-        $deployment = Deployment::query()->where('site_id', $site->id)->where('environment_id', $environmentId)->latest()->first();
-        $item = ['name' => 'Last deployment', 'icon' => 'lucide:rocket'];
+        $item = ['name' => $everDeployed || ! $deployment instanceof Deployment ? 'Last deployment' : 'First deployment', 'icon' => 'lucide:rocket'];
 
         if (! $deployment instanceof Deployment) {
             return $item + ['status' => 'pending', 'state' => 'None yet'];
@@ -78,7 +94,9 @@ class SiteStatusSummary
             'success' => ['status' => 'success', 'state' => 'Succeeded', 'detail' => $when],
             'failed' => [
                 'status' => 'danger', 'state' => 'Failed', 'detail' => $when,
-                'note' => 'The last deployment to Production failed. The previous version is still running.',
+                'note' => $everDeployed
+                    ? 'The last deployment to Production failed. The previous version is still running.'
+                    : 'The first deployment to Production failed, so nothing is live yet.',
                 'href' => route('deployments.show', [$site->slug, $deployment->id]),
             ],
             'running' => ['status' => 'running', 'state' => 'Building now', 'detail' => $when],
@@ -93,13 +111,13 @@ class SiteStatusSummary
     }
 
     /** @return array<string, mixed> */
-    private function backups(Site $site, int $environmentId, string $href): array
+    private function backups(Site $site, int $environmentId, string $href, bool $everDeployed): array
     {
         $latest = Backup::query()->where('site_id', $site->id)->where('environment_id', $environmentId)->whereIn('status', ['complete', 'failed'])->latest()->first();
         $item = ['name' => 'Backups', 'icon' => 'lucide:archive'];
 
         if (! $latest instanceof Backup) {
-            return $item + ['status' => 'pending', 'state' => 'None yet'];
+            return $item + ($everDeployed ? ['status' => 'pending', 'state' => 'None yet'] : ['status' => 'neutral', 'state' => 'After the first deploy']);
         }
 
         if ($latest->status === 'failed') {
@@ -130,12 +148,12 @@ class SiteStatusSummary
             ];
     }
 
-    /** @return array<string, mixed>|null */
-    private function domains(Site $site): ?array
+    /** @return array<string, mixed> */
+    private function domains(Site $site): array
     {
         $domains = $site->domains()->get();
         if ($domains->isEmpty()) {
-            return null;
+            return ['name' => 'Domains', 'icon' => 'lucide:link', 'status' => 'neutral', 'state' => 'Lifna address only', 'detail' => $site->slug . '.' . $site->siteDomain(), 'href' => route('sites.domains', $site->slug)];
         }
 
         $verified = $domains->where('verified', true)->count();
@@ -148,5 +166,31 @@ class SiteStatusSummary
         $waiting = $domains->firstWhere('verified', false);
 
         return $item + ['status' => 'warning', 'note' => ($waiting instanceof SiteDomain ? $waiting->domain : 'A domain') . ' is waiting for its DNS record.', 'href' => route('sites.domains', $site->slug)];
+    }
+
+    /**
+     * Monitoring, so the list reads as one fact per area and fills its rows. It is "Off" when the installation
+     * tracks neither errors nor performance, and waits for the first successful deploy otherwise.
+     *
+     * @return array<string, mixed>
+     */
+    private function monitoring(Site $site, bool $live): array
+    {
+        $item = ['name' => 'Monitoring', 'icon' => 'lucide:activity'];
+
+        if (! $this->radar->enabled()) {
+            return $item + ['status' => 'neutral', 'state' => 'Off', 'detail' => 'Not turned on for this installation'];
+        }
+
+        if (! $live) {
+            return $item + ['status' => 'neutral', 'state' => 'After the first deploy'];
+        }
+
+        $issues = $this->radar->activeIssueCount($site);
+
+        return $item + ($issues === 0
+            ? ['status' => 'success', 'state' => 'No open errors', 'href' => route('sites.radar', $site->slug)]
+            : ['status' => 'warning', 'state' => $issues . ' open ' . str('error')->plural($issues), 'href' => route('sites.radar', ['slug' => $site->slug, 'view' => 'errors']),
+                'note' => $issues . ' ' . str('error')->plural($issues) . ' seen in the last day ' . ($issues === 1 ? 'is' : 'are') . ' still open.']);
     }
 }

@@ -102,7 +102,7 @@
             @endif
         </div>
 
-        <div class="rounded-2xl border border-accent-line bg-accent-soft/60 p-4" data-storage-addons>
+        <div class="rounded-card border border-line bg-subtle/60 p-4" data-storage-addons>
             <div class="flex items-center gap-2">
                 <iconify-icon icon="lucide:package-plus" class="text-lg text-accent-fg"></iconify-icon>
                 <p class="text-sm font-semibold text-fg">Your add-ons</p>

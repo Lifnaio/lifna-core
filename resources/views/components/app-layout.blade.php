@@ -29,8 +29,15 @@
         $teams = $navigation->teams($user);
         $adminNav = $navigation->admin($user);
         $onAdmin = $adminNav !== [] && request()->routeIs('admin.*');
-        $headerNav = $onAdmin ? $adminNav : $workspaceNav;
-        $currentSection = collect($siteNav)->firstWhere('active', true)['label'] ?? 'Sections';
+        $context = $navigation->context($contextSite, $workspaceNav, $onAdmin);
+        $toggleLabel = ['site' => 'Open site navigation', 'admin' => 'Open Lifna admin navigation'][$context] ?? 'Open team navigation';
+        $currentTeam = collect($teams['teams'])->firstWhere('current', true);
+        $teamIdentity = implode(
+            ' · ',
+            array_filter([$currentTeam['description'] ?? null, trans_choice('{0} No sites|{1} 1 site|[2,*] :count sites', count($siteList))]),
+        );
+        $siteServer = $contextSite?->isDedicated() ? $contextSite->server()->value('name') : null;
+        $hostingLabel = $contextSite ? ($contextSite->isDedicated() ? 'Dedicated server' . ($siteServer ? ' · ' . $siteServer : '') : 'Shared hosting') : null;
         $initials = fn(string $name): string => strtoupper(
             collect(preg_split('/\s+/', trim($name)))->filter()->take(2)->map(fn($word) => mb_substr($word, 0, 1))->join(''),
         );
@@ -45,43 +52,24 @@
         <x-slot:header>
             <x-lifna::app-header>
                 <x-slot:start>
-                    <x-lifna::nav-toggle for="workspace-nav" />
+                    @if ($context !== 'none')
+                        <x-lifna::nav-toggle for="workspace-nav" :label="$toggleLabel" />
+                    @endif
                     <a href="{{ route('sites.index') }}" class="flex flex-shrink-0 items-center rounded-control" aria-label="Lifna Cloud, all sites">
                         <x-lifna-brand::logo product="cloud" />
                     </a>
-                    <span class="hidden text-line-control md:inline" aria-hidden="true">/</span>
                     @if ($onAdmin)
+                        <span class="hidden text-line-control md:inline" aria-hidden="true">/</span>
                         <x-lifna::badge tone="warning" icon="lucide:shield" class="hidden md:inline-flex" data-admin-badge>Lifna admin</x-lifna::badge>
-                    @else
+                    @elseif ($context !== 'team')
+                        {{-- Team pages show the team at the top of their sidebar; everywhere else it sits here. --}}
+                        <span class="hidden text-line-control md:inline" aria-hidden="true">/</span>
                         @include('components.partials.team-switcher', ['id' => 'team-switcher', 'teams' => $teams, 'class' => 'hidden md:block'])
                     @endif
-                    @if ($contextSite)
-                        {{-- Organisation / Site: only present inside a site. Below lg it moves to the bar under the header. --}}
-                        <span class="hidden text-line-control lg:inline" aria-hidden="true">/</span>
-                        <x-lifna::workspace-switcher id="site-switcher" variant="inline" kind="site" :current="$contextSite->name" :workspaces="$siteList" group-label="Sites"
-                            title="{{ $contextSite->name }}" data-site-switcher class="hidden lg:block [&_button]:max-w-[7.5rem] xl:[&_button]:max-w-[16rem]">
-                            @include('components.partials.site-switcher-actions')
-                        </x-lifna::workspace-switcher>
-                    @endif
                 </x-slot:start>
-                <x-lifna::top-nav id="workspace-nav" :label="$onAdmin ? 'Lifna admin navigation' : 'Primary navigation'" data-workspace-nav :class="$contextSite ? 'xl:ml-2' : 'lg:ml-4'">
-                    @foreach ($headerNav as $item)
-                        <x-lifna::nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :count="$item['count']"
-                            :countLabel="$item['countLabel']">{{ $item['label'] }}</x-lifna::nav-item>
-                    @endforeach
-                    @unless ($onAdmin)
-                        <x-slot:drawerFooter>
-                            @include('components.partials.team-switcher', [
-                                'id' => 'team-switcher-drawer',
-                                'teams' => $teams,
-                                'variant' => 'field',
-                            ])
-                        </x-slot:drawerFooter>
-                    @endunless
-                </x-lifna::top-nav>
                 <x-slot:end>
-                    <x-lifna::command-trigger :class="$contextSite ? 'hidden !w-56 2xl:flex' : 'hidden !w-56 xl:flex'" />
-                    <x-lifna::command-trigger variant="icon" :class="$contextSite ? '2xl:hidden' : 'xl:hidden'" />
+                    <x-lifna::command-trigger class="hidden !w-56 lg:flex" />
+                    <x-lifna::command-trigger variant="icon" class="lg:hidden" />
                     <x-lifna::dropdown id="account-menu" align="right">
                         <x-slot:trigger>
                             <button type="button" id="account-menu-button" data-lifna-menu-button aria-haspopup="menu" aria-expanded="false"
@@ -135,9 +123,22 @@
             </x-lifna::app-header>
         </x-slot:header>
 
-        @if ($contextSite)
+        @if ($context === 'site')
             <x-slot:sidebar>
-                <x-lifna::app-sidebar id="site-nav" label="{{ $contextSite->name }} sections" width="sm">
+                <x-lifna::app-sidebar id="workspace-nav" label="Site" width="md" class="lg:bg-surface" data-site-nav>
+                    <x-slot:header class="!gap-3">
+                        <x-lifna::nav-item :href="route('sites.index')" icon="lucide:arrow-left" data-all-sites>All sites</x-lifna::nav-item>
+                        <div>
+                            <x-lifna::workspace-switcher id="site-switcher" kind="site" :current="$contextSite->name" :workspaces="$siteList" group-label="Sites"
+                                data-site-switcher>
+                                @include('components.partials.site-switcher-actions')
+                            </x-lifna::workspace-switcher>
+                            <p class="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-fg-muted" data-site-hosting>
+                                <iconify-icon icon="{{ $contextSite->isDedicated() ? 'lucide:server' : 'lucide:cloud' }}" aria-hidden="true"></iconify-icon>
+                                <span class="truncate">{{ $hostingLabel }}</span>
+                            </p>
+                        </div>
+                    </x-slot:header>
                     <x-lifna::nav-section>
                         @foreach ($siteNav as $item)
                             <x-lifna::nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :count="$item['count']"
@@ -146,13 +147,27 @@
                     </x-lifna::nav-section>
                 </x-lifna::app-sidebar>
             </x-slot:sidebar>
-            <div class="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2 lg:hidden">
-                <x-lifna::workspace-switcher id="site-switcher-bar" variant="inline" kind="site" :current="$contextSite->name" :workspaces="$siteList" group-label="Sites"
-                    class="min-w-0">
-                    @include('components.partials.site-switcher-actions')
-                </x-lifna::workspace-switcher>
-                <x-lifna::nav-toggle for="site-nav" icon="lucide:panel-left" class="flex-shrink-0">{{ $currentSection }}</x-lifna::nav-toggle>
-            </div>
+        @elseif ($context !== 'none')
+            <x-slot:sidebar>
+                <x-lifna::app-sidebar id="workspace-nav" :label="$context === 'admin' ? 'Lifna admin' : 'Team'" width="md" class="lg:bg-surface" data-workspace-nav>
+                    <x-slot:header>
+                        @if ($context === 'admin')
+                            <p class="px-1 py-1"><x-lifna::badge tone="warning" icon="lucide:shield">Lifna admin</x-lifna::badge></p>
+                        @else
+                            <div>
+                                @include('components.partials.team-switcher', ['id' => 'team-switcher', 'teams' => $teams, 'variant' => 'field'])
+                                <p class="mt-1.5 truncate px-1 text-xs text-fg-muted" data-team-identity>{{ $teamIdentity }}</p>
+                            </div>
+                        @endif
+                    </x-slot:header>
+                    <x-lifna::nav-section>
+                        @foreach ($context === 'admin' ? $adminNav : $workspaceNav as $item)
+                            <x-lifna::nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :count="$item['count']"
+                                :countLabel="$item['countLabel']">{{ $item['label'] }}</x-lifna::nav-item>
+                        @endforeach
+                    </x-lifna::nav-section>
+                </x-lifna::app-sidebar>
+            </x-slot:sidebar>
         @endif
 
         <div class="mx-auto min-w-0 max-w-6xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">

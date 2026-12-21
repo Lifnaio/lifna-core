@@ -9,7 +9,7 @@
     </x-lifna::dropdown-group>
     <x-lifna::dropdown-separator />
     @if ($teams['settings'])
-        <x-lifna::dropdown-item :href="$teams['settings']" icon="lucide:settings">Team settings and members</x-lifna::dropdown-item>
+        <x-lifna::dropdown-item :href="$teams['settings']" icon="lucide:settings">Team settings</x-lifna::dropdown-item>
     @endif
     <x-lifna::dropdown-item :href="route('teams.create')" icon="lucide:plus">Create team</x-lifna::dropdown-item>
 </x-lifna::workspace-switcher>

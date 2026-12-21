@@ -200,9 +200,9 @@ test('site switcher marks sites with a deploy waiting or open security updates',
         ->assertSee('1 security update open')
         ->getContent();
 
-    // The switcher is in the header and again in the bar phones use.
-    expect(substr_count($content, ' · deploy waiting'))->toBe(2)
-        ->and(substr_count($content, ' · 1 security update open'))->toBe(2);
+    // One switcher, at the top of the site sidebar (which becomes the drawer on phones).
+    expect(substr_count($content, ' · deploy waiting'))->toBe(1)
+        ->and(substr_count($content, ' · 1 security update open'))->toBe(1);
 });
 
 test('sites list shows open security updates next to deploy ready', function (): void {

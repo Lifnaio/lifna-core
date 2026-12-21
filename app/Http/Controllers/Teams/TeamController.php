@@ -43,6 +43,19 @@ class TeamController extends Controller
         ]);
     }
 
+    /** The team's name, and leaving or deleting it: kept apart from Members so that page is only about people. */
+    public function settings(Request $request, Team $team): View
+    {
+        $role = $team->roleOf($this->signedInUser($request));
+        abort_unless($role instanceof TeamRole, 404);
+
+        return view('teams.settings', [
+            'team' => $team,
+            'role' => $role,
+            'siteCount' => $team->sites()->count(),
+        ]);
+    }
+
     public function update(Request $request, Team $team, TeamService $teams): RedirectResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:100']]);

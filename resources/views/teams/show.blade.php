@@ -124,35 +124,6 @@
                 @endforeach
             </dl>
         </section>
-
-        <x-lifna::card title="Team" :level="2">
-            @if ($canManage)
-                <form method="POST" action="{{ route('teams.update', $team) }}" class="flex flex-wrap items-end gap-3">
-                    <div class="min-w-0 flex-1">
-                        <x-lifna::label for="team-name">Team name</x-lifna::label>
-                        <x-lifna::input id="team-name" name="name" :value="old('name', $team->name)" required maxlength="100" />
-                    </div>
-                    <x-lifna::button variant="secondary">Save name</x-lifna::button>
-                    @csrf
-                    @method('PATCH')
-                </form>
-            @endif
-            <div @class([
-                'flex flex-wrap items-center justify-between gap-3',
-                'mt-5 border-t border-line pt-4' => $canManage,
-            ])>
-                <p class="text-sm text-fg-muted">
-                    {{ $isOwner ? 'Leaving keeps the team for everyone else. Deleting the team removes it for everyone in it.' : 'Leaving removes your access to the team\'s sites.' }}
-                </p>
-                <div class="flex flex-wrap gap-2">
-                    <x-lifna::button variant="secondary" size="sm" type="button" onclick="openConfirmModal('leave-team')">Leave team…</x-lifna::button>
-                    @if ($isOwner)
-                        <x-lifna::button variant="danger" size="sm" type="button"
-                            onclick="openConfirmModal('delete-team')">{{ __('Delete team…') }}</x-lifna::button>
-                    @endif
-                </div>
-            </div>
-        </x-lifna::card>
     </div>
 
     @if ($canManage)
@@ -185,11 +156,4 @@
         @endif
     @endif
 
-    <x-confirm-modal id="leave-team" title="Leave {{ $team->name }}?" message="You'll lose access to the team's sites, including ones you created here."
-        confirmLabel="Leave team" :action="route('teams.members.destroy', [$team, auth()->user()])" method="DELETE" />
-    @if ($isOwner)
-        <x-confirm-modal id="delete-team" title="Delete {{ $team->name }}?"
-            message="Members lose access. Each site goes back to the person who created it; nothing is deleted from the servers." confirmLabel="Delete team"
-            :action="route('teams.destroy', $team)" method="DELETE" />
-    @endif
 </x-app-layout>

@@ -1,4 +1,9 @@
 @php
+    $hadEarlierSuccess = \App\Models\Deployment::query()
+        ->where('environment_id', $deployment->environment_id)
+        ->where('status', 'success')
+        ->where('id', '<', $deployment->id)
+        ->exists();
     $tone = ['success' => 'success', 'failed' => 'danger', 'running' => 'info', 'queued' => 'warning'][$deployment->status] ?? 'neutral';
     $label =
         ['success' => 'Succeeded', 'failed' => 'Failed', 'running' => 'Running', 'queued' => 'Waiting for release', 'pending' => 'Starting'][
@@ -66,7 +71,10 @@
             @if (is_string($failedStep['message'] ?? null) && $failedStep['message'] !== '')
                 {{ str($failedStep['message'])->limit(300) }}
             @endif
-            Nothing was changed and the previous version is still running on {{ $envName }}. The log below shows where it stopped.
+            {{ $hadEarlierSuccess
+                ? 'Nothing was changed and the previous version is still running on ' . $envName . '.'
+                : 'This was the first deployment to ' . $envName . ', so nothing is live there yet.' }}
+            The log below shows where it stopped.
         </x-alert>
     @endif
 

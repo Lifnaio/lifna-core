@@ -13,7 +13,9 @@
     $previews = $envs->where('type', 'preview')->sortBy('name')->values();
     $storage = app(\App\Services\UsageService::class)->storageStatus($site);
     $overview = app(\App\Services\SiteOverview::class);
+    $notLiveEnvs = $overview->notLiveEnvironments($site);
     $card = app(\App\Services\SiteCardSummary::class)->for($site);
+    $notLive = in_array($card['health']['label'], ['Not live yet', 'Setup not finished'], true);
     $latest = $overview->latestDeployment($site);
     $performance = $overview->performance($site);
     $securityReviews = $overview->securityReviews($site);
@@ -155,7 +157,9 @@
                     <x-lifna::link :href="route('sites.radar', $site->slug)" :subtle="true">Monitoring</x-lifna::link>
                 @endif
             </div>
-            @if ($performance && $performance['requests'] > 0)
+            @if ($notLive)
+                <p class="text-fg-muted" data-performance-waiting>Uptime and performance start once a deployment to Production succeeds.</p>
+            @elseif ($performance && $performance['requests'] > 0)
                 <dl class="grid grid-cols-3 gap-4">
                     <div>
                         <dt class="text-xs text-fg-muted">Requests</dt>
@@ -305,7 +309,7 @@
                         @foreach ($environmentRows as $environment)
                             @php
                                 [$envTone, $envState] = match ($environment->status) {
-                                    'active' => ['success', 'Live'],
+                                    'active' => $notLiveEnvs[$environment->id] ?? ['success', 'Live'],
                                     'provisioning', 'deploying' => ['running', ucfirst($environment->status)],
                                     'failed' => ['danger', 'Failed'],
                                     default => ['neutral', ucfirst(str_replace('_', ' ', (string) $environment->status))],

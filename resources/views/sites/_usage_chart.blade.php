@@ -19,7 +19,7 @@
 <div class="px-5 pt-4 pb-4 min-w-0" data-usage-panel="{{ $chartId }}">
     <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div class="min-w-0">
-            <h4 class="text-sm font-medium text-fg-muted">{{ $title }}</h4>
+            <h3 class="text-sm font-medium text-fg-muted">{{ $title }}</h3>
             @if ($legend)
                 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
                     @foreach ($legend as $item)

@@ -323,7 +323,13 @@ test('the members page lists people with their role menu, pending invites and wh
         ->assertSee('Cancel invite')
         ->assertSee('What each role can do')
         ->assertSee(TeamRole::Viewer->description())
-        ->assertSee('Delete team…');
+        ->assertDontSee('Delete team…');
+
+    // Leaving and deleting moved to Team settings.
+    $this->actingAs($owner)->get(route('teams.settings', $team))
+        ->assertOk()
+        ->assertSee('Delete team…')
+        ->assertSee('name="name"', false);
 });
 
 test('a viewer sees members and roles but no invite or role controls', function (): void {
@@ -335,7 +341,18 @@ test('a viewer sees members and roles but no invite or role controls', function 
         ->assertOk()
         ->assertSee('What each role can do')
         ->assertDontSee('data-lifna-open="invite-people"', false)
-        ->assertDontSee('Remove from team…')
+        ->assertDontSee('Remove from team…');
+
+    $this->actingAs($viewer)->get(route('teams.settings', $team))
+        ->assertOk()
         ->assertDontSee('Delete team…')
+        ->assertDontSee('name="name"', false)
         ->assertSee('Leave team…');
+});
+
+test('team settings are only for members', function (): void {
+    $owner = User::factory()->create();
+    $team = teamWith($owner);
+
+    $this->actingAs(User::factory()->create())->get(route('teams.settings', $team))->assertNotFound();
 });

@@ -12,8 +12,8 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 
 /**
- * What the app shell shows: workspace areas across the top, the current site's sections in the sidebar, and the
- * lists behind the team and site switchers. Every item is ['key', 'label', 'icon', 'href', 'active'] plus an
+ * What the app shell shows: the team's areas in the team sidebar, the current site's sections in the site sidebar,
+ * and the lists behind the team and site switchers. Every item is ['key', 'label', 'icon', 'href', 'active'] plus an
  * optional 'count' and 'countLabel'.
  */
 class AppNavigation
@@ -33,12 +33,18 @@ class AppNavigation
             $this->item('sites', 'Sites', 'lucide:globe', route('sites.index'), ['dashboard', 'dashboard.*', ...self::SITE_ROUTES]),
         ];
 
-        if (config('lifna.pod.enabled')) {
+        // Servers are only relevant to a workspace with dedicated hosting; shared customers can still order one from New site.
+        if (config('lifna.pod.enabled') && ($this->request->routeIs('servers.*') || $this->hasDedicatedHosting($user))) {
             $items[] = $this->item('servers', 'Servers', 'lucide:server', route('servers.index'), ['servers.*']);
         }
 
         $items[] = $this->item('usage', 'Usage and billing', 'lucide:chart-column', route('workspace.usage'), ['workspace.usage', 'workspace.billing']);
         $items[] = $this->item('members', 'Members', 'lucide:users', route('workspace.members'), ['workspace.members', 'teams.show', 'teams.create']);
+
+        $team = $this->currentTeam->for($user);
+        if ($team instanceof Team) {
+            $items[] = $this->item('team-settings', 'Team settings', 'lucide:settings', route('teams.settings', $team), ['teams.settings']);
+        }
 
         if ($user->isAgency()) {
             $items[] = $this->item('clients', 'Clients', 'lucide:building-2', route('agency.dashboard'), ['agency.dashboard']);
@@ -97,11 +103,8 @@ class AppNavigation
         }
 
         $items[] = $this->item('usage', 'Usage', 'lucide:chart-column', route('sites.usage', $site->slug), ['sites.usage']);
-        $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.workers.*', 'sites.jobs.*']);
-
-        if ($this->request->user()?->can('update', $site)) {
-            $items[] = $this->item('export', 'Export', 'lucide:download', route('exports.create', $site->slug), ['exports.*']);
-        }
+        // Export and delete live in Settings, so the export pages keep Settings marked.
+        $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
 
         return $items;
     }
@@ -169,8 +172,31 @@ class AppNavigation
         return [
             'current' => $current->name ?? 'Personal',
             'teams' => $teams,
-            'settings' => $current instanceof Team ? route('teams.show', $current) : null,
+            'settings' => $current instanceof Team ? route('teams.settings', $current) : null,
         ];
+    }
+
+    /** Whether the signed-in workspace owns a dedicated server or runs any of its sites on one. */
+    public function hasDedicatedHosting(User $user): bool
+    {
+        return Server::ownedBy($user)->where('status', '!=', 'revoked')->exists()
+            || $this->currentTeam->sites($user)->where('hosting', 'dedicated')->exists();
+    }
+
+    /**
+     * The workspace a page belongs to: a site's pages show the site's sections, team pages the team's, and pages
+     * that belong to neither (account, help) show no sidebar.
+     *
+     * @param  list<array<string, mixed>>  $workspaceNav
+     */
+    public function context(?Site $site, array $workspaceNav, bool $onAdmin): string
+    {
+        return match (true) {
+            $onAdmin => 'admin',
+            $site instanceof Site => 'site',
+            collect($workspaceNav)->contains('active', true) => 'team',
+            default => 'none',
+        };
     }
 
     /** @return list<array<string, mixed>> */

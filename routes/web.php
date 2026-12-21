@@ -149,6 +149,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/teams', [Teams\TeamController::class, 'store'])->name('teams.store');
     Route::post('/teams/switch/{team?}', [Teams\TeamController::class, 'switch'])->name('teams.switch');
     Route::get('/teams/{team:slug}', [Teams\TeamController::class, 'show'])->name('teams.show');
+    Route::get('/teams/{team:slug}/settings', [Teams\TeamController::class, 'settings'])->name('teams.settings');
     Route::patch('/teams/{team:slug}', [Teams\TeamController::class, 'update'])->name('teams.update');
     Route::delete('/teams/{team:slug}', [Teams\TeamController::class, 'destroy'])->name('teams.destroy');
     Route::patch('/teams/{team:slug}/members/{member}', [Teams\TeamMemberController::class, 'update'])->name('teams.members.update');

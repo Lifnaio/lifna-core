@@ -113,14 +113,16 @@ class SiteOverview
     }
 
     /**
-     * Recent actions as timeline entries. The timeline marks each one done, in progress, failed or needing attention.
+     * Recent activity as timeline entries, newest first. Deployments come from their own records, so every recorded
+     * deployment shows (including a first one that failed), and deploy actions are left out to avoid listing it twice.
      *
      * @return array<int, array{title: string, status: string, label: ?string, time: string, detail: ?string}>
      */
     public function recent(Site $site, int $limit = 6): array
     {
-        return Action::query()
+        $actions = Action::query()
             ->where('site_id', $site->id)
+            ->where('type', '!=', 'deploy')
             ->with('environment')
             ->latest('id')
             ->take($limit)
@@ -137,14 +139,75 @@ class SiteOverview
                 $detail = collect([$environment instanceof Environment ? $this->environmentLabel($environment) : null, $message])->filter()->join(' · ');
 
                 return [
+                    'at' => $action->created_at?->getTimestamp() ?? 0,
                     'title' => $action->activity_title,
                     'status' => $status,
                     'label' => $label,
                     'time' => $action->created_at?->diffForHumans() ?? '',
                     'detail' => $detail !== '' ? $detail : null,
                 ];
-            })
+            });
+
+        $deployments = Deployment::query()
+            ->where('site_id', $site->id)
+            ->with('environment')
+            ->latest('id')
+            ->take($limit)
+            ->get()
+            ->map(function (Deployment $deployment): array {
+                $environment = $deployment->environment;
+                $where = $environment instanceof Environment ? $this->environmentLabel($environment) : 'a deleted environment';
+                [$status, $label, $title] = match ($deployment->status) {
+                    'success', 'deployed' => ['done', null, 'Deployed to ' . $where],
+                    'failed' => ['failed', null, 'Deploy to ' . $where . ' failed'],
+                    'running', 'deploying', 'pending' => ['current', null, 'Deploying to ' . $where],
+                    'queued' => ['warning', 'Waiting', 'Deploy to ' . $where . ' waiting for release'],
+                    'superseded' => ['done', null, 'Deploy to ' . $where . ' replaced by a newer one'],
+                    default => ['done', null, 'Deploy to ' . $where . ': ' . $deployment->status],
+                };
+                $at = $deployment->finished_at ?? $deployment->started_at ?? $deployment->created_at;
+                $detail = collect([
+                    $this->firstLine($deployment->commit_message),
+                    $deployment->commit_hash ? substr($deployment->commit_hash, 0, 7) : null,
+                    $deployment->duration_seconds ? $this->duration($deployment->duration_seconds) : null,
+                ])->filter()->join(' · ');
+
+                return [
+                    'at' => $at instanceof CarbonInterface ? $at->getTimestamp() : 0,
+                    'title' => $title,
+                    'status' => $status,
+                    'label' => $label,
+                    'time' => $at instanceof CarbonInterface ? $at->diffForHumans() : '',
+                    'detail' => $detail !== '' ? $detail : null,
+                ];
+            });
+
+        return $actions->concat($deployments)
+            ->sortByDesc('at')
+            ->take($limit)
+            ->map(fn (array $entry): array => ['title' => $entry['title'], 'status' => $entry['status'], 'label' => $entry['label'], 'time' => $entry['time'], 'detail' => $entry['detail']])
+            ->values()
             ->all();
+    }
+
+    /**
+     * Environments that are running but have never deployed successfully, keyed by id, with the words to show
+     * instead of "Live": a container can be up without anything of the site's on it yet.
+     *
+     * @return array<int, array{0: string, 1: string}>
+     */
+    public function notLiveEnvironments(Site $site): array
+    {
+        $succeeded = Deployment::query()->where('site_id', $site->id)->where('status', 'success')->distinct()->pluck('environment_id')->all();
+        $states = [];
+
+        foreach (Deployment::query()->where('site_id', $site->id)->whereNotIn('environment_id', $succeeded)->latest('id')->get(['environment_id', 'status']) as $deployment) {
+            if (! isset($states[$deployment->environment_id])) {
+                $states[$deployment->environment_id] = $deployment->status === 'failed' ? ['danger', 'First deploy failed'] : ['neutral', 'Not live yet'];
+            }
+        }
+
+        return $states;
     }
 
     public function environmentLabel(Environment $environment): string

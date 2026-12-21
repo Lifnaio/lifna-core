@@ -19,14 +19,16 @@ test('site navigation exposes the active page in the header and the site sidebar
 
     $html = $response->getContent();
 
-    // Sites in the header, Security in the site sidebar, and the breadcrumb's last crumb.
-    expect(preg_match_all('/\saria-current="page"/', (string) $html))->toBe(3)
+    // Security in the site sidebar and the breadcrumb's last crumb; the header carries no section links.
+    expect(preg_match_all('/\saria-current="page"/', (string) $html))->toBe(2)
         ->and($html)->toMatch('/aria-label="Breadcrumb".*aria-current="page"\s*>Security</s')
         ->and($html)->not->toContain('Lifna Pilot')
         ->and($html)->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Security</span>')
-        ->and($html)->toContain('aria-label="Jane sections"')
-        ->and($html)->toContain('Primary navigation')
-        ->and($html)->toContain('Close navigation')
+        ->and($html)->toContain('aria-label="Site"')
+        ->and($html)->toContain('aria-label="Open site navigation"')
+        ->and($html)->toContain('Close site navigation')
+        ->and($html)->toContain('data-all-sites')
+        ->and($html)->not->toContain('Primary navigation')
         ->and($html)->not->toContain('Project navigation');
 });
 
@@ -59,14 +61,15 @@ test('site sidebar stays scoped to the current site on site pages', function ():
         ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Settings</span>');
 });
 
-test('site export navigation links to the current site and marks the export page active', function (): void {
+test('export lives under settings, so the sidebar marks Settings active on the export page', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create();
 
-    $html = $this->actingAs($user)->get(route('exports.create', $site->slug))->assertOk()->getContent();
+    $html = (string) $this->actingAs($user)->get(route('exports.create', $site->slug))->assertOk()->getContent();
 
-    $href = preg_quote(route('exports.create', $site->slug), '/');
-    expect(preg_match_all('/href="' . $href . '"\s+data-nav-item\s+aria-current="page"/', (string) $html))->toBe(1);
+    $settings = preg_quote(route('sites.settings', $site->slug), '/');
+    expect(preg_match_all('/href="' . $settings . '"\s+data-nav-item\s+aria-current="page"/', $html))->toBe(1)
+        ->and($html)->not->toMatch('/href="' . preg_quote(route('exports.create', $site->slug), '/') . '"\s+data-nav-item/');
 });
 
 test('project variables page sits under settings now that variables left the sidebar', function (): void {

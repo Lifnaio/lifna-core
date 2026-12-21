@@ -48,7 +48,7 @@ test('usage chart panels show a summary stat beside each title', function (): vo
 
     $response = $this->actingAs($user)->get(route('sites.usage', $site->slug))->assertOk();
 
-    $response->assertSeeInOrder(['Visits', 'Total', '90', 'Peak', '60'])
+    $response->assertSeeInOrder(['Visits', 'In range', '90', 'Peak day', '60 on '])
         ->assertSeeInOrder(['Database', 'Current', '150.0 MB'])
         ->assertSeeInOrder(['Files', 'Current', '60.0 MB'])
         ->assertSee('210.0 MB of');

@@ -1,19 +1,21 @@
 <x-app-layout :title="$site->name . ' — Usage'" :currentSite="$site">
-    <x-page-header title="Usage" :subtitle="'Plan limits, add-ons, visitors, storage growth, and deploy activity over the last ' . $days . ' days.'" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Usage']]">
-        <x-slot:actions>
-            <div class="flex items-center gap-1 bg-surface border border-line rounded-lg p-0.5">
-                @foreach ([7, 30, 60, 90] as $opt)
-                    @php $active = $days === $opt; @endphp
-                    <a href="{{ route('sites.usage', $site->slug) . '?days=' . $opt }}"
-                        class="px-3 py-1 text-xs font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 {{ $active ? 'bg-accent-soft text-accent-fg' : 'text-fg-muted hover:text-fg' }}">
-                        {{ $opt }}d
-                    </a>
-                @endforeach
-            </div>
-        </x-slot:actions>
-    </x-page-header>
+    @php
+        $usageCrumbs = [
+            ['label' => 'Sites', 'url' => route('sites.index')],
+            ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+            ['label' => 'Usage'],
+        ];
+        $usageSubtitle = 'What ' . $site->name . ' used over the last ' . $days . ' days, against what its plan includes.';
+    @endphp
+    <x-lifna::page-header title="Usage" :subtitle="$usageSubtitle" :breadcrumbs="$usageCrumbs" />
+    <x-lifna::tabs label="Date range" class="mb-6" data-usage-range>
+        @foreach ([7, 30, 60, 90] as $opt)
+            <x-lifna::tab :href="route('sites.usage', $site->slug) . '?days=' . $opt" :active="$days === $opt">{{ $opt }} days</x-lifna::tab>
+@endforeach
+    </x-lifna::tabs>
 
     @php
+        $mbLabel = fn(float $value): string => $value >= 1024 ? number_format($value / 1024, 1) . ' GB' : number_format($value, 1) . ' MB';
         $avgDur = $stats['avg_deploy_duration_seconds'];
         $avgDurLabel = $avgDur > 0 ? ($avgDur < 60 ? $avgDur . 's' : intdiv($avgDur, 60) . 'm ' . $avgDur % 60 . 's') : '—';
         $bandwidthMb = $stats['current_bandwidth_mb'];
@@ -32,148 +34,83 @@
         $trafficSourceLabel = $site->hasBunnyCdn() ? 'from Bunny CDN' : 'tracked usage';
         $cacheHitRatio = $stats['latest_cache_hit_ratio'];
         $cacheHitRatioLabel = $cacheHitRatio === null ? '—' : number_format($cacheHitRatio, 1) . '%';
-        $cacheHitTone = $cacheHitRatio === null ? 'neutral' : ($cacheHitRatio >= 80 ? 'success' : ($cacheHitRatio >= 50 ? 'warning' : 'danger'));
-        $successTone =
-            $stats['success_rate'] === null ? 'neutral' : ($stats['success_rate'] >= 95 ? 'success' : ($stats['success_rate'] >= 80 ? 'warning' : 'danger'));
-        $toneRing = [
-            'purple' => 'bg-accent-soft text-accent-fg',
-            'success' => 'bg-success-soft text-success-fg',
-            'warning' => 'bg-warning-soft text-warning-fg',
-            'danger' => 'bg-danger-soft text-danger-fg',
-            'info' => 'bg-info-soft text-info-fg',
-            'neutral' => 'bg-subtle text-fg-muted',
-        ];
-        $statCards = [
-            [
+        $hasTraffic = $site->currentUsage || $visitorSeries->isNotEmpty();
+        $requestsThisMonth = $hasTraffic ? number_format($stats['current_visits']) . ' ' . $trafficNoun . ' this month' : null;
+        $firstStat = $site->hasBunnyCdn()
+            ? [
+                'label' => 'Visitors this month',
+                'value' => $stats['current_unique_visitors'] === null ? '—' : number_format($stats['current_unique_visitors']),
+                'hint' => collect([
+                    $stats['current_unique_visitors'] === null
+                        ? 'first daily count from CDN logs pending'
+                        : ($stats['visitor_allowance'] > 0
+                            ? number_format(($stats['current_unique_visitors'] / $stats['visitor_allowance']) * 100, 0) .
+                                '% of ' .
+                                number_format($stats['visitor_allowance']) .
+                                ' in plan'
+                            : 'unique visitors'),
+                    $requestsThisMonth,
+                ])
+                    ->filter()
+                    ->implode(' · '),
+            ]
+            : [
                 'label' => $trafficNounTitle . ' this month',
-                'value' => $site->currentUsage || $visitorSeries->isNotEmpty() ? number_format($stats['current_visits']) : '—',
-                'sub' => $site->currentUsage || $visitorSeries->isNotEmpty() ? $trafficSourceLabel : 'not available yet',
-                'icon' => 'lucide:users',
-                'tone' => 'info',
+                'value' => $hasTraffic ? number_format($stats['current_visits']) : '—',
+                'hint' => $hasTraffic ? $trafficSourceLabel : 'not available yet',
+            ];
+    @endphp
+
+
+    @php
+        // One strip of the four figures people look for; the rest (range totals, peaks, cache ratio, deploy duration) sit with their charts below.
+        $deployTotalAll = $stats['deploys_successful'] + $stats['deploys_failed'];
+        $usageStats = [
+            $firstStat,
+            ['label' => 'Bandwidth', 'value' => $bandwidthLabel, 'hint' => 'this month'],
+            [
+                'label' => 'Storage',
+                'value' => $storageSeries->isNotEmpty() ? $mbLabel($stats['current_storage_mb']) : '—',
+                'hint' => 'of ' . number_format($storage['quota_mb'] / 1024, 1) . ' GB, database and files',
             ],
             [
-                'label' => $trafficNounTitle . ' in range',
-                'value' => number_format($stats['period_visits']),
-                'sub' => $peakVisitorDay
-                    ? 'peak ' . number_format($peakVisitorDay['visits']) . ' ' . $trafficNoun . ' on ' . $peakVisitorDay['date']
-                    : 'no traffic yet',
-                'icon' => 'lucide:activity',
-                'tone' => 'success',
-            ],
-            [
-                'label' => 'Bandwidth',
-                'value' => $bandwidthLabel,
-                'sub' => 'current month',
-                'icon' => 'lucide:gauge',
-                'tone' => 'neutral',
-            ],
-            [
-                'label' => 'Successful deploys',
-                'value' => $stats['deploys_successful'],
-                'sub' => 'last ' . $days . 'd',
-                'icon' => 'lucide:rocket',
-                'tone' => 'success',
-            ],
-            [
-                'label' => 'Failed deploys',
-                'value' => $stats['deploys_failed'],
-                'sub' => $stats['deploys_failed'] === 0 ? 'all green' : 'needs attention',
-                'icon' => 'lucide:x-circle',
-                'tone' => $stats['deploys_failed'] > 0 ? 'danger' : 'success',
-            ],
-            [
-                'label' => 'Deploy success rate',
-                'value' => $stats['success_rate'] === null ? '—' : $stats['success_rate'] . '%',
-                'sub' => $stats['deploys_successful'] + $stats['deploys_failed'] . ' total',
-                'icon' => 'lucide:percent',
-                'tone' => $successTone,
-            ],
-            ['label' => 'Avg deploy duration', 'value' => $avgDurLabel, 'sub' => 'successful only', 'icon' => 'lucide:timer', 'tone' => 'info'],
-            [
-                'label' => 'Current storage',
-                'value' => $storageSeries->isNotEmpty() ? number_format($stats['current_storage_mb'], 1) . ' MB' : '—',
-                'sub' => $storageSeries->isNotEmpty()
-                    ? 'DB + files, of ' . number_format($storage['quota_mb'] / 1024, 1) . ' GB allowance'
-                    : 'not available yet',
-                'icon' => 'lucide:hard-drive',
-                'tone' => 'purple',
+                'label' => 'Deploys',
+                'value' => (string) $deployTotalAll,
+                'hint' =>
+                    $deployTotalAll === 0
+                        ? 'none in the last ' . $days . ' days'
+                        : $stats['deploys_failed'] . ' failed · ' . $stats['success_rate'] . '% succeeded · ' . $avgDurLabel . ' average',
             ],
         ];
-
-        if ($site->hasBunnyCdn()) {
-            array_splice($statCards, 0, 0, [
-                [
-                    'label' => 'Visitors this month',
-                    'value' => $stats['current_unique_visitors'] === null ? '—' : number_format($stats['current_unique_visitors']),
-                    'sub' =>
-                        $stats['current_unique_visitors'] === null
-                            ? 'counted daily from CDN logs, first count pending'
-                            : ($stats['visitor_allowance'] > 0
-                                ? number_format(($stats['current_unique_visitors'] / $stats['visitor_allowance']) * 100, 0) .
-                                    '% of ' .
-                                    number_format($stats['visitor_allowance']) .
-                                    ' in plan'
-                                : 'unique visitors'),
-                    'icon' => 'lucide:user-round-check',
-                    'tone' => 'info',
-                ],
-                [
-                    'label' => 'Visitors in range',
-                    'value' => $stats['period_unique_visitors'] === null ? '—' : number_format($stats['period_unique_visitors']),
-                    'sub' => $peakUniqueVisitorDay
-                        ? 'peak ' . number_format($peakUniqueVisitorDay['unique_visitors']) . ' visitors on ' . $peakUniqueVisitorDay['date']
-                        : 'no visitor data yet',
-                    'icon' => 'lucide:users-round',
-                    'tone' => 'success',
-                ],
-            ]);
-
-            array_splice($statCards, 5, 0, [
-                [
-                    'label' => 'Cache hit ratio',
-                    'value' => $cacheHitRatioLabel,
-                    'sub' => $cacheHitRatio === null ? 'waiting for Bunny stats' : 'latest snapshot',
-                    'icon' => 'lucide:zap',
-                    'tone' => $cacheHitTone,
-                ],
-            ]);
-        }
     @endphp
+    <x-lifna::stats class="mb-6" :items="$usageStats" data-usage-stats />
 
     @include('sites._usage_plan_card')
 
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        @foreach ($statCards as $stat)
-            <div class="block bg-surface rounded-xl border border-line shadow-sm p-4">
-                @include('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
-            </div>
-        @endforeach
-    </div>
-
     @if ($cdnEstimate['enabled'])
-        <x-card class="mb-6" title="CDN billing" subtitle="Bunny bandwidth allowance and current-month overage estimate.">
-            <div class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+<x-card class="mb-6" title="CDN billing" subtitle="Bunny bandwidth allowance and current-month overage estimate.">
+            <div class="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div>
                     <p class="text-xs font-medium text-fg-muted">Included bandwidth</p>
                     <p class="mt-1 font-semibold text-fg">{{ number_format($cdnEstimate['included_gb']) }} GB</p>
                 </div>
-                <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                <div>
                     <p class="text-xs font-medium text-fg-muted">Used this month</p>
                     <p class="mt-1 font-semibold text-fg">{{ $cdnBandwidthLabel }}</p>
                 </div>
-                <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                <div>
                     <p class="text-xs font-medium text-fg-muted">Billable overage</p>
                     <p class="mt-1 font-semibold text-fg">{{ number_format($cdnEstimate['billable_gb']) }} GB</p>
                     <p class="mt-1 text-xs text-fg-muted">{{ $cdnEstimate['exempt'] ? 'billing exempt' : $cdnPriceLabel }}</p>
                 </div>
-                <div class="rounded-xl border border-line bg-subtle px-4 py-3">
+                <div>
                     <p class="text-xs font-medium text-fg-muted">Estimated charge</p>
                     <p class="mt-1 font-semibold text-fg">{{ $cdnOverageLabel }}</p>
                     <p class="mt-1 text-xs text-fg-muted">current month</p>
                 </div>
             </div>
         </x-card>
-    @endif
+@endif
 
     @php
         $mb = fn(float $value): string => $value >= 1024 ? number_format($value / 1024, 1) . ' GB' : number_format($value, 1) . ' MB';
@@ -197,26 +134,31 @@
             'tone' => 'info',
             'icon' => 'lucide:globe',
         ])
-            @include('sites._usage_chart', [
-                'title' => $trafficNounTitle,
-                'chartId' => 'lifna-visitors-chart',
-                'series' => $visitorSeries,
-                'height' => 'h-44',
-                'summary' => [
-                    ['label' => 'Total', 'value' => number_format($stats['period_visits'])],
-                    ['label' => 'Peak', 'value' => $peakVisitorDay ? number_format($peakVisitorDay['visits']) : '0'],
-                ],
-                'empty' => $visitorSeries->count() < 2 ? $trendEmpty('lucide:activity', $trafficNoun) : null,
-            ])
+@include('sites._usage_chart', [
+    'title' => $trafficNounTitle,
+    'chartId' => 'lifna-visitors-chart',
+    'series' => $visitorSeries,
+    'height' => 'h-44',
+    'summary' => [
+        ['label' => 'In range', 'value' => number_format($stats['period_visits'])],
+        ['label' => 'Peak day', 'value' => $peakVisitorDay ? number_format($peakVisitorDay['visits']) . ' on ' . $peakVisitorDay['date'] : 'none yet'],
+    ],
+    'empty' => $visitorSeries->count() < 2 ? $trendEmpty('lucide:activity', $trafficNoun) : null,
+])
             @if ($site->hasBunnyCdn())
-                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
+<div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
                     @include('sites._usage_chart', [
                         'title' => 'Visitors',
                         'chartId' => 'lifna-unique-visitors-chart',
                         'series' => $visitorSeries,
                         'summary' => [
-                            ['label' => 'Total', 'value' => $periodVisitors === null ? '—' : number_format($periodVisitors)],
-                            ['label' => 'Peak', 'value' => $peakUniqueVisitorDay ? number_format($peakUniqueVisitorDay['unique_visitors']) : '—'],
+                            ['label' => 'In range', 'value' => $periodVisitors === null ? '—' : number_format($periodVisitors)],
+                            [
+                                'label' => 'Peak day',
+                                'value' => $peakUniqueVisitorDay
+                                    ? number_format($peakUniqueVisitorDay['unique_visitors']) . ' on ' . $peakUniqueVisitorDay['date']
+                                    : '—',
+                            ],
                         ],
                         'empty' =>
                             $visitorSeries->count() < 2 || $periodVisitors === null
@@ -242,9 +184,9 @@
                                 : null,
                     ])
                 </div>
-            @endif
+@endif
             @slot('facts')
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon icon="lucide:calendar"
+<span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon icon="lucide:calendar"
                         class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ number_format($stats['current_visits']) }}
                     {{ $trafficNoun }} this month</span>
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon icon="lucide:gauge"
@@ -252,66 +194,66 @@
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
                         icon="lucide:{{ $site->hasBunnyCdn() ? 'shield-check' : 'shield-off' }}" class="text-fg-subtle"
                         aria-hidden="true"></iconify-icon>{{ $site->hasBunnyCdn() ? 'CDN on' : 'CDN off' }}</span>
-            @endslot
-        @endcomponent
+@endslot
+@endcomponent
 
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-            @component('sites._usage_group', [
-                'id' => 'usage-storage',
-                'name' => 'Storage',
-                'type' => 'Database and files, daily snapshots.',
-                'tone' => 'purple',
-                'icon' => 'lucide:database',
-            ])
-                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
-                    @include('sites._usage_chart', [
-                        'title' => 'Database',
-                        'chartId' => 'lifna-storage-db-chart',
-                        'series' => $storageSeries,
-                        'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['db_mb']) : '—']],
-                        'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
-                    ])
-                    @include('sites._usage_chart', [
-                        'title' => 'Files',
-                        'chartId' => 'lifna-storage-files-chart',
-                        'series' => $storageSeries,
-                        'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['files_mb']) : '—']],
-                        'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
-                    ])
-                </div>
-                @slot('facts')
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+@component('sites._usage_group', [
+    'id' => 'usage-storage',
+    'name' => 'Storage',
+    'type' => 'Database and files, daily snapshots.',
+    'tone' => 'purple',
+    'icon' => 'lucide:database',
+])
+<div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
+        @include('sites._usage_chart', [
+            'title' => 'Database',
+            'chartId' => 'lifna-storage-db-chart',
+            'series' => $storageSeries,
+            'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['db_mb']) : '—']],
+            'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
+        ])
+        @include('sites._usage_chart', [
+            'title' => 'Files',
+            'chartId' => 'lifna-storage-files-chart',
+            'series' => $storageSeries,
+            'summary' => [['label' => 'Current', 'value' => $latestStorage ? $mb($latestStorage['files_mb']) : '—']],
+            'empty' => $storageSeries->count() < 2 ? $storageEmpty : null,
+        ])
+    </div>
+    @slot('facts')
+<span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
                             icon="lucide:hard-drive" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $mb($stats['current_storage_mb']) }} of
                         {{ number_format($storage['quota_mb'] / 1024, 1) }} GB
                         used</span>
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
                             icon="lucide:package-plus" class="text-fg-subtle"
                             aria-hidden="true"></iconify-icon>{{ $storage['addon_blocks'] === 0 ? 'No add-ons' : $storage['addon_blocks'] . ' × ' . number_format($storage['block_mb'] / 1024, 0) . ' GB add-on' . ($storage['addon_blocks'] === 1 ? '' : 's') }}</span>
-                @endslot
-            @endcomponent
+@endslot
+@endcomponent
 
-            @component('sites._usage_group', [
-                'id' => 'usage-deploys',
-                'name' => 'Deploys',
-                'type' => 'Deploys across all environments.',
-                'tone' => 'success',
-                'icon' => 'lucide:rocket',
-            ])
-                @include('sites._usage_chart', [
-                    'title' => 'Deploys per day',
-                    'chartId' => 'lifna-deploys-chart',
-                    'series' => $deploySeries,
-                    'legend' => [['label' => 'Successful', 'dot' => 'bg-success-solid'], ['label' => 'Failed', 'dot' => 'bg-danger-solid']],
-                    'empty' => $hasDeploys
-                        ? null
-                        : [
-                            'icon' => 'lucide:rocket',
-                            'title' => 'No deploys yet',
-                            'description' => 'Push a commit or click Deploy now on an environment.',
-                        ],
-                ])
-                @slot('facts')
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
+@component('sites._usage_group', [
+    'id' => 'usage-deploys',
+    'name' => 'Deploys',
+    'type' => 'Deploys across all environments.',
+    'tone' => 'success',
+    'icon' => 'lucide:rocket',
+])
+@include('sites._usage_chart', [
+    'title' => 'Deploys per day',
+    'chartId' => 'lifna-deploys-chart',
+    'series' => $deploySeries,
+    'legend' => [['label' => 'Successful', 'dot' => 'bg-success-solid'], ['label' => 'Failed', 'dot' => 'bg-danger-solid']],
+    'empty' => $hasDeploys
+        ? null
+        : [
+            'icon' => 'lucide:rocket',
+            'title' => 'No deploys yet',
+            'description' => 'Push a commit or click Deploy now on an environment.',
+        ],
+])
+    @slot('facts')
+<span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
                             icon="lucide:check-circle-2" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $stats['deploys_successful'] }} successful</span>
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
                             icon="lucide:x-circle" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $stats['deploys_failed'] }} failed</span>
@@ -320,63 +262,63 @@
                             aria-hidden="true"></iconify-icon>{{ $stats['success_rate'] === null ? 'No deploys' : $stats['success_rate'] . '% success' }}</span>
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-fg-muted"><iconify-icon
                             icon="lucide:timer" class="text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $avgDurLabel }} average</span>
-                @endslot
-            @endcomponent
-        </div>
-    </div>
+@endslot
+@endcomponent
+</div>
+</div>
 
-    @include('partials.line-chart-script')
-    <script>
-        (function() {
-            const {
-                colours,
-                compact,
-                lineChart
-            } = window.lifnaCharts;
+@include('partials.line-chart-script')
+<script>
+    (function() {
+        const {
+            colours,
+            compact,
+            lineChart
+        } = window.lifnaCharts;
 
-            window.lifnaCharts.ready(function() {
-                lineChart('lifna-visitors-chart', [{
-                    label: document.getElementById('lifna-visitors-chart')?.dataset.label ?? 'Visits',
-                    colour: colours.purple,
-                    value: (s) => s.visits,
-                }]);
-                lineChart('lifna-unique-visitors-chart', [{
-                    label: 'Visitors',
-                    colour: colours.blue,
-                    value: (s) => s.unique_visitors,
-                }]);
-                lineChart('lifna-cache-hit-chart', [{
-                    label: 'Cache hit ratio',
-                    colour: colours.emerald,
-                    value: (s) => s.ratio,
-                }], {
-                    max: 100,
-                    format: (v) => (Math.round(v * 10) / 10) + '%',
-                });
-                lineChart('lifna-storage-db-chart', [{
-                    label: 'Database',
-                    colour: colours.purple,
-                    value: (s) => s.db_mb,
-                }], {
-                    format: (v) => compact(Math.round(v * 10) / 10, 'MB'),
-                });
-                lineChart('lifna-storage-files-chart', [{
-                    label: 'Files',
-                    colour: colours.fuchsia,
-                    value: (s) => s.files_mb,
-                }], {
-                    format: (v) => compact(Math.round(v * 10) / 10, 'MB'),
-                });
-                lineChart('lifna-deploys-chart', [{
-                    label: 'Successful',
-                    colour: colours.emerald,
-                    value: (s) => s.success,
-                }, {
-                    label: 'Failed',
-                    colour: colours.red,
-                    value: (s) => s.failed,
-                }]);
+        window.lifnaCharts.ready(function() {
+            lineChart('lifna-visitors-chart', [{
+                label: document.getElementById('lifna-visitors-chart')?.dataset.label ?? 'Visits',
+                colour: colours.purple,
+                value: (s) => s.visits,
+            }]);
+            lineChart('lifna-unique-visitors-chart', [{
+                label: 'Visitors',
+                colour: colours.blue,
+                value: (s) => s.unique_visitors,
+            }]);
+            lineChart('lifna-cache-hit-chart', [{
+                label: 'Cache hit ratio',
+                colour: colours.emerald,
+                value: (s) => s.ratio,
+            }], {
+                max: 100,
+                format: (v) => (Math.round(v * 10) / 10) + '%',
             });
-        })();
-    </script>
+            lineChart('lifna-storage-db-chart', [{
+                label: 'Database',
+                colour: colours.purple,
+                value: (s) => s.db_mb,
+            }], {
+                format: (v) => compact(Math.round(v * 10) / 10, 'MB'),
+            });
+            lineChart('lifna-storage-files-chart', [{
+                label: 'Files',
+                colour: colours.fuchsia,
+                value: (s) => s.files_mb,
+            }], {
+                format: (v) => compact(Math.round(v * 10) / 10, 'MB'),
+            });
+            lineChart('lifna-deploys-chart', [{
+                label: 'Successful',
+                colour: colours.emerald,
+                value: (s) => s.success,
+            }, {
+                label: 'Failed',
+                colour: colours.red,
+                value: (s) => s.failed,
+            }]);
+        });
+    })();
+</script>
 </x-app-layout>

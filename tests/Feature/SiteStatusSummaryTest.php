@@ -19,11 +19,24 @@ test('a new site reports what has not happened yet without calling it a problem'
 
     $status = siteStatus($site);
 
-    expect($status['Site']['status'])->toBe('success')
+    // Drupal has not been installed and nothing has deployed, so the site is not called live.
+    expect($status['Site'])->toMatchArray(['status' => 'warning', 'state' => 'Setup not finished'])
         ->and($status['Last deployment']['state'])->toBe('None yet')
-        ->and($status['Backups']['status'])->toBe('pending')
+        ->and($status['Backups'])->toMatchArray(['status' => 'neutral', 'state' => 'After the first deploy'])
         ->and($status['Security']['status'])->toBe('success')
-        ->and($status)->not->toHaveKey('Domains');
+        ->and($status['Domains']['state'])->toBe('Lifna address only')
+        ->and($status['Monitoring']['status'])->not->toBe('danger');
+});
+
+test('an installed site that has never deployed is not live yet', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()]);
+    Deployment::create([
+        'site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'b1',
+        'commit_message' => 'First', 'status' => 'running', 'trigger' => 'manual', 'steps' => [],
+    ]);
+
+    expect(siteStatus($site)['Site'])->toMatchArray(['state' => 'Not live yet', 'status' => 'neutral']);
 });
 
 test('a failed production deployment needs attention and links to its log', function (): void {
@@ -34,10 +47,19 @@ test('a failed production deployment needs attention and links to its log', func
         'commit_message' => 'Update opening hours', 'status' => 'failed', 'trigger' => 'manual', 'steps' => [],
     ]);
 
-    $item = siteStatus($site)['Last deployment'];
+    $item = siteStatus($site)['First deployment'];
 
     expect($item['status'])->toBe('danger')
         ->and($item['href'])->toBe(route('deployments.show', [$site->slug, $deployment->id]));
+
+    Deployment::create([
+        'site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'c0ffee',
+        'commit_message' => 'Earlier', 'status' => 'success', 'trigger' => 'manual', 'steps' => [],
+        'created_at' => now()->subDay(), 'completed_at' => now()->subDay(),
+    ]);
+
+    // Once a version has gone live, a failure is the latest deployment, not the first.
+    expect(siteStatus($site)['Last deployment']['status'])->toBe('danger');
 });
 
 test('backups older than a day and a half are out of date', function (): void {

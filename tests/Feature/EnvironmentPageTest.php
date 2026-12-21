@@ -94,7 +94,7 @@ test('environment page groups controls and keeps active health copy calm', funct
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('Primary navigation')
+        ->assertSee('data-site-nav', false)
         ->assertSee('href="' . route('sites.show', $site->slug) . '"', false)
         ->assertSee('href="' . route('sites.environments', $site->slug) . '"', false)
         ->assertSee('aria-current="page"', false)
