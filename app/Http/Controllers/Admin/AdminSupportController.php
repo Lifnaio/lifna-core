@@ -16,7 +16,7 @@ class AdminSupportController extends Controller
         $counts = collect(SupportTicket::QUEUES)->map(fn (array $statuses): int => SupportTicket::whereIn('status', $statuses)->count());
 
         $tickets = SupportTicket::with(['user', 'site', 'assignedTo'])
-            ->when($queue !== 'all', fn ($query) => $query->whereIn('status', SupportTicket::QUEUES[$queue]))
+            ->when($queue !== 'all', fn ($query) => $query->whereIn('status', SupportTicket::QUEUES[$queue] ?? []))
             ->orderByRaw("case priority when 'urgent' then 0 when 'high' then 1 when 'normal' then 2 else 3 end")
             ->when($queue === 'lifna', fn ($query) => $query->oldest(), fn ($query) => $query->latest())
             ->paginate(25)

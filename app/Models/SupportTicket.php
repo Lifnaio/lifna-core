@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class SupportTicket extends Model
@@ -73,7 +74,8 @@ class SupportTicket extends Model
         'closed' => ['resolved', 'closed'],
     ];
 
-    public function latestReply()
+    /** @return HasOne<SupportTicketReply, $this> */
+    public function latestReply(): HasOne
     {
         return $this->hasOne(SupportTicketReply::class)->latestOfMany();
     }
