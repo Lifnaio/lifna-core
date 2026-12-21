@@ -121,7 +121,7 @@ Sign up with the address first, then run this from the environment's **Commands*
 php artisan lifna:super-admin someone@example.com
 ```
 
-It adds the `admin` role and keeps the account's other roles. Don't run `db:seed` on a live database to get an admin: it also creates the demo accounts.
+It adds the `admin` role and keeps the account's other roles. Don't run `db:seed` on a live database to get an admin. With `APP_ENV=production` it only creates the roles and the `ADMIN_EMAIL` account (and needs a strong `ADMIN_PASSWORD`); anywhere else it also creates the demo accounts, which sign in with `password`.
 
 ## Before moving production
 
