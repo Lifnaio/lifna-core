@@ -320,7 +320,7 @@
                             <a href="{{ route('servers.show', $site->server) }}"
                                 class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->server->name }}</a>
                         @endif
-                        <span class="text-fg-muted">Dedicated server</span>
+                        <span class="text-fg-muted">Your server</span>
                     </p>
                     @if ($hostingServer)
                         <div class="space-y-3">

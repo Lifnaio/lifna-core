@@ -114,6 +114,14 @@ php artisan lifna:demo:reset --force
 
 It deletes everything testers changed and seeds the demo data again. It refuses when demo mode is off and when `APP_ENV=production`. Without `--force` it asks you to type the preview's host name, which Laravel Cloud's non-interactive Commands tab cannot do, so `--force` is needed there.
 
+### Try first-time onboarding again
+
+```
+php artisan lifna:demo:replay-onboarding
+```
+
+Empties only `new@` (its sites and servers) so signing in as it starts onboarding from an empty workspace. Everything else stays. In a demo, "Your own server" joins at once and no enrolment token is issued, so no real machine can connect.
+
 ### What a demo preview does not show
 
 - Real provisioning, Git pushes, the browser shell and release builds: all simulated.

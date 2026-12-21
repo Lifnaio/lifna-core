@@ -176,6 +176,12 @@ class Site extends Model
      */
     public function storageHardBlocked(): bool
     {
+        // A site on its owner's own server is limited by that server's disk, which its capacity checks watch,
+        // not by a per-site allowance.
+        if ($this->isDedicated()) {
+            return false;
+        }
+
         if (! property_exists($this, 'cachedStorageHardBlocked') || $this->cachedStorageHardBlocked === null) {
             $this->cachedStorageHardBlocked = app(\App\Services\UsageService::class)
                 ->storageStatus($this)['hard_block'];

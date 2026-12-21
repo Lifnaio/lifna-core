@@ -241,3 +241,27 @@ test('demo usage adds up: the month record matches the daily counts, and a never
         ->and($report['deployments']['failed'])->toBe(1)
         ->and($report['storage']['total_bytes'])->toBeGreaterThan(0);
 });
+
+test('onboarding replay empties only the first-visit account', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.demo.password' => 'a-shared-demo-password-for-tests']);
+    $this->artisan('lifna:demo:seed', ['--if-enabled' => true])->assertSuccessful();
+    $new = User::where('email', DemoMode::email('new'))->firstOrFail();
+    $server = Server::factory()->create(['user_id' => $new->id, 'status' => 'active']);
+    Site::factory()->for($new)->create(['slug' => 'heron-yoga']);
+    $others = Site::where('user_id', '!=', $new->id)->count();
+
+    $this->artisan('lifna:demo:replay-onboarding')->assertSuccessful();
+
+    expect(Site::where('user_id', $new->id)->count())->toBe(0)
+        ->and(Site::where('user_id', '!=', $new->id)->count())->toBe($others)
+        ->and($server->refresh()->status)->toBe('revoked');
+});
+
+test('onboarding replay refuses outside demo mode and in production', function (): void {
+    config(['lifna.demo.enabled' => false]);
+    $this->artisan('lifna:demo:replay-onboarding')->assertFailed();
+
+    config(['lifna.demo.enabled' => true]);
+    asProduction();
+    $this->artisan('lifna:demo:replay-onboarding')->assertFailed();
+});
