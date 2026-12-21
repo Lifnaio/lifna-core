@@ -269,15 +269,17 @@ test('the inventory script reads runtime versions and custom lockfiles but skips
         ->and(array_keys($lockfiles))->toBe(['web/themes/custom/acme/package-lock.json', 'yarn.lock']);
 });
 
-function javascriptFixProvisioner(string $lockAfterFix, string $lockfile = 'web/themes/custom/acme/package-lock.json', bool $berry = false): SiteProvisioningService
+function javascriptFixProvisioner(string $lockAfterFix, string $lockfile = 'web/themes/custom/acme/package-lock.json', bool $berry = false, ?string $lockAfterPin = null, ?bool $buildPasses = null): SiteProvisioningService
 {
-    return new class($lockAfterFix, $lockfile, $berry) extends MockSiteProvisioningService
+    return new class($lockAfterFix, $lockfile, $berry, $lockAfterPin, $buildPasses) extends MockSiteProvisioningService
     {
         public array $buildCommands = [];
 
         public array $gitCommands = [];
 
-        public function __construct(private readonly string $lockAfterFix, private readonly string $lockfile, private readonly bool $berry) {}
+        private bool $pinned = false;
+
+        public function __construct(private readonly string $lockAfterFix, private readonly string $lockfile, private readonly bool $berry, private readonly ?string $lockAfterPin, private readonly ?bool $buildPasses) {}
 
         public function createEnvironment(Site $site, Environment $env): bool
         {
@@ -290,7 +292,7 @@ function javascriptFixProvisioner(string $lockAfterFix, string $lockfile = 'web/
         {
             return ['success' => true, 'output' => json_encode([
                 'php' => '8.4.1', 'drupal' => '11.3.2', 'node' => '22.12.0', 'database' => '11.8.3-MariaDB',
-                'lockfiles' => base64_encode(gzencode(json_encode([$this->lockfile => $this->lockAfterFix]))),
+                'lockfiles' => base64_encode(gzencode(json_encode([$this->lockfile => $this->pinned ? (string) $this->lockAfterPin : $this->lockAfterFix]))),
             ]), 'exit_code' => 0, 'error_output' => ''];
         }
 
@@ -299,6 +301,15 @@ function javascriptFixProvisioner(string $lockAfterFix, string $lockfile = 'web/
             $this->buildCommands[] = $command;
             if (str_starts_with($command, 'grep -q "^__metadata:"')) {
                 return ['success' => $this->berry, 'output' => '', 'exit_code' => $this->berry ? 0 : 1];
+            }
+            if (str_contains($command, 'package.json overrides') || str_contains($command, 'package.json resolutions')) {
+                $this->pinned = $this->lockAfterPin !== null;
+            }
+            if (str_contains($command, 'scripts->build')) {
+                return ['success' => $this->buildPasses !== null, 'output' => '', 'exit_code' => $this->buildPasses !== null ? 0 : 1];
+            }
+            if (str_contains($command, 'run build')) {
+                return ['success' => (bool) $this->buildPasses, 'output' => $this->buildPasses ? 'built' : "Error: Cannot find module 'glob/sync'", 'exit_code' => $this->buildPasses ? 0 : 1];
             }
             if (str_contains($command, 'FROM {config}')) {
                 return ['success' => true, 'output' => sha1('x') . '  system.site', 'exit_code' => 0];
@@ -316,7 +327,7 @@ function javascriptFixProvisioner(string $lockAfterFix, string $lockfile = 'web/
 
             return match (true) {
                 $args === ['branch', '--show-current'] => ['success' => true, 'output' => $env->branch, 'exit_code' => 0],
-                ($args[0] ?? null) === 'status' => ['success' => true, 'output' => " M {$this->lockfile}\n", 'exit_code' => 0],
+                ($args[0] ?? null) === 'status' => ['success' => true, 'output' => " M {$this->lockfile}\n" . ($this->pinned ? ' M ' . dirname($this->lockfile) . "/package.json\n" : ''), 'exit_code' => 0],
                 $args === ['diff', '--cached', '--name-status'] => ['success' => true, 'output' => "M\t{$this->lockfile}", 'exit_code' => 0],
                 ($args[0] ?? null) === 'rev-parse' => ['success' => true, 'output' => 'js-sha', 'exit_code' => 0],
                 ($args[0] ?? null) === 'diff' => ['success' => true, 'output' => "M\t{$this->lockfile}", 'exit_code' => 0],
@@ -418,7 +429,7 @@ test('an update run fixes npm advisories, verifies them and commits only the loc
         ->and($task->validations()->where('type', 'javascript_audit_resolved')->value('status'))->toBe('passed');
 });
 
-test('an npm advisory that needs a major upgrade asks for review', function (): void {
+test('an npm advisory with no fixed release asks for review', function (): void {
     Queue::fake();
     Notification::fake();
     Http::fake(['registry.npmjs.org/*' => Http::response(['lodash' => [['id' => 1106913, 'title' => 'Command Injection in lodash', 'severity' => 'high', 'vulnerable_versions' => '<4.17.21']]])]);
@@ -434,6 +445,104 @@ test('an npm advisory that needs a major upgrade asks for review', function (): 
     expect($task->state)->toBe(App\Enums\PilotTaskState::NeedsReview)
         ->and($task->events()->latest('id')->value('message'))->toContain('could not fix lodash')
         ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => ($args[0] ?? null) === 'commit'))->toBeFalse();
+});
+
+function fakeCssWhatRegistry(): void
+{
+    Http::fake([
+        'registry.npmjs.org/-/npm/*' => Http::response(['css-what' => [['id' => 2000001, 'title' => 'Deep selector ASTs exhaust the call stack', 'severity' => 'medium', 'vulnerable_versions' => '<7.0.2']]]),
+        'registry.npmjs.org/css-what' => Http::response(['name' => 'css-what', 'versions' => [
+            '6.1.0' => [], '6.2.2' => [], '7.0.0-rc.1' => [], '7.0.1' => ['deprecated' => 'broken release'], '7.0.2' => [], '8.0.0' => [],
+        ]]),
+    ]);
+}
+
+function cssWhatRun(?bool $buildPasses): array
+{
+    Queue::fake();
+    Notification::fake();
+    fakeCssWhatRegistry();
+    $site = Site::factory()->create(['git_provider' => 'github']);
+    Environment::factory()->create(['site_id' => $site->id]);
+    $audit = $site->securityAudits()->create(['status' => 'secure', 'started_at' => now(), 'completed_at' => now()]);
+    $task = app(PilotSecurityService::class)->recordJavaScriptFindings($site, $audit, [[
+        'package' => 'css-what', 'version' => '6.1.0', 'advisory_id' => '2000001', 'title' => 'Deep selector ASTs exhaust the call stack', 'severity' => 'medium',
+        'vulnerable_versions' => '<7.0.2', 'url' => 'https://github.com/advisories/GHSA-0000-0000-0000', 'lockfiles' => ['web/themes/custom/acme/package-lock.json'],
+    ]]);
+    $provisioner = javascriptFixProvisioner(
+        packageLockV3(['node_modules/css-what' => '6.1.0']),
+        lockAfterPin: packageLockV3(['node_modules/css-what' => '7.0.2']),
+        buildPasses: $buildPasses,
+    );
+
+    runJavaScriptFix($task, $provisioner);
+
+    return [$task->refresh(), $provisioner];
+}
+
+test('a transitive advisory with no in-range fix is pinned to the first fixed release and the theme build is checked', function (): void {
+    [$task, $provisioner] = cssWhatRun(buildPasses: true);
+
+    $pin = collect($provisioner->buildCommands)->first(fn (string $command): bool => str_contains($command, 'package.json overrides'));
+    expect($task->state)->toBe(App\Enums\PilotTaskState::ReadyForReview)
+        ->and($pin)->toContain("'css-what=^7.0.2'")
+        ->and($pin)->toContain('npm install --package-lock-only --ignore-scripts')
+        ->and($provisioner->buildCommands)->toContain("cd 'web/themes/custom/acme' && npm ci --ignore-scripts --no-audit --no-fund 2>&1 && npm run build 2>&1")
+        ->and($provisioner->gitCommands)->toContain(['add', '--', 'web/themes/custom/acme/package-lock.json', 'web/themes/custom/acme/package.json'])
+        ->and($task->majorUpgrades())->toBe(['css-what: 6.1.0 → ^7.0.2 (npm override in web/themes/custom/acme/package.json)'])
+        ->and($task->validations()->where('type', 'javascript_build')->value('status'))->toBe('passed')
+        ->and($task->validations()->where('type', 'javascript_audit_resolved')->value('status'))->toBe('passed')
+        ->and($task->advisoryFindings()->first()->fixed_version)->toBe('7.0.2')
+        ->and($task->events()->where('type', 'auto_merge_skipped')->exists())->toBeTrue();
+});
+
+test('a pinned major that breaks the theme build asks for review without opening a pull request', function (): void {
+    [$task, $provisioner] = cssWhatRun(buildPasses: false);
+
+    expect($task->state)->toBe(App\Enums\PilotTaskState::NeedsReview)
+        ->and($task->events()->latest('id')->value('message'))->toContain('the build script failed')
+        ->and($task->events()->latest('id')->value('message'))->toContain("Cannot find module 'glob/sync'")
+        ->and(collect($provisioner->gitCommands)->contains(fn (array $args): bool => ($args[0] ?? null) === 'commit'))->toBeFalse();
+});
+
+test('a pinned major with no build script still goes to review', function (): void {
+    [$task] = cssWhatRun(buildPasses: null);
+
+    expect($task->state)->toBe(App\Enums\PilotTaskState::ReadyForReview)
+        ->and($task->validations()->where('type', 'javascript_build')->exists())->toBeFalse()
+        ->and($task->events()->where('type', 'major_upgrade')->value('message'))->toContain('there is no build script');
+});
+
+test('Yarn lockfiles are pinned with a resolution', function (bool $berry, string $expected): void {
+    fakeCssWhatRegistry();
+    $site = Site::factory()->create();
+    $environment = Environment::factory()->create(['site_id' => $site->id]);
+    $audit = $site->securityAudits()->create(['status' => 'secure', 'started_at' => now(), 'completed_at' => now()]);
+    $finding = App\Models\SecurityFinding::create([
+        'site_id' => $site->id, 'security_audit_id' => $audit->id, 'package' => 'css-what', 'ecosystem' => 'npm', 'lockfiles' => ['web/themes/custom/acme/yarn.lock'],
+        'advisory_id' => 'npm-2000001', 'installed_version' => '6.1.0', 'status' => 'actionable', 'detected_at' => now(),
+    ]);
+    $provisioner = javascriptFixProvisioner('', 'web/themes/custom/acme/yarn.lock', $berry);
+    $fixer = app()->make(App\Services\JavaScriptSecurityFixer::class, ['provisioner' => $provisioner]);
+
+    $result = $fixer->pin($environment, collect([$finding]), ['advisories' => [['package' => 'css-what', 'version' => '6.1.0', 'vulnerable_versions' => '<7.0.2']]]);
+
+    expect($result['pins'])->toBe(['css-what: 6.1.0 → ^7.0.2 (Yarn resolution in web/themes/custom/acme/package.json)'])
+        ->and(end($provisioner->buildCommands))->toContain("package.json resolutions 'css-what=^7.0.2'")
+        ->and(end($provisioner->buildCommands))->toContain($expected);
+})->with([
+    'Yarn 2+' => [true, 'yarn install --mode=update-lockfile'],
+    'Yarn 1' => [false, "yarn.lock 'css-what' && npx --yes yarn@1.22.22 install --ignore-scripts"],
+]);
+
+test('the package.json pin script raises direct dependencies and overrides transitive ones', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'pkg');
+    file_put_contents($file, "{\n    \"name\": \"acme\",\n    \"dependencies\": {},\n    \"devDependencies\": {\n        \"glob\": \"^7.2.0\"\n    }\n}\n");
+    $script = preg_replace('/^<\?php\s*/', '', file_get_contents(resource_path('scripts/package-json-pin.php')));
+
+    (new Process([PHP_BINARY, '-r', $script, $file, 'overrides', 'glob=^14.0.6', '@acme/css-what=^7.0.2']))->mustRun();
+
+    expect(file_get_contents($file))->toBe("{\n    \"name\": \"acme\",\n    \"dependencies\": {},\n    \"devDependencies\": {\n        \"glob\": \"^14.0.6\"\n    },\n    \"overrides\": {\n        \"@acme/css-what\": \"^7.0.2\"\n    }\n}\n");
 });
 
 test('Yarn lockfiles are fixed with the matching Yarn command', function (bool $berry, string $expected): void {

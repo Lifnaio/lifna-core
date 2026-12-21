@@ -68,7 +68,7 @@
                 <x-lifna::tab :href="route('sites.radar', [$site->slug, 'env' => $env->slug, 'view' => 'performance', 'hours' => $hours])" :active="$view === 'performance' || !$trackErrors">Performance</x-lifna::tab>
             @endif
             @if ($canUpdate)
-                <x-lifna::tab :href="route('environments.drupal-logs', [$site->slug, $env->slug])">Drupal log</x-lifna::tab>
+                <x-lifna::tab :href="route('environments.drupal-logs', [$site->slug, $env->slug])">Logs</x-lifna::tab>
             @endif
         </x-lifna::tabs>
 
