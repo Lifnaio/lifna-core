@@ -439,7 +439,7 @@ await journey('Dedicated site names its server and the server page lists the sit
     const slug = dedicatedSlug();
     await go(page, `/sites/${slug}`);
     const hosting = page.locator('#main [data-site-hosting]');
-    assert((await hosting.textContent()).toLowerCase().includes('dedicated'), 'hosting card does not say dedicated');
+    assert((await hosting.textContent()).toLowerCase().includes('your server'), 'hosting card does not say it is your server');
     await go(page, '/servers');
     const serverLink = page.locator('a[href*="/servers/"]').and(page.locator('a:not([href$="/create"]):not([href*="/size"])')).first();
     if (await serverLink.count() === 0) {
@@ -452,12 +452,17 @@ await journey('Dedicated site names its server and the server page lists the sit
     assert(await page.locator(`[data-server-sites] a[href$="/sites/${slug}"]`).count() > 0, 'the site is not listed on its server');
 }, { needs: Boolean(dedicatedSlug()) });
 
-await journey('Shared site says it is on shared hosting without server detail', async () => {
+await journey('Pooled site says whose server it runs on, and links to it only when it is yours', async () => {
     await go(page, `/sites/${sharedSlug()}`);
     const text = (await page.locator('#main [data-site-hosting]').textContent()).toLowerCase();
-    assert(text.includes('shared'), 'hosting card does not say shared');
-    assert(await page.locator('[data-site-hosting] a[href*="/servers/"]').count() === 0, 'shared site links to a server');
-    assert(/shared/i.test(await page.locator('#main [data-site-hosting]').textContent()), 'hosting card does not say shared');
+    const links = await page.locator('[data-site-hosting] a[href*="/servers/"]').count();
+    if (text.includes('now in your account')) {
+        assert(links > 0, 'an adopted pooled server is not linked');
+    } else {
+        assert(text.includes('lifna-managed server'), 'hosting card does not say Lifna-managed server');
+        assert(links === 0, 'a site on a Lifna-managed server links to a server');
+    }
+    assert(!/shared hosting/i.test(text), 'hosting card still says shared hosting');
 });
 
 await journey('Workspace pages open: servers, usage and billing, members, account, support', async () => {
