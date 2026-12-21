@@ -35,7 +35,7 @@
                         class="sm:w-60" />
                     <label for="site-show" class="sr-only">Show</label>
                     <x-lifna::select id="site-show" name="show" class="w-auto">
-                        @foreach (['all' => 'All sites', 'attention' => 'Needs you', 'shared' => 'Shared', 'dedicated' => 'Dedicated'] as $value => $label)
+                        @foreach (['all' => 'All sites', 'attention' => 'Needs you', 'shared' => 'Lifna-managed', 'dedicated' => 'Your servers'] as $value => $label)
                             <option value="{{ $value }}" @selected($filters['show'] === $value)>{{ $label }}</option>
                         @endforeach
                     </x-lifna::select>

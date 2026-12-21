@@ -56,7 +56,7 @@ test('the servers list shows each server with its sites, use and cost, and count
         ->assertSee('61%')
         ->assertSee('43%')
         ->assertSee('£59.00 / month')
-        ->assertSee('1 site also run on shared hosting', false);
+        ->assertSee('1 site also run on a Lifna-managed server', false);
 });
 
 test('a server page offers a new site on that server, and the new site form picks it', function (): void {

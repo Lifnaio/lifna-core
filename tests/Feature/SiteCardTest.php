@@ -31,7 +31,7 @@ test('a healthy shared site has no attention panel and no server figures', funct
 
     $card = siteCard($site);
 
-    expect($card['hosting'])->toBe('Shared')
+    expect($card['hosting'])->toBe('Lifna-managed')
         ->and($card['health'])->toBe(['tone' => 'success', 'label' => 'Active'])
         ->and($card['deploy']['label'])->toBe('No deployments yet')
         ->and($card['needs'])->toBe([])
@@ -79,7 +79,7 @@ test('a dedicated site labels its usage as the whole server\'s figures', functio
         ->assertOk()
         ->assertSee('data-site-server', false)
         ->assertSee('figures for the whole server')
-        ->assertSee('Dedicated');
+        ->assertSee('Your server');
 });
 
 test('a trial site says how many days are left', function (): void {

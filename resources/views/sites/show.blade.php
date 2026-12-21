@@ -53,7 +53,7 @@
                     :label="$card['health']['label']" />{{ $card['health']['label'] }}</span>
             <x-lifna::link :href="$openUrl" :external="true" class="font-mono text-xs">{{ $card['host'] }}</x-lifna::link>
             <span class="font-mono text-xs">PHP {{ $prodEnv?->phpVersion() ?? $site->php_version }}</span>
-            <span>{{ $card['hosting'] }} hosting · {{ $card['plan'] }}</span>
+            <span>{{ $site->isDedicated() ? 'Your server' : 'Lifna-managed server' }} · {{ $card['plan'] }}</span>
             @if ($site->git_repository_url)
                 <x-lifna::link :href="$site->git_repository_url" :external="true" :subtle="true">Repository</x-lifna::link>
             @endif
@@ -337,8 +337,8 @@
                         </div>
                     @endif
                 @else
-                    <p class="text-fg">Shared hosting</p>
-                    <p class="mt-1 text-fg-muted">Lifna looks after the servers. There is nothing here to manage.</p>
+                    <p class="text-fg">Lifna-managed server</p>
+                    <p class="mt-1 text-fg-muted">This site runs on a server Lifna runs and watches. There is nothing here to manage.</p>
                 @endif
             </x-lifna::card>
 

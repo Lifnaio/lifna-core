@@ -60,7 +60,7 @@ test('the site sidebar leads back to all sites and names the hosting', function 
     $html = (string) $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()->getContent();
 
     expect($html)->toMatch('/href="' . preg_quote(route('sites.index'), '/') . '"[^>]*data-all-sites|data-all-sites[^>]*href="' . preg_quote(route('sites.index'), '/') . '"/s')
-        ->toContain('Shared hosting')
+        ->toContain('Lifna-managed server')
         ->not->toContain('data-workspace-nav');
 });
 

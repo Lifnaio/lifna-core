@@ -1,6 +1,6 @@
 <x-app-layout title="Servers">
     <x-page-header title="Servers"
-        subtitle="Dedicated servers that run only your sites, previews included. Sites on shared hosting are looked after by Lifna and are not listed here.">
+        subtitle="Servers that run your sites, previews included. Sites on a Lifna-managed server are looked after by Lifna and are not listed here.">
         @if ($podsEnabled)
             <x-slot:actions>
                 <x-button :href="route('servers.create')" variant="secondary" icon="lucide:plus">Add a server</x-button>
@@ -9,7 +9,7 @@
     </x-page-header>
 
     @if (!$podsEnabled)
-        <x-alert tone="info" title="Coming soon" class="mb-4">Dedicated servers are not open yet. Your sites run on Lifna's shared servers.</x-alert>
+        <x-alert tone="info" title="Coming soon" class="mb-4">Adding your own servers is not open yet. Your sites run on servers Lifna manages.</x-alert>
     @else
         @if (session('return_to_site'))
             <div
@@ -31,7 +31,7 @@
 
         @if ($servers->isEmpty())
             <x-lifna::empty-state :level="2" icon="lucide:server" title="No servers yet"
-                description="Your sites run on Lifna's shared hosting. Add a dedicated server to give them a machine of their own.">
+                description="Your sites run on a Lifna-managed server. Add a server of your own to run several sites on one machine you control.">
                 <x-slot:action>
                     <x-lifna::button :href="route('servers.create')" icon="lucide:plus" variant="secondary">Add a server</x-lifna::button>
                 </x-slot:action>
@@ -126,7 +126,7 @@
         @endif
         @if ($sharedSites > 0)
             <p class="mt-4 text-sm text-fg-muted" data-shared-sites>
-                {{ $sharedSites . ' ' . str('site')->plural($sharedSites) . ($servers->isEmpty() ? ' run' : ' also run') . ' on shared hosting, looked after by Lifna.' }}
+                {{ $sharedSites . ' ' . str('site')->plural($sharedSites) . ($servers->isEmpty() ? ' run' : ' also run') . ' on a Lifna-managed server, looked after by Lifna.' }}
                 <x-lifna::link :href="route('sites.index')">See all sites</x-lifna::link>
             </p>
         @endif

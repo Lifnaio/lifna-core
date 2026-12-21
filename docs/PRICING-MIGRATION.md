@@ -58,3 +58,18 @@ purchasable. A plan becomes purchasable only when prices are confirmed **and** i
 
 Open questions for Chris: final prices; whether prices include VAT; annual billing; what happens to
 active Bunny CDN overage under the new plans; trials on the new plans (length, card required).
+
+## Pooled servers (decision 21 Dec 2026)
+
+New sites always run on a server of their own (created by Lifna at Hetzner or DigitalOcean, or the
+customer's own machine connected with the agent). Lifna's pooled servers are not offered for new
+sites. The sites already on them are Chris's and stay where they are; the pooled servers move to his
+account. After deploying, run on production:
+
+```
+php artisan lifna:servers:adopt-pooled <owner-email>          # dry run, lists servers and their sites
+php artisan lifna:servers:adopt-pooled <owner-email> --apply  # gives the servers to that account
+```
+
+It changes only `servers.user_id`. It skips the control plane host, servers that already have an
+owner, and any pooled server that also runs another account's site (reported, exit code 1).
