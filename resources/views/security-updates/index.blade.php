@@ -310,7 +310,8 @@
                                             <summary class="cursor-pointer list-none text-xs font-medium text-accent-fg [&::-webkit-details-marker]:hidden">
                                                 <span class="group-open:hidden">Show details</span><span class="hidden group-open:inline">Hide details</span>
                                             </summary>
-                                            <pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control bg-subtle p-3 font-mono text-[11px] leading-4 text-fg">{{ $details }}</pre>
+                                            <x-lifna::log-viewer :log="(string) $details" source="Details" filename="security-run.log" max-height="max-h-64"
+                                                :expandable="false" class="mt-2" />
                                         </details>
                                     @endif
                                 </td>

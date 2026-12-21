@@ -24,7 +24,7 @@
             }">{{ ucfirst($latest->status) }}</x-badge>
         </div>
 
-        <x-code-log-viewer :log="(string) $latest->log" filename="deploy-{{ $env->slug }}-{{ $latest->id }}.log" maxHeight="max-h-[60vh]" :highlightFirstError="$latest->status === 'failed'"
+        <x-lifna::log-viewer :log="(string) $latest->log" source="deploy-{{ $env->slug }}-{{ $latest->id }}.log" maxHeight="max-h-[60vh]" :highlight="($latest->status === 'failed') ? 'first-error' : 'none'"
             emptyMessage="This deploy didn't record a log." />
 
         @if ($deployments->count() > 1)

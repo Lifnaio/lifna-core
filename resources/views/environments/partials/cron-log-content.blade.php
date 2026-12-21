@@ -29,7 +29,7 @@
         </ul>
 
         @if (trim($cronLog) !== '')
-            <x-code-log-viewer :log="$cronLog" filename="cron-{{ $env->slug }}.log" maxHeight="max-h-[60vh]" :highlightFirstError="false" />
+            <x-lifna::log-viewer :log="$cronLog" source="cron-{{ $env->slug }}.log" maxHeight="max-h-[60vh]" highlight="none" />
         @endif
     @endif
 </div>

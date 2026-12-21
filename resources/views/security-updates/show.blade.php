@@ -219,7 +219,8 @@
                     </summary>
                     <div class="px-5 pb-4">
                         @if ($codeChanges)
-                            <pre class="max-h-80 overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-5 text-slate-100">{{ $codeChanges->output }}</pre>
+                            <x-lifna::log-viewer :log="(string) $codeChanges->output" source="Code changes" filename="code-changes.diff" max-height="max-h-80" highlight="none"
+                                :line-numbers="false" />
                         @else
                             <p class="text-sm text-fg-muted">Code change summary has not been captured yet.</p>
                         @endif
@@ -238,7 +239,7 @@
                         <p class="mb-2 text-xs text-fg-muted">Lifna checks whether the dependency update leaves active configuration different from exported
                             config.</p>
                         @if ($configChanges)
-                            <pre class="max-h-80 overflow-auto rounded-lg bg-subtle p-4 text-xs leading-5 text-fg-muted">{{ $configChanges->output }}</pre>
+                            <x-lifna::log-viewer :log="(string) $configChanges->output" source="Drupal config check" filename="config-check.log" max-height="max-h-80" />
                         @else
                             <p class="text-sm text-fg-muted">Drupal config change check has not run yet.</p>
                         @endif

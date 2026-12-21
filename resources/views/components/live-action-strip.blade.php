@@ -186,8 +186,8 @@
             live logs</summary>
         <div class="mt-2 flex items-center justify-end gap-3">
             <a href="{{ route('actions.show', [$site->slug, $action->id]) }}" class="text-xs font-medium text-fg-muted hover:text-fg">Open full log</a>
-            <button type="button" data-copy-log class="text-xs font-medium text-fg-muted hover:text-fg">Copy logs</button>
         </div>
-        <pre data-log-preview class="mt-2 max-h-48 overflow-auto rounded-lg bg-slate-950 p-3 text-[11px] leading-5 text-slate-100 whitespace-pre-wrap">{{ $action->log }}</pre>
+        <x-lifna::log-viewer id="live-log-{{ $action->id }}" :log="(string) $action->log" :source="$action->type_label" :filename="'action-' . $action->id . '.log'" state="streaming" max-height="max-h-48"
+            :expandable="false" highlight="none" class="mt-2" data-log-preview data-log-id="live-log-{{ $action->id }}" />
     </details>
 </div>

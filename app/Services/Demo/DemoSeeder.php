@@ -272,21 +272,55 @@ class DemoSeeder
         return $environment;
     }
 
+    // Same shape as DeploymentService's log ([time] step, then output), so the demo shows where a failed deploy stopped.
+    private function deployLog(\Carbon\CarbonInterface $at, string $branch, string $status): string
+    {
+        $t = $at->copy();
+        $lines = [];
+        $add = function (int $seconds, string $line) use (&$t, &$lines): void {
+            $t->addSeconds($seconds);
+            $lines[] = '[' . $t->toTimeString() . '] ' . $line;
+        };
+        $add(0, 'Demo install: every step below is simulated and nothing ran on a server.');
+        $add(1, "Fetching git origin and preflighting {$branch}...");
+        $add(2, 'Composer platform preflight passed.');
+        $add(1, 'Creating pre-deploy backup...');
+        $add(9, 'Backup completed: database and files.');
+        $add(1, "Resetting git checkout to {$branch}...");
+        $add(3, 'Running composer install...');
+        $add(28, 'Installing dependencies from lock file (including require-dev)');
+        $add(1, 'Generating optimized autoload files');
+        $add(1, 'Preparing Drupal runtime config...');
+        $add(2, 'Running drush updb...');
+        $add(6, ' [success] No pending updates.');
+        $add(1, 'Running drush cim...');
+        if ($status === 'failed') {
+            $add(3, 'drush cim FAILED:  [error]  Configuration views.view.products depends on the commerce_wishlist module that will not be installed after import.');
+            $add(0, 'DEPLOYMENT FAILED: drush cim failed');
+            $add(1, 'Stopped before Drupal was changed. Nothing after this step ran.');
+
+            return implode("\n", $lines) . "\n";
+        }
+        $add(5, ' [notice] There are no changes to import.');
+        $add(1, 'Running drush cr...');
+        $add(4, ' [success] Cache rebuild complete.');
+        $add(1, 'Running health checks...');
+        $add(2, 'Health check passed: HTTP 200 in 182 ms.');
+        $add(0, 'Deployment completed successfully.');
+
+        return implode("\n", $lines) . "\n";
+    }
+
     private function deployment(Site $site, Environment $environment, User $user, string $status, string $message, int $minutesAgo, string $trigger = 'manual'): void
     {
         $at = $this->now->copy()->subMinutes($minutesAgo);
         $hash = substr(hash('sha1', $site->slug . $message), 0, 40);
-        $last = match ($status) {
-            'failed' => 'Error: Configuration import failed: views.view.products depends on missing module commerce_wishlist',
-            'queued' => 'Waiting for someone to deploy it to Production.',
-            default => 'Health check passed',
-        };
         $finished = $status === 'queued' ? null : $at->copy()->addSeconds(74);
 
         DB::table('deployments')->insert([
             'site_id' => $site->id, 'environment_id' => $environment->id, 'triggered_by' => $user->id, 'branch' => $environment->branch,
             'commit_hash' => $hash, 'commit_message' => $message, 'status' => $status, 'trigger' => $trigger,
-            'log' => "Demo log: simulated, nothing ran.\ncomposer install --no-dev\ndrush updatedb -y\ndrush config:import -y\ndrush cache:rebuild\n{$last}\n",
+            'log' => $status === 'queued' ? null : $this->deployLog($at, $environment->branch, $status),
             'started_at' => $status === 'queued' ? null : $at, 'finished_at' => $finished, 'duration_seconds' => $finished ? 74 : null,
             'created_at' => $at, 'updated_at' => $at,
         ]);

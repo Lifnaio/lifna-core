@@ -28,7 +28,7 @@
         @if (trim($result['output']) === '')
             <x-empty-state icon="lucide:file-text" title="No log entries" description="Drupal hasn't recorded any events on this environment recently." />
         @elseif (empty($groups))
-            <x-code-log-viewer :log="$result['output']" filename="drupal-logs-{{ $env->slug }}.txt" maxHeight="max-h-[60vh]" :highlightFirstError="true" />
+            <x-lifna::log-viewer :log="$result['output']" source="drupal-logs-{{ $env->slug }}.txt" maxHeight="max-h-[60vh]" highlight="first-error" />
         @else
             <div class="overflow-hidden rounded-xl border border-line bg-surface">
                 <div class="overflow-x-auto">
@@ -91,7 +91,7 @@
             <details class="rounded-xl border border-line bg-subtle">
                 <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-fg-muted">Raw Drush output</summary>
                 <div class="border-t border-line bg-surface p-3">
-                    <x-code-log-viewer :log="$result['output']" filename="drupal-logs-{{ $env->slug }}.txt" maxHeight="max-h-72" :highlightFirstError="true" />
+                    <x-lifna::log-viewer :log="$result['output']" source="drupal-logs-{{ $env->slug }}.txt" maxHeight="max-h-72" highlight="first-error" />
                 </div>
             </details>
         @endif
@@ -101,7 +101,7 @@
                 <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
                 Could not read logs (exit code {{ $result['exit_code'] ?? '?' }})
             </p>
-            <x-code-log-viewer :log="$result['output'] ?: 'No output.'" filename="drupal-logs-error.txt" maxHeight="max-h-64" :highlightFirstError="true" />
+            <x-lifna::log-viewer :log="$result['output'] ?: 'No output.'" source="drupal-logs-error.txt" maxHeight="max-h-64" highlight="first-error" />
         </div>
     @endif
 </div>

@@ -266,7 +266,7 @@
                         <x-badge :tone="$rollout['last']['ok'] ? 'success' : 'danger'">{{ $rollout['last']['ok'] ? 'Last rollout finished' : 'Last rollout stopped' }}</x-badge>
                         <span>{{ $rollout['last']['at']->diffForHumans() }}. {{ $rollout['last']['summary'] }}</span>
                     </summary>
-                    <pre class="mt-2 max-h-64 overflow-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100 whitespace-pre-wrap">{{ $rollout['last']['details'] }}</pre>
+                    <x-lifna::log-viewer :log="(string) $rollout['last']['details']" source="Runner rollout" filename="runner-rollout.log" max-height="max-h-64" class="mt-2" />
                 </details>
             @endif
         </div>

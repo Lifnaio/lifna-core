@@ -31,11 +31,11 @@
                 <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
                 Could not read the {{ strtolower($meta['label']) }} log
             </p>
-            <x-code-log-viewer :log="$server['output'] ?: 'No output.'" filename="{{ $source }}-log-error.txt" maxHeight="max-h-64" :highlightFirstError="true" />
+            <x-lifna::log-viewer :log="$server['output'] ?: 'No output.'" source="{{ $source }}-log-error.txt" maxHeight="max-h-64" highlight="first-error" />
         </div>
     @elseif (trim($server['output']) === '')
         <x-empty-state icon="lucide:file-text" title="Nothing logged yet" description="The web server hasn't written to this log since it last started." />
     @else
-        <x-code-log-viewer :log="$server['output']" filename="{{ $source }}-{{ $env->slug }}.log" maxHeight="max-h-[65vh]" :highlightFirstError="$source === 'error'" />
+        <x-lifna::log-viewer :log="$server['output']" source="{{ $source }}-{{ $env->slug }}.log" maxHeight="max-h-[65vh]" :highlight="($source === 'error') ? 'first-error' : 'none'" />
     @endif
 </div>

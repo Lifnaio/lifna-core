@@ -73,27 +73,68 @@
             </div>
         @endif
 
-        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-            <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 class="text-base font-semibold text-fg">Technical log</h2>
-                    <p class="mt-1 text-sm text-fg-muted">Full command output for diagnosing this {{ strtolower($action->type_label) }}.</p>
-                </div>
-                @if ($action->log)
-                    <button type="button" data-copy-action-log
-                        class="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-fg-muted hover:bg-subtle">
-                        <iconify-icon icon="lucide:copy" class="text-sm"></iconify-icon>
-                        <span>Copy log</span>
-                    </button>
-                @endif
+        <section aria-labelledby="technical-log-h">
+            <h2 id="technical-log-h" class="text-sm font-semibold text-fg">Technical log</h2>
+            <p class="mb-3 text-xs text-fg-muted">Full command output for diagnosing this {{ strtolower($action->type_label) }}.</p>
+            <x-lifna::log-viewer id="action-log" :log="(string) $action->log" :source="$action->type_label . ' #' . $action->id" :filename="'action-' . $action->id . '.log'" :state="$action->log ? ($action->isRunning() ? 'streaming' : null) : ($action->isRunning() ? 'streaming' : 'empty')" empty-message="No log output."
+                :highlight="$action->status === 'failed' ? 'first-error' : 'none'" data-action-log />
+        </section>
+    </div>
+
+    @if ($action->isRunning())
+        <form method="POST" action="{{ route('actions.cancel', [$site->slug, $action->id]) }}"
+            onsubmit="return confirm('Cancel this action? Running operations will be stopped.')">
+            @csrf
+            <button type="submit" class="px-3 py-1 text-xs text-danger-fg border border-danger-line rounded-lg hover:bg-danger-soft font-medium">
+                Cancel action
+            </button>
+        </form>
+    @elseif($action->status === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision']))
+        <form method="POST" action="{{ route('actions.retry', [$site->slug, $action->id]) }}">
+            @csrf
+            <button type="submit" class="px-3 py-1 text-xs text-accent-fg border border-accent-line rounded-lg hover:bg-accent-soft font-medium">
+                Retry action
+            </button>
+        </form>
+    @endif
+    </div>
+    </div>
+
+    @if ($action->isRunning() && $action->progress > 0)
+        <div class="bg-info-soft border border-info-line rounded-xl p-5" data-action-progress>
+            <div class="flex items-baseline justify-between mb-2">
+                <p class="text-sm font-medium text-info-fg">In progress…</p>
+                <span class="text-xs font-semibold text-info-fg tabular-nums" data-action-progress-pct>{{ $action->progress }}%</span>
+            </div>
+            <div class="h-2 w-full bg-info-soft rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                aria-valuenow="{{ $action->progress }}">
+                <div class="h-2 bg-info-solid rounded-full transition-all duration-500 ease-out" data-action-progress-bar
+                    style="width: {{ $action->progress }}%"></div>
+            </div>
+        </div>
+    @endif
+
+    <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
+        <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 class="text-base font-semibold text-fg">Technical log</h2>
+                <p class="mt-1 text-sm text-fg-muted">Full command output for diagnosing this {{ strtolower($action->type_label) }}.</p>
             </div>
             @if ($action->log)
-                <pre class="max-h-[600px] overflow-x-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-5 text-slate-100 whitespace-pre-wrap" data-action-log>{{ $action->log }}</pre>
-            @else
-                <p class="text-sm text-fg-muted italic" data-action-empty-log>No log output.</p>
-                <pre class="hidden bg-slate-950 text-slate-100 text-xs p-4 rounded-lg overflow-x-auto max-h-[600px] whitespace-pre-wrap" data-action-log></pre>
+                <button type="button" data-copy-action-log
+                    class="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-fg-muted hover:bg-subtle">
+                    <iconify-icon icon="lucide:copy" class="text-sm"></iconify-icon>
+                    <span>Copy log</span>
+                </button>
             @endif
         </div>
+        @if ($action->log)
+            <pre class="max-h-[600px] overflow-x-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-5 text-slate-100 whitespace-pre-wrap" data-action-log>{{ $action->log }}</pre>
+        @else
+            <p class="text-sm text-fg-muted italic" data-action-empty-log>No log output.</p>
+            <pre class="hidden bg-slate-950 text-slate-100 text-xs p-4 rounded-lg overflow-x-auto max-h-[600px] whitespace-pre-wrap" data-action-log></pre>
+        @endif
+    </div>
     </div>
 
     @if ($action->isRunning())
@@ -104,8 +145,7 @@
 
                 const pollUrl = detail.dataset.pollUrl;
                 const messageEl = detail.querySelector('[data-action-message]');
-                const logEl = detail.querySelector('[data-action-log]');
-                const emptyLogEl = detail.querySelector('[data-action-empty-log]');
+                let shownLog = @json((string) $action->log);
                 const progressWrap = detail.querySelector('[data-action-progress]');
                 const progressBar = detail.querySelector('[data-action-progress-bar]');
                 const progressPct = detail.querySelector('[data-action-progress-pct]');
@@ -129,10 +169,11 @@
                         if (messageEl && data.message) {
                             messageEl.textContent = data.message;
                         }
-                        if (logEl && data.log) {
-                            emptyLogEl?.classList.add('hidden');
-                            logEl.classList.remove('hidden');
-                            logEl.textContent = data.log;
+                        if (data.log && data.log !== shownLog) {
+                            // Logs only grow, so add what is new instead of redrawing the whole thing.
+                            if (data.log.startsWith(shownLog)) window.lifnaLog?.append('action-log', data.log.slice(shownLog.length).replace(/^\n/, ''));
+                            else window.lifnaLog?.set('action-log', data.log, 'streaming');
+                            shownLog = data.log;
                         }
                         if (progressWrap && progressBar && progressPct) {
                             const pct = Math.max(0, Math.min(100, data.progress || 0));
@@ -152,18 +193,4 @@
             })();
         </script>
     @endif
-    <script>
-        document.querySelector('[data-copy-action-log]')?.addEventListener('click', async event => {
-            const button = event.currentTarget;
-            const log = document.querySelector('[data-action-log]')?.textContent || '';
-
-            try {
-                await navigator.clipboard.writeText(log);
-                button.querySelector('span').textContent = 'Copied';
-                window.setTimeout(() => button.querySelector('span').textContent = 'Copy log', 1500);
-            } catch (error) {
-                window.alert('Could not copy the log.');
-            }
-        });
-    </script>
 </x-app-layout>

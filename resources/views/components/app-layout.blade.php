@@ -318,7 +318,10 @@
                         if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsedSec);
                         if (shimmer) shimmer.style.opacity = (Date.now() - lastChangeMs) > 3000 && data.is_running ? '1' : '0';
                         const log = strip.querySelector('[data-log-preview]');
-                        if (log && data.log && log.textContent !== data.log) log.textContent = data.log;
+                        if (log && data.log && log.dataset.shown !== data.log) {
+                            window.lifnaLog?.set(log.dataset.logId, data.log, 'streaming');
+                            log.dataset.shown = data.log;
+                        }
 
                         if (!data.is_running) {
                             if (data.panel_html) {
@@ -351,20 +354,6 @@
             }
 
             document.querySelectorAll('[data-live-action]').forEach(window.lifnaPollLiveAction);
-
-            document.addEventListener('click', event => {
-                const button = event.target.closest('[data-copy-log]');
-                if (!button) return;
-
-                const log = button.closest('[data-live-action]')?.querySelector('[data-log-preview]')?.textContent || '';
-                navigator.clipboard?.writeText(log).then(() => {
-                    const label = button.textContent;
-                    button.textContent = 'Copied';
-                    window.setTimeout(() => {
-                        button.textContent = label;
-                    }, 1500);
-                });
-            });
 
             // Teams change with a POST, so their menu items submit a form instead of following a link.
             document.addEventListener('click', event => {

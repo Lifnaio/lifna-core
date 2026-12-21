@@ -33,10 +33,24 @@ test('the deployment page shows the log with copy, download and share actions', 
         ->assertSee('Update opening hours')
         ->assertSee('Import configuration stopped')
         ->assertSee('Error: configuration import failed')
-        ->assertSee('data-lifna-copy="deployment-log"', false)
+        ->assertSee('<button type="button" data-log-copy', false)
+        ->assertSee('bg-terminal', false)
+        ->assertSee('data-log-first-error', false)
         ->assertSee('href="' . route('deployments.log', [$site->slug, $deployment->id]) . '"', false)
         ->assertSee('data-copy-link="' . route('deployments.show', [$site->slug, $deployment->id]) . '"', false)
         ->assertSee('Import configuration');
+});
+
+test('a deployment without recorded steps gives the log the full width instead of an empty Steps panel', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $deployment = loggedDeployment($site, ['steps' => null]);
+
+    $this->actingAs($user)->get(route('deployments.show', [$site->slug, $deployment->id]))
+        ->assertOk()
+        ->assertDontSee('did not record its steps')
+        ->assertDontSee('lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]', false)
+        ->assertSee('Error: configuration import failed');
 });
 
 test('the deployment log downloads as a text file', function (): void {
@@ -56,7 +70,7 @@ test('a deployment with no log has nothing to download', function (): void {
     $deployment = loggedDeployment($site, ['log' => null, 'status' => 'queued']);
 
     $this->actingAs($user)->get(route('deployments.log', [$site->slug, $deployment->id]))->assertNotFound();
-    $this->actingAs($user)->get(route('deployments.show', [$site->slug, $deployment->id]))->assertOk()->assertSee('No log yet');
+    $this->actingAs($user)->get(route('deployments.show', [$site->slug, $deployment->id]))->assertOk()->assertSee('The log starts once this deploy is released.');
 });
 
 test('a deployment cannot be opened or downloaded through another site', function (): void {

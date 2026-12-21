@@ -78,9 +78,13 @@
         </x-alert>
     @endif
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <div class="min-w-0 space-y-6">
-            @if ($steps->isNotEmpty())
+    {{-- Steps only take a column when the deploy recorded some; otherwise the log gets the full width. --}}
+    <div @class([
+        'grid gap-6',
+        'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' => $steps->isNotEmpty(),
+    ])>
+        @if ($steps->isNotEmpty())
+            <div class="min-w-0 space-y-6">
                 <x-lifna::card title="Steps" :level="2">
                     <x-lifna::timeline label="Deployment steps">
                         @foreach ($steps as $step)
@@ -89,47 +93,28 @@
                         @endforeach
                     </x-lifna::timeline>
                 </x-lifna::card>
-            @else
-                <x-lifna::card title="Steps" :level="2">
-                    <p class="text-fg-muted">
-                        {{ $deployment->status === 'queued' ? 'Steps appear once the deploy is released and starts.' : 'This deployment did not record its steps. The log has the detail.' }}
-                    </p>
-                </x-lifna::card>
-            @endif
-        </div>
+            </div>
+        @endif
 
         <section aria-labelledby="deployment-log-heading" class="min-w-0">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <h2 id="deployment-log-heading" class="text-sm font-semibold text-fg">Deployment log</h2>
                 @if ($deployment->log)
-                    <div class="flex flex-wrap items-center gap-2">
-                        <x-lifna::button variant="secondary" size="sm" icon="lucide:copy" type="button" data-lifna-copy="deployment-log"><span
-                                data-copy-label>Copy
-                                log</span></x-lifna::button>
-                        <x-lifna::button variant="secondary" size="sm" icon="lucide:download" :href="route('deployments.log', [$site->slug, $deployment->id])">Download</x-lifna::button>
-                        <x-lifna::dropdown id="deployment-share" label="Share" icon="lucide:share-2" align="right" size="sm">
-                            <x-lifna::dropdown-item icon="lucide:link" data-copy-link="{{ route('deployments.show', [$site->slug, $deployment->id]) }}">Copy
-                                link to
-                                this deployment</x-lifna::dropdown-item>
-                            <x-lifna::dropdown-item icon="lucide:share" data-share-link="{{ route('deployments.show', [$site->slug, $deployment->id]) }}"
-                                data-share-title="{{ $site->name }} deployment #{{ $deployment->id }}" hidden>Share from this
-                                device…</x-lifna::dropdown-item>
-                            <x-lifna::dropdown-separator />
-                            <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Contact Lifna support</x-lifna::dropdown-item>
-                        </x-lifna::dropdown>
-                    </div>
+                    <x-lifna::dropdown id="deployment-share" label="Share" icon="lucide:share-2" align="right" size="sm">
+                        <x-lifna::dropdown-item icon="lucide:link" data-copy-link="{{ route('deployments.show', [$site->slug, $deployment->id]) }}">Copy link
+                            to this deployment</x-lifna::dropdown-item>
+                        <x-lifna::dropdown-item icon="lucide:share" data-share-link="{{ route('deployments.show', [$site->slug, $deployment->id]) }}"
+                            data-share-title="{{ $site->name }} deployment #{{ $deployment->id }}" hidden>Share from this device…</x-lifna::dropdown-item>
+                        <x-lifna::dropdown-separator />
+                        <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Contact Lifna support</x-lifna::dropdown-item>
+                    </x-lifna::dropdown>
                 @endif
             </div>
+            <x-lifna::log-viewer id="deployment-log" :log="(string) $deployment->log" :source="'#' . $deployment->id . ' · ' . ($deployment->environment->name ?? 'deployment')" :filename="'deployment-' . $deployment->id . '.log'" :download-url="$deployment->log ? route('deployments.log', [$site->slug, $deployment->id]) : null" :state="$deployment->log ? null : (in_array($deployment->status, ['running', 'deploying', 'pending'], true) ? 'streaming' : 'empty')"
+                :empty-message="$deployment->status === 'queued' ? 'The log starts once this deploy is released.' : 'This deployment did not record a log.'" :highlight="$deployment->status === 'failed' ? 'first-error' : 'none'" />
             @if ($deployment->log)
-                <x-lifna::code-block id="deployment-log" :filename="'#' . $deployment->id . ' · ' . ($deployment->environment->name ?? 'deployment')" :copy="false" maxHeight="max-h-[32rem]"
-                    class="[&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere]">{{ $deployment->log }}</x-lifna::code-block>
                 <p class="mt-3 text-xs text-fg-muted">A link opens this page for people who can already see {{ $site->name }}. It does not make the log
                     public.</p>
-            @else
-                <x-card>
-                    <x-empty-state icon="lucide:scroll-text" title="No log yet" :level="3"
-                        description="The log appears here once the deployment starts running." />
-                </x-card>
             @endif
         </section>
     </div>

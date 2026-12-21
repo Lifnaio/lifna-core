@@ -27,7 +27,8 @@
         </div>
 
         <div class="flex-1 overflow-y-auto px-5 py-4">
-            <pre id="lifna-action-log-text" class="bg-slate-950 text-slate-100 text-xs p-4 rounded-lg whitespace-pre-wrap min-h-[200px]"></pre>
+            <x-lifna::log-viewer id="lifna-action-log-text" source="Technical log" filename="action.log" empty-message="Loading…" max-height="max-h-[55vh]"
+                :expandable="false" />
         </div>
 
         <footer class="flex items-center justify-between gap-2 px-5 py-3 border-t border-line bg-subtle">
@@ -120,7 +121,7 @@
                     progressBox.classList.add('hidden');
                 }
 
-                logText.textContent = (data.log && data.log.replace(/\\n/g, '\n')) || 'No log output.';
+                window.lifnaLog?.set('lifna-action-log-text', (data.log && data.log.replace(/\\n/g, '\n')) || 'No log output.');
 
                 actions.innerHTML = '';
                 if (data.can_cancel) {
@@ -148,7 +149,7 @@
                     pollHandle = window.lifnaWhenAwake(refresh, 2000);
                 }
             } catch (e) {
-                logText.textContent = 'Failed to load: ' + e.message;
+                window.lifnaLog?.set('lifna-action-log-text', 'Failed to load: ' + e.message);
             }
         }
 
@@ -158,7 +159,7 @@
                 pollHandle = null;
             }
             currentUrl = url;
-            logText.textContent = 'Loading…';
+            window.lifnaLog?.set('lifna-action-log-text', 'Loading…');
             actions.innerHTML = '';
             progressBox.classList.add('hidden');
             window.lifnaPauseRefresh && window.lifnaPauseRefresh();
