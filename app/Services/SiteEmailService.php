@@ -82,6 +82,23 @@ class SiteEmailService
             ->succeed('Done.');
     }
 
+    public function replaceSendingDomain(SiteSendingDomain $old, SiteSendingDomain $new, ?User $user): void
+    {
+        $site = $old->site()->firstOrFail();
+        $local = filled($site->relay_from_address) ? strstr((string) $site->relay_from_address, '@', true) : null;
+
+        $this->resend->delete($old);
+        $old->delete();
+        $site->update([
+            'sending_domain_id' => $new->id,
+            'relay_from_address' => $local ? "{$local}@{$new->domain}" : null,
+        ]);
+
+        app(ActionRecorder::class)
+            ->start('audit', $site, null, $user, "Sending domain {$old->domain} replaced by {$new->domain}")
+            ->succeed('Done.');
+    }
+
     /** @param  array<string, mixed>  $settings */
     public function saveSettings(Site $site, array $settings, ?User $user): void
     {

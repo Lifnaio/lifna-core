@@ -58,3 +58,17 @@ test('custom pattern set replaces defaults', function (): void {
         ->and($r->redact('sk_live_realsecret123456')) // not matched by custom set
         ->toContain('sk_live_realsecret123456');
 });
+
+test('web server log redaction keeps long URL paths but blanks secrets in them', function (): void {
+    $line = '1.2.3.4 - - "GET /sites/default/files/styles/large/public/2026-12/very-long-image-name-for-a-page.jpg HTTP/1.1" 200';
+    $reset = '"GET /user/reset/1/1700000000/abcDEF_123-xyz/login?token=s3cret&page=2 HTTP/1.1"';
+    $redactor = LogRedactor::forWebServerLogs();
+
+    expect($redactor->redact($line))->toBe($line)
+        ->and($redactor->redact($reset))
+        ->toContain('/user/reset/1/1700000000/[REDACTED:one_time_login]')
+        ->toContain('?token=[REDACTED:url_secret]')
+        ->toContain('&page=2')
+        ->not->toContain('abcDEF_123-xyz')
+        ->not->toContain('s3cret');
+});

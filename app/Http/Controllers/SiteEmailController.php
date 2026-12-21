@@ -90,6 +90,7 @@ class SiteEmailController extends Controller
                 },
             ],
             'region' => ['required', Rule::in(array_keys(SiteSendingDomain::REGIONS))],
+            'replaces' => ['nullable', 'integer', Rule::exists('site_sending_domains', 'id')->where('site_id', $site->id)],
         ], [
             'domain.regex' => 'Enter a domain such as notifications.example.com, without http:// or an @.',
             'domain.unique' => 'That domain is already used as a sending domain on Lifna.',
@@ -101,7 +102,14 @@ class SiteEmailController extends Controller
             return back()->with('error', "Added {$domain->domain}, but Resend reported: {$domain->check_error}");
         }
 
-        return back()->with('success', "Added {$domain->domain}. Add the DNS records below at your DNS provider, then verify.");
+        $replaced = $site->sendingDomains()->whereKey($validated['replaces'] ?? null)->first();
+        if ($replaced instanceof SiteSendingDomain) {
+            $this->email->replaceSendingDomain($replaced, $domain, $request->user());
+
+            return back()->with('success', "Switched to {$domain->domain}. Copy the DNS records below into your DNS provider, then verify.");
+        }
+
+        return back()->with('success', "Added {$domain->domain}. Copy the DNS records below into your DNS provider, then verify.");
     }
 
     public function verifyDomain(Request $request, string $slug, SiteSendingDomain $domain): RedirectResponse

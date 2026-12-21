@@ -41,6 +41,9 @@ abstract class TestCase extends BaseTestCase
         // Pages load CSS through @vite; tests shouldn't need `npm run build` first.
         $this->withoutVite();
 
+        // Tests pin old agent releases freely; PodAgentUpgradeTest covers the minimum itself.
+        config(['lifna.pod.agent_minimum_version' => null]);
+
         // Always use the in-memory mock provisioner in tests, regardless of the
         // developer's .env. Tests must never reach for Docker / external systems.
         $this->app->singleton(
