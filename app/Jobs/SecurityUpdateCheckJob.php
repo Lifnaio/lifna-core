@@ -20,6 +20,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class SecurityUpdateCheckJob implements ShouldBeUnique, ShouldQueue
 {
@@ -43,6 +44,18 @@ class SecurityUpdateCheckJob implements ShouldBeUnique, ShouldQueue
         $audit = $this->auditComposer($service, $provisioner);
         if ($audit instanceof SecurityAudit && $audit->site instanceof Site) {
             ($dependencies ?? app()->make(DependencyCheckService::class, ['provisioner' => $provisioner]))->run($audit->site, $audit);
+        }
+    }
+
+    /**
+     * A crash (a Pod timing out mid-audit, say) would otherwise leave no audit row at all, so the Security
+     * page keeps showing the last good result and the daytime retry never picks the site up.
+     */
+    public function failed(?Throwable $exception): void
+    {
+        $site = $this->site->fresh();
+        if ($site instanceof Site) {
+            app(PilotSecurityService::class)->recordFailure($site, null, 'The security audit stopped: ' . substr($exception?->getMessage() ?? 'unknown error', 0, 2000));
         }
     }
 
