@@ -1,4 +1,4 @@
-<x-docs-shell title="Setting up a Drupal site" description="Create a Lifna-hosted Drupal site, connect GitHub, deploy branches, and prepare for launch.">
+<x-docs-shell title="Setting up a Drupal site" description="Create a Drupal site on your own server, connect GitHub, deploy branches, and prepare for launch.">
     @php
         $sections = [
             ['choose-how-the-site-starts', 'Choose a start path'],
@@ -28,7 +28,8 @@
                 <p class="text-sm font-bold uppercase tracking-wider text-accent-fg">Guide</p>
                 <h1 class="mt-3 text-4xl font-black tracking-tight text-fg sm:text-5xl">Setting up a Drupal site on Lifna</h1>
                 <p class="mt-5 text-lg leading-8 text-fg-muted">
-                    Create a Lifna-hosted Drupal site, connect a Git repository, configure environments, and check that deploys, backups, and updates are
+                    Create a Drupal site on a server of your own, connect a Git repository, configure environments, and check that deploys, backups, and updates
+                    are
                     ready before launch.
                 </p>
             </div>
@@ -60,6 +61,8 @@
                     <li><strong>New Drupal site</strong>: starts from Drupal CMS or Drupal core and leaves the Drupal installer available at the site URL.</li>
                     <li><strong>Import from GitHub</strong>: clones an existing repository and deploys it into a Lifna environment.</li>
                 </ul>
+                <p>Then pick where it runs: a server Lifna creates for you at Hetzner or DigitalOcean, or an Ubuntu server you already have, connected with one
+                    command. Several sites can share one server, and Lifna shows the server's monthly cost before you create anything.</p>
 
                 <h2 id="supported-runtimes-and-databases">2. Supported runtimes and databases</h2>
                 <p>
