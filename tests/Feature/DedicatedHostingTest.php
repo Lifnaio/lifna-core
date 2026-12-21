@@ -288,3 +288,14 @@ test('lifna names a customer\'s server after their own, and ignores a typed name
     ])->assertRedirect(route('servers.index'));
     expect(Server::where('user_id', $this->user->id)->pluck('name')->sort()->values()->all())->toBe(['Server 1', 'server-2']);
 });
+
+test('the server form says who does what and shows AWS and Google Cloud as planned, not selectable', function (): void {
+    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()->getContent();
+
+    expect($html)->toContain('data-server-responsibilities')
+        ->toContain('Amazon Web Services')
+        ->toContain('Google Cloud')
+        ->toContain('Planned')
+        ->not->toContain('value="aws"')
+        ->not->toContain('value="gcp"');
+});

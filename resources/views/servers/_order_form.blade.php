@@ -82,6 +82,25 @@
                                 icon="lucide:circle-check"></iconify-icon>
                         </label>
                     @endif
+                    @unless ($forAdmin)
+                        @foreach (['Amazon Web Services' => 'lucide:cloud-cog', 'Google Cloud' => 'lucide:cloud-sun'] as $plannedName => $plannedIcon)
+                            <div class="relative block cursor-not-allowed opacity-60" data-provider-planned>
+                                <span class="{{ $tile }}">
+                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-muted">
+                                        <iconify-icon class="text-lg" icon="{{ $plannedIcon }}" aria-hidden="true"></iconify-icon>
+                                    </span>
+                                    <span class="min-w-0 flex-1 pr-5">
+                                        <span class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-semibold text-fg">{{ $plannedName }}</span>
+                                            <x-badge class="!px-2 !py-0.5">Planned</x-badge>
+                                        </span>
+                                        <span class="mt-1 block text-xs leading-relaxed text-fg-muted">Not available yet. Connect an Ubuntu server there as your own
+                                            server meanwhile.</span>
+                                    </span>
+                                </span>
+                            </div>
+                        @endforeach
+                    @endunless
                 </div>
                 @error('provider')
                     <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
@@ -272,6 +291,27 @@
                     then.</p>
             @endif
         </x-card>
+        @unless ($forAdmin)
+            <x-card :level="2" title="Who does what" data-server-responsibilities>
+                <dl class="space-y-3 text-sm">
+                    <div>
+                        <dt class="font-medium text-fg">Lifna</dt>
+                        <dd class="text-fg-muted">Sets the server up for Drupal, deploys your code, runs backups, watches health and capacity, and prepares
+                            security
+                            updates for you to approve.</dd>
+                    </div>
+                    <div>
+                        <dt class="font-medium text-fg">The provider</dt>
+                        <dd class="text-fg-muted">Runs the machine, its network and its disks. A server Lifna creates is billed through Lifna at the provider's
+                            price plus a management fee; your own server is billed to you by its provider.</dd>
+                    </div>
+                    <div>
+                        <dt class="font-medium text-fg">You</dt>
+                        <dd class="text-fg-muted">Your code, your content and who has access. Several sites can share one server.</dd>
+                    </div>
+                </dl>
+            </x-card>
+        @endunless
     </aside>
 </form>
 
