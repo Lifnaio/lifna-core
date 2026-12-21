@@ -118,7 +118,7 @@
                     </span>
                 </div>
                 @if ($firstEnv)
-                    <x-button variant="secondary" size="sm" icon="lucide:arrow-right" :href="route('environments.performance', [$site->slug, $firstEnv->slug])">View</x-button>
+                    <x-button variant="secondary" size="sm" icon="lucide:arrow-right" :href="route('sites.radar', [$site->slug, 'env' => $firstEnv->slug, 'view' => 'performance'])">View</x-button>
                 @endif
             </div>
         @endif

@@ -13,30 +13,17 @@ use Cron\CronExpression;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 
 class EnvironmentWorkerController extends Controller
 {
     public function __construct(private readonly EnvironmentWorkerService $workers) {}
 
-    public function index(Request $request, string $slug, string $envSlug): View
+    /** Workers and scheduled jobs live in the site's Settings now, with this environment picked. */
+    public function index(string $slug, string $envSlug): RedirectResponse
     {
         [$site, $env] = $this->resolve($slug, $envSlug);
-        $workers = $env->workers()->get();
 
-        return view('environments.workers', [
-            'site' => $site,
-            'env' => $env,
-            'workers' => $workers,
-            'statuses' => $workers->contains(fn (EnvironmentWorker $worker): bool => $worker->isContinuous()) ? $this->workers->statuses($env) : [],
-            'canEdit' => $request->user()?->can('update', $site) ?? false,
-            'onPod' => $env->server !== null && ! $env->server->isLocal(),
-            'processLimit' => EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT,
-            'drupalDefaults' => collect(EnvironmentWorker::drupalDefaults())
-                ->map(fn (array $default, string $key): array => $default + ['added' => EnvironmentWorker::hasDrupalDefault($key, $workers)])
-                ->all(),
-            'processesInUse' => array_sum($workers->filter(fn (EnvironmentWorker $worker): bool => $worker->enabled && $worker->isContinuous())->map(fn (EnvironmentWorker $worker): int => $worker->processes)->all()),
-        ]);
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]);
     }
 
     public function store(Request $request, string $slug, string $envSlug): RedirectResponse
@@ -49,7 +36,7 @@ class EnvironmentWorkerController extends Controller
 
         $worker = $this->workers->save($env, $request->user(), $this->validated($request, $env));
 
-        return redirect()->route('environments.workers', [$site->slug, $env->slug])
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug])
             ->with('success', $this->savedMessage($worker, $env, 'added'));
     }
 
@@ -61,7 +48,7 @@ class EnvironmentWorkerController extends Controller
 
         $this->workers->save($env, $request->user(), $this->validated($request, $env, $model), $model);
 
-        return redirect()->route('environments.workers', [$site->slug, $env->slug])
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug])
             ->with('success', $this->savedMessage($model, $env, 'saved'));
     }
 
@@ -73,13 +60,21 @@ class EnvironmentWorkerController extends Controller
 
         $this->workers->delete($env, $request->user(), $model);
 
-        return redirect()->route('environments.workers', [$site->slug, $env->slug])
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug])
             ->with('success', "Removed \"{$model->name}\".");
     }
 
     /** @return array<string, mixed> */
     private function validated(Request $request, Environment $env, ?EnvironmentWorker $current = null): array
     {
+        // The Add worker form offers "every Drupal queue", which is a custom process running Lifna's queue command.
+        if ($request->input('type') === 'queue' && $request->input('queue_scope') === 'all') {
+            $request->merge(['type' => 'custom', 'command' => EnvironmentWorker::DRUPAL_QUEUES_COMMAND, 'queues' => null]);
+        }
+        // The schedule picker's last option hands over to the cron expression box.
+        if ($request->input('schedule') === 'custom') {
+            $request->merge(['schedule' => $request->input('schedule_custom')]);
+        }
         $type = $request->string('type')->toString();
         $printable = function (string $attribute, mixed $value, Closure $fail): void {
             if (is_string($value) && preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {

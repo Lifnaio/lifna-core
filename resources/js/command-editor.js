@@ -139,7 +139,18 @@ export function setUpCommandEditors(form) {
         const textarea = form.querySelector(`[data-command-panel="${type}"] textarea`);
         return textarea ? textarea.value.split('\n').filter(line => line.trim() !== '' && !line.trim().startsWith('#')).length : 0;
     };
+    const choices = [...new Set(Array.from(form.querySelectorAll('[data-command-choice]')).map(radio => radio.dataset.commandChoice))];
+    const inheritsNow = key => form.querySelector(`[data-command-choice="${key}"][value="1"]`)?.checked ?? false;
     const update = () => {
+        choices.forEach(key => {
+            const inheriting = inheritsNow(key);
+            form.querySelectorAll(`[data-command-inherited="${key}"]`).forEach(el => el.classList.toggle('hidden', !inheriting));
+            form.querySelector(`[data-command-own="${key}"]`)?.classList.toggle('hidden', inheriting);
+            form.querySelector(`[data-command-use-inherited="${key}"]`)?.classList.toggle('hidden', inheriting);
+            form.querySelectorAll(`[data-command-choice-badge="${key}"] [data-when]`).forEach(badge => {
+                badge.classList.toggle('hidden', (badge.dataset.when === 'inherit') !== inheriting);
+            });
+        });
         form.querySelectorAll('[data-command-inherit]').forEach(box => {
             form.querySelector(`[data-command-inherited="${box.dataset.commandInherit}"]`)?.classList.toggle('hidden', !box.checked);
             form.querySelector(`[data-command-own="${box.dataset.commandInherit}"]`)?.classList.toggle('hidden', box.checked);
@@ -155,7 +166,7 @@ export function setUpCommandEditors(form) {
         bar?.classList.toggle('hidden', dirty === 0);
         bar?.classList.toggle('flex', dirty > 0);
         if (count) {
-            count.textContent = `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}`;
+            count.textContent = bar || dirty > 0 ? `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}` : 'Saved commands apply from the next release.';
         }
     };
 
@@ -167,6 +178,23 @@ export function setUpCommandEditors(form) {
             dirty: () => box.checked !== initial,
             reset: () => {
                 box.checked = initial;
+            },
+        });
+    });
+    choices.forEach(key => {
+        const initial = inheritsNow(key);
+        form.querySelectorAll(`[data-command-choice="${key}"]`).forEach(radio => radio.addEventListener('change', update));
+        form.querySelector(`[data-command-use-inherited="${key}"]`)?.addEventListener('click', () => {
+            const radio = form.querySelector(`[data-command-choice="${key}"][value="1"]`);
+            radio.checked = true;
+            update();
+            radio.focus();
+        });
+        editors.push({
+            dirty: () => inheritsNow(key) !== initial,
+            reset: () => {
+                const radio = form.querySelector(`[data-command-choice="${key}"][value="${initial ? 1 : 0}"]`);
+                if (radio) radio.checked = true;
             },
         });
     });

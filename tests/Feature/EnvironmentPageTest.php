@@ -11,6 +11,7 @@ use App\Services\SiteProvisioningService;
 use Illuminate\Support\Facades\Queue;
 
 test('environment shell controls render before their click handlers initialize', function (): void {
+    config(['lifna.shell.token_secret' => 'test-token-secret', 'lifna.shell.webhook_secret' => 'test-webhook-secret']);
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     $env = Environment::factory()->for($site)->create(['status' => 'active']);
@@ -19,7 +20,7 @@ test('environment shell controls render before their click handlers initialize',
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
         ->assertSeeInOrder([
-            'data-shell-open data-start-url="' . route('environments.shell-start', [$site->slug, $env->slug]) . '"',
+            'data-start-url="' . route('environments.shell-start', [$site->slug, $env->slug]) . '"',
             'id="shell-modal"',
             "const openButtons = document.querySelectorAll('[data-shell-open]');",
         ], false);
@@ -93,70 +94,47 @@ test('environment page groups controls and keeps active health copy calm', funct
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertDontSee('aria-label="Site view"', false)
         ->assertSee('Primary navigation')
-        ->assertSee('Close navigation')
-        ->assertSee('Environment')
         ->assertSee('href="' . route('sites.show', $site->slug) . '"', false)
+        ->assertSee('href="' . route('sites.environments', $site->slug) . '"', false)
         ->assertSee('aria-current="page"', false)
-        ->assertSee('Production environment')
-        ->assertSee('last checked')
+        ->assertSee('data-environment-picker', false)
+        ->assertSee('<option value="feature-translations"', false)
+        ->assertSee('Live site')
         ->assertSee('Clear caches')
-        ->assertSee('Deploy')
-        ->assertSee('Overview')
-        ->assertSee('GitHub')
-        ->assertSee('href="' . route('environments.db-console', [$site->slug, $env->slug]) . '"', false)
-        ->assertSee('Logs')
-        ->assertSee('href="' . route('environments.drupal-logs', [$site->slug, $env->slug]) . '"', false)
-        ->assertSee('Backups')
-        ->assertSee('href="' . route('backups.index', [$site->slug, $env->slug]) . '"', false)
-        ->assertSee('Security')
-        ->assertSee('href="' . route('security-updates.index', $site->slug) . '" class=', false)
-        ->assertDontSee('data-feature-modal-url="' . route('security-updates.index', $site->slug) . '"', false)
+        ->assertSee('Deploy main')
+        ->assertSee('Run cron now')
+        ->assertSee('Admin login')
+        ->assertSee('data-submit-form="admin-login-main"', false)
+        ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
         ->assertSee('Recent activity')
-        ->assertSee('Manual production deploys wait here until approved.')
+        ->assertSee('Pushes wait for you')
         ->assertSee('icon="lucide:file-text"', false)
         ->assertSee('icon="lucide:rotate-cw"', false)
         ->assertSee('View technical log')
         ->assertSee('Retry')
-        ->assertSee('Connection info')
-        ->assertSee('Commands')
+        ->assertSee('id="database"', false)
+        ->assertSee('Database console')
+        ->assertSee('id="copy-data"', false)
+        ->assertSee('id="settings"', false)
+        ->assertSee('Look closer')
+        ->assertSee('href="' . route('sites.radar', [$site->slug, 'env' => $env->slug]) . '"', false)
+        ->assertSee(route('sites.backups', [$site->slug, 'env' => $env->slug]))
+        ->assertSee(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => $env->slug]))
+        ->assertSee('Work on it locally')
         ->assertSee('Runtime')
         ->assertSee('data-copy-command="lifna shell ' . $site->slug . '.' . $env->slug . '"', false)
         ->assertSee('data-copy-command="lifna drush ' . $site->slug . '.' . $env->slug . ' status"', false)
         ->assertSee('brew install lifnaio/tap/lifna')
-        ->assertDontSee('ssh lifna@')
-        ->assertDontSee('drush @main status')
-        ->assertDontSee('coming soon')
-        ->assertSee('Environment health')
-        ->assertSee('href="' . route('environments.settings', [$site->slug, $env->slug]) . '"', false)
-        ->assertDontSee('Deployment mode')
-        ->assertSee('Tools')
-        ->assertSee('Run cron')
-        ->assertSee('Admin login')
-        ->assertSee('data-admin-login-form', false)
-        ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
-        ->assertSee('Console')
-        ->assertSee('Variables')
-        ->assertSee('data-tools-logs', false)
-        ->assertSee('Last health check')
-        ->assertDontSee('data-env-controls-nav', false)
-        ->assertDontSee('aria-label="Environment controls"', false)
-        ->assertDontSee('data-breadcrumb-menu', false)
-        ->assertDontSee('lifnaBreadcrumbMenuReady', false)
-        ->assertDontSee('sticky top-3', false)
-        ->assertDontSee('<details', false)
-        ->assertDontSee('Quick links')
-        ->assertDontSee('Data and access')
-        ->assertDontSee(route('exports.create', [$site->slug, 'environment' => $env->slug]), false)
-        ->assertDontSee('Current issue')
-        ->assertDontSee('Current error')
-        ->assertDontSee('Activity filters')
-        ->assertDontSee('Deploy mode')
-        ->assertDontSee('Drupal maintenance')
-        ->assertDontSee('MORE')
         ->assertSee('Recent backup completed')
-        ->assertDontSee('No recent backup');
+        ->assertDontSee('No recent backup')
+        ->assertDontSee('ssh lifna@')
+        ->assertDontSee('coming soon')
+        ->assertDontSee('aria-label="Environment sections"', false)
+        ->assertDontSee('data-env-tabs', false)
+        ->assertDontSee('data-feature-modal-url', false)
+        ->assertDontSee('Something needs fixing')
+        ->assertDontSee('sk_test_value');
 });
 
 test('environment github tab shows that it opens the external repository', function (): void {
@@ -174,8 +152,8 @@ test('environment github tab shows that it opens the external repository', funct
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('GitHub')
-        ->assertSee('aria-label="Open GitHub repository in a new tab"', false)
+        ->assertSee('Repository on GitHub')
+        ->assertSee('aria-label="Repository on GitHub (opens in a new tab)"', false)
         ->assertSee('target="_blank"', false)
         ->assertSee('icon="lucide:external-link"', false);
 });
@@ -606,10 +584,9 @@ test('failed environment page surfaces the current issue', function (): void {
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('Current issue')
+        ->assertSee('Something needs fixing')
         ->assertSee('Container failed health check.')
-        ->assertSee('View error log')
-        ->assertDontSee('Last health check');
+        ->assertSee('View the log');
 });
 
 test('recent activity shows type icons, collapses cron runs and trims commit messages', function (): void {
@@ -648,7 +625,7 @@ test('recent activity shows type icons, collapses cron runs and trims commit mes
         ->assertSee('Deployed')
         ->assertSee('3 runs')
         ->assertSee('Show all 3 runs')
-        ->assertSee('View all activity');
+        ->assertSee('All activity');
 
     expect(substr_count((string) $response->getContent(), 'data-activity-row'))->toBe(4);
 });
@@ -664,23 +641,24 @@ test('connection info lists a labelled clone command for GitHub sites', function
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['Commands', 'Clone repository', 'git clone https://github.com/acme/shop.git', 'Runtime', 'PHP', 'Database', 'Redis', 'Email'])
+        ->assertSeeInOrder(['Work on it locally', 'Clone the repository', 'git clone https://github.com/acme/shop.git', 'Runtime', 'PHP', 'Database', 'Redis', 'Email'])
         ->assertSee('data-copy-command="git clone https://github.com/acme/shop.git"', false)
-        ->assertSee('aria-label="Copy clone repository command"', false);
+        ->assertSee('aria-label="Copy the clone the repository command"', false);
 });
 
-test('database tab is labelled for what it opens', function (): void {
+test('the database console is a section of the environment page and its old address goes there', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     $env = Environment::factory()->for($site)->create(['status' => 'active']);
 
-    $html = $this->actingAs($user)
+    $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->getContent();
+        ->assertSeeInOrder(['id="database"', 'Database console', 'Run query'], false);
 
-    expect($html)->toMatch('/href="' . preg_quote(route('environments.db-console', [$site->slug, $env->slug]), '/') . '"[^>]*>\s*Database\s*<\/a>/')
-        ->and($html)->not->toMatch('/Database &amp; files\s*<\/a>/');
+    $this->actingAs($user)
+        ->get(route('environments.db-console', [$site->slug, $env->slug]))
+        ->assertRedirect(route('environments.show', [$site->slug, $env->slug]) . '#database');
 });
 
 test('restarting the installer resets a pending install and records the action', function (): void {
@@ -787,42 +765,12 @@ test('a running sync on the environment page is labelled as a sync and can be ca
         ->and($env->fresh()->status)->toBe('active');
 });
 
-test('database, logs and backups tabs open their own pages instead of a popup', function (): void {
-    $user = User::factory()->create(['account_type' => 'customer']);
-    $site = Site::factory()->for($user)->create();
-    $env = Environment::factory()->for($site)->create(['status' => 'active']);
-
-    $response = $this->actingAs($user)
-        ->get(route('environments.settings', [$site->slug, $env->slug]))
-        ->assertOk();
-
-    foreach (['environments.db-console', 'environments.drupal-logs', 'backups.index'] as $route) {
-        $response->assertDontSee('data-feature-modal-url="' . route($route, [$site->slug, $env->slug]) . '"', false);
-    }
-});
-
-test('the backups page keeps the environment tabs with Backups selected', function (): void {
-    $user = User::factory()->create(['account_type' => 'customer']);
-    $site = Site::factory()->for($user)->create();
-    $env = Environment::factory()->for($site)->create(['status' => 'active']);
-
-    $html = $this->actingAs($user)
-        ->get(route('backups.index', [$site->slug, $env->slug]))
-        ->assertOk()
-        ->assertSee('data-env-tabs', false)
-        ->getContent();
-
-    expect($html)->toMatch('/aria-current="page"[^>]*>\s*Backups\s*<\/a>/');
-});
-
-test('the backups modal fragment still renders without the tabs', function (): void {
+test('the old per-environment backups and performance pages go to the site pages with the environment picked', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     $env = Environment::factory()->for($site)->create(['status' => 'active']);
 
     $this->actingAs($user)
-        ->get(route('backups.index', [$site->slug, $env->slug, 'modal' => 1]))
-        ->assertOk()
-        ->assertSee('Back up now')
-        ->assertDontSee('data-env-tabs', false);
+        ->get(route('backups.index', [$site->slug, $env->slug]))
+        ->assertRedirect(route('sites.backups', [$site->slug, 'env' => $env->slug]));
 });

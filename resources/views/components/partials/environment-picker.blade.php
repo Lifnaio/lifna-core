@@ -1,4 +1,4 @@
-@props(['environments', 'env' => null, 'all' => false, 'keep' => []])
+@props(['environments', 'env' => null, 'all' => false, 'keep' => [], 'siteWide' => false, 'label' => 'Environment', 'note' => null])
 {{--
     The one environment selector every environment-specific page of a site shares. It is a plain GET form, so the
     choice travels in the address (?env=) and the site navigation carries it to the next page. Production is first
@@ -14,10 +14,13 @@
         <input type="hidden" name="{{ $keepName }}" value="{{ $keepValue }}">
     @endforeach
     <div class="w-full sm:w-64">
-        <x-lifna::label for="environment-picker">Environment</x-lifna::label>
+        <x-lifna::label for="environment-picker">{{ $label }}</x-lifna::label>
         <x-lifna::select id="environment-picker" name="env" data-auto-submit>
             @if ($all)
                 <option value="all" @selected(!$env)>All environments</option>
+            @endif
+            @if ($siteWide)
+                <option value="site" @selected(!$env)>Site-wide, every environment</option>
             @endif
             @foreach ($environments as $environment)
                 <option value="{{ $environment->slug }}" @selected($env?->id === $environment->id)>{{ $name($environment) }}</option>
@@ -26,7 +29,11 @@
     </div>
     <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
     <p class="flex min-h-9 flex-1 flex-wrap items-center gap-2 text-fg-muted">
-        @if (!$env)
+        @if ($note)
+            {{ $note }}
+        @elseif (!$env && $siteWide)
+            <x-lifna::badge icon="lucide:layers">Site-wide</x-lifna::badge> Every environment gets these unless it sets its own.
+        @elseif (!$env)
             Showing every environment.
         @elseif ($env->isProduction())
             <x-lifna::badge tone="warning" icon="lucide:globe">Live site</x-lifna::badge> Changes here reach your visitors.

@@ -362,11 +362,11 @@ test('site settings groups sections into the mockup tabs and keeps every section
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('aria-label="Settings sections"', false)
-        ->assertSeeInOrder(['Variables and secrets', 'Services', 'Build and deploy', 'Email', 'Access', 'Plan and details', 'Export and delete'])
+        ->assertSeeInOrder(['Variables and secrets', 'Workers and jobs', 'Build and deploy', 'Services', 'Email', 'Access', 'Plan and details', 'Export and delete'])
         ->assertSee('Managed by Lifna')
         ->assertDontSee('Current state');
 
-    foreach (['site-details', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access', 'plan', 'export', 'delete'] as $section) {
+    foreach (['site-details', 'email', 'runtime', 'add-ons', 'security-updates', 'access', 'plan', 'export', 'delete'] as $section) {
         expect($response->getContent())->toContain('id="' . $section . '"');
     }
 
@@ -514,8 +514,8 @@ test('site overview renders environments as a parent tree', function (): void {
         ->assertSee('feature/tree')
         ->assertSee('Copied from')
         ->assertSee('Add environment')
-        ->assertSee(route('environments.settings', [$site->slug, 'develop']), false)
-        ->assertSee(route('environments.settings', [$site->slug, 'feature-tree']), false)
+        ->assertSee(route('environments.show', [$site->slug, 'develop']) . '#settings', false)
+        ->assertSee(route('environments.show', [$site->slug, 'feature-tree']) . '#settings', false)
         ->assertDontSee('Promote to production')
         ->assertDontSee('Live environment');
 });

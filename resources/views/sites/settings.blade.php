@@ -2,15 +2,12 @@
     $accessAllowedIps = $site->accessAllowedIps();
     $accessAllowedIpsText = old('access_allowed_ips', implode("\n", $accessAllowedIps));
     $accessRestricted = count($accessAllowedIps) > 0;
-    $buildStepCounts = collect(\App\Models\Site::BUILD_STEP_TYPES)->map(
-        fn($label, $type) => count(\App\Services\EnvironmentCommandService::lines($site->buildStepsFor($type))),
-    );
-    $buildStepTab = collect(\App\Models\Site::BUILD_STEP_TYPES)->keys()->first(fn($type) => $errors->has("build_steps.{$type}")) ?? 'production';
     $emailSummary = !$site->email_sending_enabled ? 'Off' : ($site->email_use_platform_relay ? 'Lifna relay' : 'Custom SMTP');
     $settingsTabs = [
         'variables' => 'Variables and secrets',
-        'services' => 'Services',
+        'workers' => 'Workers and jobs',
         'build' => 'Build and deploy',
+        'services' => 'Services',
         'email' => 'Email',
         'access' => 'Access',
         'plan' => 'Plan and details',
@@ -24,6 +21,8 @@
         'logs' => 'services',
         'performance' => 'services',
         'build-commands' => 'build',
+        'workers' => 'workers',
+        'jobs' => 'workers',
         'email' => 'email',
         'security-updates' => 'access',
         'access' => 'access',
@@ -45,145 +44,32 @@
 
     <x-lifna::tabs label="Settings sections" class="mb-6" data-settings-nav>
         @foreach ($settingsTabs as $tabKey => $tabLabel)
-            <x-lifna::tab :href="route('sites.settings', [$site->slug, 'tab' => $tabKey])" :active="$activeTab === $tabKey" data-settings-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
+            <x-lifna::tab :href="route(
+                'sites.settings',
+                array_filter([$site->slug, 'tab' => $tabKey, 'env' => in_array($tabKey, ['variables', 'workers', 'build'], true) ? $settingsEnv?->slug : null]),
+            )" :active="$activeTab === $tabKey" data-settings-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
         @endforeach
     </x-lifna::tabs>
 
     <div class="min-w-0">
-        <div data-settings-panel="variables" @class(['space-y-4', 'hidden' => $activeTab !== 'variables'])>
-            @include('sites.partials.variables-table')
-            @unless ($varsEnv)
-                <details id="paste-env" class="group scroll-mt-6 rounded-card border border-line bg-surface" @if ($errors->bulk->any()) open @endif>
-                    <summary
-                        class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium text-fg [&::-webkit-details-marker]:hidden">
-                        Paste a .env file
-                        <iconify-icon icon="lucide:chevron-down" class="text-base text-fg-muted transition-transform group-open:rotate-180"
-                            aria-hidden="true"></iconify-icon>
-                    </summary>
-                    <div class="space-y-3 border-t border-line p-4">
-                        @include('env-vars.partials.editor', ['env' => null] + $projectVars)
-                        @if ($projectVars['environments'] !== [])
-                            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm shadow-sm"
-                                data-env-var-overrides>
-                                <span class="flex items-center gap-2 text-fg-muted">
-                                    <iconify-icon icon="lucide:git-branch" class="text-base text-fg-subtle"></iconify-icon>
-                                    Override per environment:
-                                </span>
-                                @foreach ($projectVars['environments'] as $scope)
-                                    <a href="{{ $scope['url'] }}"
-                                        class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium text-accent-fg hover:bg-accent-soft hover:text-accent-fg">
-                                        {{ $scope['label'] }}
-                                        <span class="rounded-full bg-subtle px-1.5 py-0.5 text-[11px] leading-none text-fg-muted">{{ $scope['count'] }}</span>
-                                    </a>
-                                @endforeach
-                            </div>
-                        @endif
-                    </div>
-                </details>
-            @endunless
+        <div data-settings-panel="variables" @class(['hidden' => $activeTab !== 'variables'])>
+            @if ($activeTab === 'variables')
+                @include('sites.partials.settings-variables')
+            @endif
+        </div>
+        <div data-settings-panel="workers" @class(['hidden' => $activeTab !== 'workers'])>
+            @if ($activeTab === 'workers' && $workersTab !== null)
+                @include('sites.partials.settings-workers')
+            @endif
         </div>
         <div data-settings-panel="services" @class(['space-y-4', 'hidden' => $activeTab !== 'services'])>
             @include('sites.partials.services-list')
             @include('sites._monitoring_cards')
         </div>
-        <div data-settings-panel="build" @class(['space-y-4', 'hidden' => $activeTab !== 'build'])>
-            <x-card id="build-commands" class="scroll-mt-6" title="Site-wide build steps"
-                subtitle="Build steps shared by every environment of a type, such as compiling theme assets. They run after each environment's own build commands.">
-                <div class="space-y-4">
-                    @if ($site->productionEnvironment)
-                        <a href="{{ route('environments.commands', [$site->slug, $site->productionEnvironment->slug]) }}"
-                            class="flex items-center gap-2 rounded-lg border border-accent-line bg-accent-soft px-3 py-2 text-sm text-accent-fg hover:bg-accent-soft">
-                            <iconify-icon icon="lucide:square-code" class="text-base text-accent-fg"></iconify-icon>
-                            <span>Composer, deploy and Drush commands are set per environment. <span class="font-semibold">Edit
-                                    {{ $site->productionEnvironment->name }}'s
-                                    build and deploy commands</span></span>
-                        </a>
-                    @endif
-                    <form method="POST" action="{{ route('sites.build-steps.update', $site->slug) }}" data-command-form>
-                        @csrf
-                        @method('PUT')
-                        <div data-command-tabs class="space-y-4">
-                            <div role="tablist" aria-label="Environment type"
-                                class="inline-flex rounded-lg border border-line bg-subtle p-0.5 text-sm font-semibold">
-                                @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
-                                    <button type="button" role="tab" id="build-steps-tab-{{ $type }}"
-                                        aria-controls="build-steps-panel-{{ $type }}" data-command-tab="{{ $type }}"
-                                        aria-selected="{{ $type === $buildStepTab ? 'true' : 'false' }}"
-                                        class="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-accent/30 aria-selected:bg-surface aria-selected:text-accent-fg aria-selected:shadow-sm">
-                                        {{ $label }}
-                                        <span data-command-tab-count="{{ $type }}"
-                                            class="{{ $buildStepCounts[$type] === 0 ? 'hidden' : '' }} rounded-full bg-accent-soft px-1.5 text-xs font-semibold text-accent-fg">{{ $buildStepCounts[$type] }}</span>
-                                    </button>
-                                @endforeach
-                            </div>
-
-                            @foreach (\App\Models\Site::BUILD_STEP_TYPES as $type => $label)
-                                <div role="tabpanel" id="build-steps-panel-{{ $type }}" aria-labelledby="build-steps-tab-{{ $type }}"
-                                    data-command-panel="{{ $type }}" @class(['hidden' => $type !== $buildStepTab])>
-                                    <span id="build_steps_{{ $type }}-label" class="sr-only">{{ $label }} build steps</span>
-                                    @php
-                                        $inheriting =
-                                            $type !== 'production' && (bool) old("build_steps_inherit.{$type}", $site->inheritsProductionBuildSteps($type));
-                                    @endphp
-                                    @if ($type !== 'production')
-                                        <input type="hidden" name="build_steps_inherit[{{ $type }}]" value="0">
-                                        <label class="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
-                                            <input type="checkbox" name="build_steps_inherit[{{ $type }}]" value="1"
-                                                data-command-inherit="{{ $type }}" @checked($inheriting)
-                                                class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
-                                            <span>
-                                                <span class="block font-medium text-fg">Use the Production build steps</span>
-                                                <span class="block text-fg-muted">{{ $label }} environments run the same site-wide steps as
-                                                    Production. Untick to give them their own.</span>
-                                            </span>
-                                        </label>
-                                        <div data-command-inherited="{{ $type }}" @class([
-                                            'flex items-center gap-2 rounded-xl border border-dashed border-line-control px-4 py-6 text-sm text-fg-muted',
-                                            'hidden' => !$inheriting,
-                                        ])>
-                                            <iconify-icon icon="lucide:link" class="text-base text-accent-fg"></iconify-icon>
-                                            <span>Following Production. Edit the steps on the
-                                                <button type="button" data-command-tab-link="production"
-                                                    class="font-medium text-accent-fg hover:text-accent-fg">Production tab</button>.</span>
-                                        </div>
-                                    @endif
-                                    <div data-command-own="{{ $type }}" @class(['hidden' => $inheriting])>
-                                        @include('environments.partials.command-editor', [
-                                            'name' => 'build_steps_' . $type,
-                                            'field' => "build_steps[{$type}]",
-                                            'value' => old("build_steps.{$type}", $site->ownBuildStepsFor($type)),
-                                            'default' => '',
-                                            'readonly' => false,
-                                        ])
-                                        <x-field-error :messages="$errors->get('build_steps.' . $type)" class="mt-2" />
-                                        <p id="build_steps_{{ $type }}-hint" class="mt-3 flex items-start gap-2 text-xs text-fg-muted">
-                                            <iconify-icon icon="lucide:hammer" class="mt-px text-sm text-fg-subtle"></iconify-icon>
-                                            <span>Runs after the build commands of every {{ Str::lower($label) }} environment, one line at a time from the
-                                                project root. Lines starting with <code class="rounded bg-subtle px-1 font-mono">#</code> are comments.
-                                                Leave it empty to add nothing.</span>
-                                        </p>
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-
-                        <div data-command-unsaved role="status" aria-live="polite"
-                            class="fixed bottom-6 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-4 rounded-xl bg-slate-900 py-2.5 pl-4 pr-2.5 text-sm text-white shadow-xl shadow-slate-900/30">
-                            <span class="flex items-center gap-2">
-                                <iconify-icon icon="lucide:circle-alert" class="text-lg text-warning"></iconify-icon>
-                                <span data-command-unsaved-count>1 unsaved change</span>
-                            </span>
-                            <span class="flex items-center gap-2">
-                                <button type="button" data-command-reset
-                                    class="rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 transition-colors hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-                                    Reset
-                                </button>
-                                <x-button size="sm" class="!px-4 !text-sm">Save build steps</x-button>
-                            </span>
-                        </div>
-                    </form>
-                </div>
-            </x-card>
+        <div data-settings-panel="build" @class(['hidden' => $activeTab !== 'build'])>
+            @if ($activeTab === 'build' && $settingsEnv !== null)
+                @include('sites.partials.settings-build')
+            @endif
         </div>
         <div data-settings-panel="email" @class(['space-y-4', 'hidden' => $activeTab !== 'email'])>
             <x-card id="email" class="scroll-mt-6" title="Outgoing email"
@@ -271,8 +157,7 @@
                             </label>
                             <label
                                 class="flex items-start gap-3 rounded-lg border border-line px-4 py-3 cursor-pointer has-[:checked]:border-accent-line has-[:checked]:bg-accent-soft/40">
-                                <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom')
-                                    class="mt-1 text-accent-fg focus:ring-accent">
+                                <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom') class="mt-1 text-accent-fg focus:ring-accent">
                                 <span>
                                     <span class="block font-medium text-fg">My own SMTP server</span>
                                     <span class="block text-xs text-fg-muted mt-0.5">For when you already use a mail provider.</span>
@@ -301,9 +186,8 @@
                                     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                         <label class="flex min-w-0 items-start gap-3 {{ $sendingDomains->count() > 1 ? 'cursor-pointer' : '' }}">
                                             @if ($sendingDomains->count() > 1)
-                                                <input type="radio" name="sending_domain_id" value="{{ $sendingDomain->id }}"
-                                                    @checked($selectedSendingDomainId === $sendingDomain->id) class="mt-1 text-accent-fg focus:ring-accent"
-                                                    aria-label="Send from {{ $sendingDomain->domain }}">
+                                                <input type="radio" name="sending_domain_id" value="{{ $sendingDomain->id }}" @checked($selectedSendingDomainId === $sendingDomain->id)
+                                                    class="mt-1 text-accent-fg focus:ring-accent" aria-label="Send from {{ $sendingDomain->domain }}">
                                             @else
                                                 <input type="hidden" name="sending_domain_id" value="{{ $sendingDomain->id }}">
                                                 <iconify-icon icon="lucide:globe" class="mt-0.5 text-base text-fg-subtle"></iconify-icon>
@@ -736,8 +620,8 @@
             </x-lifna::card>
             <x-lifna::card id="delete" class="scroll-mt-6" title="Delete this site" :level="2" tone="danger"
                 subtitle="Removes the site, its environments, containers and database. This cannot be undone." data-site-delete>
-                <x-lifna::button variant="danger" icon="lucide:trash-2" type="button"
-                    onclick="openConfirmModal('delete-site-{{ $site->slug }}')">Delete this site</x-lifna::button>
+                <x-lifna::button variant="danger" icon="lucide:trash-2" type="button" onclick="openConfirmModal('delete-site-{{ $site->slug }}')">Delete
+                    this site</x-lifna::button>
                 <x-confirm-modal :id="'delete-site-' . $site->slug" :title="'Delete ' . $site->name . '?'"
                     message="This immediately removes the containers, volumes and database. This cannot be undone." confirmLabel="Delete this site"
                     :action="route('sites.destroy', $site->slug)" method="DELETE" />
@@ -752,7 +636,7 @@
             const id = location.hash.slice(1);
             const target = id ? document.getElementById(id) : null;
             const panel = target?.closest('[data-settings-panel]');
-            if (panel && panel.classList.contains('hidden') && tabs[id]) {
+            if (tabs[id] && tabs[id] !== @json($activeTab) && (!panel || panel.classList.contains('hidden'))) {
                 const url = new URL(location.href);
                 url.searchParams.set('tab', tabs[id]);
                 location.replace(url.toString());

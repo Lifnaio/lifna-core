@@ -8,15 +8,14 @@ use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\Queue;
 
-test('env-scoped backups index is accessible to the site owner', function (): void {
+test('the old per-environment backups address opens the site backups with that environment picked', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id, 'slug' => 'demo']);
     Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main']);
 
     $this->actingAs($user)
         ->get('/sites/demo/environments/main/backups')
-        ->assertOk()
-        ->assertSee('Backups');
+        ->assertRedirect('/sites/demo/backups?env=main');
 });
 
 test('site-level /backups is the backups section and opens on production', function (): void {
@@ -113,7 +112,7 @@ test('the backups page shows why a backup failed', function (): void {
     ]);
 
     $this->actingAs($user)
-        ->get('/sites/demo/environments/main/backups')
+        ->get('/sites/demo/backups?env=main')
         ->assertOk()
         ->assertSee('The Pod could not take the backup: files archive: exit 2: disk full');
 });
@@ -125,7 +124,7 @@ test('a failed backup with no recorded reason says so', function (): void {
     Backup::create(['site_id' => $site->id, 'environment_id' => $env->id, 'type' => 'manual', 'status' => 'failed', 'storage_disk' => 'local']);
 
     $this->actingAs($user)
-        ->get('/sites/demo/environments/main/backups')
+        ->get('/sites/demo/backups?env=main')
         ->assertSee('No reason was recorded for this backup');
 });
 

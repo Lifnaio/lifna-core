@@ -12,12 +12,12 @@
     $firstAppFrameOpened = false;
 @endphp
 <x-app-layout :title="$issue->type . ' — ' . $env->name" :currentSite="$site">
-    <div class="max-w-5xl mx-auto space-y-6">
+    <div class="space-y-6">
         <x-page-header title="Issue #{{ $issue->id }}" :breadcrumbs="[
             ['label' => 'Sites', 'url' => route('sites.index')],
             ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-            ['label' => $env->name, 'url' => route('environments.show', [$site->slug, $env->slug])],
-            ['label' => 'Issues', 'url' => route('environments.issues', [$site->slug, $env->slug])],
+            ['label' => 'Monitoring', 'url' => route('sites.radar', [$site->slug, 'env' => $env->slug])],
+            ['label' => 'Errors on ' . $env->label(), 'url' => route('environments.issues', [$site->slug, $env->slug])],
             ['label' => '#' . $issue->id],
         ]" />
 

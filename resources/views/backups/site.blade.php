@@ -108,6 +108,10 @@
                                     <td data-primary class="px-4 py-3 max-sm:!pr-10">
                                         <span class="font-medium text-fg">{{ $taken }}</span>
                                         <span class="mt-0.5 block text-xs text-fg-muted">{{ $why($backup) }}</span>
+                                        @if ($backup->status === 'failed')
+                                            <span class="mt-1 block text-xs text-danger-fg"
+                                                data-backup-failure>{{ $backup->failure_reason ?: 'No reason was recorded for this backup. Try again, and contact support if it keeps failing.' }}</span>
+                                        @endif
                                     </td>
                                     <td data-label="Kept as" class="px-4 py-3">
                                         <x-lifna::badge>{{ ucfirst($backup->retention_tier ?? 'daily') }}</x-lifna::badge>

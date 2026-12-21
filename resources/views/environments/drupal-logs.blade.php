@@ -8,39 +8,56 @@
         @include('environments.partials.logs-body')
     </div>
 @else
-    <x-app-layout :title="$env->name . ' — Logs'" :currentSite="$site">
-        <div class="max-w-5xl mx-auto space-y-6">
-            <div class="flex items-center gap-3 text-sm text-fg-muted">
-                <a href="{{ route('sites.show', $site->slug) }}" class="hover:text-fg">{{ $site->name }}</a>
-                <span>›</span>
-                <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" class="hover:text-fg">{{ $env->name }}</a>
-                <span>›</span>
-                <span>Logs</span>
-            </div>
+    @php
+        $pickerEnvironments = $site
+            ->environments()
+            ->where('type', '!=', 'update')
+            ->get()
+            ->sortBy(fn($candidate) => [$candidate->isProduction() ? 0 : ($candidate->type === 'development' ? 1 : 2), $candidate->name])
+            ->values();
+        $refreshUrl = route('environments.drupal-logs', [
+            $site->slug,
+            $env->slug,
+            'log' => $source === 'drupal' ? null : $source,
+            'lines' => in_array($source, ['access', 'error'], true) ? $lines : null,
+        ]);
+    @endphp
+    <x-app-layout :title="'Logs — ' . $site->name" :currentSite="$site">
+        <x-page-header title="Monitoring" subtitle="How the site is performing, what is going wrong and the logs behind it." :breadcrumbs="[
+            ['label' => 'Sites', 'url' => route('sites.index')],
+            ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+            ['label' => 'Monitoring', 'url' => route('sites.radar', [$site->slug, 'env' => $env->slug])],
+            ['label' => 'Logs'],
+        ]" />
 
-            <div class="flex items-center justify-between">
-                <h1 class="text-2xl font-bold text-fg">Logs</h1>
+        @include('components.partials.environment-picker', [
+            'environments' => $pickerEnvironments,
+            'env' => $env,
+            'keep' => array_filter(['log' => $source === 'drupal' ? null : $source]),
+        ])
+
+        @include('sites.partials.monitoring-tabs', ['view' => 'logs'])
+
+        <section aria-labelledby="logs-h" data-environment-logs>
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 id="logs-h" class="text-sm font-semibold text-fg">{{ \App\Services\EnvironmentLogService::SOURCES[$source]['label'] }} log on
+                    {{ $env->label() }}</h2>
                 <div class="flex items-center gap-2">
-                    <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => $source, 'lines' => in_array($source, ['access', 'error'], true) ? $lines : null]) }}"
-                        class="px-3 py-1.5 text-sm border border-line-control rounded-lg hover:bg-subtle font-medium">Refresh</a>
+                    <x-lifna::button size="sm" variant="secondary" icon="lucide:refresh-cw" :href="$refreshUrl">Refresh</x-lifna::button>
                     @if ($source === 'drupal')
                         <form method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}">
+                            <x-lifna::button size="sm" variant="secondary" type="submit" icon="lucide:eraser">Clear caches</x-lifna::button>
                             @csrf
-                            <button type="submit"
-                                class="px-3 py-1.5 text-sm bg-accent-solid text-accent-on rounded-lg hover:bg-accent-solid-hover font-medium">Clear
-                                cache</button>
                         </form>
                     @endif
                 </div>
             </div>
-
-            @include('environments.partials.tabs', ['current' => 'logs'])
-
-            @include('environments.partials.log-sources', ['modal' => false])
-
-            <div class="bg-surface rounded-xl border border-line p-5">
-                @include('environments.partials.logs-body')
+            <div class="mb-4">
+                @include('environments.partials.log-sources', ['modal' => false])
             </div>
-        </div>
+            <x-lifna::card>
+                @include('environments.partials.logs-body')
+            </x-lifna::card>
+        </section>
     </x-app-layout>
 @endif

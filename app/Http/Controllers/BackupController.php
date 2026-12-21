@@ -19,9 +19,8 @@ class BackupController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
-        $backups = $env->backups()->with(['createdBy'])->paginate(20);
 
-        return view('backups.index', ['site' => $site, 'env' => $env, 'backups' => $backups]);
+        return redirect()->route('sites.backups', [$site->slug, 'env' => $env->slug]);
     }
 
     /** Backups as a section of the site: one page, with the environment chosen on it. Production is the default. */

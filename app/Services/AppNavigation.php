@@ -74,7 +74,7 @@ class AppNavigation
         if ($this->radar->enabled()) {
             $issues = $this->radar->activeIssueCount($site);
             $items[] = $this->item('monitoring', 'Monitoring', 'lucide:activity', route('sites.radar', $site->slug), [
-                'sites.radar', 'environments.issues', 'environments.issues.*', 'environments.performance', 'environments.drupal-logs',
+                'sites.radar', 'environments.issues', 'environments.issues.*', 'environments.drupal-logs',
             ], $issues, trans_choice('{1} :count open issue seen in the last day|[2,*] :count open issues seen in the last day', $issues));
         }
 
@@ -97,7 +97,7 @@ class AppNavigation
         }
 
         $items[] = $this->item('usage', 'Usage', 'lucide:chart-column', route('sites.usage', $site->slug), ['sites.usage']);
-        $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.env-vars']);
+        $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.workers.*', 'sites.jobs.*']);
 
         if ($this->request->user()?->can('update', $site)) {
             $items[] = $this->item('export', 'Export', 'lucide:download', route('exports.create', $site->slug), ['exports.*']);

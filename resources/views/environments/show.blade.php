@@ -1,3 +1,4 @@
+@inject('shellTokens', 'App\Services\ShellTokenService')
 @php
     $activeAction = $env
         ->actions()
@@ -94,7 +95,7 @@
         'inline-flex items-center justify-center gap-2 rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-accent-on shadow-sm shadow-purple-900/15 transition-colors hover:bg-accent-solid-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
 @endphp
 
-<x-app-layout :title="$env->name . ' environment'" :currentSite="$site" :topChrome="false">
+<x-app-layout :title="$env->label() . ' · ' . $site->name" :currentSite="$site">
     @if ($isWorking && !$hasActiveAction)
         <script>
             window.lifnaAutoRefreshSeconds = 8;
@@ -112,414 +113,222 @@
         @csrf
     </form>
 
-    @include('environments.partials.feature-modal')
+    @php
+        $envKind = match ($env->type) {
+            'production' => 'The live site. Changes here reach your visitors.',
+            'preview' => 'A temporary copy for one branch. Safe to change.',
+            default => 'A copy of the site that follows the ' . $env->branch . ' branch. Safe to change.',
+        };
+        $settingsLink = fn(string $tab) => route('sites.settings', [$site->slug, 'tab' => $tab, 'env' => $env->slug]);
+        $lookCloser = array_filter([
+            ['url' => route('sites.radar', [$site->slug, 'env' => $env->slug]), 'icon' => 'lucide:scroll-text', 'label' => 'Logs and errors'],
+            $performance !== null
+                ? [
+                    'url' => route('sites.radar', [$site->slug, 'env' => $env->slug, 'view' => 'performance']),
+                    'icon' => 'lucide:gauge',
+                    'label' => 'Performance',
+                ]
+                : null,
+            ['url' => route('sites.backups', [$site->slug, 'env' => $env->slug]), 'icon' => 'lucide:archive', 'label' => 'Backups'],
+            $canEdit ? ['url' => $settingsLink('variables'), 'icon' => 'lucide:key-round', 'label' => 'Variables and secrets'] : null,
+            $canEdit ? ['url' => $settingsLink('workers'), 'icon' => 'lucide:cog', 'label' => 'Workers and jobs'] : null,
+            $canEdit ? ['url' => $settingsLink('build'), 'icon' => 'lucide:hammer', 'label' => 'Build and deploy'] : null,
+            $site->git_repository_url
+                ? ['url' => $site->git_repository_url, 'icon' => 'lucide:github', 'label' => 'Repository on GitHub', 'external' => true]
+                : null,
+        ]);
+        $pickerLabels = ['production' => 'Production', 'development' => 'Test', 'preview' => 'Preview'];
+        $currentPhp = $env->phpVersion();
+        $phpEndsSoon = in_array($currentPhp, config('lifna.legacy_php_versions', []), true);
+        $hasCustomDomain = filled($env->custom_domain);
+        $customDomainTarget = parse_url((string) $env->url, PHP_URL_HOST);
+        $envStats = [
+            ['label' => 'Status', 'value' => ucfirst($env->status), 'hint' => $healthMessage ?: ($env->status === 'active' ? 'Health checks passing' : null)],
+            ['label' => 'Branch', 'value' => $env->branch, 'hint' => $env->source ? 'Copied from ' . $env->source->label() : null],
+            [
+                'label' => 'Releases',
+                'value' => $isManualDeploy ? 'By hand' : 'On push',
+                'hint' => $isManualDeploy ? 'Pushes wait for you' : 'Every push to ' . $env->branch,
+            ],
+            ['label' => 'Last deploy', 'value' => $env->last_deploy_at ? $env->last_deploy_at->diffForHumans(null, true) . ' ago' : 'None yet', 'hint' => null],
+        ];
+        $autoButtonDisabled = !$canEdit || !$isManualDeploy;
+        $manualButtonDisabled = !$canEdit || $isManualDeploy;
+        $settingRow = 'flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-8';
+    @endphp
 
-    <div class="space-y-5">
-        <section class="rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-            <div class="grid gap-5 lg:grid-cols-[1fr,auto] lg:items-end">
-                <div class="min-w-0">
-                    <nav class="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg-muted" aria-label="Breadcrumb">
-                        <a href="{{ route('sites.show', $site->slug) }}" class="truncate hover:text-accent-fg">{{ $site->name }}</a>
-                        <iconify-icon icon="lucide:chevron-right" class="text-base text-fg-subtle"></iconify-icon>
-                        <span class="truncate">{{ $env->name }}</span>
-                    </nav>
-                    <h1 class="text-[26px] leading-8 font-semibold tracking-tight text-fg">{{ ucfirst($env->type) }} environment</h1>
-                    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-fg-muted">
-                        <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
-                        <code class="rounded-lg bg-subtle px-2 py-1 font-mono text-sm text-fg-muted">{{ $env->slug }}</code>
-                        @if ($lastCheckedAt)
-                            <span>last checked {{ $lastCheckedAt->format('H:i M j, Y') }}</span>
-                        @endif
-                        <span>branch <code class="rounded-lg bg-subtle px-2 py-1 font-mono text-sm text-fg-muted">{{ $env->branch }}</code></span>
-                    </div>
-                </div>
-
-                <div class="flex flex-wrap gap-3 lg:justify-end">
-                    @if ($env->server_path)
-                        <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener" class="{{ $quickButton }}">
-                            <iconify-icon icon="lucide:external-link" class="text-base"></iconify-icon>
-                            Open site
-                        </a>
-                    @endif
-                    <a href="#sync-data" class="{{ $quickButton }}">
-                        <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
-                        Clone data
-                    </a>
-                    <button form="clear-cache-{{ $env->slug }}" type="submit" class="{{ $quickButton }}" @disabled($hasActiveAction)>
-                        <iconify-icon icon="lucide:eraser" class="text-base"></iconify-icon>
-                        Clear caches
-                    </button>
-                    <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
-                        @csrf
-                        <button type="submit" class="{{ $quickPrimary }}" @disabled($hasActiveAction)>
-                            @if ($hasActiveAction)
-                                <iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon>
-                            @else
-                                <iconify-icon icon="lucide:rocket" class="text-base"></iconify-icon>
-                            @endif
-                            {{ $primaryActionLabel }}
-                        </button>
-                    </form>
-                </div>
-            </div>
-        </section>
-
-        @include('environments.partials.tabs', ['current' => 'overview'])
-
-        <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr),340px]">
-            <div class="space-y-5 min-w-0">
-                <div data-live-action-slot>
-                    @if ($hasActiveAction)
-                        <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
-                    @endif
-                </div>
-
-                <section class="rounded-xl border border-line bg-surface shadow-sm">
-                    <div class="flex flex-col gap-3 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                            <h2 class="text-xl font-semibold tracking-tight text-fg">Recent activity</h2>
-                            <p class="mt-1 text-sm text-fg-muted">
-                                {{ $isManualDeploy ? 'Manual production deploys wait here until approved.' : 'Deploys run automatically when changes land on this branch.' }}
-                            </p>
-                        </div>
-                        @if ($hasPendingEnv)
-                            <x-badge tone="warning">{{ $pendingEnvChangeCount }} staged</x-badge>
-                        @else
-                            <x-badge :tone="$deployModeTone">{{ $deployModeLabel }}</x-badge>
-                        @endif
-                    </div>
-
-                    <div class="space-y-1 p-5">
-                        @if ($hasPendingEnv)
-                            <div class="mb-1 rounded-2xl border border-dashed border-line-control bg-subtle p-4">
-                                <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                                    <div class="min-w-0">
-                                        <p class="text-base font-bold text-fg">Environment variable updated</p>
-                                        <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
-                                            @foreach ($envDiff['added'] as $key)
-                                                <span>+ {{ $key }}</span>
-                                            @endforeach
-                                            @foreach ($envDiff['changed'] as $key)
-                                                <span>{{ $key }}</span>
-                                            @endforeach
-                                            @foreach ($envDiff['removed'] as $key)
-                                                <span>- {{ $key }}</span>
-                                            @endforeach
-                                        </p>
-                                    </div>
-                                    <div class="flex flex-wrap gap-2">
-                                        <a href="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}" class="{{ $quickButton }}">
-                                            View diff
-                                        </a>
-                                        <form method="POST" action="{{ route('environments.apply-pending-env-vars', [$site->slug, $env->slug]) }}">
-                                            @csrf
-                                            <button type="submit" class="{{ $quickPrimary }}" @disabled($hasActiveAction)>Deploy staged change</button>
-                                        </form>
-                                        <form method="POST" action="{{ route('environments.discard-pending-env-vars', [$site->slug, $env->slug]) }}"
-                                            onsubmit="return confirm('Discard staged env var changes?')">
-                                            @csrf
-                                            <button type="submit" class="{{ $quickButton }}" @disabled($hasActiveAction)>Discard</button>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
-                        @endif
-
-                        <div data-deployment-queue data-poll-url="{{ route('deployments.queue-status', [$site->slug, $env->slug]) }}">
-                            @include('environments.partials.deployment-queue', [
-                                'queued' => $queued,
-                                'deployInProgress' => $hasActiveAction && $activeAction->type === 'deploy',
-                            ])
-                        </div>
-
-                        <div class="divide-y divide-line">
-                            @forelse ($activity as $entry)
-                                @include('environments.partials.activity-row', ['action' => $entry['action'], 'runs' => $entry['runs']])
-                            @empty
-                                <x-empty-state icon="lucide:activity" title="No activity yet" description="Deploys, syncs, and cron runs will appear here." />
-                            @endforelse
-                        </div>
-                        @if ($activity->isNotEmpty())
-                            <div class="border-t border-line pt-4">
-                                <a href="{{ route('actions.index', $site->slug) }}"
-                                    class="inline-flex items-center gap-1 text-sm font-semibold text-accent-fg hover:text-accent-fg">
-                                    View all activity
-                                    <iconify-icon icon="lucide:arrow-right" class="text-sm"></iconify-icon>
-                                </a>
-                            </div>
-                        @endif
-                    </div>
-                </section>
-
-                <section class="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
-                    <div class="flex flex-col gap-3 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                            <h2 class="text-xl font-semibold tracking-tight text-fg">Connection info</h2>
-                            <p class="mt-1 text-sm text-fg-muted">Connection commands and runtime details for this environment.</p>
-                        </div>
-                        <x-badge tone="neutral">Technical</x-badge>
-                    </div>
-                    @php
-                        // Only list commands that work today; SSH and Drush arrive with the Lifna CLI.
-                        $cliTarget = $site->slug . '.' . $env->slug;
-                        $canUseCli = auth()->user()?->can('update', $site) ?? false;
-                        $connectionCommands = array_filter([
-                            'Clone repository' => $site->git_repository_url ? 'git clone ' . $site->git_repository_url . '.git' : null,
-                            'Open a shell' => $canUseCli ? 'lifna shell ' . $cliTarget : null,
-                            'Run Drush' => $canUseCli ? 'lifna drush ' . $cliTarget . ' status' : null,
-                            'Download the database' => $canUseCli ? 'lifna db pull ' . $cliTarget : null,
-                        ]);
-                        $runtimeDetails = [
-                            'PHP' => $env->php_version ?: $site->php_version,
-                            'Database' => 'MariaDB',
-                            'Redis' => $site->redis_enabled ? 'On' : 'Off',
-                            'Meilisearch' => $site->meilisearch_enabled ? 'On' : 'Off',
-                            'RabbitMQ' => $site->rabbitmq_enabled ? 'On' : 'Off',
-                            'Email' => 'Lifna relay',
-                        ];
-                    @endphp
-                    <div class="divide-y divide-line bg-subtle">
-                        <div class="p-5" data-connection-commands>
-                            <h3 class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Commands</h3>
-                            <div class="mt-3 space-y-3">
-                                @foreach ($connectionCommands as $label => $command)
-                                    <div>
-                                        <span class="mb-1 block text-sm font-medium text-fg-muted">{{ $label }}</span>
-                                        <div
-                                            class="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm leading-6 text-fg-muted">
-                                            <code class="min-w-0 flex-1 break-all">{{ $command }}</code>
-                                            <button type="button" data-copy-command="{{ $command }}"
-                                                class="shrink-0 rounded p-1 text-fg-muted hover:bg-subtle hover:text-fg"
-                                                aria-label="Copy {{ strtolower($label) }} command">
-                                                <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
-                                            </button>
-                                        </div>
-                                    </div>
-                                @endforeach
-                                @if ($canUseCli)
-                                    <div
-                                        class="flex items-start gap-2 rounded-lg border border-dashed border-line-control bg-surface px-3 py-2.5 text-sm text-fg-muted">
-                                        <iconify-icon icon="lucide:terminal" class="mt-0.5 shrink-0 text-base text-fg-subtle"></iconify-icon>
-                                        <span>Needs the Lifna CLI: <code class="font-mono text-xs text-fg-muted">brew install lifnaio/tap/lifna</code>, then
-                                            <code class="font-mono text-xs text-fg-muted">lifna login</code>. <a
-                                                href="https://github.com/Lifnaio/lifna-cli#install" target="_blank" rel="noopener"
-                                                class="font-medium text-accent-fg hover:text-accent-fg">Other install options</a></span>
-                                    </div>
-                                @endif
-                            </div>
-                        </div>
-                        <div class="p-5">
-                            <h3 class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Runtime</h3>
-                            <dl class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                @foreach ($runtimeDetails as $label => $value)
-                                    <div class="rounded-lg border border-line bg-surface px-3 py-2">
-                                        <dt class="text-xs text-fg-muted">{{ $label }}</dt>
-                                        <dd class="mt-0.5 text-sm font-medium text-fg">{{ $value }}</dd>
-                                    </div>
-                                @endforeach
-                            </dl>
-                        </div>
-                    </div>
-                </section>
-
-                <section id="sync-data" class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-                    <div class="mb-5">
-                        <h2 class="text-xl font-semibold tracking-tight text-fg">Clone data</h2>
-                        <p class="mt-1 text-sm text-fg-muted">Pull code, database, or files from another environment into this one.</p>
-                    </div>
-                    @if (filled($syncWarning))
-                        <div class="mb-4 rounded-2xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-fg">
-                            <div class="flex items-start gap-2">
-                                <iconify-icon icon="lucide:alert-triangle" class="mt-0.5 flex-shrink-0 text-lg text-warning-fg"></iconify-icon>
-                                <div class="flex-1">{{ $syncWarning }}</div>
-                            </div>
-                            <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" class="mt-3">
-                                @csrf
-                                <input type="hidden" name="source" value="{{ $syncSource }}">
-                                <input type="hidden" name="mode" value="{{ $syncMode }}">
-                                <input type="hidden" name="confirmed" value="1">
-                                <x-button variant="warning" size="sm">I understand — proceed with sync</x-button>
-                            </form>
-                        </div>
-                    @endif
-                    <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}"
-                        class="{{ filled($syncWarning) ? 'hidden' : 'space-y-4' }}">
-                        @csrf
-                        <div class="grid gap-4 sm:grid-cols-2">
-                            <label class="block">
-                                <span class="text-sm font-semibold text-fg-muted">Source environment</span>
-                                <select name="source"
-                                    class="mt-1 w-full rounded-xl border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent">
-                                    {!! $syncSourceOptions !!}
-                                </select>
-                            </label>
-                            <label class="block">
-                                <span class="text-sm font-semibold text-fg-muted">Sync type</span>
-                                <select name="mode"
-                                    class="mt-1 w-full rounded-xl border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent">
-                                    <option value="full">Code, database &amp; files</option>
-                                    <option value="data">Database &amp; files only</option>
-                                    <option value="code">Code (composer) only</option>
-                                </select>
-                            </label>
-                        </div>
-                        <div class="rounded-2xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning-fg">
-                            @if ($env->isProduction())
-                                Cloning data into production can overwrite live code, database, or files. Review the source before continuing.
-                            @else
-                                Syncing data from production may copy personal data to this environment.
-                            @endif
-                        </div>
-                        <div class="flex justify-end">
-                            <button type="submit" class="{{ $quickPrimary }}" @disabled($hasActiveAction)>
-                                <iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>
-                                {{ $hasActiveAction ? 'Working…' : 'Clone environment data' }}
-                            </button>
-                        </div>
-                    </form>
-                </section>
-            </div>
-
-            <aside class="space-y-5">
-                <section class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
-                            <h2 class="text-xl font-bold tracking-tight text-fg">Environment health</h2>
-                            <p class="mt-1 text-sm text-fg-muted">{{ ucfirst($env->type) }} · {{ $env->branch }}</p>
-                        </div>
-                        <x-badge :tone="$statusTone" :pulse="$isWorking">{{ ucfirst($env->status) }}</x-badge>
-                    </div>
-
-                    <dl class="mt-5 grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
-                        <div>
-                            <dt class="text-fg-muted">PHP</dt>
-                            <dd class="mt-1 font-semibold text-fg">{{ $env->php_version ?: $site->php_version }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-fg-muted">Database</dt>
-                            <dd class="mt-1 font-semibold text-fg">MariaDB</dd>
-                        </div>
-                        <div>
-                            <dt class="text-fg-muted">Last deploy</dt>
-                            <dd class="mt-1 font-semibold text-fg">{{ $env->last_deploy_at ? $env->last_deploy_at->diffForHumans() : 'None yet' }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-fg-muted">Last backup</dt>
-                            <dd class="mt-1 font-semibold text-fg">{{ $lastBackup ? $lastBackup->created_at->diffForHumans() : 'None yet' }}</dd>
-                        </div>
-                    </dl>
-
-                    <ul class="mt-5 space-y-3 border-t border-line pt-5 text-sm">
-                        <li class="flex items-start gap-3">
-                            <x-status-dot tone="{{ $backupTone }}" />
-                            <span class="text-fg-muted">{{ $backupMessage }}</span>
-                        </li>
-                        <li class="flex items-start gap-3">
-                            <x-status-dot tone="{{ $failedDeployTone }}" />
-                            <span class="text-fg-muted">{{ $failedDeployMessage }}</span>
-                        </li>
-                        <li class="flex items-start gap-3">
-                            <x-status-dot tone="{{ $securityUpdatesTone }}" />
-                            <span class="text-fg-muted">{{ $securityUpdatesMessage }}</span>
-                        </li>
-                    </ul>
-
-                    @if ($showHealthMessage)
-                        <div class="mt-4 rounded-2xl bg-subtle px-4 py-3 text-sm text-fg-muted">
-                            <p class="font-semibold text-fg-muted">Last health check</p>
-                            <p class="mt-1">{{ $healthMessage }}</p>
-                        </div>
-                    @endif
-                    @if ($showCurrentError)
-                        <div class="mt-4 rounded-2xl border border-danger-line bg-danger-soft px-4 py-3">
-                            <p class="text-sm font-semibold text-danger-fg">Current issue</p>
-                            <p class="mt-1 line-clamp-3 text-sm text-fg-muted">{{ $currentErrorMessage }}</p>
-                            @if ($showLastErrorLink)
-                                <a href="{{ $lastErrorUrl }}" class="mt-2 inline-block text-sm font-semibold text-accent-fg hover:text-accent-fg">
-                                    <span>View error log</span>
-                                </a>
-                            @endif
-                        </div>
-                    @endif
-                </section>
-
-                @if ($performance !== null)
-                    <section class="rounded-xl border border-line bg-surface p-5 shadow-sm" data-performance-summary>
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <h2 class="text-xl font-bold tracking-tight text-fg">Performance</h2>
-                                <p class="mt-1 text-sm text-fg-muted">Last 24 hours</p>
-                            </div>
-                            <a href="{{ route('environments.performance', [$site->slug, $env->slug]) }}"
-                                class="text-sm font-semibold text-accent-fg hover:text-accent-fg">Details</a>
-                        </div>
-                        @if ($performance['requests'] > 0)
-                            <dl class="mt-4 grid grid-cols-3 gap-3 text-sm">
-                                <div>
-                                    <dt class="text-fg-muted">Median</dt>
-                                    <dd class="mt-1 font-semibold tabular-nums text-fg">
-                                        {{ \App\Services\PerformanceService::formatDuration($performance['p50_ms']) }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-fg-muted">p95</dt>
-                                    <dd class="mt-1 font-semibold tabular-nums text-fg">
-                                        {{ \App\Services\PerformanceService::formatDuration($performance['p95_ms']) }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-fg-muted">Requests</dt>
-                                    <dd class="mt-1 font-semibold tabular-nums text-fg">{{ number_format($performance['requests']) }}</dd>
-                                </div>
-                            </dl>
-                            <div class="mt-4">
-                                @include('environments.partials.performance-bars', ['series' => $performance['series'], 'height' => 'h-14'])
-                            </div>
-                            @if (($performance['slowest'][0] ?? null) !== null)
-                                <p class="mt-3 truncate text-xs text-fg-muted">Slowest page: <span
-                                        class="font-mono text-fg-muted">{{ $performance['slowest'][0]['path'] }}</span>
-                                    ({{ \App\Services\PerformanceService::formatDuration($performance['slowest'][0]['avg_ms']) }} avg)</p>
-                            @endif
-                        @else
-                            <p class="mt-4 text-sm text-fg-muted">No requests recorded yet. Timings appear about a minute after the site serves pages.</p>
-                        @endif
-                    </section>
+    <x-page-header :title="$env->label()" :subtitle="$envKind" :breadcrumbs="[
+        ['label' => 'Sites', 'url' => route('sites.index')],
+        ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+        ['label' => 'Environments', 'url' => route('sites.environments', $site->slug)],
+        ['label' => $env->label()],
+    ]">
+        <x-slot:actions>
+            @if ($env->server_path)
+                <x-lifna::button variant="secondary" icon="lucide:external-link" :href="route('environments.open', [$site->slug, $env->slug])" target="_blank" rel="noopener">Visit</x-lifna::button>
+            @endif
+            <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
+                @csrf
+                <x-lifna::button type="submit" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'"
+                    :disabled="$hasActiveAction">{{ $primaryActionLabel === 'Deploy' ? 'Deploy ' . $env->branch : $primaryActionLabel }}</x-lifna::button>
+            </form>
+            <x-lifna::dropdown id="env-more" icon="lucide:ellipsis" :ariaLabel="'More actions for ' . $env->label()" align="right" variant="secondary">
+                @if ($env->server_path)
+                    <x-lifna::dropdown-item icon="lucide:log-in" data-submit-form="admin-login-{{ $env->slug }}">Admin login</x-lifna::dropdown-item>
                 @endif
+                @if ($shellTokens->isConfigured())
+                    <x-lifna::dropdown-item icon="lucide:terminal" data-shell-open
+                        data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}" data-env-name="{{ $env->label() }}"
+                        data-is-prod="{{ $env->isProduction() ? '1' : '0' }}">Open console</x-lifna::dropdown-item>
+                @endif
+                <x-lifna::dropdown-item icon="lucide:copy" href="#copy-data">Copy data from…</x-lifna::dropdown-item>
+                <x-lifna::dropdown-item icon="lucide:clock" data-submit-form="run-cron-{{ $env->slug }}">Run cron now</x-lifna::dropdown-item>
+                <x-lifna::dropdown-item icon="lucide:eraser" data-submit-form="clear-cache-{{ $env->slug }}">Clear caches</x-lifna::dropdown-item>
+            </x-lifna::dropdown>
+        </x-slot:actions>
+    </x-page-header>
 
-                <section class="rounded-xl border border-line bg-surface p-5 shadow-sm">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
-                            <h2 class="text-xl font-bold tracking-tight text-fg">Tools</h2>
-                            <p class="mt-1 text-sm text-fg-muted">Runtime utilities for this environment.</p>
-                        </div>
-                        @if ($envCount > 0)
-                            <x-badge tone="purple">{{ $envCount }} {{ Str::plural('variable', $envCount) }}</x-badge>
-                        @endif
-                    </div>
-                    <div class="mt-4 grid grid-cols-2 gap-2">
-                        <button form="run-cron-{{ $env->slug }}" type="submit" class="{{ $quickButton }}" @disabled($hasActiveAction)>
-                            <span>Run cron</span>
-                        </button>
-                        <a href="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}" class="{{ $quickButton }}">
-                            Variables
-                        </a>
-                        @inject('shellTokens', 'App\Services\ShellTokenService')
-                        <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
-                            data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $quickButton }}"
-                            @disabled(!$shellTokens->isConfigured())
-                            @if (!$shellTokens->isConfigured()) title="The console isn't available on this Lifna install yet." @endif>
-                            Console
-                        </button>
-                        <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-title="Logs — {{ $env->name }}" data-tools-logs class="{{ $quickButton }}">
-                            Logs
-                        </a>
-                        <button form="admin-login-{{ $env->slug }}" type="submit" class="{{ $quickButton }} col-span-2" @disabled($hasActiveAction || !$env->server_path)>
-                            Admin login
-                        </button>
-                    </div>
-                </section>
-            </aside>
+    <form method="GET" action="{{ route('sites.environments', $site->slug) }}"
+        class="mb-5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-3" data-environment-picker>
+        <div class="w-full sm:w-64">
+            <x-lifna::label for="environment-switch">Environment</x-lifna::label>
+            <x-lifna::select id="environment-switch" name="env" data-auto-submit>
+                @foreach ($environments as $other)
+                    <option value="{{ $other->slug }}" @selected($other->id === $env->id)>
+                        {{ ($pickerLabels[$other->type] ?? ucfirst($other->type)) . ($other->isProduction() ? '' : ': ' . $other->name) }}</option>
+                @endforeach
+            </x-lifna::select>
         </div>
+        <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
+        <p class="flex min-h-9 flex-1 flex-wrap items-center gap-2 text-fg-muted">
+            @if ($env->isProduction())
+                <x-lifna::badge tone="warning" icon="lucide:globe">Live site</x-lifna::badge>
+            @elseif ($env->type === 'preview')
+                <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge>
+            @else
+                <x-lifna::badge icon="lucide:flask-conical">Test</x-lifna::badge>
+            @endif
+            <span class="break-all font-mono text-xs">{{ parse_url((string) $env->url, PHP_URL_HOST) ?: $env->url }}</span>
+        </p>
+    </form>
+    @include('components.partials.auto-submit')
+
+    <x-lifna::stats class="mb-6" :items="$envStats" />
+
+    @if ($showCurrentError)
+        <x-lifna::alert tone="danger" title="Something needs fixing" :live="false" class="mb-6">
+            {{ $currentErrorMessage }}
+            @if ($showLastErrorLink)
+                <x-slot:actions><x-lifna::button size="sm" variant="secondary" :href="$lastErrorUrl">View the log</x-lifna::button></x-slot:actions>
+            @endif
+        </x-lifna::alert>
+    @endif
+
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div class="min-w-0 space-y-8">
+            <div data-live-action-slot @class(['hidden' => !$hasActiveAction])>
+                @if ($hasActiveAction)
+                    <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
+                @endif
+            </div>
+
+            @if ($hasPendingEnv && $pendingEnvChangeCount > 0)
+                <x-lifna::alert tone="warning" :title="$pendingEnvChangeCount . ' variable ' . Str::plural('change', $pendingEnvChangeCount) . ' waiting for the next release'" :live="false">
+                    {{ implode(', ', array_merge($envDiff['added'], $envDiff['changed'], $envDiff['removed'])) }}
+                    @if ($canEdit)
+                        <x-slot:actions><x-lifna::button size="sm" variant="secondary" :href="$settingsLink('variables')">Review in Variables and
+                                secrets</x-lifna::button></x-slot:actions>
+                    @endif
+                </x-lifna::alert>
+            @endif
+
+            <section aria-labelledby="activity-h">
+                <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+                    <h2 id="activity-h" class="text-sm font-semibold text-fg">Recent activity</h2>
+                    <x-lifna::link :href="route('actions.index', $site->slug)" class="text-sm">All activity</x-lifna::link>
+                </div>
+                <div data-deployment-queue data-poll-url="{{ route('deployments.queue-status', [$site->slug, $env->slug]) }}">
+                    @include('environments.partials.deployment-queue', [
+                        'queued' => $queued,
+                        'deployInProgress' => $hasActiveAction && $activeAction->type === 'deploy',
+                    ])
+                </div>
+                <div class="divide-y divide-line rounded-card border border-line bg-surface px-4">
+                    @forelse ($activity as $entry)
+                        @include('environments.partials.activity-row', ['action' => $entry['action'], 'runs' => $entry['runs']])
+                    @empty
+                        <x-lifna::empty-state icon="lucide:activity" title="No activity yet" description="Deploys, copies and cron runs show up here." />
+                    @endforelse
+                </div>
+            </section>
+
+            @if ($canEdit)
+                <section id="database" aria-labelledby="database-h" class="scroll-mt-24">
+                    <h2 id="database-h" class="text-sm font-semibold text-fg">Database console</h2>
+                    <p class="mb-3 text-xs text-fg-muted">Runs SQL against {{ $env->label() }}'s own database. Every query is recorded in the activity log.</p>
+                    <x-lifna::card>
+                        @include('environments.partials.db-console-content', compact('site', 'env'))
+                    </x-lifna::card>
+                </section>
+
+                <section id="copy-data" aria-labelledby="copy-h" class="scroll-mt-24">
+                    <h2 id="copy-h" class="text-sm font-semibold text-fg">Copy data</h2>
+                    <p class="mb-3 text-xs text-fg-muted">Copy code, the database or files from another environment into {{ $env->label() }}.</p>
+                    <x-lifna::card>
+                        @if (filled($syncWarning))
+                            <x-lifna::alert tone="warning" :live="false" class="mb-4">
+                                {{ $syncWarning }}
+                                <x-slot:actions>
+                                    <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}">
+                                        @csrf
+                                        <input type="hidden" name="source" value="{{ $syncSource }}">
+                                        <input type="hidden" name="mode" value="{{ $syncMode }}">
+                                        <input type="hidden" name="confirmed" value="1">
+                                        <x-lifna::button size="sm" variant="warning" type="submit">I understand, copy it</x-lifna::button>
+                                    </form>
+                                </x-slot:actions>
+                            </x-lifna::alert>
+                        @endif
+                        <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" @class(['hidden' => filled($syncWarning), 'space-y-4'])>
+                            @csrf
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div>
+                                    <x-lifna::label for="sync-source">Copy from</x-lifna::label>
+                                    <x-lifna::select id="sync-source" name="source">
+                                        @foreach ($environments->where('id', '!=', $env->id) as $other)
+                                            <option value="{{ $other->slug }}">{{ $other->label() }}</option>
+                                        @endforeach
+                                    </x-lifna::select>
+                                </div>
+                                <div>
+                                    <x-lifna::label for="sync-mode">What to copy</x-lifna::label>
+                                    <x-lifna::select id="sync-mode" name="mode">
+                                        <option value="full">Code, database and files</option>
+                                        <option value="data">Database and files only</option>
+                                        <option value="code">Code (Composer) only</option>
+                                    </x-lifna::select>
+                                </div>
+                            </div>
+                            <p class="text-xs text-fg-muted">
+                                @if ($env->isProduction())
+                                    Copying into Production can overwrite live code, the database or files. Check the source first.
+                                @else
+                                    Copying from Production may bring personal data into {{ $env->label() }}. Remove it afterwards under Environment settings.
+                                @endif
+                            </p>
+                            <div class="flex justify-end">
+                                <x-lifna::button type="submit" icon="lucide:copy"
+                                    :disabled="$hasActiveAction">{{ $hasActiveAction ? 'Working…' : 'Copy into ' . $env->label() }}</x-lifna::button>
+                            </div>
+                        </form>
+                    </x-lifna::card>
+                </section>
+            @endif
+
+            @include('environments.partials.show-settings')
+        </div>
+
+        @include('environments.partials.show-aside')
     </div>
 
     <script>
@@ -563,6 +372,7 @@
                     if (!response.ok) throw new Error(payload.message || 'Could not queue the deployment.');
 
                     actionSlot.innerHTML = payload.status_html;
+                    actionSlot.classList.remove('hidden');
                     const panel = actionSlot.querySelector('[data-live-action]');
                     showDeployInProgress();
                     panel?.scrollIntoView({

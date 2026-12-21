@@ -8,6 +8,7 @@ use App\Enums\TeamRole;
 use App\Models\Agency;
 use App\Models\BillingDeal;
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\ErrorIssue;
 use App\Models\PerformanceHour;
 use App\Models\PerformanceRoute;
@@ -158,8 +159,19 @@ class DemoSeeder
             'redis_enabled' => true, 'pilot_security_updates_enabled' => true, 'last_backup_at' => $this->now->copy()->subHours(9),
         ]);
         $main = $this->environment($kestrel, 'main', 'production', 'main');
-        $develop = $this->environment($kestrel, 'develop', 'development', 'develop', ['source_environment_id' => $main->id]);
-        $preview = $this->environment($kestrel, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy', ['source_environment_id' => $develop->id]);
+        $main->forceFill(['deploy_commands' => "drush updb -y\ndrush cim -y\ndrush deploy:hook -y\ndrush cr"])->save();
+        // Test builds its own way but deploys like Production; the preview follows Test for both, like a new preview does.
+        $develop = $this->environment($kestrel, 'develop', 'development', 'develop', [
+            'source_environment_id' => $main->id, 'inherit_deploy_commands' => true, 'build_commands' => 'composer install --no-interaction --prefer-dist',
+        ]);
+        $preview = $this->environment($kestrel, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy', [
+            'source_environment_id' => $develop->id, 'deploy_mode' => 'manual', 'inherit_build_commands' => true, 'inherit_deploy_commands' => true,
+        ]);
+        $kestrel->forceFill(['build_steps' => [
+            'production' => "# Theme assets\ncd web/themes/custom/kestrel\nnpm ci\nnpm run build",
+            'development' => "# Theme assets with source maps\ncd web/themes/custom/kestrel\nnpm ci\nnpm run build:dev",
+            'inherit' => ['preview'],
+        ]])->save();
         $this->deployment($kestrel, $main, $owner, 'success', 'Update opening hours block', 300);
         $this->deployment($kestrel, $main, $owner, 'success', 'Bump drupal/core to 11.2.4', 2900);
         $this->deployment($kestrel, $main, $developer, 'success', 'Add gift card product type', 9000);
@@ -171,8 +183,9 @@ class DemoSeeder
         $this->domains($kestrel, [['kestrelceramics.example', true, true], ['www.kestrelceramics.example', false, false]]);
         $this->backups($kestrel, $main, $owner);
         $this->usage($kestrel, 8210, 1.9);
-        $this->variables($kestrel, $main, $develop);
-        $this->workers($main);
+        $this->variables($kestrel, $main, $develop, $preview);
+        $this->workers($main, $develop);
+        $this->lifnaCron($kestrel, $main);
         $this->security($kestrel);
         $this->monitoring($main, true);
         $this->activity($kestrel, $main, $owner, $developer);
@@ -328,7 +341,7 @@ class DemoSeeder
         DB::table('usage_snapshots')->insert($rows);
     }
 
-    private function variables(Site $site, Environment $production, Environment $develop): void
+    private function variables(Site $site, Environment $production, Environment $develop, Environment $preview): void
     {
         $site->setEnvVarsAttribute(['SITE_NAME' => 'Kestrel Ceramics', 'STRIPE_PUBLISHABLE_KEY' => 'pk_test_demo_not_real', 'MAILCHIMP_API_KEY' => 'demo-not-a-real-key-us21']);
         $site->save();
@@ -336,12 +349,40 @@ class DemoSeeder
         // Production is released by hand, so these two edits wait for the next release, as the Settings design shows.
         $production->setPendingEnvVarsAttribute(['STRIPE_SECRET_KEY' => 'sk_test_demo_rotated', 'ANALYTICS_ID' => 'G-DEMO0001', 'DRUSH_OPTIONS_URI' => 'https://kestrelceramics.example']);
         $production->save();
-        $develop->setEnvVarsAttribute(['ANALYTICS_ID' => '', 'DRUPAL_DEBUG' => 'true']);
+        $develop->setEnvVarsAttribute(['ANALYTICS_ID' => '', 'DRUPAL_DEBUG' => 'true', 'MAIL_REROUTE_TO' => 'test-inbox@kestrelceramics.example']);
         $develop->save();
+        // Previews never get Production's secrets unless sharing is switched on, so this one sets its own test key.
+        $preview->setEnvVarsAttribute(['STRIPE_SECRET_KEY' => 'sk_test_demo_preview', 'CHECKOUT_COPY_V2' => 'on']);
+        $preview->save();
     }
 
-    private function workers(Environment $environment): void
+    /** Lifna's own Drupal cron runs on Production every 15 minutes; these rows are what the jobs list reads its last run from. */
+    private function lifnaCron(Site $site, Environment $production): void
     {
+        foreach ([12, 27, 42] as $minutesAgo) {
+            $at = $this->now->copy()->subMinutes($minutesAgo);
+            DB::table('actions')->insert([
+                'site_id' => $site->id, 'environment_id' => $production->id, 'user_id' => null, 'type' => 'cron', 'status' => 'success',
+                'progress' => 100, 'message' => 'Cron ran for ' . $site->slug . '/' . $production->slug . '.', 'log' => 'Demo: simulated run.',
+                'started_at' => $at, 'finished_at' => $at->copy()->addSeconds(6), 'duration_seconds' => 6, 'created_at' => $at, 'updated_at' => $at,
+            ]);
+        }
+    }
+
+    private function workers(Environment $environment, Environment $develop): void
+    {
+        $row = fn (Environment $env, array $values): array => $values + [
+            'environment_id' => $env->id, 'queues' => null, 'command' => null, 'schedule' => null, 'time_limit' => 60, 'sleep' => 3, 'processes' => 1,
+            'enabled' => true, 'last_run_at' => null, 'last_run_ok' => null, 'last_run_output' => null, 'created_at' => $this->now, 'updated_at' => $this->now,
+        ];
+        DB::table('environment_workers')->insert([
+            $row($environment, ['name' => 'Drupal queues', 'type' => 'custom', 'command' => EnvironmentWorker::DRUPAL_QUEUES_COMMAND, 'processes' => 2]),
+            $row($develop, ['name' => 'Drupal cron', 'type' => 'schedule', 'command' => 'drush cron', 'schedule' => '*/30 * * * *',
+                'last_run_at' => $this->now->copy()->subMinutes(18), 'last_run_ok' => true, 'last_run_output' => 'Demo: simulated run. Cron run completed.']),
+            $row($develop, ['name' => 'Search index', 'type' => 'schedule', 'command' => 'drush search-api:index', 'schedule' => '0 */6 * * *',
+                'last_run_at' => $this->now->copy()->subHours(2), 'last_run_ok' => false, 'last_run_output' => "Demo: simulated run.\n[error] Search server is not reachable."]),
+            $row($develop, ['name' => 'Image derivatives', 'type' => 'custom', 'command' => 'drush kestrel:warm-image-styles', 'enabled' => false]),
+        ]);
         DB::table('environment_workers')->insert([
             [
                 'environment_id' => $environment->id, 'name' => 'Order emails', 'type' => 'queue', 'queues' => json_encode(['default']), 'command' => null, 'schedule' => null,

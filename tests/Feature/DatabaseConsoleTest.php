@@ -38,6 +38,10 @@ test('console show page is gated on update permission', function (): void {
 
     $this->actingAs($owner)
         ->get(route('environments.db-console', [$site->slug, $env->slug]))
+        ->assertRedirect(route('environments.show', [$site->slug, $env->slug]) . '#database');
+
+    $this->actingAs($owner)
+        ->get(route('environments.db-console', [$site->slug, $env->slug, 'modal' => 1]))
         ->assertOk();
 
     $this->actingAs(User::factory()->create())

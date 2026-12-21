@@ -1,5 +1,7 @@
 const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
+export const MASK = '••••••••';
+
 const LINE = /^(\s*)(export\s+)?([A-Za-z_][A-Za-z0-9_]*)(\s*=)(.*)$/;
 
 export function parseKey(line) {
@@ -9,53 +11,64 @@ export function parseKey(line) {
 
 export function highlightLine(line) {
     if (line.trimStart().startsWith('#')) {
-        return `<span class="italic text-fg-muted">${escapeHtml(line)}</span>`;
+        return `<span class="italic text-slate-400">${escapeHtml(line)}</span>`;
     }
     const match = line.match(LINE);
     if (!match) {
         return escapeHtml(line);
     }
     const [, indent, exported, key, equals, value] = match;
+    const masked = value.trim() === MASK;
     const quoted = /^\s*["']/.test(value);
+    const tone = masked ? 'text-slate-400' : (quoted ? 'text-sky-300' : 'text-emerald-300');
 
     return escapeHtml(indent)
         + (exported ? `<span class="text-pink-400">${escapeHtml(exported)}</span>` : '')
         + `<span class="text-amber-300">${escapeHtml(key)}</span>`
-        + `<span class="text-fg-muted">${escapeHtml(equals)}</span>`
-        + `<span class="${quoted ? 'text-sky-300' : 'text-emerald-300'}">${escapeHtml(value)}</span>`;
+        + `<span class="text-slate-400">${escapeHtml(equals)}</span>`
+        + `<span class="${tone}">${escapeHtml(value)}</span>`;
+}
+
+/** Swap each masked value for the real one, leaving every line the person has already changed alone. */
+export function revealText(text, values) {
+    return text.split('\n').map(line => {
+        const match = line.match(LINE);
+        if (!match || match[5].trim() !== MASK || !(match[3] in values)) return line;
+        return `${match[1]}${match[2] ?? ''}${match[3]}${match[4]}${quoteIfNeeded(values[match[3]])}`;
+    }).join('\n');
+}
+
+function quoteIfNeeded(value) {
+    return /^[A-Za-z0-9_./:@%+,-]*$/.test(value) ? value : `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
 }
 
 const listNames = names => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`);
 
-function flagsFor(key, inheritedFrom, overriddenIn) {
-    const flags = [];
-    if (key && inheritedFrom[key]) {
-        flags.push(`<span class="rounded-full bg-accent-solid/20 px-2 font-sans text-[11px] leading-5 text-purple-200" data-env-flag="override">overrides ${escapeHtml(inheritedFrom[key])}</span>`);
-    }
-    if (key && overriddenIn[key]) {
-        flags.push(`<span class="rounded-full bg-slate-700/80 px-2 font-sans text-[11px] leading-5 text-slate-300" data-env-flag="overridden">overridden in ${escapeHtml(listNames(overriddenIn[key]))}</span>`);
-    }
-
-    return flags;
+function noteFor(key, inheritedFrom, overriddenIn) {
+    if (key && inheritedFrom[key]) return `overrides ${inheritedFrom[key] === 'project' ? 'site-wide' : inheritedFrom[key]}`;
+    if (key && overriddenIn[key]) return `overridden in ${listNames(overriddenIn[key])}`;
+    return null;
 }
 
 export function setUpEnvEditor(form) {
     const textarea = form.querySelector('[data-env-text]');
     const rows = form.querySelector('[data-env-rows]');
-    const replace = form.querySelector('[data-env-replace]');
-    const locked = form.querySelector('[data-env-locked]');
     const errorsBox = form.querySelector('[data-env-errors]');
-    const bar = form.querySelector('[data-env-unsaved]');
-    const barText = form.querySelector('[data-env-unsaved-text]');
-    const barIcon = form.querySelector('[data-env-unsaved-icon]');
+    const status = form.querySelector('[data-env-status]');
+    const reviewButton = form.querySelector('[data-env-review]');
+    const panel = form.querySelector('[data-env-review-panel]');
+    const list = form.querySelector('[data-env-review-list]');
+    const confirmRow = form.querySelector('[data-env-confirm-row]');
+    const confirm = form.querySelector('[data-env-confirm]');
+    const confirmText = form.querySelector('[data-env-confirm-text]');
     const save = form.querySelector('[data-env-save]');
-    const hint = form.querySelector('[data-env-hint-text]');
-    const sharing = form.querySelector('[data-env-sharing-toggle]');
+    const toggles = Array.from(document.querySelectorAll(`[data-env-sharing-toggle][form="${form.id}"]`));
     const toast = document.getElementById('env-var-toast');
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
     const inheritedFrom = JSON.parse(form.dataset.inheritedFrom || '{}');
     const overriddenIn = JSON.parse(form.dataset.overriddenIn || '{}');
-    const sharingInitial = sharing?.checked;
+    const scopeName = form.dataset.scopeName || 'this environment';
+    const togglesInitial = toggles.map(t => t.checked);
 
     let initial = textarea.value;
     let errorLines = new Map();
@@ -63,65 +76,44 @@ export function setUpEnvEditor(form) {
     let previewTimer = null;
     let previewSeq = 0;
     let submitting = false;
+    let revealed = false;
 
     const flash = message => {
         if (!toast) return;
         toast.textContent = message;
         toast.classList.remove('hidden');
-        setTimeout(() => toast.classList.add('hidden'), 2500);
+        setTimeout(() => toast.classList.add('hidden'), 3000);
     };
 
     const render = () => {
         const lines = textarea.value.split('\n');
-        // Flags sit in a reserved right-hand column so they never cover a value; textarea and rows must wrap identically.
-        const reserve = lines.some((line, i) => errorLines.has(i + 1) || flagsFor(parseKey(line), inheritedFrom, overriddenIn).length > 0);
-        textarea.classList.toggle('sm:pr-44', reserve);
         const caretLine = document.activeElement === textarea ? textarea.value.slice(0, textarea.selectionStart).split('\n').length - 1 : -1;
-        rows.innerHTML = lines
-            .map((line, i) => {
-                const active = i === caretLine;
-                const error = errorLines.get(i + 1);
-                const flags = flagsFor(parseKey(line), inheritedFrom, overriddenIn);
-                if (error) {
-                    flags.unshift(`<span class="rounded-full bg-danger-solid/20 px-2 font-sans text-[11px] leading-5 text-red-200">${escapeHtml(error)}</span>`);
-                }
-                const gutter = error ? 'text-red-300 bg-danger-solid/20' : (active ? 'text-slate-200' : 'text-fg-muted');
-                const marker = flags.length && !error && inheritedFrom[parseKey(line)] ? 'shadow-[inset_2px_0_0_theme(colors.purple.400)]' : '';
-
-                return `<div class="relative flex ${active ? 'bg-surface/5' : ''}" data-env-line="${i + 1}">`
-                    + `<span class="w-12 shrink-0 select-none pr-4 text-right ${gutter} ${marker}">${i + 1}</span>`
-                    + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-all px-4 ${reserve ? 'sm:pr-44' : ''}">${highlightLine(line) || '&#8203;'}</span>`
-                    + (flags.length ? `<span class="pointer-events-none absolute right-3 top-0 hidden flex-wrap justify-end gap-1.5 sm:flex sm:max-w-44">${flags.join('')}</span>` : '')
-                    + '</div>';
-            })
-            .join('');
+        const reserve = lines.some((line, i) => errorLines.has(i + 1) || noteFor(parseKey(line), inheritedFrom, overriddenIn));
+        textarea.classList.toggle('sm:pr-48', reserve);
+        rows.innerHTML = lines.map((line, i) => {
+            const error = errorLines.get(i + 1);
+            const note = error ?? noteFor(parseKey(line), inheritedFrom, overriddenIn);
+            const gutter = error ? 'text-red-300 bg-danger-solid/20' : (i === caretLine ? 'text-slate-200' : 'text-slate-400');
+            return `<div class="relative flex ${i === caretLine ? 'bg-white/5' : ''}" data-env-line="${i + 1}">`
+                + `<span class="w-12 shrink-0 select-none pr-4 text-right ${gutter}">${i + 1}</span>`
+                + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-all px-4 ${reserve ? 'sm:pr-48' : ''}">${highlightLine(line) || '&#8203;'}</span>`
+                + (note ? `<span class="pointer-events-none absolute right-3 top-0 hidden max-w-44 truncate font-sans text-xs leading-6 sm:block ${error ? 'text-red-300' : 'text-amber-300'}"># ${escapeHtml(note)}</span>` : '')
+                + '</div>';
+        }).join('');
     };
 
-    const sharingDirty = () => sharing !== null && sharing.checked !== sharingInitial;
     const textDirty = () => textarea.value !== initial;
+    const togglesDirty = () => toggles.some((t, i) => t.checked !== togglesInitial[i]);
+    const changeCount = () => (plan && textDirty() ? plan.added.length + plan.changed.length + plan.removed.length : 0);
 
-    const updateBar = () => {
-        const dirty = textDirty() || sharingDirty();
-        bar.classList.toggle('hidden', !dirty);
-        bar.classList.toggle('flex', dirty);
-        if (!dirty) return;
-
+    const updateState = () => {
+        const dirty = (textDirty() && changeCount() > 0) || togglesDirty();
         const hasErrors = errorLines.size > 0;
-        const parts = [];
-        if (plan && textDirty()) {
-            ['added', 'changed', 'removed'].forEach(bucket => {
-                if (plan[bucket].length) parts.push(`${plan[bucket].length} ${bucket}`);
-            });
-        }
-        if (sharingDirty()) parts.push(sharing.checked ? 'sharing on' : 'sharing off');
-
-        barText.textContent = hasErrors
-            ? `Fix ${errorLines.size === 1 ? '1 line' : `${errorLines.size} lines`} before saving`
-            : (parts.length ? parts.join(', ') : 'Unsaved changes');
-        barIcon.setAttribute('icon', hasErrors ? 'lucide:circle-x' : 'lucide:circle-alert');
-        barIcon.classList.toggle('text-danger', hasErrors);
-        barIcon.classList.toggle('text-warning', !hasErrors);
-        save.disabled = hasErrors;
+        reviewButton.disabled = !dirty || hasErrors;
+        status.textContent = hasErrors
+            ? `Fix ${errorLines.size === 1 ? '1 line' : `${errorLines.size} lines`} first`
+            : (dirty ? `${changeCount() + (togglesDirty() ? 1 : 0)} unsaved ${changeCount() + (togglesDirty() ? 1 : 0) === 1 ? 'change' : 'changes'}` : '');
+        if (!dirty || hasErrors) hideReview();
     };
 
     const renderErrors = () => {
@@ -131,8 +123,7 @@ export function setUpEnvEditor(form) {
             return;
         }
         errorsBox.innerHTML = '<ul class="space-y-0.5">' + plan.errors
-            .map(e => `<li><span class="font-mono text-xs">Line ${e.line}</span> ${escapeHtml(e.message)}</li>`)
-            .join('') + '</ul>';
+            .map(e => `<li><span class="font-mono text-xs">Line ${e.line}</span> ${escapeHtml(e.message)}</li>`).join('') + '</ul>';
         errorsBox.classList.remove('hidden');
     };
 
@@ -143,14 +134,14 @@ export function setUpEnvEditor(form) {
             errorLines = new Map();
             render();
             renderErrors();
-            updateBar();
+            updateState();
             return;
         }
         try {
             const resp = await fetch(form.dataset.previewUrl, {
                 method: 'POST',
                 headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
-                body: JSON.stringify({ env_text: textarea.value, replace: replace.value === '1' }),
+                body: JSON.stringify({ env_text: textarea.value, replace: true }),
             });
             if (!resp.ok) throw new Error(`check failed (${resp.status})`);
             const result = await resp.json();
@@ -159,7 +150,7 @@ export function setUpEnvEditor(form) {
             errorLines = new Map(result.errors.map(e => [e.line, e.message]));
             render();
             renderErrors();
-            updateBar();
+            updateState();
         } catch (e) {
             if (seq === previewSeq) flash(`Could not check the variables: ${e.message}`);
         }
@@ -167,52 +158,92 @@ export function setUpEnvEditor(form) {
 
     const onChange = () => {
         render();
-        updateBar();
         clearTimeout(previewTimer);
-        previewTimer = setTimeout(runPreview, 300);
+        previewTimer = setTimeout(runPreview, 250);
+        reviewButton.disabled = true;
     };
 
-    const unlock = (text, replaceAll) => {
-        textarea.value = text;
-        initial = text;
-        replace.value = replaceAll ? '1' : '0';
-        locked?.remove();
-        if (hint) {
-            hint.textContent = replaceAll ? 'Deleting a line removes that variable.' : 'New lines are added to what is already set.';
+    function hideReview() {
+        panel.classList.add('hidden');
+    }
+
+    const showReview = () => {
+        const tones = {
+            added: ['bg-success-soft text-success-fg border-success-line', 'Add'],
+            changed: ['bg-info-soft text-info-fg border-info-line', 'Change'],
+            removed: ['bg-danger-soft text-danger-fg border-danger-line', 'Remove'],
+        };
+        const items = [];
+        if (plan && textDirty()) {
+            ['added', 'changed', 'removed'].forEach(bucket => plan[bucket].forEach(item => {
+                const [tone, label] = tones[bucket];
+                items.push(`<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${bucket === 'removed' ? 'bg-danger-soft/40' : ''}" data-env-review-item="${bucket}">`
+                    + `<span class="min-w-0"><span class="block break-all font-mono text-xs text-fg">${escapeHtml(item.key)}</span>`
+                    + (item.note ? `<span class="block text-xs text-fg-muted">${escapeHtml(item.note)}</span>` : '') + '</span>'
+                    + `<span class="inline-flex h-5 items-center rounded-full border px-2 text-xs font-medium ${tone}">${label}</span></li>`);
+            }));
         }
-        render();
-        updateBar();
+        toggles.forEach((t, i) => {
+            if (t.checked !== togglesInitial[i]) {
+                const label = t.closest('label')?.querySelector('.text-sm')?.textContent.trim() ?? 'Sharing';
+                items.push(`<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"><span class="text-xs text-fg">${escapeHtml(label)}</span>`
+                    + `<span class="inline-flex h-5 items-center rounded-full border px-2 text-xs font-medium bg-subtle text-fg-muted border-line">${t.checked ? 'Turn on' : 'Turn off'}</span></li>`);
+            }
+        });
+        list.innerHTML = items.join('');
+        const removed = plan && textDirty() ? plan.removed.map(item => item.key) : [];
+        confirmRow.classList.toggle('hidden', removed.length === 0);
+        confirmRow.classList.toggle('flex', removed.length > 0);
+        confirm.checked = false;
+        confirm.required = removed.length > 0;
+        confirmText.textContent = `Yes, remove ${listNames(removed)} from ${scopeName}`;
+        panel.classList.remove('hidden');
+        panel.focus();
+    };
+
+    const loadValues = async () => {
+        const resp = await fetch(form.dataset.exportUrl, { headers: { Accept: 'application/json' } });
+        if (!resp.ok) throw new Error(`failed (${resp.status})`);
+        return (await resp.json()).values ?? {};
     };
 
     textarea.addEventListener('input', onChange);
     ['keyup', 'click', 'focus', 'blur'].forEach(event => textarea.addEventListener(event, render));
-    textarea.addEventListener('keydown', event => {
-        if (event.key === 's' && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault();
-            if (!save.disabled) form.requestSubmit();
-        }
-    });
 
     form.querySelector('[data-env-reveal]')?.addEventListener('click', async event => {
         const button = event.currentTarget;
+        if (revealed) return;
         button.disabled = true;
         try {
-            const resp = await fetch(form.dataset.exportUrl, { headers: { Accept: 'application/json' } });
-            if (!resp.ok) throw new Error(`reveal failed (${resp.status})`);
-            unlock((await resp.json()).text, true);
-            textarea.focus();
+            const values = await loadValues();
+            const wasDirty = textDirty();
+            textarea.value = revealText(textarea.value, values);
+            initial = revealText(initial, values);
+            revealed = true;
+            button.classList.add('hidden');
+            if (wasDirty) onChange(); else render();
+            flash('Values revealed. They are hidden again when you leave the page.');
         } catch (e) {
             button.disabled = false;
-            flash(`Reveal failed: ${e.message}`);
+            flash(`Reveal ${e.message}`);
         }
     });
-    form.querySelector('[data-env-skip]')?.addEventListener('click', () => {
-        unlock('', false);
-        textarea.focus();
+
+    form.querySelector('[data-env-download]')?.addEventListener('click', async () => {
+        try {
+            const values = await loadValues();
+            const text = Object.entries(values).map(([key, value]) => `${key}=${quoteIfNeeded(value)}`).join('\n') + '\n';
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+            link.download = '.env';
+            link.click();
+            URL.revokeObjectURL(link.href);
+        } catch (e) {
+            flash(`Download ${e.message}`);
+        }
     });
 
-    form.querySelectorAll('[data-env-override]').forEach(button => button.addEventListener('click', () => {
-        if (form.contains(locked) && locked.isConnected) unlock('', false);
+    document.querySelectorAll('[data-env-override]').forEach(button => button.addEventListener('click', () => {
         const key = button.dataset.envOverride;
         const prefix = textarea.value === '' || textarea.value.endsWith('\n') ? '' : '\n';
         textarea.value += `${prefix}${key}=`;
@@ -221,34 +252,34 @@ export function setUpEnvEditor(form) {
         onChange();
     }));
 
-    sharing?.addEventListener('change', () => {
-        form.querySelector('[data-env-sharing-on]')?.classList.toggle('hidden', !sharing.checked);
-        form.querySelector('[data-env-sharing-off]')?.classList.toggle('hidden', sharing.checked);
-        updateBar();
+    toggles.forEach(t => t.addEventListener('change', updateState));
+    reviewButton.addEventListener('click', showReview);
+    form.querySelector('[data-env-back]')?.addEventListener('click', () => {
+        hideReview();
+        textarea.focus();
     });
-
     form.querySelector('[data-env-reset]')?.addEventListener('click', () => {
         textarea.value = initial;
-        if (sharing) {
-            sharing.checked = sharingInitial;
-            sharing.dispatchEvent(new Event('change'));
-        }
+        toggles.forEach((t, i) => { t.checked = togglesInitial[i]; });
         onChange();
     });
 
     form.addEventListener('submit', event => {
-        if (save.disabled) {
+        if (confirm.required && !confirm.checked) {
             event.preventDefault();
+            confirm.focus();
+            flash('Tick the box to confirm the removals.');
             return;
         }
         submitting = true;
+        save.disabled = true;
     });
     window.addEventListener('beforeunload', event => {
-        if (!submitting && (textDirty() || sharingDirty())) event.preventDefault();
+        if (!submitting && (textDirty() || togglesDirty())) event.preventDefault();
     });
 
     render();
-    updateBar();
+    updateState();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

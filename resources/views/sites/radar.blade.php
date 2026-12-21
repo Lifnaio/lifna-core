@@ -60,17 +60,10 @@
             <x-lifna::alert tone="danger" title="Health check failing" :live="false" class="mb-6">{{ $env->health_message }}</x-lifna::alert>
         @endif
 
-        <x-lifna::tabs label="Monitoring views" class="mb-5">
-            @if ($trackErrors)
-                <x-lifna::tab :href="route('sites.radar', array_filter([$site->slug, 'env' => $env->slug]))" :active="$view === 'errors'" :count="$openIssues ?: null" :countLabel="$openIssues . ' open ' . Str::plural('error', $openIssues)">Errors</x-lifna::tab>
-            @endif
-            @if ($performance !== null)
-                <x-lifna::tab :href="route('sites.radar', [$site->slug, 'env' => $env->slug, 'view' => 'performance', 'hours' => $hours])" :active="$view === 'performance' || !$trackErrors">Performance</x-lifna::tab>
-            @endif
-            @if ($canUpdate)
-                <x-lifna::tab :href="route('environments.drupal-logs', [$site->slug, $env->slug])">Logs</x-lifna::tab>
-            @endif
-        </x-lifna::tabs>
+        @include('sites.partials.monitoring-tabs', [
+            'view' => $view === 'performance' || !$trackErrors ? 'performance' : $view,
+            'showPerformance' => $performance !== null,
+        ])
 
         @if ($view === 'errors' && $trackErrors)
             <section aria-labelledby="errors-h" data-radar-issues>
@@ -309,9 +302,6 @@
                 @foreach ([['Busiest pages', 'Requests', $busiest, 'requests', 'busiest'], ['Slowest pages', 'Average', array_slice($performance['slowest'], 0, 5), 'avg_ms', 'slowest']] as [$title, $column, $rows, $key, $marker])
                     @php($max = max(1, ...array_column($rows, $key) ?: [1]))
                     <x-lifna::card :title="$title" :level="2" data-radar-pages="{{ $marker }}">
-                        <x-slot:actions>
-                            <x-lifna::link :href="route('environments.performance', [$site->slug, $env->slug, 'hours' => $hours])">Details</x-lifna::link>
-                        </x-slot:actions>
                         @if ($rows === [])
                             <p class="text-fg-muted">Not enough requests yet.</p>
                         @else

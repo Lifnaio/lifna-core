@@ -84,7 +84,7 @@ test('project variables page sits under settings now that variables left the sid
     $settingsHref = preg_quote(route('sites.settings', $site->slug), '/');
 
     expect(preg_match_all('/href="' . $settingsHref . '"\s+data-nav-item\s+aria-current="page"/', (string) $html))->toBe(1)
-        ->and($html)->toContain('Project variables');
+        ->and($html)->toContain('Variables and secrets');
 });
 
 test('site navigation shows the security update count when updates are found', function (): void {

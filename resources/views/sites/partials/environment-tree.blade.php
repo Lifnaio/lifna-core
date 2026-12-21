@@ -91,9 +91,9 @@
                             @if ($canDeploy && $env->type !== 'update')
                                 <x-lifna::dropdown-item data-submits="deploy-{{ $env->slug }}" icon="lucide:rocket">Deploy</x-lifna::dropdown-item>
                             @endif
-                            <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#sync-data'" icon="lucide:copy">Copy data from…</x-lifna::dropdown-item>
+                            <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#copy-data'" icon="lucide:copy">Copy data from…</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug])" icon="lucide:layout-dashboard">Open environment</x-lifna::dropdown-item>
-                            <x-lifna::dropdown-item :href="route('environments.settings', [$site->slug, $env->slug])" icon="lucide:settings">Environment settings</x-lifna::dropdown-item>
+                            <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#settings'" icon="lucide:settings">Environment settings</x-lifna::dropdown-item>
                         </x-lifna::dropdown>
                         @if ($canDeploy && $env->type !== 'update')
                             <form id="deploy-{{ $env->slug }}" method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}"

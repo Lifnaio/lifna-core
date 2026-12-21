@@ -34,9 +34,10 @@ test('both scopes edit variables in one editor', function (): void {
         ->assertSee(route('sites.preview-bulk-env-vars', $site->slug), false)
         ->assertSee(route('sites.bulk-env-vars', $site->slug), false);
 
-    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'staging']))
         ->assertOk()
-        ->assertSee('Let other environments inherit these')
+        ->assertSee('Environments copied from staging use these')
+        ->assertSee('Previews use these too')
         ->assertSee(route('environments.bulk-env-vars', [$site->slug, 'staging']), false)
         ->assertDontSee('old-value');
 });
@@ -71,7 +72,7 @@ test('environment preview notes overrides and what a removal falls back to', fun
         'replace' => true,
     ])->assertOk();
 
-    expect($response->json('added.0'))->toMatchArray(['key' => 'MAIN_ONLY', 'note' => 'Overrides main'])
+    expect($response->json('added.0'))->toMatchArray(['key' => 'MAIN_ONLY', 'note' => 'Overrides Production'])
         ->and($response->json('removed.0'))->toMatchArray(['key' => 'SHARED_KEY', 'note' => 'Falls back to project'])
         ->and(array_column($response->json('unchanged'), 'key'))->toBe(['DEBUG']);
 });
@@ -105,9 +106,47 @@ test('replace mode removes project variables that are not pasted', function (): 
     $this->actingAs($user)->post(route('sites.bulk-env-vars', $site->slug), [
         'env_text' => 'ONLY_ONE=1',
         'replace' => '1',
+        'confirm_removals' => '1',
     ])->assertRedirect();
 
     expect($site->fresh()->getEnvVarsDecrypted())->toBe(['ONLY_ONE' => '1']);
+});
+
+test('removing variables needs an explicit confirmation', function (): void {
+    [$user, $site] = bulkEnvSite();
+
+    $this->actingAs($user)->post(route('sites.bulk-env-vars', $site->slug), [
+        'env_text' => 'ONLY_ONE=1',
+        'replace' => '1',
+    ])->assertSessionHasErrors('confirm_removals', null, 'bulk');
+
+    expect($site->fresh()->getEnvVarsDecrypted())->toBe(['SHARED_KEY' => 'project-value', 'API_URL' => 'https://api.example']);
+});
+
+test('a masked line keeps its saved value', function (): void {
+    [$user, $site] = bulkEnvSite();
+    $mask = App\Services\EnvVariableBulkEditor::MASK;
+
+    $this->actingAs($user)->post(route('sites.bulk-env-vars', $site->slug), [
+        'env_text' => "SHARED_KEY={$mask}\nAPI_URL=https://new.example",
+        'replace' => '1',
+    ])->assertSessionHasNoErrors('bulk');
+
+    expect($site->fresh()->getEnvVarsDecrypted())->toBe(['SHARED_KEY' => 'project-value', 'API_URL' => 'https://new.example']);
+});
+
+test('a masked line for a variable with no saved value asks for the value', function (): void {
+    [$user, $site] = bulkEnvSite();
+    $mask = App\Services\EnvVariableBulkEditor::MASK;
+
+    $this->actingAs($user)->post(route('sites.bulk-env-vars', $site->slug), [
+        'env_text' => "SHARED_KEY={$mask}\nAPI_URL={$mask}\nBRAND_NEW={$mask}",
+        'replace' => '1',
+    ])->assertSessionHasErrorsIn('bulk');
+
+    expect(session('errors')->getBag('bulk')->first())->toBe('Line 3: BRAND_NEW has no saved value yet, so type its value.');
+
+    expect($site->fresh()->getEnvVarsDecrypted())->toBe(['SHARED_KEY' => 'project-value', 'API_URL' => 'https://api.example']);
 });
 
 test('a paste with errors saves nothing and does not flash the pasted text', function (): void {
@@ -167,12 +206,15 @@ test('people who cannot update the site cannot bulk edit or preview', function (
 test('the editor shows current names behind a reveal button but no values', function (): void {
     [$user, $site] = bulkEnvSite();
 
-    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'staging']))
+    $mask = App\Services\EnvVariableBulkEditor::MASK;
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'staging']))
         ->assertOk()
-        ->assertSee('<div data-env-locked', false)
-        ->assertSee('Reveal and edit')
+        ->assertSee('data-env-reveal', false)
+        ->assertSee('Reveal values')
         ->assertSee(route('environments.export-env-vars', [$site->slug, 'staging']), false)
-        ->assertSee('STAGING_ONLY')
+        ->assertSee('STAGING_ONLY=' . $mask)
+        ->assertSee('DEBUG=' . $mask)
         ->assertDontSee('old-value');
 });
 
@@ -180,9 +222,9 @@ test('an environment with no variables of its own has nothing to reveal', functi
     [$user, $site] = bulkEnvSite();
     Environment::factory()->for($site)->create(['name' => 'empty', 'slug' => 'empty', 'deploy_mode' => 'auto']);
 
-    $this->actingAs($user)->get(route('environments.env-vars', [$site->slug, 'empty']))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'empty']))
         ->assertOk()
-        ->assertDontSee('<div data-env-locked', false)
+        ->assertDontSee('data-env-reveal', false)
         ->assertSee('name="replace" value="1"', false);
 });
 
@@ -191,11 +233,11 @@ test('reveal returns the scope as .env text', function (): void {
 
     $this->actingAs($user)->getJson(route('sites.export-env-vars', $site->slug))
         ->assertOk()
-        ->assertExactJson(['text' => "SHARED_KEY=project-value\nAPI_URL=https://api.example"]);
+        ->assertExactJson(['text' => "SHARED_KEY=project-value\nAPI_URL=https://api.example", 'values' => ['SHARED_KEY' => 'project-value', 'API_URL' => 'https://api.example']]);
 
     $this->actingAs($user)->getJson(route('environments.export-env-vars', [$site->slug, 'staging']))
         ->assertOk()
-        ->assertExactJson(['text' => "STAGING_ONLY=old-value\nDEBUG=true"]);
+        ->assertExactJson(['text' => "STAGING_ONLY=old-value\nDEBUG=true", 'values' => ['STAGING_ONLY' => 'old-value', 'DEBUG' => 'true']]);
 });
 
 test('reveal on a manual environment returns the staged values so edits stack', function (): void {
@@ -205,7 +247,7 @@ test('reveal on a manual environment returns the staged values so edits stack', 
 
     $this->actingAs($user)->getJson(route('environments.export-env-vars', [$site->slug, 'main']))
         ->assertOk()
-        ->assertExactJson(['text' => "MAIN_ONLY=abc1234\nSTAGED=\"two words\""]);
+        ->assertExactJson(['text' => "MAIN_ONLY=abc1234\nSTAGED=\"two words\"", 'values' => ['MAIN_ONLY' => 'abc1234', 'STAGED' => 'two words']]);
 });
 
 test('people who cannot update the site cannot reveal', function (): void {
@@ -219,7 +261,7 @@ test('people who cannot update the site cannot reveal', function (): void {
 test('clearing a revealed editor removes every variable', function (): void {
     [$user, $site] = bulkEnvSite();
 
-    $this->actingAs($user)->post(route('sites.bulk-env-vars', $site->slug), ['env_text' => '', 'replace' => '1'])
+    $this->actingAs($user)->post(route('sites.bulk-env-vars', $site->slug), ['env_text' => '', 'replace' => '1', 'confirm_removals' => '1'])
         ->assertSessionHas('success', fn (string $m): bool => str_contains($m, '2 removed'));
 
     expect($site->fresh()->getEnvVarsDecrypted())->toBe([]);

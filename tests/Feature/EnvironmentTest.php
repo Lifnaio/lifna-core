@@ -47,8 +47,10 @@ test('a new environment starts on the PHP version of the environment it branches
     $preview = $service->createPreviewEnvironment($site, 'feature/site-runtime', $source->slug);
 
     expect($preview->php_version)->toBe('8.3')
-        ->and($preview->fresh()->inherit_commands)->toBeTrue()
-        ->and($preview->fresh()->inheritsCommands())->toBeTrue();
+        ->and($preview->fresh()->inherit_build_commands)->toBeTrue()
+        ->and($preview->fresh()->inherit_deploy_commands)->toBeTrue()
+        ->and($preview->fresh()->inheritsCommands('build'))->toBeTrue()
+        ->and($preview->fresh()->inheritsCommands('deploy'))->toBeTrue();
 });
 
 test('site runtime changes require confirmation and apply to every environment', function (): void {

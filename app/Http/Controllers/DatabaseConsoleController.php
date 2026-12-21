@@ -31,6 +31,10 @@ class DatabaseConsoleController extends Controller
         $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
+        if (! request()->boolean('modal')) {
+            return redirect()->to(route('environments.show', [$site->slug, $env->slug]) . '#database');
+        }
+
         return view('environments.db-console', ['site' => $site, 'env' => $env]);
     }
 

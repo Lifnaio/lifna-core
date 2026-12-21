@@ -3,9 +3,9 @@
 
     @if ($schedules->isEmpty())
         <x-empty-state icon="lucide:clock" title="No scheduled jobs"
-            description="Add a schedule on the Workers page to run a command on a timetable, such as drush cron.">
+            description="Add a scheduled job under Settings, Workers and jobs, to run a command on a timetable, such as drush cron.">
             <x-slot:action>
-                <x-button variant="secondary" size="sm" :href="route('environments.workers', [$site->slug, $env->slug])">Open workers</x-button>
+                <x-button variant="secondary" size="sm" :href="route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug])">Open workers and jobs</x-button>
             </x-slot:action>
         </x-empty-state>
     @else

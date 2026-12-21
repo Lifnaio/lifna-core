@@ -112,43 +112,103 @@ test('a scheduled job knows when it is due and recognises Drupal cron', function
         ->and(EnvironmentWorker::factory()->make()->isDue())->toBeFalse();
 });
 
-test('environment settings link to its workers', function (): void {
-    [$user, $site, $env] = workersSite();
-
-    $this->actingAs($user)->get(route('environments.settings', [$site->slug, $env->slug]))
-        ->assertOk()
-        ->assertSee(route('environments.workers', [$site->slug, $env->slug]), false)
-        ->assertSee('data-settings-page="workers"', false);
-});
-
-test('the empty workers page offers add buttons that open the add dialog', function (): void {
+test('the old workers page redirects to Workers and jobs in Settings', function (): void {
     [$user, $site, $env] = workersSite();
 
     $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
-        ->assertOk()
-        ->assertSee('No background workers yet.')
-        ->assertSee('No scheduled jobs yet.')
-        ->assertSee('every 15 minutes until')
-        ->assertSee('Add a worker')
-        ->assertSee('Add a scheduled job')
-        ->assertSee('data-worker-new-open', false)
-        ->assertSee('data-type="queue"', false)
-        ->assertSee('data-type="schedule"', false)
-        ->assertSee('data-open-on-load="false"', false)
-        ->assertSee('Recommended for Drupal')
-        ->assertSee(EnvironmentWorker::DRUPAL_QUEUES_COMMAND, false);
+        ->assertRedirect(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]));
 });
 
-test('the add dialog reopens when the new worker form has errors', function (): void {
+test('an empty Workers and jobs tab offers the two add forms and Drupal cron', function (): void {
     [$user, $site, $env] = workersSite();
+    config(['lifna.docker.enabled' => false]);
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))
+        ->assertOk()
+        ->assertSee('No workers on Production')
+        ->assertSee('Drupal cron is not running on Production')
+        ->assertSee(route('sites.workers.create', [$site->slug, 'env' => $env->slug]))
+        ->assertSee(route('sites.jobs.create', [$site->slug, 'env' => $env->slug]))
+        ->assertSee(route('sites.jobs.create', [$site->slug, 'env' => $env->slug, 'preset' => 'cron']));
+});
+
+test('Lifna\'s own cron shows as a row in the jobs list when Lifna runs it', function (): void {
+    [$user, $site, $env] = workersSite();
+    config(['lifna.docker.enabled' => true]);
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))
+        ->assertOk()
+        ->assertSee('data-lifna-cron', false)
+        ->assertSee('Run by Lifna')
+        ->assertSee('Every 15 minutes')
+        ->assertDontSee('Drupal cron is not running');
+
+    EnvironmentWorker::factory()->for($env)->schedule('*/30 * * * *', 'drush cron')->create(['name' => 'My cron']);
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))
+        ->assertOk()
+        ->assertDontSee('data-lifna-cron', false)
+        ->assertSee('My cron')
+        ->assertSee('Every 30 minutes');
+});
+
+test('the add worker form offers a Drupal queue worker or a custom process with advanced settings tucked away', function (): void {
+    [$user, $site, $env] = workersSite();
+
+    $this->actingAs($user)->get(route('sites.workers.create', [$site->slug, 'env' => $env->slug]))
+        ->assertOk()
+        ->assertSee('name="type" value="queue"', false)
+        ->assertSee('name="type" value="custom"', false)
+        ->assertSee('name="queue_scope"', false)
+        ->assertSee('<details', false)
+        ->assertSee('name="time_limit"', false)
+        ->assertSee('name="processes"', false);
+});
+
+test('the add scheduled job form offers Drupal presets, plain schedules and the next runs', function (): void {
+    [$user, $site, $env] = workersSite();
+
+    $this->actingAs($user)->get(route('sites.jobs.create', [$site->slug, 'env' => $env->slug, 'preset' => 'cron']))
+        ->assertOk()
+        ->assertSee('name="type" value="schedule"', false)
+        ->assertSee('value="drush cron"', false)
+        ->assertSee('<option value="*/15 * * * *" selected', false)
+        ->assertSee('<option value="custom"', false)
+        ->assertSee('name="schedule_custom"', false)
+        ->assertSee('data-next-runs', false);
+});
+
+test('a worker form with errors goes back to the form', function (): void {
+    [$user, $site, $env] = workersSite();
+    $form = route('sites.workers.create', [$site->slug, 'env' => $env->slug]);
 
     $this->actingAs($user)
-        ->from(route('environments.workers', [$site->slug, $env->slug]))
-        ->post(route('environments.workers.store', [$site->slug, $env->slug]), ['form_id' => 'new', 'type' => 'queue'])
+        ->from($form)
+        ->post(route('environments.workers.store', [$site->slug, $env->slug]), ['type' => 'queue', 'queue_scope' => 'some'])
+        ->assertRedirect($form)
         ->assertSessionHasErrors(['name', 'queues']);
+});
 
-    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
-        ->assertSee('data-open-on-load="true"', false);
+test('a Drupal queue worker for every queue runs Lifna\'s queue command', function (): void {
+    [$user, $site, $env] = workersSite();
+    app()->instance(SiteProvisioningService::class, workerRecordingProvisioner());
+
+    $this->actingAs($user)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
+        'name' => 'Drupal queues', 'type' => 'queue', 'queue_scope' => 'all', 'processes' => 1, 'enabled' => '1',
+    ])->assertSessionHasNoErrors();
+
+    expect($env->workers()->sole()->commandLine())->toBe(EnvironmentWorker::DRUPAL_QUEUES_COMMAND);
+});
+
+test('a scheduled job can use an advanced cron expression', function (): void {
+    [$user, $site, $env] = workersSite();
+
+    $this->actingAs($user)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
+        'name' => 'Nightly report', 'type' => 'schedule', 'command' => 'drush php:script report.php',
+        'schedule' => 'custom', 'schedule_custom' => '15 3 * * 1-5', 'enabled' => '1',
+    ])->assertSessionHasNoErrors();
+
+    expect($env->workers()->sole()->schedule)->toBe('15 3 * * 1-5');
 });
 
 test('the Drupal defaults can each be added in one click and then show as added', function (): void {
@@ -180,11 +240,11 @@ test('the Drupal defaults can each be added in one click and then show as added'
         ->and(EnvironmentWorker::hasDrupalDefault('cron', $env->workers()->get()))->toBeTrue()
         ->and(EnvironmentWorker::hasDrupalDefault('queues', $env->workers()->get()))->toBeTrue();
 
-    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))
         ->assertOk()
-        ->assertDontSee('value="default-cron"', false)
-        ->assertDontSee('value="default-queues"', false)
-        ->assertSee('data-type="queue"', false);
+        ->assertSee('Drupal queue worker')
+        ->assertSee('Every Drupal queue')
+        ->assertDontSee('Drupal cron is not running');
 });
 
 test('a Drupal default counts as added when the site already does the same thing its own way', function (): void {
@@ -209,7 +269,7 @@ test('adding a queue worker stores it, records the change and starts it', functi
         'sleep' => 5,
         'processes' => 2,
         'enabled' => '1',
-    ])->assertRedirect(route('environments.workers', [$site->slug, $env->slug]))
+    ])->assertRedirect(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))
         ->assertSessionHas('success', 'Queue worker added. Workers on main are restarting with the change.');
 
     $worker = $env->workers()->sole();
@@ -225,10 +285,11 @@ test('adding a queue worker stores it, records the change and starts it', functi
         ->and($action->log)->toContain('Processes: 2')
         ->and($action->type_label)->toBe('Workers');
 
-    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))
         ->assertOk()
         ->assertSee('Search indexing')
-        ->assertSee('2 running')
+        ->assertSee('Running')
+        ->assertSee('2 of 10 processes in use')
         ->assertSee('drush queue:run search_api_index_task --time-limit=90');
 });
 
@@ -327,7 +388,7 @@ test('an environment cannot run more worker processes than its limit', function 
     ])->assertSessionHasNoErrors();
 });
 
-test('agency members who cannot manage the site see workers read-only and cannot change them', function (): void {
+test('agency members who cannot manage the site cannot open or change workers', function (): void {
     $owner = User::factory()->create();
     $member = User::factory()->create(['account_type' => 'agency']);
     $agency = Agency::factory()->create(['owner_id' => $owner->id]);
@@ -336,10 +397,8 @@ test('agency members who cannot manage the site see workers read-only and cannot
     $env = Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production']);
     $worker = EnvironmentWorker::factory()->for($env)->create();
 
-    $this->actingAs($member)->get(route('environments.workers', [$site->slug, $env->slug]))
-        ->assertOk()
-        ->assertSee('Only the site owner and agency admins can change workers.')
-        ->assertDontSee('Add a worker or scheduled job');
+    $this->actingAs($member)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))->assertForbidden();
+    $this->actingAs($member)->get(route('sites.workers.create', [$site->slug, 'env' => $env->slug]))->assertForbidden();
 
     $this->actingAs($member)->post(route('environments.workers.store', [$site->slug, $env->slug]), [
         'name' => 'x', 'type' => 'custom', 'command' => 'id',
@@ -413,8 +472,9 @@ test('a scheduled run executes in the environment container and keeps its result
         ->and($worker->fresh()->last_run_output)->toBe('drush php:script nightly.php exploded')
         ->and($worker->fresh()->last_run_at)->not->toBeNull();
 
-    $this->actingAs($user)->get(route('environments.workers', [$site->slug, $env->slug]))
-        ->assertSee('Last run failed')
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))
+        ->assertSee(', failed')
+        ->assertSee('Last output')
         ->assertSee('drush php:script nightly.php exploded');
 });
 

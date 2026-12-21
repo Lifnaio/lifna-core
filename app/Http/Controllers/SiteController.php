@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\ProvisionSiteJob;
 use App\Jobs\RefreshDrupalInstallStateJob;
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\SiteDomain;
@@ -12,14 +13,18 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\BillingService;
 use App\Services\CurrentTeam;
+use App\Services\Demo\DemoMode;
 use App\Services\DomainVerifier;
 use App\Services\EnvFileParser;
 use App\Services\EnvironmentCommandService;
 use App\Services\EnvironmentMoveService;
+use App\Services\EnvironmentWorkerService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\Infrastructure\ServerCatalogue;
+use App\Services\LifnaManagedCron;
+use App\Services\LocalDocker;
 use App\Services\PodPlacementService;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteProvisioningService;
@@ -329,9 +334,16 @@ class SiteController extends Controller
     }
 
     /** The environment tree: the live site with the test and preview copies that branch from it. */
-    public function environments(string $slug): View
+    public function environments(Request $request, string $slug): View|RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
+        // The environment picker on an environment's own page submits here, so it works without JavaScript.
+        if ($request->filled('env')) {
+            $picked = Environment::query()->whereBelongsTo($site)->where('slug', $request->string('env')->toString())->first();
+            if ($picked instanceof Environment) {
+                return redirect()->route('environments.show', [$site->slug, $picked->slug]);
+            }
+        }
         $site->load(['environments']);
         $this->refreshInstallStateIfStale($site);
 
@@ -385,37 +397,84 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview)
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
         $this->allowCardCheckoutRedirect($site);
-        $varScope = request()->string('vars')->toString();
-        // Production first, as everywhere else the environment picker appears; "site" is the site-wide scope.
-        $varsEnv = match ($varScope) {
-            'site' => null,
-            '' => $site->environments->firstWhere('type', 'production'),
-            default => $site->environments->firstWhere('slug', $varScope),
-        };
-        $varsEnv = $varsEnv instanceof Environment ? $varsEnv : null;
+
+        $environments = $overview->environments($site)->reject(fn (Environment $env): bool => $env->type === 'update')->values();
+        $tab = request()->string('tab')->toString();
+        // Older links name the variables scope with ?vars=; "site" is the site-wide scope, which only variables have.
+        $envKey = request()->string('env')->toString() ?: request()->string('vars')->toString();
+        $siteWide = $envKey === 'site' && in_array($tab, ['', 'variables'], true);
+        $settingsEnv = $siteWide ? null : ($environments->firstWhere('slug', $envKey) ?? $environments->first());
 
         return view('sites.settings', [
             'site' => $site,
-            'varsEnv' => $varsEnv,
-            'varsEnvironments' => $overview->environments($site),
-            'varRows' => $varsEnv instanceof Environment ? $overview->environmentRows($site, $varsEnv) : ['own' => $overview->projectRows($site), 'inherited' => []],
-            'projectVars' => [
-                'lockedLines' => $overview->lockedLines($site->getEnvVarsDecrypted()),
-                'inheritedRows' => [],
-                'inheritedFrom' => [],
-                'overriddenIn' => $overview->overriddenIn($site),
-                'inheritors' => $overview->inheritors($site)->pluck('name')->all(),
-                'environments' => array_values(array_filter($overview->scopes($site), fn (array $scope): bool => $scope['key'] !== 'project')),
-            ],
+            'settingsEnvironments' => $environments,
+            'settingsEnv' => $settingsEnv instanceof Environment ? $settingsEnv : null,
+            'variables' => $this->variablesTabData($site, $settingsEnv instanceof Environment ? $settingsEnv : null, $overview, $editor),
+            'workersTab' => $settingsEnv instanceof Environment ? $this->workersTabData($settingsEnv, $cron, $workers) : null,
             'phpVersions' => $site->phpVersionChoices(),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function variablesTabData(Site $site, ?Environment $env, EnvVariableOverview $overview, EnvVariableBulkEditor $editor): array
+    {
+        if (! $env instanceof Environment) {
+            return [
+                'text' => $editor->maskedText($site->getEnvVarsDecrypted()),
+                'count' => count($site->getEnvVarsDecrypted()),
+                'inherited' => [],
+                'inheritedFrom' => (object) [],
+                'overriddenIn' => (object) $overview->overriddenIn($site),
+                'pending' => null,
+                'bulkUrl' => route('sites.bulk-env-vars', $site->slug),
+                'previewUrl' => route('sites.preview-bulk-env-vars', $site->slug),
+                'exportUrl' => route('sites.export-env-vars', $site->slug),
+                'exampleKey' => array_key_first($site->getEnvVarsDecrypted()) ?? 'STRIPE_SECRET_KEY',
+            ];
+        }
+
+        $baseline = $env->envVarsAreStaged() ? ($env->getPendingEnvVarsDecrypted() ?? $env->getEnvVarsDecrypted()) : $env->getEnvVarsDecrypted();
+        $pending = $env->getPendingEnvVarsDecrypted() !== null ? $env->envVarPendingDiff() : null;
+
+        $inherited = $overview->environmentRows($site, $env)['inherited'];
+
+        return [
+            'text' => $editor->maskedText($baseline),
+            'count' => count($baseline),
+            'inherited' => $inherited,
+            'inheritedFrom' => (object) $editor->inheritedSources($site, $env),
+            'overriddenIn' => (object) $overview->overriddenIn($site, $env),
+            'pending' => $pending !== null && array_merge(...array_values($pending)) !== [] ? $pending : null,
+            'bulkUrl' => route('environments.bulk-env-vars', [$site->slug, $env->slug]),
+            'previewUrl' => route('environments.preview-bulk-env-vars', [$site->slug, $env->slug]),
+            'exportUrl' => route('environments.export-env-vars', [$site->slug, $env->slug]),
+            'exampleKey' => array_key_first($baseline) ?? ($inherited[0]['key'] ?? 'STRIPE_SECRET_KEY'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function workersTabData(Environment $env, LifnaManagedCron $cron, EnvironmentWorkerService $workers): array
+    {
+        $all = $env->workers()->orderBy('name')->get();
+        $continuous = $all->filter(fn (EnvironmentWorker $worker): bool => $worker->isContinuous())->values();
+
+        return [
+            'workers' => $continuous,
+            'jobs' => $all->filter(fn (EnvironmentWorker $worker): bool => $worker->isSchedule())->values(),
+            'statuses' => $continuous->isNotEmpty() ? $workers->statuses($env) : [],
+            'processesInUse' => (int) $continuous->filter(fn (EnvironmentWorker $worker): bool => $worker->enabled)->sum('processes'),
+            'processLimit' => EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT,
+            'lifnaCron' => $cron->covers($env) ? ['next' => $cron->nextRunAt(), 'last' => $cron->lastRun($env)] : null,
+            'lifnaCronReplaced' => $env->isProduction() && (LocalDocker::enabled() || DemoMode::enabled()) && $cron->replacedByOwnJob($env),
+            'ownCron' => $all->contains(fn (EnvironmentWorker $worker): bool => $worker->isSchedule() && $worker->enabled && $worker->runsDrupalCron()),
+        ];
     }
 
     public function updateName(Request $request, string $slug): RedirectResponse
@@ -876,6 +935,44 @@ class SiteController extends Controller
             ->with('success', $changed ? 'Site-wide build steps saved. They run on the next deploy.' : 'Nothing changed.');
     }
 
+    /** One save for everything a release of one environment runs: its build commands, the site-wide steps for its type and its deploy commands. */
+    public function updateBuildSettings(Request $request, string $slug, EnvironmentCommandService $commands, SiteBuildStepService $buildSteps): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $request->string('env')->toString())->where('type', '!=', 'update')->firstOrFail();
+
+        $script = EnvironmentCommandService::scriptRules();
+        $request->validate([
+            'build_commands' => ['present', 'nullable', ...$script],
+            'deploy_commands' => ['present', 'nullable', ...$script],
+            'build_steps' => ['nullable', ...$script],
+            'inherit_build_commands' => ['nullable', 'boolean'],
+            'inherit_deploy_commands' => ['nullable', 'boolean'],
+            'build_steps_inherit' => ['nullable', 'boolean'],
+        ], [], ['build_steps' => 'site-wide build steps']);
+
+        $type = array_key_exists($env->type, Site::BUILD_STEP_TYPES) ? $env->type : 'production';
+        // An emptied editor arrives as null; it means "run nothing", not "use the defaults".
+        $changedCommands = $commands->update(
+            $env,
+            $request->user(),
+            $request->string('build_commands')->toString(),
+            $request->string('deploy_commands')->toString(),
+            $request->has('inherit_build_commands') ? $request->boolean('inherit_build_commands') : null,
+            $request->has('inherit_deploy_commands') ? $request->boolean('inherit_deploy_commands') : null,
+        );
+        $changedSteps = $buildSteps->update(
+            $site,
+            $request->user(),
+            [$type => $request->has('build_steps') ? $request->string('build_steps')->toString() : null],
+            $type !== 'production' && $request->has('build_steps_inherit') ? [$type => $request->boolean('build_steps_inherit')] : [],
+        );
+
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug])
+            ->with('success', $changedCommands || $changedSteps ? "Saved. The new commands run on the next release of {$env->name}." : 'Nothing changed.');
+    }
+
     public function emailSettings(string $slug)
     {
         $site = $this->getSiteForUser($slug);
@@ -964,7 +1061,7 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        return redirect()->to(route('sites.settings', $site->slug) . '#variables');
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'site']);
     }
 
     public function setEnvVar(Request $request, string $slug)
@@ -995,7 +1092,9 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        return response()->json(['text' => $parser->serialize($site->getEnvVarsDecrypted())]);
+        $values = $site->getEnvVarsDecrypted();
+
+        return response()->json(['text' => $parser->serialize($values), 'values' => (object) $values]);
     }
 
     public function previewBulkEnvVars(Request $request, string $slug, EnvVariableBulkEditor $editor): JsonResponse
@@ -1020,9 +1119,10 @@ class SiteController extends Controller
         $this->authorize('update', $site);
 
         // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
-        $validator = validator($request->only('env_text', 'replace'), [
+        $validator = validator($request->only('env_text', 'replace', 'confirm_removals'), [
             'env_text' => ['nullable', 'string', 'max:200000'],
             'replace' => ['nullable', 'boolean'],
+            'confirm_removals' => ['nullable', 'boolean'],
         ]);
         if ($validator->fails()) {
             return back()->withErrors($validator, 'bulk');
@@ -1035,6 +1135,9 @@ class SiteController extends Controller
 
         if ($plan['errors'] !== []) {
             return back()->withErrors(array_map(fn (array $e): string => "Line {$e['line']}: {$e['message']}", $plan['errors']), 'bulk');
+        }
+        if ($plan['removed'] !== [] && ! $request->boolean('confirm_removals')) {
+            return back()->withErrors(['confirm_removals' => 'Confirm removing ' . implode(', ', array_column($plan['removed'], 'key')) . ' before saving.'], 'bulk');
         }
         if ($editor->changeCount($plan) === 0) {
             return back()->with('success', 'Nothing to change. Every pasted value matches what is already set.');
