@@ -466,4 +466,15 @@ return [
         'reads_per_minute' => (int) env('LIFNA_MCP_READS_PER_MINUTE', 60),
         'writes_per_minute' => (int) env('LIFNA_MCP_WRITES_PER_MINUTE', 10),
     ],
+
+    // Demonstration data and mock integrations for preview installs (Laravel Cloud PR previews).
+    // Never active when APP_ENV is production, whatever these say.
+    'demo' => [
+        'enabled' => (bool) env('LIFNA_DEMO_ENABLED', false),
+        // Shared password for the demo accounts (16+ characters). Blank: each account gets a random one, printed once by lifna:demo:seed.
+        'password' => env('LIFNA_DEMO_PASSWORD'),
+        'email_domain' => env('LIFNA_DEMO_EMAIL_DOMAIN', 'demo.lifna.test'),
+        // Public sign-up stays closed on a demo install unless this is on, for testing the sign-up journey itself.
+        'registration' => (bool) env('LIFNA_DEMO_REGISTRATION', false),
+    ],
 ];

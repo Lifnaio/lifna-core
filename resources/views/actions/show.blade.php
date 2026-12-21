@@ -145,10 +145,10 @@
                         // Leave the rendered page alone and try again shortly.
                     }
 
-                    setTimeout(pollAction, 2000);
+                    window.lifnaWhenAwake(pollAction, 2000);
                 }
 
-                setTimeout(pollAction, 2000);
+                window.lifnaWhenAwake(pollAction, 2000);
             })();
         </script>
     @endif

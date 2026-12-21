@@ -77,7 +77,7 @@
                                     cache: 'no-store'
                                 });
                                 if (!response.ok) {
-                                    if (response.status >= 500) setTimeout(poll, 10000);
+                                    if (response.status >= 500) window.lifnaWhenAwake(poll, 10000);
                                     else document.querySelector('[data-export-status]').textContent = 'Unable to check export status';
                                     return;
                                 }
@@ -94,7 +94,7 @@
                                 if (data.status === 'pending' || data.status === 'processing') {
                                     status.textContent = data.status === 'pending' ? 'Export queued' : (data.stage === 'packaging' ? 'Packaging export…' :
                                         'Preparing export…');
-                                    setTimeout(poll, 5000);
+                                    window.lifnaWhenAwake(poll, 5000);
                                     return;
                                 }
                                 status.textContent = data.status === 'ready' ? 'Export ready' : `Export ${data.status}`;
@@ -126,10 +126,10 @@
                                     document.querySelector('[data-export-result]').append(link);
                                 }
                             } catch (_) {
-                                setTimeout(poll, 10000);
+                                window.lifnaWhenAwake(poll, 10000);
                             }
                         };
-                        setTimeout(poll, 5000);
+                        window.lifnaWhenAwake(poll, 5000);
                     })();
                 </script>
             @endif

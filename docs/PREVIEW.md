@@ -1,6 +1,128 @@
 # Testing a pull request on a preview install
 
-How to stand up a throwaway copy of Lifna core for a pull request, use it properly, and keep it away from production. Read [LARAVEL-CLOUD.md](LARAVEL-CLOUD.md) first: build command, compute and the full variable list are the same and are not repeated here.
+There are two kinds of preview. A **demo preview** runs on demonstration data with every outside service simulated: no servers, no Git, no email, no paid APIs, no real payments. It can sleep when nobody is using it. This is the one to use for reviewing the app. A **full preview** talks to a real test Pod, for testing provisioning itself; it is described further down.
+
+Lifna Pilot is a separate application and is not covered here. Its security update screens inside Cloud are part of the demo data.
+
+## Demo preview on Laravel Cloud
+
+### What demo mode does
+
+Demo mode is on when `LIFNA_DEMO_ENABLED=true` and `APP_ENV` is anything except `production`. With `APP_ENV=production` it is off whatever the variable says, and both demo commands refuse to run.
+
+When it is on, the app:
+
+- simulates every site, server and Git operation (the mock provisioning driver), whatever `LIFNA_PROVISIONING_DRIVER` says;
+- writes email to the log instead of sending it, keeps backups on its own disk, drops Stripe live keys (test keys still work), turns off GitHub sign-in and the AI provider, and fails any other outgoing HTTP call straight away;
+- registers no scheduled tasks, so `php artisan schedule:list` is empty and Laravel Cloud has nothing to wake the environment for;
+- runs queued work right after the response that started it, so the page shows the operation in progress and then finished, with no worker process;
+- pauses page polling while the tab is hidden, or after ten minutes without mouse, keyboard or touch, and resumes on the next interaction;
+- sends anyone who is not signed in to the sign-in page (sign-in, password reset, terms, privacy and team invitations stay reachable), closes public sign-up unless `LIFNA_DEMO_REGISTRATION=true`, serves `robots.txt` with `Disallow: /`, and sends `X-Robots-Tag: noindex, nofollow, noarchive` on every response;
+- signs test accounts into their team, where the example sites are.
+
+Nothing in the application or in GitHub Actions creates, deploys or wakes a Laravel Cloud environment. The repository's only workflows run CI on pull requests and deploy production to Hetzner from a published release.
+
+### Preview automation settings
+
+Environment you generate previews from › **Settings › Preview environments** › your automation:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| **Auto-deploy on creation** | Off | You start each preview's first deployment by hand. |
+| **Delete on merge or close** | Your choice | Deleting also deletes the preview's database and its test data. |
+| Compute | **Create new and scale to zero** | |
+| Database | **Create new and scale to zero** (Laravel MySQL Flex) | Never **Share with the target environment**: the demo commands refuse a database that already has accounts, but a shared database would still be the target's data. |
+| Cache | **No cache** | Cache and sessions use the database below, so there is one less resource to wake. **Create new and scale to zero** (Valkey) also works if you prefer it; then set `CACHE_STORE` and `SESSION_DRIVER` to `redis`. |
+| Object storage | **No object storage** | Demo mode keeps backups on the app disk. |
+| WebSockets | **No WebSockets** | Lifna does not use them. |
+| HTTP basic authentication | On, if your plan has it | Stops bots and link previews from waking a sleeping preview. Testers enter `admin` and this password, then sign in to Lifna. |
+| Error monitoring | Disabled | |
+
+Push to deploy: previews copy it from the target environment. To keep every deploy manual, turn it off on the target environment if that is not production, or on each preview under its own settings once it exists.
+
+### Deployment settings (each preview, **Settings › Deployments**)
+
+| Field | Value |
+| --- | --- |
+| Build command | `bash scripts/laravel-cloud-build.sh` |
+| Deploy commands | `php artisan migrate --force` |
+| Initial deploy commands | `php artisan lifna:demo:seed --if-enabled` |
+| Post-deploy commands | none |
+
+`lifna:demo:seed --if-enabled` seeds only an empty install and keeps existing data on every later run, so it is also safe as a second line under **Deploy commands** if your Laravel Cloud plan does not show an initial deploy field. With demo mode off, or `APP_ENV=production`, it prints "Demo data skipped" and exits successfully, so a misconfigured preview deploys empty instead of failing.
+
+### Compute (each preview's App cluster on the infrastructure canvas)
+
+- **Scale to zero**: on.
+- **Scheduler**: off. Demo mode registers no tasks anyway.
+- No worker cluster, no background processes, no managed queue.
+
+Database: Laravel MySQL Flex with scale to zero on, idle timeout 5 minutes. Without polling, a schedule or a worker holding a connection, the database sleeps once testers stop.
+
+### Environment variables (the automation's own set; previews do not inherit the target's)
+
+| Variable | Value |
+| --- | --- |
+| `APP_KEY` | Prefilled by Laravel Cloud |
+| `APP_ENV` | `preview` (never `production`) |
+| `APP_DEBUG` | `false` |
+| `APP_URL` | The preview's address, once Laravel Cloud assigns it |
+| `LIFNA_DEMO_ENABLED` | `true` |
+| `LIFNA_DEMO_PASSWORD` | A secret of 16+ characters, shared by every test account. Leave unset to give each account its own random password, printed once in the deploy log |
+| `LIFNA_DEMO_REGISTRATION` | `false` (`true` only while testing sign-up) |
+| `LIFNA_DEMO_EMAIL_DOMAIN` | `demo.lifna.test` |
+| `LIFNA_TWO_FACTOR_REQUIRED` | `false`, so testers can switch between accounts. Set `true` to test the two-factor journey |
+| `LIFNA_POD_ENABLED` | `true` (servers and dedicated hosting are simulated) |
+| `LIFNA_LOCAL_DOCKER` | `false` |
+| `CACHE_STORE` | `database` |
+| `SESSION_DRIVER` | `database` |
+| `QUEUE_CONNECTION` | `database` (demo mode forces this anyway) |
+| `MAIL_MAILER` | `log` (forced anyway) |
+| `LOG_LEVEL` | `info` |
+| `STRIPE_KEY`, `STRIPE_SECRET` | Unset, or Stripe **test mode** keys only. Live keys are dropped |
+| `LIFNA_DOMAIN`, `LIFNA_POD_DOMAIN` | `lifna.test` (never `lifna.io` or `lifna.site`) |
+
+Leave everything else unset: no GitHub App, Bunny, Hetzner, DigitalOcean, Resend, OpenAI or New Relic credentials, and no production signing or encryption keys.
+
+### First deployment
+
+1. Open the pull request's preview and click **Deploy**.
+2. The deploy log shows the test accounts. Sign in at `/login`.
+
+### Test accounts
+
+| Role | Email | What they see |
+| --- | --- | --- |
+| Owner | `owner@demo.lifna.test` | Archer Studio team: six sites (shared, dedicated, new, trial, building), a dedicated server, billing with a card on file, members, invitations |
+| Team admin | `admin@demo.lifna.test` | Same team, admin role |
+| Developer | `developer@demo.lifna.test` | Same team, can deploy but not manage billing or members |
+| Viewer | `viewer@demo.lifna.test` | Same team, read only |
+| New customer | `new@demo.lifna.test` | No sites: the first-visit welcome |
+| Agency | `agency@demo.lifna.test` | Harbourside Digital agency and a client |
+| Agency client | `client@demo.lifna.test` | Moorland Walks, managed by the agency |
+| Lifna support | `support@demo.lifna.test` | Lifna admin screens and the support ticket |
+
+With `LIFNA_DEMO_PASSWORD` set, every account uses it. The example sites cover the approved designs: healthy and failing deployments, a deployment waiting for release, preview and test environments, inherited and overridden variables, domains (verified and pending), backups with restore points, security findings and Pilot tasks, monitoring with errors, a site with no data yet, a trial and a site still being set up.
+
+### Reset
+
+From the preview's **Commands** tab:
+
+```
+php artisan lifna:demo:reset --force
+```
+
+It deletes everything testers changed and seeds the demo data again. It refuses when demo mode is off and when `APP_ENV=production`. Without `--force` it asks you to type the preview's host name, which Laravel Cloud's non-interactive Commands tab cannot do, so `--force` is needed there.
+
+### What a demo preview does not show
+
+- Real provisioning, Git pushes, the browser shell and release builds: all simulated.
+- Emails: written to the environment's **Logs**, not delivered.
+- Files from exports and backups live on the app disk, which Laravel Cloud wipes on each deploy and when the environment sleeps.
+
+## Full preview with a real test Pod
+
+The rest of this page is for testing provisioning against a real machine. Read [LARAVEL-CLOUD.md](LARAVEL-CLOUD.md) first: build command, compute and the full variable list are the same and are not repeated here.
 
 ## Keep it apart from production
 

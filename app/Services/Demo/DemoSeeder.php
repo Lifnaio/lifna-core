@@ -1,0 +1,507 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Demo;
+
+use App\Enums\TeamRole;
+use App\Models\Agency;
+use App\Models\BillingDeal;
+use App\Models\Environment;
+use App\Models\ErrorIssue;
+use App\Models\PerformanceHour;
+use App\Models\PerformanceRoute;
+use App\Models\Server;
+use App\Models\Site;
+use App\Models\Team;
+use App\Models\User;
+use App\Services\PerformanceService;
+use App\Services\PodSiteProvisioningService;
+use App\Services\TeamService;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
+
+/**
+ * The example world a demo install starts with: the sites, server, team and people from the approved
+ * mockups, with enough history on each page to try every workflow. Nothing real sits behind any of it.
+ *
+ * @phpstan-type DemoAccount array{role: string, name: string, email: string, password: string}
+ */
+class DemoSeeder
+{
+    public const string OWNER = 'owner';
+
+    private const array CAPABILITIES = [
+        PodSiteProvisioningService::ENSURE, PodSiteProvisioningService::GIT_FETCH, PodSiteProvisioningService::DATABASE,
+        PodSiteProvisioningService::EXEC, PodSiteProvisioningService::GIT_PUSH, PodSiteProvisioningService::REFRESH_RUNNER,
+    ];
+
+    private Carbon $now;
+
+    /** @var list<DemoAccount> */
+    private array $accounts = [];
+
+    public function __construct(private readonly TeamService $teams) {}
+
+    public static function alreadySeeded(): bool
+    {
+        return User::withTrashed()->where('email', DemoMode::email(self::OWNER))->exists();
+    }
+
+    /**
+     * @return list<DemoAccount>
+     */
+    public function seed(): array
+    {
+        $this->now = now();
+        $this->accounts = [];
+
+        DB::transaction(function (): void {
+            foreach (['admin', 'agency', 'customer'] as $role) {
+                Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
+            }
+
+            $owner = $this->account('Team owner, owns every example site', self::OWNER, 'Ava Archer', 'customer', ['pm_type' => 'visa', 'pm_last_four' => '4242', 'company_name' => 'Archer Studio']);
+            $admin = $this->account('Team admin', 'admin', 'Priya Shah', 'customer');
+            $developer = $this->account('Team developer', 'developer', 'Tom Reed', 'customer');
+            $viewer = $this->account('Team viewer, read only', 'viewer', 'Northgate Dental office', 'customer');
+            $this->account('New customer with no sites (first visit)', 'new', 'Jo Newman', 'customer');
+            $agencyOwner = $this->account('Agency owner', 'agency', 'Harbourside Digital', 'agency');
+            $client = $this->account('Agency client', 'client', 'Moorland Walks', 'customer');
+            $support = $this->account('Lifna platform admin (support)', 'support', 'Lifna Support', 'admin');
+            $support->assignRole('admin');
+
+            $team = $this->team($owner, $admin, $developer, $viewer);
+            $server = $this->server($owner);
+            $this->sites($owner, $team, $server, $developer);
+            $this->agency($agencyOwner, $client);
+            $this->support($owner, $support);
+            $this->interest();
+        });
+
+        return $this->accounts;
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function account(string $role, string $localPart, string $name, string $type, array $extra = []): User
+    {
+        $configured = config('lifna.demo.password');
+        $password = is_string($configured) && strlen($configured) >= 16 ? $configured : Str::password(20, symbols: false);
+
+        $user = new User;
+        $user->forceFill($extra + [
+            'name' => $name, 'email' => DemoMode::email($localPart), 'password' => Hash::make($password), 'account_type' => $type,
+            'email_verified_at' => $this->now, 'terms_accepted_at' => $this->now->copy()->subMonths(9), 'privacy_accepted_at' => $this->now->copy()->subMonths(9),
+            'created_at' => $this->now->copy()->subMonths(9),
+        ])->save();
+        $user->assignRole($type === 'admin' ? 'admin' : $type);
+
+        $this->accounts[] = ['role' => $role, 'name' => $name, 'email' => $user->email, 'password' => $password];
+
+        return $user;
+    }
+
+    private function team(User $owner, User $admin, User $developer, User $viewer): Team
+    {
+        $team = $this->teams->create($owner, 'Archer Studio');
+        foreach ([[$admin, TeamRole::Admin, 250], [$developer, TeamRole::Developer, 110], [$viewer, TeamRole::Viewer, 30]] as [$member, $role, $daysAgo]) {
+            $team->members()->attach($member->id, ['role' => $role, 'created_at' => $this->now->copy()->subDays($daysAgo), 'updated_at' => $this->now]);
+        }
+        $team->invitations()->create([
+            'email' => DemoMode::email('freelancer'), 'role' => TeamRole::Developer, 'token_hash' => hash('sha256', Str::random(40)),
+            'invited_by' => $owner->id, 'expires_at' => $this->now->copy()->addDays(5),
+        ]);
+
+        return $team;
+    }
+
+    private function server(User $owner): Server
+    {
+        // Lifna's own shared server, so shared hosting can take new sites. Customers never see it listed.
+        $shared = new Server;
+        $shared->forceFill([
+            'name' => 'shared-1', 'slug' => 'shared-1', 'pool' => 'shared', 'provider' => 'manual', 'status' => 'active',
+            'public_ipv4' => '203.0.113.10', 'last_heartbeat_at' => $this->now, 'pod_version' => 'demo', 'capabilities' => self::CAPABILITIES,
+            'capacity' => ['cpu_cores' => 16, 'memory_bytes' => 64 * 1024 ** 3, 'memory_used_bytes' => 22 * 1024 ** 3, 'disk_bytes' => 640 * 1024 ** 3, 'disk_used_bytes' => 210 * 1024 ** 3],
+        ])->save();
+
+        $server = new Server;
+        $server->forceFill([
+            'name' => 'northgate-01', 'slug' => 'northgate-01', 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
+            'user_id' => $owner->id, 'public_ipv4' => '203.0.113.24', 'last_heartbeat_at' => $this->now, 'pod_version' => 'demo',
+            'reboot_required' => true, 'monthly_price_pence' => 5900, 'capabilities' => self::CAPABILITIES,
+            'capacity' => ['cpu_cores' => 8, 'memory_bytes' => 16 * 1024 ** 3, 'memory_used_bytes' => 10 * 1024 ** 3, 'disk_bytes' => 160 * 1024 ** 3, 'disk_used_bytes' => 69 * 1024 ** 3],
+        ])->save();
+
+        $rows = [];
+        for ($i = 96; $i >= 0; $i--) {
+            $rows[] = [
+                'server_id' => $server->id, 'recorded_at' => $this->now->copy()->subMinutes($i * 15), 'cpu_cores' => 8,
+                'load_1m' => round(1.2 + sin($i / 6) * 0.8, 2), 'cpu_percent' => round(22 + sin($i / 6) * 14, 1),
+                'memory_percent' => round(61 + cos($i / 9) * 6, 1), 'disk_percent' => 43,
+            ];
+        }
+        DB::table('server_usage_samples')->insert($rows);
+
+        return $server;
+    }
+
+    private function sites(User $owner, Team $team, Server $server, User $developer): void
+    {
+        $base = ['user_id' => $owner->id, 'team_id' => $team->id];
+
+        $pinfold = $this->site($base + [
+            'name' => 'Pinfold Pottery', 'slug' => 'pinfold-pottery', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(200),
+            'redis_enabled' => true, 'pilot_security_updates_enabled' => true, 'last_backup_at' => $this->now->copy()->subHours(9),
+        ]);
+        $main = $this->environment($pinfold, 'main', 'production', 'main');
+        $develop = $this->environment($pinfold, 'develop', 'development', 'develop', ['source_environment_id' => $main->id]);
+        $preview = $this->environment($pinfold, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy', ['source_environment_id' => $develop->id]);
+        $this->deployment($pinfold, $main, $owner, 'success', 'Update opening hours block', 300);
+        $this->deployment($pinfold, $main, $owner, 'success', 'Bump drupal/core to 11.2.4', 2900);
+        $this->deployment($pinfold, $main, $developer, 'success', 'Add gift card product type', 9000);
+        $this->deployment($pinfold, $develop, $developer, 'success', 'Add wishlist to product page', 95, 'webhook');
+        $this->deployment($pinfold, $develop, $developer, 'failed', 'Wishlist view config', 160, 'webhook');
+        $this->deployment($pinfold, $preview, $developer, 'success', 'Rewrite checkout help text', 55, 'webhook');
+        // A change waiting for someone to release it to the manually deployed Production.
+        $this->deployment($pinfold, $main, $developer, 'queued', 'Seasonal banner and shipping note', 40, 'webhook');
+        $this->domains($pinfold, [['pinfoldpottery.co.uk', true, true], ['www.pinfoldpottery.co.uk', false, false]]);
+        $this->backups($pinfold, $main, $owner);
+        $this->usage($pinfold, 8210, 1.9);
+        $this->variables($pinfold, $main, $develop);
+        $this->workers($main);
+        $this->security($pinfold);
+        $this->monitoring($main, true);
+        $this->activity($pinfold, $main, $owner, $developer);
+
+        $wren = $this->site($base + [
+            'name' => 'Wren and Co Bakery', 'slug' => 'wren-and-co-bakery', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(120),
+            'last_backup_at' => $this->now->copy()->subHours(9),
+        ]);
+        $wrenMain = $this->environment($wren, 'main', 'production', 'main');
+        $this->environment($wren, 'develop', 'development', 'develop', ['source_environment_id' => $wrenMain->id]);
+        $this->deployment($wren, $wrenMain, $owner, 'success', 'New autumn menu page', 60 * 26);
+        $this->domains($wren, [['wrenandcobakery.co.uk', true, true]]);
+        $this->backups($wren, $wrenMain, $owner);
+        $this->usage($wren, 6940, 1.2);
+        $this->monitoring($wrenMain, false);
+        $deal = new BillingDeal(['kind' => BillingDeal::KIND_PERCENT, 'percent_off' => 20, 'reason' => 'Launch partner discount', 'ends_at' => $this->now->copy()->addMonths(4)]);
+        $deal->dealable()->associate($wren);
+        $deal->save();
+
+        $pittam = $this->site($base + [
+            'name' => 'James Pittam Portfolio', 'slug' => 'james-pittam', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(90),
+        ]);
+        $pittamMain = $this->environment($pittam, 'main', 'production', 'main');
+        $this->deployment($pittam, $pittamMain, $owner, 'success', 'Add 2026 exhibition photos', 60 * 50);
+        $this->backups($pittam, $pittamMain, $owner);
+        $this->usage($pittam, 1880, 0.4);
+
+        $northgate = $this->site($base + [
+            'name' => 'Northgate Dental', 'slug' => 'northgate-dental', 'hosting' => 'dedicated', 'server_id' => $server->id, 'billing_status' => 'server',
+            'drupal_version' => '10.5.2',
+        ]);
+        $northMain = $this->environment($northgate, 'main', 'production', 'main', ['server_id' => $server->id]);
+        $northDevelop = $this->environment($northgate, 'develop', 'development', 'develop', ['server_id' => $server->id, 'source_environment_id' => $northMain->id]);
+        $this->deployment($northgate, $northMain, $owner, 'success', 'Appointment form validation', 1500);
+        $this->deployment($northgate, $northDevelop, $developer, 'success', 'New team page layout', 240, 'webhook');
+        $this->domains($northgate, [['northgatedental.co.uk', true, true]]);
+        $this->backups($northgate, $northMain, $owner);
+        $this->usage($northgate, 1390, 2.1);
+
+        // Just created on the server: nothing deployed or backed up yet, so its pages show their empty states.
+        $harbour = $this->site($base + [
+            'name' => 'Harbour Arts Festival', 'slug' => 'harbour-arts', 'hosting' => 'dedicated', 'server_id' => $server->id, 'billing_status' => 'server',
+            'created_at' => $this->now->copy()->subHours(3),
+        ]);
+        $this->environment($harbour, 'main', 'production', 'main', ['server_id' => $server->id, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
+
+        // A trial site still building, with a long name.
+        $tideline = $this->site($base + [
+            'name' => 'Tideline Surf School and Coastal Adventures', 'slug' => 'tideline-surf-school', 'billing_status' => 'free', 'status' => 'provisioning',
+            'trial_ends_at' => $this->now->copy()->addDays(41), 'type' => 'new', 'drupal_package' => 'drupal/cms', 'git_remote_url' => null,
+            'created_at' => $this->now->copy()->subMinutes(4),
+        ]);
+        $this->environment($tideline, 'main', 'production', 'main', ['status' => 'provisioning', 'health_ok' => false, 'last_health_check_at' => null, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
+        $this->usage($tideline, 0, 0.4);
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    private function site(array $attributes): Site
+    {
+        $site = new Site;
+        $site->forceFill($attributes + [
+            'hosting' => 'shared', 'type' => 'github', 'git_provider' => 'github', 'git_default_branch' => 'main', 'git_develop_branch' => 'develop',
+            'git_remote_url' => 'https://github.com/archer-studio/' . $attributes['slug'] . '.git', 'status' => 'active',
+            'php_version' => config()->string('lifna.default_php_version'), 'drupal_version' => '11.2.4', 'auto_security_updates' => true,
+            'last_deploy_at' => $this->now->copy()->subHours(5), 'created_at' => $this->now->copy()->subDays(220),
+        ])->save();
+
+        return $site;
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function environment(Site $site, string $slug, string $type, string $branch, array $extra = []): Environment
+    {
+        $prefix = ['production' => '', 'development' => 'develop.'][$type] ?? $slug . '.';
+        $environment = new Environment;
+        $environment->forceFill($extra + [
+            'site_id' => $site->id, 'name' => $slug, 'slug' => $slug, 'type' => $type, 'branch' => $branch, 'status' => 'active',
+            'is_primary' => $type === 'production', 'url' => 'https://' . $prefix . $site->slug . '.' . $site->siteDomain(),
+            'health_ok' => true, 'last_health_check_at' => $this->now->copy()->subMinutes(2), 'php_version' => $site->php_version,
+            'deploy_mode' => $type === 'production' ? 'manual' : 'auto', 'drupal_installed_at' => $this->now->copy()->subDays(200),
+            'last_deploy_at' => $this->now->copy()->subHours(5),
+        ])->save();
+
+        return $environment;
+    }
+
+    private function deployment(Site $site, Environment $environment, User $user, string $status, string $message, int $minutesAgo, string $trigger = 'manual'): void
+    {
+        $at = $this->now->copy()->subMinutes($minutesAgo);
+        $hash = substr(hash('sha1', $site->slug . $message), 0, 40);
+        $last = match ($status) {
+            'failed' => 'Error: Configuration import failed: views.view.products depends on missing module commerce_wishlist',
+            'queued' => 'Waiting for someone to deploy it to Production.',
+            default => 'Health check passed',
+        };
+        $finished = $status === 'queued' ? null : $at->copy()->addSeconds(74);
+
+        DB::table('deployments')->insert([
+            'site_id' => $site->id, 'environment_id' => $environment->id, 'triggered_by' => $user->id, 'branch' => $environment->branch,
+            'commit_hash' => $hash, 'commit_message' => $message, 'status' => $status, 'trigger' => $trigger,
+            'log' => "Demo log: simulated, nothing ran.\ncomposer install --no-dev\ndrush updatedb -y\ndrush config:import -y\ndrush cache:rebuild\n{$last}\n",
+            'started_at' => $status === 'queued' ? null : $at, 'finished_at' => $finished, 'duration_seconds' => $finished ? 74 : null,
+            'created_at' => $at, 'updated_at' => $at,
+        ]);
+    }
+
+    /** @param  list<array{string, bool, bool}>  $domains */
+    private function domains(Site $site, array $domains): void
+    {
+        foreach ($domains as [$domain, $primary, $verified]) {
+            DB::table('site_domains')->insert([
+                'site_id' => $site->id, 'domain' => $domain, 'is_primary' => $primary, 'verified' => $verified,
+                'domain_status' => $verified ? 'verified' : 'pending', 'ssl_status' => $verified ? 'active' : 'pending',
+                'last_checked_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    private function backups(Site $site, Environment $environment, User $user): void
+    {
+        $rows = [];
+        foreach ([[9, 'automated', 'daily'], [33, 'automated', 'daily'], [48, 'pre_deploy', 'daily'], [57, 'automated', 'daily'], [24 * 8, 'automated', 'weekly'], [120, 'manual', 'daily']] as [$hoursAgo, $type, $tier]) {
+            $at = $this->now->copy()->subHours($hoursAgo);
+            $rows[] = [
+                'site_id' => $site->id, 'environment_id' => $environment->id, 'created_by' => $type === 'manual' ? $user->id : null, 'type' => $type,
+                'status' => 'complete', 'storage_disk' => 'local', 'db_path' => 'demo/' . $site->slug . '/db.sql.gz', 'files_path' => 'demo/' . $site->slug . '/files.tar.gz',
+                'size_bytes' => (380 + $hoursAgo) * 1048576, 'retention_tier' => $tier, 'verified_at' => $at->copy()->addMinutes(3),
+                'created_at' => $at, 'updated_at' => $at, 'expires_at' => $at->copy()->addDays($tier === 'weekly' ? 28 : 7),
+            ];
+        }
+        DB::table('backups')->insert($rows);
+    }
+
+    private function usage(Site $site, int $visitors, float $storageGb): void
+    {
+        $db = (int) ($storageGb * 0.2 * 1024 ** 3);
+        $files = (int) ($storageGb * 0.8 * 1024 ** 3);
+        DB::table('usage_records')->insert([
+            'site_id' => $site->id, 'period' => $this->now->format('Y-m'), 'visits' => $visitors * 2, 'unique_visitors' => $visitors,
+            'db_size_bytes' => $db, 'files_size_bytes' => $files, 'bandwidth_bytes' => $visitors * 4 * 1048576, 'search_size_bytes' => 0,
+            'visits_warning' => false, 'db_warning' => false, 'files_warning' => false, 'bandwidth_warning' => false, 'storage_warning' => false, 'over_limit' => false,
+            'recorded_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now,
+        ]);
+
+        $rows = [];
+        for ($day = 29; $day >= 0; $day--) {
+            $rows[] = [
+                'site_id' => $site->id, 'recorded_at' => $this->now->copy()->subDays($day), 'db_size_bytes' => $db, 'files_size_bytes' => max(0, $files - $day * 4 * 1048576),
+                'visits' => (int) ($visitors / 15) + ($day % 7) * 20, 'unique_visitors' => (int) ($visitors / 30) + ($day % 7) * 10,
+                'bandwidth_bytes' => (int) ($visitors / 30) * 4 * 1048576, 'cache_hit_ratio' => 0.86, 'created_at' => $this->now, 'updated_at' => $this->now,
+            ];
+        }
+        DB::table('usage_snapshots')->insert($rows);
+    }
+
+    private function variables(Site $site, Environment $production, Environment $develop): void
+    {
+        $site->env_vars = ['SITE_NAME' => 'Pinfold Pottery', 'STRIPE_PUBLISHABLE_KEY' => 'pk_test_demo_not_real', 'MAILCHIMP_API_KEY' => 'demo-not-a-real-key-us21'];
+        $site->save();
+        $production->env_vars = ['STRIPE_SECRET_KEY' => 'sk_test_demo_not_real', 'ANALYTICS_ID' => 'G-DEMO0001'];
+        $production->save();
+        $develop->env_vars = ['ANALYTICS_ID' => '', 'DRUPAL_DEBUG' => 'true'];
+        $develop->save();
+    }
+
+    private function workers(Environment $environment): void
+    {
+        DB::table('environment_workers')->insert([
+            [
+                'environment_id' => $environment->id, 'name' => 'Order emails', 'type' => 'queue', 'queues' => json_encode(['default']), 'command' => null, 'schedule' => null,
+                'time_limit' => 300, 'sleep' => 3, 'processes' => 1, 'enabled' => true, 'last_run_at' => null, 'last_run_ok' => null, 'last_run_output' => null,
+                'created_at' => $this->now, 'updated_at' => $this->now,
+            ],
+            [
+                'environment_id' => $environment->id, 'name' => 'Stock sync', 'type' => 'schedule', 'queues' => null, 'command' => 'drush pinfold:stock-sync', 'schedule' => '0 * * * *',
+                'time_limit' => 600, 'sleep' => 10, 'processes' => 1, 'enabled' => true, 'last_run_at' => $this->now->copy()->subMinutes(37), 'last_run_ok' => true,
+                'last_run_output' => 'Demo: simulated run. 14 products updated.', 'created_at' => $this->now, 'updated_at' => $this->now,
+            ],
+        ]);
+    }
+
+    private function security(Site $site): void
+    {
+        $auditAt = $this->now->copy()->subHours(6);
+        $auditId = DB::table('security_audits')->insertGetId([
+            'site_id' => $site->id, 'commit_sha' => str_repeat('9f3c', 10), 'status' => 'findings_detected',
+            'result' => json_encode(['advisories' => []]), 'started_at' => $auditAt, 'completed_at' => $auditAt, 'created_at' => $auditAt, 'updated_at' => $auditAt,
+        ]);
+        $finding = fn (string $package, string $title, string $severity, string $installed, ?string $fixed, string $id, string $status = 'actionable'): int => DB::table('security_findings')->insertGetId([
+            'site_id' => $site->id, 'security_audit_id' => $auditId, 'package' => $package, 'ecosystem' => 'composer', 'advisory_id' => $id,
+            'title' => $title, 'severity' => $severity, 'installed_version' => $installed, 'fixed_version' => $fixed, 'status' => $status,
+            'detected_at' => $auditAt, 'created_at' => $auditAt, 'updated_at' => $auditAt,
+        ]);
+        $webform = $finding('drupal/webform', 'Access bypass in submission exports', 'high', '6.3.0', '6.3.2', 'DEMO-SA-CONTRIB-118');
+        $core = $finding('drupal/core', 'Cross-site scripting in the toolbar', 'medium', '11.2.4', '11.2.5', 'DEMO-SA-CORE-007');
+        $finding('npm-asset/swiper', 'Prototype pollution', 'low', '11.1.1', null, 'DEMO-GHSA-0001');
+        $metatag = $finding('drupal/metatag', 'Information disclosure', 'medium', '2.1.0', '2.1.1', 'DEMO-SA-CONTRIB-090', 'resolved');
+
+        $update = $this->environment($site, 'update-webform-632', 'update', 'lifna/security-webform-632');
+        $review = $this->pilotTask($site, $auditId, $webform, 'ready_for_review', 6, [
+            'branch' => 'lifna/security-webform-632', 'environment_id' => $update->id, 'pull_request_number' => 43,
+            'pull_request_url' => 'https://github.com/archer-studio/pinfold-pottery/pull/43', 'ci_status' => 'success',
+        ]);
+        $running = $this->pilotTask($site, $auditId, $core, 'update_applied', 0, ['branch' => 'lifna/security-core-1125']);
+        $merged = $this->pilotTask($site, $auditId, $metatag, 'resolved', 24 * 9, ['branch' => 'lifna/security-metatag-211', 'pull_request_number' => 39]);
+
+        $event = fn (?int $taskId, string $type, ?string $status, string $message, int $minutesAgo): bool => DB::table('pilot_events')->insert([
+            'site_id' => $site->id, 'pilot_task_id' => $taskId, 'type' => $type, 'status' => $status, 'message' => $message,
+            'created_at' => $this->now->copy()->subMinutes($minutesAgo), 'updated_at' => $this->now->copy()->subMinutes($minutesAgo),
+        ]);
+        $event($merged, 'task_state_changed', 'resolved', 'Update run merged: drupal/metatag 2.1.0 to 2.1.1.', 60 * 24 * 9);
+        $event(null, 'audit_completed', 'findings_detected', 'Nightly audit found 3 advisories.', 60 * 6);
+        foreach ([['planning', 358], ['branch_created', 356], ['update_applied', 350], ['testing', 330], ['ci_pending', 320], ['ready_for_review', 300]] as [$state, $ago]) {
+            $event($review, 'task_state_changed', $state, 'drupal/webform: ' . str_replace('_', ' ', $state) . '.', $ago);
+        }
+        foreach ([['planning', 6], ['branch_created', 5], ['update_applied', 4]] as [$state, $ago]) {
+            $event($running, 'task_state_changed', $state, 'drupal/core: ' . str_replace('_', ' ', $state) . '.', $ago);
+        }
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function pilotTask(Site $site, int $auditId, int $findingId, string $state, int $hoursAgo, array $extra = []): int
+    {
+        $id = DB::table('pilot_tasks')->insertGetId($extra + [
+            'site_id' => $site->id, 'type' => 'security_update', 'security_finding_id' => $findingId, 'state' => $state, 'provider' => 'github',
+            'repository' => 'archer-studio/' . $site->slug, 'security_audit_id' => $auditId, 'repair_attempts' => 0,
+            'created_at' => $this->now->copy()->subHours($hoursAgo), 'updated_at' => $this->now->copy()->subHours($hoursAgo),
+        ]);
+        DB::table('pilot_task_findings')->insert(['pilot_task_id' => $id, 'security_finding_id' => $findingId]);
+
+        return $id;
+    }
+
+    private function monitoring(Environment $environment, bool $withErrors): void
+    {
+        for ($i = 23; $i >= 0; $i--) {
+            $hour = $this->now->copy()->startOfHour()->subHours($i);
+            $requests = 600 + (int) round(sin($i / 4) * 320) + ($i % 5) * 40;
+            $histogram = array_fill(0, count(PerformanceService::BUCKETS_MS) + 1, 0);
+            $slow = $i % 6 === 2 ? 0.06 : 0.0;
+            foreach ([1 => 0.22, 2 => 0.38 - $slow, 3 => 0.2, 4 => 0.12, 5 => 0.05, 6 => 0.02 + $slow / 2, 8 => 0.01 + $slow / 2] as $bucket => $share) {
+                $histogram[$bucket] = (int) round($requests * $share);
+            }
+            PerformanceHour::create([
+                'environment_id' => $environment->id, 'hour' => $hour, 'requests' => $requests, 'total_ms' => $requests * (190 + $i % 7 * 12),
+                'max_ms' => 1400 + $i * 13, 'server_errors' => $withErrors && $i === 3 ? 2 : 0, 'client_errors' => 8 + $i % 4,
+                'max_memory_kb' => 96 * 1024, 'histogram' => $histogram,
+            ]);
+            foreach ([['GET', '/', 0.34, 120], ['GET', '/shop', 0.22, 210], ['GET', '/product/{id}', 0.18, 260], ['POST', '/cart/add', 0.04, 640], ['GET', '/checkout', 0.03, 910]] as [$method, $path, $share, $ms]) {
+                $count = max(1, (int) round($requests * $share));
+                PerformanceRoute::create([
+                    'environment_id' => $environment->id, 'hour' => $hour, 'method' => $method, 'path' => $path,
+                    'requests' => $count, 'total_ms' => $count * $ms, 'max_ms' => $ms * 3, 'server_errors' => 0,
+                ]);
+            }
+        }
+
+        if (! $withErrors) {
+            return;
+        }
+
+        foreach ([
+            ['Error', 'Call to a member function label() on null', 'modules/custom/wishlist/src/WishlistBlock.php', 48, 3, 20, 12],
+            [\GuzzleHttp\Exception\ConnectException::class, 'cURL error 28: Operation timed out', 'modules/contrib/commerce_stripe/src/Plugin/Commerce/PaymentGateway/Stripe.php', 211, 14, 60 * 24 * 6, 60 * 20],
+        ] as [$type, $message, $file, $line, $times, $firstAgo, $lastAgo]) {
+            ErrorIssue::create([
+                'environment_id' => $environment->id, 'fingerprint' => hash('sha256', $environment->id . $message), 'type' => $type, 'message' => $message,
+                'file' => $file, 'line' => $line, 'status' => ErrorIssue::STATUS_OPEN, 'occurrences' => $times, 'latest_event' => [],
+                'first_seen_at' => $this->now->copy()->subMinutes($firstAgo), 'last_seen_at' => $this->now->copy()->subMinutes($lastAgo),
+            ]);
+        }
+    }
+
+    private function activity(Site $site, Environment $environment, User $owner, User $developer): void
+    {
+        foreach ([
+            [$owner, 'deploy', 'Deployed Update opening hours block to Production', 300],
+            [$owner, 'backup', 'Manual backup of Production', 60 * 120],
+            [$developer, 'env_var_change', 'Changed ANALYTICS_ID on develop', 60 * 30],
+            [$developer, 'cache_clear', 'Cleared the Drupal cache on Production', 60 * 4],
+        ] as [$user, $type, $message, $minutesAgo]) {
+            $at = $this->now->copy()->subMinutes($minutesAgo);
+            DB::table('actions')->insert([
+                'site_id' => $site->id, 'environment_id' => $environment->id, 'user_id' => $user->id, 'type' => $type, 'status' => 'success',
+                'progress' => 100, 'message' => $message, 'log' => 'Demo: simulated.', 'started_at' => $at, 'finished_at' => $at->copy()->addSeconds(40),
+                'duration_seconds' => 40, 'created_at' => $at, 'updated_at' => $at,
+            ]);
+        }
+    }
+
+    private function agency(User $owner, User $client): void
+    {
+        $agency = Agency::create([
+            'owner_id' => $owner->id, 'name' => 'Harbourside Digital', 'slug' => 'harbourside-digital', 'email' => $owner->email, 'country' => 'GB',
+            'payout_balance' => 0, 'discount_status' => 'none', 'discount_percent' => 0, 'active' => true,
+        ]);
+        DB::table('agency_memberships')->insert(['agency_id' => $agency->id, 'user_id' => $owner->id, 'role' => 'owner', 'joined_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now]);
+
+        $site = $this->site([
+            'user_id' => $client->id, 'agency_id' => $agency->id, 'name' => 'Moorland Walks', 'slug' => 'moorland-walks', 'billing_status' => 'active',
+            'billing_started_at' => $this->now->copy()->subDays(60), 'git_remote_url' => 'https://github.com/harbourside-digital/moorland-walks.git',
+        ]);
+        $main = $this->environment($site, 'main', 'production', 'main');
+        $this->deployment($site, $main, $owner, 'success', 'Trail map embeds', 60 * 30);
+        $this->backups($site, $main, $owner);
+        $this->usage($site, 2300, 0.7);
+    }
+
+    private function support(User $owner, User $support): void
+    {
+        $at = $this->now->copy()->subDays(2);
+        $ticketId = DB::table('support_tickets')->insertGetId([
+            'user_id' => $owner->id, 'site_id' => Site::where('slug', 'pinfold-pottery')->value('id'), 'reference' => 'LIF-DEMO-1001',
+            'subject' => 'Wishlist deploy fails on develop', 'message' => 'The develop deploy fails at config import. Can you take a look?',
+            'type' => 'deploy_issue', 'status' => 'open', 'priority' => 'normal', 'assigned_to' => $support->id, 'created_at' => $at, 'updated_at' => $at,
+        ]);
+        DB::table('support_ticket_replies')->insert([
+            'support_ticket_id' => $ticketId, 'user_id' => $support->id, 'is_staff' => true, 'created_at' => $at->copy()->addHours(2), 'updated_at' => $at->copy()->addHours(2),
+            'message' => 'The view config needs the commerce_wishlist module. Add it to composer.json and deploy again.',
+        ]);
+    }
+
+    private function interest(): void
+    {
+        foreach ([['Rowan Hale', 'rowan', 'Hale Studio', 'agency', 'We look after 30 Drupal sites.'], ['Mina Clarke', 'mina', null, 'customer', 'Moving a charity site off shared hosting.']] as [$name, $local, $company, $type, $message]) {
+            DB::table('interest_registrations')->insert([
+                'name' => $name, 'email' => DemoMode::email($local), 'company' => $company, 'account_type' => $type, 'message' => $message,
+                'created_at' => $this->now->copy()->subDays(3), 'updated_at' => $this->now->copy()->subDays(3),
+            ]);
+        }
+    }
+}

@@ -50,7 +50,7 @@
             const seconds = window.lifnaAutoRefreshSeconds || 0;
             if (!seconds || dlg.open) return;
             clearTimeout(reloadTimer);
-            reloadTimer = setTimeout(() => location.reload(), seconds * 1000);
+            reloadTimer = window.lifnaWhenAwake(() => location.reload(), seconds * 1000);
         }
         window.lifnaPauseRefresh = () => {
             clearTimeout(reloadTimer);
@@ -145,7 +145,7 @@
                 }
 
                 if (data.is_running) {
-                    pollHandle = setTimeout(refresh, 2000);
+                    pollHandle = window.lifnaWhenAwake(refresh, 2000);
                 }
             } catch (e) {
                 logText.textContent = 'Failed to load: ' + e.message;

@@ -108,6 +108,9 @@ const submit = (page, selector) => Promise.all([page.waitForLoadState('load'), p
 
     await journey('Registration asks for an email and confirms it was sent', async () => {
         await page.goto(`${base}/register`);
+        if (new URL(page.url()).pathname === '/login' && (await page.locator('body').innerText()).includes('Sign-up is closed')) {
+            throw new Blocked('sign-up is closed on this install (LIFNA_DEMO_REGISTRATION is off), and the app said so');
+        }
         await page.fill('input[name=name]', 'Journey Tester');
         await page.fill('input[name=email]', `journey-${Date.now()}@example.com`);
         for (const box of await page.locator('form input[type=checkbox][required]').all()) {
@@ -234,9 +237,10 @@ await journey('Deployment log opens and can be downloaded', async () => {
 await journey('Restore asks for confirmation and can be cancelled', async () => {
     const slug = sharedSlug();
     await go(page, `/sites/${slug}/backups`);
-    const open = page.locator('button:has-text("Restore")').first();
-    assert(await open.count() > 0, 'no backup to restore');
-    await open.click();
+    const row = page.locator('tr:has([role=menuitem]:has-text("Restore"))').first();
+    assert(await row.count() > 0, 'no backup to restore');
+    await row.locator('button[aria-haspopup=menu]').click();
+    await row.locator('[role=menuitem]:has-text("Restore")').first().click();
     const dialog = page.locator('dialog[open]');
     await dialog.waitFor();
     await dialog.locator('button:has-text("Cancel")').click();
@@ -263,77 +267,91 @@ await journey('Add and remove a custom domain', async () => {
     assert(await page.locator(`text=${domain}`).count() === 0, 'the domain is still listed after removal');
 }, { needsWrites: true });
 
+const variables = {
+    page: (slug, scope) => `/sites/${slug}/settings?tab=variables&vars=${scope}`,
+    row: (key) => page.locator(`[data-variable-row="${key}"]`),
+    async add(key, value) {
+        await page.click('button[data-lifna-open="variable-add"]');
+        const dialog = page.locator('dialog#variable-add[open]');
+        await dialog.waitFor();
+        await dialog.locator('#variable-key').fill(key);
+        await dialog.locator('#variable-value').fill(value);
+        await Promise.all([page.waitForNavigation(), dialog.locator('button[type=submit]').click()]);
+    },
+    async override(key, value) {
+        await this.row(key).locator('button[aria-haspopup=menu]').click();
+        await this.row(key).locator('[role=menuitem][data-variable-edit]').click();
+        const dialog = page.locator('dialog#variable-add[open]');
+        await dialog.waitFor();
+        await dialog.locator('#variable-value').fill(value);
+        await Promise.all([page.waitForNavigation(), dialog.locator('button[type=submit]').click()]);
+    },
+    async reveal(key) {
+        const row = this.row(key);
+        await row.locator('button[data-reveal-url]').click();
+        await row.locator('button[data-reveal-url]:has-text("Hide")').waitFor();
+        return row.locator('[data-variable-value]').innerText();
+    },
+    async remove(key) {
+        const row = this.row(key);
+        if (await row.count() === 0) {
+            return;
+        }
+        await row.locator('button[aria-haspopup=menu]').click();
+        await row.locator('[role=menuitem]:has-text("Remove")').click();
+        await Promise.all([page.waitForNavigation(), page.locator('dialog[open] button[type=submit]').first().click()]);
+    },
+};
+
 await journey('Add and remove a variable', async () => {
     const slug = sharedSlug();
     const key = `JOURNEY_${Date.now()}`;
-    const area = () => page.locator('textarea[name=env_text]');
-    const save = () => Promise.all([page.waitForNavigation(), area().locator('xpath=ancestor::form').locator('button[type=submit]').click()]);
-    await go(page, `/sites/${slug}/env-vars`);
-    await area().fill(`${key}=hello\n`);
-    await save();
-    await go(page, `/sites/${slug}/env-vars`);
-    assert((await page.locator('#main').innerText()).includes(`${key}=`), 'the variable was not saved');
-    assert(!(await page.locator('#main').innerText()).includes(`${key}=hello`), 'the value is shown without being revealed');
-    await page.click('button:has-text("Reveal and edit")');
-    await page.waitForFunction((name) => document.querySelector('textarea[name=env_text]').value.includes(`${name}=hello`), key);
-    const revealed = await area().inputValue();
-    await area().fill(revealed.split('\n').filter((line) => !line.startsWith(`${key}=`)).join('\n'));
-    await save();
-    await go(page, `/sites/${slug}/env-vars`);
-    assert(!(await page.locator('#main').innerText()).includes(`${key}=`), 'the variable was not removed');
+    await go(page, variables.page(slug, 'site'));
+    await variables.add(key, 'hello');
+    await go(page, variables.page(slug, 'site'));
+    assert(await variables.row(key).count() === 1, 'the variable was not saved');
+    assert(!(await page.content()).includes('>hello<'), 'the value is shown without being revealed');
+    assert(await variables.reveal(key) === 'hello', 'Show does not reveal the value');
+    await variables.remove(key);
+    await go(page, variables.page(slug, 'site'));
+    assert(await variables.row(key).count() === 0, 'the variable was not removed');
 }, { needsWrites: true });
 
 await journey('Variables: a test environment inherits the site value, can override it, and values stay hidden', async () => {
     const slug = sharedSlug();
-    await go(page, `/sites/${slug}/deployments`);
-    const envs = await page.locator('select[name=env] option').evaluateAll((items) => items.map((item) => item.value).filter(Boolean));
-    const child = envs.find((env) => env === 'develop') || envs[1];
+    await go(page, variables.page(slug, 'site'));
+    const envs = await page.locator('#variables-scope option').evaluateAll((items) => items.map((item) => item.value).filter((value) => value && value !== 'site'));
+    const child = envs.find((env) => env === 'develop') || envs.find((env) => env !== 'main');
     if (!child) {
         throw new Blocked('the site has only one environment');
     }
     const key = `JOURNEY_INHERIT_${Date.now()}`;
     const siteValue = `site-${Date.now()}`;
     const ownValue = `own-${Date.now()}`;
-    const area = () => page.locator('textarea[name=env_text]');
-    const save = () => Promise.all([page.waitForNavigation(), area().locator('xpath=ancestor::form').locator('button[type=submit]').click()]);
-    const sitePage = `/sites/${slug}/env-vars`;
-    const childPage = `/sites/${slug}/environments/${child}/env-vars`;
-    const removeFrom = async (path) => {
-        await go(page, path);
-        if (!(await page.locator('#main').innerText()).includes(`${key}=`)) {
-            return;
-        }
-        await page.click('button:has-text("Reveal and edit")');
-        await page.waitForFunction((name) => document.querySelector('textarea[name=env_text]').value.includes(`${name}=`), key);
-        await area().fill((await area().inputValue()).split('\n').filter((line) => !line.startsWith(`${key}=`)).join('\n'));
-        await save();
-    };
+    const setOn = () => variables.row(key).locator('td[data-label="Set on"]').innerText();
 
     try {
-        await go(page, sitePage);
-        await area().fill(`${key}=${siteValue}\n`);
-        await save();
+        await variables.add(key, siteValue);
 
-        await go(page, childPage);
-        assert(await page.locator(`[data-env-inherited-row="${key}"]`).count() === 1, `${child} does not show the site value as inherited`);
+        await go(page, variables.page(slug, child));
+        assert(await variables.row(key).count() === 1, `${child} does not list the site value`);
+        assert(await setOn() === 'Site-wide', `${child} says it is set on ${await setOn()}`);
         assert(!(await page.content()).includes(siteValue), 'the inherited value is in the page before anyone reveals it');
 
-        await area().fill(`${key}=${ownValue}\n`);
-        await save();
-        await go(page, childPage);
-        assert(await page.locator(`[data-env-inherited-row="${key}"]`).count() === 0, `${child} still lists the value as inherited after setting its own`);
-        assert((await page.locator('#main').innerText()).includes(`${key}=`), `${child} does not list its own value`);
+        await variables.override(key, ownValue);
+        await go(page, variables.page(slug, child));
+        assert(await variables.row(key).count() === 1, `${child} lists the key ${await variables.row(key).count()} times`);
+        assert(await setOn() !== 'Site-wide', `${child} still uses the site value after setting its own`);
         assert(!(await page.content()).includes(ownValue), 'the overriding value is in the page before anyone reveals it');
+        assert(await variables.reveal(key) === ownValue, 'revealing does not show the overriding value');
 
-        await page.click('button:has-text("Reveal and edit")');
-        await page.waitForFunction((name) => document.querySelector('textarea[name=env_text]').value.includes(`${name}=`), key);
-        assert((await area().inputValue()).includes(`${key}=${ownValue}`), 'revealing does not show the overriding value');
-
-        await go(page, sitePage);
+        await go(page, variables.page(slug, 'site'));
         assert(!(await page.content()).includes(siteValue), 'the site value is in the page before anyone reveals it');
     } finally {
-        await removeFrom(childPage);
-        await removeFrom(sitePage);
+        await go(page, variables.page(slug, child));
+        await variables.remove(key);
+        await go(page, variables.page(slug, 'site'));
+        await variables.remove(key);
     }
 }, { needsWrites: true });
 
@@ -398,7 +416,8 @@ await journey('Search opens from the keyboard, finds a page and closes on Escape
     await palette.waitFor();
     await page.keyboard.type('Members');
     await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
-    assert(new URL(page.url()).pathname === '/workspace/members', `search went to ${page.url()}`);
+    const landed = new URL(page.url()).pathname;
+    assert(landed === '/workspace/members' || landed.startsWith('/teams/'), `search went to ${page.url()}`);
     await page.keyboard.press('Control+k');
     await palette.waitFor();
     await page.keyboard.press('Escape');

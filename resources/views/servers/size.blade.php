@@ -165,7 +165,7 @@
 
     @if ($server->isResizing())
         <script>
-            setTimeout(() => window.location.reload(), 15000);
+            window.lifnaWhenAwake(() => window.location.reload(), 15000);
         </script>
     @endif
 </x-app-layout>

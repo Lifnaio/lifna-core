@@ -393,9 +393,9 @@
                             }
                         }
                     } catch (error) {}
-                    setTimeout(poll, 8000);
+                    window.lifnaWhenAwake(poll, 8000);
                 };
-                setTimeout(poll, 8000);
+                window.lifnaWhenAwake(poll, 8000);
             })();
         </script>
     @endif

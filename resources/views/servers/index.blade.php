@@ -133,7 +133,7 @@
 
         <script>
             if (document.querySelector('[data-pending]') && !document.querySelector('[data-install-command]')) {
-                setTimeout(() => window.location.reload(), 15000);
+                window.lifnaWhenAwake(() => window.location.reload(), 15000);
             }
         </script>
     @endif

@@ -10,6 +10,7 @@
     <x-lifna::theme-script />
     <x-favicon />
     <x-session-guard />
+    <x-poll-guard />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     @vite('resources/css/app.css')
@@ -292,7 +293,7 @@
                     } catch (error) {
                         // A transient network failure should not make the deploy panel disappear.
                     }
-                    window.setTimeout(tick, 2000);
+                    window.lifnaWhenAwake(tick, 2000);
                 }
 
                 tick();

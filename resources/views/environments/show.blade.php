@@ -646,9 +646,7 @@
 
             const scheduleQueueRefresh = () => {
                 window.clearTimeout(pollTimer);
-                if (!document.hidden) {
-                    pollTimer = window.setTimeout(refreshQueue, 5000);
-                }
+                pollTimer = window.lifnaWhenAwake(refreshQueue, 5000);
             };
 
             const refreshQueue = async () => {

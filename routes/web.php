@@ -59,6 +59,8 @@ Route::get('/', function () {
     return view('marketing.welcome');
 })->name('welcome');
 Route::redirect('/pricing', '/#pricing')->name('pricing');
+// A demo install asks search engines to stay away; everywhere else crawling is allowed as before.
+Route::get('/robots.txt', fn () => response(App\Services\Demo\DemoMode::enabled() ? "User-agent: *\nDisallow: /\n" : "User-agent: *\nDisallow:\n", 200, ['Content-Type' => 'text/plain']))->name('robots');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');

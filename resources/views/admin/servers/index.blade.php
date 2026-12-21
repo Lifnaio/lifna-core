@@ -332,7 +332,7 @@
         // Creating and joining take a few minutes; refresh while a Pod is on its way, but never
         // while a one-time install command is on screen.
         if (document.querySelector('[data-pending]') && !document.querySelector('[data-install-command]')) {
-            setTimeout(() => window.location.reload(), 15000);
+            window.lifnaWhenAwake(() => window.location.reload(), 15000);
         }
 
         (function() {
@@ -356,7 +356,7 @@
                             Accept: 'application/json'
                         }
                     });
-                    if (!response.ok) return setTimeout(pollProgress, 10000);
+                    if (!response.ok) return window.lifnaWhenAwake(pollProgress, 10000);
                     const {
                         servers
                     } = await response.json();
@@ -368,9 +368,9 @@
                     });
                     if (finished) return window.location.reload();
                 } catch (e) {}
-                setTimeout(pollProgress, 5000);
+                window.lifnaWhenAwake(pollProgress, 5000);
             }
-            setTimeout(pollProgress, 5000);
+            window.lifnaWhenAwake(pollProgress, 5000);
 
             function drawCharts(body) {
                 const {
