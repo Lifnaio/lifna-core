@@ -39,7 +39,9 @@ class SiteStatusSummary
         $items[] = $this->security($site);
 
         $items[] = $this->domains($site);
-        $items[] = $this->monitoring($site, $everDeployed || ! $latest instanceof Deployment);
+        // Serving the site's own pages: deployed, or set up some other way (a copy) with Drupal installed.
+        $serving = $everDeployed || ($site->status === 'active' && ! $needsInstaller && ! $latest instanceof Deployment);
+        $items[] = $this->monitoring($site, $serving, $needsInstaller);
 
         return $items;
     }
@@ -174,7 +176,7 @@ class SiteStatusSummary
      *
      * @return array<string, mixed>
      */
-    private function monitoring(Site $site, bool $live): array
+    private function monitoring(Site $site, bool $live, bool $needsInstaller = false): array
     {
         $item = ['name' => 'Monitoring', 'icon' => 'lucide:activity'];
 
@@ -183,7 +185,7 @@ class SiteStatusSummary
         }
 
         if (! $live) {
-            return $item + ['status' => 'neutral', 'state' => 'After the first deploy'];
+            return $item + ['status' => 'neutral', 'state' => $needsInstaller ? 'After setup' : 'After the first deploy'];
         }
 
         $issues = $this->radar->activeIssueCount($site);

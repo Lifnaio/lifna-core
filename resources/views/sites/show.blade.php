@@ -15,7 +15,7 @@
     $overview = app(\App\Services\SiteOverview::class);
     $notLiveEnvs = $overview->notLiveEnvironments($site);
     $card = app(\App\Services\SiteCardSummary::class)->for($site);
-    $notLive = in_array($card['health']['label'], ['Not live yet', 'Setup not finished'], true);
+    $notLive = in_array($card['health']['label'], ['Not live yet', 'Setup not finished', 'Being created', 'Setup failed'], true);
     $latest = $overview->latestDeployment($site);
     $performance = $overview->performance($site);
     $securityReviews = $overview->securityReviews($site);
@@ -158,7 +158,9 @@
                 @endif
             </div>
             @if ($notLive)
-                <p class="text-fg-muted" data-performance-waiting>Uptime and performance start once a deployment to Production succeeds.</p>
+                <p class="text-fg-muted" data-performance-waiting>
+                    {{ $card['health']['label'] === 'Setup not finished' ? 'Uptime and performance start once the Drupal installer is finished.' : 'Uptime and performance start once a deployment to Production succeeds.' }}
+                </p>
             @elseif ($performance && $performance['requests'] > 0)
                 <dl class="grid grid-cols-3 gap-4">
                     <div>
@@ -284,16 +286,7 @@
                     <x-lifna::link :href="route('actions.index', $site->slug)" :subtle="true">All activity</x-lifna::link>
                 </div>
                 <div class="rounded-card border border-line bg-surface p-4">
-                    @if ($recent === [])
-                        <p class="text-fg-muted">Nothing yet. Deploys, backups, syncs and cron runs appear here as they happen.</p>
-                    @else
-                        <x-lifna::timeline label="Recent activity">
-                            @foreach ($recent as $item)
-                                <x-lifna::timeline-item :title="$item['title']" :status="$item['status']" :label="$item['label']" :time="$item['time']"
-                                    :last="$loop->last">{{ $item['detail'] }}</x-lifna::timeline-item>
-                            @endforeach
-                        </x-lifna::timeline>
-                    @endif
+                    @include('components.partials.recent-timeline', ['recent' => $recent])
                 </div>
             </section>
         </div>

@@ -138,30 +138,60 @@
                 : null,
         ]);
         $pickerLabels = ['production' => 'Production', 'development' => 'Test', 'preview' => 'Preview'];
+        // Named by what it is (as the mockups do): "Test", "Preview: pr-42", with its own name added when it says more.
+        $envTitle =
+            ($pickerLabels[$env->type] ?? ucfirst((string) $env->type)) .
+            ($env->isProduction() || in_array(strtolower((string) $env->name), ['develop', 'development', 'test', 'main'], true) ? '' : ': ' . $env->name);
         $currentPhp = $env->phpVersion();
         $phpEndsSoon = in_array($currentPhp, config('lifna.legacy_php_versions', []), true);
         $hasCustomDomain = filled($env->custom_domain);
         $customDomainTarget = parse_url((string) $env->url, PHP_URL_HOST);
+        // Status and last deploy read the deployment records, so an environment that has never deployed
+        // successfully is not called live, and a failed deploy shows as the last one.
+        $notLiveState = app(\App\Services\SiteOverview::class)->notLiveEnvironments($site)[$env->id] ?? null;
+        $latestDeployment = $env->deployments()->latest('id')->first();
+        $statusStat = match (true) {
+            $env->status === 'active' && $notLiveState !== null => [
+                'label' => 'Status',
+                'value' => $notLiveState[1],
+                'hint' => $notLiveState[1] === 'Setup not finished' ? 'Visitors see the Drupal installer' : 'Nothing of the site is served yet',
+            ],
+            $env->status === 'active' => ['label' => 'Status', 'value' => 'Live', 'hint' => $healthMessage ?: 'Health checks passing'],
+            default => ['label' => 'Status', 'value' => ucfirst($env->status), 'hint' => $healthMessage],
+        };
+        $lastDeployStat = $latestDeployment
+            ? [
+                'label' => 'Last deploy',
+                'value' => match ($latestDeployment->status) {
+                    'success', 'deployed' => 'Succeeded',
+                    'failed' => 'Failed',
+                    'queued' => 'Waiting for release',
+                    'superseded' => 'Replaced',
+                    default => 'In progress',
+                },
+                'hint' => ($latestDeployment->finished_at ?? $latestDeployment->created_at)?->diffForHumans(),
+            ]
+            : ['label' => 'Last deploy', 'value' => 'None yet', 'hint' => null];
         $envStats = [
-            ['label' => 'Status', 'value' => ucfirst($env->status), 'hint' => $healthMessage ?: ($env->status === 'active' ? 'Health checks passing' : null)],
+            $statusStat,
             ['label' => 'Branch', 'value' => $env->branch, 'hint' => $env->source ? 'Copied from ' . $env->source->label() : null],
             [
                 'label' => 'Releases',
                 'value' => $isManualDeploy ? 'By hand' : 'On push',
                 'hint' => $isManualDeploy ? 'Pushes wait for you' : 'Every push to ' . $env->branch,
             ],
-            ['label' => 'Last deploy', 'value' => $env->last_deploy_at ? $env->last_deploy_at->diffForHumans(null, true) . ' ago' : 'None yet', 'hint' => null],
+            $lastDeployStat,
         ];
         $autoButtonDisabled = !$canEdit || !$isManualDeploy;
         $manualButtonDisabled = !$canEdit || $isManualDeploy;
         $settingRow = 'flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-8';
     @endphp
 
-    <x-page-header :title="$env->label()" :subtitle="$envKind" :breadcrumbs="[
+    <x-page-header :title="$envTitle" :subtitle="$envKind" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Environments', 'url' => route('sites.environments', $site->slug)],
-        ['label' => $env->label()],
+        ['label' => $envTitle],
     ]">
         <x-slot:actions>
             @if ($env->server_path)
@@ -202,7 +232,7 @@
         <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
         <p class="flex min-h-9 flex-1 flex-wrap items-center gap-2 text-fg-muted">
             @if ($env->isProduction())
-                <x-lifna::badge tone="warning" icon="lucide:globe">Live site</x-lifna::badge>
+                <x-lifna::badge icon="lucide:globe">Live site</x-lifna::badge>
             @elseif ($env->type === 'preview')
                 <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge>
             @else

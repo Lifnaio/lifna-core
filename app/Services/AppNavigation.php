@@ -200,9 +200,37 @@ class AppNavigation
         return match (true) {
             $onAdmin => 'admin',
             $site instanceof Site => 'site',
+            $this->request->routeIs('account.show', 'account.two-factor.*', 'account.password.*') => 'account',
             collect($workspaceNav)->contains('active', true) => 'team',
             default => 'none',
         };
+    }
+
+    /**
+     * The account's own sections, shown in the sidebar on account pages. The two-factor and password pages belong to
+     * Security.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function account(): array
+    {
+        $tab = $this->request->routeIs('account.show') ? (string) $this->request->query('tab', 'profile') : null;
+        $onSecurityPage = $this->request->routeIs('account.two-factor.*', 'account.password.*');
+
+        return array_map(fn (array $section): array => [
+            'key' => 'account-' . $section[0],
+            'label' => $section[1],
+            'icon' => $section[2],
+            'href' => route('account.show', $section[0] === 'profile' ? [] : ['tab' => $section[0]]),
+            'active' => $tab === $section[0] || ($section[0] === 'security' && $onSecurityPage),
+            'count' => null,
+            'countLabel' => null,
+        ], [
+            ['profile', 'Profile', 'lucide:user-round'],
+            ['security', 'Sign-in and security', 'lucide:lock-keyhole'],
+            ['connected', 'Connected apps', 'lucide:plug'],
+            ['privacy', 'Privacy and data', 'lucide:shield'],
+        ]);
     }
 
     /** @return list<array<string, mixed>> */

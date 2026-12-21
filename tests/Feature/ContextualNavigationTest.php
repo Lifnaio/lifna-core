@@ -36,16 +36,21 @@ test('the servers item appears once the workspace has dedicated hosting', functi
         ->assertSee('<span data-sidebar-label class="min-w-0 flex-1 truncate">Servers</span>', false);
 });
 
-test('pages outside a site, like the account page, keep the team sidebar with nothing marked current', function (): void {
-    $user = User::factory()->create(['account_type' => 'customer']);
+test('account pages get their own sidebar with the account sections and a way back to all sites', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer', 'name' => 'Ava Morgan']);
 
-    $html = (string) $this->actingAs($user)->get(route('account.show'))->assertOk()->getContent();
+    $html = (string) $this->actingAs($user)->get(route('account.show', ['tab' => 'security']))->assertOk()->getContent();
 
-    expect($html)->toContain('data-workspace-nav')
+    expect($html)->toContain('data-account-nav')
         ->not->toContain('data-site-nav')
-        ->not->toMatch('/data-nav-item\s+aria-current="page"/')
+        ->toContain('data-all-sites')
+        ->toContain('data-account-identity')
+        ->toMatch('/href="' . preg_quote(route('account.show', ['tab' => 'security']), '/') . '"\s+data-nav-item\s+aria-current="page"/')
         ->toContain('id="account-menu-button"')
         ->toContain('data-theme-toggle');
+
+    // Help pages are not part of a site or the account, so they keep the team sidebar.
+    expect((string) $this->actingAs($user)->get(route('support.index'))->getContent())->toContain('data-workspace-nav');
 });
 
 test('the site sidebar leads back to all sites and names the hosting', function (): void {
@@ -154,4 +159,37 @@ test('the sites list counts and orders sites by what their cards say needs a per
     $this->actingAs($user)->get(route('sites.index', ['show' => 'attention']))
         ->assertSee('data-site-card="setup"', false)
         ->assertDontSee('data-site-card="quiet"', false);
+});
+
+test('an environment whose only deploy failed is not called live, and shows that deploy as its last', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'drupal_installed_at' => now()]);
+    Deployment::create(['site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'a1', 'status' => 'failed', 'trigger' => 'manual', 'steps' => []]);
+
+    $this->actingAs($user)->get(route('environments.show', [$site->slug, 'main']))
+        ->assertOk()
+        ->assertSee('First deploy failed')
+        ->assertDontSee('Health checks passing')
+        ->assertSeeInOrder(['Last deploy', 'Failed']);
+});
+
+test('a test environment is titled by what it is', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create();
+    Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'name' => 'develop']);
+
+    $this->actingAs($user)->get(route('environments.show', [$site->slug, 'develop']))
+        ->assertOk()
+        ->assertSee('<h1', false)
+        ->assertSeeInOrder(['<h1', 'Test', '</h1>'], false);
+});
+
+test('error pages are branded, theme-aware and offer a way back', function (): void {
+    $this->get('/this-address-does-not-exist')
+        ->assertNotFound()
+        ->assertSee('data-error-page="404"', false)
+        ->assertSee('Page not found')
+        ->assertSee('Go to your sites')
+        ->assertSee('lifnaSetTheme', false);
 });

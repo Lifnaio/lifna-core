@@ -211,7 +211,8 @@ class DemoSeeder
         // A trial whose first deployment failed: never live, so no health check has run yet.
         $juniperMain = $this->environment($juniper, 'main', 'production', 'main', ['health_ok' => false, 'last_health_check_at' => null, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
         $this->deployment($juniper, $juniperMain, $owner, 'failed', 'First deployment', 35);
-        $this->usage($juniper, 1880, 0.4);
+        // Never live, so no visitors: only the code and database it was given take up space.
+        $this->usage($juniper, 0, 0.4);
 
         $fernhill = $this->site($base + [
             'name' => 'Fernhill Dental', 'slug' => 'fernhill-dental', 'hosting' => 'dedicated', 'server_id' => $server->id, 'billing_status' => 'server',
@@ -239,7 +240,6 @@ class DemoSeeder
             'created_at' => $this->now->copy()->subMinutes(4),
         ]);
         $this->environment($driftwood, 'main', 'production', 'main', ['status' => 'provisioning', 'health_ok' => false, 'last_health_check_at' => null, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
-        $this->usage($driftwood, 0, 0.4);
     }
 
     /** @param  array<string, mixed>  $attributes */
@@ -290,6 +290,17 @@ class DemoSeeder
             'started_at' => $status === 'queued' ? null : $at, 'finished_at' => $finished, 'duration_seconds' => $finished ? 74 : null,
             'created_at' => $at, 'updated_at' => $at,
         ]);
+
+        // A real deploy is also recorded as an action, which is what the environment page's activity reads.
+        if ($status !== 'queued') {
+            DB::table('actions')->insert([
+                'site_id' => $site->id, 'environment_id' => $environment->id, 'user_id' => $trigger === 'manual' ? $user->id : null, 'type' => 'deploy',
+                'status' => $status === 'failed' ? 'failed' : 'success', 'progress' => 100,
+                'message' => "Deploy {$environment->branch} to {$environment->name}" . ($status === 'failed' ? ' failed.' : ' completed in 74s.'),
+                'log' => 'Demo: simulated, nothing ran.', 'metadata' => json_encode(['branch' => $environment->branch, 'commit_hash' => $hash]),
+                'started_at' => $at, 'finished_at' => $finished, 'duration_seconds' => 74, 'created_at' => $at, 'updated_at' => $at,
+            ]);
+        }
     }
 
     /** @param  list<array{string, bool, bool}>  $domains */
@@ -334,7 +345,7 @@ class DemoSeeder
         for ($day = 29; $day >= 0; $day--) {
             $rows[] = [
                 'site_id' => $site->id, 'recorded_at' => $this->now->copy()->subDays($day), 'db_size_bytes' => $db, 'files_size_bytes' => max(0, $files - $day * 4 * 1048576),
-                'visits' => (int) ($visitors / 15) + ($day % 7) * 20, 'unique_visitors' => (int) ($visitors / 30) + ($day % 7) * 10,
+                'visits' => $visitors === 0 ? 0 : (int) ($visitors / 15) + ($day % 7) * 20, 'unique_visitors' => $visitors === 0 ? 0 : (int) ($visitors / 30) + ($day % 7) * 10,
                 'bandwidth_bytes' => (int) ($visitors / 30) * 4 * 1048576, 'cache_hit_ratio' => 0.86, 'created_at' => $this->now, 'updated_at' => $this->now,
             ];
         }
@@ -492,7 +503,6 @@ class DemoSeeder
     private function activity(Site $site, Environment $environment, User $owner, User $developer): void
     {
         foreach ([
-            [$owner, 'deploy', 'Deployed Update opening hours block to Production', 300],
             [$owner, 'backup', 'Manual backup of Production', 60 * 120],
             [$developer, 'env_var_change', 'Changed ANALYTICS_ID on develop', 60 * 30],
             [$developer, 'cache_clear', 'Cleared the Drupal cache on Production', 60 * 4],

@@ -10,7 +10,8 @@
 @endphp
 <x-app-layout title="Account">
     <x-lifna::page-header title="Account" subtitle="You, how you sign in, what is connected to your account and your data." />
-    <x-lifna::tabs label="Account sections">
+    {{-- From 64em the sidebar lists these sections; the tabs stay for phones, where the sidebar is a drawer. --}}
+    <x-lifna::tabs label="Account sections" class="lg:hidden">
         @foreach ($tabs as $key => $label)
             <x-lifna::tab :href="route('account.show', $key === 'profile' ? [] : ['tab' => $key])" :active="$tab === $key">{{ $label }}</x-lifna::tab>
         @endforeach

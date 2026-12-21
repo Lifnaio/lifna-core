@@ -192,3 +192,20 @@ test('a demo install does not force testers to set up an authenticator unless as
     asProduction();
     expect($twoFactor->isRequired())->toBeTrue();
 });
+
+test('seeded deployments are recorded as deploy actions, so environment activity lists them', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.demo.password' => 'a-shared-demo-password-for-tests']);
+    $this->artisan('lifna:demo:seed', ['--if-enabled' => true])->assertSuccessful();
+
+    $finished = App\Models\Deployment::query()->where('status', '!=', 'queued')->count();
+
+    expect($finished)->toBeGreaterThan(0)
+        ->and(App\Models\Action::query()->where('type', 'deploy')->count())->toBe($finished);
+});
+
+test('demo installs show monitoring with the example errors and response times', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.error_tracking.enabled' => false, 'lifna.performance.enabled' => false]);
+    DemoIsolation::apply();
+
+    expect(config('lifna.error_tracking.enabled'))->toBeTrue()->and(config('lifna.performance.enabled'))->toBeTrue();
+});

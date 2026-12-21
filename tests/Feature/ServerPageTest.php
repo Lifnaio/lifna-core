@@ -80,3 +80,18 @@ test('a server page is hidden from people who do not own the server', function (
 
     $this->actingAs(User::factory()->create())->get(route('servers.show', $server))->assertNotFound();
 });
+
+test('the server page counts sites and environments separately', function (): void {
+    config(['lifna.pod.enabled' => true]);
+    $user = User::factory()->create();
+    $server = Server::factory()->create(['name' => 'fernhill-01', 'user_id' => $user->id, 'status' => 'active']);
+    $site = Site::factory()->for($user)->create(['name' => 'Fernhill Dental', 'hosting' => 'dedicated', 'server_id' => $server->id]);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'server_id' => $server->id]);
+    Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'status' => 'active', 'server_id' => $server->id]);
+
+    $this->actingAs($user)->get(route('servers.show', $server))
+        ->assertOk()
+        ->assertSee('1 site')
+        ->assertSee('2 of 2 environments running')
+        ->assertDontSee('2 running');
+});

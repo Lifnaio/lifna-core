@@ -117,12 +117,15 @@ class SiteOverview
      * Recent activity as timeline entries, newest first. Deployments come from their own records, so every recorded
      * deployment shows (including a first one that failed), and deploy actions are left out to avoid listing it twice.
      *
-     * @return array<int, array{title: string, status: string, label: ?string, time: string, detail: ?string}>
+     * Pass an environment to see only what happened there (the environment page uses this).
+     *
+     * @return array<int, array{title: string, status: string, label: ?string, time: string, detail: ?string, href: ?string}>
      */
-    public function recent(Site $site, int $limit = 6): array
+    public function recent(Site $site, int $limit = 6, ?Environment $environment = null): array
     {
         $actions = Action::query()
             ->where('site_id', $site->id)
+            ->when($environment instanceof Environment, fn (Builder $query): Builder => $query->where('environment_id', $environment?->id))
             ->where('type', '!=', 'deploy')
             // Scheduled cron runs every few minutes; only a failed one is news here (All activity lists the rest).
             ->where(fn (Builder $query): Builder => $query->where('type', '!=', 'cron')->orWhere('status', '!=', 'success'))
@@ -130,7 +133,7 @@ class SiteOverview
             ->latest('id')
             ->take($limit)
             ->get()
-            ->map(function (Action $action): array {
+            ->map(function (Action $action) use ($site): array {
                 [$status, $label] = match ($action->tone) {
                     'failed' => ['failed', null],
                     'running' => ['current', null],
@@ -142,6 +145,7 @@ class SiteOverview
                 $detail = collect([$environment instanceof Environment ? $this->environmentLabel($environment) : null, $message])->filter()->join(' · ');
 
                 return [
+                    'href' => route('actions.show', [$site->slug, $action->id]),
                     'at' => $action->created_at?->getTimestamp() ?? 0,
                     'title' => $action->activity_title,
                     'status' => $status,
@@ -153,11 +157,12 @@ class SiteOverview
 
         $deployments = Deployment::query()
             ->where('site_id', $site->id)
+            ->when($environment instanceof Environment, fn (Builder $query): Builder => $query->where('environment_id', $environment?->id))
             ->with('environment')
             ->latest('id')
             ->take($limit)
             ->get()
-            ->map(function (Deployment $deployment): array {
+            ->map(function (Deployment $deployment) use ($site): array {
                 $environment = $deployment->environment;
                 $where = $environment instanceof Environment ? $this->environmentLabel($environment) : 'a deleted environment';
                 [$status, $label, $title] = match ($deployment->status) {
@@ -176,6 +181,7 @@ class SiteOverview
                 ])->filter()->join(' · ');
 
                 return [
+                    'href' => route('deployments.show', [$site->slug, $deployment->id]),
                     'at' => $at instanceof CarbonInterface ? $at->getTimestamp() : 0,
                     'title' => $title,
                     'status' => $status,
@@ -188,7 +194,7 @@ class SiteOverview
         return $actions->concat($deployments)
             ->sortByDesc('at')
             ->take($limit)
-            ->map(fn (array $entry): array => ['title' => $entry['title'], 'status' => $entry['status'], 'label' => $entry['label'], 'time' => $entry['time'], 'detail' => $entry['detail']])
+            ->map(fn (array $entry): array => ['title' => $entry['title'], 'status' => $entry['status'], 'label' => $entry['label'], 'time' => $entry['time'], 'detail' => $entry['detail'], 'href' => $entry['href']])
             ->values()
             ->all();
     }
@@ -208,6 +214,13 @@ class SiteOverview
             if (! isset($states[$deployment->environment_id])) {
                 $states[$deployment->environment_id] = $deployment->status === 'failed' ? ['danger', 'First deploy failed'] : ['neutral', 'Not live yet'];
             }
+        }
+
+        // Production with the Drupal installer still to run, and nothing deployed: it serves the setup page, not the site.
+        $production = Environment::query()->where('site_id', $site->id)->where('type', 'production')->first();
+        if ($production instanceof Environment && $production->drupal_installed_at === null && ! isset($states[$production->id])
+            && $site->status === 'active' && ! Deployment::query()->where('environment_id', $production->id)->exists()) {
+            $states[$production->id] = ['warning', 'Setup not finished'];
         }
 
         return $states;

@@ -43,7 +43,13 @@
         'name' => 'Sites',
         'icon' => 'lucide:globe',
         'status' => $failing > 0 ? 'danger' : ($siteCount === 0 ? 'neutral' : 'success'),
-        'state' => $failing > 0 ? $failing . ' failed' : ($siteCount === 0 ? 'None yet' : $running . ' running'),
+        // Sites and environments are counted separately: one site usually has several environments on the server.
+        'state' => $siteCount === 0 ? 'None yet' : $siteCount . ' ' . str('site')->plural($siteCount),
+        'detail' => $allEnvironments->isEmpty()
+            ? null
+            : ($failing > 0
+                ? $failing . ' of ' . $allEnvironments->count() . ' ' . str('environment')->plural($allEnvironments->count()) . ' failed'
+                : $running . ' of ' . $allEnvironments->count() . ' ' . str('environment')->plural($allEnvironments->count()) . ' running'),
     ];
     if ($failing > 0) {
         $sitesItem['note'] = 'An environment on this server failed to start. Open it below to see why.';

@@ -34,7 +34,7 @@
         @elseif (!$env)
             {{ $note ?? 'Showing every environment.' }}
         @elseif ($env->isProduction())
-            <x-lifna::badge tone="warning" icon="lucide:globe">Live site</x-lifna::badge> {{ $note ?? 'Changes here reach your visitors.' }}
+            <x-lifna::badge icon="lucide:globe">Live site</x-lifna::badge> {{ $note ?? 'Changes here reach your visitors.' }}
         @elseif ($env->type === 'preview')
             <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge>
             {{ $note ?? 'Safe to change. A temporary copy for one branch.' }}

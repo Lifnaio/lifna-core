@@ -30,8 +30,10 @@
         $adminNav = $navigation->admin($user);
         $onAdmin = $adminNav !== [] && request()->routeIs('admin.*');
         $context = $navigation->context($contextSite, $workspaceNav, $onAdmin);
-        $toggleLabel = ['site' => 'Open site navigation', 'admin' => 'Open Lifna admin navigation'][$context] ?? 'Open team navigation';
-        $sidebarLabel = ['site' => 'Site', 'admin' => 'Lifna admin'][$context] ?? 'Team';
+        $toggleLabel =
+            ['site' => 'Open site navigation', 'admin' => 'Open Lifna admin navigation', 'account' => 'Open account navigation'][$context] ??
+            'Open team navigation';
+        $sidebarLabel = ['site' => 'Site', 'admin' => 'Lifna admin', 'account' => 'Account'][$context] ?? 'Team';
         $currentTeam = collect($teams['teams'])->firstWhere('current', true);
         $teamIdentity = implode(
             ' · ',
@@ -66,7 +68,7 @@
         </x-slot:header>
         <x-slot:sidebar>
             <x-lifna::app-sidebar id="workspace-nav" :label="$sidebarLabel" width="lg" :collapsible="true" persist="lifna-cloud-sidebar" :data-site-nav="$context === 'site' ? true : null"
-                :data-workspace-nav="$context === 'site' ? null : true">
+                :data-workspace-nav="in_array($context, ['team', 'none', 'admin'], true) ? true : null" :data-account-nav="$context === 'account' ? true : null">
                 <x-slot:header>
                     <div class="flex items-center justify-between gap-2 max-lg:hidden">
                         <a href="{{ route('sites.index') }}" data-sidebar-hide class="flex min-w-0 items-center rounded-control px-1"
@@ -90,6 +92,19 @@
                                 </p>
                             </div>
                         </section>
+                    @elseif ($context === 'account')
+                        <section aria-label="Your account" class="flex flex-col gap-2">
+                            <x-lifna::nav-item :href="route('sites.index')" icon="lucide:arrow-left" data-all-sites>All sites</x-lifna::nav-item>
+                            <div class="flex min-w-0 items-center gap-2 px-1.5 py-1" data-account-identity>
+                                <span
+                                    class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-subtle text-2xs font-semibold text-fg-muted ring-1 ring-line"
+                                    aria-hidden="true">{{ $initials($user->name) }}</span>
+                                <span data-sidebar-hide class="min-w-0">
+                                    <span class="block truncate text-sm font-medium text-fg">{{ $user->name }}</span>
+                                    <span class="block truncate text-xs text-fg-muted">{{ $user->email }}</span>
+                                </span>
+                            </div>
+                        </section>
                     @elseif ($context === 'admin')
                         <section aria-label="Workspace">
                             <p class="px-1 py-1"><x-lifna::badge tone="neutral" icon="lucide:shield" data-admin-badge>Lifna admin</x-lifna::badge></p>
@@ -103,7 +118,7 @@
                     <x-lifna::command-trigger class="max-lg:hidden" />
                 </x-slot:header>
                 <x-lifna::nav-section>
-                    @foreach ($context === 'site' ? $siteNav : ($context === 'admin' ? $adminNav : $workspaceNav) as $item)
+                    @foreach (['site' => $siteNav, 'admin' => $adminNav, 'account' => $navigation->account()][$context] ?? $workspaceNav as $item)
                         <x-lifna::nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :count="$item['count']"
                             :countLabel="$item['countLabel']">{{ $item['label'] }}</x-lifna::nav-item>
                     @endforeach
