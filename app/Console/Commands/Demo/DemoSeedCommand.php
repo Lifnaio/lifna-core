@@ -46,7 +46,8 @@ class DemoSeedCommand extends Command
         }
 
         $accounts = $seeder->seed();
-        $shared = filled(config('lifna.demo.password')) && strlen((string) config('lifna.demo.password')) >= 16;
+        $password = config('lifna.demo.password');
+        $shared = is_string($password) && strlen($password) >= 16;
 
         $this->info('Demo data added: 7 sites, a dedicated server, the Archer Studio team, an agency and a support ticket.');
         $this->table(['Role', 'Email', 'Password'], array_map(fn (array $account): array => [

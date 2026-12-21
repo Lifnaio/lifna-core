@@ -42,7 +42,8 @@ class DemoIsolation
         ]);
 
         // Stripe test keys are allowed for testing checkout; live keys are dropped so nothing real is charged.
-        if (str_starts_with((string) config('cashier.secret'), 'sk_live_')) {
+        $secret = config('cashier.secret');
+        if (is_string($secret) && str_starts_with($secret, 'sk_live_')) {
             config(['cashier.secret' => null, 'cashier.key' => null]);
         }
         // Without test keys, plans are tracked in Lifna only and never sent to Stripe.

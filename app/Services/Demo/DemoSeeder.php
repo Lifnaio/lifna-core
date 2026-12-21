@@ -235,7 +235,7 @@ class DemoSeeder
         $site = new Site;
         $site->forceFill($attributes + [
             'hosting' => 'shared', 'type' => 'github', 'git_provider' => 'github', 'git_default_branch' => 'main', 'git_develop_branch' => 'develop',
-            'git_remote_url' => 'https://github.com/archer-studio/' . $attributes['slug'] . '.git', 'status' => 'active',
+            'git_remote_url' => 'https://github.com/archer-studio/' . (is_string($attributes['slug'] ?? null) ? $attributes['slug'] : 'site') . '.git', 'status' => 'active',
             'php_version' => config()->string('lifna.default_php_version'), 'drupal_version' => '11.2.4', 'auto_security_updates' => true,
             'last_deploy_at' => $this->now->copy()->subHours(5), 'created_at' => $this->now->copy()->subDays(220),
         ])->save();
@@ -330,11 +330,11 @@ class DemoSeeder
 
     private function variables(Site $site, Environment $production, Environment $develop): void
     {
-        $site->env_vars = ['SITE_NAME' => 'Pinfold Pottery', 'STRIPE_PUBLISHABLE_KEY' => 'pk_test_demo_not_real', 'MAILCHIMP_API_KEY' => 'demo-not-a-real-key-us21'];
+        $site->setEnvVarsAttribute(['SITE_NAME' => 'Pinfold Pottery', 'STRIPE_PUBLISHABLE_KEY' => 'pk_test_demo_not_real', 'MAILCHIMP_API_KEY' => 'demo-not-a-real-key-us21']);
         $site->save();
-        $production->env_vars = ['STRIPE_SECRET_KEY' => 'sk_test_demo_not_real', 'ANALYTICS_ID' => 'G-DEMO0001'];
+        $production->setEnvVarsAttribute(['STRIPE_SECRET_KEY' => 'sk_test_demo_not_real', 'ANALYTICS_ID' => 'G-DEMO0001']);
         $production->save();
-        $develop->env_vars = ['ANALYTICS_ID' => '', 'DRUPAL_DEBUG' => 'true'];
+        $develop->setEnvVarsAttribute(['ANALYTICS_ID' => '', 'DRUPAL_DEBUG' => 'true']);
         $develop->save();
     }
 

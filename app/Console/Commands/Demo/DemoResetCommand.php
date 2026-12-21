@@ -32,7 +32,8 @@ class DemoResetCommand extends Command
 
                 return self::FAILURE;
             }
-            if (trim((string) $this->ask("Type {$host} to confirm")) !== $host) {
+            $answer = $this->ask("Type {$host} to confirm");
+            if (! is_string($answer) || trim($answer) !== $host) {
                 $this->info('Nothing changed.');
 
                 return self::FAILURE;
