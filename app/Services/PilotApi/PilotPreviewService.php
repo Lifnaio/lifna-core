@@ -74,7 +74,12 @@ class PilotPreviewService
         // One site-wide lock, so two pull requests opened together can't both take the last preview slot or
         // build the same branch twice. A webhook waits for it rather than being dropped.
         try {
-            return Cache::lock("pilot-preview:{$site->id}", 120)->block(30, fn (): ?PreviewRequest => $this->startLocked($grant, $grant->user, $site, $branch, $number, $headSha));
+            $preview = null;
+            Cache::lock("pilot-preview:{$site->id}", 120)->block(30, function () use (&$preview, $grant, $site, $branch, $number, $headSha): void {
+                $preview = $this->startLocked($grant, $grant->user, $site, $branch, $number, $headSha);
+            });
+
+            return $preview;
         } catch (LockTimeoutException $e) {
             Log::warning('Pilot pull request not previewed: another preview change on the site took too long', ['site' => $site->slug, 'pull_request' => $number]);
 
