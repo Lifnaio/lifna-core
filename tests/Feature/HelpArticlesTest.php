@@ -8,14 +8,14 @@ test('guests are sent to sign in for help articles', function (string $url): voi
     $this->get($url)->assertRedirect('/login');
 })->with(['/support/help', '/support/help/deployments']);
 
-test('the support page lists every help article above the tickets', function (): void {
+test('the support page lists the conversations and every guide', function (): void {
     $user = User::factory()->create();
 
     $response = $this->actingAs($user)->get(route('support.index'))
         ->assertOk()
-        ->assertSee('Help articles')
-        ->assertSee('Your tickets')
-        ->assertSee('No tickets yet');
+        ->assertSee('Guides')
+        ->assertSee('Your conversations')
+        ->assertSee('No conversations yet');
 
     foreach (app(HelpArticles::class)->all() as $slug => $article) {
         $response->assertSee($article['title'])->assertSee(route('support.help.show', $slug), false);
@@ -87,7 +87,7 @@ test('the new ticket form suggests articles for the chosen ticket type', functio
 
     $this->actingAs($user)->get(route('support.create', ['type' => 'domain_issue']))
         ->assertOk()
-        ->assertSee('These articles might help')
+        ->assertSee('These guides might help')
         ->assertSee('data-suggested-for="domain_issue"', false)
         ->assertSee(route('support.help.show', 'domains-and-ssl'), false);
 });
@@ -108,4 +108,26 @@ test('articles link to their neighbours in reading order', function (): void {
 
     expect($articles->neighbours($first)['previous'])->toBeNull()
         ->and($articles->neighbours($first)['next'])->not->toBeNull();
+});
+
+test('support conversations show who has the next move', function (): void {
+    $user = User::factory()->create();
+    $waiting = $user->supportTickets()->create(['subject' => 'Deploy stuck', 'message' => 'It hangs.', 'type' => 'deploy_issue', 'status' => 'open']);
+    $replied = $user->supportTickets()->create(['subject' => 'Domain question', 'message' => 'How?', 'type' => 'domain_issue', 'status' => 'waiting_user']);
+    $replied->replies()->create(['user_id' => User::factory()->create()->id, 'message' => 'Try again now.', 'is_staff' => true]);
+
+    $this->actingAs($user)->get(route('support.index'))
+        ->assertOk()
+        ->assertSee('data-support-tickets', false)
+        ->assertSeeInOrder(['Domain question', 'Lifna replied', 'Lifna Support'])
+        ->assertSee('Waiting for Lifna');
+
+    $this->actingAs($user)->get(route('support.show', $replied->id))
+        ->assertOk()
+        ->assertSee('Try again now.')
+        ->assertSee('Lifna replied');
+
+    expect($waiting->customerStatus())->toBe(['Waiting for Lifna', 'neutral'])
+        ->and($waiting->queueStatus()[0])->toBe('Waiting for Lifna')
+        ->and($replied->queueStatus()[0])->toBe('Waiting for customer');
 });

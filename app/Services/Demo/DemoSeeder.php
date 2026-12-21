@@ -489,11 +489,17 @@ class DemoSeeder
         $ticketId = DB::table('support_tickets')->insertGetId([
             'user_id' => $owner->id, 'site_id' => Site::where('slug', 'kestrel-ceramics')->value('id'), 'reference' => 'LIF-DEMO-1001',
             'subject' => 'Wishlist deploy fails on develop', 'message' => 'The develop deploy fails at config import. Can you take a look?',
-            'type' => 'deploy_issue', 'status' => 'open', 'priority' => 'normal', 'assigned_to' => $support->id, 'created_at' => $at, 'updated_at' => $at,
+            'type' => 'deploy_issue', 'status' => 'waiting_user', 'priority' => 'normal', 'assigned_to' => $support->id, 'created_at' => $at, 'updated_at' => $at,
         ]);
         DB::table('support_ticket_replies')->insert([
             'support_ticket_id' => $ticketId, 'user_id' => $support->id, 'is_staff' => true, 'created_at' => $at->copy()->addHours(2), 'updated_at' => $at->copy()->addHours(2),
             'message' => 'The view config needs the commerce_wishlist module. Add it to composer.json and deploy again.',
+        ]);
+        $opened = $this->now->copy()->subHours(5);
+        DB::table('support_tickets')->insert([
+            'user_id' => $owner->id, 'site_id' => Site::where('slug', 'fernhill-dental')->value('id'), 'reference' => 'LIF-DEMO-1002',
+            'subject' => 'Booking form emails are not arriving', 'message' => 'Patients say they get no confirmation email after booking since this morning.',
+            'type' => 'general', 'status' => 'open', 'priority' => 'high', 'created_at' => $opened, 'updated_at' => $opened,
         ]);
     }
 

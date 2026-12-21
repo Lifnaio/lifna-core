@@ -57,8 +57,65 @@ class SupportTicket extends Model
         return $this->hasMany(SupportTicketReply::class)->oldest();
     }
 
+    public const array TYPES = [
+        'general' => 'A question or something else',
+        'deploy_issue' => 'A deploy failed',
+        'domain_issue' => 'A domain or DNS problem',
+        'billing_issue' => 'Billing',
+        'extend_free_period' => 'More time on the free trial',
+        'agency_discount' => 'Agency discount',
+    ];
+
+    /** Queue tabs on the admin side, by who has the next move. */
+    public const array QUEUES = [
+        'lifna' => ['open', 'in_progress'],
+        'customer' => ['waiting_user'],
+        'closed' => ['resolved', 'closed'],
+    ];
+
+    public function latestReply()
+    {
+        return $this->hasOne(SupportTicketReply::class)->latestOfMany();
+    }
+
     public function isOpen(): bool
     {
         return in_array($this->status, ['open', 'in_progress', 'waiting_user']);
+    }
+
+    public function typeLabel(): string
+    {
+        return self::TYPES[$this->type] ?? ucfirst(str_replace('_', ' ', (string) $this->type));
+    }
+
+    /**
+     * The status in words that say who has the next move, as the customer sees it.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public function customerStatus(): array
+    {
+        return match ($this->status) {
+            'open', 'in_progress' => ['Waiting for Lifna', 'neutral'],
+            'waiting_user' => ['Lifna replied', 'info'],
+            'resolved' => ['Resolved', 'success'],
+            default => ['Closed', 'neutral'],
+        };
+    }
+
+    /**
+     * The status as the Lifna team sees it in the queue.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public function queueStatus(): array
+    {
+        return match ($this->status) {
+            'open' => ['Waiting for Lifna', 'warning'],
+            'in_progress' => ['In progress', 'info'],
+            'waiting_user' => ['Waiting for customer', 'neutral'],
+            'resolved' => ['Resolved', 'success'],
+            default => ['Closed', 'neutral'],
+        };
     }
 }
