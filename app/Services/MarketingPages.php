@@ -14,11 +14,22 @@ class MarketingPages
     private const array GROUPS = [
         'Drupal hosting' => [
             ['welcome', 'Drupal hosting'],
-            ['pricing', 'Drupal hosting pricing'],
+            ['marketing.drupal-cms', 'Drupal CMS hosting'],
+            ['marketing.cloud', 'Drupal cloud hosting'],
+            ['marketing.affordable', 'Affordable Drupal hosting'],
+            ['marketing.agencies', 'Drupal hosting for agencies'],
         ],
-        'Moving to Lifna' => [
-            ['migrate', 'Migrate a Drupal site'],
-            ['interest.create', 'Agencies: register interest'],
+        'Your infrastructure' => [
+            ['marketing.how-it-works', 'How Lifna works'],
+            ['marketing.providers', 'Cloud providers'],
+            ['marketing.self-hosted', 'Self-hosted Drupal management'],
+            ['pricing', 'Pricing'],
+        ],
+        'Working on sites' => [
+            ['migrate', 'Drupal migration'],
+            ['marketing.previews', 'Drupal preview environments'],
+            ['marketing.security', 'Drupal security updates'],
+            ['interest.create', 'Register interest'],
         ],
         'Docs' => [
             ['docs.index', 'Developer docs'],
