@@ -193,11 +193,11 @@ class DemoSeeder
         $deal->save();
 
         $pittam = $this->site($base + [
-            'name' => 'James Pittam Portfolio', 'slug' => 'james-pittam', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(90),
+            'name' => 'James Pittam Portfolio', 'slug' => 'james-pittam', 'billing_status' => 'free', 'trial_ends_at' => $this->now->copy()->addDays(12),
         ]);
-        $pittamMain = $this->environment($pittam, 'main', 'production', 'main');
-        $this->deployment($pittam, $pittamMain, $owner, 'success', 'Add 2026 exhibition photos', 60 * 50);
-        $this->backups($pittam, $pittamMain, $owner);
+        // A trial whose first deployment failed: never live, so no health check has run yet.
+        $pittamMain = $this->environment($pittam, 'main', 'production', 'main', ['health_ok' => false, 'last_health_check_at' => null, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
+        $this->deployment($pittam, $pittamMain, $owner, 'failed', 'First deployment', 35);
         $this->usage($pittam, 1880, 0.4);
 
         $northgate = $this->site($base + [
@@ -333,6 +333,8 @@ class DemoSeeder
         $site->setEnvVarsAttribute(['SITE_NAME' => 'Pinfold Pottery', 'STRIPE_PUBLISHABLE_KEY' => 'pk_test_demo_not_real', 'MAILCHIMP_API_KEY' => 'demo-not-a-real-key-us21']);
         $site->save();
         $production->setEnvVarsAttribute(['STRIPE_SECRET_KEY' => 'sk_test_demo_not_real', 'ANALYTICS_ID' => 'G-DEMO0001']);
+        // Production is released by hand, so these two edits wait for the next release, as the Settings design shows.
+        $production->setPendingEnvVarsAttribute(['STRIPE_SECRET_KEY' => 'sk_test_demo_rotated', 'ANALYTICS_ID' => 'G-DEMO0001', 'DRUSH_OPTIONS_URI' => 'https://pinfoldpottery.co.uk']);
         $production->save();
         $develop->setEnvVarsAttribute(['ANALYTICS_ID' => '', 'DRUPAL_DEBUG' => 'true']);
         $develop->save();

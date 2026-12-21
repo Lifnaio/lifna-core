@@ -153,3 +153,15 @@ test('a short sites list shows a count line and no search, as designed', functio
         ->assertSeeText('Sites that need you are listed first.')
         ->assertDontSee('data-site-filters', false);
 });
+
+test('a live site says Working only after its health check answered, and Not responding when it did not', function (): void {
+    $site = Site::factory()->for(User::factory())->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'health_ok' => true, 'last_health_check_at' => now()]);
+
+    expect(siteCard($site)['health'])->toBe(['tone' => 'success', 'label' => 'Working']);
+
+    $production->update(['health_ok' => false, 'health_message' => 'Timed out after 10 seconds']);
+    expect(siteCard($site)['health'])->toBe(['tone' => 'danger', 'label' => 'Not responding']);
+
+    $this->actingAs($site->user)->get(route('sites.show', $site->slug))->assertOk()->assertSee('Not responding')->assertSee('Timed out after 10 seconds');
+});

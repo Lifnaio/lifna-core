@@ -20,7 +20,7 @@ class SiteStatusSummary
     public function for(Site $site): array
     {
         $production = $site->productionEnvironment;
-        $items = [$this->site($site)];
+        $items = [$this->site($site, $production)];
 
         if ($production instanceof Environment) {
             $items[] = $this->deployment($site, $production->id);
@@ -37,8 +37,15 @@ class SiteStatusSummary
     }
 
     /** @return array<string, mixed> */
-    private function site(Site $site): array
+    private function site(Site $site, mixed $production): array
     {
+        if ($site->status === 'active' && $production instanceof Environment && $production->last_health_check_at !== null) {
+            return $production->health_ok
+                ? ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'success', 'state' => 'Working']
+                : ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'danger', 'state' => 'Not responding',
+                    'note' => $production->health_message ?: 'The live site did not answer its last health check.', 'href' => route('sites.radar', $site->slug)];
+        }
+
         [$status, $state] = match ($site->status) {
             'active' => ['success', 'Active'],
             'provisioning' => ['running', 'Being created'],

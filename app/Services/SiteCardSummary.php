@@ -32,7 +32,7 @@ class SiteCardSummary
             'initials' => $this->initials($site->name),
             'hosting' => $site->isDedicated() ? 'Dedicated' : 'Shared',
             'plan' => $this->plan($site),
-            'health' => $this->health($site),
+            'health' => $this->health($site, $production),
             'deploy' => $this->deploy($deployment),
             'needs' => $this->needs($site, $deployment, $queued, $security),
             'server' => $this->server($site),
@@ -68,8 +68,13 @@ class SiteCardSummary
     }
 
     /** @return array{tone: string, label: string} */
-    private function health(Site $site): array
+    private function health(Site $site, mixed $production): array
     {
+        // A live site's word comes from its last health check, so "Working" means it answered, not just that it exists.
+        if ($site->status === 'active' && $production instanceof Environment && $production->last_health_check_at !== null) {
+            return $production->health_ok ? ['tone' => 'success', 'label' => 'Working'] : ['tone' => 'danger', 'label' => 'Not responding'];
+        }
+
         return match ($site->status) {
             'active' => ['tone' => 'success', 'label' => 'Active'],
             'provisioning' => ['tone' => 'running', 'label' => 'Being created'],
