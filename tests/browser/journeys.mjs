@@ -155,9 +155,9 @@ const sites = await page.locator('[data-site-card]').evaluateAll((cards) => card
     live: !/not live yet|first deployment failed|setup not finished/i.test(card.innerText),
 })));
 
-await journey('Signing in lands inside the app with the header', async () => {
-    assert(await page.locator('header').first().isVisible(), 'no header');
-    assert(await page.locator('#account-menu-button').isVisible(), 'no account menu');
+await journey('Signing in lands inside the app with the sidebar', async () => {
+    assert(await page.locator('#workspace-nav').isVisible(), 'no sidebar');
+    assert(await page.locator('#workspace-nav #account-menu-button').isVisible(), 'no account menu in the sidebar footer');
 });
 
 await journey('Sites list shows a card per site and opens one', async () => {
@@ -629,7 +629,7 @@ await context.close();
 
     await journey('Phone: section drawer opens, closes on Escape and returns focus', async () => {
         await go(small, `/sites/${sharedSlug()}/deployments`);
-        const button = small.locator('button[aria-controls="workspace-nav"]');
+        const button = small.locator('header button[aria-controls="workspace-nav"]');
         await button.click();
         assert(await button.getAttribute('aria-expanded') === 'true', 'drawer did not open');
         await small.keyboard.press('Escape');
@@ -640,7 +640,7 @@ await context.close();
 
     await journey('Phone: drawer closes from its backdrop and its close button', async () => {
         await go(small, `/sites/${sharedSlug()}`);
-        const button = small.locator('button[aria-controls="workspace-nav"]');
+        const button = small.locator('header button[aria-controls="workspace-nav"]');
         await button.click();
         await small.locator('.lifna-drawer-backdrop').click({ position: { x: 370, y: 400 } });
         await small.waitForTimeout(350);
@@ -653,15 +653,15 @@ await context.close();
 
     await journey('Phone: choosing a section closes the drawer and opens the page', async () => {
         await go(small, `/sites/${sharedSlug()}`);
-        await small.click('button[aria-controls="workspace-nav"]');
+        await small.click('header button[aria-controls="workspace-nav"]');
         await Promise.all([small.waitForNavigation(), small.locator('#workspace-nav a[data-nav-item]', { hasText: 'Backups' }).click()]);
         assert(new URL(small.url()).pathname.endsWith('/backups'), `went to ${small.url()}`);
-        assert(await small.locator('button[aria-controls="workspace-nav"]').getAttribute('aria-expanded') === 'false', 'drawer open after navigating');
+        assert(await small.locator('header button[aria-controls="workspace-nav"]').getAttribute('aria-expanded') === 'false', 'drawer open after navigating');
     });
 
     await journey('Phone: team workspace has its own drawer with 44px targets', async () => {
         await go(small, '/sites');
-        await small.click('button[aria-controls="workspace-nav"]');
+        await small.click('header button[aria-controls="workspace-nav"]');
         const nav = small.locator('#workspace-nav[data-workspace-nav]');
         assert(await nav.isVisible(), 'team drawer did not open');
         const heights = await nav.locator('a[href], button').evaluateAll((items) => items.filter((item) => item.offsetParent).map((item) => Math.round(item.getBoundingClientRect().height)));
@@ -677,7 +677,7 @@ await context.close();
         const to = sites.find((site) => site.slug !== from)?.slug;
         assert(to, 'needs two sites');
         await go(small, `/sites/${from}/deployments`);
-        await small.click('button[aria-controls="workspace-nav"]');
+        await small.click('header button[aria-controls="workspace-nav"]');
         await small.click('#site-switcher-button');
         await Promise.all([small.waitForNavigation(), small.locator(`#site-switcher-menu a[href*="/sites/${to}"]`).first().click()]);
         assert(new URL(small.url()).pathname === `/sites/${to}/deployments`, `landed on ${small.url()}`);
@@ -685,6 +685,7 @@ await context.close();
 
     await journey('Signing out returns to the public site and locks the app', async () => {
         await go(small, '/sites');
+        await small.click('header button[aria-controls="workspace-nav"]');
         await small.click('#account-menu-button');
         await Promise.all([small.waitForNavigation(), small.click('[data-submit-form="sign-out"]')]);
         await small.goto(`${base}/sites`);
