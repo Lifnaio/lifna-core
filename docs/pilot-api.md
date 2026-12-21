@@ -17,7 +17,7 @@ When `LIFNA_PILOT_URL` is set, people who can manage a site see:
 | --- | --- | --- |
 | A failed deployment, and the environment page while its last deploy failed | **Fix with Pilot** | `intent=fix_deploy&environment=…&deployment=…` |
 | Environment → Performance | **Analyse with Pilot** | `intent=analyse_performance&environment=…&hours=…` |
-| Environment → Logs | **Analyse with Pilot** | `intent=analyse_logs&environment=…&log=drupal|access|error` |
+| Environment → Logs | **Analyse with Pilot** | `intent=analyse_logs&environment=…&log=…` (`drupal`, `access` or `error`) |
 
 Each opens `{LIFNA_PILOT_URL}/integrations/lifna-core/start?intent=…&core={APP_URL}&site={slug}&…` in a new tab. Pilot connects to `core` through the OAuth flow below if the site isn't connected yet, then reads only what the API allows.
 
