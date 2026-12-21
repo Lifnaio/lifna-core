@@ -23,7 +23,8 @@
                 <div class="flex min-w-0 items-start gap-3">
                     <iconify-icon icon="lucide:layers" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
                     <div>
-                        <p class="font-medium text-fg">Current plan: Live, per site <span class="ml-1 font-mono text-xs font-normal">{{ $planLine }}</span></p>
+                        <p class="font-medium text-fg">Current plan: Live, per site <span class="ml-1 font-mono text-xs font-normal">{{ $planLine }}</span>
+                        </p>
                         <p class="text-sm text-fg-muted">{{ $planHint }}</p>
                         @if ($summary['discount_pence'] > 0)
                             <p class="text-sm text-fg-muted">− {{ $money($summary['discount_pence']) }} discount</p>
