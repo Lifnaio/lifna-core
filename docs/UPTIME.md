@@ -12,10 +12,25 @@ A check from inside Lifna can't tell you when Lifna is down, which is why the pl
 - No answer within 15 seconds, a connection or TLS failure, or an HTTP 5xx after following up to 5 redirects.
 - A 4xx (such as a 403 or 404 on the home page) still counts as up, since the site is serving.
 - Failures during a running deploy are ignored, because the "updating" page returns 503 on purpose.
-- If most sites fail in the same minute, that run is ignored, because the problem is almost certainly Lifna's own network.
+- When any site fails, Lifna also requests its reference addresses (`LIFNA_UPTIME_REFERENCE_URLS`, by default gstatic's `generate_204` and Cloudflare's trace page). If none of them answer, Lifna's own network is down: nothing is recorded for any site, no one is emailed, and the time is stored as a monitoring gap. If they answer, every failure is recorded, however many sites fail together; a run where most sites fail is also logged as an error so it gets noticed as a possible platform or Pod outage.
 - Sites suspended or cancelled for billing aren't checked.
 
 `LIFNA_UPTIME_ENABLED=false` turns the site checks off.
+
+## Unknown is not up
+
+Availability is worked out only over the time a site was actually checked. Time before its first check, monitoring gaps (Lifna offline, or the scheduler not running for more than three minutes) and the time since a check went stale (over five minutes old) count as unknown. Radar shows "Unknown" instead of a percentage when there is no checked time in the range, says how much of the range was unknown when some was, and shows the status as unknown when the last check is stale.
+
+## What Lifna will request
+
+Customers control where their domains point, so every request goes through `App\Services\Uptime\OutboundUrlGuard`:
+
+- only `http` and `https`, ports 80 and 443, no user name or password in the URL;
+- the host is resolved first and refused if **any** address is private, loopback, link-local (including cloud metadata at 169.254.169.254), CGNAT, documentation, multicast or reserved, for IPv4 and IPv6, including IPv4-mapped and NAT64 forms;
+- the connection is pinned to the checked address with `CURLOPT_RESOLVE`, so a second DNS answer (rebinding) can't send it elsewhere;
+- redirects are not followed by the HTTP client. Lifna follows up to 5 by hand and checks and pins every hop the same way.
+
+A site Lifna won't request is not marked down; its status stays unknown and a notice is logged. `LIFNA_UPTIME_ALLOW_PRIVATE_TARGETS=true` lifts the address and port rules for local DDEV, where sites resolve to 127.0.0.1. Never set it in production.
 
 ## UptimeRobot setup
 

@@ -95,6 +95,12 @@ return [
         'status_page_url' => env('LIFNA_STATUS_PAGE_URL'),
         'scheduler_heartbeat_url' => env('LIFNA_SCHEDULER_HEARTBEAT_URL'),
         'queue_heartbeat_url' => env('LIFNA_QUEUE_HEARTBEAT_URL'),
+        // Checked only when some sites fail. If none of these answer, Lifna's own network is down: that
+        // minute is recorded as unknown instead of marking customer sites down.
+        'reference_urls' => array_values(array_filter(array_map(trim(...), explode(',', (string) (env('LIFNA_UPTIME_REFERENCE_URLS') ?: 'https://www.gstatic.com/generate_204,https://cloudflare.com/cdn-cgi/trace'))))),
+        // Local DDEV sites resolve to 127.0.0.1. Never enable in production: it lets a customer domain
+        // point checks at Lifna's own network.
+        'allow_private_targets' => (bool) env('LIFNA_UPTIME_ALLOW_PRIVATE_TARGETS', false),
     ],
     // Off while New Relic is on the roadmap: hides it from site settings and stops
     // passing saved license keys to containers, so connected sites stop reporting.

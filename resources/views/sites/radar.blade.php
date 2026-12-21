@@ -70,9 +70,10 @@
 
             @if ($uptimeEnabled && $env->isProduction())
                 @php
-                    $uptimeStatus = $env->uptime_status;
                     $since = $env->uptime_status_changed_at;
                     $downtime = $availability['downtime_seconds'] ?? 0;
+                    $known = $availability !== null && $availability['availability'] !== null;
+                    $unknownSeconds = $availability['unknown_seconds'] ?? 0;
                 @endphp
                 <x-card data-radar-uptime>
                     <div class="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -81,7 +82,7 @@
                                 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full',
                                 'bg-emerald-100 text-emerald-700' => $uptimeStatus === 'up',
                                 'bg-red-100 text-red-700' => $uptimeStatus === 'down',
-                                'bg-slate-100 text-slate-500' => $uptimeStatus === null,
+                                'bg-slate-100 text-slate-500' => $uptimeStatus === 'unknown',
                             ])>
                                 <iconify-icon
                                     icon="{{ $uptimeStatus === 'down' ? 'lucide:circle-alert' : ($uptimeStatus === 'up' ? 'lucide:circle-check' : 'lucide:clock') }}"
@@ -94,8 +95,10 @@
                                         Down since {{ $since?->timezone($tz)->format('j M, H:i') }}
                                     @elseif ($uptimeStatus === 'up')
                                         Up{{ $since ? ' for ' . $since->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE) : '' }}
-                                    @else
+                                    @elseif ($env->uptime_checked_at === null)
                                         Checking starts within a minute
+                                    @else
+                                        Unknown: last checked {{ $env->uptime_checked_at->diffForHumans() }}
                                     @endif
                                 </p>
                                 <p class="text-xs text-slate-500">Checked every minute. We email you if it stops answering.</p>
@@ -105,12 +108,12 @@
                             <div>
                                 <dt class="text-xs text-slate-500">Availability</dt>
                                 <dd class="text-xl font-semibold tabular-nums text-slate-950">
-                                    {{ $availability ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : '–' }}</dd>
+                                    {{ $known ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : 'Unknown' }}</dd>
                             </div>
                             <div>
                                 <dt class="text-xs text-slate-500">Downtime</dt>
                                 <dd class="text-xl font-semibold tabular-nums text-slate-950">
-                                    {{ $availability? ($downtime === 0? 'None': \Carbon\CarbonInterval::seconds($downtime)->cascade()->forHumans(['short' => true, 'parts' => 2])): '–' }}
+                                    {{ $known? ($downtime === 0? 'None': \Carbon\CarbonInterval::seconds($downtime)->cascade()->forHumans(['short' => true, 'parts' => 2])): '–' }}
                                 </dd>
                             </div>
                             <div>
@@ -119,6 +122,15 @@
                             </div>
                         </dl>
                     </div>
+                    @if ($known && $unknownSeconds > 0)
+                        <p class="mt-3 text-xs text-slate-500" data-radar-uptime-coverage>
+                            Worked out over the
+                            {{ \Carbon\CarbonInterval::seconds($availability['monitored_seconds'])->cascade()->forHumans(['short' => true, 'parts' => 2]) }}
+                            this site was checked. For the other
+                            {{ \Carbon\CarbonInterval::seconds($unknownSeconds)->cascade()->forHumans(['short' => true, 'parts' => 2]) }}
+                            it wasn't, so its availability then is unknown.
+                        </p>
+                    @endif
                     @if ($uptimeIncidents->isNotEmpty())
                         <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100 text-sm" data-radar-incidents>
                             @foreach ($uptimeIncidents as $incident)

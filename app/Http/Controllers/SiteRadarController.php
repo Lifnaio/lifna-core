@@ -47,6 +47,7 @@ class SiteRadarController extends Controller
             'busiest' => $env && $this->performance->enabled() ? $this->performance->busiest($env, $hours) : [],
             'uptimeEnabled' => $this->uptime->enabled(),
             'availability' => $env ? $this->uptime->availability($env, $hours) : null,
+            'uptimeStatus' => $env ? $this->uptime->currentStatus($env) : UptimeMonitorService::UNKNOWN,
             'uptimeIncidents' => $env ? $this->uptime->recentIncidents($env) : collect(),
             'statusPageUrl' => config('lifna.uptime.status_page_url'),
             'errorSeries' => $env ? $this->radar->errorEventSeries($env, $hours) : [],
