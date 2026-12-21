@@ -261,7 +261,7 @@ test('two-factor can be turned off when it is not required', function (): void {
 test('the account page shows two-factor status', function (): void {
     $user = User::factory()->create();
 
-    $this->actingAs($user)->get(route('account.show'))
+    $this->actingAs($user)->get(route('account.show', ['tab' => 'security']))
         ->assertOk()
         ->assertSee('Two-factor authentication')
         ->assertSee('2 recovery codes left');

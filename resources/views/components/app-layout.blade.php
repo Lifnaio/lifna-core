@@ -84,7 +84,7 @@
                             <p class="truncate px-1.5 pb-1 text-xs text-fg-muted">{{ $user->email }}</p>
                         </x-slot:header>
                         <x-lifna::dropdown-item :href="route('account.show')" icon="lucide:user-round">Account</x-lifna::dropdown-item>
-                        <x-lifna::dropdown-item :href="route('account.show') . '#integrations'" icon="lucide:plug">Integrations</x-lifna::dropdown-item>
+                        <x-lifna::dropdown-item :href="route('account.show', ['tab' => 'connected'])" icon="lucide:plug">Integrations</x-lifna::dropdown-item>
                         <x-lifna::dropdown-item :href="route('workspace.billing')" icon="lucide:credit-card">Billing</x-lifna::dropdown-item>
                         <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Help and support</x-lifna::dropdown-item>
                         @if ($adminNav !== [])

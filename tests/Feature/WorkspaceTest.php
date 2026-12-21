@@ -59,7 +59,7 @@ test('the header and account menu link to members, usage and billing, integratio
         ->toContain('href="' . route('workspace.members') . '"')
         ->toContain('href="' . route('workspace.usage') . '"')
         ->toContain('href="' . route('workspace.billing') . '"')
-        ->toContain('href="' . route('account.show') . '#integrations"')
+        ->toContain('href="' . route('account.show', ['tab' => 'connected']) . '"')
         ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Usage and billing</span>')
         ->toContain('Help and support');
     expect(preg_match_all('/href="' . preg_quote(route('workspace.usage'), '/') . '"\s+data-nav-item\s+aria-current="page"/', $html))->toBe(1);

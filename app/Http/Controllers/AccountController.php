@@ -33,7 +33,10 @@ class AccountController extends Controller
 
         $mcpGrants = $user->mcpGrants()->active()->with('client')->latest('last_used_at')->get();
 
-        return view('account.index', ['user' => $user, 'cliTokens' => $cliTokens, 'mcpGrants' => $mcpGrants]);
+        $tab = $request->query('tab');
+        $tab = in_array($tab, ['profile', 'security', 'connected', 'privacy'], true) ? $tab : 'profile';
+
+        return view('account.index', ['user' => $user, 'cliTokens' => $cliTokens, 'mcpGrants' => $mcpGrants, 'tab' => $tab]);
     }
 
     public function revokeMcpGrant(Request $request, McpGrant $grant, McpOAuthService $oauth): RedirectResponse
