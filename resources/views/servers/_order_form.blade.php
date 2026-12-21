@@ -37,7 +37,7 @@
     @endif
 
     <div class="min-w-0 space-y-5">
-        <x-card title="Where should it run?"
+        <x-card :level="2" title="Where should it run?"
             subtitle="{{ $forAdmin ? 'Lifna creates the server at the provider and it joins the pool by itself.' : 'Lifna creates the server at the provider you pick and looks after it for you.' }}">
             <fieldset>
                 <legend class="sr-only">Provider</legend>
@@ -101,7 +101,7 @@
             @php($selectedLocation = old('location', $defaults[$key]['location'] ?? null))
             @php($selectedType = old('server_type', $defaults[$key]['server_type'] ?? null))
             <div class="space-y-5" data-provider-fields="{{ $key }}" @if ($selectedProvider !== $key) hidden @endif>
-                <x-card title="Region" subtitle="Pick the one closest to most of your visitors.">
+                <x-card :level="2" title="Region" subtitle="Pick the one closest to most of your visitors.">
                     <fieldset>
                         <legend class="sr-only">Region</legend>
                         <div class="grid gap-3 sm:grid-cols-3">
@@ -126,7 +126,7 @@
                     </fieldset>
                 </x-card>
 
-                <x-card title="Size" padding="p-0">
+                <x-card :level="2" title="Size" padding="p-0">
                     <x-slot:subtitle>{{ $forAdmin ? 'Prices are what the provider charges Lifna each month, daily backups included.' : 'One monthly price covering the server, daily backups and Lifna managing it for you. No setup fee.' }}</x-slot:subtitle>
                     <fieldset>
                         <legend class="sr-only">Size</legend>
@@ -166,7 +166,7 @@
 
         @if ($allowConnect)
             <div data-provider-fields="manual" @if ($selectedProvider !== 'manual') hidden @endif>
-                <x-card title="How connecting works">
+                <x-card :level="2" title="How connecting works">
                     <ol class="space-y-4">
                         @foreach ([['Get a fresh server', 'Ubuntu 22.04 or 24.04 with root access, at any provider. 2 vCPU and 4 GB of memory is the smallest that runs Drupal well.'], ['Run one command', 'Lifna gives you a one-time install command. It installs Docker and the Lifna agent, and opens only the web ports.'], ['It shows up here', 'The agent connects out to Lifna, usually within a minute. Lifna never logs in to the server.']] as [$step, $detail])
                             <li class="flex gap-3">
@@ -183,7 +183,7 @@
             </div>
         @endif
 
-        <x-card title="Details">
+        <x-card :level="2" title="Details">
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
                     <x-label for="name">Server name</x-label>
@@ -218,7 +218,7 @@
     </div>
 
     <aside class="min-w-0 space-y-5 lg:sticky lg:top-6">
-        <x-card title="Summary">
+        <x-card :level="2" title="Summary">
             <dl class="space-y-2 text-sm">
                 <div class="flex items-center justify-between gap-3">
                     <dt class="text-fg-muted">Provider</dt>

@@ -1233,6 +1233,11 @@ class SiteController extends Controller
     // The installer panel waits on drupal_installed_at; a check from here means it clears without waiting on the scheduler.
     private function refreshInstallStateIfStale(Site $site): void
     {
+        // Demo sites have no real Drupal behind them: the simulated check always says installed, which would flip seeded "setup not finished" sites to live.
+        if (DemoMode::enabled()) {
+            return;
+        }
+
         $prod = $site->environments->firstWhere('type', 'production');
         if (! $prod instanceof Environment || $prod->status !== 'active' || $prod->drupal_installed_at !== null) {
             return;

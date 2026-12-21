@@ -12,9 +12,9 @@
                 description="Try a site name, branch name, domain, deployment status, or action message." />
         </x-card>
     @else
-        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr),22rem]">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr),22rem]">
             <div class="space-y-6">
-                <x-card title="Sites" :subtitle="$sites->count() . ' matching site' . ($sites->count() === 1 ? '' : 's')" padding="p-0">
+                <x-card :level="2" title="Sites" :subtitle="$sites->count() . ' matching site' . ($sites->count() === 1 ? '' : 's')" padding="p-0">
                     @if ($sites->isEmpty())
                         <div class="px-6 py-5 text-sm text-fg-muted">No sites matched.</div>
                     @else
@@ -37,7 +37,7 @@
                     @endif
                 </x-card>
 
-                <x-card title="Environments" :subtitle="$environments->count() . ' matching environment' . ($environments->count() === 1 ? '' : 's')" padding="p-0">
+                <x-card :level="2" title="Environments" :subtitle="$environments->count() . ' matching environment' . ($environments->count() === 1 ? '' : 's')" padding="p-0">
                     @if ($environments->isEmpty())
                         <div class="px-6 py-5 text-sm text-fg-muted">No environments matched.</div>
                     @else
@@ -61,7 +61,7 @@
             </div>
 
             <aside>
-                <x-card title="Recent activity" :subtitle="$actions->count() . ' matching action' . ($actions->count() === 1 ? '' : 's')" padding="p-0">
+                <x-card :level="2" title="Recent activity" :subtitle="$actions->count() . ' matching action' . ($actions->count() === 1 ? '' : 's')" padding="p-0">
                     @if ($actions->isEmpty())
                         <div class="px-6 py-5 text-sm text-fg-muted">No recent activity matched.</div>
                     @else

@@ -30,10 +30,10 @@
                         <x-button icon="lucide:check">Accept and join</x-button>
                     </form>
                 @else
-                    <p class="mt-6 rounded-lg bg-warning-soft px-4 py-3 text-sm text-warning-fg ring-1 ring-warning-line">
+                    <x-alert tone="warning" :live="false" class="mt-6">
                         This invitation was sent to {{ $invitation->email }}, but you're signed in as {{ auth()->user()->email }}.
                         Sign in with that address to accept it.
-                    </p>
+                    </x-alert>
                 @endif
             @endif
         </x-card>

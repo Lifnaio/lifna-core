@@ -6,7 +6,7 @@
     $badgeTone = ['purple' => 'info', 'success' => 'success', 'warning' => 'warning', 'neutral' => 'neutral'];
     $grandTotal = $summary['total_pence'] + $servers->sum('monthly_price_pence');
 @endphp
-<section aria-labelledby="{{ $headingId }}">
+<div data-spend-section="{{ $headingId }}">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="{{ $headingId }}" class="text-sm font-semibold text-fg">{{ $title }}</h2>
         <span class="text-xs text-fg-muted">{{ $subtitle }}</span>
@@ -88,4 +88,4 @@
         <p class="mt-2 text-right text-sm"><span class="text-fg-muted">Estimated total this month</span> <span class="ml-3 font-mono font-medium text-fg"
                 data-spend-total>{{ $money($grandTotal) }}</span></p>
     @endif
-</section>
+</div>

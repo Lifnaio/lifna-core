@@ -8,14 +8,9 @@
                 @csrf
                 @method('PATCH')
 
-                <div class="rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning-fg">
-                    <div class="flex gap-3">
-                        <iconify-icon icon="lucide:triangle-alert" class="mt-0.5 text-lg text-warning-fg"></iconify-icon>
-                        <p>
-                            Your account stays paused until this password is replaced with one that has not appeared in known breach lists.
-                        </p>
-                    </div>
-                </div>
+                <x-alert tone="warning" :live="false">
+                    Your account stays paused until this password is replaced with one that has not appeared in known breach lists.
+                </x-alert>
 
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>

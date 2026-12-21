@@ -20,15 +20,11 @@
     </div>
 
     @if ($server['state'] === 'not_recording')
-        <div class="rounded-xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-fg">
-            <p class="mb-1 flex items-center gap-1.5 font-medium">
-                <iconify-icon icon="lucide:circle-alert" class="text-base"></iconify-icon>
-                Not recording yet
-            </p>
+        <x-alert tone="neutral" title="Not recording yet">
             <p>{{ $env->name }} runs on an older Lifna runner that doesn't keep web server logs. They start recording once the environment moves to the
                 latest
                 runner.</p>
-        </div>
+        </x-alert>
     @elseif ($server['state'] === 'failed')
         <div class="bg-danger-soft border border-danger-line rounded-xl p-4 text-sm text-danger-fg">
             <p class="font-medium mb-2 flex items-center gap-1.5">

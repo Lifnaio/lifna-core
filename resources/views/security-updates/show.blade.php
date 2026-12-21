@@ -35,18 +35,15 @@
     ]" />
     <div class="space-y-4">
         @if ($majorUpgrades = $task->majorUpgrades())
-            <div class="rounded-xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-fg" data-major-upgrade>
-                <div class="flex items-center gap-2 font-semibold">
-                    <iconify-icon icon="lucide:triangle-alert"></iconify-icon> Major version upgrade: review carefully
-                </div>
-                <p class="mt-1">Only a new major version fixes this advisory, so Lifna changed composer.json and upgraded:</p>
+            <x-alert tone="warning" :live="false" title="Major version upgrade: review carefully" data-major-upgrade>
+                <p>Only a new major version fixes this advisory, so Lifna changed composer.json and upgraded:</p>
                 <ul class="mt-2 list-disc pl-5">
                     @foreach ($majorUpgrades as $upgrade)
                         <li>{{ $upgrade }}</li>
                     @endforeach
                 </ul>
                 <p class="mt-2">Check the package's upgrade notes and test the features that use it. Lifna will not merge this automatically.</p>
-            </div>
+            </x-alert>
         @endif
 
         <x-card padding="p-5" data-pilot-summary>
@@ -116,9 +113,9 @@
             @endif
 
             @if ($task->state === \App\Enums\PilotTaskState::Failed)
-                <p class="mt-4 rounded-lg bg-warning-soft p-3 text-sm text-warning-fg">The last attempt failed. Lifna retries automatically (attempt
+                <x-alert tone="warning" :live="false" class="mt-4">The last attempt failed. Lifna retries automatically (attempt
                     {{ $task->repair_attempts }} of
-                    {{ \App\Models\PilotTask::MAX_REPAIR_ATTEMPTS }}).</p>
+                    {{ \App\Models\PilotTask::MAX_REPAIR_ATTEMPTS }}).</x-alert>
             @endif
 
             @if ($latestEvent)
@@ -169,7 +166,7 @@
             @endif
         </x-card>
 
-        <x-card title="Advisories" padding="p-0" data-pilot-advisories>
+        <x-card :level="2" title="Advisories" padding="p-0" data-pilot-advisories>
             @if ($findings->isEmpty())
                 <p class="px-5 pb-5 text-sm text-fg-muted">No advisories are linked to this run.</p>
             @else
@@ -206,7 +203,7 @@
             @endif
         </x-card>
 
-        <x-card title="Review details" padding="p-0">
+        <x-card :level="2" title="Review details" padding="p-0">
             <div class="divide-y divide-line border-t border-line">
                 <details class="group" data-pilot-code-changes>
                     <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-3 text-sm hover:bg-subtle [&::-webkit-details-marker]:hidden">

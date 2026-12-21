@@ -92,7 +92,7 @@
                         @endif
                     </div>
                 @else
-                    <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
+                    <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="{{ $heading }}">
                         <table class="min-w-full divide-y divide-line">
                             <thead class="bg-subtle">
                                 <tr>
@@ -102,7 +102,7 @@
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Status</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Load</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Sites</th>
-                                    <th class="px-5 py-2"></th>
+                                    <th class="px-5 py-2"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-line">

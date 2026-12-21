@@ -209,3 +209,16 @@ test('demo installs show monitoring with the example errors and response times',
 
     expect(config('lifna.error_tracking.enabled'))->toBeTrue()->and(config('lifna.performance.enabled'))->toBeTrue();
 });
+
+test('opening a demo site that is still waiting for its installer leaves it waiting', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.demo.password' => 'a-shared-demo-password-for-tests']);
+    $this->artisan('lifna:demo:seed', ['--if-enabled' => true])->assertSuccessful();
+    Illuminate\Support\Facades\Queue::fake();
+
+    $owner = User::query()->where('email', DemoMode::email('owner'))->firstOrFail();
+    $site = Site::query()->where('slug', 'saltmarsh-arts')->firstOrFail();
+
+    $this->actingAs($owner)->get(route('sites.show', $site->slug))->assertOk()->assertSee('Setup not finished');
+
+    Illuminate\Support\Facades\Queue::assertNotPushed(App\Jobs\RefreshDrupalInstallStateJob::class);
+});

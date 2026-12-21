@@ -84,7 +84,7 @@
         </div>
     </section>
 @elseif ($site->isServerBilled())
-    <x-card title="Plan">
+    <x-card :level="2" title="Plan">
         <div class="flex items-start justify-between gap-3" data-server-plan-card>
             <div>
                 <p class="text-sm font-semibold text-fg">Included with your server</p>
@@ -96,7 +96,7 @@
         </div>
     </x-card>
 @elseif ($site->isBillingExempt())
-    <x-card title="Plan" data-plan-free>
+    <x-card :level="2" title="Plan" data-plan-free>
         <div class="flex items-start justify-between gap-3">
             <div>
                 <p class="text-sm font-semibold text-fg">Free plan</p>
@@ -111,7 +111,7 @@
         </div>
     </x-card>
 @else
-    <x-card title="Plan">
+    <x-card :level="2" title="Plan">
         <div class="flex items-start justify-between gap-3">
             <div>
                 <p class="text-sm font-semibold text-fg">Live site plan</p>

@@ -80,7 +80,7 @@
         </div>
 
         @if ($deals->isNotEmpty())
-            <section aria-labelledby="deals-h" data-billing-deals>
+            <div data-billing-deals>
                 <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="deals-h" class="text-sm font-semibold text-fg">Your deals</h2>
                     <span class="text-xs text-fg-muted">Free plans and discounts Lifna has given you. Stripe shows the discount on each invoice.</span>
@@ -116,7 +116,7 @@
                         @endforeach
                     </tbody>
                 </x-lifna::table>
-            </section>
+            </div>
         @endif
 
         <section aria-labelledby="invoices-h" data-billing-invoices>

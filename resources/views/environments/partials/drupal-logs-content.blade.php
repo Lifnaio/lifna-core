@@ -14,20 +14,16 @@
     </div>
 
     @if ($installPending ?? false)
-        <div class="rounded-xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-fg">
-            <p class="mb-2 flex items-center gap-1.5 font-medium">
-                <iconify-icon icon="lucide:circle-alert" class="text-base"></iconify-icon>
-                Drupal installer is pending
-            </p>
+        <x-alert tone="warning" :live="false" title="Drupal installer is pending">
             <p>Complete the browser installer for {{ $env->name }} before reading watchdog logs.</p>
             @if ($env->url)
                 <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener"
-                    class="mt-3 inline-flex items-center gap-1 font-semibold text-warning-fg hover:underline">
+                    class="mt-3 inline-flex items-center gap-1 font-semibold text-accent-fg hover:underline">
                     Open installer
                     <iconify-icon icon="lucide:external-link" class="text-xs"></iconify-icon>
                 </a>
             @endif
-        </div>
+        </x-alert>
     @elseif ($result['success'])
         @if (trim($result['output']) === '')
             <x-empty-state icon="lucide:file-text" title="No log entries" description="Drupal hasn't recorded any events on this environment recently." />

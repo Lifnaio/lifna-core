@@ -22,12 +22,11 @@
         </div>
 
         <div class="flex min-h-0 flex-1 flex-col gap-4 px-6 py-5">
-            <div class="flex items-start gap-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-2.5 text-sm text-warning-fg">
-                <iconify-icon icon="lucide:eye" class="mt-0.5 shrink-0 text-base text-warning-fg"></iconify-icon>
+            <x-alert tone="neutral" icon="lucide:eye">
                 <p><strong class="font-semibold">This session is logged.</strong> Bash history is saved to the activity feed with secrets removed. Set secrets
                     as
                     environment variables rather than typing them here.</p>
-            </div>
+            </x-alert>
 
             <div class="flex flex-wrap items-center gap-2">
                 <span class="mr-1 text-xs font-medium text-fg-muted">Quick commands:</span>

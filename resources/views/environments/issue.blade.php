@@ -32,7 +32,7 @@
                             <x-badge tone="neutral">Ignored</x-badge>
                         @endif
                     </div>
-                    <h1 class="mt-2 text-lg font-semibold text-fg break-words">{{ $issue->type }}</h1>
+                    <h2 class="mt-2 text-lg font-semibold text-fg break-words">{{ $issue->type }}</h2>
                     <p class="mt-1 text-sm text-fg-muted break-words whitespace-pre-line">{{ $issue->message }}</p>
                 </div>
                 <div class="flex shrink-0 gap-2">
@@ -109,7 +109,7 @@
             </x-card>
         </div>
 
-        <x-card title="Stack trace" padding="p-0">
+        <x-card title="Stack trace" padding="p-0" :level="2">
             @if ($frames === [])
                 <p class="px-5 py-4 text-sm text-fg-muted">No stack trace was captured for this error.</p>
             @else
@@ -173,7 +173,7 @@
         </x-card>
 
         @if ($recentEvents->isNotEmpty())
-            <x-card title="Recent occurrences" padding="p-0">
+            <x-card title="Recent occurrences" padding="p-0" :level="2">
                 <table class="w-full text-sm">
                     <thead class="text-left text-xs text-fg-muted">
                         <tr>

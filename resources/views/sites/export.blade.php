@@ -104,13 +104,13 @@
                         </p>
                     </fieldset>
 
-                    <div class="rounded-xl border border-warning-line bg-warning-soft/70 p-4" data-gdpr-notice>
+                    <div class="rounded-card border border-line bg-subtle p-4" data-gdpr-notice>
                         <label class="flex items-start gap-3 text-sm">
                             <input type="checkbox" name="gdpr_acknowledged" value="1" required
-                                class="mt-0.5 rounded border-warning-line text-accent-fg focus:ring-accent">
+                                class="mt-0.5 rounded border-line-strong text-accent-fg focus:ring-accent">
                             <span>
-                                <span class="font-medium text-warning-fg">I'll handle any personal data in this export responsibly</span>
-                                <span class="mt-0.5 block text-xs text-warning-fg">Exports can include user accounts, form submissions and content. GDPR
+                                <span class="font-medium text-fg">I'll handle any personal data in this export responsibly</span>
+                                <span class="mt-0.5 block text-xs text-fg-muted">Exports can include user accounts, form submissions and content. GDPR
                                     reminder:
                                     you need a lawful basis to move this data to your machine.</span>
                             </span>

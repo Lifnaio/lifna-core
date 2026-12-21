@@ -72,7 +72,7 @@
             @endif
         </div>
         <div data-settings-panel="email" @class(['space-y-4', 'hidden' => $activeTab !== 'email'])>
-            <x-card id="email" class="scroll-mt-6" title="Outgoing email"
+            <x-card :level="2" id="email" class="scroll-mt-6" title="Outgoing email"
                 subtitle="Password resets, contact forms and any other email your Drupal site sends.">
                 <x-slot:actions>
                     <x-badge :tone="$site->email_sending_enabled ? 'success' : 'neutral'">{{ $emailSummary }}</x-badge>
@@ -220,7 +220,7 @@
 
                                     @if ($sendingDomain->registeredElsewhere())
                                         <div data-sending-domain-in-use
-                                            class="flex flex-col gap-3 rounded-lg border border-warning-line bg-warning-soft px-3 py-3 text-xs text-warning-fg sm:flex-row sm:items-center sm:justify-between">
+                                            class="flex flex-col gap-3 rounded-lg border border-line bg-subtle px-3 py-3 text-xs text-fg sm:flex-row sm:items-center sm:justify-between">
                                             <span>{{ $sendingDomain->domain }} is already set up to send email from another account, often an older
                                                 hosting platform.
                                                 @if ($alternative)
@@ -500,7 +500,7 @@
             </x-card>
         </div>
         <div data-settings-panel="access" @class(['space-y-4', 'hidden' => $activeTab !== 'access'])>
-            <x-card id="security-updates" class="scroll-mt-6" title="Security updates"
+            <x-card :level="2" id="security-updates" class="scroll-mt-6" title="Security updates"
                 subtitle="Automatically detect, prepare and test Drupal security updates.">
                 <x-slot:actions>
                     <x-badge :tone="$site->pilot_security_updates_enabled ? 'success' : 'neutral'">{{ $site->pilot_security_updates_enabled ? 'On' : 'Off' }}</x-badge>
@@ -520,7 +520,7 @@
                     <x-button variant="primary" size="sm" icon="lucide:save">Save security updates setting</x-button>
                 </form>
             </x-card>
-            <x-card id="access" class="scroll-mt-6" title="Access and search visibility"
+            <x-card :level="2" id="access" class="scroll-mt-6" title="Access and search visibility"
                 subtitle="Control crawler indexing and restrict who can view tenant sites.">
                 <x-slot:actions>
                     <x-badge :tone="$accessRestricted ? 'warning' : 'neutral'" :icon="$accessRestricted ? 'lucide:lock' : 'lucide:globe'">
@@ -563,7 +563,7 @@
                     'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
                 ])
             </section>
-            <x-card id="site-details" class="scroll-mt-6" title="Site details"
+            <x-card :level="2" id="site-details" class="scroll-mt-6" title="Site details"
                 subtitle="Change the display name shown in Lifna. The site URL stays the same.">
                 <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
                     @csrf
@@ -583,7 +583,7 @@
             @php
                 $teamChoices = auth()->user()->teams()->orderBy('name')->get()->filter(fn($t) => $t->membership->role->canChangeSites());
             @endphp
-            <x-card id="team" class="scroll-mt-6" title="Team"
+            <x-card :level="2" id="team" class="scroll-mt-6" title="Team"
                 subtitle="Everyone in the team can see this site. Developers and above can deploy and change it.">
                 @can('delete', $site)
                     <form method="POST" action="{{ route('sites.team.update', $site->slug) }}" data-site-team-form
