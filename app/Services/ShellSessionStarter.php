@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\ShellSessionLimitException;
+use App\Exceptions\ShellUnavailableException;
 use App\Models\Environment;
 use App\Models\ShellSession;
 use App\Models\Site;
@@ -27,14 +28,19 @@ class ShellSessionStarter
      * @return array{ws_url: string, token: string, expires_at: string, env_name: string, site_name: string}
      *
      * @throws ShellSessionLimitException
+     * @throws ShellUnavailableException
      */
     public function start(User $user, Environment $env, ?array $command = null, bool $tty = true, string $via = 'browser'): array
     {
+        if (! $this->tokens->isConfigured()) {
+            throw new ShellUnavailableException("The console isn't available on this Lifna install yet.");
+        }
+
         // Hard cap: 5 new sessions/min per user (across all sites). Prevents a
         // compromised account from exhausting the host with `docker exec` workers.
         $key = 'shell-open:' . $user->id;
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw new ShellSessionLimitException('Too many shell sessions opened recently. Try again in ' . RateLimiter::availableIn($key) . 's.');
+            throw new ShellSessionLimitException('Too many console sessions opened recently. Try again in ' . RateLimiter::availableIn($key) . 's.');
         }
         RateLimiter::hit($key, 60);
 
@@ -45,7 +51,7 @@ class ShellSessionStarter
             ->where('issued_at', '>=', now()->subMinutes(20))
             ->count();
         if ($activeCount >= 3) {
-            throw new ShellSessionLimitException('You already have ' . $activeCount . ' active shell sessions. Close one first.');
+            throw new ShellSessionLimitException('You already have ' . $activeCount . ' active console sessions. Close one first.');
         }
 
         $site = $env->site;
@@ -62,7 +68,7 @@ class ShellSessionStarter
         );
 
         $message = $command === null
-            ? "Waiting for shell connection on {$env->name}."
+            ? "Waiting for console connection on {$env->name}."
             : 'Waiting to run `' . $this->redactor->redact(implode(' ', $command)) . "` on {$env->name}.";
         if ($via === 'cli') {
             $message .= ' Started from the Lifna CLI.';

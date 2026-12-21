@@ -14,6 +14,11 @@ class PerformanceService
     /** Upper bounds, in milliseconds, of every histogram bucket but the last, which is open-ended. */
     public const array BUCKETS_MS = [50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000];
 
+    /** The buckets that together cover responses up to 500 ms, which Radar counts as fast. */
+    public const int FAST_BUCKETS = 5;
+
+    public const int FAST_MS = 500;
+
     private const int MAX_SAMPLES_PER_BATCH = 10000;
 
     private const int MAX_ROUTES_PER_HOUR_PER_BATCH = 50;
@@ -60,14 +65,17 @@ class PerformanceService
             }
             $hour = $now->setTimestamp($timestamp)->startOfHour()->getTimestamp();
             $ms = max(0, min($this->int($sample['ms']), 3_600_000));
-            $serverError = $this->int($sample['status'] ?? 200) >= 500;
+            $status = $this->int($sample['status'] ?? 200);
+            $serverError = $status >= 500;
+            $clientError = $status >= 400 && $status < 500;
             $memory = max(0, $this->int($sample['mem'] ?? 0));
 
-            $hours[$hour] ??= ['requests' => 0, 'total_ms' => 0, 'max_ms' => 0, 'server_errors' => 0, 'max_memory_kb' => 0, 'histogram' => array_fill(0, count(self::BUCKETS_MS) + 1, 0)];
+            $hours[$hour] ??= ['requests' => 0, 'total_ms' => 0, 'max_ms' => 0, 'server_errors' => 0, 'client_errors' => 0, 'max_memory_kb' => 0, 'histogram' => array_fill(0, count(self::BUCKETS_MS) + 1, 0)];
             $hours[$hour]['requests']++;
             $hours[$hour]['total_ms'] += $ms;
             $hours[$hour]['max_ms'] = max($hours[$hour]['max_ms'], $ms);
             $hours[$hour]['server_errors'] += (int) $serverError;
+            $hours[$hour]['client_errors'] += (int) $clientError;
             $hours[$hour]['max_memory_kb'] = max($hours[$hour]['max_memory_kb'], $memory);
             $hours[$hour]['histogram'][$this->bucketFor($ms)]++;
 
@@ -100,6 +108,7 @@ class PerformanceService
                     'total_ms' => $row->total_ms + $stats['total_ms'],
                     'max_ms' => max($row->max_ms, $stats['max_ms']),
                     'server_errors' => $row->server_errors + $stats['server_errors'],
+                    'client_errors' => $row->client_errors + $stats['client_errors'],
                     'max_memory_kb' => max($row->max_memory_kb, $stats['max_memory_kb']),
                     'histogram' => $histogram,
                 ]);
@@ -134,7 +143,7 @@ class PerformanceService
     }
 
     /**
-     * @return array{requests: int, avg_ms: ?int, p50_ms: ?int, p95_ms: ?int, max_ms: int, error_rate: ?float, max_memory_mb: ?int, series: list<array{hour: CarbonImmutable, requests: int, p95_ms: ?int}>, slowest: list<array{method: string, path: string, requests: int, avg_ms: int, max_ms: int, server_errors: int}>}
+     * @return array{requests: int, avg_ms: ?int, p50_ms: ?int, p95_ms: ?int, max_ms: int, error_rate: ?float, server_errors: int, client_errors: int, fast_share: ?float, max_memory_mb: ?int, series: list<array{hour: CarbonImmutable, requests: int, p50_ms: ?int, p95_ms: ?int, server_errors: int, client_errors: int}>, slowest: list<array{method: string, path: string, requests: int, avg_ms: int, max_ms: int, server_errors: int}>}
      */
     public function summary(Environment $env, int $hours = 24): array
     {
@@ -154,7 +163,10 @@ class PerformanceService
             $series[] = [
                 'hour' => $hour,
                 'requests' => $row instanceof PerformanceHour ? $row->requests : 0,
+                'p50_ms' => $row instanceof PerformanceHour ? $this->percentile($row->histogram, 0.5, $row->max_ms) : null,
                 'p95_ms' => $row instanceof PerformanceHour ? $this->percentile($row->histogram, 0.95, $row->max_ms) : null,
+                'server_errors' => $row instanceof PerformanceHour ? $row->server_errors : 0,
+                'client_errors' => $row instanceof PerformanceHour ? $row->client_errors : 0,
             ];
         }
 
@@ -187,10 +199,37 @@ class PerformanceService
             'p95_ms' => $this->percentile($histogram, 0.95, $maxMs),
             'max_ms' => $maxMs,
             'error_rate' => $requests > 0 ? $this->int($rows->sum('server_errors')) / (float) $requests : null,
+            'server_errors' => $this->int($rows->sum('server_errors')),
+            'client_errors' => $this->int($rows->sum('client_errors')),
+            'fast_share' => $requests > 0 ? array_sum(array_slice($histogram, 0, self::FAST_BUCKETS)) / (float) $requests : null,
             'max_memory_mb' => $requests > 0 ? (int) ceil($this->int($rows->max('max_memory_kb')) / 1024) : null,
             'series' => $series,
             'slowest' => $slowest,
         ];
+    }
+
+    /**
+     * @return list<array{method: string, path: string, requests: int, avg_ms: int}>
+     */
+    public function busiest(Environment $env, int $hours = 24, int $limit = 5): array
+    {
+        $from = CarbonImmutable::now()->startOfHour()->subHours($hours - 1);
+
+        return array_values($env->performanceRoutes()
+            ->where('hour', '>=', $from)
+            ->groupBy('method', 'path')
+            ->selectRaw('method, path, SUM(requests) as requests, SUM(total_ms) as total_ms')
+            ->orderByRaw('SUM(requests) DESC')
+            ->limit($limit)
+            ->toBase()
+            ->get()
+            ->map(fn (object $route): array => [
+                'method' => $this->string($route->method ?? ''),
+                'path' => $this->string($route->path ?? ''),
+                'requests' => $this->int($route->requests ?? 0),
+                'avg_ms' => (int) round($this->int($route->total_ms ?? 0) / max(1, $this->int($route->requests ?? 0))),
+            ])
+            ->all());
     }
 
     /**

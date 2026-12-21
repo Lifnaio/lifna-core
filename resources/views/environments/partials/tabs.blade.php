@@ -17,16 +17,10 @@
         @else
             <span class="{{ $tabBase }} {{ $tabInactive }}">GitHub</span>
         @endif
-        <a href="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
-            data-feature-modal-url="{{ route('environments.db-console', [$site->slug, $env->slug]) }}"
-            data-feature-modal-title="Database console — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
-            Database
-        </a>
-        <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-            data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-            data-feature-modal-title="Drupal logs — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
-            Logs
-        </a>
+        <a href="{{ route('environments.db-console', [$site->slug, $env->slug]) }}" @if ($current === 'database') aria-current="page" @endif
+            class="{{ $tabBase }} {{ $current === 'database' ? $tabActive : $tabInactive }}">Database</a>
+        <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}" @if ($current === 'logs') aria-current="page" @endif
+            class="{{ $tabBase }} {{ $current === 'logs' ? $tabActive : $tabInactive }}">Logs</a>
         @if (config('lifna.error_tracking.enabled'))
             <a href="{{ route('environments.issues', [$site->slug, $env->slug]) }}" class="{{ $tabBase }} {{ $tabInactive }}">Issues</a>
         @endif
@@ -34,10 +28,8 @@
             <a href="{{ route('environments.performance', [$site->slug, $env->slug]) }}" @if ($current === 'performance') aria-current="page" @endif
                 class="{{ $tabBase }} {{ $current === 'performance' ? $tabActive : $tabInactive }}">Performance</a>
         @endif
-        <a href="{{ route('backups.index', [$site->slug, $env->slug]) }}" data-feature-modal-url="{{ route('backups.index', [$site->slug, $env->slug]) }}"
-            data-feature-modal-title="Backups — {{ $env->name }}" class="{{ $tabBase }} {{ $tabInactive }}">
-            Backups
-        </a>
+        <a href="{{ route('backups.index', [$site->slug, $env->slug]) }}" @if ($current === 'backups') aria-current="page" @endif
+            class="{{ $tabBase }} {{ $current === 'backups' ? $tabActive : $tabInactive }}">Backups</a>
         <a href="{{ route('security-updates.index', $site->slug) }}" class="{{ $tabBase }} {{ $tabInactive }}">Security</a>
         <a href="{{ route('environments.settings', [$site->slug, $env->slug]) }}" @if ($current === 'settings') aria-current="page" @endif
             class="{{ $tabBase }} {{ $current === 'settings' ? $tabActive : $tabInactive }}" data-settings-tab>

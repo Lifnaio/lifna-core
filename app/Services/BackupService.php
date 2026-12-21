@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ServerExecutionUnavailableException;
 use App\Jobs\CreateBackupJob;
 use App\Models\Action;
 use App\Models\Backup;
@@ -11,6 +12,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class BackupService
 {
@@ -52,6 +54,11 @@ class BackupService
         return $this->createBackup($site, $env, 'pre_sync');
     }
 
+    public function createExportSnapshot(Site $site, Environment $env): Backup
+    {
+        return $this->createBackup($site, $env, 'export');
+    }
+
     private function createBackup(Site $site, Environment $env, string $type, ?User $user = null): Backup
     {
         $backup = $this->createBackupRecord($site, $env, $type, $user, 'running');
@@ -77,7 +84,9 @@ class BackupService
         } catch (\Throwable $e) {
             $backup->update([
                 'status' => 'failed',
-                'notes' => trim($e->getMessage()),
+                // notes is a 255-character column; a longer write would throw and leave the backup running.
+                'notes' => Str::limit(trim($e->getMessage()), 250),
+                'failure_reason' => $this->failureReason($e),
             ]);
             $action?->fail('Backup failed: ' . $e->getMessage());
             Log::error('Backup failed', ['backup_id' => $backup->id, 'error' => $e->getMessage()]);
@@ -194,9 +203,28 @@ class BackupService
         $site->update(['last_backup_at' => now()]);
     }
 
+    /** Marks a backup whose job died before runBackup could record the outcome. */
+    public function markAbandoned(Backup $backup, string $reason): void
+    {
+        if (! in_array($backup->status, ['pending', 'running'], true)) {
+            return;
+        }
+        $backup->update(['status' => 'failed', 'notes' => Str::limit($reason, 250), 'failure_reason' => $reason]);
+    }
+
+    public function failureReason(\Throwable $e): string
+    {
+        // Only messages Lifna writes itself are shown. Subclasses of RuntimeException (PDO, HTTP
+        // clients, Symfony) can carry hostnames, SQL or credentials, so they get a generic reason.
+        $own = $e::class === \RuntimeException::class || $e instanceof ServerExecutionUnavailableException;
+        $message = $own ? trim($e->getMessage()) : '';
+
+        return $message === '' ? 'Lifna hit an unexpected error while taking the backup.' : Str::limit($message, 1000);
+    }
+
     private function shouldNotifyBackupFailure(string $type): bool
     {
-        return ! in_array($type, ['pre_deploy', 'pre_sync'], true);
+        return ! in_array($type, ['pre_deploy', 'pre_sync', 'export'], true);
     }
 
     public function restoreBackup(Backup $backup, Environment $targetEnv, ?User $user = null): Action

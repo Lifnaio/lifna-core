@@ -9,6 +9,7 @@ use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvFileParser;
 use App\Services\EnvironmentCacheService;
 use App\Services\EnvironmentCommandService;
+use App\Services\EnvironmentLogService;
 use App\Services\EnvironmentService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
@@ -122,7 +123,7 @@ class EnvironmentController extends Controller
         return back()->with('success', $result['message']);
     }
 
-    public function drupalLogs(string $slug, string $envSlug, DrupalWatchdogLogParser $logs)
+    public function drupalLogs(Request $request, string $slug, string $envSlug, DrupalWatchdogLogParser $logs, EnvironmentLogService $logService)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -131,11 +132,20 @@ class EnvironmentController extends Controller
             abort(404);
         }
 
-        $installPending = $this->provisioner->browserInstallPending($env);
-        if ($installPending) {
-            return view('environments.drupal-logs', [
-                'site' => $site,
-                'env' => $env,
+        $source = $logService->normaliseSource($request->query('log'));
+        $lines = $logService->normaliseLines($request->query('lines'));
+        $data = ['site' => $site, 'env' => $env, 'source' => $source, 'lines' => $lines];
+
+        if ($source !== 'drupal') {
+            return view('environments.drupal-logs', $data + match ($source) {
+                'access', 'error' => ['server' => $logService->serverLog($env, $source, $lines)],
+                'cron' => ['schedules' => $logService->scheduleRuns($env), 'cronLog' => $logService->cronLog($env)],
+                default => ['deployments' => $logService->recentDeployments($env)],
+            });
+        }
+
+        if ($this->provisioner->browserInstallPending($env)) {
+            return view('environments.drupal-logs', $data + [
                 'result' => [
                     'success' => false,
                     'output' => "Drupal is not installed yet. Complete the browser installer at {$env->url} before reading watchdog logs.",
@@ -149,15 +159,11 @@ class EnvironmentController extends Controller
 
         // Pull recent watchdog entries; --extended includes the variables/message
         $result = $this->provisioner->runDrushCommand($env, 'watchdog:show --count=50 --extended');
-        $entries = $result['success'] ? $logs->entries($result['output'] ?? '') : [];
-        $groups = $result['success'] ? $logs->grouped($result['output'] ?? '') : [];
 
-        return view('environments.drupal-logs', [
-            'site' => $site,
-            'env' => $env,
+        return view('environments.drupal-logs', $data + [
             'result' => $result,
-            'entries' => $entries,
-            'groups' => $groups,
+            'entries' => $result['success'] ? $logs->entries($result['output'] ?? '') : [],
+            'groups' => $result['success'] ? $logs->grouped($result['output'] ?? '') : [],
             'installPending' => false,
         ]);
     }

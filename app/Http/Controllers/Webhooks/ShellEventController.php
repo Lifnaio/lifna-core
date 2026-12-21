@@ -74,7 +74,7 @@ class ShellEventController extends Controller
                 $logBody .= "\n--- bash history (redacted) ---\n" . $redacted . "\n";
             }
             $action->update(['log' => ($action->log ?? '') . $logBody]);
-            $action->succeed("Shell session ended ({$session->close_reason}, {$duration}s).");
+            $action->succeed("Console session ended ({$session->close_reason}, {$duration}s).");
         }
 
         return response()->json(['ok' => true]);

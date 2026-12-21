@@ -314,7 +314,7 @@ class SiteController extends Controller
         ]);
     }
 
-    public function settings(string $slug)
+    public function settings(string $slug, EnvVariableOverview $overview)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -323,6 +323,14 @@ class SiteController extends Controller
 
         return view('sites.settings', [
             'site' => $site,
+            'projectVars' => [
+                'lockedLines' => $overview->lockedLines($site->getEnvVarsDecrypted()),
+                'inheritedRows' => [],
+                'inheritedFrom' => [],
+                'overriddenIn' => $overview->overriddenIn($site),
+                'inheritors' => $overview->inheritors($site)->pluck('name')->all(),
+                'environments' => array_values(array_filter($overview->scopes($site), fn (array $scope): bool => $scope['key'] !== 'project')),
+            ],
             'phpVersions' => $site->phpVersionChoices(),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
         ]);
@@ -702,18 +710,26 @@ class SiteController extends Controller
         $request->validate([
             'redis_enabled' => ['boolean'],
             'meilisearch_enabled' => ['boolean'],
+            'rabbitmq_enabled' => ['boolean'],
         ]);
 
         $meilisearch = $request->boolean('meilisearch_enabled');
         if ($meilisearch && ! $site->meilisearch_enabled && $site->isFree()) {
             return back()->withErrors(['meilisearch_enabled' => 'Meilisearch is a paid add-on. Activate a plan to turn it on.']);
         }
+        $rabbitmq = $request->boolean('rabbitmq_enabled');
+        if ($rabbitmq && ! $site->rabbitmq_enabled && $site->isFree()) {
+            return back()->withErrors(['rabbitmq_enabled' => 'RabbitMQ is a paid add-on. Activate a plan to turn it on.']);
+        }
 
         $site->update([
             'redis_enabled' => $request->boolean('redis_enabled'),
             'meilisearch_enabled' => $meilisearch,
+            'rabbitmq_enabled' => $rabbitmq,
         ]);
-        $billingSynced = ! $site->wasChanged('meilisearch_enabled') || app(\App\Services\SiteAddonService::class)->syncMeilisearch($site);
+        $addons = app(\App\Services\SiteAddonService::class);
+        $billingSynced = ! $site->wasChanged('meilisearch_enabled') || $addons->syncMeilisearch($site);
+        $billingSynced = (! $site->wasChanged('rabbitmq_enabled') || $addons->syncRabbitmq($site)) && $billingSynced;
         $this->restartAllEnvs($site, 'addon toggle');
 
         return back()->with('success', 'Add-ons updated and env containers restarted to apply.' . ($billingSynced ? '' : ' Stripe billing sync is pending.'));
@@ -733,8 +749,7 @@ class SiteController extends Controller
             'php_version' => $validated['php_version'],
         ]);
 
-        $provisioner = app(SiteProvisioningService::class);
-        $recorder = app(\App\Services\ActionRecorder::class);
+        $environments = app(\App\Services\EnvironmentService::class);
 
         foreach ($site->environments()->get() as $env) {
             if (! $env instanceof Environment) {
@@ -749,29 +764,10 @@ class SiteController extends Controller
                 continue;
             }
 
-            $action = $recorder->start('restart', $site, $env, $request->user(), "Restart {$env->name} with site runtime");
-            try {
-                $env->refresh();
-                $ok = $provisioner->createEnvironment($site, $env);
-                $env->refresh();
-                if (! $ok) {
-                    $action->fail($env->health_message ?: 'Container restart failed after runtime change.');
-
-                    continue;
-                }
-
-                $env->update(['status' => 'active', 'health_message' => null]);
-                $action->succeed("Restarted {$env->name} with PHP {$validated['php_version']}.");
-            } catch (\Throwable $e) {
-                $action->fail("Runtime restart failed: {$e->getMessage()}");
-            }
+            $environments->queueRestart($env, $request->user(), "Restart {$env->name} with site runtime", "Restarted {$env->name} with PHP {$validated['php_version']}.", 'Container restart failed after runtime change.');
         }
 
-        if (! $site->environments()->where('status', 'failed')->exists()) {
-            $site->update(['status' => 'active']);
-        }
-
-        return back()->with('success', 'Site runtime saved and provisioned environments restarted where possible.');
+        return back()->with('success', 'Site runtime saved. Provisioned environments are restarting.');
     }
 
     public function updateBuildSteps(Request $request, string $slug, SiteBuildStepService $buildSteps): RedirectResponse
@@ -835,7 +831,7 @@ class SiteController extends Controller
 
         $this->restartAllEnvs($site, 'site access settings change');
 
-        return back()->with('success', 'Site access settings saved and env containers restarted to apply.');
+        return back()->with('success', 'Site access settings saved. Environments are restarting to apply them.');
     }
 
     private function parseIpAllowlist(string $value): array
@@ -886,21 +882,12 @@ class SiteController extends Controller
         app(\App\Services\EnvironmentService::class)->restartAll($site, $reason, request()->user());
     }
 
-    public function envVars(string $slug, EnvVariableOverview $overview)
+    public function envVars(string $slug): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        return view('env-vars.index', [
-            'site' => $site,
-            'env' => null,
-            'scopes' => $overview->scopes($site),
-            'lockedLines' => $overview->lockedLines($site->getEnvVarsDecrypted()),
-            'inheritedRows' => [],
-            'inheritedFrom' => [],
-            'overriddenIn' => $overview->overriddenIn($site),
-            'inheritors' => $overview->inheritors($site)->pluck('name')->all(),
-        ]);
+        return redirect()->to(route('sites.settings', $site->slug) . '#variables');
     }
 
     public function setEnvVar(Request $request, string $slug)

@@ -2,6 +2,7 @@
 
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\UsageRecord;
@@ -30,7 +31,7 @@ test('site overview keeps essentials focused and surfaces a trial-aware live pla
         ->assertSee('Settings')
         ->assertSee('Variables')
         ->assertSee(route('sites.settings', $site->slug), false)
-        ->assertSee(route('sites.env-vars', $site->slug), false)
+        ->assertSee(e(route('sites.settings', $site->slug) . '#variables'), false)
         ->assertDontSee('Site info')
         ->assertDontSee('Quick links')
         ->assertDontSee('Go live with the paid plan')
@@ -378,6 +379,19 @@ test('site settings groups sections behind an in-page nav without a duplicate st
             ->toContain('href="#' . $section . '"')
             ->toContain('id="' . $section . '"');
     }
+});
+
+test('site settings points custom domains at the pod hostname for a site on a pod', function (): void {
+    config(['lifna.domain' => 'lifna.io', 'lifna.pod.domain' => 'lifna.site']);
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+    Environment::factory()->for($site)->create(['server_id' => Server::factory()->create()->id]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('atlas.lifna.site')
+        ->assertDontSee('atlas.lifna.io');
 });
 
 test('site settings asks for dns on unverified domains and collapses it once all are verified', function (): void {

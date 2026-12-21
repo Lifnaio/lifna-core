@@ -266,7 +266,7 @@ test('pause, resume and delete use the matching pod operations', function (): vo
         ->and($provisioner->deleteEnvironment($env))->toBeTrue();
 
     expect(array_column($this->runner->calls, 'operation'))->toBe(['environment.stop', 'environment.health', 'environment.start', 'resources.remove'])
-        ->and($this->runner->calls[3]['params']['volumes'])->toBe(['lifna-acme-main-1-data', "lifna-acme-main-{$env->site_id}-meilisearch-data", 'lifna-acme-main-1-git'])
+        ->and($this->runner->calls[3]['params']['volumes'])->toBe(['lifna-acme-main-1-data', "lifna-acme-main-{$env->site_id}-meilisearch-data", "lifna-acme-main-{$env->site_id}-rabbitmq-data", 'lifna-acme-main-1-git'])
         ->and($env->fresh()->status)->toBe('deleting');
 });
 
@@ -411,6 +411,20 @@ test('git push on a pod goes through git.push with a write token and then syncs 
         ->and($this->runner->calls[3]['params']['argv'])->toBe(['git', 'branch', '--set-upstream-to=origin/pilot/security/run-7', 'pilot/security/run-7']);
 });
 
+test('a pod environment reports the PHP version installed in its container', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => "8.4.12\n", 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->runtimePhpVersion($env))->toBe('8.4.12')
+        ->and(end($this->runner->calls)['params']['argv'])->toBe(['php', '-r', 'echo PHP_VERSION;']);
+});
+
+test('a pod that cannot run commands reports no PHP version instead of erroring', function (): void {
+    $env = podHostedEnvironment();
+
+    expect(app(SiteProvisioningService::class)->runtimePhpVersion($env))->toBeNull();
+});
+
 test('local git commands on a pod run in the checkout and a hard reset keeps the lifna settings include', function (): void {
     $env = podHostedEnvironment(envAttributes: ['drupal_docroot' => '/var/www/html/web'], capabilities: ['environment.ensure@1', 'environment.exec@1']);
     $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => "abc123\n", 'stderr' => '']];
@@ -423,6 +437,49 @@ test('local git commands on a pod run in the checkout and a hard reset keeps the
         ->and($argvs[0][0])->toBe('sh')
         ->and($argvs[2][2])->toContain('LIFNA_SETTINGS_INCLUDE')
         ->and($argvs[2][2])->toContain("docroot='/var/www/html/web'");
+});
+
+test('preparing runtime config on a pod writes lifna.settings.php and keeps the include', function (): void {
+    $env = podHostedEnvironment(envAttributes: ['drupal_docroot' => '/var/www/html/web'], capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    $result = app(SiteProvisioningService::class)->prepareRuntimeConfig($env);
+
+    $call = end($this->runner->calls);
+    expect($result)->toBe(['success' => true, 'output' => 'Drupal runtime config refreshed.', 'exit_code' => 0])
+        ->and($call['operation'])->toBe('environment.exec')
+        ->and($call['params']['argv'][0])->toBe('sh')
+        ->and($call['params']['argv'][2])->toContain('LIFNA_SETTINGS_INCLUDE')
+        ->and($call['params']['argv'][2])->toContain("cat > '/var/www/html/web/sites/default/lifna.settings.php'")
+        ->and($call['params']['stdin'])->toStartWith('<?php');
+});
+
+test('repairing runtime config on a pod refreshes the settings the same way', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    expect(app(SiteProvisioningService::class)->repairRuntimeConfig($env)['success'])->toBeTrue()
+        ->and(end($this->runner->calls)['params']['argv'][2])->toContain('lifna.settings.php');
+});
+
+test('runtime config on a pod reports a failed write without throwing', function (): void {
+    $env = podHostedEnvironment(capabilities: ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 1, 'stdout' => '', 'stderr' => 'Permission denied']];
+
+    $result = app(SiteProvisioningService::class)->prepareRuntimeConfig($env);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('Permission denied');
+});
+
+test('runtime config on a pod whose agent cannot run commands is a warning, not an error', function (): void {
+    $env = podHostedEnvironment();
+
+    $result = app(SiteProvisioningService::class)->prepareRuntimeConfig($env);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('needs an agent update')
+        ->and($this->runner->calls)->toBe([]);
 });
 
 test('scrubbing git credentials on a pod has nothing to do', function (): void {
@@ -663,6 +720,8 @@ test('an older pod agent is never sent the unsafe recreate', function (): void {
     expect($result['outcome'])->toBe('preflight_failed')
         ->and($result['success'])->toBeFalse()
         ->and($result['output'])->toContain('environment.refresh-runner@1')
+        ->and($result['output'])->toContain('runs agent v')
+        ->and($result['output'])->toContain('lifna:upgrade-pod-agents --server=')
         ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.health'])
         ->and($env->fresh()->status)->toBe('active');
 });

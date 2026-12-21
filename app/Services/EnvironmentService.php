@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Jobs\CreateEnvironmentJob;
 use App\Jobs\EnsureTenantCertificatesJob;
+use App\Jobs\RestartEnvironmentJob;
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -31,21 +33,7 @@ class EnvironmentService
             return;
         }
 
-        $action = $this->recorder->start('restart', $site, $env, $user, "Restart {$env->name} on PHP {$version}");
-        try {
-            $env->refresh();
-            if (! $this->provisioner->createEnvironment($site, $env)) {
-                $env->refresh();
-                $action->fail($env->health_message ?: 'Container restart failed after the PHP change.');
-
-                return;
-            }
-
-            $env->update(['status' => 'active', 'health_message' => null]);
-            $action->succeed("Restarted {$env->name} on PHP {$version}.");
-        } catch (\Throwable $e) {
-            $action->fail("PHP change restart failed: {$e->getMessage()}");
-        }
+        $this->queueRestart($env, $user, "Restart {$env->name} on PHP {$version}", "Restarted {$env->name} on PHP {$version}.", 'Container restart failed after the PHP change.');
     }
 
     public function createProductionEnvironment(Site $site): Environment
@@ -187,25 +175,18 @@ class EnvironmentService
                 continue;
             }
 
-            $action = $this->recorder->start('restart', $site, $env, $user, "Auto-restart {$env->name} ({$reason})");
-            try {
-                $ok = $this->provisioner->createEnvironment($site, $env);
-                $env->refresh();
-                if (! $ok) {
-                    $action->fail($env->health_message ?: "Auto-restart failed after {$reason}.");
-
-                    continue;
-                }
-
-                $env->update(['status' => 'active', 'health_message' => null]);
-                $action->succeed("Restarted {$env->name} after {$reason}.");
-            } catch (\Throwable $e) {
-                $action->fail("Auto-restart failed: {$e->getMessage()}");
-            }
+            $this->queueRestart($env, $user, "Auto-restart {$env->name} ({$reason})", "Restarted {$env->name} after {$reason}.", "Auto-restart failed after {$reason}.");
         }
+    }
 
-        if (! $site->environments()->where('status', 'failed')->exists()) {
-            $site->update(['status' => 'active']);
-        }
+    public function queueRestart(Environment $env, ?User $user, string $label, string $successMessage, string $failureMessage): Action
+    {
+        $action = $this->recorder->start('restart', Site::query()->find($env->site_id), $env, $user, $label);
+        $action->setSteps(RestartEnvironmentJob::STEPS);
+        $action->update(['status' => 'pending', 'message' => 'Restart queued.']);
+
+        RestartEnvironmentJob::dispatch($env->id, $action->id, $successMessage, $failureMessage)->onQueue('provisioning');
+
+        return $action;
     }
 }

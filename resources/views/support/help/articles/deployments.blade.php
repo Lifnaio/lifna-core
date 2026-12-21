@@ -30,7 +30,7 @@
     <li>A Composer error: run <code>composer install</code> locally and commit the updated <code>composer.lock</code>.</li>
     <li>A missing setting: check the <a href="{{ route('support.help.show', 'environment-variables') }}">environment variables</a>.</li>
     <li>A failed database update or config import: run the same Drush command from the <a
-            href="{{ route('support.help.show', 'shell-database-and-logs') }}">shell</a> to see the full error.</li>
+            href="{{ route('support.help.show', 'shell-database-and-logs') }}">console</a> to see the full error.</li>
 </ul>
 <p>There's no one-click rollback. To undo a change, revert it in Git and deploy, or <a href="{{ route('support.help.show', 'backups') }}">restore a backup</a>.
 </p>

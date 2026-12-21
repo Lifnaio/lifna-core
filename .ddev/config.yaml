@@ -124,12 +124,14 @@ web_environment:
   - LIFNA_ERROR_TRACKING_RETENTION_DAYS=30
   - LIFNA_PERFORMANCE_ENABLED=false
   - LIFNA_PERFORMANCE_RETENTION_DAYS=30
+  - LIFNA_NEW_RELIC_ENABLED=false
   - LIFNA_GITHUB_WEBHOOK_SECRET=ddev-github-webhook-secret-change-in-prod
   - LIFNA_GITHUB_APP_ID=
   - LIFNA_GITHUB_APP_SLUG=
   - LIFNA_GITHUB_APP_PRIVATE_KEY_PATH=
   - LIFNA_GITHUB_APP_PRIVATE_KEY_BASE64=
   - LIFNA_GITHUB_PREVIEW_STATUS=true
+  - LIFNA_TWO_FACTOR_REQUIRED=true
   - ADMIN_EMAIL=admin@lifna.io
   - ADMIN_PASSWORD=Local-admin-password1!
   - LIFNA_ICO_REGISTRATION=Local development
@@ -233,6 +235,8 @@ web_environment:
   - LIFNA_VISITOR_STRIPE_PRICE_ID=
   - LIFNA_LOCAL_DOCKER=true
   - LIFNA_DOCKER_NETWORK=lifna-net
+  - LIFNA_DOCKER_ENVIRONMENT_MEMORY=2g
+  - LIFNA_DOCKER_ENVIRONMENT_PIDS=2048
   - LIFNA_RUNNER_IMAGE=ghcr.io/lifnaio/drupal-runner:1.0
   - LIFNA_RUNNER_IMAGE_8_3=ghcr.io/lifnaio/drupal-runner:8.3
   - LIFNA_RUNNER_IMAGE_8_4=ghcr.io/lifnaio/drupal-runner:8.4
@@ -245,6 +249,7 @@ web_environment:
   - LIFNA_RUNNER_REFRESH_BACKUP_HOURS=24
   - LIFNA_MARIADB_IMAGE=mariadb:11
   - LIFNA_NPM_AUDIT_URL=https://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+  - LIFNA_NPM_REGISTRY_URL=https://registry.npmjs.org
   - LIFNA_EOL_API_URL=https://endoflife.date/api/v1
   - LIFNA_EOL_WARNING_DAYS=180
   - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1
@@ -252,6 +257,10 @@ web_environment:
   - LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY=256Mb
   - LIFNA_MEILISEARCH_PRICE=1000
   - LIFNA_MEILISEARCH_STRIPE_PRICE_ID=
+  - LIFNA_RABBITMQ_IMAGE=rabbitmq:4.4-alpine
+  - LIFNA_RABBITMQ_MEMORY=512m
+  - LIFNA_RABBITMQ_PRICE=1000
+  - LIFNA_RABBITMQ_STRIPE_PRICE_ID=
   # Shell broker — DDEV exposes container 9223 → host https port 9223 (see web_extra_exposed_ports).
   # The browser connects directly to the broker on the host; Laravel and the broker
   # share these secrets via the same env. Both safe to commit (dev-only values).

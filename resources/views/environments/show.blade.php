@@ -291,6 +291,7 @@
                             'Database' => 'MariaDB',
                             'Redis' => $site->redis_enabled ? 'On' : 'Off',
                             'Meilisearch' => $site->meilisearch_enabled ? 'On' : 'Off',
+                            'RabbitMQ' => $site->rabbitmq_enabled ? 'On' : 'Off',
                             'Email' => 'Lifna relay',
                         ];
                     @endphp
@@ -524,13 +525,16 @@
                         <a href="{{ route('environments.env-vars', [$site->slug, $env->slug]) }}" class="{{ $quickButton }}">
                             Variables
                         </a>
+                        @inject('shellTokens', 'App\Services\ShellTokenService')
                         <button type="button" data-shell-open data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}"
-                            data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $quickButton }}">
-                            Shell
+                            data-env-name="{{ $env->name }}" data-is-prod="{{ $env->isProduction() ? '1' : '0' }}" class="{{ $quickButton }}"
+                            @disabled(!$shellTokens->isConfigured())
+                            @if (!$shellTokens->isConfigured()) title="The console isn't available on this Lifna install yet." @endif>
+                            Console
                         </button>
                         <a href="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
                             data-feature-modal-url="{{ route('environments.drupal-logs', [$site->slug, $env->slug]) }}"
-                            data-feature-modal-title="Drupal logs — {{ $env->name }}" data-tools-logs class="{{ $quickButton }}">
+                            data-feature-modal-title="Logs — {{ $env->name }}" data-tools-logs class="{{ $quickButton }}">
                             Logs
                         </a>
                         <button form="admin-login-{{ $env->slug }}" type="submit" class="{{ $quickButton }} col-span-2" @disabled($hasActiveAction || !$env->server_path)>

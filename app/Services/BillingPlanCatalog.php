@@ -19,19 +19,21 @@ class BillingPlanCatalog
             ['storage_block', 'Extra storage block', config('lifna.storage.block_price_pence'), 'LIFNA_STORAGE_STRIPE_PRICE_ID', config('lifna.storage.stripe_price_id'), true],
             ['visitor_block', 'Extra visitors block', config('lifna.visitors.block_price_pence'), 'LIFNA_VISITOR_STRIPE_PRICE_ID', config('lifna.visitors.stripe_price_id'), true],
             ['search', 'Search (Meilisearch)', config('lifna.meilisearch.price_pence'), 'LIFNA_MEILISEARCH_STRIPE_PRICE_ID', config('lifna.meilisearch.stripe_price_id'), true],
+            ['queues', 'Queues (RabbitMQ)', config('lifna.rabbitmq.price_pence'), 'LIFNA_RABBITMQ_STRIPE_PRICE_ID', config('lifna.rabbitmq.stripe_price_id'), true],
             ['agency_seat', 'Agency team seat', config('lifna.agency_seat_price_pence'), 'LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID', config('lifna.agency_seat_stripe_price_id'), true],
             // Usage-based: Stripe needs a billing meter for this, which is set up in the dashboard.
             ['cdn_overage_gb', 'CDN bandwidth overage (per GB)', config('lifna.bunny.overage_price_pence_per_gb'), 'LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID', config('lifna.bunny.overage_stripe_price_id'), false],
         ];
 
-        return array_map(fn (array $item): array => [
+        // array_values: with seven items PHPStan stops treating the mapped literal as a list.
+        return array_values(array_map(fn (array $item): array => [
             'key' => $item[0],
             'name' => $item[1],
             'price_pence' => is_numeric($item[2]) ? (int) $item[2] : 0,
             'env' => $item[3],
             'stripe_price_id' => is_string($item[4]) && $item[4] !== '' ? $item[4] : null,
             'creatable' => $item[5],
-        ], $items);
+        ], $items));
     }
 
     /**

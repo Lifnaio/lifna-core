@@ -112,7 +112,7 @@
         <p class="text-xs text-slate-500">
             Measured inside PHP from the start of each request to the end, so cached pages served by the CDN aren't counted. Data is kept for
             {{ config('lifna.performance.retention_days') }} days.
-            @if (!$newRelic)
+            @if (!$newRelic && \App\Enums\IntegrationProvider::NewRelic->isAvailable())
                 For full request traces, <a href="{{ route('sites.settings', $site->slug) }}#performance"
                     class="font-medium text-purple-700 hover:text-purple-900">connect
                     New Relic</a>.

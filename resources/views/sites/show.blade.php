@@ -513,6 +513,10 @@
                         <dd class="mt-0.5 font-medium text-slate-900">{{ $site->meilisearch_enabled ? 'Enabled' : 'Off' }}</dd>
                     </div>
                     <div>
+                        <dt class="text-xs text-slate-500">RabbitMQ</dt>
+                        <dd class="mt-0.5 font-medium text-slate-900">{{ $site->rabbitmq_enabled ? 'Enabled' : 'Off' }}</dd>
+                    </div>
+                    <div>
                         <dt class="text-xs text-slate-500">Email</dt>
                         <dd class="mt-0.5 font-medium text-slate-900">{{ $emailStatus }}</dd>
                     </div>
@@ -584,7 +588,7 @@
                         <iconify-icon icon="lucide:settings"></iconify-icon>
                         Settings
                     </a>
-                    <a href="{{ route('sites.env-vars', $site->slug) }}"
+                    <a href="{{ route('sites.settings', $site->slug) . '#variables' }}"
                         class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-800">
                         <iconify-icon icon="lucide:key-round"></iconify-icon>
                         Variables
@@ -679,7 +683,7 @@
                     <x-slot:extra>
                         <ul class="space-y-1.5 text-sm text-slate-700">
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
-                                Paid add-ons such as Meilisearch</li>
+                                Paid add-ons such as Meilisearch and RabbitMQ</li>
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>
                                 Custom domain + SSL</li>
                             <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-emerald-600 flex-shrink-0"></iconify-icon>

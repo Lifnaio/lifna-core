@@ -1,6 +1,6 @@
 @props(['title' => '', 'lastUpdated' => null])
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html data-theme="light" lang="en" class="scroll-smooth">
 
 <head>
     <meta charset="utf-8">

@@ -83,10 +83,10 @@ class HelpArticles
         ],
         'site-services' => [
             'title' => 'PHP, Redis, search and access',
-            'summary' => 'Change the PHP version, add Redis or Meilisearch, and limit who can see a site.',
+            'summary' => 'Change the PHP version, add Redis, Meilisearch or RabbitMQ, and limit who can see a site.',
             'icon' => 'lucide:sliders-horizontal',
             'category' => 'go-live',
-            'keywords' => 'php version redis meilisearch search engines noindex ip allow list restrict',
+            'keywords' => 'php version redis meilisearch rabbitmq queues search engines noindex ip allow list restrict',
         ],
         'backups' => [
             'title' => 'Backups and restores',
@@ -124,11 +124,11 @@ class HelpArticles
             'keywords' => 'cli command line terminal shell ssh drush brew homebrew install login token',
         ],
         'shell-database-and-logs' => [
-            'title' => 'Shell, database and logs in the browser',
+            'title' => 'Console, database and logs in the browser',
             'summary' => 'Run commands, query the database and read Drupal logs without leaving Lifna.',
             'icon' => 'lucide:terminal',
             'category' => 'tools',
-            'keywords' => 'shell terminal drush database sql query logs watchdog admin login cron caches',
+            'keywords' => 'console shell terminal drush database sql query logs watchdog admin login cron caches',
         ],
         'security-updates' => [
             'title' => 'Security updates',

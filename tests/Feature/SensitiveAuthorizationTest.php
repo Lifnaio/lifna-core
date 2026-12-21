@@ -80,7 +80,7 @@ test('site owner can still manage secrets and exports', function (): void {
 
     $this->actingAs($owner)
         ->get(route('sites.env-vars', $site->slug))
-        ->assertOk();
+        ->assertRedirect();
 
     $this->actingAs($owner)
         ->get(route('environments.env-vars', [$site->slug, $env->slug]))

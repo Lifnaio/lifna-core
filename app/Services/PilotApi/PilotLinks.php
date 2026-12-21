@@ -34,9 +34,9 @@ class PilotLinks
         return $env->site instanceof Site ? $this->link('analyse_performance', $env->site, ['environment' => $env->slug, 'hours' => $hours]) : null;
     }
 
-    public function analyseLogs(Environment $env): ?string
+    public function analyseLogs(Environment $env, string $log = 'drupal'): ?string
     {
-        return $env->site instanceof Site ? $this->link('analyse_logs', $env->site, ['environment' => $env->slug]) : null;
+        return $env->site instanceof Site ? $this->link('analyse_logs', $env->site, ['environment' => $env->slug, 'log' => $log]) : null;
     }
 
     /** @param  array<string, int|string>  $context */

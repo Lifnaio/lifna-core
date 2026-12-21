@@ -2,6 +2,7 @@
 
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\User;
@@ -293,6 +294,7 @@ test('site settings redirect verified secondary domains to the default domain', 
         ->toContain('\'canonical.lifna.site\' => true')
         ->toContain('\'www.edenarchitecture.co.uk\' => true')
         ->toContain('HTTP_X_FORWARDED_HOST')
+        ->toContain('HTTP_X_LIFNA_HOST')
         ->toContain("PHP_SAPI !== 'cli'")
         ->toContain('Location: https://');
 });
@@ -485,6 +487,42 @@ test('bunny canonical redirects send secondary domains to the default domain', f
         && $request['Triggers'][0]['PatternMatches'] === ['*://www.edenarchitecture.co.uk/*']);
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
+});
+
+test('bunny canonical sync keeps a pod site\'s origin host on the environment hostname', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'slug' => 'acme',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'lifna-acme.b-cdn.net',
+    ]);
+    Environment::factory()->for($site)->create([
+        'type' => 'production',
+        'url' => 'https://acme.lifna.site',
+        'server_id' => Server::factory()->create()->id,
+    ]);
+    SiteDomain::factory()->for($site)->create([
+        'domain' => 'acme.example',
+        'is_primary' => true,
+        'verified' => true,
+        'domain_status' => 'verified',
+    ]);
+
+    Http::fake(fn ($request) => $request->method() === 'GET'
+        ? Http::response(['DisableCookies' => false, 'OriginHostHeader' => 'acme.example', 'EdgeRules' => []])
+        : Http::response([], 204));
+
+    app(App\Services\BunnyCdnService::class)->syncCanonicalRedirects($site->fresh());
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request->url() === 'https://api.bunny.net/pullzone/12345'
+        && $request['OriginHostHeader'] === 'acme.lifna.site');
 });
 
 test('bunny canonical sync leaves origin host alone when already canonical', function (): void {

@@ -61,6 +61,11 @@ class ShellTokenService
      * Constant-time verification. Returns the payload array on success, null on
      * any signature/format/expiry failure (do not leak which check failed).
      */
+    public function isConfigured(): bool
+    {
+        return filled(config('lifna.shell.token_secret')) && filled(config('lifna.shell.webhook_secret'));
+    }
+
     public function verify(string $token): ?array
     {
         if (substr_count($token, '.') !== 1) {

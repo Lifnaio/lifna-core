@@ -19,7 +19,9 @@ test('site navigation exposes the active page in the customer sidebar', function
 
     $html = $response->getContent();
 
-    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(2)
+    // Two in the sidebar, plus lifna-ui v0.2's breadcrumb, which marks its last crumb as the current page.
+    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(3)
+        ->and($html)->toMatch('/aria-label="Breadcrumb".*aria-current="page"\s*>Security</s')
         ->and($html)->not->toContain('Lifna Pilot')
         ->and($html)->toContain('<span class="truncate">Security</span>')
         ->and($html)->toContain('Primary navigation')
@@ -73,16 +75,14 @@ test('project variables page sits under settings now that variables left the sid
         'slug' => 'jane',
     ]);
 
-    $response = $this->actingAs($user)
-        ->get(route('sites.env-vars', $site->slug))
-        ->assertOk();
+    $html = $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->getContent();
 
-    $html = $response->getContent();
-    $envVarsHref = preg_quote(route('sites.env-vars', $site->slug), '/');
     $settingsHref = preg_quote(route('sites.settings', $site->slug), '/');
 
-    expect(preg_match_all('/href="' . $envVarsHref . '"\s+aria-current="page"/', (string) $html))->toBe(1)
-        ->and(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBeGreaterThanOrEqual(1)
+    expect(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBeGreaterThanOrEqual(1)
         ->and($html)->toContain('Project variables');
 });
 

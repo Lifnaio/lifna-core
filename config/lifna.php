@@ -88,6 +88,15 @@ return [
         'enabled' => (bool) env('LIFNA_PERFORMANCE_ENABLED', false),
         'retention_days' => (int) env('LIFNA_PERFORMANCE_RETENTION_DAYS', 30),
     ],
+    // Off while New Relic is on the roadmap: hides it from site settings and stops
+    // passing saved license keys to containers, so connected sites stop reporting.
+    'integrations' => [
+        'new_relic' => (bool) env('LIFNA_NEW_RELIC_ENABLED', false),
+    ],
+    // Everyone must set up an authenticator app before they can use Lifna.
+    'two_factor' => [
+        'required' => (bool) env('LIFNA_TWO_FACTOR_REQUIRED', true),
+    ],
     'admin' => [
         'email' => env('ADMIN_EMAIL', 'admin@lifna.io'),
         'password' => env('ADMIN_PASSWORD'),
@@ -136,6 +145,9 @@ return [
         // false on hosts with no Docker daemon (Laravel Cloud): every local docker call then refuses.
         'enabled' => (bool) env('LIFNA_LOCAL_DOCKER', true),
         'network' => env('LIFNA_DOCKER_NETWORK', 'lifna-net'),
+        // Per tenant web and worker container on a shared host, so one site cannot starve the rest.
+        'environment_memory' => env('LIFNA_DOCKER_ENVIRONMENT_MEMORY', '2g'),
+        'environment_pids' => (int) env('LIFNA_DOCKER_ENVIRONMENT_PIDS', 2048),
         'runner_image' => env('LIFNA_RUNNER_IMAGE', 'ghcr.io/lifnaio/drupal-runner:1.0'),
         'runner_images' => [
             '8.3' => env('LIFNA_RUNNER_IMAGE_8_3', 'ghcr.io/lifnaio/drupal-runner:8.3'),
@@ -193,6 +205,7 @@ return [
     // Security page checks beyond composer audit: npm/Yarn advisories and runtime end-of-life dates.
     'dependency_checks' => [
         'npm_audit_url' => env('LIFNA_NPM_AUDIT_URL', 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk'),
+        'npm_registry_url' => env('LIFNA_NPM_REGISTRY_URL', 'https://registry.npmjs.org'),
         'eol_api_url' => env('LIFNA_EOL_API_URL', 'https://endoflife.date/api/v1'),
         'eol_warning_days' => (int) env('LIFNA_EOL_WARNING_DAYS', 180),
     ],
@@ -205,6 +218,15 @@ return [
         // Paid add-on, one flat monthly price per site. Only sites on a paid plan can turn it on.
         'price_pence' => (int) env('LIFNA_MEILISEARCH_PRICE', 1000),
         'stripe_price_id' => env('LIFNA_MEILISEARCH_STRIPE_PRICE_ID'),
+    ],
+    // Optional per-environment message broker for Drupal queues. Pinned to a minor release:
+    // RabbitMQ only supports upgrading one minor at a time, so bumps are deliberate.
+    'rabbitmq' => [
+        'image' => env('LIFNA_RABBITMQ_IMAGE', 'rabbitmq:4.4-alpine'),
+        'memory' => env('LIFNA_RABBITMQ_MEMORY', '512m'),
+        // Paid add-on, one flat monthly price per site. Only sites on a paid plan can turn it on.
+        'price_pence' => (int) env('LIFNA_RABBITMQ_PRICE', 1000),
+        'stripe_price_id' => env('LIFNA_RABBITMQ_STRIPE_PRICE_ID'),
     ],
 
     // Platform email relay — built-in SMTP so Drupal sites can send email out of the box.
@@ -286,8 +308,11 @@ return [
         'offline_after_missed' => 10,
         // URL new Pods enrol with; defaults to APP_URL. Must be https outside localhost.
         'core_url' => env('LIFNA_POD_CORE_URL', env('APP_URL')),
-        // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows main.
+        // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows the newest published release.
         'agent_version' => env('LIFNA_POD_AGENT_VERSION', 'latest'),
+        // Oldest agent this Core works with: v0.3.3 added environment.refresh-runner@1, which runner rollouts need.
+        // A LIFNA_POD_AGENT_VERSION pinned below it is raised to it, so a stale pin can't strand Pods.
+        'agent_minimum_version' => 'v0.3.3',
         // Upgrade running Pods to agent_version by themselves (they roll back if the new agent can't check in).
         'auto_upgrade' => (bool) env('LIFNA_POD_AUTO_UPGRADE', true),
         // Where new Pods download the agent from; Lifna checks the version is published there before creating one.

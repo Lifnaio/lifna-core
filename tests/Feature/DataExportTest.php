@@ -487,3 +487,76 @@ test('export history shows readable sizes and hides view links for expired expor
         ->assertSee('data-export-type="local_dev_kit"', false)
         ->assertSee('data-gdpr-notice', false);
 });
+
+test('a failed export records why, and the export page and status check show it', function (): void {
+    Queue::fake();
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create();
+    $environment = Environment::factory()->for($site)->create(['status' => 'active']);
+    $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner->shouldReceive('streamExportComponent')->once()->andReturn(['success' => false, 'output' => 'mysqldump: Got error 2013: Lost connection']);
+
+    try {
+        $service = new DataExportService($provisioner);
+        $export = $service->createExport($user, $site, $environment, 'site_db');
+        $service->runExport($export);
+        $export->refresh();
+
+        expect($export->status)->toBe('failed')
+            ->and($export->failure_reason)->toBe('Could not export the database: mysqldump: Got error 2013: Lost connection');
+
+        $this->actingAs($user)->get(route('exports.show', $export))
+            ->assertOk()
+            ->assertSee('Export failed')
+            ->assertSee('Lost connection')
+            ->assertSee('lucide:circle-x', false)
+            ->assertDontSee('Return to export history for details.');
+        $this->actingAs($user)->getJson(route('exports.show', $export))
+            ->assertJson(['status' => 'failed', 'failure_reason' => 'Could not export the database: mysqldump: Got error 2013: Lost connection']);
+        $this->actingAs($user)->get(route('exports.create', $site->slug))
+            ->assertSee('data-export-failure', false)
+            ->assertSee('Lost connection');
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+});
+
+test('a failed export hides error details Lifna did not write', function (): void {
+    Queue::fake();
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create();
+    $environment = Environment::factory()->for($site)->create(['status' => 'active']);
+    $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner->shouldReceive('streamExportComponent')->once()->andThrow(new PDOException('SQLSTATE[HY000] secret-db-host.internal'));
+
+    try {
+        $service = new DataExportService($provisioner);
+        $export = $service->createExport($user, $site, $environment, 'site_db');
+        $service->runExport($export);
+
+        expect($export->fresh()->failure_reason)->toBe('Lifna hit an unexpected error while preparing the export.');
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+});
+
+test('an old failed export without a reason still explains itself', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create();
+    $environment = Environment::factory()->for($site)->create(['status' => 'active']);
+    $export = DataExportRequest::create([
+        'user_id' => $user->id,
+        'site_id' => $site->id,
+        'environment_id' => $environment->id,
+        'type' => 'site_db',
+        'status' => 'failed',
+    ]);
+
+    $this->actingAs($user)->get(route('exports.show', $export))
+        ->assertOk()
+        ->assertSee('No reason was recorded for this export.');
+});
