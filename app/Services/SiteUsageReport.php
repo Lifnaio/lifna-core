@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Deployment;
+use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\SiteVisitorDay;
 use App\Models\UsageSnapshot;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
 
 /**
  * What one site consumed over a date range. Traffic comes from the daily counts in
@@ -109,8 +111,8 @@ class SiteUsageReport
             'visitors' => $measured === [] ? null : array_sum(array_column($measured, 'visitors')),
             'page_views' => $measured === [] ? null : array_sum(array_column($measured, 'page_views')),
             'bandwidth_bytes' => $withBandwidth === [] ? null : array_sum(array_column($withBandwidth, 'bandwidth_bytes')),
-            'month_visitors' => $month->isEmpty() ? null : (int) $month->sum('unique_visitors'),
-            'month_page_views' => $month->isEmpty() ? null : (int) $month->sum('page_views'),
+            'month_visitors' => $month->isEmpty() ? null : $this->wholeNumber($month->sum('unique_visitors')),
+            'month_page_views' => $month->isEmpty() ? null : $this->wholeNumber($month->sum('page_views')),
             'peak' => $peak,
             'source' => $site->hasBunnyCdn() ? 'Counted daily from Bunny CDN logs.' : "Counted daily from the production web server's log.",
         ];
@@ -128,8 +130,8 @@ class SiteUsageReport
         $daily = [];
         $previous = null;
         foreach ($snapshots as $snapshot) {
-            $date = $snapshot->recorded_at->format('Y-m-d');
-            $sameMonth = $previous instanceof UsageSnapshot && $previous->recorded_at->format('Y-m') === $snapshot->recorded_at->format('Y-m');
+            $date = Carbon::parse($snapshot->recorded_at)->format('Y-m-d');
+            $sameMonth = $previous instanceof UsageSnapshot && Carbon::parse($previous->recorded_at)->format('Y-m') === Carbon::parse($snapshot->recorded_at)->format('Y-m');
             $daily[$date] = $sameMonth
                 ? max(0, (int) $snapshot->bandwidth_bytes - (int) $previous->bandwidth_bytes)
                 : (int) $snapshot->bandwidth_bytes;
@@ -149,7 +151,7 @@ class SiteUsageReport
             ->where('recorded_at', '>=', $from)
             ->orderBy('recorded_at')
             ->get(['recorded_at', 'db_size_bytes', 'files_size_bytes'])
-            ->keyBy(fn (UsageSnapshot $snapshot): string => $snapshot->recorded_at->format('Y-m-d'));
+            ->keyBy(fn (UsageSnapshot $snapshot): string => Carbon::parse($snapshot->recorded_at)->format('Y-m-d'));
 
         $series = [];
         foreach ($dates as $date) {
@@ -227,6 +229,11 @@ class SiteUsageReport
 
         $production = $site->productionEnvironment()->with('server')->first();
 
-        return $production?->server instanceof Server ? $production->server : null;
+        return $production instanceof Environment && $production->server instanceof Server ? $production->server : null;
+    }
+
+    private function wholeNumber(mixed $value): int
+    {
+        return is_numeric($value) ? (int) $value : 0;
     }
 }
