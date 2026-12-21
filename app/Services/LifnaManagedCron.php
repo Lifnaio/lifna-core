@@ -24,7 +24,7 @@ class LifnaManagedCron
     public function covers(Environment $env): bool
     {
         // Demo installs simulate background work rather than run it, so they show cron as Lifna would run it.
-        if (! $env->isProduction() || ! (LocalDocker::enabled() || DemoMode::enabled())) {
+        if (! $env->isProduction() || (! LocalDocker::enabled() && ! DemoMode::enabled())) {
             return false;
         }
 
