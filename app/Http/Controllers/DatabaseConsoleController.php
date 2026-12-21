@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Environment;
 use App\Models\Site;
 use App\Services\ActionRecorder;
 use App\Services\SiteProvisioningService;
@@ -29,7 +30,7 @@ class DatabaseConsoleController extends Controller
         // The console is a tenant-data tool — even reading data needs write-level
         // permission, since SELECT can leak PII. Agency view-only members can't open it.
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         if (! request()->boolean('modal')) {
             return redirect()->to(route('environments.show', [$site->slug, $env->slug]) . '#database');

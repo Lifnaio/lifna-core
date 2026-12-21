@@ -18,7 +18,7 @@ class BackupController extends Controller
     public function index(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         return redirect()->route('sites.backups', [$site->slug, 'env' => $env->slug]);
     }

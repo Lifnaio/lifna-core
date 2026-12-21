@@ -469,7 +469,7 @@ class SiteController extends Controller
             'workers' => $continuous,
             'jobs' => $all->filter(fn (EnvironmentWorker $worker): bool => $worker->isSchedule())->values(),
             'statuses' => $continuous->isNotEmpty() ? $workers->statuses($env) : [],
-            'processesInUse' => (int) $continuous->filter(fn (EnvironmentWorker $worker): bool => $worker->enabled)->sum('processes'),
+            'processesInUse' => array_sum($continuous->filter(fn (EnvironmentWorker $worker): bool => $worker->enabled)->map(fn (EnvironmentWorker $worker): int => (int) $worker->processes)->all()),
             'processLimit' => EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT,
             'lifnaCron' => $cron->covers($env) ? ['next' => $cron->nextRunAt(), 'last' => $cron->lastRun($env)] : null,
             'lifnaCronReplaced' => $env->isProduction() && (LocalDocker::enabled() || DemoMode::enabled()) && $cron->replacedByOwnJob($env),

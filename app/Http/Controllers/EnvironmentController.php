@@ -537,7 +537,7 @@ class EnvironmentController extends Controller
     public function show(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $env->load([
             'deployments' => fn ($q) => $q->latest()->take(10),
@@ -710,7 +710,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         if ($env->isProduction()) {
             return back()->withErrors(['source' => 'Production is the root environment.']);
@@ -786,7 +786,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         if ($env->isProduction()) {
             return back()->withErrors(['error' => 'Production domain is managed at the site level, not the env level.']);
@@ -814,7 +814,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $result = app(\App\Services\DomainVerifier::class)->verifyEnvironment($env);
         if ($env->fresh()->custom_domain_verified) {
