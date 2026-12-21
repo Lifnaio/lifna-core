@@ -5,7 +5,10 @@
     $steps = [
         ['Create an account', 'Sign up, or accept an invitation to a team that already uses Lifna. You set up two-factor sign-in with an authenticator app.'],
         ['Choose what to build', 'Start with Drupal CMS, Commerce Kickstart or plain Drupal, or import a Composer-based Drupal project from GitHub.'],
-        ['Choose the server', 'Pick a provider, region and size for Lifna to create, or connect a fresh Ubuntu server of your own. One server can run several sites.'],
+        [
+            'Choose the server',
+            'Pick a provider, region and size for Lifna to create, or connect a fresh Ubuntu server of your own. One server can run several sites.',
+        ],
         ['Check the cost', 'If Lifna is creating the server, you see its monthly cost before you order. We confirm the order, then create it.'],
         ['Create the site', 'Lifna builds the environment and shows each step as it runs. If a step fails, you see which one and its log.'],
         ['Open Drupal', 'A new site opens in the Drupal installer. An imported site deploys your code, ready for its database and files.'],

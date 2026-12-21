@@ -33,13 +33,13 @@
 
         <div>
             <x-lifna::label for="password">Password</x-lifna::label>
-            <x-lifna::input id="password" name="password" type="password" autocomplete="new-password" required :invalid="$errors->has('password')" />
+            <x-lifna::password-input id="password" autocomplete="new-password" required :invalid="$errors->has('password')" />
             <x-password-strength for="password" />
         </div>
 
         <div>
             <x-lifna::label for="password_confirmation">Type it again</x-lifna::label>
-            <x-lifna::input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required />
+            <x-lifna::password-input id="password_confirmation" autocomplete="new-password" required />
         </div>
 
         <x-lifna::button class="w-full">Create account</x-lifna::button>

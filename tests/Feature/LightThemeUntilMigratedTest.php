@@ -9,7 +9,7 @@ test('every full-page layout follows the chosen theme', function (): void {
     $pages = collect(File::allFiles(resource_path('views')))
         ->filter(fn (SplFileInfo $file): bool => str_contains($file->getContents(), '<html'))
         ->reject(fn (SplFileInfo $file): bool => str_contains($file->getPathname(), 'vendor/mail'))
-        ->reject(fn (SplFileInfo $file): bool => in_array($file->getRelativePathname(), ['errors/503.blade.php'], true));
+        ->reject(fn (SplFileInfo $file): bool => $file->getRelativePathname() === 'errors/503.blade.php');
 
     $pinned = $pages->filter(fn (SplFileInfo $file): bool => preg_match('/<html[^>]*data-theme=/', $file->getContents()) === 1);
     $withoutScript = $pages->reject(fn (SplFileInfo $file): bool => str_contains($file->getContents(), '<x-lifna::theme-script />'));

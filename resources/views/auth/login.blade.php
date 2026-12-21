@@ -22,7 +22,7 @@
                 <x-lifna::label for="password">Password</x-lifna::label>
                 <x-lifna::link :href="route('password.request')" class="text-xs">Forgotten it?</x-lifna::link>
             </div>
-            <x-lifna::input id="password" name="password" type="password" autocomplete="current-password" required />
+            <x-lifna::password-input id="password" autocomplete="current-password" required />
         </div>
 
         <x-lifna::checkbox name="remember" value="1" label="Keep me signed in on this device" />
