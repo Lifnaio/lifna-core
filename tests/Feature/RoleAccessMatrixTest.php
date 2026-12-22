@@ -88,8 +88,14 @@ function siteWriteRoutes(Site $site): array
     $routes = [];
     foreach (Route::getRoutes() as $route) {
         $method = collect($route->methods())->first(fn (string $m): bool => in_array($m, ['POST', 'PUT', 'PATCH', 'DELETE'], true));
+        if ($method === null) {
+            continue;
+        }
+        if (! str_starts_with((string) $route->uri(), 'sites/{slug}')) {
+            continue;
+        }
         // Measuring storage again changes nothing, so anyone who can see the site may ask for it.
-        if ($method === null || ! str_starts_with($route->uri(), 'sites/{slug}') || $route->getName() === 'sites.storage.refresh') {
+        if ($route->getName() === 'sites.storage.refresh') {
             continue;
         }
         $parameters = array_intersect_key($ids, array_flip($route->parameterNames()));
