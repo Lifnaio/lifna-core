@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
@@ -268,7 +269,7 @@ test('onboarding replay refuses outside demo mode and in production', function (
 
 test('a demo never reaches for a Pod to take a backup; the mock provisioner simulates it', function (): void {
     $server = Server::factory()->create(['provider' => 'hetzner']);
-    $env = App\Models\Environment::factory()->create(['server_id' => $server->id]);
+    $env = Environment::factory()->create(['server_id' => $server->id]);
     $pods = app(App\Services\PodBackupService::class);
 
     config(['lifna.demo.enabled' => false]);
@@ -277,4 +278,21 @@ test('a demo never reaches for a Pod to take a backup; the mock provisioner simu
     config(['lifna.demo.enabled' => true]);
     expect($pods->handles($env))->toBeFalse()
         ->and($pods->blockerFor($env))->toBeNull();
+});
+
+test('the Logs pages show example lines in demo mode only', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['last_deploy_at' => now()]);
+    $url = route('environments.drupal-logs', [$site->slug, $env->slug]);
+    app()->instance(SiteProvisioningService::class, new MockSiteProvisioningService);
+
+    config(['lifna.demo.enabled' => true]);
+    $this->actingAs($user)->get($url)->assertOk()->assertSee('WishlistBlock')->assertDontSee('[MOCK]');
+    $this->get($url . '?log=access')->assertSee('GET /shop')->assertSee('404');
+    $this->get($url . '?log=error')->assertSee('PHP Fatal error');
+
+    config(['lifna.demo.enabled' => false]);
+    $this->get($url)->assertDontSee('WishlistBlock');
+    $this->get($url . '?log=access')->assertDontSee('GET /shop');
 });

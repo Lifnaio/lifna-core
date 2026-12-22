@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
 use App\Models\Site;
+use App\Services\Demo\DemoLogs;
 use App\Services\Demo\DemoMode;
 use Illuminate\Support\Facades\Log;
 
@@ -98,6 +99,9 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runDrushCommand(Environment $env, string $command): array
     {
         Log::info("[MOCK] drush {$command} on {$env->name}");
+        if (DemoMode::enabled() && str_starts_with($command, 'watchdog:show')) {
+            return ['success' => true, 'output' => DemoLogs::watchdog($env), 'exit_code' => 0];
+        }
 
         return [
             'success' => true,
@@ -207,7 +211,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
 
     public function runUsageCommand(Environment $env, array $argv): array
     {
-        return ['success' => true, 'output' => '', 'exit_code' => 0];
+        return ['success' => true, 'output' => DemoMode::enabled() ? DemoLogs::webServer($env, $argv) : '', 'exit_code' => 0];
     }
 
     public function syncWorkers(Environment $env, bool $restart = false): array

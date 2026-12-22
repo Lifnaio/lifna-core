@@ -30,77 +30,54 @@
         @elseif (empty($groups))
             <x-lifna::log-viewer :log="$result['output']" source="drupal-logs-{{ $env->slug }}.txt" maxHeight="max-h-[60vh]" highlight="first-error" />
         @else
-            <div class="overflow-hidden rounded-card border border-line bg-surface">
-                <div class="overflow-x-auto">
-                    <table class="w-full table-fixed divide-y divide-line text-left text-sm">
-                        <colgroup>
-                            <col class="w-20">
-                            <col class="w-28">
-                            <col class="w-24">
-                            <col class="w-24">
-                            <col>
-                        </colgroup>
-                        <thead class="bg-subtle text-left text-xs font-semibold uppercase tracking-wide text-fg-muted">
-                            <tr>
-                                <th scope="col" class="px-4 py-3">Count</th>
-                                <th scope="col" class="px-4 py-3">Latest</th>
-                                <th scope="col" class="px-4 py-3">Type</th>
-                                <th scope="col" class="px-4 py-3">Severity</th>
-                                <th scope="col" class="px-4 py-3">Message</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-line">
-                            @foreach ($groups as $group)
-                                @php
-                                    $severity = strtolower($group['severity']);
-                                    $severityTone = match ($severity) {
-                                        'emergency', 'alert', 'critical', 'error' => 'danger',
-                                        'warning' => 'warning',
-                                        'notice', 'info', 'debug' => 'info',
-                                        default => 'neutral',
-                                    };
-                                @endphp
-                                <tr class="align-top hover:bg-subtle">
-                                    <td class="px-4 py-3 align-top">
-                                        <x-lifna::badge>{{ $group['count'] }}</x-lifna::badge>
-                                    </td>
-                                    <td class="px-4 py-3 align-top text-fg-muted">
-                                        <div class="font-medium text-fg">#{{ $group['latest_id'] }}</div>
-                                        <div class="text-xs text-fg-muted">{{ $group['latest_date'] }}</div>
-                                        @if ($group['first_id'] !== $group['latest_id'])
-                                            <div class="mt-1 text-[11px] text-fg-subtle">first #{{ $group['first_id'] }}</div>
+            <x-lifna::table caption="Drupal log entries on {{ $env->name }}" data-log-groups>
+                <thead class="border-b border-line text-left text-xs text-fg-muted">
+                    <tr>
+                        <th scope="col" class="px-4 py-2.5 font-medium">Message</th>
+                        <th scope="col" class="px-4 py-2.5 font-medium">Severity</th>
+                        <th scope="col" class="px-4 py-2.5 font-medium">Type</th>
+                        <th scope="col" class="px-4 py-2.5 font-medium">Times</th>
+                        <th scope="col" class="px-4 py-2.5 font-medium">Latest</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                    @foreach ($groups as $group)
+                        @php
+                            $severityTone = match (strtolower($group['severity'])) {
+                                'emergency', 'alert', 'critical', 'error' => 'danger',
+                                'warning' => 'warning',
+                                default => 'neutral',
+                            };
+                        @endphp
+                        <tr class="align-top">
+                            <td data-primary class="px-4 py-3 text-sm text-fg [overflow-wrap:anywhere]">{{ $group['message'] }}</td>
+                            <td data-label="Severity" class="px-4 py-3"><x-lifna::badge :tone="$severityTone">{{ $group['severity'] }}</x-lifna::badge></td>
+                            <td data-label="Type" class="px-4 py-3 font-mono text-xs text-fg-muted">{{ $group['type'] }}</td>
+                            <td data-label="Times" class="px-4 py-3"><span class="font-mono text-xs">{{ $group['count'] }}</span></td>
+                            <td data-label="Latest" class="whitespace-nowrap px-4 py-3">
+                                <div>
+                                    {{ $group['latest_date'] }}
+                                    <span class="block text-xs text-fg-muted">#{{ $group['latest_id'] }}@if ($group['first_id'] !== $group['latest_id'])
+                                            , first #{{ $group['first_id'] }}
                                         @endif
-                                    </td>
-                                    <td class="px-4 py-3 align-top font-mono text-xs text-fg-muted">{{ $group['type'] }}</td>
-                                    <td class="px-4 py-3 align-top">
-                                        <x-badge :tone="$severityTone">{{ $group['severity'] }}</x-badge>
-                                    </td>
-                                    <td class="px-4 py-3 align-top text-left text-fg-muted">
-                                        <div class="max-w-none whitespace-normal break-words text-left text-sm leading-6 [overflow-wrap:anywhere]">
-                                            {{ $group['message'] }}
-                                        </div>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+                                    </span>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </x-lifna::table>
 
-            <details class="rounded-card border border-line bg-subtle">
-                <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-fg-muted">Raw Drush output</summary>
+            <details class="rounded-card border border-line bg-surface">
+                <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-fg">Raw Drush output</summary>
                 <div class="border-t border-line bg-surface p-3">
                     <x-lifna::log-viewer :log="$result['output']" source="drupal-logs-{{ $env->slug }}.txt" maxHeight="max-h-72" highlight="first-error" />
                 </div>
             </details>
         @endif
     @else
-        <div class="bg-danger-soft border border-danger-line rounded-card p-4 text-sm text-danger-fg">
-            <p class="font-medium mb-2 flex items-center gap-1.5">
-                <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
-                Could not read logs (exit code {{ $result['exit_code'] ?? '?' }})
-            </p>
-            <x-lifna::log-viewer :log="$result['output'] ?: 'No output.'" source="drupal-logs-error.txt" maxHeight="max-h-64" highlight="first-error" />
-        </div>
+        <x-lifna::alert tone="danger" :live="false" title="Could not read logs (exit code {{ $result['exit_code'] ?? '?' }})" class="mb-3">What the
+            command said is below.</x-lifna::alert>
+        <x-lifna::log-viewer :log="$result['output'] ?: 'No output.'" source="drupal-logs-error.txt" maxHeight="max-h-64" highlight="first-error" />
     @endif
 </div>

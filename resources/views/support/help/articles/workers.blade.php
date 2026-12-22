@@ -1,5 +1,5 @@
-<p>Workers run alongside an environment to process Drupal queues, run scheduled commands, or keep a long-running process going. Open the environment's
-    <strong>Settings</strong> tab, then <strong>Workers and scheduled jobs</strong>, <strong>Configure</strong>.
+<p>Workers run alongside an environment to process Drupal queues, run scheduled commands, or keep a long-running process going. They are in the site's
+    <strong>Settings</strong>, under <strong>Workers and jobs</strong>, where you pick the environment.
 </p>
 
 <h2>Kinds of worker</h2>
@@ -26,4 +26,5 @@
 
 <h2>Drupal cron</h2>
 <p>Lifna runs <code>drush cron</code> on production every 15 minutes. If you add your own scheduled job that runs cron, Lifna leaves cron to that job instead.
+    An environment can have only one job running Drupal cron at a time.
 </p>

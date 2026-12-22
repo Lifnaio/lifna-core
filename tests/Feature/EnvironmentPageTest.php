@@ -426,7 +426,7 @@ LOG,
         ->assertOk()
         ->assertSee('<table', false)
         ->assertSee('grouped by matching type, severity, and message')
-        ->assertSee('>2</span>', false)
+        ->assertSee('<span class="font-mono text-xs">2</span>', false)
         ->assertSee('#11498')
         ->assertSee('first #11497')
         ->assertSee('settle-helper-editor-interface')
