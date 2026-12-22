@@ -53,7 +53,7 @@ function workerStateProvisioner(array $states = [], string $output = 'done', boo
 
 test('every run of a job is kept with its trigger, result and redacted output', function (): void {
     [$user, , $env] = workerPagesSite();
-    workerStateProvisioner(output: 'STRIPE_SECRET_KEY=' . 'sk_live_' . str_repeat('a1B2', 8));
+    workerStateProvisioner(output: 'STRIPE_SECRET_KEY=sk_live_' . str_repeat('a1B2', 8));
     $job = EnvironmentWorker::factory()->for($env)->schedule()->create();
 
     RunScheduledWorkerJob::dispatchSync($job);
@@ -170,7 +170,7 @@ test('a worker reads as running, restarting, stopped or paused from its processe
 
 test('the worker page shows its log with secrets hidden', function (): void {
     [$user, $site, $env] = workerPagesSite();
-    workerStateProvisioner([1 => 'running'], logs: "Processed 5 items\nSTRIPE_SECRET_KEY=" . 'sk_live_' . str_repeat('a1B2', 8));
+    workerStateProvisioner([1 => 'running'], logs: "Processed 5 items\nSTRIPE_SECRET_KEY=sk_live_" . str_repeat('a1B2', 8));
     $worker = EnvironmentWorker::factory()->for($env)->create();
 
     $this->actingAs($user)->get(route('sites.workers.show', [$site->slug, $worker->id]))->assertOk()

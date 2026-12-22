@@ -90,7 +90,7 @@ class SiteWorkerController extends Controller
         }
         $userId = $request->user()?->id;
 
-        RunScheduledWorkerJob::dispatch($model, 'manual', is_int($userId) ? $userId : null);
+        RunScheduledWorkerJob::dispatch($model, 'manual', $userId);
 
         return redirect()->route('sites.workers.show', [$site->slug, $model->id])
             ->with('success', "\"{$model->name}\" has started. Its output appears here when it finishes.")
