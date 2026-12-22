@@ -113,7 +113,8 @@
                             <x-lifna::badge>Site manager</x-lifna::badge>
                             @if ($canManageTeam)
                                 <form method="POST" action="{{ route('agency.team.destroy', $membership) }}"
-                                    onsubmit="return confirm('Remove this team member from the agency?');">
+                                    data-confirm="They lose access to the agency and its client sites."
+                                    data-confirm-title="Remove {{ $membership->user->name }}?" data-confirm-label="Remove">
                                     @csrf
                                     @method('DELETE')
                                     <x-button size="sm" variant="ghost">Remove</x-button>

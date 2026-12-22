@@ -48,15 +48,8 @@ class DemoIsolation
             'lifna.ai.openai_api_key' => null,
         ]);
 
-        // Stripe test keys are allowed for testing checkout; live keys are dropped so nothing real is charged.
-        $secret = config('cashier.secret');
-        if (is_string($secret) && str_starts_with($secret, 'sk_live_')) {
-            config(['cashier.secret' => null, 'cashier.key' => null]);
-        }
-        // Without test keys, plans are tracked in Lifna only and never sent to Stripe.
-        if (blank(config('cashier.secret'))) {
-            config(['lifna.live_plan_stripe_price_id' => null]);
-        }
+        // Payments are simulated: whatever keys are set, live or test, plans are tracked in Lifna only and nothing reaches Stripe.
+        config(['cashier.secret' => null, 'cashier.key' => null, 'lifna.live_plan_stripe_price_id' => null]);
 
         // Test accounts start in their team, where the example sites live, as the mockups show.
         Event::listen(Login::class, function (Login $event): void {

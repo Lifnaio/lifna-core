@@ -29,7 +29,10 @@
             'running' => ['In progress', 'info'],
             default => [null, null],
         };
-    $canRetry = $tone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true);
+    $canRetry =
+        $tone === 'failed' &&
+        in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true) &&
+        Gate::allows($action->type === 'deploy' ? 'deploy' : 'update', $site);
     $linkCls = 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent/30';
 @endphp
 <div class="flex gap-3 py-3" data-activity-row data-activity-type="{{ $action->type }}">

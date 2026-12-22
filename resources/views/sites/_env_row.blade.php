@@ -73,7 +73,7 @@
                         {{ $env->last_deploy_at->diffForHumans() }}</span>
                 @endif
             </div>
-            @if (!$env->isProduction() && $parentOptions->isNotEmpty())
+            @if (!$env->isProduction() && $parentOptions->isNotEmpty() && Gate::allows('update', $site))
                 <form method="POST" action="{{ route('environments.parent', [$site->slug, $env->slug]) }}"
                     class="relative z-10 mt-2 inline-flex items-center gap-2 text-xs text-fg-muted">
                     @csrf

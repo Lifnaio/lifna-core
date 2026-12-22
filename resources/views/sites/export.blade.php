@@ -285,7 +285,8 @@
                                         @endif
                                         @if (!in_array($export->status, ['pending', 'processing'], true))
                                             <form method="POST" action="{{ route('exports.destroy', $export) }}"
-                                                onsubmit="return confirm('Delete this export?')">
+                                                data-confirm="The download is removed. You can make a new export at any time."
+                                                data-confirm-title="Delete this export?" data-confirm-label="Delete">
                                                 @csrf @method('DELETE')
                                                 <button type="submit" title="Delete export" aria-label="Delete export"
                                                     class="flex h-8 w-8 items-center justify-center rounded-control text-fg-subtle transition-colors hover:bg-danger-soft hover:text-danger-fg">

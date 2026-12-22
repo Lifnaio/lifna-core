@@ -48,8 +48,7 @@
                                                                 data-github-unready>Needs a Pod agent update before it can host sites from GitHub.</span>
                                                         @endif
                                                     </span>
-                                                    <x-lifna::badge
-                                                        :tone="$server->isAwaitingApproval() ? 'info' : $server->statusTone()">{{ $server->isAwaitingApproval() ? 'Order received' : $server->statusLabel() }}</x-lifna::badge>
+                                                    <x-server-state :server="$server" class="justify-end" />
                                                 </label>
                                             @endforeach
                                         </div>

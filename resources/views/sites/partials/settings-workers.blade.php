@@ -225,7 +225,7 @@
                                     <x-lifna::badge :tone="$state['tone']">{{ $state['key'] === 'paused' ? 'Paused' : 'Running now' }}</x-lifna::badge>
                                 @endif
                             </span>
-                            <code class="mt-0.5 block break-all font-mono text-xs text-fg-muted">{{ $job->commandLine() }}</code>
+                            <code class="mt-0.5 block break-words font-mono text-xs text-fg-muted">{{ $job->commandLine() }}</code>
                         </td>
                         <td data-label="When" class="px-4 py-3">{{ $when($job) }}</td>
                         <td data-label="Next run" class="whitespace-nowrap px-4 py-3 text-fg-muted">

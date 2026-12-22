@@ -117,7 +117,7 @@
         </x-lifna::alert>
     @endif
 
-    <x-lifna::health-summary class="mb-6" title="Site status" :items="app(\App\Services\SiteStatusSummary::class)->for($site)" attentionLabel=":count need attention" data-site-status />
+    <x-lifna::health-summary class="mb-6" title="Site status" :items="app(\App\Services\SiteStatusSummary::class)->for($site)" data-site-status />
 
     {{-- Live action strip: provisioning, deploys and syncs. "Deploy" drops its progress card into this slot. --}}
     <div data-live-action-slot @class(['mb-6' => $hasActiveAction])>
@@ -198,9 +198,10 @@
                                     </p>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
-                                    @if ($prodEnv)
+                                    @if ($prodEnv && Gate::allows('update', $site))
                                         <form method="POST" action="{{ route('environments.restart-installer', [$site->slug, $prodEnv->slug]) }}"
-                                            onsubmit="return confirm('Start the Drupal installer over? Anything the installer has already set up is removed.')">
+                                            data-confirm="Anything the Drupal installer has already set up is removed."
+                                            data-confirm-title="Start the installer over?" data-confirm-label="Start over">
                                             @csrf
                                             <x-button type="submit" variant="ghost" icon="lucide:rotate-ccw"
                                                 title="Use this if the installer says it can only be continued in the browser session that started it">Start
@@ -230,12 +231,14 @@
                                 </div>
                                 <div class="flex flex-wrap gap-2">
                                     <x-button variant="secondary" :href="route('deployments.index', [$site->slug, 'env' => $prodEnv->slug])">See changes</x-button>
-                                    <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $prodEnv->slug]) }}" data-deploy-form>
-                                        @csrf
-                                        <x-button type="submit" variant="secondary" icon="lucide:rocket" :disabled="$prodEnv->status === 'deploying'">
-                                            {{ $prodEnv->status === 'deploying' ? 'Deploy in progress' : 'Release' }}
-                                        </x-button>
-                                    </form>
+                                    @can('deploy', $site)
+                                        <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $prodEnv->slug]) }}" data-deploy-form>
+                                            @csrf
+                                            <x-button type="submit" variant="secondary" icon="lucide:rocket" :disabled="$prodEnv->status === 'deploying'">
+                                                {{ $prodEnv->status === 'deploying' ? 'Deploy in progress' : 'Release' }}
+                                            </x-button>
+                                        </form>
+                                    @endcan
                                 </div>
                             </div>
                         @endif
@@ -328,14 +331,19 @@
                 @endif
             </section>
 
+            @php($canOpenServer = (bool) $site->server?->isOwnedBy(auth()->user()))
             <x-lifna::card title="Hosting" :level="2" data-site-hosting>
                 @if ($site->isDedicated())
                     <p class="mb-3 flex flex-wrap items-center gap-2">
                         @if ($site->server)
-                            <a href="{{ route('servers.show', $site->server) }}"
-                                class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->server->name }}</a>
+                            @if ($canOpenServer)
+                                <a href="{{ route('servers.show', $site->server) }}"
+                                    class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->server->name }}</a>
+                            @else
+                                <span class="font-mono text-xs font-medium text-fg">{{ $site->server->name }}</span>
+                            @endif
                         @endif
-                        <span class="text-fg-muted">Your server</span>
+                        <span class="text-fg-muted">{{ $canOpenServer ? 'Your server' : 'Server of the site owner' }}</span>
                     </p>
                     @if ($hostingServer)
                         <div class="space-y-3">
@@ -345,7 +353,7 @@
                         </div>
                         <p class="mt-3 text-xs text-fg-muted">Figures are for the whole server, not this site alone.</p>
                     @endif
-                    @if ($site->server && config('lifna.pod.enabled'))
+                    @if ($canOpenServer && config('lifna.pod.enabled'))
                         <div class="mt-3 flex flex-wrap gap-2">
                             <x-button variant="secondary" size="sm" :href="route('servers.show', $site->server)">Open the server</x-button>
                             @if ($site->server->canResize())
@@ -357,7 +365,9 @@
                     @if ($site->ownServer())
                         <p class="text-fg"><span class="font-mono">{{ $site->ownServer()->name }}</span> <span class="text-fg-muted">Your server</span></p>
                         <p class="mt-1 text-fg-muted">Lifna's pooled server, now in your account. The sites already on it stay there.</p>
-                        <x-button class="mt-3" variant="secondary" size="sm" :href="route('servers.show', $site->ownServer())">Open the server</x-button>
+                        @if ($site->ownServer()->isOwnedBy(auth()->user()))
+                            <x-button class="mt-3" variant="secondary" size="sm" :href="route('servers.show', $site->ownServer())">Open the server</x-button>
+                        @endif
                     @else
                         <p class="text-fg">Lifna-managed server</p>
                         <p class="mt-1 text-fg-muted">This site runs on a server Lifna runs and watches. There is nothing here to manage.</p>

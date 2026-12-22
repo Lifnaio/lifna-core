@@ -107,7 +107,7 @@
         </div>
         @if ($action->isRunning())
             <form method="POST" action="{{ route('actions.cancel', [$site->slug, $action->id]) }}" class="shrink-0"
-                onsubmit="return confirm('Cancel this action? Running operations will be stopped.')">
+                data-confirm="Whatever is running now is stopped." data-confirm-title="Cancel this action?" data-confirm-label="Cancel action">
                 @csrf
                 <x-lifna::button type="submit" variant="secondary" size="sm">Cancel</x-lifna::button>
             </form>

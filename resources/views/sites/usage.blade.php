@@ -220,7 +220,11 @@
         <p class="text-xs text-fg-muted" data-usage-definition>{{ $traffic['source'] }} Visitors are different people each day, added up, so someone who comes
             back on
             another day counts again. The workspace usage page shows the same count for this month. Days are in UTC. Services such as Redis and search are in
-            <x-lifna::link :href="route('sites.settings', [$site->slug, 'tab' => 'services'])">Settings</x-lifna::link>
+            @can('update', $site)
+                <x-lifna::link :href="route('sites.settings', [$site->slug, 'tab' => 'services'])">Settings</x-lifna::link>
+            @else
+                Settings, which people who can edit the site can open.
+            @endcan
         </p>
         </div>
 </x-app-layout>

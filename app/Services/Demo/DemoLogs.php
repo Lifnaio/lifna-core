@@ -9,6 +9,52 @@ use App\Models\Environment;
 /** Example log output for a demo install, in the formats Drush and nginx write, so the Logs pages show something real to read. */
 class DemoLogs
 {
+    /**
+     * What Git answers during a simulated deploy, or null for a question the deploy does not ask.
+     *
+     * @param  array<int, string>  $args
+     */
+    public static function git(Environment $env, array $args): ?string
+    {
+        $live = $env->deployments()->where('status', 'success')->latest('id')->value('commit_hash');
+        $next = sha1("{$env->site_id}-{$env->branch}-" . $env->deployments()->count());
+
+        return match (true) {
+            $args === ['rev-parse', 'HEAD'] => is_string($live) ? $live : sha1("{$env->site_id}-{$env->branch}"),
+            ($args[0] ?? '') === 'rev-parse' => $next,
+            $args === ['fetch', 'origin'] => "From the example repository\n   {$env->branch} -> origin/{$env->branch}",
+            ($args[0] ?? '') === 'show' && str_ends_with($args[1] ?? '', ':composer.lock') => (string) json_encode(['packages' => [], 'packages-dev' => [], 'platform' => ['php' => '>=8.1']]),
+            ($args[0] ?? '') === 'reset' => 'HEAD is now at ' . substr($next, 0, 7) . ' Example change',
+            default => null,
+        };
+    }
+
+    /**
+     * A command in a demo runs nowhere. One that says "exit 1" or "false" fails, so a failed deploy, its log and the
+     * recovery can all be tried.
+     *
+     * @return array{success: bool, output: string, exit_code: int}
+     */
+    public static function command(string $command): array
+    {
+        if (preg_match('/(?:^|[;&|\s])(?:exit\s+([1-9]\d*)|false)(?:$|[;&|\s])/m', $command, $match) === 1) {
+            $code = (int) ($match[1] ?? 1);
+
+            return ['success' => false, 'output' => "> {$command}\nThe command stopped with exit code {$code} (simulated).\n", 'exit_code' => $code];
+        }
+
+        $result = match (true) {
+            str_contains($command, 'composer install') => "Installing dependencies from lock file\nNothing to install, update or remove\nGenerating optimized autoload files",
+            str_contains($command, 'updb') => '[success] No pending updates.',
+            str_contains($command, 'cim') || str_contains($command, 'config:import') => '[notice] There are no changes to import.',
+            preg_match('/\bcr\b|cache:rebuild/', $command) === 1 => '[success] Cache rebuild complete.',
+            str_contains($command, 'cron') => '[success] Cron run successful.',
+            default => 'Finished (simulated).',
+        };
+
+        return ['success' => true, 'output' => "> {$command}\n{$result}\n", 'exit_code' => 0];
+    }
+
     public static function watchdog(Environment $env): string
     {
         if (! $env->hasGoneLive()) {

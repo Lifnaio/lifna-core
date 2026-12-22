@@ -13,7 +13,7 @@ Demo mode is on when `LIFNA_DEMO_ENABLED=true` and `APP_ENV` is anything except 
 When it is on, the app:
 
 - simulates every site, server and Git operation (the mock provisioning driver), whatever `LIFNA_PROVISIONING_DRIVER` says;
-- writes email to the log instead of sending it, keeps backups on its own disk, drops Stripe live keys (test keys still work), turns off GitHub sign-in and the AI provider, and fails any other outgoing HTTP call straight away;
+- writes email to the log instead of sending it, keeps backups on its own disk, drops every Stripe key, live or test, so payments are simulated, turns off GitHub sign-in and the AI provider, and fails any other outgoing HTTP call straight away;
 - registers no scheduled tasks, so `php artisan schedule:list` is empty and Laravel Cloud has nothing to wake the environment for;
 - runs queued work right after the response that started it, so the page shows the operation in progress and then finished, with no worker process;
 - pauses page polling while the tab is hidden, or after ten minutes without mouse, keyboard or touch, and resumes on the next interaction;
@@ -79,7 +79,7 @@ Database: Laravel MySQL Flex with scale to zero on, idle timeout 5 minutes. With
 | `QUEUE_CONNECTION` | `database` (demo mode forces this anyway) |
 | `MAIL_MAILER` | `log` (forced anyway) |
 | `LOG_LEVEL` | `info` |
-| `STRIPE_KEY`, `STRIPE_SECRET` | Unset, or Stripe **test mode** keys only. Live keys are dropped |
+| `STRIPE_KEY`, `STRIPE_SECRET` | Leave unset. Demo mode ignores them |
 | `LIFNA_DOMAIN`, `LIFNA_POD_DOMAIN` | `lifna.test` (never `lifna.io` or `lifna.site`) |
 
 Leave everything else unset: no GitHub App, Bunny, Hetzner, DigitalOcean, Resend, OpenAI or New Relic credentials, and no production signing or encryption keys.

@@ -128,7 +128,7 @@
                                             {{ $isShared ? $server->roleLabel() : $server->agency?->name ?? $server->user?->name }}
                                         </td>
                                         <td class="px-5 py-3">
-                                            <x-badge :tone="$server->statusTone()" :pulse="$server->status === 'pending'">{{ $server->statusLabel() }}</x-badge>
+                                            <x-server-state :server="$server" />
                                             <p class="mt-1 text-xs text-fg-muted">
                                                 {{ $server->last_heartbeat_at ? 'Seen ' . $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}
                                             </p>

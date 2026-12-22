@@ -77,7 +77,9 @@
             <section aria-labelledby="errors-h" data-radar-issues>
                 <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="errors-h" class="text-sm font-semibold text-fg">Open errors on {{ $envLabel }}</h2>
-                    <x-lifna::link :href="route('environments.issues', [$site->slug, $env->slug])">All errors</x-lifna::link>
+                    @if ($canUpdate)
+                        <x-lifna::link :href="route('environments.issues', [$site->slug, $env->slug])">All errors</x-lifna::link>
+                    @endif
                 </div>
                 @if ($issues->isEmpty())
                     <x-lifna::empty-state :level="3" icon="lucide:circle-check" title="No open errors"
@@ -97,8 +99,12 @@
                             @foreach ($issues as $issue)
                                 <tr>
                                     <td data-primary class="px-4 py-3">
-                                        <a href="{{ route('environments.issues.show', [$site->slug, $env->slug, $issue->id]) }}"
-                                            class="font-medium text-fg hover:underline hover:underline-offset-4">{{ Str::limit($issue->message, 140) }}</a>
+                                        @if ($canUpdate)
+                                            <a href="{{ route('environments.issues.show', [$site->slug, $env->slug, $issue->id]) }}"
+                                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ Str::limit($issue->message, 140) }}</a>
+                                        @else
+                                            <span class="font-medium text-fg">{{ Str::limit($issue->message, 140) }}</span>
+                                        @endif
                                         <span class="mt-0.5 block break-all font-mono text-xs text-fg-muted">{{ $issue->type }}@if ($issue->file)
                                                 · {{ $issue->file }}@if ($issue->line)
                                                     :{{ $issue->line }}

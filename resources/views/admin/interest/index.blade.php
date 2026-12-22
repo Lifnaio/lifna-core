@@ -57,8 +57,8 @@
                                             <x-button size="sm" variant="secondary" icon="lucide:shield-alert">Spam</x-button>
                                         </form>
                                     @endif
-                                    <form method="POST" action="{{ route('admin.interest.destroy', $registration) }}"
-                                        onsubmit="return confirm('Delete this request permanently? This cannot be undone.')">
+                                    <form method="POST" action="{{ route('admin.interest.destroy', $registration) }}" data-confirm="This can't be undone."
+                                        data-confirm-title="Delete this request?" data-confirm-label="Delete">
                                         @csrf
                                         @method('DELETE')
                                         <x-button size="sm" variant="ghost" icon="lucide:trash-2"

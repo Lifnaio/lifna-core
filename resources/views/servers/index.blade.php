@@ -13,7 +13,7 @@
     @else
         @if (session('return_to_site'))
             <x-lifna::alert tone="info" class="mb-4">
-                <p>Once the server shows <strong class="font-medium">Active</strong>, pick it for your new site. What you filled in on the new-site form is
+                <p>Once the server shows <strong class="font-medium">Online</strong>, pick it for your new site. What you filled in on the new-site form is
                     kept until you go back to it.</p>
                 <x-button :href="route('sites.create', ['hosting' => 'dedicated'])" variant="secondary" iconRight="lucide:arrow-right" class="mt-3">Back to new site</x-button>
             </x-lifna::alert>
@@ -97,11 +97,7 @@
                                 @endif
                             </td>
                             <td data-label="Status" class="px-4 py-3">
-                                @if ($server->reboot_required && !$ordered && $server->status === 'active')
-                                    <x-lifna::badge tone="warning">Restart needed</x-lifna::badge>
-                                @else
-                                    <x-lifna::badge :tone="$ordered ? 'info' : $server->statusTone()">{{ $ordered ? 'Order received' : $server->statusLabel() }}</x-lifna::badge>
-                                @endif
+                                <x-server-state :server="$server" />
                                 <span class="mt-1 block text-xs text-fg-muted">{{ $seen }}</span>
                             </td>
                             <td data-label="Sites" class="px-4 py-3">{{ $sitesLabel }}</td>
@@ -131,7 +127,7 @@
         @endif
         @if ($sharedSites > 0)
             <p class="mt-4 text-sm text-fg-muted" data-shared-sites>
-                {{ $sharedSites . ' ' . str('site')->plural($sharedSites) . ($servers->isEmpty() ? ' run' : ' also run') . ' on a Lifna-managed server, looked after by Lifna.' }}
+                {{ $sharedSites . ' ' . str('site')->plural($sharedSites) . ($servers->isEmpty() ? ' ' : ' also ') . ($sharedSites === 1 ? 'runs' : 'run') . ' on a Lifna-managed server, looked after by Lifna.' }}
                 <x-lifna::link :href="route('sites.index')">See all sites</x-lifna::link>
             </p>
         @endif

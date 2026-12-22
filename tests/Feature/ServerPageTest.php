@@ -56,7 +56,7 @@ test('the servers list shows each server with its sites, use and cost, and count
         ->assertSee('61%')
         ->assertSee('43%')
         ->assertSee('£59.00 / month')
-        ->assertSee('1 site also run on a Lifna-managed server', false);
+        ->assertSee('1 site also runs on a Lifna-managed server', false);
 });
 
 test('a server page offers a new site on that server, and the new site form picks it', function (): void {
@@ -94,4 +94,20 @@ test('the server page counts sites and environments separately', function (): vo
         ->assertSee('1 site')
         ->assertSee('2 of 2 environments running')
         ->assertDontSee('2 running');
+});
+
+test('a server that is online and needs a restart reads the same on every page', function (): void {
+    config()->set('lifna.pod.enabled', true);
+    $user = User::factory()->create();
+    $server = Server::factory()->create([
+        'user_id' => $user->id, 'status' => 'active', 'reboot_required' => true, 'last_heartbeat_at' => now(), 'capabilities' => ['environment.ensure@1'],
+    ]);
+
+    foreach ([route('servers.index'), route('sites.create'), route('servers.show', $server)] as $url) {
+        $this->actingAs($user)->get($url)->assertOk()->assertSee('Online')->assertSeeInOrder(['Online', 'estart needed']);
+    }
+
+    // An unreachable server says so. The waiting restart is not the news.
+    $server->update(['status' => 'offline']);
+    $this->actingAs($user)->get(route('servers.index'))->assertSee('Offline')->assertDontSee('Restart needed');
 });

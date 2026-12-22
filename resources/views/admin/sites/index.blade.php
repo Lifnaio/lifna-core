@@ -76,10 +76,10 @@
                         };
                     @endphp
                     <tr class="relative align-top" data-admin-site="{{ $site->slug }}">
-                        <td data-primary class="px-4 py-3 max-sm:!pr-10">
+                        <td data-primary class="px-4 py-3 max-sm:!pr-14">
                             <a href="{{ route('sites.show', $site->slug) }}"
                                 class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->name }}</a>
-                            <span class="mt-0.5 block font-mono text-xs text-fg-muted">{{ $site->slug }}</span>
+                            <span class="mt-0.5 block font-mono text-xs text-fg-muted [overflow-wrap:anywhere]">{{ $site->slug }}</span>
                             <span class="mt-1 flex flex-wrap gap-1">
                                 @if ($site->status !== 'active')
                                     <x-badge :tone="$siteTone">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
@@ -91,7 +91,7 @@
                         <td data-label="Owner" class="px-4 py-3">
                             <div class="min-w-0">
                                 {{ $site->user->name ?? 'No owner' }}
-                                <span class="block text-xs text-fg-muted">{{ $site->user->email ?? 'None' }}</span>
+                                <span class="block text-xs text-fg-muted [overflow-wrap:anywhere]">{{ $site->user->email ?? 'None' }}</span>
                                 @if ($site->agency)
                                     <span class="block text-xs text-fg-muted">{{ $site->agency->name }}</span>
                                 @endif

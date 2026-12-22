@@ -102,6 +102,9 @@ class MockSiteProvisioningService extends SiteProvisioningService
         if (DemoMode::enabled() && str_starts_with($command, 'watchdog:show')) {
             return ['success' => true, 'output' => DemoLogs::watchdog($env), 'exit_code' => 0];
         }
+        if (DemoMode::enabled()) {
+            return DemoLogs::command("drush {$command}");
+        }
 
         return [
             'success' => true,
@@ -113,6 +116,9 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runComposerInstall(Environment $env): array
     {
         Log::info("[MOCK] composer install on {$env->name}");
+        if (DemoMode::enabled()) {
+            return DemoLogs::command('composer install');
+        }
 
         return [
             'success' => true,
@@ -190,6 +196,9 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runBuildCommand(Environment $env, string $command): array
     {
         Log::info("[MOCK] build command on {$env->name}: {$command}");
+        if (DemoMode::enabled()) {
+            return DemoLogs::command($command);
+        }
 
         return [
             'success' => true,
@@ -201,6 +210,9 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runDeployCommand(Environment $env, string $command): array
     {
         Log::info("[MOCK] deploy command on {$env->name}: {$command}");
+        if (DemoMode::enabled()) {
+            return DemoLogs::command($command);
+        }
 
         return [
             'success' => true,
@@ -312,7 +324,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
 
     public function browserInstallPending(Environment $env): bool
     {
-        return false;
+        return DemoMode::enabled() && $env->isProduction() && $env->status === 'active' && $env->drupal_installed_at === null && $env->last_deploy_at === null;
     }
 
     public function clearInstallPendingMarker(Environment $env): void
@@ -413,6 +425,10 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runGitCommand(Environment $env, array $args): array
     {
         Log::info('[MOCK] git ' . implode(' ', $args));
+
+        if (DemoMode::enabled() && ($output = DemoLogs::git($env, $args)) !== null) {
+            return ['success' => true, 'output' => $output, 'exit_code' => 0];
+        }
 
         if ($args === ['branch', '--show-current']) {
             return ['success' => true, 'output' => $env->branch, 'exit_code' => 0];

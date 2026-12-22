@@ -163,9 +163,12 @@
             }
         }
 
-        function openModal(btn) {
-            const isProd = btn.dataset.isProd === '1';
-            if (isProd && !window.confirm('You are opening a console on Production. Commands you run here affect the live site. Continue?')) {
+        async function openModal(btn) {
+            if (btn.dataset.isProd === '1' && window.lifnaAsk && !(await window.lifnaAsk({
+                    title: 'Open a console on Production?',
+                    message: 'Commands you run there affect the live site.',
+                    label: 'Open console',
+                }))) {
                 return;
             }
             titleEl.textContent = 'Console: ' + btn.dataset.envName;

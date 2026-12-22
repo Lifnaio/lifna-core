@@ -96,7 +96,7 @@ export function setUpEnvEditor(form) {
             const gutter = error ? 'text-red-300 bg-danger-solid/20' : (i === caretLine ? 'text-terminal-fg' : 'text-terminal-muted');
             return `<div class="relative flex ${i === caretLine ? 'bg-white/5' : ''}" data-env-line="${i + 1}">`
                 + `<span class="w-12 shrink-0 select-none pr-4 text-right ${gutter}">${i + 1}</span>`
-                + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-all px-4 ${reserve ? 'sm:pr-48' : ''}">${highlightLine(line) || '&#8203;'}</span>`
+                + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-words px-4 ${reserve ? 'sm:pr-48' : ''}">${highlightLine(line) || '&#8203;'}</span>`
                 + (note ? `<span class="pointer-events-none absolute right-3 top-0 hidden max-w-44 truncate font-sans text-xs leading-6 sm:block ${error ? 'text-red-300' : 'text-amber-300'}"># ${escapeHtml(note)}</span>` : '')
                 + '</div>';
         }).join('');

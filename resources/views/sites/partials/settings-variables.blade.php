@@ -67,7 +67,7 @@
                 <div data-env-rows aria-hidden="true" class="text-terminal-fg"></div>
                 <textarea id="env-vars-text" name="env_text" aria-labelledby="env-vars-label" aria-describedby="env-vars-hint" spellcheck="false" autocapitalize="off"
                     autocomplete="off" data-env-text placeholder="# Paste a .env file or type KEY=value lines"
-                    class="absolute inset-y-0 left-12 right-0 block resize-none overflow-hidden whitespace-pre-wrap break-all border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-transparent caret-terminal-fg selection:bg-accent-solid/40 placeholder:text-terminal-muted focus:outline-none focus:ring-0">{{ $variables['text'] }}</textarea>
+                    class="absolute inset-y-0 left-12 right-0 block resize-none overflow-hidden whitespace-pre-wrap break-words border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-transparent caret-terminal-fg selection:bg-accent-solid/40 placeholder:text-terminal-muted focus:outline-none focus:ring-0">{{ $variables['text'] }}</textarea>
             </div>
         </div>
         <div data-env-errors aria-live="polite" class="hidden rounded-lg border border-danger-line bg-danger-soft p-3 text-sm text-danger-fg"></div>

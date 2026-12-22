@@ -28,7 +28,7 @@
                         @endif
                     </div>
                     @if ($onPod)
-                        <x-badge :tone="$server->statusTone()">{{ $server->statusLabel() }}</x-badge>
+                        <x-server-state :server="$server" />
                     @endif
                 </div>
 

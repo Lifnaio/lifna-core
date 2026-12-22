@@ -16,7 +16,10 @@
         ]),
     );
     $logState = $action->isRunning() ? 'streaming' : ($action->log ? null : 'empty');
-    $canRetry = $action->status === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true);
+    $canRetry =
+        $action->status === 'failed' &&
+        in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true) &&
+        Gate::allows($action->type === 'deploy' ? 'deploy' : 'update', $site);
 @endphp
 <x-app-layout :title="$action->type_label" :currentSite="$site">
     <div class="space-y-6" data-action-detail data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}">
@@ -29,9 +32,9 @@
                 @endif
             </x-slot:meta>
             <x-slot:actions>
-                @if ($action->isRunning())
-                    <form method="POST" action="{{ route('actions.cancel', [$site->slug, $action->id]) }}"
-                        onsubmit="return confirm('Cancel this action? Running operations will be stopped.')">
+                @if ($action->isRunning() && Gate::allows('update', $site))
+                    <form method="POST" action="{{ route('actions.cancel', [$site->slug, $action->id]) }}" data-confirm="Whatever is running now is stopped."
+                        data-confirm-title="Cancel this action?" data-confirm-label="Cancel action">
                         @csrf
                         <x-lifna::button type="submit" variant="secondary">Cancel action</x-lifna::button>
                     </form>

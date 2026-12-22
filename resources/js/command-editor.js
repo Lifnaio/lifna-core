@@ -53,7 +53,7 @@ function setUpEditor(root, onChange) {
                 const active = i === caretLine;
                 return `<div class="flex ${active ? 'bg-surface/5' : ''}">`
                     + `<span class="w-12 shrink-0 select-none pr-4 text-right ${active ? 'text-terminal-fg' : 'text-terminal-muted'}">${i + 1}</span>`
-                    + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-all px-4">${highlightLine(line) || '&#8203;'}</span>`
+                    + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-words px-4">${highlightLine(line) || '&#8203;'}</span>`
                     + '</div>';
             })
             .join('');

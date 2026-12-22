@@ -827,7 +827,7 @@ class SiteController extends Controller
         }
 
         $user = $this->signedInUser($request);
-        if ($this->billingService->needsCardToActivate($site, $user)) {
+        if (! DemoMode::enabled() && $this->billingService->needsCardToActivate($site, $user)) {
             if (blank(config('cashier.secret'))) {
                 return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
             }

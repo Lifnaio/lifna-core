@@ -25,9 +25,11 @@
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Environments'],
     ]">
-        <x-slot:actions>
-            <x-button icon="lucide:plus" href="#add-environment">Add environment</x-button>
-        </x-slot:actions>
+        @can('update', $site)
+            <x-slot:actions>
+                <x-button icon="lucide:plus" href="#add-environment">Add environment</x-button>
+            </x-slot:actions>
+        @endcan
     </x-page-header>
 
     <div data-live-action-slot @class(['mb-5' => $hasActiveAction])>

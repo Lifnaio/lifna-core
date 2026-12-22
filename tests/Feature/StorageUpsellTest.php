@@ -196,3 +196,13 @@ test('a site on its owner\'s own server is never blocked by the per-site storage
         ->assertSee('data-storage-own-server', false)
         ->assertDontSee('GB included for database and files');
 });
+
+test('a site on its owner\'s server cannot be sold extra visitors or storage by a direct request', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['billing_status' => 'server', 'hosting' => 'dedicated', 'storage_addon_blocks' => 0]);
+
+    $this->actingAs($user)->post(route('sites.storage.buy', $site->slug), ['blocks' => 2])->assertSessionHas('error');
+    $this->actingAs($user)->post(route('sites.addon-blocks.add', [$site->slug, 'visitors']))->assertSessionHas('error');
+
+    expect($site->fresh()->storage_addon_blocks)->toBe(0)->and((int) $site->fresh()->visitor_addon_blocks)->toBe(0);
+});

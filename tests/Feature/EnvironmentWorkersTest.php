@@ -497,6 +497,24 @@ test('a scheduled run is skipped while the previous one is still going', functio
         ->and($provisioner->commands)->toBe([]);
 });
 
+test('a job queued before its environment stopped or it was paused does not run', function (): void {
+    [, , $env] = workersSite();
+    $provisioner = workerRecordingProvisioner();
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    $worker = EnvironmentWorker::factory()->for($env)->schedule()->create(['enabled' => false]);
+
+    $paused = app(EnvironmentWorkerService::class)->runSchedule($worker);
+    $worker->update(['enabled' => true]);
+    $env->update(['status' => 'stopped']);
+    $stopped = app(EnvironmentWorkerService::class)->runSchedule($worker->fresh());
+
+    expect($paused['skipped'])->toBeTrue()
+        ->and($stopped['skipped'])->toBeTrue()
+        ->and($provisioner->commands)->toBe([])
+        ->and($worker->runs()->pluck('status')->all())->toBe(['skipped', 'skipped'])
+        ->and($worker->fresh()->last_run_at)->toBeNull();
+});
+
 test('Lifna\'s own Drupal cron skips environments that schedule drush cron themselves', function (): void {
     [, $site, $env] = workersSite();
     $site->update(['status' => 'active']);
